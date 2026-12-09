@@ -1,5 +1,7 @@
 # 20 — Architecture Proposal
 
+> **Reopened by D-115 / D-116 (2026-12-09).** Written for the Officetul module; the parts listed in [REPLAN-STANDALONE.md](../REPLAN-STANDALONE.md) are being re-decided in Grilling Round 17. This section is rewritten after that round.
+
 ## 1. Purpose
 
 Show **how Officetul Documents is put together**: its parts, how files and requests flow, where everything runs, and the few hard-to-reverse choices, recorded as ADRs in [`docs/adr/`](../docs/adr/README.md). It brings together decisions D-001 to D-110; it adds no new product scope.

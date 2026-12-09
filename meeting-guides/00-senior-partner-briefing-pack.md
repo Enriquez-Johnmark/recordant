@@ -1,5 +1,7 @@
 # Senior Partner Briefing Pack — Officetul Documents
 
+> **Out of date (2026-12-09).** Written for the Officetul module. The Officetul agreement is cancelled and the DMS is now standalone (D-115, D-116). Items 1, 4, 5, 6 and 9 change; see [REPLAN-STANDALONE.md](../REPLAN-STANDALONE.md). A new pack follows Round 17.
+
 **For:** the senior partner. **From:** the project owner. **Meeting:** about 60–75 minutes, or two shorter sessions (Part 1 first). **Prepared:** 2026-10-21.
 
 This pack replaces reading six separate meeting guides. It puts every decision that is waiting for you on one page, most urgent first. The detail stays in the guides and sections linked from each item.

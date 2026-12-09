@@ -1,5 +1,7 @@
 # 01 — Business Problem and Product Opportunity
 
+> **Reopened by D-115 / D-116 (2026-12-09).** Written for the Officetul module; the parts listed in [REPLAN-STANDALONE.md](../REPLAN-STANDALONE.md) are being re-decided in Grilling Round 17. This section is rewritten after that round.
+
 ## 1. Purpose
 
 Decide **whether there is a problem worth solving, for whom, and why us**, before any product or technology decision.

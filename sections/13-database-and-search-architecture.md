@@ -1,5 +1,7 @@
 # 13 — Database and Search Architecture
 
+> **Reopened by D-115 / D-116 (2026-12-09).** Written for the Officetul module; the parts listed in [REPLAN-STANDALONE.md](../REPLAN-STANDALONE.md) are being re-decided in Grilling Round 17. This section is rewritten after that round.
+
 ## 1. Purpose
 
 Decide **which database and search approach** Officetul Documents uses, and how search stays fast, useful and exact about who may see what. The tables themselves and the connection to other Officetul apps are in [Section 16](16-erp-integration-and-data-model.md).

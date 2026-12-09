@@ -1,5 +1,7 @@
 # 02 — ERP-Embedded Document Apps and Module Pricing
 
+> **Reopened by D-115 / D-116 (2026-12-09).** Written for the Officetul module; the parts listed in [REPLAN-STANDALONE.md](../REPLAN-STANDALONE.md) are being re-decided in Grilling Round 17. This section is rewritten after that round.
+
 ## 1. Purpose
 
 Learn from ERPs that already have a documents feature: what to **copy**, what to **avoid**, where Officetul's Documents app can **differ**, and how to **price** it.

@@ -1,5 +1,7 @@
 # 14 — Storage and Server Requirements
 
+> **Reopened by D-115 / D-116 (2026-12-09).** Written for the Officetul module; the parts listed in [REPLAN-STANDALONE.md](../REPLAN-STANDALONE.md) are being re-decided in Grilling Round 17. This section is rewritten after that round.
+
 ## 1. Purpose
 
 Decide **where Officetul Documents runs**, on what servers, and how much storage it needs as it grows. Costs are in [Section 18](18-cost-estimates-and-operating-model.md); backups are in [Section 15](15-backup-retention-and-disaster-recovery.md).

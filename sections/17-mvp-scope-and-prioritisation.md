@@ -1,5 +1,7 @@
 # 17 — MVP Scope and Prioritisation
 
+> **Reopened by D-115 / D-116 (2026-12-09).** Written for the Officetul module; the parts listed in [REPLAN-STANDALONE.md](../REPLAN-STANDALONE.md) are being re-decided in Grilling Round 17. This section is rewritten after that round.
+
 ## 1. Purpose
 
 Bring decisions D-001 to D-098 together into **one MVP scope**: what gets built, in what order, what waits, how long it takes, and what must be true before each release. This is the scope the senior partner approves before any build starts (Master plan Phase 11).

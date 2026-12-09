@@ -8,6 +8,8 @@ The **single home** for every risk to Officetul Documents (D-110c): what could g
 
 **Owner agreed (Round 15, D-106, D-107), 2026-10-21.** Source: [R22](../research/R22-risk-register-and-roadmap.md) Part A. The owner keeps this register; it is reviewed monthly during the build, at every gate, and within a week of any trigger firing. The Top 10 goes to the senior partner at each gate (D-106).
 
+**Re-plan update, 2026-12-09 (D-115, D-116):** RK-04 reopened; RK-75 and RK-81 closed; RK-86 to RK-90 added (**Recommendation** for L, I and mitigation until reviewed). Rows still naming the "Officetul maintainer" as owner move to Developers in the Round 17 Q12 housekeeping. See [REPLAN-STANDALONE.md](../REPLAN-STANDALONE.md).
+
 ## 3. Executive Summary
 
 - **85 risks:** 72 from the sections (RK-01 to RK-72) and 13 new (RK-73 to RK-85).
@@ -45,7 +47,7 @@ Categories: **Product/adoption**, **Security & privacy**, **Legal & compliance**
 | RK-01 | **Weak demand:** clients don't adopt or pay for Documents | Product/adoption | 01 | M | H | 6 | Own pilot, then one client (D-017); the pilot is the validation (D-012); pilot measures (R20 10.4) | Senior partner | Open | Under half of our own staff use it weekly in the pilot; the first client declines paid terms |
 | RK-02 | **Incumbent good enough:** clients stay on Drive or chat apps | Product/adoption | 01 | M | M | 4 | Lead with Links to Officetul records (D-019) and the expenses report (D-023, D-072) | Senior partner | Open | Pilot users still send scans by Viber or Drive; few Links created |
 | RK-03 | **ISO over-claiming** ("ISO-certified software") | Legal & compliance | 01, 04 | L | M | 2 | Default claims rule (D-028); claims policy (D-029) | Senior partner | Mitigated by design | Any sales material says "ISO certified" |
-| RK-04 | Market too thin | Commercial | 01 | — | — | — | Closed by D-002, D-003 | — | Closed | — |
+| RK-04 | **Market too thin, no sales channel** (reopened by D-115): without Officetul's client base and one-stop sale, we must find and convince every customer ourselves | Commercial | 01, re-plan | H | H | 9 | Own pilot first (D-017); one segment first (Round 17 Q1); demand stays a hypothesis (D-006) | Owner | Open | No external pilot client agreed within 3 months of Gate 0 |
 | RK-05 | **Source quality:** some figures come from search excerpts | Commercial | 01 | H | L | 3 | Labels on every figure; re-check before external use | Owner | Open | A figure goes into a price sheet or client deck unchecked |
 | RK-06 | No ERP channel information | Commercial | 01 | — | — | — | Closed by D-002, D-003 | — | Closed | — |
 | RK-07 | **Designing blind:** the design clashes with Officetul's tenancy, roles, storage or queues | Technical/integration | 01 | H | H | **9** | ERP questionnaire and code review before build (D-013); narrow provider contract (D-075); guard inside Documents (D-052) | Owner | Open | Questionnaire Q1–Q3, Q18 show no company column or unscoped jobs; code review changes more than two defaults |
@@ -116,17 +118,22 @@ Categories: **Product/adoption**, **Security & privacy**, **Legal & compliance**
 | RK-72 | **Senior partner can't fund two developers** | Delivery/schedule | 17 | M | H | 6 | One-developer fallback (§12) | Senior partner | Open | Meeting guide 18 Q6 answered "one developer" |
 | RK-73 | **Key-person dependency on the project owner** (§4) | Delivery/schedule | New | M | H | 6 | Repository trackers; runbooks (D-087) | Senior partner | Open | Owner away over two weeks; decisions waiting |
 | RK-74 | **Senior partner approval delay** (§4) | Delivery/schedule | New | H | M | 6 | Meeting guide 18 ready | Senior partner | Open | Meeting 18 not held by mid-November 2026 |
-| RK-75 | **ERP questionnaire or repository access late** (§4) | Technical/integration | New | M | H | 6 | Gate 0 item (D-013) | Officetul maintainer | Open | Questionnaire unanswered at M0; no repository access in week 1 |
+| RK-75 | **ERP questionnaire or repository access late** (§4) | Technical/integration | New | M | H | 6 | Gate 0 item (D-013) | Officetul maintainer | Closed (D-115) | Questionnaire unanswered at M0; no repository access in week 1 |
 | RK-76 | **Developers not available full-time** (§4) | Delivery/schedule | New | M | H | 6 | R20 §4.1 assumption 1 | Senior partner | Open | Developers not named at M0; over 20% of a month on Officetul support |
 | RK-77 | **AI-assisted code weakens security-critical parts** (§4) | Technical/integration | New | M | H | 6 | Isolation suite blocks releases (D-052); architecture tests (D-075) | Developers | Open | The suite or review catches generated code bypassing the guard or search interface |
 | RK-78 | **Holiday and tax seasons** cut capacity or client availability (§4) | Delivery/schedule | New | H | L | 3 | 80% productive week assumed (R20 §4.1) | Owner | Open | A gate or onboarding falls between 15 Dec and 6 Jan, in Holy Week, or (for an accounting client) Jan–15 Apr |
 | RK-79 | **Staff don't change habits** at a pilot site (§4) | Product/adoption | New | M | M | 4 | Filing defaults (D-036); Inbox reviewer role (D-092); pilot measures | Owner | Open | Over 30% of Inbox items older than 7 days |
 | RK-80 | **Lawyer and tax adviser not engaged in time** (§4) | Legal & compliance | New | H | M | 6 | Question list ready (D-034); Gate B allows recorded accepted risks | Senior partner | Open | Nobody named by M2 |
-| RK-81 | **Officetul-wide changes disrupt existing clients** (§4) | Operations | New | M | M | 4 | Maintainer plans them (D-096) | Officetul maintainer | Open | Support tickets rise after MFA, session or upgrade rollout |
+| RK-81 | **Officetul-wide changes disrupt existing clients** (§4) | Operations | New | M | M | 4 | Maintainer plans them (D-096) | Officetul maintainer | Closed (D-115) | Support tickets rise after MFA, session or upgrade rollout |
 | RK-82 | **Sales outrun readiness** (§4) | Commercial | New | M | H | 6 | Gates (Section 17 §6.4); claims policy (D-029); D-095 | Senior partner | Open | A client is promised a start date before its gate is met |
 | RK-83 | **Pilot feedback pulls Should items** in before Gate B (§4) | Delivery/schedule | New | M | M | 4 | Should list with "pilot shows one is essential" (D-090) | Owner | Open | More than one Should item promoted before Gate B |
 | RK-84 | **Cloud owner account** held by one person or without MFA (§4) | Security & privacy | New | L | H | 3 | Separate backup account with locked vault (D-080); MFA for staff (D-058) | Officetul maintainer | Open | Q33 answer: personal email or no MFA on the root login |
 | RK-85 | **No break-glass for the first client** (§4) | Operations | New | L | M | 2 | Accepted trade-off of D-095 | Owner | Accepted (D-095) | An incident with the client's admin unreachable |
+| RK-86 | **Beta framework breaks or stalls** (re-plan): Laravel for Rust is 0.x and "may include breaking changes"; an upgrade forces rework, or a fix we need never ships | Technical/integration | Re-plan | H | M | 6 | Spike first (Round 17 Q6); pin the version; business rules also enforced in the database (constraints, triggers, row-level security) and in tests, so they survive a framework change | Owner | Open | A release breaks the build, or a needed fix is unreleased for over a month |
+| RK-87 | **Missing framework capability** (re-plan): MFA/passkeys, resumable S3 upload, row-level security, triggers or separate workers are not supported, and no Rust or PHP package fills the gap | Technical/integration | Re-plan | M | H | 6 | The spike tests each one with written pass criteria; fallback to Laravel (PHP) with the same Inertia pages, decided at the end of the spike | Developers | Open | Any spike criterion fails |
+| RK-88 | **Rust skills and speed** (re-plan): the team or AI-generated code is slower in Rust (compile times, borrow checker, fewer examples), so estimates slip | Delivery/schedule | Re-plan | M | M | 4 | At least one Rust-comfortable developer (Round 17 Q7); re-estimate after the spike; human review of guard, search, log and pipeline code (RK-77) | Owner | Open | Spike velocity under half the plan |
+| RK-89 | **Wider scope we now own** (re-plan): login, MFA, sessions, accounts, companies, user admin, contacts and projects, and later billing were Officetul's | Delivery/schedule | Re-plan | H | M | 6 | Invite-only accounts in the MVP; self-sign-up and billing after the first client (Round 17 Q8); use the framework's built-in auth | Owner | Open | Accounts and admin work exceed 20% of the build |
+| RK-90 | **Cancelled agreement limits reuse** (re-plan): its terms may restrict this discovery work, the Officetul name, or contacting Officetul's clients | Legal & compliance | Re-plan | M | H | 6 | Don't use the Officetul name or approach its clients through Officetul until a lawyer reads the agreement (Round 17 Q2) | Owner | Open | Any notice or claim from Officetul |
 
 ### 3. Top 10
 
@@ -176,7 +183,8 @@ No section lists these. Each follows from a decision or a stated assumption. **R
 
 | ID | Closed by | Why | Reopens if |
 |---|---|---|---|
-| RK-04, RK-06 | D-002, D-003 | Documents is a module sold to the existing client base | — |
+| RK-06 | D-002, D-003, then D-115 | Was "no ERP channel information"; there is no ERP channel after D-115. RK-04 reopened by D-115 | — |
+| RK-75, RK-81 | D-115 | No ERP questionnaire, repository access or Officetul-wide changes in a standalone app | A new ERP integration |
 | RK-11 | D-094 | No own mail service; scan-to-email after the pilots; upload and phone capture always work | OQ-019 copier check at the pilot client |
 | RK-10 | D-094 (for the MVP) | The channel isn't built in the MVP | Scan-to-email is scheduled |
 | RK-13, RK-46 | D-093 (for the MVP) | Links don't grant access in the MVP | Link-granted View is scheduled after OQ-025 |

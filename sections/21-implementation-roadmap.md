@@ -1,5 +1,7 @@
 # 21 — Implementation Roadmap
 
+> **Reopened by D-115 / D-116 (2026-12-09).** Written for the Officetul module; the parts listed in [REPLAN-STANDALONE.md](../REPLAN-STANDALONE.md) are being re-decided in Grilling Round 17. This section is rewritten after that round.
+
 ## 1. Purpose
 
 Lay out **what happens when**, from scope approval (Gate 0) to the second external client: the build order, testing, Officetul platform work, and the company and legal tasks that run alongside, plus what changes with one developer.

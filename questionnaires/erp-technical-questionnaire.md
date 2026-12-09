@@ -1,5 +1,7 @@
 # Officetul Technical Questionnaire
 
+> **Retired (D-115, 2026-12-09).** The Officetul agreement is cancelled, so this questionnaire will not be sent. Kept for history.
+
 **Purpose:** the document management module will be built inside Officetul. The repository isn't available until design is done, so these answers let us design the module to fit Officetul instead of guessing. A design review against the real code follows once access is granted (decision D-013).
 
 **From:** the project owner. **To:** whoever builds or maintains Officetul. **How your answers will be used:** they go into the design documents in this planning repository. No code or credentials are needed. Please don't include passwords, keys or client data.
