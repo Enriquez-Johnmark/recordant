@@ -1,0 +1,53 @@
+//! The company guard: every company-scoped query runs inside [`within`].
+//!
+//! `within` opens a transaction (a savepoint when one is already open), sets
+//! the company for that transaction only, and drops to the restricted
+//! `masinop_app` role so PostgreSQL's row-level security policies apply even
+//! when the pool connected as a more powerful user. Both settings are
+//! transaction-local, so they can never leak to the next request on the same
+//! pooled connection.
+
+use laravel::db::{self, Transaction};
+
+/// Run `callback` with row-level security bound to `company_id`.
+///
+/// # Errors
+///
+/// Returns the callback's error after rolling its writes back.
+pub async fn within<T>(
+    company_id: i64,
+    callback: impl AsyncFnOnce(&mut Transaction<'_>) -> laravel::Result<T>,
+) -> laravel::Result<T> {
+    db::transaction(async move |tx| {
+        let company = company_id.to_string();
+        db::query!(tx, "SELECT set_config('app.company_id', {company}::text, true)")
+            .select()
+            .await?;
+        db::query!(tx, "SET LOCAL ROLE masinop_app").statement().await?;
+
+        let result = callback(tx).await?;
+
+        // Put the enclosing transaction back as it was (matters for nested use).
+        db::query!(tx, "SET LOCAL ROLE NONE").statement().await?;
+        db::query!(tx, "SELECT set_config('app.company_id', '', true)")
+            .select()
+            .await?;
+
+        Ok(result)
+    })
+    .await
+}
+
+/// The companies a user belongs to, read without a company set. Memberships
+/// are company-scoped, so this goes through a security-definer lookup.
+///
+/// # Errors
+///
+/// Returns an error when the query fails.
+pub async fn company_ids_for(user_id: i64) -> laravel::Result<Vec<i64>> {
+    let rows = db::query!("SELECT company_id FROM user_company_ids({user_id})")
+        .select()
+        .await?;
+
+    rows.iter().map(|row| Ok(row.try_get::<i64>("company_id")?)).collect()
+}
