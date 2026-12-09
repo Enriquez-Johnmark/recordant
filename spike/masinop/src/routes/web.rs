@@ -17,6 +17,7 @@ pub fn routes(route: &mut Router) {
 
     route.middleware(Authenticate).group(|route| {
         route.get("/inbox", inbox::show);
+        route.post("/inbox/{document}/file", inbox::file);
         route.post("/logout", auth::logout);
 
         route.post("/uploads", uploads::start);

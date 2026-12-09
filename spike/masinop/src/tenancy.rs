@@ -49,7 +49,7 @@ pub async fn company_ids_for(user_id: i64) -> laravel::Result<Vec<i64>> {
         .select()
         .await?;
 
-    rows.iter().map(|row| Ok(row.try_get::<i64>("company_id")?)).collect()
+    rows.iter().map(|row| row.try_get::<i64>("company_id")).collect()
 }
 
 const CURRENT_COMPANY: &str = "company_id";

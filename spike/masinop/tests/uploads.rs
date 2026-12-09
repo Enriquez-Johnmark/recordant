@@ -64,7 +64,7 @@ async fn put_part(url: &str, bytes: Vec<u8>) -> laravel::Result<()> {
 
 async fn sign(app: &Application, user: &User, id: &str, parts: &[i32]) -> Vec<String> {
     let response = app
-        .post(&format!("/uploads/{id}/parts"))
+        .post(format!("/uploads/{id}/parts"))
         .acting_as(user)
         .json(json!({ "parts": parts }))
         .await;
@@ -97,10 +97,10 @@ async fn an_interrupted_upload_resumes_and_becomes_a_document(app: Application) 
     put_part(&urls[0], file[..5 * MIB].to_vec()).await?;
 
     // Completing now is refused: part 2 is missing.
-    app.post(&format!("/uploads/{id}/complete")).acting_as(&alice).json(json!({})).await.assert_invalid(&["parts"]);
+    app.post(format!("/uploads/{id}/complete")).acting_as(&alice).json(json!({})).await.assert_invalid(&["parts"]);
 
     // Resume: storage reports what it already holds.
-    let status = app.get(&format!("/uploads/{id}")).acting_as(&alice).header("accept", "application/json").await;
+    let status = app.get(format!("/uploads/{id}")).acting_as(&alice).header("accept", "application/json").await;
     status.assert_ok();
     let status: Value = status.json();
     assert_eq!(status["uploaded"], json!([1]));
@@ -108,7 +108,7 @@ async fn an_interrupted_upload_resumes_and_becomes_a_document(app: Application) 
     let urls = sign(&app, &alice, &id, &[2]).await;
     put_part(&urls[0], file[5 * MIB..].to_vec()).await?;
 
-    app.post(&format!("/uploads/{id}/complete"))
+    app.post(format!("/uploads/{id}/complete"))
         .acting_as(&alice)
         .json(json!({}))
         .await
@@ -161,7 +161,7 @@ async fn a_disguised_program_is_rejected(app: Application) -> laravel::Result<()
     let id = started.json()["id"].as_str().expect("id").to_owned();
     let urls = sign(&app, &alice, &id, &[1]).await;
     put_part(&urls[0], file).await?;
-    app.post(&format!("/uploads/{id}/complete")).acting_as(&alice).json(json!({})).await.assert_ok();
+    app.post(format!("/uploads/{id}/complete")).acting_as(&alice).json(json!({})).await.assert_ok();
 
     let status: Option<String> = db::query!("SELECT status FROM uploads WHERE id::text = {id}").scalar().await?;
     assert_eq!(status.as_deref(), Some("rejected"));
@@ -186,7 +186,7 @@ async fn another_user_cannot_touch_my_upload(app: Application) -> laravel::Resul
     let id = started.json()["id"].as_str().expect("id").to_owned();
 
     // Mallory has no company: refused before the upload is even looked up.
-    app.post(&format!("/uploads/{id}/parts")).acting_as(&mallory).json(json!({ "parts": [1] })).await.assert_forbidden();
+    app.post(format!("/uploads/{id}/parts")).acting_as(&mallory).json(json!({ "parts": [1] })).await.assert_forbidden();
 
     Ok(())
 }

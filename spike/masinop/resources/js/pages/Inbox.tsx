@@ -1,14 +1,121 @@
-import { Head, Link, usePage } from '@inertiajs/react';
-import type { SharedProps } from '@/types';
+import { Head, Link, usePage, usePoll } from '@inertiajs/react';
+import { Inbox as InboxIcon } from 'lucide-react';
+import { useEffect } from 'react';
+import { toast } from 'sonner';
+import { FilingPanel } from '@/components/filing-panel';
+import { Badge } from '@/components/ui/badge';
+import { Toaster } from '@/components/ui/sonner';
+import { UploadButton } from '@/components/upload-button';
+import AppLayout from '@/layouts/AppLayout';
+import { formatSize, formatTime } from '@/lib/format';
+import { cn } from '@/lib/utils';
+import type { DocumentType, InboxItem } from '@/types';
 
-export default function Inbox() {
-    const { auth } = usePage<SharedProps>().props;
+type Props = {
+    company: string;
+    items: InboxItem[];
+    waiting: number;
+    selected: string | null;
+    document_types: DocumentType[];
+};
+
+const STATE: Record<InboxItem['status'], { label: string; variant: 'default' | 'secondary' | 'outline' | 'destructive' }> = {
+    uploading: { label: 'Uploading', variant: 'outline' },
+    quarantined: { label: 'Security check', variant: 'secondary' },
+    clean: { label: 'Ready', variant: 'default' },
+    rejected: { label: 'Rejected', variant: 'destructive' },
+};
+
+function extension(name: string) {
+    return (name.split('.').pop() ?? '').slice(0, 4).toUpperCase();
+}
+
+export default function Inbox({ company, items, waiting, selected, document_types }: Props) {
+    const flash = usePage().flash as { toast?: string } | undefined;
+    const current = items.find((item) => item.id === selected) ?? null;
+    const checking = items.some((item) => item.status === 'quarantined');
+
+    // While a file is in its security check, refresh the list every 2 seconds.
+    const { start, stop } = usePoll(2000, { only: ['items', 'waiting', 'selected'] }, { autoStart: false });
+    useEffect(() => {
+        if (checking) start();
+        else stop();
+        return stop;
+    }, [checking, start, stop]);
+
+    useEffect(() => {
+        if (flash?.toast) toast.success(flash.toast);
+    }, [flash]);
+
     return (
-        <main className="p-6">
+        <AppLayout company={company} inboxCount={waiting}>
             <Head title="Inbox" />
-            <h1 className="text-2xl font-semibold">Inbox</h1>
-            <p className="text-muted-foreground">Signed in as {auth.user?.email}.</p>
-            <Link href="/logout" method="post" as="button" className="mt-4 underline">Sign out</Link>
-        </main>
+            <Toaster richColors position="bottom-right" />
+            <div className="flex h-screen">
+                <section className="flex w-full max-w-md flex-col border-r bg-background">
+                    <header className="space-y-3 border-b p-5">
+                        <div>
+                            <h1 className="text-xl font-semibold">Inbox</h1>
+                            <p className="text-sm text-muted-foreground">Captured files waiting to be filed. Only you can see the files you captured.</p>
+                        </div>
+                        <div className="flex items-start justify-between gap-3">
+                            <UploadButton />
+                            <span className="pt-2 text-sm text-muted-foreground">{waiting} waiting · oldest first</span>
+                        </div>
+                    </header>
+                    <ul className="flex-1 overflow-y-auto" aria-label="Inbox items">
+                        {items.length === 0 && (
+                            <li className="flex flex-col items-center gap-2 p-10 text-center text-sm text-muted-foreground">
+                                <InboxIcon className="size-8" />
+                                Nothing waiting. Upload files to start.
+                            </li>
+                        )}
+                        {items.map((item) => {
+                            const state = STATE[item.status];
+                            const body = (
+                                <div className="flex gap-3">
+                                    <span className="flex h-10 w-9 shrink-0 items-center justify-center rounded border bg-muted text-[10px] font-semibold text-muted-foreground">
+                                        {extension(item.filename)}
+                                    </span>
+                                    <div className="min-w-0 flex-1 space-y-1">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="truncate text-sm font-medium">{item.filename}</span>
+                                            <Badge variant={state.variant}>{state.label}</Badge>
+                                        </div>
+                                        <p className="truncate text-xs text-muted-foreground">
+                                            Upload · {item.uploader} · {formatTime(item.created_at)} · {formatSize(item.size_bytes)}
+                                            {item.status === 'quarantined' && ' · usually under a minute'}
+                                        </p>
+                                        {item.reject_reason && <p className="text-xs text-destructive">{item.reject_reason}</p>}
+                                    </div>
+                                </div>
+                            );
+                            return (
+                                <li key={item.id} className="border-b">
+                                    {item.status === 'clean' ? (
+                                        <Link href={`/inbox?item=${item.id}`} preserveScroll preserveState
+                                            className={cn('block p-4 hover:bg-muted/60', item.id === selected && 'bg-muted')}
+                                            aria-current={item.id === selected ? 'true' : undefined}>
+                                            {body}
+                                        </Link>
+                                    ) : (
+                                        <div className="p-4 opacity-80">{body}</div>
+                                    )}
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </section>
+                <section className="hidden min-w-0 flex-1 bg-background lg:block">
+                    {current ? (
+                        <FilingPanel key={current.id} item={current} types={document_types} />
+                    ) : (
+                        <div className="flex h-full items-center justify-center p-10 text-sm text-muted-foreground">
+                            Select a ready item to file it.
+                        </div>
+                    )}
+                </section>
+            </div>
+        </AppLayout>
     );
 }

@@ -51,11 +51,11 @@ pub fn code_at(secret: &str, now: u64) -> laravel::Result<String> {
 }
 
 pub fn encrypt(secret: &str) -> laravel::Result<String> {
-    Ok(crypt::encrypt_string(secret)?)
+    crypt::encrypt_string(secret)
 }
 
 pub fn decrypt(stored: &str) -> laravel::Result<String> {
-    Ok(crypt::decrypt_string(stored)?)
+    crypt::decrypt_string(stored)
 }
 
 /// Seconds since the Unix epoch on the application clock (moves in tests).

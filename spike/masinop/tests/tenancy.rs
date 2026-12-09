@@ -50,7 +50,7 @@ async fn two_companies() -> laravel::Result<Fixture> {
 
 async fn titles(tx: &mut db::Transaction<'_>) -> laravel::Result<Vec<String>> {
     let rows = db::query!(tx, "SELECT title FROM documents ORDER BY title").select().await?;
-    rows.iter().map(|row| Ok(row.try_get::<String>("title")?)).collect()
+    rows.iter().map(|row| row.try_get::<String>("title")).collect()
 }
 
 #[laravel::test]
