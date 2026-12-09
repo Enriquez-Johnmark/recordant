@@ -7,8 +7,8 @@ Status of each section. A section closes only after owner/partner review, never 
 | # | Section | Phase | Status | Research doc | Meeting guide | Last update | Blocking decisions |
 |---|---|---|---|---|---|---|---|
 | 00 | Setup and workflow | 0 | Draft ready | [MASTER-PLAN](MASTER-PLAN.md) | — | 2026-10-18 | Owner confirms the working method |
-| 01 | Business problem and opportunity | 1 | **Reopened by D-115** (Round 17 Q1–Q2) | [01](sections/01-business-problem-and-opportunity.md) | [01](meeting-guides/01-business-problem-and-opportunity.md) | 2026-12-09 | Grilling Round 17 |
-| 02 | ERP-embedded document apps and module pricing | 2 | **Reopened by D-115** (Round 17 Q1) | [02](sections/02-market-and-competitor-research.md) | [02](meeting-guides/02-erp-document-apps-and-pricing.md) | 2026-12-09 | Grilling Round 17 |
+| 01 | Business problem and opportunity | 1 | **Rewritten for Masinop** (Round 17, D-117 to D-128) | [01](sections/01-business-problem-and-opportunity.md) | [01](meeting-guides/01-business-problem-and-opportunity.md) | 2026-12-09 | — |
+| 02 | Market and competitors (standalone DMS alternatives) | 2 | **Rewritten for Masinop** (Round 17, D-117 to D-128) | [02](sections/02-market-and-competitor-research.md) | [02](meeting-guides/02-erp-document-apps-and-pricing.md) | 2026-12-09 | — |
 | 03 | Document types and workflows (re-scoped) | 3 | Owner agreed | [03](sections/03-philippine-sme-workflows.md) | [03](meeting-guides/03-document-types.md) | 2026-10-18 | Grilling Round 6 |
 | 04 | ISO certification strategy | 4 | **Future goal; senior partner decides; not blocking (D-028)** | [04](sections/04-iso-certification-strategy.md) | [04](meeting-guides/04-iso-certification.md) | 2026-10-19 | Senior partner: goal and timing |
 | 05 | Document lifecycle and workflows | 6 | Owner agreed (combined with 08) | [05+08](sections/05-document-lifecycle-and-workflows.md) | — | 2026-10-20 | Grilling Round 8 |
@@ -18,16 +18,16 @@ Status of each section. A section closes only after owner/partner review, never 
 | 09 | Activity log and integrity | 8 | Owner agreed; lawyer review of retention pending | [09](sections/09-audit-trails-and-integrity.md) | — | 2026-10-20 | Grilling Round 11 |
 | 10 | Authenticity and certified true copies | 5 | Owner agreed; lawyer review pending | [10](sections/10-authenticity-and-certified-true-copies.md) | [10–11](meeting-guides/10-11-legal-authenticity-and-privacy.md) | 2026-10-19 | Section 03 |
 | 11 | Philippine legal and regulatory research | 5 | Owner agreed; lawyer and tax review pending | [11](sections/11-philippine-legal-and-regulatory-research.md) | [10–11](meeting-guides/10-11-legal-authenticity-and-privacy.md) | 2026-10-19 | Section 03 |
-| 12 | Security and antivirus | 7–8 | Owner agreed; **updated for D-115** (Q8) | [12](sections/12-security-and-antivirus.md) | — | 2026-12-09 | Grilling Round 17 |
-| 13 | Database and search architecture | 9 | **Reopened by D-115** (Round 17 Q5) | [13](sections/13-database-and-search-architecture.md) | — | 2026-12-09 | Grilling Round 17 |
-| 14 | Storage and server requirements | 10 | **Reopened by D-115** (Round 17 Q9) | [14](sections/14-storage-and-server-requirements.md) | — | 2026-12-09 | Grilling Round 17 |
+| 12 | Security and antivirus | 7–8 | **Rewritten for Masinop** (Round 17, D-117 to D-128) | [12](sections/12-security-and-antivirus.md) | — | 2026-12-09 | — |
+| 13 | Database and search architecture | 9 | **Rewritten for Masinop** (Round 17, D-117 to D-128) | [13](sections/13-database-and-search-architecture.md) | — | 2026-12-09 | — |
+| 14 | Storage and server requirements | 10 | **Rewritten for Masinop** (Round 17, D-117 to D-128) | [14](sections/14-storage-and-server-requirements.md) | — | 2026-12-09 | — |
 | 15 | Backup, retention, DR | 10 | Owner agreed; lawyer A23–A30 pending | [15](sections/15-backup-retention-and-disaster-recovery.md) | — | 2026-10-21 | Grilling Round 13 |
-| 16 | ERP integration and data model | 9 | **Reopened by D-115** (Round 17 Q4–Q5) | [16](sections/16-erp-integration-and-data-model.md) | — | 2026-12-09 | Grilling Round 17 |
-| 17 | MVP scope and prioritisation | 11 | **Reopened by D-115** (Round 17 Q4, Q7, Q8, Q11) | [17](sections/17-mvp-scope-and-prioritisation.md) | [18](meeting-guides/18-costs-and-pricing.md) | 2026-12-09 | Grilling Round 17 |
-| 18 | Cost estimates and operating model | 10 | **Reopened by D-115** (Round 17 Q10) | [18](sections/18-cost-estimates-and-operating-model.md) | [18](meeting-guides/18-costs-and-pricing.md) | 2026-12-09 | Grilling Round 17 |
-| 19 | Risk register | all | Owner agreed; **updated for D-115** (re-plan risks) | [19](sections/19-risk-register.md) | [18](meeting-guides/18-costs-and-pricing.md) | 2026-12-09 | Monthly review; RK-86 to RK-90 to review |
-| 20 | Architecture proposal | 12 | **Reopened by D-115** (Round 17 Q5, Q6, Q9) | [20](sections/20-architecture-proposal.md) | — | 2026-12-09 | Grilling Round 17 |
-| 21 | Implementation roadmap | 12–13 | **Reopened by D-115** (Round 17 Q6, Q7) | [21](sections/21-implementation-roadmap.md) | [18](meeting-guides/18-costs-and-pricing.md) | 2026-12-09 | Grilling Round 17 |
+| 16 | Data model and integrations | 9 | **Rewritten for Masinop** (Round 17, D-117 to D-128) | [16](sections/16-erp-integration-and-data-model.md) | — | 2026-12-09 | — |
+| 17 | Scope, build stages and release gates ([FEATURES.md](FEATURES.md)) | 11 | **Rewritten for Masinop** (Round 17, D-117 to D-128) | [17](sections/17-mvp-scope-and-prioritisation.md) | [18](meeting-guides/18-costs-and-pricing.md) | 2026-12-09 | — |
+| 18 | Cost estimates and operating model | 10 | **Rewritten for Masinop** (Round 17, D-117 to D-128) | [18](sections/18-cost-estimates-and-operating-model.md) | [18](meeting-guides/18-costs-and-pricing.md) | 2026-12-09 | — |
+| 19 | Risk register | all | **Rewritten for Masinop** (Round 17, D-117 to D-128) | [19](sections/19-risk-register.md) | [18](meeting-guides/18-costs-and-pricing.md) | 2026-12-09 | — |
+| 20 | Architecture proposal | 12 | **Rewritten for Masinop** (Round 17, D-117 to D-128) | [20](sections/20-architecture-proposal.md) | — | 2026-12-09 | — |
+| 21 | Implementation roadmap | 12–13 | **Rewritten for Masinop** (Round 17, D-117 to D-128) | [21](sections/21-implementation-roadmap.md) | [18](meeting-guides/18-costs-and-pricing.md) | 2026-12-09 | — |
 
 ## Grilling rounds
 
