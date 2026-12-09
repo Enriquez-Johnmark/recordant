@@ -1,0 +1,184 @@
+//! D-122 criterion 4: password, then an authenticator code; 60-minute idle.
+
+use app::mfa;
+use app::models::User;
+use laravel::db;
+use laravel::model::create;
+use laravel::testing::prelude::*;
+
+async fn user(email: &str) -> laravel::Result<User> {
+    create!(User { name: "Alice", email: email, password: "correct horse battery" }).await
+}
+
+/// Give `user` a confirmed authenticator secret and return the plain secret.
+async fn enrol(user: &User) -> laravel::Result<String> {
+    let secret = mfa::new_secret();
+    let encrypted = mfa::encrypt(&secret)?;
+    db::query!("UPDATE users SET mfa_secret = {encrypted}, mfa_confirmed_at = now() WHERE id = {user.id}")
+        .update()
+        .await?;
+    Ok(secret)
+}
+
+#[laravel::test]
+async fn a_password_alone_does_not_sign_in(app: Application) -> laravel::Result<()> {
+    let alice = user("alice@acme.test").await?;
+    enrol(&alice).await?;
+
+    app.post("/login")
+        .form([("email", "alice@acme.test"), ("password", "correct horse battery")])
+        .await
+        .assert_redirect_to("/login/mfa")
+        .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_wrong_password_is_rejected(app: Application) -> laravel::Result<()> {
+    user("alice@acme.test").await?;
+
+    app.post("/login")
+        .from("/login")
+        .form([("email", "alice@acme.test"), ("password", "nope")])
+        .await
+        .assert_invalid(&["email"])
+        .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn password_then_code_signs_in(app: Application) -> laravel::Result<()> {
+    let alice = user("alice@acme.test").await?;
+    let secret = enrol(&alice).await?;
+
+    let password = app
+        .post("/login")
+        .form([("email", "alice@acme.test"), ("password", "correct horse battery")])
+        .await;
+    let code = mfa::code_at(&secret, mfa::now())?;
+
+    app.post("/login/mfa")
+        .with_cookies_from(&password)
+        .form([("code", code.as_str())])
+        .await
+        .assert_redirect_to("/inbox")
+        .assert_authenticated_as(&alice);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_wrong_code_is_rejected(app: Application) -> laravel::Result<()> {
+    let alice = user("alice@acme.test").await?;
+    enrol(&alice).await?;
+
+    let password = app
+        .post("/login")
+        .form([("email", "alice@acme.test"), ("password", "correct horse battery")])
+        .await;
+
+    app.post("/login/mfa")
+        .with_cookies_from(&password)
+        .from("/login/mfa")
+        .form([("code", "000000")])
+        .await
+        .assert_invalid(&["code"])
+        .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_code_cannot_be_used_twice(app: Application) -> laravel::Result<()> {
+    let alice = user("alice@acme.test").await?;
+    let secret = enrol(&alice).await?;
+    let code = mfa::code_at(&secret, mfa::now())?;
+
+    let first = app.post("/login").form([("email", "alice@acme.test"), ("password", "correct horse battery")]).await;
+    app.post("/login/mfa").with_cookies_from(&first).form([("code", code.as_str())]).await.assert_authenticated();
+
+    let second = app.post("/login").form([("email", "alice@acme.test"), ("password", "correct horse battery")]).await;
+    app.post("/login/mfa")
+        .with_cookies_from(&second)
+        .form([("code", code.as_str())])
+        .await
+        .assert_invalid(&["code"])
+        .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_code_step_expires_after_five_minutes(app: Application) -> laravel::Result<()> {
+    let alice = user("alice@acme.test").await?;
+    let secret = enrol(&alice).await?;
+
+    let password = app.post("/login").form([("email", "alice@acme.test"), ("password", "correct horse battery")]).await;
+    app.travel(6.minutes());
+    let code = mfa::code_at(&secret, mfa::now())?;
+
+    app.post("/login/mfa")
+        .with_cookies_from(&password)
+        .form([("code", code.as_str())])
+        .await
+        .assert_redirect_to("/login")
+        .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn first_sign_in_enrols_an_authenticator(app: Application) -> laravel::Result<()> {
+    let alice = user("alice@acme.test").await?;
+
+    let password = app
+        .post("/login")
+        .form([("email", "alice@acme.test"), ("password", "correct horse battery")])
+        .await;
+    password.assert_redirect_to("/mfa/setup").assert_guest();
+
+    let setup = app.get("/mfa/setup").with_cookies_from(&password).await;
+    setup.assert_inertia().component("auth/MfaSetup").has("qr").has("secret");
+    let secret = setup.assert_inertia().prop("secret").and_then(|v| v.as_str()).expect("secret prop").to_owned();
+
+    let code = mfa::code_at(&secret, mfa::now())?;
+    app.post("/mfa/setup")
+        .with_cookies_from(&setup)
+        .form([("code", code.as_str())])
+        .await
+        .assert_redirect_to("/inbox")
+        .assert_authenticated_as(&alice);
+
+    let stored: Option<String> = db::query!("SELECT mfa_secret FROM users WHERE id = {alice.id}").scalar().await?;
+    let stored = stored.expect("secret stored");
+    assert_ne!(stored, secret, "the secret is stored encrypted");
+    assert_eq!(mfa::decrypt(&stored)?, secret);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn guests_cannot_reach_the_inbox(app: Application) {
+    app.get("/inbox").await.assert_redirect_to("/login");
+}
+
+#[laravel::test]
+async fn sessions_end_after_60_idle_minutes(app: Application) -> laravel::Result<()> {
+    let alice = user("alice@acme.test").await?;
+    let secret = enrol(&alice).await?;
+
+    let password = app.post("/login").form([("email", "alice@acme.test"), ("password", "correct horse battery")]).await;
+    let code = mfa::code_at(&secret, mfa::now())?;
+    let signed_in = app.post("/login/mfa").with_cookies_from(&password).form([("code", code.as_str())]).await;
+
+    app.travel(59.minutes());
+    let active = app.get("/inbox").with_cookies_from(&signed_in).await;
+    active.assert_ok();
+
+    app.travel(61.minutes());
+    app.get("/inbox").with_cookies_from(&active).await.assert_redirect_to("/login");
+
+    Ok(())
+}
