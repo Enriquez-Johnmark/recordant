@@ -1,5 +1,7 @@
 # 16 — ERP Integration and Data Model
 
+> **Reopened by D-115 / D-116 (2026-12-09).** Written for the Officetul module; the parts listed in [REPLAN-STANDALONE.md](../REPLAN-STANDALONE.md) are being re-decided in Grilling Round 17. This section is rewritten after that round.
+
 ## 1. Purpose
 
 Define **what Officetul Documents stores** (its tables, keys and rules), **how other Officetul apps connect to it** (Links, record panels, permissions, events), and **how stored files and database rows stay consistent**. Uses the agreed terms in [GLOSSARY.md](../GLOSSARY.md).

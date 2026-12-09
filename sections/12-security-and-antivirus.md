@@ -1,5 +1,7 @@
 # 12 — Security and Antivirus
 
+> **Re-plan note (2026-12-09).** The DMS is now standalone (D-115, D-116). Where this section relies on Officetul login, roles or maintainer, those are now ours; see [REPLAN-STANDALONE.md](../REPLAN-STANDALONE.md).
+
 ## 1. Purpose
 
 Make sure **no uploaded file can harm Officetul, its users or other companies** (Part A, file pipeline), and that **one company never sees another company's Documents, while people inside a company see only what they should** (Part B, access and isolation). Activity log protection is in [Section 09](09-audit-trails-and-integrity.md).

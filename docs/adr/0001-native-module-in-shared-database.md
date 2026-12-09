@@ -1,6 +1,6 @@
 # 0001 — Documents is a native Officetul module in the shared database
 
-**Status:** Accepted, 2026-10-21. Decisions D-002, D-007, D-010, D-075 (also D-074, D-096). Subject to the D-013 code review.
+**Status:** Superseded by [0007](0007-standalone-app-on-laravel-for-rust.md) (D-115, D-116), 2026-12-09. Was accepted 2026-10-21. Decisions D-002, D-007, D-010, D-075 (also D-074, D-096). Subject to the D-013 code review.
 
 ## Context
 

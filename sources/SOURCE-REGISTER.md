@@ -35,3 +35,5 @@ One row per source cited in section documents. Research notes in [`../research/`
 | S-020 | Xero Philippines pricing | Xero | https://www.xero.com/ph/pricing-plans/ | 2 | 2026-10-18 | 02 | Hubdoc included; USD |
 | S-021 | Juan pricing | Juan | https://juan.ac/pricing | 2 | 2026-10-18 | 02 | PHP anchor |
 | S-022 | AWS S3 price list, ap-southeast-1 | AWS | https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/ap-southeast-1/index.json | 2 | 2026-10-18 | 02 | Published 2026-10-15 |
+| S-023 | Laravel for Rust (landing page, FAQ, benchmarks) | Laravel | https://laravel.com/rust | 2 | 2026-12-09 | Re-plan, ADR 0007 | Vendor page; performance figures are vendor-run, not independently verified |
+| S-024 | Laravel for Rust: Installation | Laravel | https://laravel.com/rust/docs/installation | 2 | 2026-12-09 | Re-plan, ADR 0007 | States beta status and possible breaking changes before 1.0; docs version 0.x |

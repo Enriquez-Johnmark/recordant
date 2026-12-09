@@ -2,12 +2,14 @@
 
 Baseline as of 2026-10-18. Update this file when facts change, and link to the decision or source that changed them.
 
+> **2026-12-09:** the Officetul agreement is cancelled. The DMS is a **standalone app** (D-115) on **Laravel for Rust with Inertia** (D-116). Rows about Officetul below are history. See [REPLAN-STANDALONE.md](REPLAN-STANDALONE.md).
+
 ## People
 
 | Role | Responsibility in discovery |
 |---|---|
 | Project owner | Drives discovery, reviews documents, relays questions to the senior partner, owns technical decisions. |
-| Senior partner | Business decision-maker. Approves problem, customer, scope, and budget. **Owns the ISO decision** (D-028). |
+| Senior partner | Business decision-maker *(whether this still holds after D-115 is Round 17 Q2)*. Approves problem, customer, scope, and budget. **Owns the ISO decision** (D-028). |
 | Claude | Researches, drafts documents, runs grilling rounds, keeps the trackers current. Does not decide. |
 
 ## What we know
@@ -19,11 +21,12 @@ Baseline as of 2026-10-18. Update this file when facts change, and link to the d
 | **ISO certification is a future goal.** Which standard and when is **the senior partner's decision and does not block discovery** (D-028). The Documents app is built ISO-ready in the meantime (D-011). | Verified fact (stated by owner) |
 | Candidate segments: Philippine law firms, accounting/bookkeeping firms, construction and project-based firms, other document-heavy organisations. | Verified fact that these are *candidates*; none is a confirmed customer |
 | The discovery workspace started empty on 2026-10-18. No prior research exists in it. | Verified fact |
-| The DMS will be sold as a module of the ERP. The senior partner sells the ERP as a one-stop shop. | Decision D-002 |
+| ~~The DMS will be sold as a module of the ERP.~~ **Superseded:** the Officetul agreement is cancelled; the DMS is a standalone product with its own login, users, companies and database. | Decision D-115 (supersedes D-002) |
+| The app is built on **Laravel for Rust** (a Rust full-stack framework, **beta 0.x**, breaking changes possible before 1.0) with **Inertia** and React. PostgreSQL is its default database; MySQL is supported. | Decision D-116; Verified fact (laravel.com/rust, 2026-12-09) |
 | The ERP's clients are SMEs across industries (law, accounting, construction, others), and most work heavily on paper. | Owner's observation (D-003, D-006); not measured |
 | The owner describes the goal as "digitising" clients' paper documents. The owner wants both an archive and document control (Round 2 Q2). | Owner's statement |
 | The ERP is called **Officetul**. It is **multi-tenant**, built on Laravel with Inertia and React, and organised as apps (Accounting, Inventory, …) in the style of Odoo or ERPNext. | Verified fact (owner, Round 2 Q7) |
-| **Repository access comes only after discovery, planning and design are complete.** How tenancy is implemented (shared database with a tenant column, a database per tenant, a package) is unknown. | Verified fact (owner); a major design risk |
+| *(History, no longer relevant after D-115)* **Repository access comes only after discovery, planning and design are complete.** How tenancy is implemented (shared database with a tenant column, a database per tenant, a package) is unknown. | Verified fact (owner); a major design risk |
 | Which ISO standard and when: the senior partner decides ([Section 04](sections/04-iso-certification-strategy.md)); the app stays ISO-ready (D-011). | Future goal, owned by the senior partner (D-028) |
 | The idea of scanners uploading straight into the DMS raised concerns: who supplies scanners, and who maintains and secures any "script". | Owner's statement (Round 2 Q3) |
 
@@ -55,6 +58,8 @@ Full list: [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md).
 - That law, accounting, and construction firms need the same product.
 - That a DMS can make an organisation ISO-certified or legally compliant.
 - Anything about the ERP's code, schema, data model, users, or hosting.
+- That Laravel for Rust supports a feature until the spike has shown it (OQ-034).
+- That Officetul's clients, name or work product may be used, until OQ-032 is answered.
 - That multi-tenancy, OCR, AI, or a separate search engine is needed.
 - That the latest upload is the authoritative version of a document.
 - That a file hash proves who signed a document, whether it is true, or whether it is legally valid.

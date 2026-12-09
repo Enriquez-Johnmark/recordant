@@ -1,5 +1,7 @@
 # 18 — Cost Estimates and Operating Model
 
+> **Reopened by D-115 / D-116 (2026-12-09).** Written for the Officetul module; the parts listed in [REPLAN-STANDALONE.md](../REPLAN-STANDALONE.md) are being re-decided in Grilling Round 17. This section is rewritten after that round.
+
 ## 1. Purpose
 
 Estimate **what it costs to run** Officetul Documents and **who runs it**, and give the senior partner the numbers needed to decide pricing (D-018). This section **does not set a price**.
