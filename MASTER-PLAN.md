@@ -2,9 +2,9 @@
 
 **Guiding principle:** build the right product before building the product.
 
-> **Re-plan in progress (2026-12-09).** The Officetul agreement is cancelled. The DMS is now a **standalone app** (D-115) built on **Laravel for Rust with Inertia** (D-116). Phases 1, 2 and 9–12 are partly reopened. See [REPLAN-STANDALONE.md](REPLAN-STANDALONE.md) for what still stands and for Grilling Round 17.
+> **Re-plan (2026-12-09).** The Officetul agreement is cancelled. The DMS is now **Masinop**, a standalone app (D-115, D-118), built on **Laravel for Rust with Inertia and PostgreSQL** (D-116, D-121). Round 17 was answered (D-117 to D-128). The build scope is the complete product in [FEATURES.md](FEATURES.md) (D-126). There are no dates (D-123), and pricing and hosting are deferred (D-125, D-126).
 
-**Destination:** a partner-approved discovery package (problem, customer, scope, legal position, architecture, costs, risks, roadmap; ISO certification is a future goal owned by the senior partner, D-028) that is mature enough to hand to implementation. Only then is a coding-agent implementation prompt written.
+**Destination:** an owner-approved discovery package (problem, customer, scope, legal position, architecture, costs, risks, roadmap; ISO certification is a future goal owned by the senior partner, D-028) that is mature enough to hand to implementation. Only then is a coding-agent implementation prompt written.
 
 ## Working method
 
@@ -37,29 +37,30 @@ Inspected 2026-10-18 (mattpocock-skills plugin v1.3.1, installed via AI Hero).
 | # | Phase | Main outputs | Exit condition | Status |
 |---|---|---|---|---|
 | 0 | Setup and workflow | This workspace, skills inventory, tracking files | Workflow, scope, and decision process documented | **Done (pending owner review)** |
-| 1 | Business problem and opportunity | Section 01 | Partner agrees on the problem statement and target-customer hypothesis, or names the evidence needed to decide | **Reopened by D-115:** customer and approver (Round 17 Q1–Q2) |
-| 2 | Market and competitors *(re-scoped)* | Section 02, competitor appendix | ERP-embedded document apps understood; module pricing approach proposed | **Reopened by D-115:** now standalone DMS competitors, not ERP-embedded apps |
+| 1 | Business problem and opportunity | Section 01 | Partner agrees on the problem statement and target-customer hypothesis, or names the evidence needed to decide | **Re-decided:** every paper-heavy organisation (D-117); senior partner role open (OQ-036) |
+| 2 | Market and competitors *(re-scoped)* | Section 02, competitor appendix | ERP-embedded document apps understood; module pricing approach proposed | **Re-scoped:** standalone DMS alternatives (Section 02) |
 | 3 | Philippine SME workflows *(re-scoped)* | Section 03, from desk research + client document profile | Prioritised document types and Officetul record links for the MVP | **Owner agreed (D-023 to D-027)** |
 | 4 | ISO certification objectives | Section 04, ISO mapping | Certification-support objectives and gaps documented | **Drafted. ISO is a future goal; senior partner decides; not blocking (D-028)** |
 | 5 | Legal, authenticity, records governance | Sections 10–11 | Legal assumptions, required controls, questions for a lawyer recorded | **Owner agreed (D-029 to D-034); professional review pending** |
 | 6 | Lifecycle, versioning, approvals | Sections 05, 08 | Lifecycle rules agreed | **Owner agreed (D-035 to D-043)** |
 | 7 | Files, upload security, OCR | Sections 06, 07, 12; file-format matrix | File-processing requirements documented | **Owner agreed (D-044 to D-051); OCR benchmark pending** |
 | 8 | Security, audit, isolation | Sections 09, 12 | Critical controls and audit objectives agreed | **Owner agreed (D-052 to D-063)** |
-| 9 | Database, search, storage, ERP | Sections 13, 16 | Data and integration decisions approved | **Reopened by D-115:** database engine and Link targets (Round 17 Q4–Q5); no code review (D-013 superseded) |
-| 10 | Infrastructure, cost, backup, DR | Sections 14, 15, 18 | Operating model is financially and operationally realistic | **Partly reopened:** hosting and standalone cost model (Round 17 Q9–Q10); backup design stands |
-| 11 | MVP scope | Section 17 | Partner approves scope and release boundaries | **Reopened by D-115:** scope, team, accounts, pilot (Round 17 Q4, Q7, Q8, Q11) |
-| 12 | Architecture and roadmap | Sections 19–21, ADRs | Requirements and architecture mature enough to plan implementation | **Reopened by D-115, D-116:** ADR 0007 supersedes 0001; architecture and roadmap rewritten after Round 17 |
-| R | Standalone re-plan | [REPLAN-STANDALONE.md](REPLAN-STANDALONE.md), Round 17, rewritten Sections 01, 02, 13, 14, 16–18, 20, 21, framework spike | Round 17 answered; reopened sections agreed; the spike passes, or the owner chooses the fallback | **In progress (started 2026-12-09)** |
+| 9 | Database, search, storage, ERP | Sections 13, 16 | Data and integration decisions approved | **Re-decided:** PostgreSQL (D-121); Links to Contacts and Projects (D-120) |
+| 10 | Infrastructure, cost, backup, DR | Sections 14, 15, 18 | Operating model is financially and operationally realistic | **Deferred:** hosting and pricing (D-125, D-126); backup design stands |
+| 11 | MVP scope | Section 17 | Partner approves scope and release boundaries | **Re-decided:** complete scope in FEATURES.md (D-126); accounts (D-124); pilot (D-127) |
+| 12 | Architecture and roadmap | Sections 19–21, ADRs | Requirements and architecture mature enough to plan implementation | **Re-decided:** ADRs 0007–0008; dateless roadmap (Sections 20–21) |
+| R | Standalone re-plan | [REPLAN-STANDALONE.md](REPLAN-STANDALONE.md), Round 17, rewritten Sections 01, 02, 13, 14, 16–18, 20, 21, framework spike | Round 17 answered; reopened sections agreed; the spike passes, or the owner chooses the fallback | **Round 17 answered (D-117 to D-128); sections rewritten 2026-12-09.** Next: the framework spike (D-122) |
 | 13 | Implementation handoff | Spec, tickets, test plan, coding prompt | All prior gates, including the re-plan, closed or explicitly waived | Not started |
 
 The order follows dependencies: who the customer is (1–3) decides which workflows, laws, and standards matter (4–5), which decide the document model (6), which decides the technical design (7–10) and scope (11–13). Any change to the order is recorded in [DISCUSSION-TRACKER.md](DISCUSSION-TRACKER.md) with its reason.
 
 ## Ground rules
 
-- No application code until Phase 13, unless the owner explicitly waives the gates.
+- No application code until Phase 13, unless the owner explicitly waives the gates. The framework spike (D-122) is throwaway proof code and is allowed as the first Phase 13 step.
 - No dependence on Officetul: its code, database, login, name or clients (D-115; Round 17 Q2).
 - The stack is Laravel for Rust with Inertia (D-116). It is beta, so it is proven by a spike before the build (Round 17 Q6).
-- The database engine is reopened (Round 17 Q5). D-074 (MySQL) held only because the database was shared with Officetul.
+- PostgreSQL, with row-level security as a second isolation layer (D-121).
+- No timeline estimates (D-123). Pricing and hosting are deferred (D-125, D-126), but the hosting requirements stand.
 - Prefer a modular monolith and the fewest moving parts that meet confirmed requirements.
 - Never claim that the DMS makes anyone ISO-certified or legally compliant.
 - Legal conclusions are research, not legal advice. Items needing a Philippine lawyer are flagged.

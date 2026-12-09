@@ -1,5 +1,7 @@
 # Research Index
 
+> **Note (2026-12-09):** R01–R22 were written while the DMS was planned as an Officetul module. Their research findings still hold; their Officetul-specific recommendations are replaced by D-115 to D-128 (see [REPLAN-STANDALONE.md](REPLAN-STANDALONE.md)). Notes are historical records and are not renamed.
+
 Raw research notes live in [`research/`](research/). Each note cites its own sources with access dates and labels its claims. Section documents summarise and link to these notes.
 
 | ID | Title | Question | Status | Used by |

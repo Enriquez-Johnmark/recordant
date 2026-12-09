@@ -49,7 +49,7 @@ Status of each section. A section closes only after owner/partner review, never 
 | 14 | 2026-10-21 | Timeline and team, Should list, production pilot, Inbox visibility, folders-only access, scan-to-email, first-client support, Officetul platform work, usage meters, housekeeping | Q1–Q10 | Answered ("go ahead please" to all recommendations): D-089 to D-098 |
 | 15 | 2026-10-21 | Pipeline workers, purge ledger storage, purge DB user, Security log copy, download CDN, build order, long-lead tasks, risk ownership, risk statuses, first-client criteria, second-client gate, housekeeping | Q1–Q12 | Answered ("go ahead please" to all recommendations): D-099 to D-110 |
 | 16 | 2026-10-21 | Screen sketches: navigation, filing beside the list, attach from a record, sketches decide content not style | Q1–Q4 | Answered ("go ahead please" to all recommendations): D-111 to D-114 |
-| 17 | 2026-12-09 | Standalone re-plan: customers, approver and agreement, name and look, Link targets, database, framework spike, team, accounts, hosting, pricing, pilot, housekeeping ([REPLAN-STANDALONE.md](REPLAN-STANDALONE.md) §4) | Q1–Q12 | **Open.** D-115 and D-116 recorded from the owner's statement |
+| 17 | 2026-12-09 | Standalone re-plan: customers, approver and agreement, name and look, Link targets, database, framework spike, team, accounts, hosting, pricing, pilot, housekeeping ([REPLAN-STANDALONE.md](REPLAN-STANDALONE.md) §4) | Q1–Q12 | Answered: D-117 to D-128 (after D-115, D-116 from the owner's statement) |
 
 ## Change log for sequence
 

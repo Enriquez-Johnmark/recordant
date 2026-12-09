@@ -1,8 +1,8 @@
 # Re-plan: standalone app on Laravel for Rust
 
-**Started:** 2026-12-09. **Triggered by:** D-115 (Officetul agreement cancelled; the DMS becomes a standalone product) and D-116 (stack: Laravel for Rust with Inertia).
+**Started and answered:** 2026-12-09. **Triggered by:** D-115 (Officetul agreement cancelled; the DMS becomes a standalone product) and D-116 (stack: Laravel for Rust with Inertia). **Outcome:** Round 17 answered as D-117 to D-128 (§5). The product is **Masinop** (working name), and its complete scope is in [FEATURES.md](FEATURES.md).
 
-This page is the impact register for the re-plan. It lists which of the 114 earlier decisions are **superseded**, which are **reopened** for Grilling Round 17, and which **still stand**. Sections are not rewritten until Round 17 is answered; until then each affected section carries a banner pointing here.
+This page is the impact register for the re-plan. It lists which of the 114 earlier decisions are **superseded**, which are **reopened** for Grilling Round 17, and which **still stand**. The reopened sections were rewritten on 2026-12-09 after Round 17. The Officetul name was removed from living documents. Historical decision rows and research notes keep their wording.
 
 ---
 
@@ -10,13 +10,14 @@ This page is the impact register for the re-plan. It lists which of the 114 earl
 
 | | Before (D-002, D-007, D-010) | Now (D-115, D-116) |
 |---|---|---|
-| Product | "Officetul Documents", a module of the Officetul ERP | A standalone document management web app, name to be chosen (Round 17 Q3) |
+| Product | "Officetul Documents", a module of the Officetul ERP | **Masinop**, a standalone document management web app (D-118) |
 | Codebase | Inside the Officetul Laravel (PHP) codebase | Its own codebase on **Laravel for Rust** with **Inertia** |
 | Login, users, companies, roles | Reused from Officetul | **Built by us** |
-| Database | Shared Officetul MySQL 8.4 | Our own; engine reopened (Round 17 Q5) |
-| Links | To Officetul records (Expenses, Projects, Customers) | No Officetul records exist; reopened (Round 17 Q4) |
-| Customers and sales channel | Officetul's client base, sold as one-stop ERP | Reopened (Round 17 Q1) |
-| Gate 0 | Senior partner approval, ERP questionnaire, repository access, code review | Reopened (Round 17 Q2, Q6) |
+| Database | Shared Officetul MySQL 8.4 | Our own **PostgreSQL** with row-level security (D-121) |
+| Links | To Officetul records (Expenses, Projects, Customers) | To built-in **Contacts and Projects** (D-120) |
+| Customers and sales channel | Officetul's client base, sold as one-stop ERP | **Every paper-heavy organisation** in the Philippines (D-117) |
+| Gate 0 | Senior partner approval, ERP questionnaire, repository access, code review | **Framework spike** passes or fallback chosen (D-122) |
+| Scope and timeline | MVP, about 8 months, two developers | **Complete product** in stages, no dates (D-123, D-126) |
 
 ## 2. Laravel for Rust: what we know
 
@@ -54,7 +55,7 @@ This page is the impact register for the re-plan. It lists which of the 114 earl
 | D-013 | ERP questionnaire and code review before the build | No ERP to review. Replaced by the framework spike (Round 17 Q6) |
 | D-096 | Officetul platform work by the Officetul maintainer | That work becomes **our build**: MFA and sessions, no "log in as", separate database users, a database version we choose |
 
-### 3.2 Reopened for Round 17
+### 3.2 Reopened for Round 17 (now decided, §5)
 
 | Decision(s) | What is open | Round 17 |
 |---|---|---|
@@ -89,7 +90,7 @@ D-008, D-009, D-011, D-015, D-016, D-022, D-024–D-026, D-028–D-032, D-034–
 
 ---
 
-## 4. Grilling Round 17: questions
+## 4. Grilling Round 17: questions (answered, §5)
 
 Each question has a recommended answer worded so "yes" accepts it.
 
@@ -173,3 +174,24 @@ After the spike:
 - Sections 01, 02, 13, 14, 16, 17, 18, 20 and 21 are rewritten after this round.
 - The Officetul name is replaced across the workspace once Q3 is answered.
 - ADR 0007 records the standalone stack and supersedes ADR 0001.
+
+---
+
+## 5. Round 17 answers (owner, 2026-12-09)
+
+| Q | Owner's answer | Decision |
+|---|---|---|
+| Q1 | Every organisation with heavy paperwork: law, accounting, construction, government and more | D-117: 15 named segments, one industry pack each (FEATURES Stage 13); government and health need research first (RK-91, RK-92) |
+| Q2 | Disregard Officetul; find a good name | D-118: working name **Masinop**; the senior partner's role is still open (OQ-036) |
+| Q3 | Yes | D-119: own menu and plain starter design |
+| Q4 | Disregard Officetul; build standalone | D-120: Links to built-in Contacts and Projects; expenses report dropped |
+| Q5 | PostgreSQL | D-121: PostgreSQL with row-level security and full-text search; ADR 0008 |
+| Q6 | Go ahead; list the features including OCR | D-122: framework spike first; [FEATURES.md](FEATURES.md) Stage 4 lists OCR |
+| Q7 | Don't plan it; we will just build | D-123: no timeline or team plan |
+| Q8 | Go ahead | D-124: invite-only; several companies per user |
+| Q9 | Disregard hosting for now | D-125: deferred; requirements kept |
+| Q10 | Disregard pricing; build the complete product, zero to final | D-126: [FEATURES.md](FEATURES.md) is the scope |
+| Q11 | Yes | D-127: own pilot first; new first-client criteria |
+| Q12 | Clean it up | D-128: Officetul removed from living documents; reopened sections rewritten |
+
+**Name check (2026-12-09):** web searches found no existing software product called Masinop or Talaan. "Arkibo" is close to existing document apps (Arkive, Arhivix, Arkivia). This is not a trademark search (OQ-033).

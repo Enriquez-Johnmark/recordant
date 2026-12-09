@@ -2,7 +2,7 @@
 
 Research, decisions, and planning for a possible Document Management System (DMS) for Philippine SMEs.
 
-> **December 2026:** the DMS is now a **standalone app** built on Laravel for Rust with Inertia, no longer an Officetul module (D-115, D-116). Earlier documents still say "Officetul Documents"; see [REPLAN-STANDALONE.md](REPLAN-STANDALONE.md) for what still applies.
+> **December 2026:** the DMS is now **Masinop** (working name, D-118), a **standalone app** built on Laravel for Rust with Inertia and PostgreSQL (D-115, D-116, D-121). It is no longer an Officetul module. The complete feature list, from zero to final, is in [FEATURES.md](FEATURES.md).
 
 **This workspace holds no application code.** No implementation starts until the research, requirements, major architecture decisions, and MVP scope are approved by the project owner and the senior partner. See [MASTER-PLAN.md](MASTER-PLAN.md) for the approval gates.
 
@@ -10,6 +10,7 @@ Research, decisions, and planning for a possible Document Management System (DMS
 
 | If you want to… | Read |
 |---|---|
+| See every feature we will build, zero to final | [FEATURES.md](FEATURES.md) |
 | Understand what we're doing and in what order | [MASTER-PLAN.md](MASTER-PLAN.md) |
 | See what we know, assume, and don't know | [PROJECT-CONTEXT.md](PROJECT-CONTEXT.md) |
 | See which section is being discussed now | [DISCUSSION-TRACKER.md](DISCUSSION-TRACKER.md) |
@@ -20,7 +21,7 @@ Research, decisions, and planning for a possible Document Management System (DMS
 | Check a citation | [sources/SOURCE-REGISTER.md](sources/SOURCE-REGISTER.md) |
 | See what changed when the DMS became standalone (Dec 2026) | [REPLAN-STANDALONE.md](REPLAN-STANDALONE.md) |
 | See what the app looks like | [design/](design/README.md) (six MVP screen sketches) |
-| Prepare for a partner meeting | Start with the [senior partner briefing pack](meeting-guides/00-senior-partner-briefing-pack.md); detail in [meeting-guides/](meeting-guides/) |
+| Read the old partner meeting guides (archived) | [meeting-guides/](meeting-guides/) |
 
 ## Folder layout
 
@@ -28,7 +29,8 @@ Research, decisions, and planning for a possible Document Management System (DMS
 document-management-system/   (repository root)
 ├── README.md               ← this file
 ├── MASTER-PLAN.md          ← phases, gates, working method
-├── REPLAN-STANDALONE.md    ← standalone re-plan (D-115, D-116): impact and Round 17
+├── FEATURES.md             ← every feature, zero to final, in build stages (D-126)
+├── REPLAN-STANDALONE.md    ← standalone re-plan (D-115 to D-128): impact and Round 17
 ├── PROJECT-CONTEXT.md      ← known / assumed / unknown / must-not-assume
 ├── GLOSSARY.md             ← agreed vocabulary (domain-modeling skill)
 ├── DISCUSSION-TRACKER.md   ← status of every section
@@ -38,8 +40,8 @@ document-management-system/   (repository root)
 ├── research/               ← raw research notes (R01, R02, …), cited
 ├── sources/                ← source register (one row per source)
 ├── sections/               ← one research & decision document per section
-├── meeting-guides/         ← one short partner meeting guide per section
-├── questionnaires/         ← for the Officetul maintainer and the project owner
+├── meeting-guides/         ← partner meeting guides (archived after D-115)
+├── questionnaires/         ← for the lawyer, tax adviser and project owner (ERP questionnaire retired)
 ├── appendices/             ← matrices, traceability (created when needed)
 ├── docs/adr/               ← architecture decision records (D-110a)
 └── design/                 ← MVP screen sketches
