@@ -10,6 +10,7 @@ Everything Masinop will do, from the first line of code to the final product, in
 - **Stage 9** finishes what the second client needs.
 - **Stages 10–16** add the rest of the product: workflow, records management, sharing, industry packs, AI, the platform, and scale.
 - A stage can start before the previous one ends. The **gates** are fixed: nothing ships to that audience until its gate is met.
+- **Build order inside Stages 1–7 follows D-104:** company guard → Document model → **log writer** → file pipeline → capture → search and OCR → Links → operations. In practice, F5.1–F5.6 (log writer, "no log, no access") are built during Stage 2, before downloads and previews ship in Stage 3. The rest of Stage 5 (chain, digest, fixity) can follow.
 - There are no dates (D-123), and pricing is not decided (D-126). Usage is still measured (D-097).
 
 | Stage | Theme | Ends with |
@@ -145,7 +146,7 @@ Everything Masinop will do, from the first line of code to the final product, in
 | F4.15 | Identifiers | TINs and invoice and receipt numbers are normalised from details and OCR text, and found with or without dashes or spaces | D-066 |
 | F4.16 | Type aliases | "OR" and "2307" become Document type filters | D-023, D-066 |
 | F4.17 | Snippets | Built in our code from per-page text, with page numbers | R20 5.9 |
-| F4.18 | Filters and sorting | Document type, Folder, dates, amount, Contact, Project, status | D-071 |
+| F4.18 | Filters and sorting | Document type, Folder, dates, amount, status; Contact and Project filters are added with Stage 6 | D-071 |
 | F4.19 | Search privacy | No suggestions; search terms never stored; only daily counts | D-067 |
 | F4.20 | Search measurements | Time per search, zero-result rate, searchable-text size; watched for the move to a search engine (F16.1) | D-064 |
 | F4.21 | Search and leak test | Taglish, typos, identifier formats; a word only in a Confidential folder must look identical to a word that doesn't exist | D-068 |
@@ -200,7 +201,7 @@ Everything Masinop will do, from the first line of code to the final product, in
 | F7.13 | Hosting chosen | Meets the requirements in D-125 | D-125 |
 | F7.14 | Manual two-company check | Before the pilot | D-091 |
 
-**Gate A — own-company pilot:** Stages 0–7 done; isolation suite green; manual two-company check done; hosting confirmed; processing server isolated; restore point and versioning on; alerts going to the named people; Inbox visibility enforced (D-127, Section 17).
+**Gate A — own-company pilot:** Stages 0–7 done; our company has enough paper for a meaningful pilot (D-017); isolation suite green; manual two-company check done; hosting confirmed; processing server isolated; restore point and versioning on; alerts going to the named people; Inbox visibility enforced (D-127, Section 17).
 
 ## Stage 8 — First-client readiness → **Gate B**
 
@@ -306,6 +307,7 @@ Each pack adds Document types and fields, a Folder template, the right word for 
 | F14.7 | Unlock encrypted files | A password-unlock that makes a searchable Derived copy | D-048 |
 | F14.8 | Per-user search suggestions | Built only from Documents the user can open | D-067 |
 | F14.9 | E-signatures | Sign and request signatures, after legal research | D-014 |
+| F14.13 | Signature status | Shows whether a signed PDF's signature is intact, plus the Supreme Court verification link where one applies | Section 10 |
 | F14.10 | Document templates | Generate letters and contracts from templates using Contact and Project data | **New** |
 | F14.11 | "Copy issued from [Company] records" | Only after a lawyer approves the wording | D-030 |
 | F14.12 | Ask your documents | Questions answered from permitted Documents only, with citations; opt-in per company | **New** |
@@ -324,6 +326,7 @@ Each pack adds Document types and fields, a Folder template, the right word for 
 | F15.8 | Single sign-on | Google and Microsoft sign-in, then SAML for larger clients | **New** |
 | F15.9 | Filipino interface | Filipino UI beside English | **New** |
 | F15.10 | Partner and reseller accounts | Accounting firms managing their clients' companies | **New** (builds on D-124) |
+| F15.11 | Watch-folder agent or browser scanning | Only if a paying client insists; nothing is installed on client PCs otherwise | D-015 |
 
 ## Stage 16 — Scale and enterprise
 
@@ -336,6 +339,8 @@ Each pack adds Document types and fields, a Folder template, the right word for 
 | F16.5 | Load test | Before about 1 million Documents | R20 10.9 |
 | F16.6 | Yearly penetration test and full rebuild drill | External test; rebuild by the person who didn't write the runbook | R20 10.8, D-085 |
 | F16.7 | ISO 27001 evidence | Access, log and backup evidence ready if the company pursues certification | D-011, D-028 |
+| F16.8 | Security hardening | Sandboxed in-browser PDF viewer, a second scan engine, content disarm, stronger container sandboxing (for example gVisor), Inbox rescans on new signatures, archive unpacking, SIEM export | Sections 06, 12 |
+| F16.9 | Recovery extras | A per-company copy-back tool (a manual runbook until then); a third backup copy with another provider; cheaper storage replication at about 1 TB | D-080; R19 |
 
 ---
 
@@ -355,7 +360,8 @@ Each pack adds Document types and fields, a Folder template, the right word for 
 - SMS codes for MFA (D-058).
 - AGPL tools (D-051).
 - Sending files to VirusTotal (D-047).
-- Per-Document permissions (ADR 0006).
 - Check-out locking (D-039).
 - Automatic purge (D-041).
-- Cloud OCR without the company opting in (D-049).
+- Cloud OCR without the company opting in; AWS Textract at all (D-049).
+
+**Not planned, but not ruled out:** per-Document permissions. Folders alone grant access (D-053, ADR 0006), revisited if pilots need per-Document exceptions.
