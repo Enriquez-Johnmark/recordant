@@ -1,6 +1,6 @@
 # 0002 — MySQL FULLTEXT search first, behind a search port
 
-**Status:** Accepted, 2026-10-21. Decisions D-064 (also D-056, D-065, D-066, D-067, D-074).
+**Status:** Superseded by [0008](0008-postgresql-with-row-level-security-and-full-text-search.md) (D-121), 2026-12-09. Was accepted 2026-10-21. Decisions D-064 (also D-056, D-065, D-066, D-067, D-074). The search port, the access filter inside the query and the switch triggers carry over into 0008; the MySQL engine does not.
 
 ## Context
 

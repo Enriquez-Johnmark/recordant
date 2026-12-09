@@ -1,127 +1,99 @@
 # 20 — Architecture Proposal
 
-> **Reopened by D-115 / D-116 (2026-12-09).** Written for the Officetul module; the parts listed in [REPLAN-STANDALONE.md](../REPLAN-STANDALONE.md) are being re-decided in Grilling Round 17. This section is rewritten after that round.
-
 ## 1. Purpose
 
-Show **how Officetul Documents is put together**: its parts, how files and requests flow, where everything runs, and the few hard-to-reverse choices, recorded as ADRs in [`docs/adr/`](../docs/adr/README.md). It brings together decisions D-001 to D-110; it adds no new product scope.
+Show **how Masinop is put together**: its parts, how files and requests flow, where everything runs, and the few hard-to-reverse choices, recorded as ADRs in [`docs/adr/`](../docs/adr/README.md). It brings together the confirmed decisions up to D-128 and the build stages in [FEATURES.md](../FEATURES.md). It adds no new product scope.
 
 ## 2. Status
 
-**Owner agreed (Round 15, D-099 to D-103, D-110), 2026-10-21.** Source: [R21](../research/R21-architecture-proposal.md). It is designed without the Officetul code and **must be confirmed in the code review** (D-013, §7 below) in the first two weeks of the build. The diagrams have not been rendered, so the mermaid syntax is unchecked.
+**Owner agreed (Round 17, D-116, D-119 to D-122, D-124, D-125), 2026-12-09.** Rewritten for the standalone app (D-115, D-116).
+
+- The earlier version (Round 15, 2026-10-21, source [R21](../research/R21-architecture-proposal.md)) described a module inside the Officetul ERP. That agreement was cancelled (D-115). What changed is listed in [REPLAN-STANDALONE.md](../REPLAN-STANDALONE.md) and [ADR 0007](../docs/adr/0007-standalone-app-on-laravel-for-rust.md).
+- The Round 15 architecture decisions still stand (D-099 to D-103, D-110f). Only the wording that tied them to Officetul changes.
+- Items labelled **Recommendation** are new detail from this rewrite. They are not yet approved.
+- Several framework capabilities are **Open questions until the spike** (§7). The design does not depend on them being built in: where the framework lacks one, a maintained Rust library or our own code fills the gap, or the owner chooses the fallback (D-122).
+- The diagrams have not been rendered, so the mermaid syntax is unchecked.
 
 ## 3. Executive Summary
 
-- **One modular monolith.** Documents is an app inside the Officetul codebase and database (D-002, D-007, D-010). Other apps may use only `Documents\Contracts\*`, `Documents\Events\*` and the React Documents panel (R17 §4.6). *(Verified fact for the native module; Recommendation for the namespace rule)*
-- **Two pieces run outside the Officetul web servers:**
-  - a dedicated **processing server** that reads untrusted files in isolated, network-less containers (D-051, D-077);
-  - **object storage** in five classes: quarantine, originals, derived, exports and digests (D-075). *(Verified fact)*
+- **One standalone modular monolith.** Masinop is its own web app with its own codebase, database, login, users and companies (D-115). It is built on **Laravel for Rust** with Inertia, React, TypeScript and Tailwind (D-116, D-119). *(Verified fact)*
+- **The spike comes first.** The framework is beta (0.x). Before the build, a spike must pass six criteria (D-122). If it fails, the owner chooses the fallback: Laravel (PHP) with the same Inertia React pages. *(Verified fact)*
+- **PostgreSQL** is the database (D-121): row-level security (RLS) as a second layer behind the fail-closed company guard; full-text search behind the same search port (D-064); `timestamptz` times. *(Verified fact)*
+- **We own accounts now.** Login, MFA, sessions, companies, memberships, roles and the staff console are built by us. Accounts are invite-only at first. One user may belong to several companies; every request works in one (D-124). *(Verified fact)*
+- **Links point to built-in Contacts and Projects** (D-120). *(Verified fact)*
+- **Two pieces run outside the web servers:** a dedicated **processing server** that reads untrusted files in isolated, network-less containers (D-051, D-077, D-099), and **S3-compatible object storage** in six classes: quarantine, originals, derived, exports, digests and ledger (D-075, D-100). *(Verified fact)*
 - **Fail closed everywhere:**
-  - no company known → error (D-052);
+  - no company known → error (D-052), and RLS returns no rows (D-121);
   - no clean scan → no Inbox item (D-047);
   - no log entry → no download (D-060);
   - no access → no hint in search (D-056). *(Verified fact)*
-- **Integrity has three layers:**
-  - a write-once Original file with SHA-256 (D-026, D-046, D-075);
-  - a hash-chained Activity log with a daily Log digest in locked storage (D-061);
-  - Fixity checks (D-061). *(Verified fact)*
-- **Recovery has three layers:**
-  - storage versioning for Original files, 35 days (D-073, D-098c);
-  - point-in-time database restore (D-078, D-081);
-  - locked backups in a second region, plus a purge ledger and restore marker so restores never bring back deleted data or rewrite history (D-080, D-084). *(Verified fact)*
-- **Five decisions for the owner** (§8.2). They come from gaps found while drawing the architecture:
-  - where the file-pipeline workers run;
-  - where the purge ledger lives;
-  - how exit deletion gets past the insert-only Activity log;
-  - an off-database copy of the Security log;
-  - how the download domain sets its security headers.
+- **Integrity has three layers:** write-once Original files with SHA-256 (D-046, D-075); a hash-chained Activity log with a daily Log digest in locked storage (D-061); Fixity checks (D-061). *(Verified fact)*
+- **Recovery has three layers:** Original-file versioning for 35 days (D-073, D-098c); point-in-time database restore (D-081); locked backups in a second region, with a purge ledger and restore marker (D-080, D-084, D-100). *(Verified fact)*
+- **Hosting is provider-neutral** (D-125). No provider is chosen. The requirements stand. *(Verified fact)*
+- **Module boundaries** are enforced by Rust crate and module visibility plus tests. *(Recommendation)*
 
 ---
-
-**Round 15 additions:**
-- pipeline workers run on the processing server (D-099);
-- the purge ledger gets its own locked, replicated bucket (D-100);
-- a separate purge database user (D-101);
-- the Security log is copied off the database (D-102);
-- downloads go through a CDN on a separate domain with safety headers (D-103);
-- ClamAV updates run in a separate updater container (D-110f).
 
 ## 4–10. Architecture
 
 ### 1. Context diagram
 
-Who and what Documents talks to. Solid lines are MVP. Dotted lines are Should, later, or proposed in §8.2.
+Who and what Masinop talks to. Solid lines are Stages 0–8. Dotted lines come later.
 
 ```mermaid
 flowchart LR
-  subgraph People
-    U["Company users<br/>capturers, Inbox reviewers,<br/>View / Contribute / Manage holders,<br/>company admins"]
-    OPS["Officetul ops<br/>named on-call person + backup (D-087)"]
-    CP["Copier / scanner<br/>(scan-to-email, Should, D-094)"]
+  U["Company users<br/>capturers, Inbox reviewers,<br/>Folder grant holders, company admins"]
+  STAFF["Our staff<br/>staff console, on-call (D-087, D-095)"]
+  CP["Copier / scanner<br/>(scan-to-email, Stage 10)"]
+  subgraph PR["Primary region — provider chosen later (D-125)"]
+    APP["Masinop web app<br/>Laravel for Rust + Inertia React"]
+    PROC["Processing server<br/>isolated tool containers<br/>(D-051, D-077, D-099)"]
+    DB[("Managed PostgreSQL<br/>RLS, point-in-time restore (D-121)")]
+    BQ[("quarantine")]
+    BO[("originals · derived · exports<br/>originals versioned 35 days")]
+    BG[("digests · ledger<br/>locked (D-061, D-100)")]
+    MAIL["Email service"]
+    INB["Inbound email (Stage 10)"]
   end
-
-  subgraph SG["Singapore (D-076)"]
-    subgraph APP["Officetul web app — Laravel 13 + Inertia + React"]
-      DOCS["Documents module"]
-      OTHER["Other Officetul apps<br/>Accounting, Projects, CRM…"]
-    end
-    PROC["Processing server<br/>16 GB, isolated tool containers<br/>(D-051, D-077)"]
-    DB[("Managed MySQL 8.4<br/>shared Officetul database<br/>(D-074, D-078)")]
-    subgraph OS["Object storage (D-075)"]
-      BQ[("quarantine")]
-      BO[("originals<br/>versioned 35 days")]
-      BD[("derived")]
-      BE[("exports")]
-      BG[("digests<br/>compliance lock")]
-    end
-    SES["Amazon SES inbound<br/>(Should, D-094)"]
-  end
-
-  DL["Download domain<br/>separate registrable domain<br/>(D-051)"]
-
+  DL["Download domain via CDN<br/>(D-103, D-119)"]
   subgraph T2["Second region, separate backup account (D-080)"]
-    VAULT[("Locked backup vault<br/>database + Original files<br/>35 days daily / 120 days monthly")]
-    GR[("Locked replica of Log digests<br/>10 years")]
+    VAULT[("Locked backup vault<br/>database + Original files")]
+    GR[("Locked replicas<br/>digests, ledger")]
   end
-
-  MON["Monitoring and alerts<br/>errors, uptime, queue backlog,<br/>scanner, fixity, digest, backup jobs"]
+  MON["Monitoring and alerts"]
 
   U -- "HTTPS, login + MFA" --> APP
+  STAFF -- "staff console, MFA" --> APP
   U -- "upload parts (presigned)" --> BQ
   U -- "short-lived download / preview" --> DL
   DL --> BO
-  DL --> BD
-  DL --> BE
-  CP -. "email, ≤ 35 MB" .-> SES
-  SES -. "raw message" .-> BQ
-  DOCS <--> OTHER
+  CP -. "email" .-> INB
+  INB -. "raw message" .-> BQ
   APP <--> DB
+  APP --> MAIL
   APP -- "jobs via queue" --> PROC
   PROC <--> BQ
   PROC --> BO
-  PROC --> BD
   PROC <--> DB
   APP --> BG
   DB -. "daily copy" .-> VAULT
-  BO -. "daily copy" .-> VAULT
+  BO -. "daily copy of originals" .-> VAULT
   BG -. "replication" .-> GR
-  APP --> MON
-  PROC --> MON
-  MON --> OPS
-  OPS -- "runbooks, restores, exit jobs" --> APP
+  APP & PROC --> MON
+  MON --> STAFF
 ```
 
 | Actor or system | Role | Label |
 |---|---|---|
-| Company users | Capture, file, search, view and download within their Access levels; company admins run settings and the Activity page | Verified fact (D-053, D-054, D-092) |
-| Officetul ops | On-call duty, alerts, restores, ops-run export for the first client, exit jobs; no access to Documents content for the first client | Verified fact (D-087, D-090, D-095) |
-| Other Officetul apps | Register linkable records and show the Documents panel | Verified fact (D-075) |
-| Processing server | Hash, validate, scan, convert, preview and OCR | Verified fact (D-051, D-077) |
-| Managed MySQL 8.4 | One shared database; Documents adds its own tables | Verified fact (D-074, D-078) |
-| Object storage | Five storage classes with random-ID keys | Verified fact (D-075) |
-| SES inbound | Scan-to-email after the first client; nothing is built for it in the MVP | Verified fact (D-094) |
-| Backup account, second region | Locked vault (Tokyo proposed, OQ-030) and the replicated digests | Verified fact (D-080) |
-| Monitoring | Shared Officetul tools plus new Documents checks | Recommendation (R18 §1.1) |
+| Company users | Capture, file, search, view and download within their Access levels; company admins run settings, users and the Activity page | Verified fact (D-053, D-054, D-092) |
+| Our staff | Create companies and first admins (D-124); on-call, restores, export and exit jobs; **no access to document content** | Verified fact (D-087, D-095, D-128) |
+| Processing server | Hash, validate, scan, convert, preview and OCR | Verified fact (D-051, D-077, D-099) |
+| Managed PostgreSQL | Masinop's own database, with RLS and point-in-time restore | Verified fact (D-121, D-125) |
+| Object storage | Six classes, random-ID keys, versioning, lifecycle rules, compliance-mode lock | Verified fact (D-075, D-100, D-125) |
+| Email service | Sends invitations, password resets and notifications. Officetul used to provide this. Chosen with hosting | Recommendation |
+| Inbound email | Scan-to-email in Stage 10; writes to quarantine only | Verified fact (D-094) |
+| Backup account, second region | Locked vault and the replicated digests and ledger | Verified fact (D-080, D-100) |
+| Monitoring | Errors, uptime, queues, scanner, fixity, chain, digest and backup jobs, alerts to two on-call phones | Verified fact (D-087); tools Recommendation |
 
 ---
 
@@ -131,125 +103,139 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-  subgraph OT["Officetul codebase — one deployable (modular monolith)"]
-    subgraph PLAT["Shared Officetul platform"]
-      AUTH["Login, MFA, sessions<br/>(D-058, D-096)"]
-      ROLES["Roles and role abilities<br/>use · download · export · admin · Inbox reviewer"]
-      TEN["Company (tenancy) model"]
-      QS["Queue, scheduler, mail"]
-      SECLOG["Security log<br/>(Officetul-wide, D-060)"]
-    end
-
-    subgraph ACC["Accounting app (example)"]
-      EXP["Expense pages"]
-      PROV["ExpenseLinkable<br/>implements LinkableRecordProvider"]
-    end
-
-    subgraph DOCS["Documents module"]
-      PUB["Public surface — the only part other apps may use<br/>Documents\Contracts\* · Documents\Events\* · React DocumentPanel"]
-      GUARD["Company guard (D-052) — wraps every model, job, command and query below"]
-      CAP["Capture / Inbox"]
-      DV["Documents and Versions"]
-      FA["Folders and Access"]
-      LNK["Links<br/>provider registry"]
-      SRCH["Search port<br/>+ MySQL FULLTEXT adapter"]
-      PIPE["File pipeline orchestrator"]
-      ALOG["Activity log<br/>writer · sealer · verifier"]
-      FIX["Fixity scheduler"]
-      ADM["Admin, exit, purge ledger,<br/>usage meters"]
-    end
+  ACC["Accounts<br/>login, MFA, sessions, companies, memberships,<br/>roles, staff console, Security log (D-058, D-124)"]
+  GUARD["Company context and guard (D-052)<br/>every request, job and command;<br/>sets the RLS company per transaction (D-121)"]
+  subgraph DOCS["Document modules — one Cargo workspace, one build"]
+    CAP["Capture / Inbox"]
+    PIPE["File pipeline"]
+    DV["Documents and Versions"]
+    FA["Folders and Access"]
+    CPJ["Contacts and Projects"]
+    LNK["Links"]
+    SRCH["Search port<br/>+ PostgreSQL adapter"]
+    ADM["Admin, export, exit, ledger"]
+    FIX["Fixity"]
+    ALOG["Activity log<br/>writer · sealer · verifier"]
   end
-
-  EXP -- "Inertia deferred prop" --> PUB
-  PROV -- "Documents::registerLinkable()" --> PUB
-  PUB --> LNK
-  PUB --> CAP
-  LNK -- "events after commit, both ways" --> ACC
-  CAP --> PIPE
-  PIPE --> DV
-  DV --> SRCH
-  FA --> SRCH
-  LNK --> SRCH
-  CAP & DV & FA & LNK & PIPE & FIX & ADM --> ALOG
-  FA --> ROLES
-  GUARD --> TEN
-  AUTH --> SECLOG
-  PIPE & FIX & ALOG --> QS
+  ACC --> GUARD --> DOCS
+  CAP --> PIPE --> DV
+  LNK --> CPJ
+  DV & FA & LNK --> SRCH
+  CAP & DV & FA & CPJ & LNK & PIPE & FIX & ADM --> ALOG
 ```
 
-#### 2.2 What each component owns *(Verified fact for tables named in Section 16 §6.1; Recommendation for the split into components)*
+#### 2.2 What each component owns *(Verified fact for the rules; Recommendation for the split and the table names, which Section 16 fixes)*
 
 | Component | Owns (tables / storage) | Does | Decisions |
 |---|---|---|---|
-| **Capture / Inbox** | `inbox_items` (state, `filing_intent`), `capture_records` | Upload signing, Inbox review, filing as Official record or Draft, duplicate warning, rejected-item clean-up after 30 days | D-015, D-036, D-042, D-092, D-094, D-098g |
-| **Documents and Versions** | `documents`, `versions`, `original_files`, `derived_files`, `paper_originals`, `document_types`, `document_relations` (Should) | Version states, one Official version (generated column + unique index), write-once content (trigger backstop), Trash, permanent delete with reason category | D-035–D-043, D-070, D-071, D-075, D-082, D-098b |
-| **Folders and Access** | `folders` (parent pointer + `acl_folder_id`, Restricted, Confidential, finance flag), `folder_grants` | Access levels View / Contribute / Manage, "Why can I see this?" and "Who can see this?" | D-053, D-055, D-093, D-098a, D-098f |
-| **Links** | `linked_records` (one stub per Officetul record, "record deleted" flag), `document_links`, `link_types` ("Grants view" off and hidden in the MVP) | Provider registry, enforced morph map, Documents panel, events both ways, nightly consistency check, expenses report | D-019, D-023, D-069, D-072, D-075, D-093 |
-| **Search port + MySQL adapter** | Search table (one row per searchable Version; name to confirm), `version_page_texts`, `document_identifiers`, daily search counters | `DocumentSearch::search(query, viewer)`; one filtered query for hits, totals and facets; snippets only for the returned page | D-056, D-064–D-068 |
-| **File pipeline orchestrator** | File state per upload (`document_file_events`, R13 §4.1; name to confirm); the quarantine, originals and derived buckets | Validate → hash → scan → promote → previews / OCR; held, infected and encrypted cases | D-044–D-049, D-051, D-075 |
-| **Activity log** | `activity_events`, `activity_payloads` (redactable), `activity_seals`; the digests bucket | Writes in the same transaction as the change; seals the per-company chain; daily Log digest; nightly verifier | D-060–D-063, D-084 |
-| **Fixity scheduler** | `fixity_checks` (insert-only) | Checks on arrival and every move; 1/90 of each company's files each night, oldest-checked first; nightly random sample | D-061, D-081 |
-| **Admin, exit, purge ledger** | Exports bucket; purge ledger (outside the database, §8.2 decision 2); usage meters | Ops-run full export, exit job and certificate, restore marker, storage and OCR-page meters (shown, not enforced) | D-033, D-083, D-084, D-090, D-095, D-097 |
+| **Accounts** | `users`, `companies`, `company_memberships`, `invitations`, MFA factors, sessions, `roles`, `security_events` | Invite-only sign-up, login, MFA, sessions, company switcher, roles and abilities, staff console, Security log and its off-database copy | D-054, D-058, D-060, D-095, D-102, D-124 |
+| **Capture / Inbox** | `inbox_items` (state, `filing_intent`), `capture_records` | Upload signing, Inbox review, filing as Official record or Draft, duplicate warning, rejected-item clean-up after 30 days | D-036, D-042, D-092, D-112 |
+| **Documents and Versions** | `documents`, `versions`, `original_files`, `derived_files`, `paper_originals`, `document_types` | Version states, one Official version per Document (unique index), write-once content (trigger), Trash, permanent delete with reason category | D-035–D-043, D-070, D-071, D-075, D-082 |
+| **Folders and Access** | `folders` (parent pointer + `acl_folder_id`, Restricted, Confidential), `folder_grants` | View / Contribute / Manage, "Why can I see this?" and "Who can see this?" | D-053, D-055, D-093, D-098a |
+| **Contacts and Projects** | `contacts`, `projects` | Light records with CSV import for Contacts; soft delete so Links survive | D-120 |
+| **Links** | `document_links`, `link_types` | Labelled links from a Document to a Contact or Project; "deleted" marker; Documents panel on Contact and Project pages | D-019, D-069, D-113, D-120 |
+| **Search port + PostgreSQL adapter** | Search table (one row per searchable Version, with a `tsvector` and GIN index), `version_page_texts`, `document_identifiers`, daily search counters | `search(query, viewer)`; one filtered query for hits, totals and facets; snippets only for the returned page | D-056, D-064–D-068, D-121 |
+| **File pipeline orchestrator** | File state per upload; quarantine, originals and derived buckets | Validate → hash → scan → promote → previews / OCR; held, infected and encrypted cases | D-044–D-049, D-051, D-099 |
+| **Activity log** | `activity_events`, `activity_payloads` (redactable), `activity_seals`; digests bucket | Writes in the same transaction as the change; seals the per-company chain; daily Log digest; nightly verifier | D-060–D-063, D-084 |
+| **Fixity scheduler** | `fixity_checks` (insert-only) | Checks on arrival and every move; 1/90 of each company's files each night; nightly random sample | D-061 |
+| **Admin, export, exit** | Exports bucket; ledger bucket; usage meters | Company settings, user admin, staff-run export, exit job and certificate, purge ledger, restore marker, storage and OCR-page meters (shown, not enforced) | D-033, D-083, D-084, D-090, D-097, D-100, D-101 |
 
-#### 2.3 The public surface *(Recommendation, R17 §4.6)*
+#### 2.3 Module boundaries *(Recommendation)*
 
-| Other apps may use | Example | Rule |
-|---|---|---|
-| `Documents\Contracts\*` | `LinkableRecordProvider`, `RecordSummary`, `RecordVisibility`, the `Documents` facade (`registerLinkable`, `panel`, `recordsDeleted`) | The only Documents PHP namespace other apps may use |
-| `Documents\Events\*` | `DocumentLinked`, `OfficialVersionChanged`, `VersionWithdrawn`, `DocumentTrashed`… | IDs only in payloads; dispatched after commit |
-| React `<DocumentPanel>` | On Expense, Project and Customer pages | Same visibility function as search (D-056) |
+The old design let other Officetul apps call a public PHP namespace, and Pest architecture tests guarded it. Neither exists now (ADR 0007). Masinop has no other apps, but the modules above still need walls.
 
-Two Pest architecture tests enforce this:
-- nothing outside Documents uses `Documents\*` except the public surface;
-- Documents never queries another app's tables, except through a provider's query builders.
+- Each module is a **Rust crate** in one Cargo workspace, or at least a Rust module. It exposes a small public API (`pub`) and keeps its tables, queries and helpers private (`pub(crate)`). The compiler then refuses calls into another module's internals.
+- Only the database layer opens a company-scoped transaction. Modules receive a company context value from it; they can't create one.
+- Tests and CI checks cover what the compiler can't:
+  - no raw SQL outside an allow-listed database module;
+  - every company table has RLS enabled and forced, with a policy (a migration test reads the catalog);
+  - every company table carries the company column and composite keys;
+  - every route is in the two-company sweep (D-052).
+- **Open question:** whether the framework's model layer works with models split across crates. The spike checks it. If not, Rust modules with `pub(crate)` in one crate, plus the same tests, are enough.
 
-#### 2.4 The company guard as a cross-cutting layer *(Verified fact D-052; detail Recommendation, R15 §1.3)*
+#### 2.4 The company guard and row-level security *(Verified fact D-052, D-121; detail Recommendation)*
 
-- Every Documents model uses one trait (for example `BelongsToCompany`). Its scope **throws** when no company is set.
-- On create, the trait fills `tenant_id` and refuses a value from user input.
-- Jobs carry the company and **reset it after** each run.
-- Scheduled commands loop company by company.
-- Code that must cross companies (ops, exit, restore) uses one logged escape, `runAsSystem`.
-- The database adds a backstop: `UNIQUE (tenant_id, id)` on parents, `(tenant_id, parent_id)` foreign keys on children, ULID keys (D-075).
+Two layers. Either one alone should stop a leak.
+
+**Layer 1 — the guard in code:**
+- A request finds the user's **current company** from the session and checks the membership on every request. No membership → 404 (a removed member loses access at once).
+- Every query on a company table needs the company context. A query without it throws. Where the framework's typed scopes allow, it should not compile.
+- On create, the company comes from the context, never from user input.
+- Jobs carry the company ID, set the context per job and clear it after. Scheduled commands loop company by company.
+- Code that must cross companies (exit, restore, ops reports) uses one logged escape, `run_as_system`. It still sets the company for each step.
 - Another company's ID returns **404**.
+
+**Layer 2 — PostgreSQL (D-121):**
+- Each transaction sets the company (for example `SET LOCAL app.company_id`). Every company table has an RLS policy that compares its company column to that setting.
+- If the setting is missing, the policy matches **no rows** and refuses inserts. The database fails closed too.
+- RLS is **forced** on every company table. The web and pipeline database users don't own the tables and can't bypass RLS. Only the migration and purge users can.
+- `SET LOCAL` ends with the transaction, so a pooled connection can't carry one company's setting into the next request. A test proves it.
+
+**Database backstop that stays (D-075):** ULID keys; `UNIQUE (company, id)` on parents; `(company, parent_id)` foreign keys on children, so no row can point at another company's row. D-075 calls the column `tenant_id`. Renaming it `company_id` to match the glossary is a Recommendation for Section 16.
+
+**Open question until the spike (criterion 5):** whether the framework's migrations and connection handling allow RLS policies, `SET LOCAL` per transaction, triggers and separate database users.
+
+#### 2.5 Accounts and companies *(Verified fact D-058, D-095, D-124; detail Recommendation)*
+
+- **Invite-only (D-124).** Our staff create each company and its first admin in the staff console. Company admins invite users by email. Invitations expire. Self-sign-up and online payment come in Stage 15.
+- **Login:** email and password, email verification, password reset, lockout after repeated failures. The framework provides login, registration and email verification (S-023). *(Verified fact)*
+- **MFA (D-058):** authenticator app or passkey, never SMS. Required for company admins and our staff; a company switch requires it for everyone.
+  - **Open question until the spike:** MFA and passkeys were not found on the framework's pages. Criterion 4 proves authenticator-app MFA. Passkeys are checked separately (§11).
+- **Sessions:** 60 minutes idle, 12 hours total; companies may shorten the idle time. Password re-entry before permanent delete, access changes, export and approving support access.
+- **Several companies per user (D-124):**
+  - one login, one membership per company, with its own roles and Folder grants;
+  - switching company regenerates the session and clears cached permissions;
+  - switching into a company that requires MFA asks for it if this session hasn't passed it;
+  - the Inbox, grants, search and logs are always those of the current company.
+- **Staff console:** create and suspend companies, see usage. It never shows document content (D-095). Staff accounts need MFA. Every staff action goes to the Security log.
+- **Security log:** ours now (D-128). Logins, MFA, refused access and later support access. Each entry is copied within about a minute to append-only storage outside the database, kept 2 years (D-102).
+
+#### 2.6 Contacts, Projects and Links *(Verified fact D-120; detail Recommendation)*
+
+- **Contacts** (clients, suppliers, people, agencies) and **Projects** (called Matters, Cases, Jobs or Loans by industry pack) are company tables like any other: guard, RLS and composite keys.
+- A **Link** joins a Document to one Contact or one Project, with a label from `link_types` (D-019). The link row has two typed foreign keys, `contact_id` and `project_id`, with a check that exactly one is set. Both keys include the company. This replaces the old morph map (D-075).
+- Deleting a Contact or Project keeps its Documents and Links. The record is soft-deleted and the Link shows "deleted" (who, when), logged (D-069 rule).
+- Attaching from a Contact or Project page files the Document directly after the checks, not through the Inbox (D-113 rule, flow 3.d).
+- Links grant no access. Folders alone grant access (D-093, ADR 0006).
+- Other systems connect later through the public API (Stage 15).
 
 ---
 
 ### 3. Key flows
 
-#### 3.a Browser upload to filing *(D-046, D-047, D-051, D-075, D-092)*
+#### 3.a Browser upload to filing *(D-046, D-047, D-051, D-092, D-099)*
 
 ```mermaid
 sequenceDiagram
   autonumber
   actor U as Capturer
-  participant W as Officetul web (Documents)
+  participant W as Masinop web
   participant Q as quarantine bucket
   participant P as Pipeline worker (processing server)
   participant T as Tool containers (no network)
   participant O as originals / derived buckets
-  participant DB as MySQL
+  participant DB as PostgreSQL
   U->>W: Ask to upload (name, size, type)
-  W->>W: Guard sets company. Documents on for this company (D-091)?<br/>Size ≤ 1 GB, type on allowlist (D-044, D-045)
+  W->>W: Guard sets company. Size ≤ 1 GB, type on allowlist (D-044, D-045)
   W->>DB: Insert inbox_item (upload_pending) + Capture record
   W-->>U: Presigned part URLs, 5 minutes, random key
   U->>Q: Upload parts (resumable, per-part checksum)
   U->>W: Complete
-  W->>Q: Complete multipart, HEAD to check size
-  W->>DB: State received, queue ValidateAndHash (unique key)
+  W->>Q: Complete multipart, check size
+  W->>DB: State received, queue validate-and-hash (unique key)
   P->>Q: Stream object once
   P->>T: Real type, parse test, pixel and archive limits
   P->>P: SHA-256 computed by our worker (D-046)
   P->>T: ClamAV with hardened limits
   alt infected
     P->>DB: State infected, verdict + fingerprint logged
-    Note over P,Q: Held in quarantine 30 days, then deleted (D-047, D-098i)
+    Note over P,Q: Held in quarantine 30 days, then deleted (D-047)
   else scanner down or timeout
     P->>DB: Retry, alert at 15 min. Never released by timer
   else clean
     P->>O: Copy to originals (object first)
     P->>O: Re-read and re-hash (fixity on move, D-061)
-    P->>DB: One transaction: original_files row (sha256, VersionId)<br/>+ state clean + Activity log event
+    P->>DB: One transaction: original_files row (sha256, object version)<br/>+ state clean + Activity log event
     P->>Q: Delete quarantine copy (row before delete)
     P->>T: Page-image previews, OCRmyPDF/Tesseract eng+fil
     P->>O: Derived files (object before row)
@@ -262,53 +248,50 @@ sequenceDiagram
 ```
 
 **Notes:**
-- A processing failure leaves the Original file downloadable without a preview (S12 §6.2).
+- Steps 4–7 depend on resumable multipart upload to S3-compatible storage. That is **spike criterion 1**. If the framework's storage lacks it, a maintained Rust S3 client signs the parts. *(Open question until the spike)*
+- A processing failure leaves the Original file downloadable without a preview.
 - Password-protected files are held until a company admin accepts the risk (D-048).
-- Duplicates are checked only inside one company. A duplicate in a Folder the uploader can't see is flagged to that Folder's Manage holders, never to the uploader (D-056).
-- Rejected Inbox items are deleted after 30 days, and the deletion is logged (D-092).
+- A duplicate in a Folder the uploader can't see is flagged to that Folder's Manage holders, never to the uploader (D-056).
 
-#### 3.b Search with the access filter inside the query *(D-056, D-064, D-065, D-066, D-067)*
+#### 3.b Search with the access filter inside the query *(D-056, D-064–D-067, D-121)*
 
 ```mermaid
 sequenceDiagram
   autonumber
   actor U as User
-  participant W as SearchController
-  participant S as DocumentSearch port
-  participant H as Query helper
-  participant DB as MySQL (FULLTEXT)
-  U->>W: GET /documents/search?q=meralco 2307
+  participant W as Search page
+  participant S as Search port
+  participant DB as PostgreSQL
+  U->>W: Search "meralco 2307"
   W->>W: Guard sets company, else error (D-052). Role ability use
   W->>S: search(query, viewer)
-  S->>H: Parse the query
-  H-->>S: Words, type filters (2307, OR), identifiers (D-066)
-  S->>DB: ONE query: MATCH on the search table<br/>JOIN folders via acl_folder_id, JOIN folder_grants for this user and roles<br/>WHERE tenant_id = company, not in Trash,<br/>Version kind allowed by Access level (D-065),<br/>Confidential rule (D-055), identifier lookup
+  S->>S: Parse: words, type filters (2307, OR), identifiers (D-066)
+  S->>DB: ONE query: full-text match on the search table (GIN index)<br/>JOIN folders via acl_folder_id, JOIN folder_grants for this user and roles<br/>company = context (and RLS), not in Trash,<br/>Version kind allowed by Access level (D-065),<br/>Confidential rule (D-055), identifier lookup
   DB-->>S: Page of Document IDs + exact total + facets (same filtered query)
   S->>DB: version_page_texts for these IDs only
   S-->>W: Hits with snippets and page numbers
-  W->>DB: Add 1 to the daily search count (and zero-result count). No terms stored (D-067)
+  W->>DB: Add 1 to the daily search count. No terms stored (D-067)
   W-->>U: Results. Cache-Control private, no-store
 ```
 
 **Notes:**
-- No "Did you mean" suggestions (D-067).
+- RLS filters the company a second time. It doesn't replace the Folder filter, which stays in the query.
 - An empty result looks the same whether nothing matches or the matches are hidden (D-056, tested by D-068).
-- In the MVP, Link visibility adds no access path (D-093).
-- A later Meilisearch adapter fits behind the same port, fed by an outbox (R16 §5.2). The switch triggers are in D-064.
+- A dedicated search engine can later fit behind the same port, fed by an outbox. The switch triggers in D-064 stand (F16.1).
 
-#### 3.c Download: "no log, no access" and the separate download domain *(D-051, D-054, D-060)*
+#### 3.c Download: "no log, no access" and the download domain *(D-054, D-060, D-103)*
 
 ```mermaid
 sequenceDiagram
   autonumber
   actor U as User
-  participant W as Officetul web (Documents)
-  participant DB as MySQL
-  participant DL as Download domain
+  participant W as Masinop web
+  participant DB as PostgreSQL
+  participant DL as Download domain (CDN)
   participant O as originals bucket
-  U->>W: GET /documents/{doc}/versions/{ver}/download
-  W->>W: Guard + scoped route binding. Other company's ID gives 404
-  W->>W: Policy: Access level allows this Version<br/>(View = Official only, Contribute = Drafts too)<br/>AND role ability download (D-054)
+  U->>W: Download Version
+  W->>W: Guard + company-scoped lookup. Other company's ID gives 404
+  W->>W: Policy: Access level allows this Version<br/>AND role ability download (D-054)
   alt no download ability
     W-->>U: Page-image preview only
   else allowed
@@ -316,149 +299,79 @@ sequenceDiagram
     alt log write fails
       W-->>U: Refused. No log, no access (D-060)
     else logged
-      W-->>U: 302 to a signed URL, valid about 5 minutes, one object
+      W-->>U: Redirect to a signed URL, about 5 minutes, one object
       U->>DL: GET signed URL
       DL->>O: Fetch the object version
-      DL-->>U: Content-Disposition attachment, nosniff, CSP sandbox
+      DL-->>U: attachment, nosniff, CSP sandbox (D-103)
     end
   end
 ```
 
 **Notes:**
-- Previews follow the same path. Their log entries are grouped per user, per Version, per 10 minutes, and they are served `private, no-store`, keyed by Version, never by fingerprint (S12 B2).
-- Encrypted files have no preview (D-048).
-- Signed URLs are never logged (R15 leak path 13).
-- How the download domain adds `nosniff` and CSP `sandbox` is decision 5 in §8.2.
+- Previews follow the same path. Their log entries are grouped per user, per Version, per 10 minutes. They are served `private, no-store`.
+- Signed URLs are never logged.
+- The download domain is named after the brand (D-119, OQ-033). Whether the chosen CDN can add the two headers is a hosting requirement (D-103, D-125).
 
-#### 3.d Attach from an Officetul record page *(D-036, D-075, D-098h)*
+#### 3.d Attach from a Contact or Project page *(D-113, D-120)*
 
-```mermaid
-sequenceDiagram
-  autonumber
-  actor U as Accountant
-  participant A as Accounting (Expense page)
-  participant D as Documents (panel + Inbox)
-  participant P as Pipeline worker
-  participant DB as MySQL
-  U->>A: Open Expense 881
-  A->>D: Inertia::defer → Documents::panel(expense)
-  D->>DB: Linked Documents this viewer may see (same filter as search)
-  D-->>U: Panel. Same empty state whether none linked or none visible
-  U->>D: Add document (photo of the receipt)
-  D->>DB: inbox_item with filing_intent =<br/>Payment Receipt, Folder, Official or Draft from the type default (D-098h),<br/>link accounting.expense 881 as "receipt for"
-  Note over U,P: Upload, validate, scan and promote as in flow 3.a.<br/>Panel shows "Checking file…"
-  P->>DB: State clean → queue AutoFile
-  D->>D: Re-check at run time: user still Contributes in the Folder,<br/>provider.resolve(881) still exists
-  alt all checks pass
-    D->>DB: One transaction: Document + v1, linked_records stub,<br/>document_links, Activity log events
-    D-->>A: After commit: DocumentLinked (IDs only)
-    A->>A: Clears "missing receipt" on Expense 881
-  else record deleted, Folder trashed or access lost
-    D->>DB: Item stays in the Inbox for a person to file
-  end
-```
+1. A user opens a Contact or Project page. Its Documents panel shows only linked Documents the viewer may open, with the same filter as search. The empty state is the same whether none are linked or none are visible (D-056).
+2. The user attaches a file and chooses the Document type and link label. Masinop creates an Inbox item whose filing intent holds the type, its default Folder, its Official or Draft default (D-098h) and the Link.
+3. The file is uploaded, validated, scanned and promoted as in flow 3.a. The panel shows "Checking file…".
+4. On a clean verdict, an auto-file job re-checks at run time: the user still Contributes in the Folder, and the Contact or Project is not deleted.
+5. If all checks pass, one transaction writes the Document, v1, the Link and the Activity log events. If not, the item stays in the Inbox for a person to file.
 
-**Notes:**
-- If Expense 881 is later deleted, its Link stays and is marked "record deleted" (D-069).
-- The nightly consistency check catches bulk deletes that fire no event (R17 §4.2).
-- The expenses report counts only an Official, non-Trash Document of the right type (D-072).
-
-#### 3.e Restore with purge-ledger replay and restore marker *(D-079, D-084, D-085)*
+#### 3.e Restore with purge-ledger replay and restore marker *(D-079, D-084, D-085, D-100)*
 
 ```mermaid
 sequenceDiagram
   autonumber
-  actor OP as On-call ops
-  participant APP as Officetul + Documents
-  participant RDS as Managed MySQL
+  actor OP as On-call (our staff)
+  participant APP as Masinop
+  participant DB as Managed PostgreSQL
   participant ST as originals bucket / backup vault
-  participant L as Purge ledger (outside DB)
+  participant L as Purge ledger (ledger bucket)
   participant G as Log digests (locked)
   OP->>APP: Freeze: maintenance mode, stop workers and scheduler,<br/>turn off outbound and inbound email
-  OP->>RDS: Restore to time T as a NEW instance
-  OP->>ST: Every original_files row: object present?<br/>Restore missing ones from versioning or the vault, update VersionId
+  OP->>DB: Point-in-time restore to time T as a NEW instance
+  OP->>ST: Every original_files row: object present?<br/>Restore missing ones from versioning or the vault
   OP->>ST: Re-hash restored objects, write fixity_checks rows (D-061)
   OP->>APP: Orphan sweep, report only, never auto-delete
   OP->>L: Read entries after T (skip purges caused by our own bug)
-  OP->>APP: Re-apply each deletion: rows, objects, old object versions
+  OP->>APP: Re-apply each deletion as the purge user (D-101)
   OP->>G: Verify each company's chain against the digests
-  OP->>APP: Insert a restore marker per affected company:<br/>T, ticket, last digest that verifies, digests covering the lost range
+  OP->>APP: Insert a restore marker per affected company
   OP->>APP: Reopen. Derived files regenerate in the background
   OP->>OP: Tell affected companies. Incident procedure decides on breach notice (D-032)
 ```
 
 **Notes:**
 - Lost Activity log entries are never rewritten or invented. The locked digests prove they existed (D-084).
-- A restore for one company is done on a side instance, with an insert-if-absent copy-back through the guard. It is never an in-place rollback (R19 §5.1).
-- Targets: everyday incident 5 minutes / 4 business hours; disaster 24 hours / 2 business days (D-079). The disaster target is published only once infrastructure as code exists (C-15, R20 §5).
+- A restore for one company uses a side instance and an insert-if-absent copy-back through the guard. It is never an in-place rollback.
+- The Security log's off-database copy (D-102) keeps evidence that the restore would otherwise erase.
+- Targets: everyday incident 5 minutes / 4 business hours; disaster 24 hours / 2 business days (D-079). The disaster target is published only once infrastructure as code exists (F7.12).
 
 ---
 
 ### 4. Deployment view
 
-```mermaid
-flowchart TB
-  subgraph SG["Singapore — Officetul's provider, or AWS ap-southeast-1 (D-076)"]
-    subgraph APPS["Officetul app servers (shared)"]
-      WEB["PHP-FPM web + Inertia SSR if used"]
-      LQ["Light queues: Activity log sealer, events,<br/>notifications, digest, reconciliation<br/>+ scheduler"]
-    end
-    subgraph PS["Processing server — 16 GB, 4 vCPU (D-077)"]
-      PW["Pipeline workers (Laravel CLI)<br/>queues: validate · scan · convert · ocr · fixity<br/>own .env, own DB user, own storage role (§8.2 decision 1)"]
-      subgraph NET["Internal container network, no internet"]
-        CLAM["clamd<br/>(Unix socket)"]
-        GOT["Gotenberg / LibreOffice"]
-        TIKA["Tika ≥ 3.2.2"]
-      end
-      CLI["Per-job containers, network none:<br/>Poppler · OCRmyPDF/Tesseract · libvips"]
-      FRESH["freshclam updater<br/>outbound to signature mirror only"]
-    end
-    RDS[("Managed MySQL 8.4<br/>Multi-AZ, 35-day point-in-time restore")]
-    S3[("Object storage<br/>quarantine · originals · derived · exports · digests")]
-    SES["SES inbound (Should)"]
-    CDN["Download domain"]
-  end
-  subgraph TK["Second region, backup account (Tokyo proposed, OQ-030)"]
-    VLT[("Compliance-locked vault")]
-    DGR[("Locked digest replica")]
-  end
-  MONI["Error tracking, uptime, metrics, alarms → two on-call phones"]
-
-  WEB --> RDS
-  LQ --> RDS
-  WEB --> S3
-  PW --> RDS
-  PW --> S3
-  PW --> CLAM
-  PW --> GOT
-  PW --> TIKA
-  PW --> CLI
-  FRESH --> CLAM
-  CDN --> S3
-  RDS -.-> VLT
-  S3 -.-> VLT
-  S3 -.-> DGR
-  APPS --> MONI
-  PS --> MONI
-```
+The context diagram (§1) shows where each part runs. This table adds the isolation rules.
 
 | Where | What runs | Isolation and notes | Label |
 |---|---|---|---|
-| **Officetul app servers** (shared) | Web requests, upload signing, search, downloads (redirects only), Documents panel; light queues (sealer, events, notifications, digest, reconciliation) and the scheduler | File bytes never pass through PHP-FPM; the request body limit stays small (D-046, R13 §1.3) | Verified fact (D-046); placement Recommendation |
-| **Processing server** (new, dedicated) | Pipeline workers plus tool containers: ClamAV, Gotenberg/LibreOffice, Tika, Poppler, OCRmyPDF/Tesseract, libvips | Each tool in its own container, unprivileged, read-only root, tmpfs scratch wiped per job, CPU/memory/time limits; **no network** for the tools; Gotenberg and Tika on an internal network with no route out (D-051, S12 §6.3) | Verified fact (D-051, D-077) |
-| **freshclam** | Signature updates | The one tool container that needs outbound access, only to the ClamAV mirror. It writes signatures to a volume that clamd reads; clamd itself has no network. Alert when signatures are over 24 h old (S12 §6.2). | Recommendation (resolves "no network" for ClamAV) |
-| **Managed MySQL 8.4** | All Officetul and Documents tables | At least three database users: web app, pipeline workers, migrations (D-061, D-096); a fourth "purge" user is proposed in §8.2 decision 3 | Verified fact (D-078, D-061) |
-| **Object storage** | Five classes; keys hold random IDs only | Web role can't read quarantine; only the pipeline role can (R13 §4.1). Originals versioned 35 days, no Object Lock (D-073, D-098c). Digests compliance-locked 10 years (D-061, D-062). | Verified fact |
-| **Backup account, second region** | AWS Backup daily copies of the database and Original files; locked digest replica | Own root user with hardware MFA held by two people; own encryption keys; no standing access from the main account (R19 §3.5). Not backed up: Derived files, quarantine, exports (D-080). Non-AWS hosting: XtraBackup + 5-minute binlogs + a locked copy of originals in AWS Singapore. | Verified fact (D-080); controls Recommendation |
-| **SES inbound** | Scan-to-email | After the first client (D-094); writes to quarantine only | Verified fact |
-| **Network** | TLS everywhere; the processing server has no public inbound ports; the database is reachable only from app servers and the processing server | | Recommendation (D-059 for TLS) |
+| **Web servers** | The Rust web process and light jobs. File bytes never pass through it; the request body limit stays small | No Inertia server-side rendering: every page is behind login | Verified fact (D-046); no SSR Recommendation |
+| **Processing server** | Pipeline worker plus tool containers: ClamAV, Gotenberg/LibreOffice, Tika, Poppler, OCRmyPDF/Tesseract, libvips | Each tool unprivileged, read-only root, scratch wiped per job, CPU/memory/time limits, **no network** (D-051). The worker has its own environment file with no web secrets, a database user limited to pipeline tables, and the only storage role that can read quarantine (D-099) | Verified fact |
+| **ClamAV updater** | Signature updates | The one container with outbound access, only to the signature mirror; alert when signatures are over 24 h old | Verified fact (D-110f) |
+| **Managed PostgreSQL** | All Masinop tables | Database users: web app, pipeline worker, migrations, purge (D-061, D-099, D-101). Web and pipeline users can't bypass RLS and may only insert and read log rows | Verified fact (D-121); user list Recommendation |
+| **Object storage** | Six classes; keys hold random IDs only | Web role can't read quarantine. Originals versioned 35 days, no Object Lock (D-073, D-098c). Digests compliance-locked 10 years (D-062). Ledger locked at least 120 days (D-100) | Verified fact |
+| **Backup account, second region** | Daily copies of the database and Original files; locked replicas of digests and ledger | Own root login with MFA held by two people; own keys; no standing access from the main account. Not backed up: Derived files, quarantine, exports (D-080). The copy mechanism depends on the provider (D-125) | Verified fact (D-080); controls Recommendation |
+| **CDN / download domain** | Signed downloads and previews | Separate registrable domain, no shared cookies, caching off, `nosniff` and CSP `sandbox` (D-103) | Verified fact |
+| **Network** | TLS everywhere; the processing server has no public inbound ports; the database is reachable only from web servers and the processing server | | Recommendation (D-059 for TLS) |
 
-**Sizing** *(Estimate, R18 §1.1, S14 §6.3):*
-- the processing server needs about 8.5–10.5 GB of RAM at pilot and year 1, so 16 GB is the planning size;
-- at growth it splits into an intake server and an 8-vCPU OCR server;
-- the database grows by about 5–35 GB in year 1.
+**Hosting requirements (D-125).** Any provider chosen must offer: S3-compatible storage with multipart upload, versioning, lifecycle rules and compliance-mode object lock; managed PostgreSQL with point-in-time restore; a server for the isolated processing tools; a CDN that can add response headers; locked backups in a second region under a separate account. The framework recommends Laravel Cloud (S-023). It is assessed against these requirements only when hosting is chosen (OQ-035). *(Verified fact for the requirements; Open question for any provider)*
 
-**Environments.** There is no separate pilot environment. Our own pilot runs on production, with Documents switched on for our company only (D-091).
+**Sizing** *(Estimate, carried from R18 §1.1):* the processing server needs about 8.5–10.5 GB of RAM at pilot and year 1, so 16 GB is the planning size (D-077). At growth it splits into an intake server and an OCR server.
+
+**Environments.** No separate pilot environment. Our own pilot runs on the live app with only our company switched on, after the isolation suite passes (D-127).
 
 ---
 
@@ -466,21 +379,23 @@ flowchart TB
 
 | Concern | Design | Decisions | Where enforced |
 |---|---|---|---|
-| **Company isolation** | Fail-closed guard; composite company keys; ULIDs; 404 for other companies' IDs; logged `runAsSystem` escape; each of the 21 leak paths (jobs, cache, search, storage links, Derived files, exports, logs, emails…) has a named control (R15 §2) | D-052, D-075 | Model trait, job middleware, database keys, architecture tests, two-company suite that **blocks release**; manual check before each pilot |
-| **Authorisation** | Layer 1, role abilities: use, download, export, admin, Inbox reviewer. Layer 2, Folder grants: View, Contribute, Manage; Restricted and Confidential folders. **Folders alone grant access in the MVP**: Links grant nothing, and there are no per-Document permissions. Sensitivity is only a label. Permission is re-checked when a job runs. | D-053–D-055, D-092, D-093, D-098a | Policies on every lookup; the same visibility function for lists, search, panels and the log |
+| **Company isolation** | Fail-closed guard; RLS as second layer; composite company keys; ULIDs; 404 for other companies' IDs; logged `run_as_system`; membership checked on every request | D-052, D-075, D-121, D-124 | Company context, RLS policies, database keys, module tests (§2.3), two-company suite that **blocks release**; manual check before each pilot |
+| **Authentication** | Own login, invitations, MFA (authenticator or passkey, no SMS), 60 min idle / 12 h sessions, password re-entry for sensitive actions | D-058, D-124 | Accounts module. MFA and passkeys are an **Open question until the spike** |
+| **Authorisation** | Layer 1, role abilities: use, download, export, admin, Inbox reviewer. Layer 2, Folder grants: View, Contribute, Manage; Restricted and Confidential folders. **Folders alone grant access**; Links grant nothing; no per-Document permissions. Permission is re-checked when a job runs | D-053–D-055, D-092, D-093 | Policies on every lookup; one visibility function for lists, search, panels and the log |
 | **No hints** | Results, counts, facets, snippets, panels, previews and the Activity log come only from the viewer's permitted set; identical empty states | D-056, D-067, D-068 | Search port contract tests; "list equals detail" test |
-| **Logging and integrity** | Activity log (company) and Security log (Officetul); written in the same transaction as the change; insert-only grants plus blocking triggers; per-company hash chain sealed asynchronously; daily Log digest under compliance lock; nightly verifier; redactable payload; no content and no search terms in either log | D-060–D-063, D-084 | Own log writer, `activity_seals`, digests bucket, verifier alerts |
-| **File integrity** | SHA-256 by our worker; write-once Versions; Fixity checks on arrival, on every move, over a rolling 90 days, plus a nightly sample | D-046, D-061, D-075 | Pipeline, `fixity_checks`, alerts treated as incidents |
-| **Security headers and download domain** | Forced download (`attachment`), `nosniff`, CSP `sandbox`, signed URLs of about 5 minutes on a separate registrable domain that shares no cookies; page-image previews only; `private, no-store` on authenticated responses | D-051, D-056 | Download controller; header delivery is §8.2 decision 5 |
-| **Encryption** | Provider-key encryption for storage, database, backups and exports; TLS everywhere; no per-company keys in the MVP; backup copies use backup-account keys | D-059, D-080 | Provider settings; R19 §3.5 |
-| **Secrets** | `APP_KEY` and other secrets backed up outside the servers, reachable by two people; pipeline workers get their own `.env` without web secrets; break-glass kit held by the senior partner | D-087, RK-63, Q32 | Runbook; secret store (to confirm in the code review) |
-| **Authentication** | MFA (authenticator or passkey, no SMS) required for company admins and Officetul staff; 60 min idle / 12 h sessions; password re-entry for permanent delete, access changes, export | D-058, D-096 | Officetul platform work owned by the maintainer |
-| **Staff access** | First client: no staff access to content; screen-share only; "log in as" disabled for Documents. Full Support access workflow before the second client. | D-057, D-095 | Route middleware; Security log |
-| **Observability** | Error tracking and uptime (shared tools); alerts on queue backlog, scanner down at 15 min, signatures over 24 h old, held files, fixity or chain failure, digest upload failure, clock drift over 1 s, backup job failure, destructive cloud actions; app logs keep IDs only, 30 days | D-047, D-061–D-063, D-087; R18 §1.1, R19 §3.5 | Monitoring tools, alarms to two on-call phones |
-| **Configuration flags** | Documents switched on per company (D-091); per-company options: require MFA for everyone, shorter idle time, `ceb` OCR, finance Folder flag, Link types; usage meters shown, not enforced (D-097); scan-to-email off until Should | D-049, D-058, D-091, D-097, D-098f | Company settings (mechanism to confirm in the code review) |
-| **Idempotent jobs** | Unique job keys (`tenant_id:sha256:stage` or upload ID); job timeout below `retry_after`; at-least-once handlers; "object before row, row before delete" with a daily orphan sweep; after-commit dispatch; nightly link reconciliation | D-075; R13 §4.2, R17 §4.2 | Job base class, architecture tests |
-| **Time** | UTC `DATETIME(6)` storage, Asia/Manila display, chain order rather than clock order | D-063 | chrony on every server, drift alert |
-| **Data retention** | No automatic purge; Trash, then permanent delete by a company admin with a reason category; exit after 30 days of export; backups at most 120 days; digests 10 years | D-041, D-062, D-081–D-083, D-098c–e | Purge ledger (D-084) |
+| **Logging and integrity** | Activity log (company) and Security log (ours); same transaction as the change; insert-only grants plus blocking triggers; per-company hash chain; daily Log digest under compliance lock; nightly verifier; redactable payload; no content or search terms | D-060–D-063, D-084, D-101, D-102 | Own log writer, `activity_seals`, digests bucket, verifier alerts. Triggers and DB users: **spike criterion 5** |
+| **File integrity** | SHA-256 by our worker; write-once Versions; Fixity checks on arrival, every move, a rolling 90 days and a nightly sample | D-046, D-061, D-075 | Pipeline, `fixity_checks`, alerts treated as incidents |
+| **Download safety** | Forced download, `nosniff`, CSP `sandbox`, signed URLs of about 5 minutes on a separate domain; page-image previews only; `private, no-store` on logged-in responses | D-051, D-056, D-103 | Download handler; CDN rules |
+| **Encryption** | Provider-key encryption for storage, database, backups and exports; TLS everywhere; no per-company keys | D-059 | Provider settings |
+| **Secrets** | The app's encryption key and other secrets backed up outside the servers, reachable by two people; the pipeline worker gets its own environment file without web secrets; break-glass kit | D-087, D-099 | Runbook; secret store chosen with hosting |
+| **Staff access** | No staff access to document content for the first client; screen-share only; no "log in as". Full Support-access workflow before the second client | D-057, D-095, D-109 | Staff console has no content routes; Security log |
+| **Caches and live updates** | Cache keys carry the company; nothing logged-in is cached by the CDN. If broadcasting is used (Inbox count), channels are per company and user with a membership check | D-052, D-056 | Recommendation |
+| **Observability** | Alerts on queue backlog, scanner down at 15 min, signatures over 24 h old, held files, fixity or chain failure, digest upload failure, clock drift over 1 s, backup failure; app logs keep IDs only, 30 days | D-047, D-061–D-063, D-087 | Monitoring tools chosen with hosting |
+| **Company settings** | Per company: require MFA for everyone, shorter idle time, `ceb` OCR, link types, default Folders; usage meters shown, not enforced | D-049, D-058, D-097 | `companies` settings |
+| **Idempotent jobs** | Unique job keys; job timeout below the retry window; at-least-once handlers; "object before row, row before delete" with a daily orphan sweep; jobs queued after commit | D-075 | Job wrapper; queue settings checked in the spike (criterion 2) |
+| **Time** | Stored as `timestamptz` with microseconds in UTC; shown in Asia/Manila; chain order rather than clock order | D-063, D-121 | Time sync on every server, drift alert |
+| **Data retention** | No automatic purge; Trash, then permanent delete by a company admin with a reason category; exit after 30 days of export; backups at most 120 days; digests 10 years | D-041, D-062, D-081–D-083 | Purge ledger (D-084, D-100) |
+| **Framework and dependencies** | Framework version pinned after the spike; upgrades one release at a time with the full test suite; lock files committed; dependency audit in CI | D-122 | Pinning Verified fact; audit Recommendation |
 
 ---
 
@@ -490,137 +405,120 @@ flowchart TB
 
 | # | Decision | IDs | Hard to reverse? | Why | ADR |
 |---|---|---|---|---|---|
-| 1 | Documents is a native module in the Officetul codebase and database, with one public namespace | D-002, D-007, D-010, D-075 | **Yes** | Splitting it out later means a new auth, tenancy and link API | [0001](../docs/adr/0001-native-module-in-shared-database.md) |
-| 2 | Fail-closed company guard plus composite company keys and ULIDs | D-052, D-075 | **Yes** | Keys and foreign keys are in every table | [0003](../docs/adr/0003-fail-closed-company-guard-and-composite-keys.md) |
-| 3 | MySQL 8.4 for everything; FULLTEXT search behind a port | D-064, D-074, D-078 | Engine: **yes**. Search engine: no, by design (2–4 developer-weeks, Estimate) | The port keeps the switch cheap | [0002](../docs/adr/0002-mysql-fulltext-behind-search-port.md) |
-| 4 | Hash-chained, insert-only Activity log with a locked daily digest | D-060–D-063 | **Yes** | Digests already written can't be changed; the chain format is fixed once sealed | [0004](../docs/adr/0004-hash-chained-activity-log-with-locked-digest.md) |
-| 5 | Locked backups in a separate account and second region, with a purge ledger and restore marker | D-080, D-081, D-084 | **Yes** | Compliance locks can't be shortened; the region is named in the data processing addendum | [0005](../docs/adr/0005-locked-cross-region-backups-and-purge-ledger.md) |
-| 6 | Folders alone grant access; no per-Document permissions | D-053, D-093, D-098a | Partly | Adding exceptions later touches the search query, panels and "Why can I see this?" | [0006](../docs/adr/0006-folders-only-access.md) |
-| 7 | Direct-to-storage resumable uploads; SHA-256 by our worker | D-046 | Moderately | Needs multipart-capable object storage | — |
-| 8 | Fail-closed scanning; isolated network-less tools on a dedicated server | D-047, D-051, D-077 | No (operational) | Infrastructure can change without data migration | — |
-| 9 | Class-first buckets, random-ID keys, versioned originals without Object Lock, one stored copy per company per file | D-070, D-073, D-075 | **Yes** | Key layout and lifecycle rules live on stored objects | — |
-| 10 | Write-once Versions; one Official version per Document enforced by the database | D-038, D-075 | **Yes** | Schema-level rule | — |
-| 11 | Singapore hosting; no Philippine hosting in the MVP | D-076 | Moderately | Moving region means moving data and updating the addendum | — |
-| 12 | `LinkableRecordProvider` contract and an enforced morph map | D-075, D-096 | **Yes** for the morph map | Stored type aliases across all Officetul apps | — |
-| 13 | "No log, no access" and grouped view logging | D-060 | No | Policy in code | — |
-| 14 | Provider-key encryption; no per-company keys | D-059, D-083 | Moderately | Per-company keys later mean re-encrypting stored files | — |
+| 1 | Standalone app with its own database, login and companies, on Laravel for Rust with Inertia React | D-115, D-116 | **Yes** | Every module is built on it | [0007](../docs/adr/0007-standalone-app-on-laravel-for-rust.md) |
+| 2 | Framework spike first; fallback Laravel (PHP) with the same Inertia React pages | D-122 | No, by design | The rules live in the database and the pages, so they carry over (§7.3) | — |
+| 3 | Fail-closed company guard, composite company keys, ULIDs, plus RLS as a second layer | D-052, D-075, D-121 | **Yes** | Keys and policies are on every table | [0003](../docs/adr/0003-fail-closed-company-guard-and-composite-keys.md) |
+| 4 | PostgreSQL; full-text search behind a port | D-064, D-121 | Engine: **yes**. Search engine: no, by design | The port keeps a later switch cheap | [0008](../docs/adr/0008-postgresql-with-row-level-security-and-full-text-search.md) |
+| 5 | Hash-chained, insert-only Activity log with a locked daily digest | D-060–D-063, D-101 | **Yes** | Digests already written can't be changed | [0004](../docs/adr/0004-hash-chained-activity-log-with-locked-digest.md) |
+| 6 | Locked backups in a separate account and second region, with a purge ledger and restore marker | D-080, D-081, D-084, D-100 | **Yes** | Compliance locks can't be shortened | [0005](../docs/adr/0005-locked-cross-region-backups-and-purge-ledger.md) |
+| 7 | Folders alone grant access; no per-Document permissions | D-053, D-093 | Partly | Exceptions later touch the search query and panels | [0006](../docs/adr/0006-folders-only-access.md) |
+| 8 | Users with memberships in several companies; invite-only at first | D-124 | **Yes** for the membership table | Roles and grants hang off memberships, not users | — |
+| 9 | Links point to Contacts and Projects with typed, company-scoped foreign keys | D-120 | **Yes** for the link table shape | Replaces the morph map | — |
+| 10 | Direct-to-storage resumable uploads; SHA-256 by our worker | D-046 | Moderately | Needs multipart-capable storage | — |
+| 11 | Fail-closed scanning; isolated network-less tools; workers on the processing server | D-047, D-051, D-077, D-099 | No (operational) | Infrastructure can change without data migration | — |
+| 12 | Class-first buckets, random-ID keys, versioned originals without Object Lock, one stored copy per company per file | D-070, D-073, D-075, D-100 | **Yes** | Key layout and lifecycle rules live on stored objects | — |
+| 13 | Write-once Versions; one Official version per Document enforced by the database | D-038, D-075 | **Yes** | Schema-level rule | — |
+| 14 | Provider-neutral hosting with fixed requirements | D-125 | Moderately, once chosen | Moving region means moving data and updating the addendum | — |
+| 15 | Provider-key encryption; no per-company keys | D-059 | Moderately | Per-company keys later mean re-encrypting stored files | — |
 
 ---
 
-### 7. What the Officetul code review must confirm (D-013)
+### 7. The framework spike (D-122)
 
-The questionnaire numbers (Q1–Q33) and R15 §13, R14 §10 and R17 §11 are merged here and de-duplicated. The review is held in the first two weeks of the build; estimates are redone right after it (RK-71).
+This replaces the old Officetul code review (D-013, superseded). It is Stage 0 in [FEATURES.md](../FEATURES.md) and the first architecture step. Nothing else is built until it ends.
 
-#### 7.1 Tenancy and isolation
+#### 7.1 Pass criteria
 
-| # | Check | Source | If different, what changes |
-|---|---|---|---|
-| T1 | How companies are separated: shared tables with a company column (name and ID type), database per company, or a package | Q1, Q27, R15 §13.1 | **Database per company:** the guard becomes a connection switch, search and backups become per database, and ADR-0003 is revisited. **Different column name or type:** rename `tenant_id`, and `linked_records.record_id` takes Officetul's ID type |
-| T2 | What queries do when no company is set (job, command) | Q18 | **Unscoped:** the guard still protects Documents models, but the Officetul-wide fix goes to the maintainer (D-096, RK-43) |
-| T3 | How a request finds its company (subdomain, session, user) | Q2 | **Subdomain:** cookie scope and download-domain choice must avoid sharing cookies; company switching becomes a domain change |
-| T4 | Can one user belong to several companies, and how do they switch? | Q3, OQ-025 | **Yes:** session regenerated and roles cache cleared on switch (leak path 11); Inbox and grants are per company; test a two-company user |
-| T5 | Unscoped queries, `withoutGlobalScopes`, `unique`/`exists` rules without the company | R15 §13.2–3 | **Many:** static bans apply to the Documents namespace only; findings go to the maintainer's list |
-| T6 | Queue driver, how jobs learn their company, Octane or long-lived static state, `retry_after`, Supervisor or Horizon, scheduler running | Q11, Q24, R15 §13.5–6 | **No workers or scheduler:** they must be set up before Gate A (sealer, digest, fixity and reconciliation depend on them). **Octane:** add per-request reset tests |
-| T7 | Caches in front of logged-in pages; cache key prefixes; `Cache::flush()` use | Q23, R15 §13.7 | **CDN caches logged-in pages:** bypass rules before Gate A; all Documents cache keys get a company prefix |
-| T8 | IDs in URLs (numbers or random) and whether route bindings are company-scoped | Q22, R15 §13.4 | **Plain numbers:** Documents still uses ULIDs; the IDOR sweep must also cover Officetul record IDs inside Documents routes |
-| T9 | Broadcasting channels and their authorisation | R15 §13.13 | **Used for live updates:** channels named per company and user, with a membership check |
+| # | Criterion | Proves | Decisions | If the framework lacks it *(Recommendation)* |
+|---|---|---|---|---|
+| 1 | Resumable multipart upload direct to quarantine storage | Large files from flaky connections; web servers stay light | D-046 | A maintained Rust S3 client may fill the gap; if not, the criterion fails |
+| 2 | A queue worker on a separate server with its own environment | Untrusted-file work is off the web servers, with no web secrets | D-099 | Fails: D-051 isolation depends on it |
+| 3 | Inertia React pages, including the Inbox filing panel | The front end works as sketched | D-112, D-119 | Fails: the pages are the front end for either framework |
+| 4 | Login with authenticator-app MFA and 60-minute idle sessions | Account security we now own | D-058, D-124 | A maintained Rust library may fill MFA; sessions must be native |
+| 5 | PostgreSQL RLS, triggers, and an insert-only log database user, all created in migrations | The database backstops in §2.4 and ADR 0004 | D-061, D-101, D-121 | Plain SQL migrations may fill it; if the framework fights RLS per transaction, the criterion fails |
+| 6 | A two-company isolation test in the parallel test suite | Isolation can block every release | D-052 | Fails: the release gate depends on it |
 
-#### 7.2 Login, roles and staff access
+#### 7.2 Open until the spike *(Open question, OQ-034; risks RK-86, RK-87)*
 
-| # | Check | Source | If different, what changes |
-|---|---|---|---|
-| A1 | Login package; 2FA or passkeys; password confirmation; session settings | Q7, R15 §13.8–9 | **No 2FA:** platform work grows toward the top of the 0.5–8 developer-week range (D-096) |
-| A2 | Roles and permissions package, teams mode, client-defined roles, permission caching | Q8, R15 §13.10 | **No client-defined roles:** Folder grants go to users plus fixed roles. **Custom system:** the role abilities (use, download, export, admin, Inbox reviewer) are added to it, not a second system |
-| A3 | How Officetul decides who may open a record (role, owner, branch) | Q19, OQ-025 | Decides when Link visibility (Should, D-093) can be built and how costly the provider's visibility subquery is |
-| A4 | "Log in as" feature; staff querying production directly | Q20, R15 §13.17 | **Exists:** disabled for Documents before Gate B (D-095), and removed or wrapped by the Support access workflow (D-057) |
+Not found on the framework's pages read 2026-12-09 (S-023, S-024):
+- MFA with an authenticator app, and passkeys;
+- resumable multipart upload to S3-compatible storage;
+- RLS support, `SET LOCAL` per transaction with pooled connections;
+- database triggers and restricted database users in migrations;
+- queue workers on a separate server with their own environment.
 
-#### 7.3 Database, data and logging
+Also checked, though not pass criteria *(Recommendation)*: models split across crates (§2.3); queue priorities, so new captures are OCR'd before back-file scans (F4.6); job timeouts for long OCR runs.
 
-| # | Check | Source | If different, what changes |
-|---|---|---|---|
-| D1 | MySQL version or MariaDB; managed or self-managed; encryption at rest | Q4, Q21, OQ-028, R15 §13.20 | **RDS 8.0:** upgrade now (D-078). **MariaDB:** check the JSON and generated-column plan; may reopen D-074. **Self-managed:** backups follow the non-AWS path in D-080 |
-| D2 | Database user the app uses; whether migrations use the same user | Q21 | **Admin user:** separate users are needed before the insert-only log is real (D-061, D-096); until then, no "tamper-evident" claim |
-| D3 | Existing activity or audit log and what it records | Q9 | Documents keeps its own writer (D-063). The Security log is Officetul-wide (C-29), so its home is agreed with the maintainer |
-| D4 | Existing FULLTEXT indexes; changed full-text settings, stopwords, charset or collation | Q25 | **Changed settings or a different collation:** redo the tokenisation tests (identifiers, Filipino words); never change server-wide settings for Documents alone (RK-49) |
-| D5 | Global search bar; Scout and its engine | Q15, Q26 | **Global search exists:** Documents contributes results only through its search port, with the same filter; no Scout observers |
-| D6 | Polymorphic columns that store class names; existing morph map | Q28 | **Class names stored:** a one-step morph-map migration by the maintainer before Gate A (D-096, RK-52) |
-| D7 | How records are deleted: soft, hard, bulk, "void" | Q29 | Every bulk path must call `Documents::recordsDeleted`; "void" may count as a status change, not a delete; the nightly reconciliation stays either way |
-| D8 | Expense (or Bill) model, table and fields | Q30 | **None:** the expenses report (D-023, D-072) waits for Accounting to provide `reportQuery()` |
-| D9 | Existing file attachments on records, and where those files are | Q6, Q10 | **Exist:** keep them working; offer a later, logged import into Documents rather than silently moving them |
-| D10 | ID column types of the company and of records | Q27 | `linked_records.record_id` and foreign-key types must match |
+#### 7.3 After the spike
 
-#### 7.4 Code structure and front end
-
-| # | Check | Source | If different, what changes |
-|---|---|---|---|
-| C1 | How apps are organised (nwidart, internachi/modular, plain folders); menu and service-provider registration | Q5 | Documents follows the same structure; the Pest architecture tests point at its namespace |
-| C2 | PHP, Laravel, Inertia, React and Node versions | Q4, Q24 | **Inertia older than v2:** the panel fetches its own data instead of using a deferred prop. **PHP 8.3:** Pest 5 is unavailable; use Pest 4 |
-| C3 | How an app is switched on per company | D-091 | **No mechanism:** add a company setting and check it in Documents routes, jobs and menus |
-| C4 | Test suite, CI, staging, deployment | Q17, R15 §13.18 | **No CI:** the isolation suite can't block releases (D-052) until CI exists; this becomes Gate A work |
-| C5 | Logging and error tracking: what is logged (bodies, URLs), company tagging, who reads logs | R15 §13.15 | **Bodies or URLs logged:** scrub them for Documents routes (no content, no signed URLs) |
-
-#### 7.5 Infrastructure and operations
-
-| # | Check | Source | If different, what changes |
-|---|---|---|---|
-| I1 | Hosting provider, server sizes, managed by whom | Q12 | **Not AWS:** check compliance-mode Object Lock, version expiry and lifecycle rules; otherwise files, the processing server and inbound email go to AWS Singapore (D-076, RK-56) |
-| I2 | One cloud account or several; who holds root, with MFA, on a company address | Q33 | **One account with a personal root login:** set up company-owned root plus the separate backup account before Gate B |
-| I3 | Current backups and any restore ever tested | Q13 | D-080 replaces or extends them; the first drill before Gate B is also Officetul's first, if none exists |
-| I4 | Infrastructure described in code | Q31 | **By hand:** the 2-day disaster target is not published until a full rebuild has been done (C-15) |
-| I5 | `APP_KEY` and secrets backed up outside the servers; who can reach them | Q32 | **Not backed up:** fix before Gate A, because encrypted columns are unreadable without the key after a restore (RK-63) |
-| I6 | Outbound and inbound email service | Q14 | Notifications use it; SES inbound is added only for scan-to-email (D-094) |
-| I7 | Number of companies and users; largest company | Q16 | Re-checks the sizing in S14 §6.3 and the two-company test data |
+- **Pass:** the spike report records pass or fail per criterion (F0.9). The framework version is pinned. Upgrades are deliberate, one release at a time, with the full test suite (D-122).
+- **Fail:** the owner chooses the fallback, **Laravel (PHP) with the same Inertia React pages** (D-122).
+- **What carries over to the fallback** *(Recommendation: design for it from day one)*:
+  - the Inertia React pages and TypeScript types;
+  - the PostgreSQL schema, RLS policies, triggers, grants and composite keys, written as plain SQL in migrations where possible;
+  - the storage layout, the tool containers and the processing server;
+  - the isolation test scenarios and search contract cases.
+- **What is rewritten:** the server code (handlers, models, jobs).
 
 ---
-
 
 ## 11. Open Technical Questions
 
-
-
 | # | Question | How it gets answered | Label |
 |---|---|---|---|
-| OT-1 | How long the pipeline takes to hash and scan a 1 GB file on a 4-vCPU server, and how much local scratch disk the worker needs (R18 budgets 40 GB) | Pipeline load test before Gate A | Open question |
-| OT-2 | Job timeouts and `retry_after` for long OCR jobs (a 1 GB drawing set) without duplicate runs | Load test; per-queue settings | Open question |
-| OT-3 | Grouped view logging on an insert-only table: one row per user, Version and 10-minute window, using a unique key and insert-if-absent | Prototype in the first sprint | Recommendation |
-| OT-4 | The cut-off for the daily Log digest (Manila midnight or UTC) and the sealer's lag before an entry is chained | Technical default; document it in the verifier output | Open question |
-| OT-5 | How MySQL 8.4 FULLTEXT splits `123-456-789-000`, `2550Q` and `OR#4521` on Officetul's collation | Test on the target version (S13 §14) | Open question |
-| OT-6 | The OCR text cap per Version | From benchmark throughput (D-050, D-098k) | Open question |
-| OT-7 | Whether the tool images run on ARM servers (about 24% cheaper if they do, RK-57) | Image check before choosing server types | Open question |
-| OT-8 | Second backup region: Tokyo or Malaysia | Locked-vault support check (OQ-030) | Open question |
-| OT-9 | Whether a non-AWS provider (if chosen) supports multipart upload, versioning, lifecycle rules and compliance lock | Provider check after Q12 | Open question |
-| OT-10 | Table names not fixed in Section 16: the search table and the file-event table. R14 uses `document_activity` where Section 16 uses `activity_events`. | Fix in the data-model spec at handoff (Section 16 wins) | Recommendation |
+| OT-1 | How long the pipeline takes to hash and scan a 1 GB file, and how much scratch disk the worker needs | Pipeline load test in Stage 3 | Open question |
+| OT-2 | Job timeouts and retries for long OCR jobs on the framework's queue, without duplicate runs | Spike, then load test | Open question |
+| OT-3 | Grouped view logging on an insert-only table: one row per user, Version and 10-minute window, with a unique key and `INSERT … ON CONFLICT DO NOTHING` | Prototype in Stage 5 | Recommendation |
+| OT-4 | The cut-off for the daily Log digest (Manila midnight or UTC) and the sealer's lag | Technical default; stated in the verifier output | Open question |
+| OT-5 | Which PostgreSQL text search configuration suits English, Filipino and Taglish, and how it splits `123-456-789-000`, `2550Q` and `OR#4521`. Likely `simple` (no stemming) plus the identifier table (D-066) | Search test (D-068) | Open question |
+| OT-6 | Whether PostgreSQL trigram matching gives enough typo tolerance ("Meralko") before any search engine | Search test (D-068) | Open question |
+| OT-7 | Snippets: `ts_headline` on the returned page's text, or our own code | Stage 4 prototype | Open question |
+| OT-8 | Queue backend: the PostgreSQL database queue (no extra service) or Redis | Spike criterion 2; load test | Recommendation: database queue first |
+| OT-9 | How the current company is carried: session only, or also in the URL so a user can work in two companies in two tabs | Stage 1 design | Open question |
+| OT-10 | Passkeys: framework support or a maintained Rust library | Stage 1, after the spike proves authenticator MFA | Open question |
+| OT-11 | The OCR text cap per Version | Benchmark throughput (D-050, D-098k) | Open question |
+| OT-12 | Whether the tool images run on ARM servers | Image check before choosing server types | Open question |
+| OT-13 | Second backup region and how the chosen provider makes locked cross-account copies | When hosting is chosen (D-125, OQ-030) | Open question |
+| OT-14 | Table and column names (search table, file-event table, `tenant_id` or `company_id`) | Data-model spec; Section 16 wins | Recommendation |
 
+## 12. Decisions taken in Round 17
 
-## 12. Decisions taken in Round 15
+- **D-115, D-116:** standalone app with its own codebase, database, login and companies, on Laravel for Rust with Inertia React.
+- **D-119:** own app shell; download domain named after the brand.
+- **D-120:** Contacts and Projects as link targets. The morph map and Officetul record providers are gone.
+- **D-121:** PostgreSQL, RLS as a second layer, full-text search behind the port, `timestamptz`.
+- **D-122:** framework spike first, six criteria, version pinning, fallback to Laravel (PHP).
+- **D-124:** invite-only accounts; users in several companies.
+- **D-125:** hosting deferred; provider-neutral design with fixed requirements.
+- **D-127, D-128:** own pilot on the live app; the Security log and former Officetul platform work are ours.
 
-| ID | Gap it closed | Decision |
-|---|---|---|
-| D-099 | Section 14 put queue workers on the app servers | Pipeline workers on the processing server, with their own DB user and storage role |
-| D-100 | The purge ledger had no storage home or replica | Its own locked bucket (≥ 120 days), replicated to the backup region |
-| D-101 | Insert-only logs blocked exit deletion and redaction | Separate purge DB user; triggers allow only that user |
-| D-102 | A restore could erase Security log evidence | Near-real-time copy to append-only storage, kept 2 years |
-| D-103 | Signed storage URLs can't add `nosniff` or CSP `sandbox` | CDN on a separate domain adds them |
-| D-110f | ClamAV needs updates, but D-051 forbids network access | Separate updater container |
+The Round 15 decisions still stand: D-099 (workers on the processing server), D-100 (ledger bucket), D-101 (purge database user), D-102 (Security log copy), D-103 (download domain via CDN), D-110f (ClamAV updater).
 
 ## 13. Confirmed Decisions
 
-D-099 to D-103 and D-110, plus every architecture-significant decision listed in §6 above. ADRs 0001–0006 record the hardest to reverse.
+The decisions in §12, plus every architecture-significant decision in §6. ADRs 0003 to 0008 record the hardest to reverse. ADRs 0001 and 0002 are superseded.
 
 ## 14. Open Questions
 
-§11 above; the code-review checks in §7 above.
+- §7.2 (what the spike must prove) and §11.
+- [OPEN-QUESTIONS.md](../OPEN-QUESTIONS.md): OQ-030 (second region), OQ-033 (name and domains), OQ-034 (framework capabilities), OQ-035 (Laravel Cloud).
+- Risks: RK-86 to RK-89 in [Section 19](19-risk-register.md).
 
 ## 15. Dependencies
 
-Depends on Sections 06–18. Feeds Section 21 and the Phase 13 handoff (data-model specification, tickets, test plan).
+Depends on Sections 06–19, [FEATURES.md](../FEATURES.md) and [REPLAN-STANDALONE.md](../REPLAN-STANDALONE.md). Feeds Section 21 and the handoff (data-model specification, tickets, test plan).
 
 ## 16. Sources
 
-R21 (2026-10-21) and the sections and research notes it cites.
+- [REPLAN-STANDALONE.md](../REPLAN-STANDALONE.md) and decisions D-115 to D-128 (2026-12-09).
+- Laravel for Rust pages S-023 and S-024 in the [source register](../sources/SOURCE-REGISTER.md), read 2026-12-09.
+- [R21](../research/R21-architecture-proposal.md) (2026-10-21) for the file pipeline, logging, storage and recovery design. Its Officetul parts no longer apply.
 
 ## 17. Next Steps
 
-- [x] Architecture agreed by the owner (D-099 to D-103)
-- [ ] Code review confirms or changes §2, §4 and the ADRs (D-013)
+- [x] Architecture agreed by the owner (Round 15: D-099 to D-103; Round 17: D-116, D-119 to D-122, D-124, D-125)
+- [ ] Run the framework spike and write its report (D-122, Stage 0)
+- [ ] Owner decides: go on, or fall back to Laravel (PHP)
+- [ ] Pin the framework version; record module boundaries and any spike changes in an ADR
+- [ ] Section 16 fixes table and column names, including the company column
 - [ ] Render and check the diagrams
