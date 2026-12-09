@@ -1,0 +1,207 @@
+//! D-122 criteria 1 and 2: resumable upload to quarantine, scan, move to clean.
+//!
+//! Needs an S3-compatible server at STORAGE_ENDPOINT (moto or MinIO; see the
+//! spike README). Each test skips with a message when none is reachable.
+
+use app::jobs::check_file;
+use app::models::User;
+use app::storage::Storage;
+use laravel::db;
+use laravel::http::client;
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+
+const ENDPOINT: &str = "http://127.0.0.1:9000";
+const MIB: usize = 1024 * 1024;
+
+fn app_with_storage() -> Application {
+    app::testing::configure()
+        .with_envs([
+            ("STORAGE_ENDPOINT", ENDPOINT),
+            ("QUARANTINE_ACCESS_KEY_ID", "test"),
+            ("QUARANTINE_SECRET_ACCESS_KEY", "test"),
+            ("DOCUMENTS_ACCESS_KEY_ID", "test"),
+            ("DOCUMENTS_SECRET_ACCESS_KEY", "test"),
+            ("UPLOAD_PART_MIB", "5"),
+        ])
+        .create()
+}
+
+fn storage_running() -> bool {
+    let up = std::net::TcpStream::connect("127.0.0.1:9000").is_ok();
+    if !up {
+        eprintln!("skipped: no S3-compatible server at {ENDPOINT}");
+    }
+    up
+}
+
+async fn member() -> laravel::Result<User> {
+    let user = create!(User { name: "Alice", email: "alice@acme.test", password: "correct horse battery" }).await?;
+    let company = db::query!("INSERT INTO companies (name, slug) VALUES ('Acme Law', 'acme') RETURNING id")
+        .insert_returning_id()
+        .await?
+        .expect("company");
+    db::query!("INSERT INTO memberships (company_id, user_id, role) VALUES ({company}, {user.id}, 'owner')")
+        .insert()
+        .await?;
+    Ok(user)
+}
+
+/// A PDF-looking file of `size` bytes.
+fn pdf(size: usize) -> Vec<u8> {
+    let mut bytes = b"%PDF-1.7\n".to_vec();
+    bytes.resize(size, b'x');
+    bytes
+}
+
+async fn put_part(url: &str, bytes: Vec<u8>) -> laravel::Result<()> {
+    let response = client::put(url).body(bytes, "application/octet-stream").await?;
+    assert!(response.status().is_success(), "storage refused part: {}", response.status());
+    Ok(())
+}
+
+async fn sign(app: &Application, user: &User, id: &str, parts: &[i32]) -> Vec<String> {
+    let response = app
+        .post(&format!("/uploads/{id}/parts"))
+        .acting_as(user)
+        .json(json!({ "parts": parts }))
+        .await;
+    response.assert_ok();
+    let body: Value = response.json();
+    body["parts"].as_array().expect("parts").iter().map(|p| p["url"].as_str().expect("url").to_owned()).collect()
+}
+
+#[laravel::test(app = app_with_storage)]
+async fn an_interrupted_upload_resumes_and_becomes_a_document(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let alice = member().await?;
+    let file = pdf(5 * MIB + 1234);
+    let sha256 = hex::encode(Sha256::digest(&file));
+
+    let started = app
+        .post("/uploads")
+        .acting_as(&alice)
+        .json(json!({ "filename": "retainer.pdf", "mime_type": "application/pdf", "size": file.len() }))
+        .await;
+    started.assert_ok();
+    let started: Value = started.json();
+    let id = started["id"].as_str().expect("id").to_owned();
+    assert_eq!(started["part_count"], 2);
+
+    // First part arrives, then the connection "drops".
+    let urls = sign(&app, &alice, &id, &[1]).await;
+    put_part(&urls[0], file[..5 * MIB].to_vec()).await?;
+
+    // Completing now is refused: part 2 is missing.
+    app.post(&format!("/uploads/{id}/complete")).acting_as(&alice).json(json!({})).await.assert_invalid(&["parts"]);
+
+    // Resume: storage reports what it already holds.
+    let status = app.get(&format!("/uploads/{id}")).acting_as(&alice).header("accept", "application/json").await;
+    status.assert_ok();
+    let status: Value = status.json();
+    assert_eq!(status["uploaded"], json!([1]));
+
+    let urls = sign(&app, &alice, &id, &[2]).await;
+    put_part(&urls[0], file[5 * MIB..].to_vec()).await?;
+
+    app.post(&format!("/uploads/{id}/complete"))
+        .acting_as(&alice)
+        .json(json!({}))
+        .await
+        .assert_ok()
+        .assert_json_path("status", "quarantined");
+
+    // QUEUE_CONNECTION=sync in tests, so the scan has run by now.
+    let row = db::query!(
+        "SELECT u.status, u.sha256, v.storage_key, v.size_bytes, v.mime_type, d.title
+         FROM uploads u JOIN documents d ON d.company_id = u.company_id AND d.id = u.document_id
+         JOIN document_versions v ON v.company_id = d.company_id AND v.document_id = d.id
+         WHERE u.id::text = {id}"
+    )
+    .select_one()
+    .await?
+    .expect("the upload became a document");
+    assert_eq!(row.try_get::<String>("status")?, "clean");
+    assert_eq!(row.try_get::<String>("sha256")?, sha256);
+    assert_eq!(row.try_get::<i64>("size_bytes")?, i64::try_from(file.len()).unwrap());
+    assert_eq!(row.try_get::<String>("mime_type")?, "application/pdf");
+    assert_eq!(row.try_get::<String>("title")?, "retainer.pdf");
+
+    // The clean copy is in the documents bucket, byte for byte.
+    let config = laravel::config();
+    let storage = config.section::<Storage>();
+    let key: String = row.try_get("storage_key")?;
+    let clean = storage.documents()?.get_object().bucket(&storage.documents_bucket).key(&key).send().await.expect("clean copy");
+    let bytes = clean.body.collect().await.expect("body").into_bytes();
+    assert_eq!(hex::encode(Sha256::digest(&bytes)), sha256);
+
+    app.assert_database_has("audit_log", json!({ "action": "document.uploaded" })).await;
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_storage)]
+async fn a_disguised_program_is_rejected(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let alice = member().await?;
+    let mut file = b"MZ\x90\x00\x03\x00\x00\x00\x04\x00\x00\x00\xff\xff".to_vec();
+    file.resize(4096, 0);
+
+    let started = app
+        .post("/uploads")
+        .acting_as(&alice)
+        .json(json!({ "filename": "invoice.pdf", "mime_type": "application/pdf", "size": file.len() }))
+        .await;
+    let id = started.json()["id"].as_str().expect("id").to_owned();
+    let urls = sign(&app, &alice, &id, &[1]).await;
+    put_part(&urls[0], file).await?;
+    app.post(&format!("/uploads/{id}/complete")).acting_as(&alice).json(json!({})).await.assert_ok();
+
+    let status: Option<String> = db::query!("SELECT status FROM uploads WHERE id::text = {id}").scalar().await?;
+    assert_eq!(status.as_deref(), Some("rejected"));
+    app.assert_database_count("documents", 0).await;
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_storage)]
+async fn another_user_cannot_touch_my_upload(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let alice = member().await?;
+    let mallory = create!(User { name: "Mallory", email: "mallory@other.test", password: "correct horse battery" }).await?;
+
+    let started = app
+        .post("/uploads")
+        .acting_as(&alice)
+        .json(json!({ "filename": "a.pdf", "mime_type": "application/pdf", "size": 10 }))
+        .await;
+    let id = started.json()["id"].as_str().expect("id").to_owned();
+
+    // Mallory has no company: refused before the upload is even looked up.
+    app.post(&format!("/uploads/{id}/parts")).acting_as(&mallory).json(json!({ "parts": [1] })).await.assert_forbidden();
+
+    Ok(())
+}
+
+#[laravel::test]
+fn the_web_process_cannot_write_clean_files(_app: Application) {
+    // The default test env, like the web env, has no documents keys.
+    let config = laravel::config();
+    assert!(config.section::<Storage>().documents().is_err());
+}
+
+#[laravel::test]
+fn file_checks_use_content_not_names() {
+    assert_eq!(check_file(b"%PDF-1.7\n....", 13, 13), Ok("application/pdf"));
+    assert!(check_file(b"MZ\x90\x00", 4, 4).is_err(), "Windows programs are refused");
+    assert!(check_file(b"%PDF-1.7", 8, 9).is_err(), "a short file is refused");
+    assert_eq!(check_file(b"Plain notes", 11, 11), Ok("text/plain"));
+}

@@ -1,0 +1,109 @@
+//! Two buckets with two sets of keys (D-122 criteria 1 and 2).
+//!
+//! * Quarantine: the web app may create multipart uploads and sign part URLs
+//!   for the browser; the worker may read and delete. Nothing here is trusted.
+//! * Documents: only the worker has these keys. The web app's environment
+//!   leaves them empty, so a compromised web process cannot write clean files.
+
+use std::time::Duration;
+
+use aws_sdk_s3::Client;
+use aws_sdk_s3::config::{BehaviorVersion, Credentials, Region, RequestChecksumCalculation, ResponseChecksumValidation};
+use aws_smithy_http_client::tls::{Provider, rustls_provider::CryptoMode};
+use laravel::config::Section;
+
+#[derive(Clone, Section)]
+pub struct Storage {
+    /// S3-compatible endpoint; empty means AWS itself.
+    #[env("STORAGE_ENDPOINT")]
+    pub endpoint: Option<String>,
+
+    #[env("STORAGE_REGION", default = "us-east-1")]
+    pub region: String,
+
+    #[env("QUARANTINE_BUCKET", default = "masinop-quarantine")]
+    pub quarantine_bucket: String,
+
+    #[env("QUARANTINE_ACCESS_KEY_ID")]
+    pub quarantine_key: Option<String>,
+
+    #[env("QUARANTINE_SECRET_ACCESS_KEY")]
+    pub quarantine_secret: Option<String>,
+
+    #[env("DOCUMENTS_BUCKET", default = "masinop-documents")]
+    pub documents_bucket: String,
+
+    #[env("DOCUMENTS_ACCESS_KEY_ID")]
+    pub documents_key: Option<String>,
+
+    #[env("DOCUMENTS_SECRET_ACCESS_KEY")]
+    pub documents_secret: Option<String>,
+
+    /// Size of each uploaded part in MiB (S3's minimum is 5).
+    #[env("UPLOAD_PART_MIB", default = 8)]
+    pub part_mib: i64,
+
+    /// Largest file accepted, in MiB.
+    #[env("UPLOAD_MAX_MIB", default = 2048)]
+    pub max_mib: i64,
+}
+
+/// How long a signed part URL stays valid.
+pub const PART_URL_LIFETIME: Duration = Duration::from_secs(15 * 60);
+
+const MIB: i64 = 1024 * 1024;
+
+impl Storage {
+    pub fn part_size(&self) -> i64 {
+        self.part_mib.max(5) * MIB
+    }
+
+    pub fn max_size(&self) -> i64 {
+        self.max_mib * MIB
+    }
+
+    pub fn quarantine(&self) -> laravel::Result<Client> {
+        self.client("quarantine", self.quarantine_key.as_deref(), self.quarantine_secret.as_deref())
+    }
+
+    /// Only the worker's environment has these keys.
+    pub fn documents(&self) -> laravel::Result<Client> {
+        self.client("documents", self.documents_key.as_deref(), self.documents_secret.as_deref())
+    }
+
+    fn client(&self, name: &str, key: Option<&str>, secret: Option<&str>) -> laravel::Result<Client> {
+        let (Some(key), Some(secret)) = (key.filter(|k| !k.is_empty()), secret.filter(|s| !s.is_empty())) else {
+            return Err(laravel::Error::msg(format!("this process has no {name} storage keys")));
+        };
+
+        let mut config = aws_sdk_s3::Config::builder()
+            .behavior_version(BehaviorVersion::latest())
+            .http_client(
+                aws_smithy_http_client::Builder::new()
+                    .tls_provider(Provider::Rustls(CryptoMode::Ring))
+                    .build_https(),
+            )
+            .region(Region::new(self.region.clone()))
+            .credentials_provider(Credentials::new(key, secret, None, None, "masinop"))
+            // Browsers PUT the parts; don't make them send checksum headers.
+            .request_checksum_calculation(RequestChecksumCalculation::WhenRequired)
+            .response_checksum_validation(ResponseChecksumValidation::WhenRequired);
+
+        if let Some(endpoint) = self.endpoint.as_deref().filter(|e| !e.is_empty()) {
+            config = config.endpoint_url(endpoint).force_path_style(true);
+        }
+
+        Ok(Client::from_conf(config.build()))
+    }
+}
+
+/// Turn an AWS SDK error into a framework error with the service's message.
+pub fn s3_error(error: impl std::error::Error + Send + Sync + 'static) -> laravel::Error {
+    let mut message = error.to_string();
+    let mut source = error.source();
+    while let Some(inner) = source {
+        message = format!("{message}: {inner}");
+        source = inner.source();
+    }
+    laravel::Error::msg(format!("storage: {message}"))
+}

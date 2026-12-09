@@ -1,7 +1,7 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
-use crate::http::handlers::{auth, home, inbox};
+use crate::http::handlers::{auth, home, inbox, uploads};
 
 pub fn routes(route: &mut Router) {
     route.get("/", home::show);
@@ -18,5 +18,11 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
         route.get("/inbox", inbox::show);
         route.post("/logout", auth::logout);
+
+        route.post("/uploads", uploads::start);
+        route.get("/uploads/{upload}", uploads::status);
+        route.post("/uploads/{upload}/parts", uploads::sign_parts);
+        route.post("/uploads/{upload}/complete", uploads::complete);
+        route.delete("/uploads/{upload}", uploads::abort);
     });
 }

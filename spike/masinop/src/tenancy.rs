@@ -51,3 +51,28 @@ pub async fn company_ids_for(user_id: i64) -> laravel::Result<Vec<i64>> {
 
     rows.iter().map(|row| Ok(row.try_get::<i64>("company_id")?)).collect()
 }
+
+const CURRENT_COMPANY: &str = "company_id";
+
+/// The company the signed-in user is working in: the one stored in the
+/// session if they still belong to it, else their first. Fails with 403
+/// when they belong to none.
+///
+/// # Errors
+///
+/// Returns 403 when the user has no company, or the query's error.
+pub async fn current_company(session: &laravel::prelude::Session, user_id: i64) -> laravel::Result<i64> {
+    let companies = company_ids_for(user_id).await?;
+    let chosen = session
+        .get::<i64>(CURRENT_COMPANY)
+        .filter(|id| companies.contains(id))
+        .or_else(|| companies.first().copied());
+
+    match chosen {
+        Some(company) => {
+            session.put(CURRENT_COMPANY, company);
+            Ok(company)
+        }
+        None => laravel::abort!(403, "You don't belong to a company yet."),
+    }
+}

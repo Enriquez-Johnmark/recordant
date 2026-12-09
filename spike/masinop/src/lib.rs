@@ -1,8 +1,10 @@
 mod app;
 pub mod http;
+pub mod jobs;
 pub mod mfa;
 pub mod models;
 pub mod routes;
+pub mod storage;
 pub mod tenancy;
 pub mod testing;
 
