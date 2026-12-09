@@ -1,7 +1,7 @@
 {
   "v": 3,
   "createdOnFiles": {"v": 1, "at": "2026-10-21T09:00:00Z"},
-  "title": "Officetul Documents — MVP Screens",
+  "title": "Masinop — Screen Sketches",
   "launch": {"view": "canvas"},
   "pages": [],
   "boards": {
@@ -9,12 +9,12 @@
     "Document.dc.html": {"x": 1360, "y": 0, "w": 1280, "h": 900, "title": "2 · Document page", "expand": "fill"},
     "Folder.dc.html": {"x": 2720, "y": 0, "w": 1280, "h": 900, "title": "3 · Folder list", "expand": "fill"},
     "Search.dc.html": {"x": 0, "y": 1020, "w": 1280, "h": 900, "title": "4 · Search results", "expand": "fill"},
-    "Expense.dc.html": {"x": 1360, "y": 1020, "w": 1280, "h": 900, "title": "5 · Documents panel on Expense #881", "expand": "fill"},
-    "Report.dc.html": {"x": 2720, "y": 1020, "w": 1280, "h": 900, "title": "6 · Expenses without an invoice or receipt", "expand": "fill"}
+    "Expense.dc.html": {"x": 1360, "y": 1020, "w": 1280, "h": 900, "title": "5 · Documents panel on a Project", "expand": "fill"},
+    "Report.dc.html": {"x": 2720, "y": 1020, "w": 1280, "h": 900, "title": "6 · Missing documents checklist", "expand": "fill"}
   },
   "order": ["Main.dc.html", "Document.dc.html", "Folder.dc.html", "Search.dc.html", "Expense.dc.html", "Report.dc.html"],
   "notes": {
-    "heading": {"x": 0, "y": -300, "text": "Officetul Documents — MVP screens (sketch for the senior partner)", "kind": "title1", "maxW": 4000}
+    "heading": {"x": 0, "y": -300, "text": "Masinop — screen sketches (standalone app, D-119, D-120)", "kind": "title1", "maxW": 4000}
   },
   "designSystems": []
 }

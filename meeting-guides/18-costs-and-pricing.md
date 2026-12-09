@@ -1,5 +1,7 @@
 # Meeting Guide — Costs, Pricing and MVP Scope for Documents
 
+> **Archived (2026-12-09).** Prepared for the Officetul-module plan, which was cancelled (D-115). Kept for history; current scope is in [FEATURES.md](../FEATURES.md) and decisions D-115 to D-128 in the [decision log](../DECISION-LOG.md).
+
 **Duration:** about 30–45 minutes. **Detail:** [Section 18](../sections/18-cost-estimates-and-operating-model.md), [Section 14](../sections/14-storage-and-server-requirements.md), [Section 15](../sections/15-backup-retention-and-disaster-recovery.md). **Follows:** [meeting guide 02](02-erp-document-apps-and-pricing.md), where pricing was deferred until costs were known (D-018).
 
 ## Meeting Objective

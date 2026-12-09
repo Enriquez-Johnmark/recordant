@@ -9,7 +9,7 @@ Each preset is configuration data that clients can extend. It is not a separate 
 | Field | Why |
 |---|---|
 | Title, document date, document type | Basic findability |
-| Linked Officetul records (many-to-many, labelled) | D-019 |
+| Linked Contacts and Projects (many-to-many, labelled) | D-019, D-120 |
 | Sensitivity: Public / Internal / Confidential / **SPI** (preset default per type) | Data Privacy Act; suggests a default Folder when filing, never grants or removes access (D-098) |
 | **Paper original kept? Where? Custodian** | D-008: never advise destroying originals. Several rules require paper originals (R08 §3.5). |
 | Expiry / valid-until date (types that expire) | Captured now; reminders in the next release |
@@ -19,7 +19,9 @@ Each preset is configuration data that clients can extend. It is not a separate 
 
 ## MVP presets: every SME (22)
 
-| # | Preset | Typical Officetul links | Key extra fields | Default sensitivity | Paper original | Expires |
+"Typical links" was first written for Officetul records (Expenses, Payments, Customers). Since D-120 a Document links to a **Contact** (customer, supplier, employee, bank, agency) or a **Project**; entries such as "payment" or "tax return" now describe what the Document relates to, recorded as a Link label or a Related document. "Company" means the Document is about the company itself and needs no Link.
+
+| # | Preset | Typical links | Key extra fields | Default sensitivity | Paper original | Expires |
 |---|---|---|---|---|---|---|
 | 1 | **Sales Invoice (issued)** | Sales invoice, customer | Invoice no., type, buyer TIN, gross, VAT, VAT class | Confidential | Keep per BIR (copy) | — |
 | 2 | **Invoice (purchase)** | Expense/bill, supplier | Supplier TIN, invoice no., gross, VAT, e-invoice flag, converted-OR flag | Confidential | Open question (tax adviser) | — |
@@ -46,12 +48,16 @@ Each preset is configuration data that clients can extend. It is not a separate 
 
 ## Optional pack: accounting and bookkeeping firms (8, configuration only)
 
+Now industry pack F13.1 in [FEATURES.md](../FEATURES.md) Stage 13 (D-117, D-126).
+
 Engagement Letter · Client Submission (period, category, completeness) · Audit Working Paper · Management Representation Letter · Auditor's Report · Filing Confirmation · Client Authorization / SPA · Professional Accreditation (expires).
 
 ## Later packs (need new features, not only presets)
 
+The law and construction packs are now part of the build scope as industry packs F13.2 (law) and F13.3 (construction) in [FEATURES.md](../FEATURES.md) Stage 13 (D-126). Each still ships only after its research and professional review.
+
 | Pack | Needs | Main document types |
 |---|---|---|
-| **Law** | A Matter record, court deadlines, privilege and ethical walls, PDF/A e-filing export, notarial register and monthly transmittal, client-file turnover | Pleading, Court Order/Decision, Evidence/Annex, Affidavit, Notarial Register entry |
+| **Law** | Projects called Matters (F6.2), court deadlines, privilege and ethical walls, PDF/A e-filing export, notarial register and monthly transmittal, client-file turnover | Pleading, Court Order/Decision, Evidence/Annex, Affidavit, Notarial Register entry |
 | **Construction** | Drawing register with revision chain, transmittals, RFI/submittal logs, change orders with written approval, daily log and photos, closeout checklist | Drawing, Specification, RFI, Submittal, Change Order, Progress Billing / SWA, Logbook, As-Built, Certificate of Completion |
 | **Government contractor** (sub-pack) | PhilGEPS bid checklist, NOA–NTP timeline, warranty and security tracking | Bid documents, NOA, NTP, Performance Security |

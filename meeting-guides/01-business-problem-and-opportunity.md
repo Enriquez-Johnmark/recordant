@@ -1,5 +1,7 @@
 # Meeting Guide — Business Problem and Product Opportunity
 
+> **Archived (2026-12-09).** Prepared for the Officetul-module plan, which was cancelled (D-115). Kept for history; current scope is in [FEATURES.md](../FEATURES.md) and decisions D-115 to D-128 in the [decision log](../DECISION-LOG.md).
+
 **Duration:** 30–45 minutes. **Detail and sources:** [Section 01](../sections/01-business-problem-and-opportunity.md).
 
 ## Meeting Objective

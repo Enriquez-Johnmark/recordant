@@ -1,8 +1,18 @@
-# Officetul Documents
+# Masinop
 
-The Documents app inside Officetul: how a company's paper and digital records are captured, identified, versioned and connected to its business records.
+Masinop is a standalone document management app for Philippine organisations: how a company's paper and digital records are captured, identified, versioned and connected to its Contacts and Projects.
 
 ## Language
+
+### Accounts and companies
+
+**Company**:
+A client organisation using Masinop. Every record (Documents, Folders, Contacts, Projects, logs) belongs to exactly one Company.
+_Avoid_: Tenant, account, organisation, workspace
+
+**Company membership**:
+A user's place in a Company, with that Company's roles and Folder access. One user may belong to several Companies and switches between them; each request works in one Company only (D-124).
+_Avoid_: Account, seat, tenant user
 
 ### Capture
 
@@ -23,6 +33,10 @@ _Avoid_: File, attachment, record
 **Document type**:
 The kind of Document, such as Invoice (purchase), BIR 2307 or Contract. It decides which details are asked for.
 _Avoid_: Category, doc class
+
+**Industry pack**:
+A set of Document types and fields, a Folder template, the industry's word for a Project, reminder rules and retention suggestions for one kind of organisation, such as law firms or construction (D-117, FEATURES Stage 13). The general pack is always on.
+_Avoid_: Module, template, vertical, plug-in
 
 **Folder**:
 The place a Document lives. It decides who may see and manage it.
@@ -70,8 +84,16 @@ _Avoid_: Hard copy, source paper
 
 ### Connections
 
+**Contact**:
+A client, supplier, person or agency a company deals with, kept in Masinop so Documents can be linked to it (D-120).
+_Avoid_: Customer, party, client record
+
+**Project**:
+A piece of work, such as an engagement, a job or a loan, that Documents can be linked to (D-120). Some Industry packs call it a Matter, Case, Job or Loan.
+_Avoid_: Record, file, folder
+
 **Link**:
-A labelled connection between a Document and an Officetul record, such as "receipt for" Expense #881.
+A labelled connection between a Document and a Contact or Project, such as "contract of" Project "Office renovation, Unit 3B".
 _Avoid_: Attachment, association
 
 **Related document**:
@@ -99,7 +121,7 @@ A Restricted folder whose contents even company admins cannot see unless they ad
 _Avoid_: Secret folder, hidden folder
 
 **Support access**:
-Time-limited, read-only access to a company's Documents by Officetul staff, approved by that company's admin.
+Time-limited, read-only access to a company's Documents by our staff, approved by that company's admin.
 _Avoid_: Impersonation, log in as user, admin override
 
 ### Records of what happened
@@ -109,7 +131,7 @@ The company's record of what happened to its Documents and Folders and who did i
 _Avoid_: Audit trail, history, audit log
 
 **Security log**:
-Officetul's own record of logins, two-factor checks, refused access and Support access.
+Masinop's own record of logins, two-factor checks, refused access and Support access.
 _Avoid_: Activity log, system log
 
 **Log digest**:

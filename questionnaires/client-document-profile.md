@@ -1,6 +1,6 @@
 # Client Document Profile
 
-**Purpose:** with no client interviews (D-004, D-009), this profile records what the project owner already knows about Officetul clients' paperwork. It shapes OCR, storage and cost estimates and helps pick the pilot client (D-012).
+**Purpose:** with no client interviews (D-004, D-009), this profile records what the project owner already knows about the paperwork of organisations we can reach directly (D-001 as reworded by D-117). It shapes OCR, storage and cost estimates and helps pick the first external client after our own-company pilot (D-012, D-127). It was first written for Officetul clients; since D-115 Masinop is a standalone app, so the organisations need not use any particular software.
 
 **Who fills it in:** the project owner, from memory. **Don't contact clients for this.** Write "unknown" freely; a rough guess labelled "guess" is better than a blank.
 
@@ -10,7 +10,7 @@
 
 Fill in one row per client you know reasonably well. Five to ten rows is plenty.
 
-| Code | Industry | Staff (approx.) | Uses Officetul apps | Paper volume (light / medium / heavy) | Has scanner or office printer that scans? (yes / no / unknown) | Possible pilot? (yes / no / maybe) |
+| Code | Industry | Staff (approx.) | Accounting or business software used today | Paper volume (light / medium / heavy) | Has scanner or office printer that scans? (yes / no / unknown) | Possible pilot? (yes / no / maybe) |
 |---|---|---|---|---|---|---|
 | C1 | | | | | | |
 | C2 | | | | | | |
@@ -47,15 +47,16 @@ For example: a lost file, flood damage, slow BIR audit preparation, the wrong ve
 
 >
 
-### 7. Which Officetul records would clients most want to attach documents to?
-For example: expenses, sales invoices, customers, suppliers, projects, employees.
+### 7. Which Contacts and Projects would clients most want to link documents to?
+For example: customers, suppliers, employees, agencies (Contacts); projects, engagements, matters, cases, jobs, loans (Projects).
 
-_Why this matters: links to Officetul records are the module's main advantage over Google Drive._
+_Why this matters: Links to Contacts and Projects (D-120) are Masinop's main advantage over Google Drive, and the answers show which industry packs (FEATURES Stage 13) matter first._
 
 >
 
 ## Pilot
 
-### 8. Which client (or your own company) would you pick as the first pilot, and why?
+### 8. Our own company pilots first (D-127). Which client would you pick as the first external client, and why?
+D-127 criteria: a paper-heavy organisation (D-117), not a law firm until lawyer item A13 is answered, with a named admin, onboarded outside the holiday and tax seasons.
 
 >

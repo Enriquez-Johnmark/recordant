@@ -1,5 +1,7 @@
 # Meeting Guide — ERP Document Apps and Pricing
 
+> **Archived (2026-12-09).** Prepared for the Officetul-module plan, which was cancelled (D-115). Kept for history; current scope is in [FEATURES.md](../FEATURES.md) and decisions D-115 to D-128 in the [decision log](../DECISION-LOG.md).
+
 **Duration:** about 30 minutes. **Detail:** [Section 02](../sections/02-market-and-competitor-research.md).
 
 ## Meeting Objective

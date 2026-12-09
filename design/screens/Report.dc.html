@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Expenses without an invoice or receipt</title>
+<title>Missing documents checklist</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -25,6 +25,7 @@ h1,h2,h3{font-family:'Plus Jakarta Sans',Inter,system-ui,sans-serif;letter-spaci
 .btn-s{background:#FFFFFF;color:#14171F;border-color:#D9DDE3}
 .st{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
 .st::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+.st-ok{background:#E7F5EC;color:#17663A}
 .st-warn{background:#FFF3E3;color:#8F4706}
 .st-gray{background:#F0F1F4;color:#4A505C}
 .st-wd{background:#FDECEC;color:#A12A22}
@@ -40,17 +41,17 @@ h1,h2,h3{font-family:'Plus Jakarta Sans',Inter,system-ui,sans-serif;letter-spaci
 </style>
 </helmet>
 <div style="display: flex; flex-wrap: wrap; min-height: 900px; width: 100%; max-width: 1280px; margin: 0 auto; background: #F4F5F7">
-  <nav class="nav" aria-label="Officetul apps" style="flex: 0 1 232px; box-sizing: border-box; background: #FFFFFF; border-right: 1px solid #E4E7EC; padding: 18px 12px; display: flex; flex-direction: column; gap: 2px">
+  <nav class="nav" aria-label="Main navigation" style="flex: 0 1 232px; box-sizing: border-box; background: #FFFFFF; border-right: 1px solid #E4E7EC; padding: 18px 12px; display: flex; flex-direction: column; gap: 2px">
     <div style="display: flex; align-items: center; gap: 10px; padding: 2px 10px 14px">
-      <div aria-hidden="true" style="width: 30px; height: 30px; border-radius: 9px; background: #14171F; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 700; font-family: 'Plus Jakarta Sans', sans-serif">O</div>
-      <span style="font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 700; font-size: 17px">Officetul</span>
+      <div aria-hidden="true" style="width: 30px; height: 30px; border-radius: 9px; background: #14171F; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 700; font-family: 'Plus Jakarta Sans', sans-serif">M</div>
+      <span style="font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 700; font-size: 17px">Masinop</span>
     </div>
-    <a href="Expense.dc.html"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3v18l2-1.5L9 21l2-1.5L13 21l2-1.5L17 21l2-1.5V3l-2 1.5L15 3l-2 1.5L11 3 9 4.5 7 3z"/><path d="M9 8h6M9 12h6"/></svg>Expenses</a>
-    <a class="on" href="Report.dc.html" aria-current="page"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V11M10 20V5M16 20v-6M22 20H2"/></svg>Accounting reports</a>
-    <div class="nsec">Documents</div>
     <a href="Main.dc.html"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/></svg>Inbox<span class="count">5</span></a>
     <a href="Folder.dc.html"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Folders</a>
     <a href="Search.dc.html"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Search</a>
+    <a href="#"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>Contacts</a>
+    <a class="on" href="Expense.dc.html" aria-current="page"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>Projects</a>
+    <a href="#"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>Admin</a>
   </nav>
   <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
     <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 12px 28px; background: #FFFFFF; border-bottom: 1px solid #E4E7EC">
@@ -58,42 +59,44 @@ h1,h2,h3{font-family:'Plus Jakarta Sans',Inter,system-ui,sans-serif;letter-spaci
         <div aria-hidden="true" style="width: 28px; height: 28px; border-radius: 8px; background: #E9F3EE; color: #17663A; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700">DC</div>Dela Cruz Trading Corp.
       </div>
       <div style="margin-left: auto; display: flex; align-items: center; gap: 10px">
-        <div style="text-align: right; line-height: 1.25"><div style="font-weight: 600; font-size: 13px">Ana Reyes</div><div style="font-size: 12px; color: #5A6270">Finance</div></div>
+        <div style="text-align: right; line-height: 1.25"><div style="font-weight: 600; font-size: 13px">Ana Reyes</div><div style="font-size: 12px; color: #5A6270">Admin · Project owner</div></div>
         <div aria-hidden="true" style="width: 34px; height: 34px; border-radius: 50%; background: #EEF1FD; color: #2A41B0; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700">AR</div>
       </div>
     </header>
     <div style="padding: 26px 28px 32px; display: flex; flex-direction: column; gap: 20px">
       <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px">
         <div style="flex: 1 1 380px">
-          <div style="font-size: 13px; color: #5A6270">Accounting reports</div>
-          <h1 style="font-size: 26px; margin-top: 2px">Expenses without an invoice or receipt</h1>
-          <p style="margin: 6px 0 0; color: #5A6270">An expense counts as covered only when a linked invoice or receipt has an Official version and is not in Trash.</p>
+          <div style="font-size: 13px; color: #5A6270"><a href="Expense.dc.html">Projects</a> / Office renovation, Unit 3B</div>
+          <h1 style="font-size: 26px; margin-top: 2px">Missing documents</h1>
+          <p style="margin: 6px 0 0; color: #5A6270">Required Document types for this Project. A type counts as present only when a linked Document of that type has an Official version and is not in Trash.</p>
         </div>
-        <div><label for="period" class="sr">Period</label><select id="period" class="in" style="min-width: 160px"><option>March 2026</option></select></div>
+        <div><label for="period" class="sr">Project or Contact</label><select id="period" class="in" style="min-width: 160px"><option>Project · Office renovation, Unit 3B</option></select></div>
         <button class="btn btn-s" type="button"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/></svg>Export CSV</button>
       </div>
       <div style="display: flex; flex-wrap: wrap; gap: 16px">
         <div class="card kpi">
           <div class="ki" aria-hidden="true" style="background: #FFF3E3; color: #8F4706"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18h.01"/></svg></div>
-          <div><div style="font-size: 12.5px; font-weight: 600; color: #5A6270">Expenses missing a document</div><div style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 28px; font-weight: 700">4</div></div>
+          <div><div style="font-size: 12.5px; font-weight: 600; color: #5A6270">Required types without an Official version</div><div style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 28px; font-weight: 700">4</div></div>
         </div>
         <div class="card kpi">
-          <div class="ki" aria-hidden="true" style="background: #EEF1FD; color: #2A41B0"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3v18l2-1.5L9 21l2-1.5L13 21l2-1.5L17 21l2-1.5V3l-2 1.5L15 3l-2 1.5L11 3 9 4.5 7 3z"/><path d="M9 8h6M9 12h6"/></svg></div>
-          <div><div style="font-size: 12.5px; font-weight: 600; color: #5A6270">Amount without support</div><div style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums">₱18,889.00</div></div>
+          <div class="ki" aria-hidden="true" style="background: #EEF1FD; color: #2A41B0"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></div>
+          <div><div style="font-size: 12.5px; font-weight: 600; color: #5A6270">Required types complete</div><div style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums">2 of 6</div></div>
         </div>
       </div>
       <div class="card" style="overflow-x: auto">
         <table class="tbl">
-          <thead><tr><th scope="col">Expense</th><th scope="col">Date</th><th scope="col">Supplier</th><th scope="col" class="num">Amount</th><th scope="col">Missing</th><th scope="col">Why</th></tr></thead>
+          <thead><tr><th scope="col">Required Document type</th><th scope="col">Linked Document</th><th scope="col">Official version</th><th scope="col">Status</th></tr></thead>
           <tbody>
-            <tr><td><a href="Expense.dc.html" style="font-weight: 600">#874</a></td><td style="white-space: nowrap">25 Mar 2026</td><td>Globe Business</td><td class="num">₱3,299.00</td><td><span class="tag">Invoice</span></td><td><span class="st st-gray">Still a Draft</span></td></tr>
-            <tr><td><a href="Expense.dc.html" style="font-weight: 600">#868</a></td><td style="white-space: nowrap">18 Mar 2026</td><td>Petron — fuel</td><td class="num">₱2,150.00</td><td><span class="tag">Receipt</span></td><td><span class="st st-warn">No document linked</span></td></tr>
-            <tr><td><a href="Expense.dc.html" style="font-weight: 600">#863</a></td><td style="white-space: nowrap">12 Mar 2026</td><td>Grab for Business</td><td class="num">₱640.00</td><td><span class="tag">Receipt</span></td><td><span class="st st-warn">No document linked</span></td></tr>
-            <tr><td><a href="Expense.dc.html" style="font-weight: 600">#859</a></td><td style="white-space: nowrap">9 Mar 2026</td><td>ABC Hardware</td><td class="num">₱12,800.00</td><td><span class="tag">Invoice</span></td><td><span class="st st-wd">Withdrawn: “wrong supplier”</span></td></tr>
+            <tr><td style="font-weight: 600">Contract / Agreement</td><td><a href="Document.dc.html">Renovation contract — BuildRight Interiors</a></td><td>Yes · v2</td><td><span class="st st-ok">Complete</span></td></tr>
+            <tr><td style="font-weight: 600">Permit / Licence</td><td><a href="Document.dc.html">Building permit — Makati City</a></td><td>Yes · v1</td><td><span class="st st-ok">Complete</span></td></tr>
+            <tr><td style="font-weight: 600">Bond / Guarantee / Insurance Policy</td><td><a href="Document.dc.html">Performance bond — BuildRight Interiors</a></td><td>No</td><td><span class="st st-gray">Still a Draft</span></td></tr>
+            <tr><td style="font-weight: 600">Payment Receipt</td><td><a href="Document.dc.html">downpayment_receipt.jpg</a></td><td>No</td><td><span class="st st-gray">File being checked</span></td></tr>
+            <tr><td style="font-weight: 600">Invoice (purchase)</td><td><span style="color: #5A6270">—</span></td><td>No</td><td><span class="st st-warn">No document linked</span></td></tr>
+            <tr><td style="font-weight: 600">Supporting Document</td><td><a href="Document.dc.html">Quotation — BuildRight Interiors</a></td><td>No</td><td><span class="st st-wd">Withdrawn: “wrong revision”</span></td></tr>
           </tbody>
         </table>
       </div>
-      <p style="margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #5A6270"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Available to roles that can see all finance folders.</p>
+      <p style="margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #5A6270"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Counts only Documents you may open.</p>
     </div>
   </main>
 </div>

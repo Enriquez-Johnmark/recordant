@@ -1,12 +1,12 @@
 # Questions for a Philippine Lawyer and Tax Adviser
 
-**Purpose:** the brief for the one or two professional sessions agreed in D-027. The answers decide what the Documents app may claim, which documents must stay on paper, and what our contracts must say.
+**Purpose:** the brief for the one or two professional sessions agreed in D-027. The answers decide what Masinop may claim, which documents must stay on paper, and what our contracts must say.
 
 **From:** the project owner. **To:** a Philippine lawyer (part A) and a tax adviser (part B). **How the answers are used:** they update Sections 03, 10 and 11 in this planning repository, and the app's claims and default settings.
 
 ## Context
 
-We sell **Officetul**, a cloud ERP for Philippine SMEs (law, accounting, construction and others). We're adding a **Documents app**: clients scan or upload documents, which are kept unchanged with a SHA-256 fingerprint, made searchable with OCR, linked to ERP records, and access-logged. We **never advise clients to destroy paper originals**. Our research (cited, but not legal advice) is in Sections 10 and 11.
+We're building **Masinop** (working name), a standalone cloud document management app for paper-heavy Philippine organisations (law, accounting, construction and others; D-117). It has its own login, users and companies and is not part of any ERP. Clients scan or upload documents, which are kept unchanged with a SHA-256 fingerprint, made searchable with OCR, linked to the client's Contacts and Projects in Masinop, and access-logged. We **never advise clients to destroy paper originals**. Our research (cited, but not legal advice) is in Sections 10 and 11.
 
 ## How to answer
 
@@ -40,7 +40,7 @@ Please mark each answer **confirmed**, **likely** or **unsure**. Short answers a
 
 ## A. Lawyer: data privacy
 
-### A7. Is Officetul a personal information processor for all client documents, including those arriving by email before anyone opens them?
+### A7. Are we, as the company that runs Masinop, a personal information processor for all client documents, including those arriving by email before anyone opens them?
 
 >
 
@@ -60,7 +60,7 @@ Please mark each answer **confirmed**, **likely** or **unsure**. Short answers a
 
 >
 
-### A12. Is there any reason (DPA, BSP, DICT, client contracts) to prefer hosting in the Philippines over Singapore?
+### A12. Is there any reason (DPA, BSP, DICT, client contracts) to prefer hosting in the Philippines over a nearby region such as Singapore? (No hosting provider is chosen yet, D-125.)
 
 >
 
@@ -90,7 +90,7 @@ Please mark each answer **confirmed**, **likely** or **unsure**. Short answers a
 
 >
 
-### A19. Does a fingerprint kept with an independent party (an AWS locked bucket, a foreign time-stamp service) help show integrity under the Rules on Electronic Evidence, Rule 7 s.2?
+### A19. Does a fingerprint kept with an independent party (a locked cloud storage bucket, a foreign time-stamp service) help show integrity under the Rules on Electronic Evidence, Rule 7 s.2?
 
 >
 
@@ -160,12 +160,12 @@ Please mark each answer **confirmed**, **likely** or **unsure**. Short answers a
 
 >
 
-### B6. Is the 12% VAT on foreign cloud services (e.g. AWS, Linode bills) creditable input VAT for the company that sells Officetul?
+### B6. Is the 12% VAT on foreign cloud services (e.g. AWS, Linode bills) creditable input VAT for the company that sells Masinop?
 
 >
 
 ## Anything else?
 
-Anything we didn't ask that a document app for Philippine SMEs must get right?
+Anything we didn't ask that a document app for Philippine organisations must get right?
 
 >

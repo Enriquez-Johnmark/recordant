@@ -1,8 +1,8 @@
 # ISO Control Mapping (certification-support traceability)
 
-**Purpose:** show which ISO requirements the Documents app can support with evidence, and what still needs people, policy or other systems. It references clause and control **titles only**; no standard text is reproduced. Titles are from public sources cited in [R03](../research/R03-iso-standards-primer.md) §5.
+**Purpose:** show which ISO requirements Masinop can support with evidence, and what still needs people, policy or other systems. It references clause and control **titles only**; no standard text is reproduced. Titles are from public sources cited in [R03](../research/R03-iso-standards-primer.md) §5.
 
-**Scope assumed:** ISO/IEC 27001:2022 for the company, covering Officetul's development, hosting and support (Section 04 recommendation, not yet decided). Rows for ISO 9001:2026 apply only if goal A is chosen. ISO 9001:2026 subclause numbering was not verified, so those rows cite the topic.
+**Scope assumed:** ISO/IEC 27001:2022 for the company, covering Masinop's development, hosting and support (Section 04 recommendation, not yet decided). Rows for ISO 9001:2026 apply only if goal A is chosen. ISO 9001:2026 subclause numbering was not verified, so those rows cite the topic.
 
 **Ownership:** ISO certification is a future goal; the senior partner decides the standard and timing (D-028). This mapping is reference material for that decision and for building ISO-ready controls (D-011). It is not a project gate.
 
@@ -10,7 +10,7 @@
 
 ## ISO/IEC 27001:2022, management-system clauses
 
-| Requirement (title) | Applicability | Business process | Documents-app capability | Non-software control | Evidence | Gap | Owner | Status |
+| Requirement (title) | Applicability | Business process | Masinop capability | Non-software control | Evidence | Gap | Owner | Status |
 |---|---|---|---|---|---|---|---|---|
 | 4 Context of the organization (incl. scope) | Applies | Management | Hosts the scope statement | Leadership defines scope, interested parties, climate consideration (Amd 1) | Approved scope document | Scope and legal entity not defined | Senior partner | Unverified |
 | 5 Leadership (incl. policy, roles) | Applies | Management | Hosts the policy with approval record (next release) | Management commitment; roles assigned | Signed policy; role assignments | No ISMS roles yet | Senior partner | Unverified |
@@ -25,7 +25,7 @@
 
 ## ISO/IEC 27001:2022 Annex A, controls the app directly supports
 
-| Control (title) | Documents-app capability | Non-software control | Evidence | Gap / dependency | Status |
+| Control (title) | Masinop capability | Non-software control | Evidence | Gap / dependency | Status |
 |---|---|---|---|---|---|
 | A.5.9 Inventory of information and other associated assets | Document and folder inventory per tenant | Asset register | Inventory report | — | Planned |
 | A.5.12 Classification of information | Sensitivity field with defaults per type (D-024, D-026) | Classification policy | Type configuration; labelled documents | — | Planned |
@@ -37,7 +37,7 @@
 | A.5.34 Privacy and protection of PII | SPI flag and restricted defaults | DPA compliance programme (Section 11) | Configuration; outsourcing agreement | R10 pending | Planned |
 | A.5.37 Documented operating procedures | Hosts SOPs with versions | — | SOP library | — | Planned |
 | A.8.3 Information access restriction | Permission-safe search, snippets and previews (D-026) | — | Tests | Designed (D-052, D-056) | Planned |
-| A.8.5 Secure authentication | Uses Officetul login; MFA | — | Configuration | Depends on Officetul (questionnaire Q7) | Unverified |
+| A.8.5 Secure authentication | Own login with MFA by authenticator app or passkey (FEATURES F1.4, F1.5; D-058) | — | Configuration | Built by us, not inherited from Officetul since D-115; proven in the framework spike (D-122) | Unverified |
 | A.8.10 Information deletion | Soft delete; controlled disposal with evidence (next release) | Disposal procedure | Disposal records | Later | Unverified |
 | A.8.12 Data leakage prevention | Download and share restrictions per sensitivity | — | Configuration | Not yet designed | Unverified |
 | A.8.13 Information backup | Backup of files and database; restore tests (Section 15) | Backup procedure | Restore-test records | Phase 10 | Unverified |
@@ -46,12 +46,12 @@
 
 ## ISO 9001:2026 (only if goal A is chosen)
 
-| Topic | Documents-app capability | Non-software control | Status |
+| Topic | Masinop capability | Non-software control | Status |
 |---|---|---|---|
 | Documented information (create, update, control) | Same as 27001 7.5 | Quality manual / procedures | Unverified |
-| Control of externally provided documents | Supplier documents linked to supplier records (D-019) | Supplier management | Unverified |
+| Control of externally provided documents | Supplier documents linked to supplier Contacts (D-019, D-120) | Supplier management | Unverified |
 
 ## Product-feature checklists (not certification)
 
 - **ISO 15489-1:2016** (records concepts) and **ISO 16175-1:2020 / ISO/TS 16175-2:2020** (functional requirements for records software): use as a checklist when designing retention, disposal and metadata in the next release.
-- **ISO 19005 (PDF/A):** export format for long-term preservation and court e-filing (law pack). Validate with veraPDF.
+- **ISO 19005 (PDF/A):** export format for long-term preservation and court e-filing (law pack, FEATURES F13.2). Validate with veraPDF.
