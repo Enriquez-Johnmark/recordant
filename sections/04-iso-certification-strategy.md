@@ -2,32 +2,32 @@
 
 ## 1. Purpose
 
-Turn "the senior partner is aiming for ISO certification" into a **clear, costed goal**, and define what the Documents app does and doesn't contribute to it.
+Turn "the senior partner is aiming for ISO certification" into a **clear, costed goal**, and define what Masinop does and doesn't contribute to it.
 
 ## 2. Status
 
-**Future goal, owned by the senior partner; not blocking (D-028, 2026-10-19).** The company intends to pursue ISO certification in the future. The owner has handed the choice of standard and timing to the senior partner. The Documents app stays ISO-ready (D-011), and the claims rule in §10 applies by default. Research: [R03](../research/R03-iso-standards-primer.md) (2026-10-18). Owner decisions so far: D-011 (design the Documents app for company-level ISO/IEC 27001 evidence; decide the goal here).
+**Future goal, owned by the senior partner; not blocking (D-028, 2026-10-19).** The company intends to pursue ISO certification in the future. The owner has handed the choice of standard and timing to the senior partner. Masinop stays ISO-ready (D-011), and the claims rule in §10 applies by default. Whether the senior partner still decides after the re-plan is open (OQ-036). Research: [R03](../research/R03-iso-standards-primer.md) (2026-10-18). Owner decisions so far: D-011 (design the app for company-level ISO/IEC 27001 evidence; decide the goal here).
 
 ## 3. Executive Summary
 
-- **Software cannot be ISO-certified. A company can.** An accredited certification body audits the company's *management system*, i.e. its policies, risk decisions, people and processes, against a requirements standard. "Officetul is ISO certified" is not a valid claim. "[Company] holds ISO/IEC 27001:2022 certification for the development, hosting and support of Officetul" is. *(Verified fact, R03 §2)*
+- **Software cannot be ISO-certified. A company can.** An accredited certification body audits the company's *management system*, i.e. its policies, risk decisions, people and processes, against a requirements standard. "Masinop is ISO certified" is not a valid claim. "[Company] holds ISO/IEC 27001:2022 certification for the development, hosting and support of Masinop" is. *(Verified fact, R03 §2)*
 - **Two standards are realistic:**
   - **ISO/IEC 27001:2022** (information security) is what clients' security questions and data-privacy expectations point to, for a company that hosts clients' documents.
   - **ISO 9001:2026** (quality) mostly helps with government and corporate tenders. The 2026 edition was published 16 September 2026; new certifications must use it from 31 March 2028. *(Verified fact)*
 - **ISO 30301 (records management) is not worth pursuing.** A new edition is about to replace it, and no accredited certification offering was found. ISO 15489 and 16175 are good product checklists, not certificates. *(Verified fact / Estimate)*
 - **In the Philippines:** PAB-accredited certification bodies exist for ISO 9001 (TÜV, SGS, Bureau Veritas, DQS and others). **None is PAB-accredited for 27001.** 27001 certificates come from bodies accredited abroad, e.g. BSI Group Philippines. *(Verified fact)*
 - **It's a programme, not a purchase.** The cycle is stage 1 and stage 2 audits, then yearly surveillance audits, then recertification every 3 years. Practitioners suggest **6–12 months** from zero for an SME *(Estimate, unverified)*. No credible Philippine SME price was found. Government budget ceilings of ₱400,000–469,000 over 3 years cover auditor fees only *(Estimate)*.
-- **The Documents app helps with evidence, not certification.** It can hold policies, control document versions, record approvals, log access, and support backups and retention. It cannot do the risk assessment, management review, internal audit or the certification audit (see the [ISO control mapping](../appendices/iso-control-mapping.md)).
+- **Masinop helps with evidence, not certification.** It can hold policies, control document versions, record approvals, log access, and support backups and retention. It cannot do the risk assessment, management review, internal audit or the certification audit (see the [ISO control mapping](../appendices/iso-control-mapping.md)).
 
-**Recommendation:** pursue **ISO/IEC 27001:2022 for the company**, with scope "development, hosting and support of Officetul", **when a paying client or tender asks for it, or after the Documents pilot**, whichever comes first. Until then, keep the app's controls 27001-ready (D-011) and get 2–3 certification-body quotes. Consider ISO 9001:2026 only if tenders require it.
+**Recommendation:** pursue **ISO/IEC 27001:2022 for the company**, with scope "development, hosting and support of Masinop", **when a paying client or tender asks for it, or after our own pilot**, whichever comes first. Until then, keep the app's controls 27001-ready (D-011) and get 2–3 certification-body quotes. Consider ISO 9001:2026 only if tenders require it.
 
 ## 4. Business Context
 
 | Goal (from R03 §6) | Who is certified | What it would mean for us |
 |---|---|---|
 | **A.** Our company's quality (ISO 9001:2026) | Our company | Helps win tenders; doesn't address client data security |
-| **B.** Helping clients with their own ISO | Nobody (clients get certified) | A selling point for the Documents app. The next release's approval chains and review dates matter most. |
-| **C.** Our company's information security (ISO/IEC 27001:2022) | Our company, for Officetul | Answers "can we trust you with our documents?"; strongest fit for a cloud ERP vendor |
+| **B.** Helping clients with their own ISO | Nobody (clients get certified) | A selling point for Masinop. The next release's approval chains and review dates matter most. |
+| **C.** Our company's information security (ISO/IEC 27001:2022) | Our company, for Masinop | Answers "can we trust you with our documents?"; strongest fit for a company that hosts clients' documents |
 
 The owner reported that the senior partner is "aiming to be ISO certified, the company or the software, not yet decided" (Round 2 Q5).
 
@@ -47,9 +47,9 @@ The owner reported that the senior partner is "aiming to be ISO certified, the c
 
 ## 6. Technical Analysis
 
-What D-011 means for the Documents app's design (detail in Sections 08, 09 and 12):
+What D-011 means for Masinop's design (detail in Sections 08, 09 and 12):
 
-| 27001 area (clause or control title) | Documents-app support |
+| 27001 area (clause or control title) | Masinop support |
 |---|---|
 | 7.5 Documented information | Version history, the official-version marker, approvals (next release), access control on the company's own policies |
 | A.5.12 / A.5.13 Classification and labelling | Sensitivity label per document (catalogue; D-098: a label, not access control) |
@@ -59,7 +59,7 @@ What D-011 means for the Documents app's design (detail in Sections 08, 09 and 1
 | A.8.10 Information deletion | Controlled disposal with evidence (next release) |
 | A.8.13 Information backup | Backup and restore design (Section 15) |
 | A.8.15 Logging | Activity log (D-014), protected as in Section 09 |
-| A.8.5 Secure authentication | MFA via Officetul login (questionnaire Q7) |
+| A.8.5 Secure authentication | Our own login with MFA (authenticator app or passkey), required for company admins and our staff (D-058, D-124) |
 
 The full mapping, with non-software controls, evidence, gaps and owners, is in [appendices/iso-control-mapping.md](../appendices/iso-control-mapping.md).
 
@@ -67,7 +67,7 @@ The full mapping, with non-software controls, evidence, gaps and owners, is in [
 
 | Option | Benefit | Cost and burden | Risk |
 |---|---|---|---|
-| **27001 now** | Strongest trust signal for a document host | A full information-security management system (ISMS) while also building the MVP; yearly audits | Distracts a 1–2 developer team during the build |
+| **27001 now** | Strongest trust signal for a document host | A full information-security management system (ISMS) while also building the MVP; yearly audits | Distracts a small team during the build |
 | **27001 when triggered** (recommended) | Same benefit, timed to demand; the app is already designed for it | Quotes and a gap check now; programme later | A deal could need it before we're ready (lead time 6–12 months, estimated) |
 | **9001:2026** | Tenders; process discipline | A quality management system across the company | Doesn't answer security questions |
 | **Both** | Broadest | Highest cost | Over-investment for an SME |
@@ -75,7 +75,7 @@ The full mapping, with non-software controls, evidence, gaps and owners, is in [
 
 ## 8. Recommendation
 
-1. **Goal: C, ISO/IEC 27001:2022 for the company**, scoped to Officetul's development, hosting and support, **started when a client or tender asks, or after the Documents pilot**, whichever comes first. *(Partner decision required)*
+1. **Goal: C, ISO/IEC 27001:2022 for the company**, scoped to Masinop's development, hosting and support, **started when a client or tender asks, or after our own pilot**, whichever comes first. *(Partner decision required)*
 2. **Meanwhile:**
    - keep the app's controls 27001-ready (D-011);
    - adopt the safe claims wording (§10);
@@ -89,7 +89,7 @@ The full mapping, with non-software controls, evidence, gaps and owners, is in [
 
 - **No published Philippine SME price.** Get quotes (OQ-012). The only available anchor is government budget ceilings of ₱400,000–469,000 over 3 years, for auditor fees only *(Estimate)*. Staff time, any consultant, and tooling are extra.
 - **Ongoing:** yearly surveillance audits; internal audit and management review each year; policies and training kept current.
-- **The Documents app reduces the evidence burden.** It can host the ISMS documents and records for our own company (dogfooding, D-017).
+- **Masinop reduces the evidence burden.** It can host the ISMS documents and records for our own company (dogfooding, D-017).
 
 ## 10. Risks and Limitations
 
@@ -103,7 +103,7 @@ The full mapping, with non-software controls, evidence, gaps and owners, is in [
 
 | Avoid | Use instead |
 |---|---|
-| "Officetul is ISO certified" / "ISO-certified DMS" | "[Company] is certified to ISO/IEC 27001:2022 for the development, hosting and support of Officetul" (only once true) |
+| "Masinop is ISO certified" / "ISO-certified DMS" | "[Company] is certified to ISO/IEC 27001:2022 for the development, hosting and support of Masinop" (only once true) |
 | "Makes you ISO compliant" | "Helps you control documented information and keep evidence for ISO 9001 and ISO/IEC 27001" |
 | "ISO 9001:2015" (in new material) | "ISO 9001:2026" |
 
@@ -127,7 +127,7 @@ See the [meeting guide](../meeting-guides/04-iso-certification.md).
 
 ## 14. Open Questions
 
-OQ-003 (goal), OQ-011 (Philippine certificate counts), OQ-012 (quotes). Also: which legal entity owns Officetul, and whether any client or tender has asked for a certificate.
+OQ-003 (goal), OQ-011 (Philippine certificate counts), OQ-012 (quotes). Also: which legal entity owns Masinop, and whether any client or tender has asked for a certificate.
 
 ## 15. Dependencies
 

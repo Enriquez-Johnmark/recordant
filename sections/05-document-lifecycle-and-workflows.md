@@ -61,7 +61,7 @@ The master plan requires that "a newly uploaded file must not automatically beco
 | **Official version** | The one version of a document that the company has marked as the one to rely on. At most one per document. | v2, marked official by the office manager on 3 Nov |
 | **Revision label** | The company's own label for a version, free text. | "Rev C", "Final", "Signed" |
 | **Issue status** | The company's own status pick-list for a document type. Not the same as the version state. | "For Construction" |
-| **Link** | A labelled connection between a document and an Officetul record (D-019) | "receipt for" Expense #881 |
+| **Link** | A labelled connection between a document and a Contact or Project (D-019, D-120) | "contract of" Project "Office renovation, Unit 3B" |
 | **Related document** | A labelled connection between two documents | Amendment No. 1 "amends" the lease |
 
 **Version** is the system concept; **revision label** is the company's own text, to avoid clashing with construction "revisions".
@@ -87,7 +87,7 @@ The master plan requires that "a newly uploaded file must not automatically beco
 | # | Scenario | What happens |
 |---|---|---|
 | 1 | **File a new scan** | From the Inbox, the user picks type, folder and details, and **chooses Official record or Draft** (default per type). The document is created with v1. The Inbox item is marked processed, not deleted. |
-| 2 | **Attach from Officetul** (e.g. on an expense) | The document is created in the type's default folder, linked "receipt for" the expense, as an Official record. |
+| 2 | **Attach from a Contact or Project page** (e.g. a supplier's Contact page) | The user chooses the document type. After the file checks, the document is filed directly (not through the Inbox) in the type's default folder, with the type's Official/Draft default, and linked to that Contact or Project (D-113, D-120). |
 | 3 | **Upload a corrected copy** | It becomes v2, **Draft**. v1 stays official until someone with permission marks v2 official; v1 then becomes Superseded. |
 | 4 | **Two people upload drafts** | Both exist, each showing "based on v1". If v2 is made official, v3 shows the warning "based on v1, but v2 is now official". |
 | 5 | **Draft rejected** | Discard it (to Trash) or leave it as Draft. Formal rejection comes with approval chains (next release). |
@@ -136,7 +136,7 @@ Adopt §6 as the lifecycle model for the MVP. Approval chains, urgent bypass, re
 
 - Low extra development cost: states and checks on one "mark official" action.
 - Deduplication by fingerprint saves storage.
-- Trash with no automatic purge means storage grows; the storage allowance covers it (D-018 / Section 18).
+- Trash with no automatic purge means storage grows. Storage is measured per company (D-097); allowances wait until pricing is reopened (D-126).
 
 ## 10. Risks and Limitations
 
@@ -144,7 +144,7 @@ Adopt §6 as the lifecycle model for the MVP. Approval chains, urgent bypass, re
 |---|---|---|
 | RK-27 | **Staff skip marking official**, so documents sit as Draft | Default-to-Official for record types; "documents with no official version" list |
 | RK-28 | **Wrong person marks official** | Manage-only permission; logged; withdraw and restore; approval chains next release |
-| RK-29 | **Trash grows forever** | Admin bulk purge with reason; retention rules next release |
+| RK-29 | **Trash grows forever** | No automatic purge by choice (D-041); no Trash bulk purge in the MVP (D-110); retention rules next release. Accepted (D-107) |
 
 ## 11. Questions for the Senior Partner
 
@@ -170,7 +170,7 @@ Grilling Round 8.
 
 ## 14. Open Questions
 
-- Officetul's existing roles: do "View / Contribute / Manage" map onto them? (Questionnaire Q8)
+None. (The earlier question, whether View / Contribute / Manage map onto an existing ERP's roles, no longer applies: roles and abilities are our own, per company, D-054, D-092, D-124.)
 
 ## 15. Dependencies
 

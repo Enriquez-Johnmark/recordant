@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Decide **which files the Documents app accepts, previews and makes searchable**, how large they may be, and how big files get uploaded reliably.
+Decide **which files Masinop accepts, previews and makes searchable**, how large they may be, and how big files get uploaded reliably.
 
 ## 2. Status
 
@@ -36,7 +36,7 @@ Clients scan receipts, contracts and permits (small files), law firms handle cou
 ## 6. Technical Analysis
 
 **Upload flow** (detail in [Section 12](12-security-and-antivirus.md)):
-1. The browser asks Officetul for permission to upload; Officetul checks login, quota, file type and size.
+1. The browser asks Masinop for permission to upload; the app checks login, company, quota, file type and size.
 2. The file uploads in pieces straight to a **quarantine** area of storage.
 3. Our worker computes the fingerprint and checks the file's real type.
 4. Virus scan.
@@ -48,7 +48,7 @@ Clients scan receipts, contracts and permits (small files), law firms handle cou
 
 | Job | Tool | Licence |
 |---|---|---|
-| Type check | PHP finfo plus an extension allowlist | PHP |
+| Type check | Content-based type detection plus an extension allowlist (was PHP finfo; the library for Laravel for Rust is chosen in the build, D-116) | To confirm |
 | PDF text, page images, info | Poppler (`pdftotext`, `pdftoppm`, `pdfinfo`) | GPL-2.0 (CLI use) |
 | Signed-PDF detection | pyHanko or `pdfsig` | MIT / GPL |
 | Office → PDF for preview | Gotenberg (LibreOffice) in a no-internet container | MIT / MPL |
@@ -57,13 +57,13 @@ Clients scan receipts, contracts and permits (small files), law firms handle cou
 | Image metadata | ExifTool (read-only) | Artistic/GPL |
 | **Excluded** | Ghostscript, MuPDF, ImageMagick for PDFs, UnRAR, LibreDWG | — |
 
-**Assumes S3-compatible object storage.** Hosting is decided in Phases 9–10. A local data centre must support multipart upload and versioning, or the design needs a fallback (R13 §12).
+**Assumes S3-compatible object storage.** Hosting is deferred, but S3-compatible storage with versioning stays a requirement (D-125). A local data centre must support multipart upload and versioning, or the design needs a fallback (R13 §12).
 
 ## 7. Alternatives and Trade-offs
 
 | Question | Options | Trade-off |
 |---|---|---|
-| Large uploads | Through Laravel in chunks / **direct to storage** | Direct is faster and keeps web servers light, but needs object storage |
+| Large uploads | Through the web app in chunks / **direct to storage** | Direct is faster and keeps web servers light, but needs object storage |
 | Preview | **Server page images** / in-browser PDF viewer | Images are safer and work for huge files; the viewer gives smoother zoom (later) |
 | Archives | Reject / **store-only** / unpack | Rejecting pushes contractors to other tools; unpacking brings bombs and traversal attacks |
 | Max size | 100 MB / **1 GB** / 2 GB+ | 1 GB covers drawing sets; above 2 GB can't be virus-scanned |
@@ -78,7 +78,7 @@ Clients scan receipts, contracts and permits (small files), law firms handle cou
 
 ## 9. Cost and Operational Implications
 
-- Conversion and preview containers add CPU and RAM to the server (Gotenberg about 1 GB, Tika 1–2 GB *(Estimate, R11 §5)*). Sized in Phase 10.
+- Conversion and preview containers add CPU and RAM to the server (Gotenberg about 1 GB, Tika 1–2 GB *(Estimate, R11 §5)*). Sized when hosting is chosen (D-125).
 - Storage grows with originals plus derived files. Previews are small compared with originals.
 
 ## 10. Risks and Limitations
@@ -87,7 +87,7 @@ Clients scan receipts, contracts and permits (small files), law firms handle cou
 |---|---|---|
 | RK-30 | **Converter vulnerabilities** (LibreOffice, Poppler, image libraries) | Isolated containers, no network, limits, prompt patching (Section 12) |
 | RK-31 | **Users need previews of store-only formats** (CAD, ZIP) | Ask for the PDF plot; revisit after the pilot |
-| RK-32 | **Local hosting lacks multipart storage** | Phase 9–10 hosting check; resumable-upload fallback |
+| RK-32 | **Local hosting lacks multipart storage** | S3-compatible storage is a hosting requirement (D-125); resumable-upload fallback. Closed (D-107) |
 
 ## 11–12. Questions and Decisions
 

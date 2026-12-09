@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Record the legal obligations that shape the Documents app and the company that runs it: **data privacy**, **electronic records**, **tax records** and **industry rules**. Separate legal requirements from recommendations, and list what a lawyer or tax adviser must confirm.
+Record the legal obligations that shape Masinop and the company that runs it: **data privacy**, **electronic records**, **tax records** and **industry rules**. Separate legal requirements from recommendations, and list what a lawyer or tax adviser must confirm.
 
 ## 2. Status
 
@@ -10,7 +10,7 @@ Record the legal obligations that shape the Documents app and the company that r
 
 ## 3. Executive Summary
 
-- **Officetul is a "personal information processor" (PIP); its clients are "controllers" (PICs).** A storage provider acts as a PIP (NPC Circular 2023-06 s.10). **Most security duties apply to both** *(Verified fact, R10 §1–2)*:
+- **The company that runs Masinop is a "personal information processor" (PIP); its clients are "controllers" (PICs).** A storage provider acts as a PIP (NPC Circular 2023-06 s.10). **Most security duties apply to both** *(Verified fact, R10 §1–2)*:
   - MFA or similar for access to sensitive data;
   - secure email;
   - backups and continuity planning;
@@ -26,7 +26,7 @@ Record the legal obligations that shape the Documents app and the company that r
 
 ## 4. Business Context
 
-Officetul already holds client data in its ERP apps, so the company is probably **already a processor today**. The Documents app raises the stakes: it holds IDs, tax returns, payroll, health and court records, which are **sensitive personal information**.
+Masinop holds documents on behalf of its client companies, so the company that runs it acts as a **processor** for each of them. The stakes are high: Masinop holds IDs, tax returns, payroll, health and court records, which are **sensitive personal information**.
 
 ## 5. Verified Research Findings
 
@@ -75,7 +75,7 @@ Privacy and security features this section adds to the plan *(Recommendation)*:
 
 | Feature | When |
 |---|---|
-| Client-enforceable MFA; mandatory MFA for our admins | **MVP**; depends on Officetul's login (questionnaire Q7) |
+| Client-enforceable MFA; mandatory MFA for our admins | **MVP**; built into our own login (D-058, D-124) |
 | Per-role download and export permission | **MVP** |
 | Logged, time-limited support access for our staff | **MVP** |
 | Full tenant export (originals plus metadata), for exit and portability | **MVP** |
@@ -89,7 +89,7 @@ Privacy and security features this section adds to the plan *(Recommendation)*:
 |---|---|---|
 | Breach notice to clients | "Immediately" / within 24 h / within 72 h | 72 h leaves the client no time; 24 h is defensible and achievable |
 | Contract form | Negotiated per client / standard click-through plus addendum | Standard is scalable and accepted by NPC opinion |
-| Hosting | Singapore cloud / Philippine data centre | Both lawful; decided in Phases 9–10 on cost and client expectations |
+| Hosting | Singapore cloud / Philippine data centre | Both lawful; hosting is deferred (D-125) and will be decided on cost and client expectations |
 
 ## 8. Recommendation
 
@@ -106,13 +106,13 @@ Privacy and security features this section adds to the plan *(Recommendation)*:
 
 - **Company effort:** DPO role (can be an existing staff member), registration, contract template, incident procedure.
 - **Lawyer time** to review the addendum and claims list (D-027).
-- **Engineering:** MFA, export, support-access logging. These are moderate and partly depend on Officetul.
+- **Engineering:** MFA, export, support-access logging. These are moderate and are all our own build (D-124, D-128).
 
 ## 10. Risks and Limitations
 
 | ID | Risk | Mitigation |
 |---|---|---|
-| RK-23 | **The company isn't registered or has no DPO** when the Documents app launches | Pre-launch checklist (§8.1) |
+| RK-23 | **The company isn't registered or has no DPO** when Masinop launches | Pre-launch checklist (§8.1) |
 | RK-24 | **Slow breach notice** makes clients miss the NPC 72-hour deadline | 24-hour contractual commitment; incident procedure; logs |
 | RK-25 | **Exit data lingers in backups** | Backup retention designed with a deletion window (Section 15) |
 | RK-26 | **Law firms' professional duties** (CPRA s.27–28) conflict with cloud hosting | Lawyer question; law-firm rider; law pack later |
@@ -141,8 +141,8 @@ Consolidated in [questionnaires/legal-and-tax-questions.md](../questionnaires/le
 
 ## 15. Dependencies
 
-- **Feeds:** Section 12 (security controls), Section 15 (backup, exit deletion), Section 16 (Officetul login and MFA), Section 17 (MVP), Section 18 (company costs).
-- **Depends on:** D-027 (professional sessions); questionnaire answers on Officetul's login.
+- **Feeds:** Section 12 (security controls), Section 15 (backup, exit deletion), Section 16 (data model), Section 17 (MVP), Section 18 (company costs).
+- **Depends on:** D-027 (professional sessions); our own login and MFA (D-058, D-124).
 
 ## 16. Sources
 

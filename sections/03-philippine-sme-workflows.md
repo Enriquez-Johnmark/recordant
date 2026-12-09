@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Identify **which documents Officetul's clients actually handle**, which Officetul records they belong to, and what the first version must get right for them. This sets the MVP preset document types (D-021) and what goes into later industry packs.
+Identify **which documents Masinop's target organisations actually handle** (D-117), which Contacts and Projects they belong to (D-120), and what the first version must get right for them. This sets the MVP preset document types (D-021) and what goes into later industry packs.
 
 Re-scoped 2026-10-18: desk research plus the owner's [client document profile](../questionnaires/client-document-profile.md), instead of interviews (D-004, D-009). Approval and revision workflows are designed in Phase 6.
 
@@ -12,7 +12,7 @@ Re-scoped 2026-10-18: desk research plus the owner's [client document profile](.
 
 ## 3. Executive Summary
 
-- **"Official Receipt" is no longer the main proof of sale.** Since 27 April 2024 (RA 11976 and RR 7-2024), the **Invoice** proves a sale for both goods and services. Official receipts only prove payment and can't support an input-VAT claim. Leftover paper ORs may be stamped "Invoice" and used up. *(Verified fact, R07 §1, from the full RR 11-2024 text)* **D-021's "Official Receipt" preset should therefore change**, and the MVP report becomes "Expenses without an invoice or receipt".
+- **"Official Receipt" is no longer the main proof of sale.** Since 27 April 2024 (RA 11976 and RR 7-2024), the **Invoice** proves a sale for both goods and services. Official receipts only prove payment and can't support an input-VAT claim. Leftover paper ORs may be stamped "Invoice" and used up. *(Verified fact, R07 §1, from the full RR 11-2024 text)* **D-021's "Official Receipt" preset should therefore change**, and the MVP report becomes "Expenses without an invoice or receipt" (the report was later dropped, D-120).
 - **About 22 general presets cover every SME,** from invoices and BIR 2307 to permits, contracts, employee documents and bonds. They are listed in the [catalogue](../appendices/document-type-catalogue.md).
 - **The accounting-firm pack is setup data only** (8 types), so it can ship with the MVP. **Law and construction packs need new features**: matters and court deadlines; drawing registers, transmittals and change orders. They belong in later releases.
 - **Six things the MVP must not get wrong for these firms** *(Recommendation, R08 §3)*:
@@ -26,7 +26,7 @@ Re-scoped 2026-10-18: desk research plus the owner's [client document profile](.
 
 ## 4. Business Context
 
-Officetul's clients span industries (D-003). The common foundation is the BIR, registration, permit and HR paperwork every SME has; industry differences sit on top. This matches "one horizontal module, industry packs later" (D-003, D-014).
+Masinop serves every paper-heavy organisation in the Philippines, across industries (D-117, which supersedes D-003). The common foundation is the BIR, registration, permit and HR paperwork every SME has; industry differences sit on top. This matches "one horizontal product, industry packs per segment" (D-014, D-117).
 
 ## 5. Verified Research Findings
 
@@ -73,14 +73,14 @@ These are principles to carry into Phases 6–9, not designs:
 | Question | Options | Trade-off |
 |---|---|---|
 | OR preset | Keep "Official Receipt" / replace with Invoice + Payment Receipt | Keeping it misleads users about input VAT. Replacing it with an "OR" search alias loses nothing. |
-| Report name | "Expenses without a receipt" / "…without an invoice" / "…without an invoice or receipt" | The combined name is clearest and shows which is missing |
+| Report name | "Expenses without a receipt" / "…without an invoice" / "…without an invoice or receipt" | The combined name is clearest and shows which is missing (report later dropped, D-120) |
 | Accounting pack | MVP / later | It's only setup data, so it's cheap to ship now |
-| Law and construction packs | MVP / later | They need new entities and workflows, which would break the 4–6 month MVP |
+| Law and construction packs | MVP / later | They need new entities and workflows, which would delay the first stages (no dates are set, D-123) |
 | Common fields | Minimal / full set | The full set costs little now and avoids data migration later |
 
 ## 8. Recommendation
 
-1. **Replace the "Official Receipt" preset** with **Invoice (purchase)**, **Sales Invoice (issued)** and **Payment Receipt (OR/CR/AR)**, searchable as "OR". Rename the report to **"Expenses without an invoice or receipt"**, showing which is missing. *(Amends D-021)*
+1. **Replace the "Official Receipt" preset** with **Invoice (purchase)**, **Sales Invoice (issued)** and **Payment Receipt (OR/CR/AR)**, searchable as "OR". Rename the report to **"Expenses without an invoice or receipt"**, showing which is missing. *(Amends D-021)* The report was later dropped (D-120); a "missing documents" checklist per Contact or Project comes with document requests.
 2. **Adopt the 22 general presets** in the [catalogue](../appendices/document-type-catalogue.md), plus the **optional accounting-firm pack** in the MVP.
 3. **Law and construction packs come later**, as separate releases after the MVP and pilot.
 4. **Adopt the common fields and the six must-get-right rules** (§3) as MVP requirements. The technical details are designed in Phases 6–9.
@@ -114,7 +114,7 @@ Grilling Round 6: OR preset change, the preset list and packs, common fields and
 
 | ID | Decision |
 |---|---|
-| D-023 | Invoice / Sales Invoice / Payment Receipt replace "Official Receipt"; report renamed "Expenses without an invoice or receipt" |
+| D-023 | Invoice / Sales Invoice / Payment Receipt replace "Official Receipt"; report renamed "Expenses without an invoice or receipt" (report dropped by D-120) |
 | D-024 | 22 general presets plus the accounting-firm pack in the MVP |
 | D-025 | Law and construction packs after the MVP and pilot |
 | D-026 | Six MVP requirements (100 MB, original plus hash, paper-original field, expiry and event dates, revision label and status, permission-safe search) |
@@ -144,7 +144,7 @@ These are added to [OPEN-QUESTIONS.md](../OPEN-QUESTIONS.md) as OQ-021 to OQ-023
 
 ## 15. Dependencies
 
-- **Depends on:** D-003, D-008, D-014, D-021; the client document profile, when filled in.
+- **Depends on:** D-003 (superseded by D-117), D-008, D-014, D-021, D-120; the client document profile, when filled in.
 - **Feeds:** Section 05/08 (lifecycle, revision label vs official version), Section 06/07 (file size, OCR layer), Section 09 (hash, integrity), Section 11 (legal questions), Section 17 (MVP).
 
 ## 16. Sources

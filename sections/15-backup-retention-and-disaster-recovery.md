@@ -2,18 +2,18 @@
 
 ## 1. Purpose
 
-Decide how Officetul Documents **backs up, restores and recovers** a company's documents and data, and how deletion (including at contract exit) works when copies still exist in backups. The design has to be something a 1–2 person team can actually run and test.
+Decide how Masinop **backs up, restores and recovers** a company's documents and data, and how deletion (including at contract exit) works when copies still exist in backups. The design has to be something a small team can actually run and test.
 
 ## 2. Status
 
-**Owner agreed (Round 13, D-079 to D-085), 2026-10-21.** Research: [R19](../research/R19-backup-retention-and-disaster-recovery.md) (2026-10-20). Lawyer questions A23–A30 are pending. What Officetul backs up today is unknown ([ERP questionnaire](../questionnaires/erp-technical-questionnaire.md) Q13).
+**Owner agreed (Round 13, D-079 to D-085), 2026-10-21.** Research: [R19](../research/R19-backup-retention-and-disaster-recovery.md) (2026-10-20). Lawyer questions A23–A30 are pending. Hosting is deferred (D-125), but the provider must meet this design's requirements: managed PostgreSQL with point-in-time restore, S3-compatible storage with versioning, lifecycle rules and compliance-mode object lock, and locked backups in a second region.
 
 ## 3. Executive Summary
 
 - **Recovery targets** (published as targets, not guarantees):
   - Everyday incident: at most **5 minutes** of work lost, back within **4 business hours**.
   - Disaster: at most **24 hours** lost, back within **2 business days**. *(D-079)*
-- **Backups live where an attacker with our main keys can't reach them.** That means a separate backup account, a locked vault and a second region (Tokyo proposed). *(D-080)*
+- **Backups live where an attacker with our main keys can't reach them.** That means a separate backup account, a locked vault and a second region (Tokyo proposed; the provider is deferred, D-125). *(D-080)*
 - **Not backed up:** Derived files (they regenerate), quarantine and exports. *(D-080)*
 - **Nothing in backups is older than 120 days.** Daily copies are kept 35 days and monthly copies 120 days. *(D-081)*
 - **Mistakes can be undone; erasures can't.** A permanently deleted Document can be recovered on request, unless it was deleted for disposal or a data-subject erasure. *(D-082)*
@@ -46,15 +46,17 @@ A document system that loses documents is worse than paper. Clients also have th
 
 | Data | Main protection | Backup copy | Kept |
 |---|---|---|---|
-| Database (all Documents tables) | Managed MySQL, 35-day point-in-time restore | Daily, separate account, locked vault, second region | 35 days daily; 120 days monthly |
+| Database (all tables) | Managed PostgreSQL, 35-day point-in-time restore (D-121, D-125) | Daily, separate account, locked vault, second region | 35 days daily; 120 days monthly |
 | Original files | Storage versioning (D-073) + continuous backup | Daily, as above | 35 days; 120 days monthly |
 | Log digests | Compliance-locked bucket (D-061) | Replicated to a locked bucket in the backup account | 10 years (D-062) |
 | Derived files, quarantine, exports | — | **Not backed up** | Regenerated or short-lived |
 
-**Non-AWS hosting:**
-- an encrypted nightly database backup (XtraBackup 8.4);
-- binary logs every 5 minutes;
-- a locked copy of originals in AWS Singapore.
+**If the chosen provider has no locked backup service** (hosting is deferred, D-125):
+- an encrypted nightly database backup;
+- log archiving every 5 minutes, to keep the 5-minute recovery point;
+- a locked copy of originals with another provider.
+
+(The earlier MySQL plan named XtraBackup 8.4, binary logs and AWS Singapore; the PostgreSQL tools and the second provider are chosen with hosting, D-121, D-125.)
 
 The same retention, ledger and drills apply.
 
@@ -83,9 +85,9 @@ The same retention, ledger and drills apply.
 | Database corruption or bad release | Point-in-time restore | 5 min / 4 business hours |
 | Our bug mass-deletes data | Restore alongside, copy back the missing rows; files from versioning | Minutes / 1 business day |
 | Stolen main-account admin keys or ransomware | Lock the attacker out; restore from the locked backup vault; check the log chain; breach procedure (D-032) | 24 h / 2–3 business days |
-| Singapore region lost for days | Rebuild in the second region from code; restore daily copies | 24 h / 2 business days (needs infrastructure as code) |
+| Main region lost for days | Rebuild in the second region from code; restore daily copies | 24 h / 2 business days (needs infrastructure as code) |
 | A client's admin deletes data maliciously | Per-company restore at another authorised person's request | 2 business days |
-| Provider account suspended | Fix or appeal; later, a third copy outside AWS | Depends on the provider |
+| Provider account suspended | Fix or appeal; later, a third copy with another provider | Depends on the provider |
 | Key person unavailable | Runbook; two people with access; break-glass kit held by the senior partner | Anyone can be away |
 
 ### 6.5 Restore testing *(D-085)*
@@ -124,8 +126,8 @@ Adopt §6. Build the purge ledger, the restore runbook and the backup health che
 |---|---|---|
 | RK-60 | **Restored data includes something the client erased** | Purge ledger replayed before anyone logs in (D-084) |
 | RK-61 | **Backups silently stop** | Daily health check and alarm (R19 §7) |
-| RK-62 | **No infrastructure as code**, so a region rebuild takes far longer than 2 days | Check in the code review; build it before growth |
-| RK-63 | **Lost `APP_KEY`** makes encrypted columns unreadable even after a perfect restore | Keep secrets backed up outside the server (questionnaire Q32) |
+| RK-62 | **No infrastructure as code**, so a region rebuild takes far longer than 2 days | Infrastructure as code before the own-company pilot (FEATURES F7.12) |
+| RK-63 | **Lost application key** (Laravel's `APP_KEY` or the framework's equivalent) makes encrypted columns unreadable even after a perfect restore | Keep secrets backed up outside the server; break-glass kit (D-087) |
 | RK-25 | **Exit data lingers in backups** (from Section 11) | 120-day cap; certificate with the expiry date; beyond use meanwhile |
 
 ## 11–12. Questions and Decisions
@@ -158,11 +160,11 @@ Grilling Round 13, Q4–Q10.
 - Tokyo or Malaysia as the second region (Malaysia is cheaper, but its locked-vault support is unclear).
 - Real restore times at our sizes (first drill).
 - The time and CPU needed to regenerate all Derived files.
-- Officetul's current backups, infrastructure as code and secrets handling (questionnaire Q13, Q31–Q33).
+- Which provider meets the backup requirements (hosting deferred, D-125), and how secrets are kept outside the server.
 
 ## 15. Dependencies
 
-Depends on D-032, D-033, D-041, D-047, D-059 to D-063, D-073 to D-078. Feeds Section 18 (cost), Section 19 (risks) and the data processing addendum (D-032).
+Depends on D-032, D-033, D-041, D-047, D-059 to D-063, D-073 to D-078 (D-074 and D-078 superseded by D-121; D-076 amended by D-125), D-121, D-125. Feeds Section 18 (cost), Section 19 (risks) and the data processing addendum (D-032).
 
 ## 16. Sources
 

@@ -58,7 +58,7 @@ Source: R12 §2, §8.
 
 **No client documents are used** (D-009).
 
-**Main score:** keyword-hit rate, i.e. "does Officetul search find this document by its TIN, number, supplier or a Filipino word?". Character and word error rates, throughput, memory and cost per 1,000 pages are also measured.
+**Main score:** keyword-hit rate, i.e. "does Masinop search find this document by its TIN, number, supplier or a Filipino word?". Character and word error rates, throughput, memory and cost per 1,000 pages are also measured.
 
 **Pass bar:** set in a ~1-hour session where you look at 5–10 example pages with live search and mark "good enough to find" or not. There is a separate bar per document set.
 
@@ -79,7 +79,7 @@ Source: R12 §2, §8.
 
 ## 9. Cost and Operational Implications
 
-- OCR is the heaviest processing job. It needs dedicated worker CPU, sized in Phase 10 from benchmark throughput.
+- OCR is the heaviest processing job. It needs dedicated worker CPU, sized from benchmark throughput when hosting is chosen (D-125).
 - Benchmark effort: assembling samples and double-checked reference text for ~240 pages takes days of staff time *(Estimate)*.
 
 ## 10. Risks and Limitations
@@ -87,7 +87,7 @@ Source: R12 §2, §8.
 | ID | Risk | Mitigation |
 |---|---|---|
 | RK-14 | **OCR quality too low** on phone photos and receipts | Benchmark; fallbacks; low-quality flag |
-| RK-33 | **OCR backlog** delays search after bulk scanning | Separate queue; progress status; capacity sizing in Phase 10 |
+| RK-33 | **OCR backlog** delays search after bulk scanning | Separate queue; progress status; capacity sizing when hosting is chosen (D-125) |
 | RK-34 | **Cloud fallback leaks data** | Opt-in per company; sub-processor disclosure; no training use |
 
 ## 11–12. Questions and Decisions

@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Decide what the Documents app may **truthfully claim** about scanned and electronic documents, which features **strengthen their evidentiary weight**, and whether it should offer anything like a "certified true copy".
+Decide what Masinop may **truthfully claim** about scanned and electronic documents, which features **strengthen their evidentiary weight**, and whether it should offer anything like a "certified true copy".
 
 ## 2. Status
 
@@ -44,7 +44,7 @@ Rule 7 weight factors mapped to features (R09 §6):
 | How it was **stored**; integrity since it was first in final form | SHA-256 at intake, stored apart from the file; original never modified; OCR, thumbnails and previews kept as linked derived files | **MVP** (D-026) |
 | Integrity checked over time | Scheduled re-hash ("fixity check") with logged results | **MVP** (proposed) |
 | Integrity of the **system** | Append-only activity log; access control; no hard delete of originals. The log is hash-chained with a locked daily digest (D-061). | MVP |
-| **Who** created or approved it | Identity via the Officetul login and MFA; "official version" marking logs who, when and why | MVP |
+| **Who** created or approved it | Identity via our own login and MFA (D-058, D-124); "official version" marking logs who, when and why | MVP |
 | Accurate **time** | Synced server clocks; trusted timestamps optional, later | MVP (clock) / later |
 | A witness or custodian can explain the system | Per-tenant system description; draft custodian affidavit for the tenant's lawyer | **Next release** ("Evidence pack") |
 | E-notarized or digitally signed PDFs | Never rewrite them (no OCR overwrite, no PDF/A conversion); show signature status and the SC verification link | MVP: don't rewrite / Later: status display |

@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Decide how Officetul Documents records **what happened, who did it and when**, in a form that a client, an auditor or a court can trust, and how it shows that stored files **have not changed** since they arrived. The section was called "Audit trails and integrity"; it now uses the agreed term **Activity log** ([GLOSSARY.md](../GLOSSARY.md)).
+Decide how Masinop records **what happened, who did it and when**, in a form that a client, an auditor or a court can trust, and how it shows that stored files **have not changed** since they arrived. The section was called "Audit trails and integrity"; it now uses the agreed term **Activity log** ([GLOSSARY.md](../GLOSSARY.md)).
 
 ## 2. Status
 
@@ -10,13 +10,13 @@ Decide how Officetul Documents records **what happened, who did it and when**, i
 
 ## 3. Executive Summary
 
-- **Two logs.** The **Activity log** belongs to the client company and records what happened to its Documents. The **Security log** is Officetul's own record of logins, two-factor checks, refused access and Support access. *(Recommendation → D-060)*
+- **Two logs.** The **Activity log** belongs to the client company and records what happened to its Documents. The **Security log** is our own record (D-128) of logins, two-factor checks, refused access and Support access. *(Recommendation → D-060)*
 - **No document content and no search terms** go into either log. Downloads and exports are logged one by one. Views are grouped per person, per Version, per 10 minutes. *(Recommendation → D-060)*
 - **No log, no access.** If a download's log entry can't be saved, the download is refused. *(Recommendation → D-060)*
 - **Tamper-evidence at SME cost:**
   - the app can only add log entries, never change or delete them;
   - entries are chained by fingerprint;
-  - a daily **Log digest** goes to locked storage that nobody, including Officetul, can delete.
+  - a daily **Log digest** goes to locked storage that nobody, including us, can delete.
 
   Running cost is pennies a month per company (**Estimate**). *(Recommendation → D-061)*
 - **Fixity checks** re-read every Original file every 90 days, plus a nightly random sample. A full pass over 1 TB costs about **$0.20** in storage requests on our own worker (**Estimate**). *(Recommendation → D-061)*
@@ -41,20 +41,20 @@ Keeping the log for the account's life is a real difference (**Estimate**, R14 �
 | RA 10173 s.16(c)(7): data subjects may learn when their personal information was last accessed and changed | R14 §4.1 |
 | IRR s.44: a processor must allow and contribute to the client's audits | R14 §4.1 |
 | REE Rule 5 s.2(c): a private electronic document can be authenticated by "other evidence showing its integrity and reliability"; the Rules never use the words "audit trail" or "log" | R14 §4.3 |
-| RR 9-2009 requires an audit trail for computerised accounting systems; Documents is **not** such a system, but source documents linked to ledger entries help a client show the trail | R14 §4.2 |
-| MySQL allows insert-and-read-only table grants; TRUNCATE needs the DROP privilege; triggers can block updates and deletes, but anyone with the TRIGGER privilege can drop them | R14 §2.2 |
+| RR 9-2009 requires an audit trail for computerised accounting systems; Masinop is **not** such a system, but source documents linked to ledger entries help a client show the trail | R14 §4.2 |
+| MySQL allows insert-and-read-only table grants; TRUNCATE needs the DROP privilege; triggers can block updates and deletes, but anyone with the TRIGGER privilege can drop them *(researched for MySQL; with PostgreSQL, D-121, the equivalent grants, triggers and insert-only log user are proven in the framework spike, D-122)* | R14 §2.2 |
 | AWS S3 Object Lock in compliance mode: an object "can't be overwritten or deleted by any user, including the root user" | R14 §2.2 |
 | No Philippine storage provider with published Object Lock was found; Alibaba (Manila) and Huawei (Philippines) WORM availability is unconfirmed | R14 §2.3 |
 | AWS QLDB (a managed ledger database) ended on 31 July 2025 (secondary source) | R14 §2.2 |
 | DICT published a PNPKI time-stamping policy in 2015, but its endpoint returned HTTP 404 when tested on 2026-10-20 | R14 §2.4 |
-| spatie/laravel-activitylog and owen-it/laravel-auditing offer no tamper-evidence; Eloquent mass updates and deletes skip model events | R14 §3 |
+| spatie/laravel-activitylog and owen-it/laravel-auditing offer no tamper-evidence; Eloquent mass updates and deletes skip model events *(PHP packages; they no longer apply with Laravel for Rust, D-116, but the lesson stands: use our own log writer, D-063)* | R14 §3 |
 | Digital-preservation practice (NDSA) checks fixity on receipt, on every move, and at fixed intervals (monthly, quarterly or yearly), and advises against sampling alone | R14 §6.1 |
 
 ## 6. Technical Analysis
 
 ### 6.1 What is logged *(D-060; R14 §1)*
 
-| Activity log (client) | Security log (Officetul) |
+| Activity log (client) | Security log (ours) |
 |---|---|
 | Inbox item captured, filed, rejected | Login, logout, failed login |
 | Document created, details changed (old and new values, D-043) | Two-factor set up, used, failed, reset |
@@ -66,7 +66,7 @@ Keeping the log for the account's life is a real difference (**Estimate**, R14 �
 | Duplicate warning outcome (D-042); Encrypted file accepted (D-048) | |
 | Fixity results: failures, plus one summary per run | |
 
-Each entry records the actor (or "Officetul Support – name"), the company, the time, IP and device for access events, and the object.
+Each entry records the actor (or "Masinop Support – name"), the company, the time, IP and device for access events, and the object.
 
 ### 6.2 Protection *(D-061; R14 §2)*
 
@@ -75,14 +75,14 @@ Each entry records the actor (or "Officetul Support – name"), the company, the
 | Insert-only database grants, with migrations run by a separate database user | An app bug or attack through the app can't change or delete entries | Yes |
 | Blocking triggers | Accidental updates or deletes | Yes |
 | Fingerprint chain per company, plus a per-Document link | Any later edit or gap is detected; a one-Document extract can be checked on its own | Yes |
-| Daily **Log digest** in compliance-mode locked storage | A rewrite by anyone with database access, including Officetul staff, is detected | Yes |
+| Daily **Log digest** in compliance-mode locked storage | A rewrite by anyone with database access, including our staff, is detected | Yes |
 | Separate, redactable payload (old and new values, personal details) | Personal data can be erased on instruction without breaking the chain | Yes |
 | Nightly chain verification; failure treated as a security incident | Silent damage | Yes |
 | RFC 3161 time-stamps on the digest (FreeTSA plus one commercial authority; PNPKI if it becomes available) | Proves when the digest existed, from outside our control | Next release |
 | Weekly digest email to company admins | The client holds its own copy of the fingerprint | Next release |
-| Database audit plugin recording Officetul staff queries | Watches people with production access | Next release |
+| Database audit plugin recording our staff's queries | Watches people with production access | Next release |
 
-**Hosting dependency:**
+**Hosting dependency:** hosting is deferred (D-125), but S3-compatible storage with compliance-mode object lock is one of its requirements, so the Log digest always has a locked home. The options studied:
 - **AWS Singapore:** use S3 Object Lock.
 - **Local data centre without Object Lock:** keep the small digest bucket in AWS Singapore anyway. It holds only hashes (**Estimate**; lawyer to confirm, §14).
 
@@ -94,7 +94,7 @@ Each entry records the actor (or "Officetul Support – name"), the company, the
 4. Write each result to an insert-only results table. The Document page shows "Integrity last verified: [date]".
 5. **On a mismatch:**
    - mark the Version "Integrity check failed";
-   - alert Officetul ops and the company admins;
+   - alert our ops and the company admins;
    - restore from a previous storage version or a backup, re-verify, and log every step;
    - never replace the file silently;
    - treat it as a security incident until it is explained.
@@ -106,13 +106,13 @@ Each entry records the actor (or "Officetul Support – name"), the company, the
 | Anyone with history rights (Contribute and above) | Changes and Version events on Documents they can see |
 | Folder **Manage** holders and company admins | Also views, downloads, IP and device |
 | Company admins | A company-wide Activity page; Support access highlighted; CSV and fingerprinted export |
-| Officetul staff | Client logs only through approved Support access (D-057); the Security log only for named ops staff |
+| Our staff | Client logs only through approved Support access (D-057); the Security log only for named ops staff |
 
 The log follows the no-hints rule (D-056): nobody sees entries about Documents they can't open.
 
 ### 6.5 Time *(D-063)*
 
-- Times are stored in UTC (`DATETIME(6)`) and shown in Asia/Manila.
+- Times are stored in UTC (`timestamptz` with microseconds, D-121) and shown in Asia/Manila.
 - Exports carry ISO 8601 times with the offset.
 - Servers sync by chrony; an alert fires if drift exceeds 1 second.
 - Event order comes from the chain, not from clock times.
@@ -142,8 +142,8 @@ Adopt §6 as the MVP Activity log and integrity design (D-060 to D-063). The cla
 
 | ID | Risk | Mitigation |
 |---|---|---|
-| RK-38 | **Hosting lacks Object Lock** and the digest has nowhere locked to go | Small AWS Singapore digest bucket; time-stamps next release |
-| RK-39 | **Officetul's app connects to MySQL as an admin user**, so insert-only grants can't be enforced without deploy changes | Check in the code review (§15); separate migration user |
+| RK-38 | **Hosting lacks Object Lock** and the digest has nowhere locked to go | Compliance-mode object lock is a hosting requirement (D-125); time-stamps next release. Closed (D-107) |
+| RK-39 | **The app connects to the database as an admin user**, so insert-only grants can't be enforced | Separate migration, app and purge database users (D-061, D-101), proven in the framework spike (D-122, criterion 5); trigger backstop |
 | RK-40 | **Log volume** grows faster than estimated (heavy viewing) | Grouped views; measure in the own-company pilot (D-017) |
 | RK-41 | **Over-claiming** the log's legal weight in sales material | D-029 wording rules; lawyer review |
 
@@ -168,9 +168,9 @@ Grilling Round 11, Q9–Q12.
   - Does an external anchor carry weight under REE Rule 7?
   - Is grouping views acceptable for law firms?
   - What period does the NPC require for incident logs?
-- **Hosting (Phase 10):** AWS Singapore or a local data centre, and Object Lock availability.
+- **Hosting (deferred, D-125):** which provider meets the compliance-mode object lock requirement.
 - **PNPKI time-stamping:** is it live and open to private users? (Ask DICT before the next release.)
-- **Officetul code (D-013):** the R14 §10 items, now in the [ERP technical questionnaire](../questionnaires/erp-technical-questionnaire.md).
+- **Framework spike (D-122, criterion 5):** PostgreSQL row-level security, triggers and an insert-only database user for log tables, created by migrations. (The R14 §10 code questions went into the retired [ERP technical questionnaire](../questionnaires/erp-technical-questionnaire.md) and no longer apply, D-115.)
 - **Real event volume:** measure in the own-company pilot.
 
 ## 15. Dependencies
@@ -188,5 +188,5 @@ R14 (82 sources, accessed 2026-10-20), especially NPC Circular 2023-06, NPC Circ
 - [x] Retention agreed, pending lawyer (D-062)
 - [x] Time and log-writer defaults agreed (D-063)
 - [ ] Lawyer questions A17–A21 answered
-- [ ] Hosting decision confirms where the Log digest lives (Phase 10)
-- [ ] Code review confirms database users and existing logging (D-013)
+- [ ] Hosting decision confirms where the Log digest lives (D-125)
+- [ ] Framework spike proves the database users, triggers and insert-only log user (D-122)
