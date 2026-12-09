@@ -9,7 +9,7 @@ The agreement with Officetul was cancelled (D-115). ADR 0001 relied on Officetul
 ## Decision
 
 - The DMS is its own web app with its **own codebase, database, login, users, companies and roles**.
-- It is built on **Laravel for Rust** with **Inertia**. The front end is React with TypeScript.
+- It is built on **Laravel for Rust** with **Inertia**. The front end is React with TypeScript, Tailwind CSS and shadcn/ui components (D-129).
 - Open-source tools are still used only as components: ClamAV, OCRmyPDF/Tesseract, Gotenberg and Tika, each in its own container (D-051).
 - The module boundary in ADR 0001 (`Documents\Contracts\*`, Pest architecture tests) no longer applies. Internal boundaries are set by the spike and re-recorded.
 - Rules that must survive a framework change are enforced in the **database** as well as in code: composite company keys, write-once triggers, insert-only log grants and, if Round 17 Q5 agrees, row-level security.

@@ -44,7 +44,8 @@ document-management-system/   (repository root)
 ├── questionnaires/         ← for the lawyer, tax adviser and project owner (ERP questionnaire retired)
 ├── appendices/             ← matrices, traceability (created when needed)
 ├── docs/adr/               ← architecture decision records (D-110a)
-└── design/                 ← MVP screen sketches
+├── design/                 ← MVP screen sketches
+└── spike/                  ← framework spike app and report (D-122, D-129)
 ```
 
 Change from the suggested structure: a `research/` folder was added for raw research notes, so section documents can summarise findings and link to them instead of repeating them. Appendices are created only when they first have real content.

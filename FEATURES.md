@@ -37,9 +37,11 @@ Everything Masinop will do, from the first line of code to the final product, in
 
 ## Stage 0 — Framework spike and skeleton
 
+**Spike built 2026-12-09** ([spike/](spike/README.md), [report](spike/report/SPIKE-REPORT.md)): F0.1, F0.2 and F0.4–F0.8 pass on one machine, and F0.3 (separate worker) passes in part; the worker on its own server and real bucket permissions are still to repeat before Gate A. F0.9 waits for the owner's go/fallback decision.
+
 | ID | Feature | Details | From |
 |---|---|---|---|
-| F0.1 | App skeleton | Laravel for Rust with Inertia, React, TypeScript, Tailwind and PostgreSQL; automated tests and checks on every change | D-116, D-121 |
+| F0.1 | App skeleton | Laravel for Rust with Inertia, React, TypeScript, Tailwind, shadcn/ui and PostgreSQL; automated tests and checks on every change | D-116, D-121, D-129 |
 | F0.2 | Spike: resumable upload | Large files upload in parts straight to quarantine storage, and resume after a dropped connection | D-046, D-122 |
 | F0.3 | Spike: separate worker | A queue worker runs on another server with its own settings file and no web secrets | D-099, D-122 |
 | F0.4 | Spike: Inertia pages | The Inbox list with the filing panel beside it | D-112, D-122 |

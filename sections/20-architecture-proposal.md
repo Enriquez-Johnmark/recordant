@@ -16,7 +16,7 @@ Show **how Masinop is put together**: its parts, how files and requests flow, wh
 
 ## 3. Executive Summary
 
-- **One standalone modular monolith.** Masinop is its own web app with its own codebase, database, login, users and companies (D-115). It is built on **Laravel for Rust** with Inertia, React, TypeScript and Tailwind (D-116, D-119). *(Verified fact)*
+- **One standalone modular monolith.** Masinop is its own web app with its own codebase, database, login, users and companies (D-115). It is built on **Laravel for Rust** with Inertia, React, TypeScript, Tailwind and shadcn/ui (D-116, D-119, D-129). *(Verified fact)*
 - **The spike comes first.** The framework is beta (0.x). Before the build, a spike must pass six criteria (D-122). If it fails, the owner chooses the fallback: Laravel (PHP) with the same Inertia React pages. *(Verified fact)*
 - **PostgreSQL** is the database (D-121): row-level security (RLS) as a second layer behind the fail-closed company guard; full-text search behind the same search port (D-064); `timestamptz` times. *(Verified fact)*
 - **We own accounts now.** Login, MFA, sessions, companies, memberships, roles and the staff console are built by us. Accounts are invite-only at first. One user may belong to several companies; every request works in one (D-124). *(Verified fact)*
