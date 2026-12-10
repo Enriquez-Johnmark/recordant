@@ -87,3 +87,31 @@ These come from decisions and are not repeated on each item.
 
 ---
 
+## 3. Stages and gates at a glance
+
+| Stage | Theme | Work items | Ends with | Status |
+|---|---|---|---|---|
+| 0 | Framework spike and skeleton | W0.1–W0.8 | **Gate 0:** spike passed or fallback chosen | Spike built; W0.3 partly done; W0.7 waits for the owner (PD-01) |
+| 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Pending |
+| 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | Pending |
+| 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
+| 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
+| 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | Pending |
+| 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | Pending |
+| 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | Pending |
+| 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
+| 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | Pending |
+| 10 | Workflow | W10.1–W10.7 | Approvals, reminders, requests, scan-to-email | Pending |
+| 11 | Records management and evidence | W11.1–W11.7 | Retention, legal hold, disposal, evidence pack | Pending |
+| 12 | Sharing and client portal | W12.1–W12.3 | Share links and external users | Pending |
+| 13 | Industry packs | W13.1–W13.16 | One pack per paper-heavy segment | Pending |
+| 14 | Intelligence, Recordant Memory, signing | W14.1–W14.22 | AI extraction, auto-filing, Recordant Memory, e-signatures | Pending |
+| 15 | Platform and growth | W15.1–W15.11 | API, integrations, mobile, sign-up, billing, SSO | Pending |
+| 16 | Scale and enterprise | W16.1–W16.9 | Bigger search, own keys, government hosting | Pending |
+
+**Total: 159 work items** covering all 221 features in [FEATURES.md](FEATURES.md), plus 15 company and legal tasks, 9 research tasks and 6 owner decisions (§10, §5).
+
+A stage may start before the previous one ends; **a gate never moves**: nothing ships to that audience until its gate is met.
+
+---
+
