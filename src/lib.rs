@@ -5,6 +5,7 @@ pub mod http;
 pub mod jobs;
 pub mod mfa;
 pub mod models;
+pub mod roles;
 pub mod routes;
 pub mod storage;
 pub mod tenancy;
