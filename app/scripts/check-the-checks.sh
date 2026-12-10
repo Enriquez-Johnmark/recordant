@@ -80,6 +80,7 @@ seed_licence()   {
   cargo metadata --format-version 1 >/dev/null 2>&1 # refresh Cargo.lock for the copy
 }
 seed_semgrep()   { append src/tenancy.rs $'pub fn planted_clock() -> std::time::SystemTime {\n    std::time::SystemTime::now()\n}'; }
+seed_skills()    { rm ../.claude/skills/inertia-frontend; }
 seed_guard()     { append src/http/handlers/home.rs $'pub async fn planted_unguarded() -> laravel::Result<()> {\n    laravel::db::query!("SELECT title FROM documents").select().await?;\n    Ok(())\n}'; }
 
 coverage_run() {
@@ -100,6 +101,7 @@ check "Coverage floors"            "below 100.0%"                           seed
 check "Licence check (AGPL)"       "AGPL-3.0-only"                          seed_licence   cargo deny check licenses
 check "Semgrep project rules"      "recordant.time-from-the-app-clock"      seed_semgrep   semgrep_run
 check "Company guard rule"         "recordant.company-tables-only-through-the-guard" seed_guard semgrep_run
+check "Agent skills check"         "Claude Code would not see the skill"    seed_skills    python3 scripts/check-agent-skills.py
 
 printf '\n'
 if ((${#missed[@]})); then
