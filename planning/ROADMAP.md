@@ -639,6 +639,7 @@ Goal: two companies fully isolated, with tests. Build order starts with the comp
 - Staff console: create, suspend and reactivate companies; see usage numbers (storage, OCR pages, users).
 - Staff accounts are separate from company users and always need MFA.
 - No route in the console returns document names, details, text or files.
+- **How a company row is created under forced row-level security.** `companies` only accepts a row whose id equals the company already set, so not even the schema owner can insert a new company (found by `scripts/check-managed-postgres.sh` in W0.8). Design the path, for example a narrow security-definer function owned by an unprivileged role (as `user_company_ids()` is), and test it as an ordinary user.
 
 **Not in scope:** public sign-up (W15.6); support access to content (W9.1).
 
@@ -647,8 +648,9 @@ Goal: two companies fully isolated, with tests. Build order starts with the comp
 - [ ] A suspended company's users cannot sign in; their data is untouched.
 - [ ] A test walks every console route and finds no document content in any response.
 - [ ] Every console action is in the Security log (W1.10).
+- [ ] Company creation works when the schema is owned by an ordinary role (managed PostgreSQL check).
 
-**Tests:** feature tests; the console route sweep.
+**Tests:** feature tests; the console route sweep; the managed PostgreSQL check.
 
 #### W1.2 — Fail-closed company guard and row-level security
 
