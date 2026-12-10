@@ -234,7 +234,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W1.8](#w18--roles-and-abilities) | Roles and abilities | F1.7 | W1.2 | Pending |
 | [W1.9](#w19--password-re-entry) | Password re-entry | F1.11 | W1.3 | Pending |
 | [W1.10](#w110--security-log) | Security log | F1.12 | W1.3, W2.4 | Pending |
-| [W1.11](#w111--isolation-test-suite-and-route-sweep) | Isolation test suite and route sweep | F1.14 | W1.2 | Pending |
+| [W1.11](#w111--isolation-test-suite-and-route-sweep) | Isolation test suite and route sweep | F1.14 | W1.2 | Done |
 | [W1.12](#w112--time-handling) | Time handling | F1.15 | W0.8 | Done |
 
 ### Stage 2 — Documents, Versions, types, Folders and permissions
@@ -829,7 +829,7 @@ Goal: two companies fully isolated, with tests. Build order starts with the comp
 
 #### W1.11 — Isolation test suite and route sweep
 
-**Status:** Pending · **Features:** F1.14 · **Decisions:** D-052, RK-77 · **Depends on:** W1.2
+**Status:** Done (blocking merges waits for branch protection, Q1) · **Features:** F1.14 · **Decisions:** D-052, D-135, RK-77 · **Depends on:** W1.2
 
 **Objective:** An automatic proof, on every change, that company A never sees company B.
 
@@ -841,10 +841,10 @@ Goal: two companies fully isolated, with tests. Build order starts with the comp
 - The suite runs in continuous integration and blocks merging and releases.
 
 **Acceptance criteria**
-- [ ] Removing a company filter in a test branch makes the suite fail.
-- [ ] Adding a route without adding it to the sweep fails the build.
-- [ ] One company cannot list or read another company's users, tested as the app role.
-- [ ] The suite runs on every pull request.
+- [x] Removing a company filter in a test branch makes the suite fail. The sweep (`app/tests/isolation.rs`) signs in a person who works for two look-alike companies (`app::testing::look_alike`), working in the first. Her records in the second pass every "created by this user" filter, so only the company filter keeps them out: with it removed, her second-company item appeared in the first company's Inbox and the sweep failed. `scripts/check-the-checks.sh` plants that break on every run of the check-the-checks workflow. It also failed when an upload route answered 403 instead of 404.
+- [x] Adding a route without adding it to the sweep fails the build (`every_route_is_in_the_sweep`, which reads the framework's own route table; also planted by check-the-checks). Each route is `ForeignIds` (every id of the other company gives 404, and none of its rows change), `OnlyOwn` (the page shows the company's own data and nothing of the other's, even given the other's ids) or `NoCompanyData` with a written reason.
+- [x] One company cannot list or read another company's users, tested as the app role (`a_company_sees_only_its_own_users`; the managed check with the real `recordant_app` login). `users` now has forced row-level security: inside a company only its members; with no company set (sign-in) anyone. Semgrep keeps unguarded `users` queries in sign-in code (D-135). Writing it found that a policy subquery calling `app_company_id()` broke sign-in, because the planner evaluates it early; the check is a PL/pgSQL function instead.
+- [x] The suite runs on every pull request, and on every push to `main` (`.github/workflows/ci.yml`). It does not block merging yet: that needs branch protection on `main`, planned before Gate A (Q1).
 
 **Tests:** the suite itself.
 
@@ -2876,7 +2876,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 **Scope**
 - **Done in W0.8** ([`app/tests/schema.rs`](../../tests/schema.rs), [`app/scripts/check-managed-postgres.sh`](../../scripts/check-managed-postgres.sh)): forced row-level security and a policy on every company table; references between company tables include `company_id`, and every id column has a foreign key unless listed; time-zone columns (framework tables listed as exceptions); exact table rights per role; no role with special powers; no security-definer function with a privileged owner; migrations run as an ordinary user, as on managed PostgreSQL. Each was shown to fail on a deliberate break. They found and fixed two bugs: the sign-in company lookup returned nothing under an ordinary owner, and an upload could point at another company's document.
 - **Done in W1.2:** company queries fail closed without a company; the schema owner sees no company rows; company keys are ULIDs (checked from the catalog); roles come from provisioning, and the managed check logs in as `recordant_app` and runs `db:check-login`.
-- **Still open:** `users` has no row-level security, because a user can belong to several companies. The app role can read every user row, so a careless query could list other companies' users. Moved to W1.11, which decides the guard for it (a scoped view or a lookup function) and adds a leak test.
+- **Done in W1.11:** `users` has forced row-level security scoped through memberships (D-135), checked from the catalog, by `a_company_sees_only_its_own_users` and by the managed check with the real app login.
 - **Schema checks in CI** (queries against the migrated test database):
   - Every company table has `company_id`, forced row-level security and a policy using `app_company_id()`.
   - Foreign keys between company tables include `company_id`.
