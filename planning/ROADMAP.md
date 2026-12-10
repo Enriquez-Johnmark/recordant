@@ -2273,3 +2273,141 @@ Goal: AI help that stays opt-in and reviewed, Recordant Memory, and signing. All
 
 **Tests:** written record; feature tests.
 
+#### W14.12 — Memory schema: Facts with two dates, sources and typed values
+
+**Status:** Pending · **Features:** F14.14, F14.15, F14.24 · **Decisions:** D-038, D-130; ADR 0009 · **Depends on:** W2.2, W5.1
+
+**Objective:** The tables for Recordant Memory, with the rules enforced by the database.
+
+**Scope**
+- Facts with **valid time** (`valid_from`, `valid_to`, from the Document's own effective date) and **recorded time** (`recorded_at`, `invalidated_at`); half-open periods.
+- A Fact row is never edited; a change ends it and links it to its replacement. Enforced by triggers, as for the Activity log.
+- Every Fact links to at least one Official Version and page (`fact_source`); a repeat statement adds a source, not a duplicate.
+- Typed values: dates, amounts with currency, numbers with units.
+- Company-scoped with row-level security.
+
+**Acceptance criteria**
+- [ ] Updating a Fact row's value fails in the database.
+- [ ] A Fact with no source can't be committed.
+- [ ] A source pointing at a Draft Version is refused.
+
+**Tests:** database tests; isolation tests.
+
+#### W14.13 — Fact templates and subjects
+
+**Status:** Pending · **Features:** F14.16, F14.27 · **Decisions:** D-130 · **Depends on:** W14.12, W13.1
+
+**Scope:** per Document type, which Facts it holds and whether each has one value at a time (Lease: rent, start, end, lessor, lessee; Business permit: number, valid until); packs supply templates. Subjects: Contacts and Projects first, other things (a property, a court case, a permit) as needed; merging duplicates needs approval and can be undone.
+
+**Acceptance criteria**
+- [ ] The lease template drives extraction of exactly its listed Facts.
+- [ ] A subject merge can be undone, restoring both subjects and their Facts.
+
+**Tests:** feature tests.
+
+#### W14.14 — Fact extraction
+
+**Status:** Pending · **Features:** F14.17 · **Decisions:** D-033, D-131 · **Depends on:** W14.1, W14.13
+
+**Scope:** when a Version becomes Official, Claude reads its text and proposes Facts with their dates and pages, following the type's template; metered; nothing saved until approved.
+
+**Acceptance criteria**
+- [ ] Marking a lease Official creates proposals with page references.
+- [ ] Extraction precision and recall measured on a labelled set of Philippine documents.
+
+**Tests:** feature tests; evaluation set.
+
+#### W14.15 — Fact proposals and approval
+
+**Status:** Pending · **Features:** F14.18 · **Decisions:** D-130 · **Depends on:** W14.14
+
+**Scope:** a review queue with each proposed Fact or change beside its source pages; approve or reject; the decision is logged; a person's decision is never overridden by a later automatic one.
+
+**Acceptance criteria**
+- [ ] A rejected proposal is not proposed again from the same source.
+- [ ] Each approval is in the Activity log with the approver.
+
+**Tests:** feature tests.
+
+#### W14.16 — One value at a time, and amendments
+
+**Status:** Pending · **Features:** F14.19 · **Decisions:** D-040, D-130 · **Depends on:** W14.15, W9.2
+
+**Scope:** single-value Facts never overlap in time (PostgreSQL exclusion constraint with `btree_gist` on the valid period); filing an amendment proposes ending the old value on its effective date and starting the new one. Every change is one of: new, restated, ended, succeeded, corrected or retracted.
+
+**Acceptance criteria**
+- [ ] Two overlapping rent values for one lease are refused by the database.
+- [ ] Filing Amendment 2 proposes the succession with the right dates.
+
+**Tests:** database tests; feature tests.
+
+#### W14.17 — Fact timeline and "What did our records say on…"
+
+**Status:** Pending · **Features:** F14.20, F14.21 · **Decisions:** D-130; OQ-042 · **Depends on:** W14.16, W14.19, PD-03
+
+**Scope:** on a Document, Contact or Project: current Facts, an "as of" date picker, and each Fact's history with sources. A known-at view showing Facts as Recordant held them on a past date, for the people PD-03 names.
+
+**Acceptance criteria**
+- [ ] The rent example in FEATURES.md answers correctly for today, for 1 June 2025, and for "what we held on" a date before a correction.
+- [ ] The known-at view is refused to users PD-03 excludes.
+
+**Tests:** feature tests; time-query tests.
+
+#### W14.18 — Search Facts by words and meaning
+
+**Status:** Pending · **Features:** F14.22 · **Decisions:** D-130; OQ-041 · **Depends on:** W14.19, RS-07
+
+**Scope:** PostgreSQL full-text search plus search by meaning (pgvector with a local embedding model chosen by RS-07, so no text leaves our servers), merged by rank, with the date filter inside each query.
+
+**Acceptance criteria**
+- [ ] A Taglish question finds the right Fact in the evaluation set at the agreed rate.
+- [ ] Embedding runs on our servers (network test).
+
+**Tests:** evaluation set; network test.
+
+#### W14.19 — Facts follow Folder access
+
+**Status:** Pending · **Features:** F14.23 · **Decisions:** D-053, D-056, D-130 · **Depends on:** W14.12
+
+**Scope:** a Fact is shown only if the user may open the Folder of at least one of its sources, and only those sources are shown; checked inside the query under row-level security; Fact views logged like Document views.
+
+**Acceptance criteria**
+- [ ] A Fact whose only source is in a Confidential folder is invisible to everyone without that grant, in every list, count and search.
+
+**Tests:** leak tests; isolation tests.
+
+#### W14.20 — Self-correction when Versions change
+
+**Status:** Pending · **Features:** F14.25 · **Decisions:** D-038, D-130 · **Depends on:** W14.15
+
+**Scope:** when a source Version is Withdrawn or Superseded, Facts resting only on it are flagged for review; nothing changes without approval.
+
+**Acceptance criteria**
+- [ ] Withdrawing a lease's only Version flags its Facts and changes none of them.
+
+**Tests:** feature tests.
+
+#### W14.21 — Facts leave with their Documents
+
+**Status:** Pending · **Features:** F14.26 · **Decisions:** D-130 · **Depends on:** W14.12, W11.3, W11.4
+
+**Scope:** disposal and erasure also remove the text of Facts that came only from those Documents; the rows, dates and log entries stay.
+
+**Acceptance criteria**
+- [ ] After disposing a Document, its single-source Facts have no value text left, and the chain still verifies.
+
+**Tests:** feature tests.
+
+#### W14.22 — Ask your documents
+
+**Status:** Pending · **Features:** F14.12 · **Decisions:** D-033, D-131; New · **Depends on:** W14.18, W4.4
+
+**Scope:** questions answered from permitted Documents and Facts only, with citations to page; opt-in per company; questions about a date use Fact search.
+
+**Acceptance criteria**
+- [ ] Every answer cites pages the user can open; an answer with no permitted source says it doesn't know.
+- [ ] Questions are not stored beyond the session (D-067).
+
+**Tests:** evaluation set; leak test.
+
+---
