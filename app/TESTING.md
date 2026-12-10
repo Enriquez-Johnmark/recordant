@@ -102,7 +102,8 @@ Assertions:
 Things to know:
 
 - **The test connection is a superuser in CI** (the PostgreSQL service user). Superusers ignore row-level security. Isolation tests must therefore run their queries inside `tenancy::within(company, ...)`, which sets the company and drops to the restricted `recordant_app` role, exactly as the application does. A query outside it proves nothing about isolation.
-- **A superuser also hides ownership bugs.** Code that works only because its owner skips row-level security passes every test. `scripts/check-managed-postgres.sh` runs the migrations as an ordinary user, as on managed PostgreSQL, and checks isolation and the sign-in lookup there. It found that the sign-in lookup returned nothing under an ordinary owner (fixed in migration `2026_12_10_000000`). It runs in CI before the tests, on a new server, and in `scripts/check.sh`.
+- **A superuser also hides ownership bugs.** Code that works only because its owner skips row-level security passes every test. `scripts/check-managed-postgres.sh` runs the migrations as an ordinary user, as on managed PostgreSQL, and checks isolation and the sign-in lookup there. It found that the sign-in lookup returned nothing under an ordinary owner (fixed in migration `2026_12_10_000000`). It sets up roles with `database/provision.sql` exactly as production will, and connects as `recordant_app`, so it also proves what the app's own login can and cannot do. It runs in CI before the tests, on a new server, and in `scripts/check.sh`.
+- **Company tables fail closed.** Outside `tenancy::within` no company is set, and any query that touches a company row fails with "no company is set for this transaction" (migration `2026_12_11_000001`). A test that expects an empty list where it should expect that error is testing the wrong thing.
 - **Refusals must fail for the right reason.** Use `refused(result, "reason")` (in `tests/tenancy.rs`), not `assert!(result.is_err())`: any error, even a typo in the SQL, would satisfy the second.
 - **Rows are not visible to other processes.** A worker started outside the test cannot see them. Jobs are tested by running them in the test (the queue is `sync`); the separate-worker path is covered by the browser check.
 - **Migrations must be safe to run in parallel on an empty server.** Each CI run starts with a new PostgreSQL server, and the test copies migrate at the same time. Cluster-wide objects such as roles must be created in a way that tolerates a parallel run (see `database/sql/0002_tenancy.sql`). The first CI run found this bug.
@@ -159,16 +160,18 @@ CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs the same che
 
 ## 5. The current suite
 
-49 tests:
+57 tests:
 
 | File | Tests | What they prove |
 |---|---|---|
-| `tests/tenancy.rs` | 11 | Each company sees only its own documents, by list and by ID; without a company nothing is visible; no writes into another company; neither a version nor an upload can point at another company's document; file versions and the log are write-once, even for the owner (no update, delete or truncate); memberships are listed per user, also when an ordinary role owns the schema; the app role has no special powers |
-| `tests/schema.rs` | 6 | Read from PostgreSQL's catalog, so new tables are covered too: every company table has forced row-level security and a policy; references between company tables include `company_id`, and every id column has a foreign key (one listed exception); our columns store time with a time zone; each role's table rights are exactly as designed; no role has special powers; no security-definer function has a privileged owner |
+| `tests/tenancy.rs` | 12 | Each company sees only its own documents, by list and by ID; without a company every read and write fails with "no company is set", never an empty answer; the schema owner sees no company rows; no writes into another company; neither a version nor an upload can point at another company's document; file versions and the log are write-once, even for the owner (no update, delete or truncate); memberships are listed per user, also when an ordinary role owns the schema; the app role has no special powers |
+| `tests/schema.rs` | 7 | Read from PostgreSQL's catalog, so new tables are covered too: every company table has forced row-level security and a policy; company tables are keyed by ULIDs; references between company tables include `company_id`, and every id column has a foreign key (one listed exception); our columns store time with a time zone; each role's table rights are exactly as designed; no role has special powers; no security-definer function has a privileged owner |
 | `tests/auth.rs` | 15 | A wrong password is refused; a password alone does not sign in; password then code signs in; wrong and reused codes are refused; five wrong codes or passwords lock sign-in for a minute, whatever the email's letter case; the code step expires after five minutes and needs the password step first; each user is sent to the right code step; first sign-in enrols an authenticator, and enrolment refuses a wrong code; guests cannot reach the Inbox; sign-out ends the session; sessions end after 60 idle minutes |
 | `tests/mfa.rs` | 6 | A corrupt secret is an error, never a pass; a code works once per time step and never for an older one; old codes and other people's codes are refused; spaces in a typed code are ignored; secrets are stored encrypted; the enrolment QR code is a PNG |
 | `tests/uploads.rs` | 6 | An interrupted upload resumes and becomes a document; a disguised program is rejected; file checks use content, not names; a colleague or another company gets "not found" on every upload route, and the owner can abort; a user without a company is refused; the web process cannot write checked files |
-| `tests/inbox.rs` | 4 | The Inbox lists ready items oldest first and shows no other company's items or user secrets; filing moves on to the next item; a folder and a known type are required; nobody else can file my items |
+| `tests/inbox.rs` | 5 | The Inbox lists ready items oldest first and shows no other company's items or user secrets; filing moves on to the next item; a folder and a known type are required; nobody else can file my items; another company's document is a 404 identical to a missing one, whatever form the id takes |
+| `tests/jobs.rs` | 1 | A scan job given the wrong company touches nothing: the upload stays quarantined and no document or log row is written |
+| `tests/database_login.rs` | 4 | `db:check-login` accepts `recordant_app` as provisioned, and reports every way a login could escape row-level security (superuser, bypass, role or database creation, membership of another role, owning tables, functions, a schema or the database); the command fails for the test login |
 | `tests/home.rs` | 1 | The welcome page renders |
 
 Other checks in `scripts/check.sh` and CI:
@@ -176,11 +179,12 @@ Other checks in `scripts/check.sh` and CI:
 | Script | What it checks |
 |---|---|
 | `scripts/check-ignored-tests.sh` | No test is switched off without a written reason (`#[ignore = "..."]`); reasoned ones are listed |
-| `scripts/check-managed-postgres.sh` | Migrations run as an ordinary user; isolation and the sign-in lookup hold there |
+| `scripts/check-managed-postgres.sh` | Provisions roles with `database/provision.sql`, migrates as the ordinary owner it creates, then logs in as `recordant_app` as production does: `db:check-login` passes for the app and fails for the owner; without a company every query fails; the app cannot switch role, switch off row-level security or write outside its grants; isolation and the sign-in lookup hold |
 | `scripts/check-coverage.py` | Line coverage stays above its floors: overall, and for each security-critical module (§7) |
-| Semgrep, `.semgrep/recordant.yml` | Registry rules for Rust, TypeScript, React, Actions, secrets and SQL injection, plus ours: time from the app clock, the company set only by `tenancy.rs`, no debug output, no HTML injection |
+| Semgrep, `.semgrep/recordant.yml` | Registry rules for Rust, TypeScript, React, Actions, secrets and SQL injection, plus ours: time from the app clock, the company set only by `tenancy.rs`, company tables queried only through `tenancy::within`, transactions opened only by the guard, no debug output, no HTML injection |
+| `scripts/check-agent-skills.py` | The agent skills in `.agents/skills/` are well formed, each is linked from `.claude/skills/` and listed in `AGENTS.md`, and every file, script and framework guide they name exists |
 | CodeQL (`.github/workflows/codeql.yml`) | Code scanning of Rust, TypeScript and workflows; any finding fails the run |
-| `scripts/check-the-checks.sh` | Every check above fails on a planted break, for that reason (runs weekly and when a check changes) |
+| `scripts/check-the-checks.sh` | Every check above fails on a planted break, for that reason: 13 breaks (runs weekly and when a check changes) |
 
 `tests/browser/inbox-flow.cjs` is the browser check of the whole flow (see README). It is run by hand for now; it joins CI with the Playwright suite (Q7).
 
@@ -200,6 +204,7 @@ Coverage floors are the coverage measured when each was set, rounded down. They 
 | `src/http/handlers/uploads.rs` | Accepts files from the browser | 95% |
 | `src/jobs/scan_upload.rs` | Decides whether a file is safe | 95% |
 | `src/mfa.rs` | Authenticator codes and secrets | 93% (the rest maps library errors that cannot be triggered) |
+| `src/console/database_login.rs` | Refuses a database login that could escape isolation | 92% (the rest is the success message, reached only by a real `recordant_app` login in `scripts/check-managed-postgres.sh`) |
 | All code | | 94% |
 
 Review this list at each stage. Every new module that guards access, data or files joins it.
