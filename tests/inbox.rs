@@ -21,7 +21,7 @@ async fn inbox_with(
     })
     .await?;
     let company = fixtures::company(slug, slug).await?;
-    fixtures::member(company, user.id, "member").await?;
+    fixtures::member(company, user.id, "Staff").await?;
 
     let mut items = Vec::new();
     for i in 0..n {

@@ -38,25 +38,58 @@ pub mod fixtures {
     /// # Errors
     ///
     /// Returns the query's error.
+    /// Create a company with the preset roles (Admin, Staff, Viewer) and
+    /// return its id.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
     pub async fn company(name: &str, slug: &str) -> laravel::Result<Ulid> {
         let id = str::ulid();
         db::query!("INSERT INTO companies (id, name, slug) VALUES ({id}, {name}, {slug})")
             .insert()
             .await?;
+        db::query!("SELECT add_preset_roles({id})").select().await?;
         Ok(id)
     }
 
-    /// Make a user a member of a company.
+    /// Add a role to a company and return its id.
     ///
     /// # Errors
     ///
-    /// Returns the query's error.
-    pub async fn member(company: Ulid, user_id: i64, role: &str) -> laravel::Result<()> {
+    /// Returns the query's error, for example for an unknown ability.
+    pub async fn role(company: Ulid, name: &str, abilities: &[&str]) -> laravel::Result<Ulid> {
+        let id = str::ulid();
+        let abilities: Vec<String> = abilities.iter().map(|a| (*a).to_owned()).collect();
+        let abilities = serde_json::to_string(&abilities).unwrap_or_default();
         db::query!(
-            "INSERT INTO memberships (company_id, user_id, role) VALUES ({company}, {user_id}, {role})"
+            "INSERT INTO roles (company_id, id, name, abilities)
+             SELECT {company}, {id}, {name}, coalesce(array_agg(a), ARRAY[]::text[]) FROM jsonb_array_elements_text({abilities}::jsonb) a"
         )
         .insert()
         .await?;
+        Ok(id)
+    }
+
+    /// Make a user a member of a company, with the company's role of that
+    /// name (a preset: "Admin", "Staff" or "Viewer", or one added by [`role`]).
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error, or an error when the company has no such
+    /// role.
+    pub async fn member(company: Ulid, user_id: i64, role: &str) -> laravel::Result<()> {
+        let added = db::query!(
+            "INSERT INTO memberships (company_id, user_id, role_id)
+             SELECT {company}, {user_id}, id FROM roles WHERE company_id = {company} AND name = {role}"
+        )
+        .insert()
+        .await?;
+        if added.rows_affected() != 1 {
+            return Err(laravel::Error::msg(format!(
+                "the company has no role named {role}"
+            )));
+        }
         Ok(())
     }
 
@@ -161,14 +194,16 @@ pub mod look_alike {
         colleague_email: &'static str,
     ) -> laravel::Result<Side> {
         let company = fixtures::company(name, slug).await?;
-        fixtures::member(company, both.id, "member").await?;
+        // Admin in both: every ability, including the Inbox reviewer's (W1.8),
+        // so nothing but the company filter keeps the other side out.
+        fixtures::member(company, both.id, "Admin").await?;
         let colleague = create!(User {
             name: "Jose Reyes",
             email: colleague_email,
             password: "correct horse battery"
         })
         .await?;
-        fixtures::member(company, colleague.id, "member").await?;
+        fixtures::member(company, colleague.id, "Staff").await?;
 
         let mut documents = Vec::new();
         let mut uploads = Vec::new();

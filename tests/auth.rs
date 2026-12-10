@@ -222,7 +222,7 @@ async fn sessions_end_after_60_idle_minutes(app: Application) -> laravel::Result
     let alice = user("alice@acme.test").await?;
     let secret = enrol(&alice).await?;
     let company = fixtures::company("Acme", "acme").await?;
-    fixtures::member(company, alice.id, "member").await?;
+    fixtures::member(company, alice.id, "Staff").await?;
 
     let password = app
         .post("/login")

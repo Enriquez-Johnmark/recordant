@@ -75,7 +75,7 @@ async fn database_sessions_last_60_idle_minutes_on_a_manila_server(
     .update()
     .await?;
     let company = fixtures::company("Acme", "acme").await?;
-    fixtures::member(company, alice.id, "member").await?;
+    fixtures::member(company, alice.id, "Staff").await?;
 
     let password = app
         .post("/login")

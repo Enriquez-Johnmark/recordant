@@ -25,7 +25,7 @@ async fn a_scan_job_for_the_wrong_company_touches_nothing(app: Application) -> l
     .await?;
     let acme = fixtures::company("Acme", "acme").await?;
     let bravo = fixtures::company("Bravo", "bravo").await?;
-    fixtures::member(acme, alice.id, "owner").await?;
+    fixtures::member(acme, alice.id, "Admin").await?;
     let upload: Ulid = str::ulid();
     db::query!(
         "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status)

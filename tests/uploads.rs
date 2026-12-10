@@ -53,7 +53,7 @@ async fn member() -> laravel::Result<User> {
     })
     .await?;
     let company = fixtures::company("Acme Law", "acme").await?;
-    fixtures::member(company, user.id, "owner").await?;
+    fixtures::member(company, user.id, "Admin").await?;
     Ok(user)
 }
 
@@ -275,7 +275,7 @@ async fn user_in(name: &str, email: &str, company_id: Ulid) -> laravel::Result<U
         password: "correct horse battery"
     })
     .await?;
-    fixtures::member(company_id, user.id, "member").await?;
+    fixtures::member(company_id, user.id, "Staff").await?;
     Ok(user)
 }
 

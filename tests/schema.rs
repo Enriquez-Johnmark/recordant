@@ -209,6 +209,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("job_batches", rw),
         ("jobs", rw),
         ("memberships", rw),
+        ("roles", rw),
         ("sessions", rw),
         ("uploads", rw),
         ("users", rw),
@@ -235,6 +236,34 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         [
             "memberships.company_id: SELECT",
             "memberships.user_id: SELECT"
+        ]
+    );
+
+    Ok(())
+}
+
+/// The exact database functions the web app's role may run. Functions that
+/// write company rows on their own terms (`add_preset_roles`, W1.8) or make
+/// ids (`new_ulid`) are for migrations and provisioning only, so PostgreSQL's
+/// default grant to PUBLIC is revoked from them.
+#[laravel::test]
+async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::Result<()> {
+    let runnable = strings(
+        "SELECT p.oid::regprocedure::text AS v
+         FROM pg_proc p
+         JOIN pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = 'public' AND has_function_privilege('recordant_app', p.oid, 'EXECUTE')
+         ORDER BY 1",
+    )
+    .await?;
+
+    assert_eq!(
+        runnable,
+        [
+            "app_company_id()",
+            "app_user_visible(bigint)",
+            "block_changes()",
+            "user_company_ids(bigint)"
         ]
     );
 

@@ -36,8 +36,8 @@ async fn two_companies() -> laravel::Result<Fixture> {
     .await?
     .expect("user id");
 
-    fixtures::member(acme, alice, "owner").await?;
-    fixtures::member(bravo, bob, "owner").await?;
+    fixtures::member(acme, alice, "Admin").await?;
+    fixtures::member(bravo, bob, "Admin").await?;
     let acme_doc = fixtures::document(acme, "Acme retainer", alice).await?;
     let bravo_doc = fixtures::document(bravo, "Bravo permit", bob).await?;
 
@@ -258,6 +258,78 @@ async fn a_version_cannot_point_at_another_companys_document(
     .await;
 
     refused(result, "foreign key");
+
+    Ok(())
+}
+
+/// Roles are per company (W1.8): a company sees only its own roles, cannot
+/// give a member another company's role, and cannot invent an ability.
+#[laravel::test]
+async fn a_member_gets_only_a_role_of_their_own_company(_app: Application) -> laravel::Result<()> {
+    let f = two_companies().await?;
+    let bravo_admin: String =
+        db::query!("SELECT id FROM roles WHERE company_id = {f.bravo} AND name = 'Admin'")
+            .scalar()
+            .await?
+            .expect("Bravo has an Admin role");
+
+    // Acme sees its three presets and none of Bravo's.
+    let names = tenancy::within(f.acme, async |tx| {
+        let rows = db::query!(tx, "SELECT name FROM roles ORDER BY name")
+            .select()
+            .await?;
+        rows.iter()
+            .map(|row| row.try_get::<String>("name"))
+            .collect::<laravel::Result<Vec<_>>>()
+    })
+    .await?;
+    assert_eq!(names, ["Admin", "Staff", "Viewer"]);
+
+    // Bravo's role, named by id from Acme: the composite key refuses it.
+    let result = tenancy::within(f.acme, async |tx| {
+        db::query!(
+            tx,
+            "UPDATE memberships SET role_id = {bravo_admin} WHERE user_id = {f.alice}"
+        )
+        .update()
+        .await
+    })
+    .await;
+    refused(result, "memberships_role_fkey");
+
+    // An ability that does not exist.
+    let role = laravel::str::ulid();
+    let result = tenancy::within(f.acme, async |tx| {
+        db::query!(
+            tx,
+            "INSERT INTO roles (company_id, id, name, abilities) VALUES ({f.acme}, {role}, 'Root', ARRAY['use', 'superuser'])"
+        )
+        .insert()
+        .await
+    })
+    .await;
+    refused(result, "roles_abilities_check");
+
+    // Two roles with the same name, whatever the case.
+    let result = tenancy::within(f.acme, async |tx| {
+        db::query!(
+            tx,
+            "INSERT INTO roles (company_id, id, name, abilities) VALUES ({f.acme}, {role}, 'admin', ARRAY['use'])"
+        )
+        .insert()
+        .await
+    })
+    .await;
+    refused(result, "roles_name_unique");
+
+    // A role still held by someone cannot be removed.
+    let result = tenancy::within(f.acme, async |tx| {
+        db::query!(tx, "DELETE FROM roles WHERE name = 'Admin'")
+            .delete()
+            .await
+    })
+    .await;
+    refused(result, "memberships_role_fkey");
 
     Ok(())
 }
@@ -511,8 +583,8 @@ async fn a_company_sees_only_its_own_users(_app: Application) -> laravel::Result
     .insert_returning_id()
     .await?
     .expect("user id");
-    fixtures::member(f.acme, carol, "member").await?;
-    fixtures::member(f.bravo, carol, "member").await?;
+    fixtures::member(f.acme, carol, "Staff").await?;
+    fixtures::member(f.bravo, carol, "Staff").await?;
 
     let all = "SELECT email FROM users ORDER BY email";
     let acme = tenancy::within(f.acme, async |tx| emails(tx, all).await).await?;
