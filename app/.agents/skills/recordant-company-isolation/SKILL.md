@@ -15,6 +15,7 @@ Recordant keeps many client companies in one database. One company seeing anothe
 - Only `src/tenancy.rs` opens transactions, sets `app.company_id` or switches roles. Semgrep enforces this (`recordant.company-tables-only-through-the-guard`, `recordant.transactions-only-in-the-guard`, `recordant.company-is-set-only-by-the-guard`).
 - Do not use `#[model]` queries (`Post::query()`), `create!`, `update!` or route model binding (`post: Post`) for company tables. They run on the default connection, outside the guard. In production they fail with "no company is set". In tests they bypass isolation silently, because tests connect as a superuser.
 - With no company set, a company query raises `no company is set for this transaction`. Never "fix" that by setting a company somewhere else. Find out why the guard was skipped.
+- `users` has no `company_id`. Inside `tenancy::within`, row-level security shows only the current company's members; outside it (sign-in) every user is visible, so only sign-in code (`src/http/handlers/auth.rs`, `src/models/`) may query `users` there. Semgrep enforces this (`recordant.users-outside-the-guard-only-for-sign-in`). Never call `app_company_id()` in a policy subquery: the planner evaluates it while planning, before `CASE` can skip it; put the check in a PL/pgSQL function as `app_user_visible()` does.
 - The sign-in lookup `user_company_ids()` is the one way to read memberships before a company is chosen. It is a narrow security-definer function owned by `recordant_lookup`.
 
 ## Keys and references
@@ -27,6 +28,7 @@ Recordant keeps many client companies in one database. One company seeing anothe
 
 - Another company's record answers **404**, the same as a record that does not exist. Never answer 403, and never use a different message or code path that shows the record exists.
 - A record of the same company that the user may not touch is also 404 unless the page has a reason to say "not allowed".
+- **Every new route gets a line in `ROUTES` in `tests/isolation.rs`** (`ForeignIds`, `OnlyOwn`, or `NoCompanyData` with a written reason); the build fails without one. If it takes a body, teach `call` how to send a valid one, so the 404 is the route's and not validation's.
 - Parse route ids as `Params<Ulid>`, so a malformed id is rejected before any query runs.
 
 ## Migrations
@@ -47,7 +49,7 @@ Recordant keeps many client companies in one database. One company seeing anothe
 
 Tests connect as a **superuser**, and a superuser skips row-level security. So:
 
-- Seed with `app::testing::fixtures` (`company`, `member`, `document`); these write outside the guard on purpose.
+- Seed with `app::testing::fixtures` (`company`, `member`, `document`); these write outside the guard on purpose. `app::testing::look_alike::create()` gives two look-alike companies with the same data and one person who works for both: use her for isolation tests, because her records in the other company pass every per-user filter and only the company filter keeps them out.
 - To prove the database refuses something, run it inside `tenancy::within` (or after `SET LOCAL ROLE recordant_app`), never as the test's own connection.
 - Check refusals with the `refused(result, "reason")` helper in `tests/tenancy.rs`: the specific reason, not just "an error".
 - Every feature on company data gets a test with **two companies** and look-alike data. Company B's ids must give company A a 404, and B's rows must never appear in A's pages or JSON (`.missing(...)` on the Inertia props).

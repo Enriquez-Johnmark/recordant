@@ -36,7 +36,8 @@ Commands below run from `app/`.
   - company queries only via `db::query!(tx, ...)` in `tenancy::within`;
   - ULID keys;
   - another company's record is a 404;
-  - new company tables get forced row-level security.
+  - new company tables get forced row-level security;
+  - every route has a line in the isolation sweep (`tests/isolation.rs`).
 - **Tests run as a database superuser**, which skips row-level security. Prove refusals as the app role and check them by reason. Test with two companies, and show that each new test fails when the code it guards is broken. `TESTING.md` is the full guide.
 - **Never weaken a check to get green**: no lowered coverage floor, no `#[ignore]` without a reason, no disabled lint or Semgrep rule, no loosened schema expectation. Fix the cause.
 - **Migrations are never edited once committed.** Write a new one.
