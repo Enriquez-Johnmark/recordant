@@ -2079,3 +2079,57 @@ Goal: share with people outside the company safely.
 **Tests:** feature tests.
 
 ---
+### Stage 13 — Industry packs
+
+Goal: one pack per paper-heavy segment (D-117). A pack ships only after its research; packs touching law, health or government also need professional review. The general pack (22 types, W2.3) is always on.
+
+#### W13.1 — Pack framework and pack builder
+
+**Status:** Pending · **Features:** F13.16 · **Decisions:** D-117; New · **Depends on:** W2.3, W10.2, W11.1
+
+**Objective:** Packs are setup data, not code, so we (and later partners) can add them without a release.
+
+**Scope**
+- A pack holds: Document types and fields, aliases, a Folder template, the word for a Project, reminder rules, retention suggestions with sources, and (later) Fact templates (W14.13).
+- A company can switch packs on, preview what they add, and remove unused parts.
+- A pack builder for our staff; packs are versioned; updates never overwrite a company's own changes.
+
+**Acceptance criteria**
+- [ ] Switching a pack on adds its types and Folders to that company only.
+- [ ] A pack update leaves a company's renamed types as they are.
+- [ ] A pack can be built and published without a code change.
+
+**Tests:** feature tests; isolation tests.
+
+#### W13.2–W13.16 — The fifteen industry packs
+
+Every pack item uses the same acceptance criteria:
+
+- [ ] Its research task is done and its sources recorded (or "none needed" stated).
+- [ ] Professional review done where the pack touches law, health or government.
+- [ ] Document types, fields, Folder template, Project word, reminders and retention suggestions built in the pack builder.
+- [ ] Retention suggestions each cite a source.
+- [ ] Tried with at least one company in the segment, or a realistic test company, and its feedback recorded.
+
+| ID | Pack | Feature | Project is called | Example Document types | Must be done first |
+|---|---|---|---|---|---|
+| W13.2 | Accounting, bookkeeping and audit | F13.1 | Engagement / Client | BIR 2307, 2316, returns, books of accounts, audited financial statements, SEC GIS, engagement letters | 8 types already catalogued (D-024); tax adviser answers (CT-03, CT-04) |
+| W13.3 | Law firms | F13.2 | Matter | Pleadings, court orders and decisions, notarised documents, retainers, special powers of attorney, affidavits, exhibits | RS-03; lawyer answers (A13, OQ-010, OQ-022); D-025 |
+| W13.4 | Construction, engineering, architecture | F13.3 | Project / Job | Drawings with revisions and Issue status, building permits, PCAB licence, contracts, change orders, progress billings, inspection reports, as-builts, warranties | RS-04 (OQ-023); D-025 |
+| W13.5 | Government offices and LGUs | F13.4 | Case / Transaction | Letters with tracking numbers, resolutions, ordinances, disbursement vouchers, purchase requests and orders, permits issued | RS-01 (RK-91) |
+| W13.6 | Clinics, hospitals and laboratories | F13.5 | Patient file / Case | Consent forms, lab results, referrals, PhilHealth claim documents, DOH licences, equipment calibration | RS-02 (RK-92) |
+| W13.7 | Schools and universities | F13.6 | Student file | Enrollment forms, report cards, transcripts, diplomas, faculty files, DepEd or CHED permits | RS-06 (education records) |
+| W13.8 | Real estate and property management | F13.7 | Property / Unit | TCT/CCT titles, tax declarations, deeds of sale, contracts to sell, leases, licence to sell, HOA documents | Lawyer review (CT-04) |
+| W13.9 | Banks, lending, cooperatives, microfinance | F13.8 | Loan / Account | KYC documents, loan applications, promissory notes, mortgages, collateral documents | RS-05 (BSP, CDA, SEC, AMLA) |
+| W13.10 | Insurance agencies and brokers | F13.9 | Policy / Claim | Policies, endorsements, claims documents | RS-06 (Insurance Commission) |
+| W13.11 | HR, manpower, BPO (and every employer) | F13.10 | Employee 201 file | Employment contracts, SSS, PhilHealth and Pag-IBIG forms, BIR 2316, DOLE documents, IDs | Lawyer answers on labour retention (OQ-022) |
+| W13.12 | Logistics, freight, customs brokers | F13.11 | Shipment | Bills of lading, airway bills, commercial invoices, packing lists, import entries, delivery receipts | RS-06 (customs retention) |
+| W13.13 | Manufacturing, distribution, quality (ISO) | F13.12 | Product / Batch | SOPs, work instructions, controlled documents with approvals, QA records, certificates of analysis, FDA licences, calibration records | W10.1 approvals; ISO mapping ([Section 04](sections/04-iso-certification-strategy.md)) |
+| W13.14 | Pharmacies and drug distributors | F13.13 | Branch / Batch | FDA licences, product registrations, dangerous-drugs records | RS-06 (FDA and dangerous-drugs rules) |
+| W13.15 | NGOs, foundations, associations, HOAs, condominium corporations | F13.14 | Grant / Program | SEC registration, board resolutions, minutes, donor agreements, grant reports, membership records | — |
+| W13.16 | Travel and immigration agencies | F13.15 | Client trip / Application | Passport and visa copies, bookings, application forms | RS-06 (identity documents) |
+
+**Suggested order:** accounting (W13.2) first, because its types are already catalogued and it matches our own company; then construction (W13.4), HR (W13.11) and real estate (W13.8), which need lawyer and tax answers but no regulator research; then the regulated packs as their research completes.
+
+---
+
