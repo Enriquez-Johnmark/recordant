@@ -1,0 +1,59 @@
+# Recordant application
+
+Recordant is a document management system for Philippine companies. Many client companies share one database, and **company A must never see company B's data**. This folder is the application: Laravel for Rust (`laravel-rust =0.3.0`), Inertia v3 with React 19, TypeScript and Tailwind 4 (shadcn/ui), and PostgreSQL 16 with forced row-level security. The plan and every decision live in `../planning/` (`ROADMAP.md`, `DECISION-LOG.md`).
+
+Commands below run from `app/`.
+
+## Layout
+
+- `src/app.rs`: application setup (migrations, auth, routing, middleware).
+- `src/routes/web.rs`: routes.
+- `src/http/handlers/`: handlers by resource. `src/http/middleware/`: middleware, including shared Inertia props.
+- `src/tenancy.rs`: **the company guard**. Every company query runs in `tenancy::within`.
+- `src/models/`: models (only for tables without `company_id`).
+- `src/jobs/`: queued jobs. The scan job runs on the separate worker.
+- `src/mfa.rs`: authenticator-app codes. `src/storage.rs`: S3 clients.
+- `src/testing.rs`: test application and fixtures.
+- `database/migrations/` and `database/sql/`: forward-only migrations; our tables are created in SQL.
+- `resources/js/`: pages, components (shadcn/ui in `components/ui/`), layouts, lib.
+- `tests/`: feature and database tests (`#[laravel::test]`).
+- `scripts/`: the checks (`check.sh` and the scripts it calls).
+
+## Commands
+
+- Everything CI runs: `scripts/check.sh` (`--fast` skips the dependency audits and Semgrep).
+- Proof that each check can fail: `scripts/check-the-checks.sh`.
+- Tests: `cargo test --locked` (one file: `--test tenancy`). They need PostgreSQL, and the upload tests need the S3-compatible server; see `README.md`.
+- Rust: `cargo fmt`, `cargo clippy --locked --all-targets -- -D warnings`.
+- Front end: `npm run typecheck`, `npm run lint` (oxlint), `npx vite build`.
+- App commands: `cargo run -- <command>`, for example `cargo run -- migrate` or `cargo run -- route:list`.
+
+## Rules
+
+- **Read the installed framework docs** before using a framework API: `node .agents/skills/writing-laravel-rust-apps/scripts/docs-path.mjs` prints their folder. Never guess from Laravel (PHP) or other Rust frameworks.
+- **Company isolation comes first.** Load the `recordant-company-isolation` skill for any change to company data, routes, jobs, migrations or tables. In short:
+  - company queries only via `db::query!(tx, ...)` in `tenancy::within`;
+  - ULID keys;
+  - another company's record is a 404;
+  - new company tables get forced row-level security.
+- **Tests run as a database superuser**, which skips row-level security. Prove refusals as the app role and check them by reason. Test with two companies, and show that each new test fails when the code it guards is broken. `TESTING.md` is the full guide.
+- **Never weaken a check to get green**: no lowered coverage floor, no `#[ignore]` without a reason, no disabled lint or Semgrep rule, no loosened schema expectation. Fix the cause.
+- **Migrations are never edited once committed.** Write a new one.
+- Keep handlers lean and resource-oriented, and follow the pattern of sibling files. Comments explain *why* and name the decision or work item (`D-104`, `W1.2`).
+- Upgrades follow `UPGRADING.md`; dependencies are pinned on purpose.
+
+## Skills
+
+Load the relevant skill from `.agents/skills/` (Claude Code finds them through the root `.claude/skills/`):
+
+- `recordant-company-isolation`: the company guard, row-level security, ULIDs, 404s, isolation tests.
+- `writing-laravel-rust-apps`: framework docs, structure, handlers, style.
+- `database-and-models`: queries, migrations, keys, models.
+- `validation-and-input`: input and query structs, validation.
+- `auth-and-authorization`: sign-in, MFA, sessions, roles, policies.
+- `queues-and-workflows`: jobs, the scanning worker, workflows, events, schedules.
+- `testing-laravel-rust-apps`: tests that can fail, isolation tests, fakes, time travel.
+- `inertia-frontend`: pages, forms, props, front-end checks.
+- `upgrading-laravel-rust`: moving to a new `laravel-rust` release.
+
+`.agents/skills/README.md` says where they come from and how they differ from the framework template.
