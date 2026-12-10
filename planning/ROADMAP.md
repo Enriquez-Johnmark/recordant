@@ -2741,8 +2741,9 @@ This track makes sure bugs are caught before production: in the code, the featur
 - [x] Upload tests fail instead of skipping in CI (`REQUIRE_STORAGE=1`).
 - [x] `scripts/check.sh` runs the same steps as CI.
 - [x] Every GitHub Action is pinned to a full commit SHA.
-- [ ] The first CI run on GitHub is green.
-- [ ] A deliberate failure (format, lint, test, type) is shown to turn CI red, then reverted.
+- [x] CI on GitHub is green: all 28 tests run, none skipped or ignored. Its first run was red and found a real bug: parallel migrations raced to create the database roles on a brand-new server. The bug was reproduced locally on a fresh server, fixed, and CI went green.
+- [x] A failing test turns CI red (shown by that first run).
+- [ ] A deliberate format, lint and type error are each shown to turn CI red, then reverted.
 - [ ] Before Gate A: branch protection with required checks and review is on.
 
 **Tests:** the CI runs themselves; the deliberate-failure record.
