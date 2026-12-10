@@ -2573,6 +2573,7 @@ A gate is passed only when every item is checked with evidence. The owner signs 
 
 - [x] All six D-122 criteria pass or partly pass, recorded in the spike report.
 - [ ] Owner's go or fallback decision recorded (PD-01, W0.7).
+- [ ] CI green on the spike, and shown to fail on a deliberate error (Q1).
 
 ### Gate A — Own-company pilot
 
@@ -2586,6 +2587,14 @@ A gate is passed only when every item is checked with evidence. The owner signs 
 - [ ] Alerts going to the named on-call people (W7.6, CT-09).
 - [ ] Inbox visibility enforced (W3.7, D-092).
 - [ ] Our company has enough paper for a meaningful pilot (D-017).
+- [ ] **Quality:**
+  - [ ] `main` protected, with the CI jobs as required checks and review of critical code (Q1).
+  - [ ] Coverage thresholds met; no unexplained surviving mutants in critical code (Q3).
+  - [ ] Property tests for the built rules; every fuzz target run at least 1 hour with no open crash (Q4).
+  - [ ] Schema, privilege and migration checks green; migrations tried on the anonymised data copy (Q5).
+  - [ ] No open critical or high findings from dependency, code, container or ZAP scans (Q6).
+  - [ ] Playwright suite green in three browser engines and at phone size (Q7).
+  - [ ] Staging smoke tests green; rollback tried and recorded; release checklist used (Q8).
 
 ### Gate B — First external client
 
@@ -2601,6 +2610,7 @@ A gate is passed only when every item is checked with evidence. The owner signs 
 - [ ] Lawyer review of the claims list, or open items recorded as accepted risks (CT-07).
 - [ ] Final brand cleared: trademark and domain (CT-11, D-132).
 - [ ] First client meets D-127; free-pilot terms in writing (CT-12, D-126).
+- [ ] **Quality:** external security review done and a full ZAP scan run, with no open critical or high findings (Q6); every Gate A quality check still green on the release.
 
 ### Second-client gate
 
@@ -2609,6 +2619,7 @@ A gate is passed only when every item is checked with evidence. The owner signs 
 - [ ] First client stable for 6 weeks.
 - [ ] Risk register reviewed ([Section 19](sections/19-risk-register.md)).
 - [ ] Written promise not to start a second client earlier (D-109).
+- [ ] **Quality:** every production bug since Gate B has a regression test (Q2, Q8); all quality checks green.
 
 ---
 
