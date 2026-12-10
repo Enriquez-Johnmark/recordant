@@ -255,3 +255,72 @@ async fn sessions_end_after_60_idle_minutes(app: Application) -> laravel::Result
 
     Ok(())
 }
+
+/// Sign in with the password only, returning the response that carries the
+/// half-signed-in session.
+async fn password_step(app: &Application, email: &str) -> laravel::testing::TestResponse {
+    app.post("/login")
+        .form([("email", email), ("password", "correct horse battery")])
+        .await
+}
+
+#[laravel::test]
+async fn wrong_codes_are_locked_out_after_five_tries(app: Application) -> laravel::Result<()> {
+    let alice = user("alice@acme.test").await?;
+    let secret = enrol(&alice).await?;
+    let password = password_step(&app, "alice@acme.test").await;
+
+    for _ in 0..5 {
+        app.post("/login/mfa")
+            .with_cookies_from(&password)
+            .from("/login/mfa")
+            .form([("code", "000000")])
+            .await
+            .assert_invalid(&["code"]);
+    }
+
+    // The sixth try is refused even with the right code.
+    let code = mfa::code_at(&secret, mfa::now())?;
+    app.post("/login/mfa")
+        .with_cookies_from(&password)
+        .form([("code", code.as_str())])
+        .await
+        .assert_status(429)
+        .assert_guest();
+
+    // After a minute the right code works again.
+    app.travel(61.seconds());
+    let code = mfa::code_at(&secret, mfa::now())?;
+    app.post("/login/mfa")
+        .with_cookies_from(&password)
+        .form([("code", code.as_str())])
+        .await
+        .assert_redirect_to("/inbox")
+        .assert_authenticated_as(&alice);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn wrong_passwords_are_locked_out_after_five_tries(app: Application) -> laravel::Result<()> {
+    user("alice@acme.test").await?;
+
+    for _ in 0..5 {
+        app.post("/login")
+            .from("/login")
+            .form([("email", "alice@acme.test"), ("password", "nope")])
+            .await
+            .assert_invalid(&["email"]);
+    }
+
+    // The right password is refused while locked out, whatever the letter case.
+    for email in ["alice@acme.test", "Alice@Acme.test", "ALICE@ACME.TEST"] {
+        app.post("/login")
+            .form([("email", email), ("password", "correct horse battery")])
+            .await
+            .assert_status(429)
+            .assert_guest();
+    }
+
+    Ok(())
+}
