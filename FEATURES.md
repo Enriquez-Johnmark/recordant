@@ -29,7 +29,7 @@ Everything Masinop will do, from the first line of code to the final product, in
 | 11 | Records management and evidence | Retention, legal hold, disposal, evidence pack |
 | 12 | Sharing and client portal | Share links and external users |
 | 13 | Industry packs | One pack per paper-heavy segment (D-117) |
-| 14 | Intelligence and signing | AI extraction, auto-filing, e-signatures |
+| 14 | Intelligence and signing | AI extraction, auto-filing, Document memory, e-signatures |
 | 15 | Platform and growth | API, integrations, mobile app, self-sign-up, billing, SSO |
 | 16 | Scale and enterprise | Bigger search, own keys, government hosting options |
 
@@ -312,7 +312,30 @@ Each pack adds Document types and fields, a Folder template, the right word for 
 | F14.13 | Signature status | Shows whether a signed PDF's signature is intact, plus the Supreme Court verification link where one applies | Section 10 |
 | F14.10 | Document templates | Generate letters and contracts from templates using Contact and Project data | **New** |
 | F14.11 | "Copy issued from [Company] records" | Only after a lawyer approves the wording | D-030 |
-| F14.12 | Ask your documents | Questions answered from permitted Documents only, with citations; opt-in per company | **New** |
+| F14.12 | Ask your documents | Questions answered from permitted Documents only, with citations; opt-in per company; uses Fact search (F14.22) for questions about a date | **New** |
+
+### Document memory (the Kronomind design, built in Rust)
+
+Masinop remembers **what Documents say and when each thing was true**. The design comes from the project owner's Kronomind project; it is rebuilt in Rust on Masinop's own PostgreSQL, with Masinop's companies, Folder access and Activity log (D-130, [ADR 0009](docs/adr/0009-document-memory-built-into-masinop.md)). It answers three questions: *what is true now*, *what was true on a date*, and *what did our records say on a date*. Example: "What is the rent under the Ayala lease?" → ₱55,000 from 1 Jan 2026, Amendment 2, page 1; "on 1 June 2025?" → ₱50,000, original lease, page 3. A company switches it on; taking Facts out of a Document uses the Claude API (D-131), and reading Facts makes no AI call.
+
+| ID | Feature | Details | From |
+|---|---|---|---|
+| F14.14 | Facts with two dates | Each Fact has **valid time** (when it was true, from the Document's own effective date, not the upload date) and **recorded time** (when Masinop learned it). A Fact row is never edited: a change ends it and links it to its replacement, enforced by database triggers as for the Activity log | D-130 |
+| F14.15 | Every Fact has a source | Each Fact links to at least one Official Version and page. A Document that states a known Fact again adds a source to it instead of a duplicate. Facts come only from Official Versions | D-130, D-038 |
+| F14.16 | Fact templates per Document type | Which Facts a Document type holds (Lease: rent, start, end, lessor, lessee; Business permit: number, valid until) and whether each holds one value at a time. Industry packs supply templates; the pack builder edits them | D-130; F13.16 |
+| F14.17 | Fact extraction (opt-in) | When a Version becomes Official, Claude reads its text (Stage 4) and proposes Facts with their dates and pages. Metered; never used for training; nothing is saved until a person approves | D-131, D-033 |
+| F14.18 | Fact proposals and approval | A review queue shows each proposed Fact or change beside its source pages: approve or reject. Who decided is in the Activity log. A person's decision is not overridden by a later automatic one | D-130 |
+| F14.19 | One value at a time, and amendments | Single-value Facts (rent, contract price, counsel of record) never overlap in time, enforced by a PostgreSQL exclusion constraint. Filing an amendment (F9.3) proposes ending the old value on the amendment's effective date and starting the new one. Every change is one of: new, restated, ended, succeeded, corrected or retracted | D-130, D-040 |
+| F14.20 | Fact timeline | On a Document, Contact or Project: the current Facts, a date picker for "as of", and each Fact's history with its sources | D-130 |
+| F14.21 | "What did our records say on…" | Facts as Masinop held them on a past date, before later corrections; for audits and disputes | D-130; OQ-042 |
+| F14.22 | Search Facts by words and meaning | PostgreSQL full-text search plus search by meaning (pgvector, with a local embedding model, so no text leaves our servers), merged by rank, with the date filter inside each query | D-130; OQ-041 |
+| F14.23 | Facts follow Folder access | A Fact is shown only if the user may open the Folder of at least one of its source Documents, and only those sources are shown. Checked inside the query, under row-level security; Fact views are logged like Document views | D-130, D-053 |
+| F14.24 | Typed values | Dates, amounts with currency and numbers with units are stored as types, so Facts can drive reminders (lease ends, permit expires) | D-130; F10.2 |
+| F14.25 | Self-correction when Versions change | When a source Version is Withdrawn or Superseded, Facts that rest only on it are flagged for review. Nothing changes without approval | D-130, D-038 |
+| F14.26 | Facts leave with their Documents | Disposal and erasure (F11.3, F11.4) also remove the text of Facts that came only from those Documents; the rows, dates and log entries stay | D-130 |
+| F14.27 | Things Facts are about | Contacts and Projects are the main subjects; other things (a property, a court case, a permit) are added as needed. Duplicates are merged with approval, and a merge can be undone | D-130 |
+
+**Left out of Kronomind** (built for coding agents, not needed in a DMS): the MCP server and agent tools, the code map and checks against source code, the recall hook, archiving unused Facts, and agent feedback on confidence. Kronomind's TypeScript code is not reused; its rules and table design are.
 
 ## Stage 15 — Platform and growth
 

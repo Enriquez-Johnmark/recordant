@@ -124,6 +124,24 @@ _Avoid_: Secret folder, hidden folder
 Time-limited, read-only access to a company's Documents by our staff, approved by that company's admin.
 _Avoid_: Impersonation, log in as user, admin override
 
+### Document memory
+
+**Fact**:
+One thing a Document says, such as "the monthly rent is ₱55,000", with when it was true, when Masinop learned it, and the Document Version and page it came from. A Fact is never edited; a change ends it and links it to its replacement.
+_Avoid_: Field, metadata, data point
+
+**Valid time**:
+When a Fact was true in the world, taken from the Document's own dates (effective date, period), not from the upload date.
+_Avoid_: Effective date (as a column name), event time
+
+**Recorded time**:
+When Masinop held a Fact as true: from when it was recorded until it was corrected or retracted.
+_Avoid_: Upload date, system time
+
+**Fact proposal**:
+A Fact, or a change to one, waiting for a person to approve or reject it. Nothing changes until then.
+_Avoid_: Suggestion, draft fact
+
 ### Records of what happened
 
 **Activity log**:
