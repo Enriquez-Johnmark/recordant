@@ -2668,3 +2668,96 @@ A work item is **Done** only when all of these hold:
 - **New decisions** go into [DECISION-LOG.md](DECISION-LOG.md) and are cited on the items they affect.
 - **Blocked items** name what blocks them. When a `PD`, `CT` or `RS` item is settled, update every item that depends on it.
 - **No dates or effort sizes** (D-123). If a date is ever needed, it is added outside this file.
+
+---
+
+## 13. Quality and verification track
+
+This track makes sure bugs are caught before production: in the code, the features, security and the database. It runs alongside every stage; it is not a stage of its own. Each item has the same fields as a work item (§1). The gates in §9 name which quality checks must be met before each audience is reached.
+
+**Principles**
+
+- **Prove, don't claim.** A check that can't fail is not a check: every new check is shown to fail once on purpose before it is trusted.
+- **The database guards the data.** Rules that matter (isolation, write-once, one Official version, no overlapping Facts) are enforced by PostgreSQL and tested there, not only in Rust.
+- **The same checks everywhere.** CI and `scripts/check.sh` run the same steps; a pass on a developer machine means a pass in CI.
+- **Nothing skips silently.** A test that cannot run fails, unless a written reason says why (as with `REQUIRE_STORAGE=1` for the upload tests).
+- **Every production bug becomes a test.** The fix starts with a test that fails, and the test stays.
+
+| ID | Item | Starts in | Status |
+|---|---|---|---|
+| [Q1](#q1--ci-on-every-push-and-stop-the-line) | CI on every push, and stop the line | Stage 0 | Partly done |
+| [Q2](#q2--test-strategy-and-standards) | Test strategy and standards | Stage 0 | Pending |
+| [Q3](#q3--coverage-and-mutation-testing) | Coverage and mutation testing | Stage 1 | Pending |
+| [Q4](#q4--property-based-and-fuzz-testing) | Property-based and fuzz testing | Stage 1 | Pending |
+| [Q5](#q5--database-verification) | Database verification | Stage 1 | Pending |
+| [Q6](#q6--security-verification) | Security verification | Stage 0 | Partly done |
+| [Q7](#q7--front-end-and-end-to-end-tests) | Front-end and end-to-end tests | Stage 2 | Pending |
+| [Q8](#q8--release-safety-and-production-verification) | Release safety and production verification | Stage 7 | Pending |
+
+#### Q1 — CI on every push, and stop the line
+
+**Status:** Partly done · **Starts in:** Stage 0 · **Decisions:** D-122, RK-77 · **Depends on:** —
+
+**Objective:** Every change to `main` is checked automatically, and a failing check is fixed before any other work.
+
+**Scope**
+- GitHub Actions workflow [`spike-ci.yml`](../.github/workflows/spike-ci.yml) on every push to `main`, on pull requests, weekly (for new security advisories) and on demand. Three jobs:
+  - **Rust:** `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` against PostgreSQL 16 and an S3-compatible server, with upload tests required to run.
+  - **Front end:** `npm ci`, TypeScript type check, production build.
+  - **Security:** see Q6.
+- [`scripts/check.sh`](../spike/recordant/scripts/check.sh) runs the same checks locally. It is run before every push, because `main` has no required checks yet.
+- Pinned versions everywhere: Rust toolchain (`rust-toolchain.toml`), `Cargo.lock`, `package-lock.json`, Laravel for Rust, and GitHub Actions by full commit SHA.
+- **Stop the line:** when CI on `main` is red, the next commit is the fix. Nothing else is pushed until it is green.
+- **Before Gate A:** `main` becomes a protected branch. Changes arrive through pull requests with the CI jobs as required checks, and a person reviews guard, search, log, pipeline and access code (§2 rule 12). This changes the current direct-to-`main` way of working, so it is an owner decision at that time.
+- When the production app replaces the spike (W0.8), the same workflow moves with it.
+
+**Acceptance criteria**
+- [x] CI workflow runs all three jobs on every push to `main`.
+- [x] Upload tests fail instead of skipping in CI (`REQUIRE_STORAGE=1`).
+- [x] `scripts/check.sh` runs the same steps as CI.
+- [x] Every GitHub Action is pinned to a full commit SHA.
+- [ ] The first CI run on GitHub is green.
+- [ ] A deliberate failure (format, lint, test, type) is shown to turn CI red, then reverted.
+- [ ] Before Gate A: branch protection with required checks and review is on.
+
+**Tests:** the CI runs themselves; the deliberate-failure record.
+
+#### Q2 — Test strategy and standards
+
+**Status:** Pending · **Starts in:** Stage 0 (before W1.1) · **Decisions:** D-052, D-056, RK-77 · **Depends on:** Q1
+
+**Objective:** One written standard for what is tested, at which level, and how, so every developer tests the same way.
+
+**Scope**
+- A `TESTING.md` in the code repository describing the test levels and when each is used:
+
+  | Level | What it proves | Example |
+  |---|---|---|
+  | Unit | One function or module is correct | TIN normalisation |
+  | Feature (HTTP) | A route works end to end inside the app, with permissions | Filing an Inbox item |
+  | Database | PostgreSQL itself enforces a rule | Write-once trigger refuses an update |
+  | Isolation | Company A never sees company B | Route sweep with foreign IDs |
+  | Leak | Lists, counts, search and empty states reveal nothing unpermitted | A word only in a Confidential folder |
+  | Contract | Two implementations behave the same | Search port adapters |
+  | Property | A rule holds for thousands of generated cases | One Official Version per Document |
+  | Fuzz | Untrusted input never crashes or misbehaves | File-type sniffing |
+  | End-to-end | A person's whole task works in a real browser | Upload, scan, file, preview |
+  | Restore and drill | Backups and runbooks actually work | Monthly restore check |
+
+- Rules:
+  - Every acceptance criterion in this roadmap names the test that proves it.
+  - A bug fix starts with a test that fails before the fix and passes after.
+  - No `#[ignore]` or skipped test without a written reason and an issue to remove it; CI lists ignored tests.
+  - A flaky test is a bug: it is fixed or removed the same day, never retried until it passes.
+  - Tests use no real client documents. Test files are made for the purpose or come from public sources with their licence noted.
+  - Time, randomness and IDs in tests are controlled (time travel, fixed seeds that are printed on failure).
+  - Tests are independent and run in parallel, each on its own database copy (as in the spike).
+- Test data builders (factories) for companies, users, Folders, Documents and Versions, so tests state only what matters.
+
+**Acceptance criteria**
+- [ ] `TESTING.md` written and agreed.
+- [ ] A CI step fails when a test is ignored without a reason comment.
+- [ ] Factories exist for the core records and are used by the Stage 1 tests.
+- [ ] Each Stage 1 work item's criteria map to named tests (checked at its review).
+
+**Tests:** the CI ignored-test check; review record.
