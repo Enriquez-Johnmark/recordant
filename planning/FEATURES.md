@@ -38,7 +38,7 @@ Everything Recordant will do, from the first line of code to the final product, 
 
 ## Stage 0 — Framework spike and skeleton
 
-**Spike built 2026-12-09** ([spike/](../spike/README.md), [report](../spike/report/SPIKE-REPORT.md)): F0.1, F0.2 and F0.4–F0.8 pass on one machine, and F0.3 (separate worker) passes in part; the worker on its own server and real bucket permissions are still to repeat before Gate A. F0.9 waits for the owner's go/fallback decision.
+**Spike built 2026-12-09** ([spike/](../spike/README.md), [report](../spike/report/SPIKE-REPORT.md)): F0.1, F0.2 and F0.4–F0.8 pass on one machine, and F0.3 (separate worker) passes in part; the worker on its own server and real bucket permissions are still to repeat before Gate A. F0.9 is done: the owner chose to go on with Laravel for Rust (D-133, 2026-12-10), which closes Gate 0.
 
 | ID | Feature | Details | From |
 |---|---|---|---|
@@ -50,7 +50,7 @@ Everything Recordant will do, from the first line of code to the final product, 
 | F0.6 | Spike: database protections | PostgreSQL row-level security, triggers, and an insert-only database user for log tables, all created by migrations | D-061, D-101, D-121 |
 | F0.7 | Spike: isolation test | A two-company test in the parallel test suite proves company A never sees company B | D-052, D-122 |
 | F0.8 | Version pinning | The framework version is pinned; upgrades are deliberate, one at a time, with the full test suite | D-122 |
-| F0.9 | Spike report | Pass/fail per criterion; the owner decides to go on, or to fall back to Laravel (PHP) | D-122 |
+| F0.9 | Spike report | Pass/fail per criterion; the owner decides to go on, or to fall back to Laravel (PHP). **Decided: go on (D-133)** | D-122, D-133 |
 
 ## Stage 1 — Accounts, companies, login and isolation
 
