@@ -1,0 +1,7 @@
+# The same compiler everywhere: on developer machines and in CI.
+# Change it deliberately, in its own commit, with the full check run
+# (scripts/check.sh), like the framework pin (D-122).
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"
