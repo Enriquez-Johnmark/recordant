@@ -280,6 +280,68 @@ async fn memberships_are_listed_per_user(_app: Application) -> laravel::Result<(
     Ok(())
 }
 
+/// Hand every table and function in `public` that the current (superuser)
+/// connection owns to an ordinary role with no SUPERUSER and no BYPASSRLS.
+/// That is how the schema looks on managed PostgreSQL, where the user that
+/// runs migrations is never a superuser. Rolled back with the test.
+async fn owned_by_an_ordinary_role() -> laravel::Result<()> {
+    db::query!(
+        "DO $$
+        DECLARE
+            owner text := 'recordant_probe_' || pg_backend_pid();
+            me oid := (SELECT oid FROM pg_roles WHERE rolname = current_user);
+            obj record;
+        BEGIN
+            EXECUTE format('CREATE ROLE %I NOLOGIN NOSUPERUSER NOBYPASSRLS', owner);
+            FOR obj IN
+                SELECT c.oid::regclass AS name FROM pg_class c
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relowner = me
+            LOOP
+                EXECUTE format('ALTER TABLE %s OWNER TO %I', obj.name, owner);
+            END LOOP;
+            FOR obj IN
+                SELECT p.oid::regprocedure AS name FROM pg_proc p
+                JOIN pg_namespace n ON n.oid = p.pronamespace
+                WHERE n.nspname = 'public' AND p.proowner = me
+            LOOP
+                EXECUTE format('ALTER FUNCTION %s OWNER TO %I', obj.name, owner);
+            END LOOP;
+        END
+        $$"
+    )
+    .statement()
+    .await?;
+
+    Ok(())
+}
+
+/// Sign-in finds a user's companies before any company is set. This must work
+/// when the schema is owned by an ordinary role, not only under a superuser
+/// (which skips row-level security and so hid this in development and CI).
+#[laravel::test]
+async fn memberships_are_found_when_an_ordinary_role_owns_the_schema(
+    _app: Application,
+) -> laravel::Result<()> {
+    let f = two_companies().await?;
+    owned_by_an_ordinary_role().await?;
+
+    // As the web app's role, with another company set, as at sign-in.
+    let alice = f.alice;
+    let found = tenancy::within(f.bravo, async |tx| {
+        let rows = db::query!(tx, "SELECT company_id FROM user_company_ids({alice})")
+            .select()
+            .await?;
+        rows.iter()
+            .map(|row| row.try_get::<i64>("company_id"))
+            .collect::<laravel::Result<Vec<i64>>>()
+    })
+    .await?;
+    assert_eq!(found, [f.acme]);
+
+    Ok(())
+}
+
 #[laravel::test]
 async fn the_app_role_is_not_privileged(_app: Application) -> laravel::Result<()> {
     let row =
