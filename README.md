@@ -7,7 +7,7 @@ This repository holds the plan (`planning/`) and the framework spike (`spike/`).
 | | |
 |---|---|
 | **Stack** | Laravel for Rust (`laravel-rust =0.3.0`), Inertia with React 19 and TypeScript, Tailwind CSS 4, shadcn/ui, PostgreSQL 16 (D-116, D-121, D-129) |
-| **Where we are** | Stage 0: the framework spike passes all six criteria on one machine. The next step is the owner's go or fallback decision ([ROADMAP.md §5](planning/ROADMAP.md#5-decisions-waiting-for-the-owner), PD-01) |
+| **Where we are** | **Gate 0 passed:** the framework spike passes all six criteria and the owner chose to go on with Laravel for Rust (D-133). Next: W0.8, the production skeleton, then Stage 1. CI runs on every push ([ROADMAP.md §13](planning/ROADMAP.md#13-quality-and-verification-track)) |
 | **Scope** | 221 features in 17 stages, from zero to final ([FEATURES.md](planning/FEATURES.md), D-126) |
 | **Work plan** | 159 work items with acceptance criteria, gates and dependencies ([ROADMAP.md](planning/ROADMAP.md)) |
 | **Dates** | None. Progress is tracked by stage and gate (D-123) |
