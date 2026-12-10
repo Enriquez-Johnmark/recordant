@@ -1753,3 +1753,111 @@ Goal: everything needed before a client outside our company stores records with 
 **Tests:** written record.
 
 ---
+## 8. Work items, Stages 9–16 (the rest of the product)
+
+Items in these stages are confirmed in more detail when their stage starts. Features marked **New** in FEATURES.md are a recommendation until then.
+
+### Stage 9 — Support access and conveniences → Second-client gate
+
+Goal: what the second client needs. **Ends with:** the second-client gate (see §9).
+
+#### W9.1 — Support access workflow
+
+**Status:** Pending · **Features:** F9.1 · **Decisions:** D-057, D-109 · **Depends on:** W8.7
+
+**Objective:** Our staff can help inside a client's company only with the client's approval, read-only and time-limited.
+
+**Scope**
+- Request → client admin approves with MFA → read-only access, 4 hours by default, revoked automatically, shown in the client's Activity log.
+- Break-glass access needs two of our approvers and tells the client within 24 hours.
+
+**Acceptance criteria**
+- [ ] Without an approved request, a staff account gets 404 on every company route.
+- [ ] Access ends on time without anyone acting.
+- [ ] Every page a staff member opens during access is in the client's log.
+- [ ] Break-glass with one approver is refused; with two it works and the client notice is sent.
+
+**Tests:** feature tests; isolation tests; time-travel tests.
+
+#### W9.2 — Stale-draft warning and related documents
+
+**Status:** Pending · **Features:** F9.2, F9.3 · **Decisions:** D-039, D-040, D-090 · **Depends on:** W2.2
+
+**Scope:** "Based on v1, but v2 is now official" on a stale Draft; Related documents with labelled relations ("amends", "replaces", "attachment of"), shown on both Documents.
+
+**Acceptance criteria**
+- [ ] A Draft based on a Superseded Version shows the warning.
+- [ ] An amendment linked with "amends" appears on the original's page, only for viewers who can open it.
+
+**Tests:** feature tests; leak test.
+
+#### W9.3 — Include history and Search Trash
+
+**Status:** Pending · **Features:** F9.4 · **Decisions:** D-065, D-090 · **Depends on:** W4.4, W2.10
+
+**Scope:** an "include history" switch that adds Superseded and Withdrawn text to results; Trash search for Manage holders.
+
+**Acceptance criteria**
+- [ ] Withdrawn text is found only with the switch on.
+- [ ] Trash search is refused for users without Manage.
+
+**Tests:** search tests.
+
+#### W9.4 — Taglish synonyms and the OCR-quality flag
+
+**Status:** Pending · **Features:** F9.5, F9.6 · **Decisions:** D-090 · **Depends on:** W4.4, W4.2
+
+**Scope:** a synonym list (*resibo* → receipt, and similar), maintained as setup data; "OCR quality low" flag from page confidence, with a prompt to rescan.
+
+**Acceptance criteria**
+- [ ] "resibo" finds a Document that says "receipt".
+- [ ] A page below the confidence threshold shows the flag.
+
+**Tests:** search tests; pipeline tests.
+
+#### W9.5 — Searchable PDF/A copy
+
+**Status:** Pending · **Features:** F9.7 · **Decisions:** D-049, D-090 · **Depends on:** W4.1
+
+**Scope:** a searchable PDF/A Derived copy for unsigned scans; signed PDFs are skipped (W2.11).
+
+**Acceptance criteria**
+- [ ] The copy passes a PDF/A validator (for example veraPDF).
+- [ ] No copy is made for a signed PDF.
+
+**Tests:** pipeline tests.
+
+#### W9.6 — Self-service export
+
+**Status:** Pending · **Features:** F9.8 · **Decisions:** D-090 · **Depends on:** W7.3
+
+**Acceptance criteria**
+- [ ] A company admin with `export` runs a full export without our staff, with password re-entry; it is logged.
+
+**Tests:** feature tests.
+
+#### W9.7 — Link-granted View and range filters
+
+**Status:** Pending · **Features:** F9.9, F9.10 · **Decisions:** D-071, D-093 · **Depends on:** W6.3, W2.5
+
+**Scope:** an admin can let a link type grant View to people who can open the Contact or Project; number and date range filters on type-specific details.
+
+**Acceptance criteria**
+- [ ] With link-granted View on, a Project member sees the linked Document; with it off, they don't.
+- [ ] "Why can I see this?" names the link as the reason.
+- [ ] Range filters work on custom number and date fields.
+
+**Tests:** feature tests; access-matrix test.
+
+#### W9.8 — Quarterly drill and second-client gate review
+
+**Status:** Pending · **Features:** F9.11 · **Decisions:** D-085, D-109 · **Depends on:** W9.1, W8.2
+
+**Acceptance criteria**
+- [ ] Second restore drill done and recorded.
+- [ ] Every second-client gate item in §9 checked, with evidence; owner signs.
+
+**Tests:** drill record; written record.
+
+---
+
