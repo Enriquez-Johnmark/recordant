@@ -197,3 +197,103 @@ The longest chain runs through the company guard, the core model, the log writer
 | **PD-06** | The model behind AI features and the per-company cost cap (D-131) | W14.1 | Start with the current Claude Opus model; measure cost per page in W14.1 before choosing a cheaper model |
 
 ---
+## 6. Work-item index
+
+One row per work item. "Depends on" lists direct prerequisites only. The full item is in §7 or §8.
+
+### Stage 0 — Framework spike and skeleton
+
+| ID | Work item | Features | Depends on | Status |
+|---|---|---|---|---|
+| [W0.1](#w01--app-skeleton) | App skeleton | F0.1 | — | Done (spike) |
+| [W0.2](#w02--resumable-upload-spike) | Resumable upload spike | F0.2 | W0.1 | Done (spike) |
+| [W0.3](#w03--separate-worker-spike) | Separate worker spike | F0.3 | W0.2 | Partly done |
+| [W0.4](#w04--inertia-pages-spike) | Inertia pages spike | F0.4 | W0.1 | Done (spike) |
+| [W0.5](#w05--login-and-mfa-spike) | Login and MFA spike | F0.5 | W0.1 | Done (spike) |
+| [W0.6](#w06--database-protections-and-isolation-test-spike) | Database protections and isolation test spike | F0.6, F0.7 | W0.1 | Done (spike) |
+| [W0.7](#w07--spike-report-version-pin-and-go-or-fall-back) | Spike report, version pin, go or fall back | F0.8, F0.9 | W0.2–W0.6, PD-01 | Blocked (PD-01) |
+| [W0.8](#w08--production-skeleton-and-continuous-integration) | Production skeleton and continuous integration | F0.1, F0.8 | W0.7 | Pending |
+
+### Stage 1 — Accounts, companies, login and isolation
+
+| ID | Work item | Features | Depends on | Status |
+|---|---|---|---|---|
+| [W1.1](#w11--companies-and-our-staff-console) | Companies and our staff console | F1.1, F1.13 | W1.2 | Pending |
+| [W1.2](#w12--fail-closed-company-guard-and-row-level-security) | Fail-closed company guard and row-level security | F1.8, F1.9, F1.10 | W0.8 | Pending |
+| [W1.3](#w13--login-verification-reset-and-lockout) | Login, verification, reset and lockout | F1.4 | W1.2 | Pending |
+| [W1.4](#w14--invitations) | Invitations | F1.2 | W1.1, W1.3 | Pending |
+| [W1.5](#w15--several-companies-per-user-and-the-company-switcher) | Several companies per user and the company switcher | F1.3 | W1.4, W1.6 | Pending |
+| [W1.6](#w16--mfa-authenticator-app-passkeys-recovery) | MFA: authenticator app, passkeys, recovery | F1.5 | W1.3 | Pending |
+| [W1.7](#w17--sessions) | Sessions | F1.6 | W1.3 | Pending |
+| [W1.8](#w18--roles-and-abilities) | Roles and abilities | F1.7 | W1.2 | Pending |
+| [W1.9](#w19--password-re-entry) | Password re-entry | F1.11 | W1.3 | Pending |
+| [W1.10](#w110--security-log) | Security log | F1.12 | W1.3, W2.4 | Pending |
+| [W1.11](#w111--isolation-test-suite-and-route-sweep) | Isolation test suite and route sweep | F1.14 | W1.2 | Pending |
+| [W1.12](#w112--time-handling) | Time handling | F1.15 | W0.8 | Pending |
+
+### Stage 2 — Documents, Versions, types, Folders and permissions
+
+| ID | Work item | Features | Depends on | Status |
+|---|---|---|---|---|
+| [W2.1](#w21--core-document-model) | Core Document model | F2.1 | W1.2 | Pending |
+| [W2.2](#w22--version-states-official-marking-and-drafts) | Version states, Official marking and Drafts | F2.2, F2.3, F2.4 | W2.1, W2.4, W2.7 | Pending |
+| [W2.3](#w23--document-types-presets-and-custom-types) | Document types: presets and custom types | F2.5, F2.6 | W2.1 | Pending |
+| [W2.4](#w24--log-writer-and-no-log-no-access) | Log writer and "no log, no access" | F5.1–F5.6 | W2.1 | Pending |
+| [W2.5](#w25--details-and-details-history) | Details and details history | F2.7, F2.8 | W2.3, W2.4 | Pending |
+| [W2.6](#w26--paper-original-revision-label-expiry-and-sensitivity) | Paper original, revision label, expiry and sensitivity | F2.9–F2.12 | W2.5 | Pending |
+| [W2.7](#w27--folders-and-access-levels) | Folders and access levels | F2.15, F2.16 | W2.1, W1.8 | Pending |
+| [W2.8](#w28--confidential-folders) | Confidential folders | F2.17 | W2.7, W2.4 | Pending |
+| [W2.9](#w29--why-can-i-see-this-who-can-see-this-and-no-hints) | "Why can I see this?", "Who can see this?" and no hints | F2.18, F2.19 | W2.7, W2.8 | Pending |
+| [W2.10](#w210--trash-and-permanent-delete) | Trash and permanent delete | F2.13 | W2.2, W1.9 | Pending |
+| [W2.11](#w211--signed-pdfs-left-untouched) | Signed PDFs left untouched | F2.14 | W2.1 | Pending |
+| [W2.12](#w212--saved-filters) | Saved filters | F2.20 | W2.5 | Pending |
+| [W2.13](#w213--document-page-and-folder-list-screens) | Document page and Folder list screens | F2.21 | W2.2, W2.5, W2.9 | Pending |
+
+### Stage 3 — Capture, file pipeline, virus scanning, previews
+
+| ID | Work item | Features | Depends on | Status |
+|---|---|---|---|---|
+| [W3.1](#w31--storage-layout-and-original-file-versioning) | Storage layout and Original-file versioning | F3.16, F3.17 | W2.1, CT-08 | Pending |
+| [W3.2](#w32--browser-and-phone-upload) | Browser and phone upload | F3.1, F3.2 | W3.1, W0.2 | Pending |
+| [W3.3](#w33--fail-closed-pipeline-and-failure-handling) | Fail-closed pipeline and failure handling | F3.3, F3.4, F3.5 | W3.2, W3.5 | Pending |
+| [W3.4](#w34--file-tools-in-isolation-and-file-formats) | File tools in isolation and file formats | F3.6, F3.8 | W3.5, PD-04 | Pending |
+| [W3.5](#w35--processing-server) | Processing server | F3.7 | W0.3, CT-08 | Pending |
+| [W3.6](#w36--previews-and-downloads) | Previews and downloads | F3.9, F3.10 | W3.4, W2.4 | Pending |
+| [W3.7](#w37--inbox-filing-and-capture-record) | Inbox, filing and capture record | F3.11, F3.12, F3.13, F3.15 | W3.3, W2.2, W2.7 | Pending |
+| [W3.8](#w38--duplicates) | Duplicates | F3.14 | W3.3 | Pending |
+| [W3.9](#w39--scanner-guide) | Scanner guide | F3.18 | W3.2 | Pending |
+| [W3.10](#w310--stage-3-end-to-end-check) | Stage 3 end-to-end check | All of Stage 3 | W3.1–W3.9 | Pending |
+
+### Stage 4 — OCR and search
+
+| ID | Work item | Features | Depends on | Status |
+|---|---|---|---|---|
+| [W4.1](#w41--ocr-pipeline) | OCR pipeline | F4.1, F4.2, F4.4, F4.5, F4.11 | W3.4, PD-02 | Blocked (PD-02) |
+| [W4.2](#w42--page-clean-up-and-page-confidence) | Page clean-up and page confidence | F4.3, F4.8 | W4.1 | Pending |
+| [W4.3](#w43--ocr-queue-cap-re-run-and-page-meter) | OCR queue, cap, re-run and page meter | F4.6, F4.7, F4.9, F4.10 | W4.1 | Pending |
+| [W4.4](#w44--search-port-and-postgresql-adapter) | Search port and PostgreSQL adapter | F4.13, F4.14 | W4.1, W2.7 | Pending |
+| [W4.5](#w45--identifiers-and-type-aliases) | Identifiers and type aliases | F4.15, F4.16 | W4.4 | Pending |
+| [W4.6](#w46--snippets-filters-and-sorting) | Snippets, filters and sorting | F4.17, F4.18 | W4.4 | Pending |
+| [W4.7](#w47--search-privacy-and-measurements) | Search privacy and measurements | F4.19, F4.20 | W4.4 | Pending |
+| [W4.8](#w48--ocr-benchmark-and-search-and-leak-test) | OCR benchmark and search-and-leak test | F4.12, F4.21 | W4.3, W4.6, CT-10 | Pending |
+
+### Stage 5 — Activity log and integrity
+
+| ID | Work item | Features | Depends on | Status |
+|---|---|---|---|---|
+| [W5.1](#w51--hash-chain) | Hash chain | F5.7 | W2.4 | Pending |
+| [W5.2](#w52--log-digest-and-nightly-verification) | Log digest and nightly verification | F5.8 | W5.1, W3.1 | Pending |
+| [W5.3](#w53--fixity-checks) | Fixity checks | F5.9 | W3.3 | Pending |
+| [W5.4](#w54--activity-page) | Activity page | F5.10 | W2.4, W2.9 | Pending |
+| [W5.5](#w55--security-log-copy-and-retention) | Security log copy and retention | F5.11, F5.12 | W1.10 | Pending |
+| [W5.6](#w56--tamper-evident-claim-gate) | "Tamper-evident" claim gate | F5.13 | W5.1, W5.2 | Pending |
+
+### Stage 6 — Contacts, Projects and Links
+
+| ID | Work item | Features | Depends on | Status |
+|---|---|---|---|---|
+| [W6.1](#w61--contacts) | Contacts | F6.1 | W1.2 | Pending |
+| [W6.2](#w62--projects) | Projects | F6.2 | W6.1 | Pending |
+| [W6.3](#w63--labelled-links) | Labelled Links | F6.3, F6.5, F6.6 | W6.2, W3.7 | Pending |
+| [W6.4](#w64--contact-and-project-pages) | Contact and Project pages | F6.4, F6.7, F6.8 | W6.3, W2.9 | Pending |
+
