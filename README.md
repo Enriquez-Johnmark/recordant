@@ -7,7 +7,7 @@ This repository is the application, in the Laravel for Rust layout (D-136), with
 | | |
 |---|---|
 | **Stack** | Laravel for Rust (`laravel-rust =0.3.0`), Inertia with React 19 and TypeScript, Tailwind CSS 4, shadcn/ui, PostgreSQL 16 (D-116, D-121, D-129) |
-| **Where we are** | **Gate 0 passed:** the framework spike passes all six criteria and the owner chose to go on with Laravel for Rust (D-133). The spike code is now the production app. W0.8 is done except staging, which waits for a host (CT-08). Stage 1 has started: W1.2 (the fail-closed company guard), W1.11 (the isolation suite and route sweep) and W1.12 (time handling) are done. Every push runs CI: 62 Rust tests and 5 front-end unit tests, schema and privilege checks, coverage floors, linting, CodeQL, Semgrep and dependency checks, and each check is proven able to fail ([ROADMAP.md §13](docs/planning/ROADMAP.md#13-quality-and-verification-track), [TESTING.md](TESTING.md)) |
+| **Where we are** | **Gate 0 passed:** the framework spike passes all six criteria and the owner chose to go on with Laravel for Rust (D-133). The spike code is now the production app. W0.8 is done except staging, which waits for a host (CT-08). Stage 1 has started: W1.2 (the fail-closed company guard), W1.8 (roles and abilities), W1.11 (the isolation suite and route sweep) and W1.12 (time handling) are done. Every push runs CI: 75 Rust tests and 5 front-end unit tests, schema and privilege checks, coverage floors, linting, CodeQL, Semgrep and dependency checks, and each check is proven able to fail ([ROADMAP.md §13](docs/planning/ROADMAP.md#13-quality-and-verification-track), [TESTING.md](TESTING.md)) |
 | **Scope** | 221 features in 17 stages, from zero to final ([FEATURES.md](docs/planning/FEATURES.md), D-126) |
 | **Work plan** | 159 work items with acceptance criteria, gates and dependencies ([ROADMAP.md](docs/planning/ROADMAP.md)) |
 | **Dates** | None. Progress is tracked by stage and gate (D-123) |
@@ -98,7 +98,7 @@ Run `migrate` with `DATABASE_URL` set to the owner, then set the web server's an
 REQUIRE_STORAGE=1 cargo test --locked
 ```
 
-62 tests: the route sweep across two companies (2), company isolation and database guards (13), the schema read from PostgreSQL's catalog (7), sign-in and MFA (21), uploads (6), the Inbox (5), the scan job (1), the database login check (4), time zones (2) and the home page (1), plus 5 front-end unit tests (`npm test`); [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
+75 tests: the route sweeps across two companies and across roles (3), company isolation and database guards (14), the schema read from PostgreSQL's catalog (8), roles and abilities (4), role changes (5), sign-in and MFA (21), uploads (6), the Inbox (6), the scan job (1), the database login check (4), time zones (2) and the home page (1), plus 5 front-end unit tests (`npm test`); [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -125,6 +125,7 @@ The demo sign-in is `demo@acme.test` with the password `correct horse battery`. 
 | Path | What |
 |---|---|
 | `src/tenancy.rs` | The company guard: `tenancy::within(company, ...)` sets the company for one transaction and drops to the restricted role |
+| `src/abilities.rs`, `src/roles.rs` | The ability check every company route uses (`abilities::require`), and role changes (admins only, logged with old and new values) |
 | `database/sql/` | Tables, forced row-level security, write-once triggers, roles and grants (`0004_ulid_keys.sql` is the current table shape; `0005_fail_closed.sql` makes a missing company an error) |
 | `database/provision.sql` | Roles and database an administrator creates once per environment |
 | `src/console/database_login.rs` | `db:check-login`: refuses a database login that could escape isolation |

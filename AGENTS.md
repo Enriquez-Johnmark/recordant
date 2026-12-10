@@ -10,6 +10,7 @@ Commands below run from the repository root.
 - `src/routes/web.rs`: routes.
 - `src/http/handlers/`: handlers by resource. `src/http/middleware/`: middleware, including shared Inertia props.
 - `src/tenancy.rs`: **the company guard**. Every company query runs in `tenancy::within`.
+- `src/abilities.rs`: **the ability check**. Handlers get their company from `abilities::require(session, user, Ability::...)`, which answers 403 when the person's role lacks the ability. `src/roles.rs`: role changes (admins only, logged).
 - `src/models/`: models (only for tables without `company_id`).
 - `src/jobs/`: queued jobs. The scan job runs on the separate worker.
 - `src/mfa.rs`: authenticator-app codes. `src/storage.rs`: S3 clients.
@@ -37,7 +38,8 @@ Commands below run from the repository root.
   - ULID keys;
   - another company's record is a 404;
   - new company tables get forced row-level security;
-  - every route has a line in the isolation sweep (`tests/isolation.rs`).
+  - every route has a line in the isolation sweep (`tests/isolation.rs`), with the ability it needs;
+  - handlers find the company through `abilities::require`, never `tenancy::current_company`.
 - **Tests run as a database superuser**, which skips row-level security. Prove refusals as the app role and check them by reason. Test with two companies, and show that each new test fails when the code it guards is broken. `TESTING.md` is the full guide.
 - **Never weaken a check to get green**: no lowered coverage floor, no `#[ignore]` without a reason, no disabled lint or Semgrep rule, no loosened schema expectation. Fix the cause.
 - **Migrations are never edited once committed.** Write a new one.

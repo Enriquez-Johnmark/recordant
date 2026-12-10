@@ -10,8 +10,8 @@ Recordant keeps many client companies in one database. One company seeing anothe
 ## The guard
 
 - Every query on a company table runs inside `tenancy::within(company, async |tx| ...)` and uses that `tx`: `db::query!(tx, "...")`. `within` sets `app.company_id` for the transaction only and switches to the restricted `recordant_app` role, so PostgreSQL's row-level security applies.
-- Company tables are `companies` and every table with a `company_id` column: today `memberships`, `documents`, `document_versions`, `audit_log` and `uploads`.
-- Get the company from `tenancy::current_company(&session, user.id)`. Never take a company id from the request.
+- Company tables are `companies` and every table with a `company_id` column: today `memberships`, `roles`, `documents`, `document_versions`, `audit_log` and `uploads`.
+- Get the company from `abilities::require(&session, user.id, Ability::...)`, which also checks the person's role there (W1.8); it uses `tenancy::current_company` underneath, which handlers never call directly. Never take a company id from the request.
 - Only `src/tenancy.rs` opens transactions, sets `app.company_id` or switches roles. Semgrep enforces this (`recordant.company-tables-only-through-the-guard`, `recordant.transactions-only-in-the-guard`, `recordant.company-is-set-only-by-the-guard`).
 - Do not use `#[model]` queries (`Post::query()`), `create!`, `update!` or route model binding (`post: Post`) for company tables. They run on the default connection, outside the guard. In production they fail with "no company is set". In tests they bypass isolation silently, because tests connect as a superuser.
 - With no company set, a company query raises `no company is set for this transaction`. Never "fix" that by setting a company somewhere else. Find out why the guard was skipped.
@@ -28,7 +28,7 @@ Recordant keeps many client companies in one database. One company seeing anothe
 
 - Another company's record answers **404**, the same as a record that does not exist. Never answer 403, and never use a different message or code path that shows the record exists.
 - A record of the same company that the user may not touch is also 404 unless the page has a reason to say "not allowed".
-- **Every new route gets a line in `ROUTES` in `tests/isolation.rs`** (`ForeignIds`, `OnlyOwn`, or `NoCompanyData` with a written reason); the build fails without one. If it takes a body, teach `call` how to send a valid one, so the 404 is the route's and not validation's.
+- **Every new route gets a line in `ROUTES` in `tests/isolation.rs`** (`ForeignIds`, `OnlyOwn`, or `NoCompanyData` with a written reason, and the ability it needs, `None` only outside any company); the build fails without one. If it takes a body, teach `call_as` how to send a valid one, so the 404 or 403 is the route's and not validation's. The second sweep then proves a role without that ability gets 403.
 - Parse route ids as `Params<Ulid>`, so a malformed id is rejected before any query runs.
 
 ## Migrations
