@@ -2812,3 +2812,69 @@ This track makes sure bugs are caught before production: in the code, the featur
 - [ ] Before Gate A: every fuzz target has run at least 1 hour in total with no open crash.
 
 **Tests:** property tests; fuzz runs; regression tests from findings.
+
+#### Q5 — Database verification
+
+**Status:** Pending · **Starts in:** Stage 1 · **Decisions:** D-052, D-061, D-075, D-101, D-121; ADR 0008 · **Depends on:** Q1
+
+**Objective:** The database schema, its protections and every migration are checked automatically, so a database mistake never reaches production.
+
+**Scope**
+- **Schema checks in CI** (queries against the migrated test database):
+  - Every company table has `company_id`, forced row-level security and a policy using `app_company_id()`.
+  - Foreign keys between company tables include `company_id`.
+  - No `timestamp without time zone`; money columns are `numeric` with a currency, never floating point.
+  - Write-once tables (Versions, Original files, log, Facts) have their blocking triggers.
+- **Privilege tests:** the app role has no superuser, `BYPASSRLS` or table-owner rights; it can't `UPDATE` or `DELETE` log rows; the worker role can't read password hashes or MFA secrets; only the purge role may delete protected rows.
+- **Migration tests:**
+  - Every migration runs on an empty database and on a copy of realistic, anonymised data.
+  - Schema changes follow "expand, then contract": add first, switch the code, remove later, so the previous app version still works during a deploy.
+  - A migration linter (for example `squawk`) flags locking or unsafe changes (adding a column with a volatile default, creating an index without `CONCURRENTLY`).
+  - A migration that can't be undone says so, with a backup point taken first.
+- **Query checks:** the main queries (lists, search, access filter, log) are checked with `EXPLAIN` on realistic volumes, so a missing index fails a test rather than slowing production.
+- **Restore check in CI:** weekly, a backup is restored to a scratch database and the schema checks and a sample of row counts are run against it (complements W7.5).
+
+**Acceptance criteria**
+- [ ] Schema checks run in CI and fail on a test table without row-level security (shown once on purpose).
+- [ ] Privilege tests run in CI.
+- [ ] Every migration has run on the anonymised data copy before it reaches production.
+- [ ] The migration linter runs in CI.
+- [ ] Before Gate A: query plans for the main queries recorded at 100,000 Documents.
+
+**Tests:** database tests; migration tests; linter.
+
+#### Q6 — Security verification
+
+**Status:** Partly done · **Starts in:** Stage 0 · **Decisions:** D-047, D-051, D-052, D-058, D-103, RK-77 · **Depends on:** Q1
+
+**Objective:** Known weaknesses in our code, our dependencies and our servers are found automatically, and the app is attacked on purpose before clients use it.
+
+**Scope**
+- **Dependencies:**
+  - `cargo deny` ([`deny.toml`](../spike/recordant/deny.toml)): permissive licences only, no AGPL or GPL (D-051), crates.io only, and any security advisory, unmaintained or yanked crate fails.
+  - `cargo audit`, `npm audit` (high and critical fail).
+  - Weekly CI run, so new advisories are found even when nothing changes.
+  - Automatic update pull requests (Dependabot or Renovate) for crates, npm packages and pinned GitHub Actions, each going through full CI.
+- **Secrets:** gitleaks scans the full git history on every push. Secrets live outside the repository (`.env` is ignored; only `.env.example` is committed).
+- **Code scanning:** CodeQL for TypeScript; Semgrep rules for Rust (for example SQL built from strings, missing company guard, `unwrap` in request handlers).
+- **Containers and infrastructure:** every image scanned (for example Trivy) and pinned by digest; infrastructure code scanned.
+- **Running app (staging):**
+  - OWASP ZAP baseline scan on every staging deploy; full scan before each gate.
+  - Tests of security headers and cookies: CSP, HSTS, `X-Content-Type-Options`, `Secure`, `HttpOnly`, `SameSite`.
+  - Authorisation matrix: every route called as every role, plus another company, with expected answers (extends the isolation route sweep, W1.11).
+  - Rate limits and lockout tested (W1.3).
+- **People:**
+  - A short threat model per stage, reviewed when the stage starts.
+  - An **external security review before Gate B** (*Recommendation*), and the yearly penetration test after (W16.6).
+  - Critical and high findings fixed before the gate; others recorded with a decision.
+
+**Acceptance criteria**
+- [x] `cargo deny`, `cargo audit`, `npm audit` and gitleaks run in CI for the spike.
+- [x] GitHub Actions pinned by full commit SHA.
+- [ ] Automatic dependency update pull requests switched on.
+- [ ] CodeQL and Semgrep running in CI.
+- [ ] Container image scanning in CI (from W3.4).
+- [ ] ZAP baseline on staging deploys; header and cookie tests in CI.
+- [ ] Before Gate B: external security review done; no open critical or high findings.
+
+**Tests:** CI security jobs; scan reports; review report.
