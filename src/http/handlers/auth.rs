@@ -14,8 +14,8 @@ use laravel::rate_limit::{self, Limit};
 use laravel::validation::{ValidRequest, invalid};
 
 use crate::http::handlers::inbox;
-use crate::mfa;
 use crate::models::User;
+use crate::{lockout, mfa};
 
 const PENDING_USER: &str = "mfa.pending_user";
 const PENDING_SINCE: &str = "mfa.pending_since";
@@ -49,17 +49,19 @@ pub async fn login(
     session: Session,
     login: ValidRequest<Login>,
 ) -> laravel::Result<Redirect> {
-    let limit = Limit::per_minute(5);
-    let key = format!("login:{}|{}", login.email, login.request().ip());
+    let ip = login.request().ip().to_string();
 
-    rate_limit::check(&key, limit).await??;
+    lockout::check(&login.email, &ip).await??;
+    if lockout::locked(&login.email).await? {
+        invalid!(email => lockout::LOCKED);
+    }
 
     let Some(user) = auth.validate(&login.email, &login.password).await? else {
-        rate_limit::hit(&key, limit).await?;
+        count_failure(&login.email, &ip).await?;
         invalid!(email => "These credentials do not match our records.");
     };
 
-    rate_limit::clear(&key).await?;
+    lockout::passed(&login.email, &ip).await?;
 
     session.regenerate()?;
     session.forget(SETUP_SECRET);
@@ -90,6 +92,30 @@ async fn pending_user(session: &Session) -> laravel::Result<Option<User>> {
     User::query().filter(User::id.eq(id)).first().await
 }
 
+/// Count a wrong password or code (W1.3). When it locks the address, the
+/// lock is logged; the Security log (W1.10) will take this event.
+async fn count_failure(email: &str, ip: &str) -> laravel::Result<()> {
+    if lockout::failed(email, ip).await? {
+        let user = User::query().filter(User::email.eq(email)).first().await?;
+        tracing::warn!(
+            target: "recordant::security",
+            user_id = user.map(|user| user.id),
+            ip,
+            "sign-in locked after repeated failures"
+        );
+    }
+    Ok(())
+}
+
+/// At a code step: a locked address goes back to the start.
+async fn refuse_if_locked(session: &Session, user: &User) -> laravel::Result<()> {
+    if lockout::locked(&user.email).await? {
+        forget_pending(session);
+        invalid!(code => lockout::LOCKED);
+    }
+    Ok(())
+}
+
 fn forget_pending(session: &Session) {
     session.forget(PENDING_USER);
     session.forget(PENDING_SINCE);
@@ -104,6 +130,7 @@ async fn finish(
 ) -> laravel::Result<Redirect> {
     forget_pending(session);
     auth.login(user).await?;
+    lockout::signed_in(&user.email).await?;
 
     // Company pages wait for a verified address (W1.3); the first link goes
     // out now, so it is waiting in their inbox.
@@ -148,11 +175,12 @@ pub async fn verify_challenge(
     auth: Auth<User>,
     verification: EmailVerification<User>,
     session: Session,
-    Valid(form): Valid<Code>,
+    form: ValidRequest<Code>,
 ) -> laravel::Result<Redirect> {
     let Some(user) = pending_user(&session).await? else {
         return Ok(Redirect::to("/login"));
     };
+    refuse_if_locked(&session, &user).await?;
     let Some(stored) = user
         .mfa_secret
         .as_deref()
@@ -172,6 +200,7 @@ pub async fn verify_challenge(
 
     if !accepted {
         rate_limit::hit(&key, limit).await?;
+        count_failure(&user.email, &form.request().ip().to_string()).await?;
         invalid!(code => "That code isn't valid. Check your authenticator app and try again.");
     }
 
@@ -210,11 +239,12 @@ pub async fn confirm_setup(
     auth: Auth<User>,
     verification: EmailVerification<User>,
     session: Session,
-    Valid(form): Valid<Code>,
+    form: ValidRequest<Code>,
 ) -> laravel::Result<Redirect> {
     let Some(user) = pending_user(&session).await? else {
         return Ok(Redirect::to("/login"));
     };
+    refuse_if_locked(&session, &user).await?;
     let Some(secret) = session.get::<String>(SETUP_SECRET) else {
         return Ok(Redirect::to("/mfa/setup"));
     };
@@ -223,6 +253,7 @@ pub async fn confirm_setup(
 
     let Some(step) = mfa::verify(&secret, &form.code, None, mfa::now())? else {
         rate_limit::hit(&key, limit).await?;
+        count_failure(&user.email, &form.request().ip().to_string()).await?;
         invalid!(code => "That code isn't valid. Check the code in your authenticator app and try again.");
     };
 

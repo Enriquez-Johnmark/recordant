@@ -12,6 +12,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
 use crate::http::handlers::auth;
+use crate::lockout;
 use crate::models::User;
 use crate::passwords::GoodPassword;
 
@@ -81,6 +82,8 @@ pub async fn reset_password(
     passwords
         .reset(&form.email, &form.token, &form.password)
         .await?;
+    // Whoever holds the mailbox may sign in again at once (W1.3).
+    lockout::unlock(&form.email).await?;
     inertia::flash(
         "status",
         "Your password has been changed. Sign in with the new one.",
