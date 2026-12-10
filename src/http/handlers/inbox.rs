@@ -1,8 +1,9 @@
 //! The Inbox: captured files waiting to be filed, with the filing panel
 //! beside the list (D-112). After filing, the next item is selected.
 //!
-//! Spike scope: an item is visible to the person who captured it. Inbox
-//! reviewers (D-092) come with roles in Stage 1.
+//! An item is visible to the person who captured it and to Inbox reviewers
+//! (D-092, W1.8), who can also file it. To anyone else in the company it
+//! does not exist (404), as for another company's items.
 
 use laravel::auth::Authenticated;
 use laravel::db;
@@ -68,7 +69,8 @@ pub struct FileDocument {
     paper_location: Option<String>,
 }
 
-async fn items(company: Ulid, user_id: i64) -> laravel::Result<Vec<InboxItem>> {
+/// The Inbox items `user_id` may see: their own, or everyone's for a reviewer.
+async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<Vec<InboxItem>> {
     tenancy::within(company, async |tx| {
         db::query!(
             tx,
@@ -80,7 +82,7 @@ async fn items(company: Ulid, user_id: i64) -> laravel::Result<Vec<InboxItem>> {
              JOIN users usr ON usr.id = u.user_id
              LEFT JOIN documents d ON d.company_id = u.company_id AND d.id = u.document_id
              LEFT JOIN document_versions v ON v.company_id = d.company_id AND v.document_id = d.id AND v.version = 1
-             WHERE u.user_id = {user_id} AND (u.document_id IS NULL OR d.status = 'inbox')
+             WHERE (u.user_id = {user_id} OR {reviewer}) AND (u.document_id IS NULL OR d.status = 'inbox')
              ORDER BY u.created_at, u.id"
         )
         .select_as::<InboxItem>()
@@ -95,9 +97,9 @@ pub async fn show(
     session: Session,
     Query(selection): Query<Selection>,
 ) -> laravel::Result<Page> {
-    let company = abilities::require(&session, user.id, Ability::Use)
-        .await?
-        .company;
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let company = access.company;
+    let reviewer = access.abilities.has(Ability::InboxReview);
     let company_name: String = tenancy::within(company, async |tx| {
         db::query!(tx, "SELECT name FROM companies WHERE id = {company}")
             .scalar()
@@ -106,7 +108,7 @@ pub async fn show(
     .await?
     .unwrap_or_default();
 
-    let items = items(company, user.id).await?;
+    let items = items(company, user.id, reviewer).await?;
     let waiting = items
         .iter()
         .filter(|item| item.status != "rejected")
@@ -144,9 +146,9 @@ pub async fn file(
     Params(document): Params<Ulid>,
     Valid(form): Valid<FileDocument>,
 ) -> laravel::Result<Redirect> {
-    let company = abilities::require(&session, user.id, Ability::Use)
-        .await?
-        .company;
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let company = access.company;
+    let reviewer = access.abilities.has(Ability::InboxReview);
     if !DOCUMENT_TYPES
         .iter()
         .any(|(name, _)| *name == form.doc_type)
@@ -168,7 +170,7 @@ pub async fn file(
                  reference = nullif({form.reference}::text, ''), document_date = {date}::date,
                  filed_to = {form.folder}, paper_location = nullif({form.paper_location}::text, ''),
                  filed_by = {user.id}, filed_at = now(), updated_at = now()
-             WHERE id = {document} AND status = 'inbox' AND created_by = {user.id}"
+             WHERE id = {document} AND status = 'inbox' AND (created_by = {user.id} OR {reviewer})"
         )
         .update()
         .await?;
@@ -194,7 +196,7 @@ pub async fn file(
     inertia::flash("toast", format!("Filed “{}”.", form.title))?;
 
     // D-112: carry on with the next ready item.
-    let next = items(company, user.id)
+    let next = items(company, user.id, reviewer)
         .await?
         .into_iter()
         .find(|item| item.status == "clean");

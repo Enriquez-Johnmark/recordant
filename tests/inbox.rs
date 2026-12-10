@@ -191,3 +191,81 @@ async fn another_companys_document_is_not_found_like_a_missing_one(
 
     Ok(())
 }
+
+/// A ready item captured by `user` in `company`: (upload id, document id).
+async fn captured(company: Ulid, user: &User, name: &str) -> laravel::Result<(String, Ulid)> {
+    let document = fixtures::document(company, name, user.id).await?;
+    let upload = laravel::str::ulid();
+    db::query!(
+        "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, document_id)
+         VALUES ({company}, {upload}, {user.id}, {name}, 'application/pdf', 10, 'k', 'u', 'clean', {document})"
+    )
+    .insert()
+    .await?;
+    Ok((upload.to_string(), document))
+}
+
+/// D-092, W1.8: in the same company, an Inbox item is seen and filed only by
+/// the person who captured it and by Inbox reviewers. To a colleague without
+/// the ability it does not exist.
+#[laravel::test]
+async fn only_the_capturer_and_inbox_reviewers_see_an_item(
+    app: Application,
+) -> laravel::Result<()> {
+    let company = fixtures::company("Dela Cruz Trading", "dela-cruz").await?;
+    let mut people = Vec::new();
+    for (name, email, role) in [
+        ("Ana", "ana@delacruz.test", "Staff"),
+        ("Ben", "ben@delacruz.test", "Staff"),
+        ("Rosa", "rosa@delacruz.test", "Admin"),
+    ] {
+        let user = create!(User {
+            name: name,
+            email: email,
+            password: "correct horse battery"
+        })
+        .await?;
+        fixtures::member(company, user.id, role).await?;
+        people.push(user);
+    }
+    let [ana, ben, rosa] = <[User; 3]>::try_from(people).ok().expect("three people");
+    let (ana_upload, _) = captured(company, &ana, "ana_receipt.pdf").await?;
+    let (ben_upload, ben_doc) = captured(company, &ben, "ben_contract.pdf").await?;
+
+    // Ana (Staff) sees her own item and nothing of Ben's.
+    let page = app.get("/inbox").acting_as(&ana).await;
+    page.assert_see(&ana_upload);
+    page.assert_dont_see(&ben_upload);
+    page.assert_dont_see("ben_contract.pdf");
+
+    // Ben's item, named by id: not found, and not filed.
+    app.post(format!("/inbox/{ben_doc}/file"))
+        .acting_as(&ana)
+        .form(filing("Legal"))
+        .await
+        .assert_not_found();
+    app.assert_database_has("documents", json!({ "id": ben_doc, "status": "inbox" }))
+        .await;
+
+    // Rosa (Admin, an Inbox reviewer) sees both and files Ben's.
+    let page = app.get("/inbox").acting_as(&rosa).await;
+    page.assert_see(&ana_upload);
+    page.assert_see(&ben_upload);
+    app.post(format!("/inbox/{ben_doc}/file"))
+        .acting_as(&rosa)
+        .form(filing("Legal"))
+        .await
+        .assert_redirect();
+    app.assert_database_has(
+        "documents",
+        json!({ "id": ben_doc, "status": "filed", "filed_by": rosa.id }),
+    )
+    .await;
+    app.assert_database_has(
+        "audit_log",
+        json!({ "action": "document.filed", "subject_id": ben_doc, "actor_id": rosa.id }),
+    )
+    .await;
+
+    Ok(())
+}
