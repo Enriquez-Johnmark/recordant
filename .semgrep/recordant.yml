@@ -59,6 +59,20 @@ rules:
       exclude: ["app/src/tenancy.rs"]
     pattern-regex: '(db::transaction\s*\(|\.begin\(\)\s*\.await|\.transaction\s*\()'
 
+  - id: recordant.times-shown-through-format
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      Show times with the helpers in resources/js/lib/format.ts, which use
+      Asia/Manila whatever the viewer's computer is set to and refuse a time
+      without an offset. toLocaleString, Intl.DateTimeFormat and getHours() use
+      the browser's own zone, so the same record would show different times on
+      different computers (W1.12, D-063).
+    paths:
+      include: ["app/resources/js/"]
+      exclude: ["app/resources/js/lib/format.ts"]
+    pattern-regex: '\btoLocale(?:Date|Time)?String\s*\(|\bIntl\s*\.\s*(?:DateTimeFormat|RelativeTimeFormat)\b|\.get(?:Hours|Minutes|Seconds|Date|Day|Month|FullYear|TimezoneOffset)\s*\('
+
   - id: recordant.no-debug-output
     languages: [rust]
     severity: ERROR
