@@ -1,0 +1,143 @@
+# CI for the Stage 0 spike (spike/recordant). The same checks run locally with
+# spike/recordant/scripts/check.sh. A red run on main is fixed before any other
+# work (ROADMAP Q1). Actions are pinned to full commit SHAs (ROADMAP Q6).
+name: Spike CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly, so new security advisories are found even when nothing changes.
+    - cron: "17 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: spike/recordant
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    name: Rust format, lints and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: recordant
+          POSTGRES_PASSWORD: recordant
+          POSTGRES_DB: recordant
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U recordant"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://recordant:recordant@127.0.0.1/recordant
+      # Upload tests must run, never skip (tests/uploads.rs).
+      REQUIRE_STORAGE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: spike/recordant
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Start S3-compatible storage and create the buckets
+        run: |
+          python -m pip install --quiet "moto[server]==5.2.7"
+          moto_server -H 127.0.0.1 -p 9000 > "$RUNNER_TEMP/moto.log" 2>&1 &
+          for i in $(seq 1 30); do
+            python -c "import socket; socket.create_connection(('127.0.0.1', 9000), 1)" 2>/dev/null && break
+            sleep 1
+          done
+          python scripts/s3-setup.py
+
+      - name: Environment file
+        run: cp .env.example .env
+
+      - name: Formatting
+        run: cargo fmt --all --check
+
+      - name: Lints (warnings are errors)
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Tests
+        run: cargo test --locked
+
+  frontend:
+    name: TypeScript and front-end build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: spike/recordant/package-lock.json
+
+      - name: Install exact dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Production build
+        run: npx vite build
+
+  security:
+    name: Dependencies, advisories and secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        with:
+          tool: cargo-deny,cargo-audit
+
+      - name: Rust licences, bans, sources and advisories (deny.toml)
+        run: cargo deny --locked check
+
+      - name: Rust security advisories
+        run: cargo audit --deny warnings
+
+      - name: npm security advisories (high and critical)
+        run: npm audit --audit-level=high
+
+      - name: Secrets in the full git history
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
