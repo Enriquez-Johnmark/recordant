@@ -10,7 +10,7 @@ It started as the Stage 0 spike (D-122) and moved here in W0.8 as the production
 - Node 22 or newer
 - PostgreSQL 16 or newer, with a user that may create databases (the tests make one copy per parallel test)
 - An S3-compatible server for the upload tests and the browser check. Local development uses [moto](https://github.com/getmoto/moto) (`pip install "moto[server]"`); MinIO or real S3 also work.
-- For `scripts/check.sh`: `cargo install --locked cargo-deny cargo-audit`
+- For `scripts/check.sh`: `cargo install --locked cargo-deny cargo-audit cargo-llvm-cov`, `psql`, and Python 3
 
 ## Run it
 
