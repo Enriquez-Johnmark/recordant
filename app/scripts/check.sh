@@ -31,6 +31,9 @@ REQUIRE_STORAGE=1 cargo test --locked
 step "TypeScript type check"
 npm run --silent typecheck
 
+step "Front-end lint (warnings are errors)"
+npm run --silent lint
+
 step "Production build of the front end"
 npx vite build --logLevel warn
 
@@ -43,6 +46,9 @@ if [[ "${1:-}" != "--fast" ]]; then
 
   step "npm security advisories (high and critical)"
   npm audit --audit-level=high
+
+  step "npm registry signatures and provenance"
+  npm audit signatures
 fi
 
 printf '\nAll checks passed.\n'
