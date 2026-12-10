@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Decide what Masinop may **truthfully claim** about scanned and electronic documents, which features **strengthen their evidentiary weight**, and whether it should offer anything like a "certified true copy".
+Decide what Recordant may **truthfully claim** about scanned and electronic documents, which features **strengthen their evidentiary weight**, and whether it should offer anything like a "certified true copy".
 
 ## 2. Status
 

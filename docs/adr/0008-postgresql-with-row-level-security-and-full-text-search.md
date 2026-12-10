@@ -4,7 +4,7 @@
 
 ## Context
 
-MySQL was chosen because Documents shared Officetul's database (D-074, D-078). That reason ended with D-115: Masinop owns its database. Laravel for Rust uses PostgreSQL by default (S-023). Company isolation is the most important control in the product (D-052). The guard lives in code, so one bug can still leak. Search must keep the access filter inside the query (D-056).
+MySQL was chosen because Documents shared Officetul's database (D-074, D-078). That reason ended with D-115: Recordant owns its database. Laravel for Rust uses PostgreSQL by default (S-023). Company isolation is the most important control in the product (D-052). The guard lives in code, so one bug can still leak. Search must keep the access filter inside the query (D-056).
 
 ## Decision
 

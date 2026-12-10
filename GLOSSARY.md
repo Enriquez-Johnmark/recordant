@@ -1,13 +1,13 @@
-# Masinop
+# Recordant
 
-Masinop is a standalone document management app for Philippine organisations: how a company's paper and digital records are captured, identified, versioned and connected to its Contacts and Projects.
+Recordant is a standalone document management app for Philippine organisations: how a company's paper and digital records are captured, identified, versioned and connected to its Contacts and Projects.
 
 ## Language
 
 ### Accounts and companies
 
 **Company**:
-A client organisation using Masinop. Every record (Documents, Folders, Contacts, Projects, logs) belongs to exactly one Company.
+A client organisation using Recordant. Every record (Documents, Folders, Contacts, Projects, logs) belongs to exactly one Company.
 _Avoid_: Tenant, account, organisation, workspace
 
 **Company membership**:
@@ -85,7 +85,7 @@ _Avoid_: Hard copy, source paper
 ### Connections
 
 **Contact**:
-A client, supplier, person or agency a company deals with, kept in Masinop so Documents can be linked to it (D-120).
+A client, supplier, person or agency a company deals with, kept in Recordant so Documents can be linked to it (D-120).
 _Avoid_: Customer, party, client record
 
 **Project**:
@@ -127,7 +127,7 @@ _Avoid_: Impersonation, log in as user, admin override
 ### Document memory
 
 **Fact**:
-One thing a Document says, such as "the monthly rent is ₱55,000", with when it was true, when Masinop learned it, and the Document Version and page it came from. A Fact is never edited; a change ends it and links it to its replacement.
+One thing a Document says, such as "the monthly rent is ₱55,000", with when it was true, when Recordant learned it, and the Document Version and page it came from. A Fact is never edited; a change ends it and links it to its replacement.
 _Avoid_: Field, metadata, data point
 
 **Valid time**:
@@ -135,7 +135,7 @@ When a Fact was true in the world, taken from the Document's own dates (effectiv
 _Avoid_: Effective date (as a column name), event time
 
 **Recorded time**:
-When Masinop held a Fact as true: from when it was recorded until it was corrected or retracted.
+When Recordant held a Fact as true: from when it was recorded until it was corrected or retracted.
 _Avoid_: Upload date, system time
 
 **Fact proposal**:
@@ -149,7 +149,7 @@ The company's record of what happened to its Documents and Folders and who did i
 _Avoid_: Audit trail, history, audit log
 
 **Security log**:
-Masinop's own record of logins, two-factor checks, refused access and Support access.
+Recordant's own record of logins, two-factor checks, refused access and Support access.
 _Avoid_: Activity log, system log
 
 **Log digest**:

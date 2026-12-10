@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Decide **which files Masinop accepts, previews and makes searchable**, how large they may be, and how big files get uploaded reliably.
+Decide **which files Recordant accepts, previews and makes searchable**, how large they may be, and how big files get uploaded reliably.
 
 ## 2. Status
 
@@ -36,7 +36,7 @@ Clients scan receipts, contracts and permits (small files), law firms handle cou
 ## 6. Technical Analysis
 
 **Upload flow** (detail in [Section 12](12-security-and-antivirus.md)):
-1. The browser asks Masinop for permission to upload; the app checks login, company, quota, file type and size.
+1. The browser asks Recordant for permission to upload; the app checks login, company, quota, file type and size.
 2. The file uploads in pieces straight to a **quarantine** area of storage.
 3. Our worker computes the fingerprint and checks the file's real type.
 4. Virus scan.

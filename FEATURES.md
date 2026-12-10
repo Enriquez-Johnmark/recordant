@@ -1,8 +1,8 @@
-# Masinop — Complete Feature List (zero to final)
+# Recordant — Complete Feature List (zero to final)
 
-**Status:** Owner agreed as the build scope (D-126), 2026-12-09. Masinop is the working name (D-118).
+**Status:** Owner agreed as the build scope (D-126), 2026-12-09. The product is named Recordant (D-132), replacing the working name Masinop (D-118).
 
-Everything Masinop will do, from the first line of code to the final product, in the order it will be built (D-123). Each item names the decisions it comes from. Items marked **New** are not yet covered by a decision. They are a *Recommendation* and are confirmed when their stage starts. Terms follow [GLOSSARY.md](GLOSSARY.md).
+Everything Recordant will do, from the first line of code to the final product, in the order it will be built (D-123). Each item names the decisions it comes from. Items marked **New** are not yet covered by a decision. They are a *Recommendation* and are confirmed when their stage starts. Terms follow [GLOSSARY.md](GLOSSARY.md).
 
 ## How to read this
 
@@ -314,20 +314,20 @@ Each pack adds Document types and fields, a Folder template, the right word for 
 | F14.11 | "Copy issued from [Company] records" | Only after a lawyer approves the wording | D-030 |
 | F14.12 | Ask your documents | Questions answered from permitted Documents only, with citations; opt-in per company; uses Fact search (F14.22) for questions about a date | **New** |
 
-### Document memory (the Kronomind design, built in Rust)
+### Recordant Memory (the Kronomind design, built in Rust)
 
-Masinop remembers **what Documents say and when each thing was true**. The design comes from the project owner's Kronomind project; it is rebuilt in Rust on Masinop's own PostgreSQL, with Masinop's companies, Folder access and Activity log (D-130, [ADR 0009](docs/adr/0009-document-memory-built-into-masinop.md)). It answers three questions: *what is true now*, *what was true on a date*, and *what did our records say on a date*. Example: "What is the rent under the Ayala lease?" → ₱55,000 from 1 Jan 2026, Amendment 2, page 1; "on 1 June 2025?" → ₱50,000, original lease, page 3. A company switches it on; taking Facts out of a Document uses the Claude API (D-131), and reading Facts makes no AI call.
+Recordant remembers **what Documents say and when each thing was true**. The design comes from the project owner's Kronomind project; it is rebuilt in Rust on Recordant's own PostgreSQL, with Recordant's companies, Folder access and Activity log (D-130, [ADR 0009](docs/adr/0009-document-memory-built-into-recordant.md)). It answers three questions: *what is true now*, *what was true on a date*, and *what did our records say on a date*. Example: "What is the rent under the Ayala lease?" → ₱55,000 from 1 Jan 2026, Amendment 2, page 1; "on 1 June 2025?" → ₱50,000, original lease, page 3. A company switches it on; taking Facts out of a Document uses the Claude API (D-131), and reading Facts makes no AI call.
 
 | ID | Feature | Details | From |
 |---|---|---|---|
-| F14.14 | Facts with two dates | Each Fact has **valid time** (when it was true, from the Document's own effective date, not the upload date) and **recorded time** (when Masinop learned it). A Fact row is never edited: a change ends it and links it to its replacement, enforced by database triggers as for the Activity log | D-130 |
+| F14.14 | Facts with two dates | Each Fact has **valid time** (when it was true, from the Document's own effective date, not the upload date) and **recorded time** (when Recordant learned it). A Fact row is never edited: a change ends it and links it to its replacement, enforced by database triggers as for the Activity log | D-130 |
 | F14.15 | Every Fact has a source | Each Fact links to at least one Official Version and page. A Document that states a known Fact again adds a source to it instead of a duplicate. Facts come only from Official Versions | D-130, D-038 |
 | F14.16 | Fact templates per Document type | Which Facts a Document type holds (Lease: rent, start, end, lessor, lessee; Business permit: number, valid until) and whether each holds one value at a time. Industry packs supply templates; the pack builder edits them | D-130; F13.16 |
 | F14.17 | Fact extraction (opt-in) | When a Version becomes Official, Claude reads its text (Stage 4) and proposes Facts with their dates and pages. Metered; never used for training; nothing is saved until a person approves | D-131, D-033 |
 | F14.18 | Fact proposals and approval | A review queue shows each proposed Fact or change beside its source pages: approve or reject. Who decided is in the Activity log. A person's decision is not overridden by a later automatic one | D-130 |
 | F14.19 | One value at a time, and amendments | Single-value Facts (rent, contract price, counsel of record) never overlap in time, enforced by a PostgreSQL exclusion constraint. Filing an amendment (F9.3) proposes ending the old value on the amendment's effective date and starting the new one. Every change is one of: new, restated, ended, succeeded, corrected or retracted | D-130, D-040 |
 | F14.20 | Fact timeline | On a Document, Contact or Project: the current Facts, a date picker for "as of", and each Fact's history with its sources | D-130 |
-| F14.21 | "What did our records say on…" | Facts as Masinop held them on a past date, before later corrections; for audits and disputes | D-130; OQ-042 |
+| F14.21 | "What did our records say on…" | Facts as Recordant held them on a past date, before later corrections; for audits and disputes | D-130; OQ-042 |
 | F14.22 | Search Facts by words and meaning | PostgreSQL full-text search plus search by meaning (pgvector, with a local embedding model, so no text leaves our servers), merged by rank, with the date filter inside each query | D-130; OQ-041 |
 | F14.23 | Facts follow Folder access | A Fact is shown only if the user may open the Folder of at least one of its source Documents, and only those sources are shown. Checked inside the query, under row-level security; Fact views are logged like Document views | D-130, D-053 |
 | F14.24 | Typed values | Dates, amounts with currency and numbers with units are stored as types, so Facts can drive reminders (lease ends, permit expires) | D-130; F10.2 |
@@ -343,7 +343,7 @@ Masinop remembers **what Documents say and when each thing was true**. The desig
 |---|---|---|---|
 | F15.1 | Public API | Per-company API tokens with scopes; the same permissions and logs as the app | D-120 |
 | F15.2 | Webhooks | Document filed, marked official, withdrawn, and others | D-120 |
-| F15.3 | Integrations | Accounting and other business software link their records to Masinop through the API | D-120 |
+| F15.3 | Integrations | Accounting and other business software link their records to Recordant through the API | D-120 |
 | F15.4 | Bulk import | Back-file migration from ZIP files, folder trees or cloud drives, with CSV details; quoted as projects | D-086 |
 | F15.5 | Mobile app | Scan, upload queue that works offline, notifications | **New** |
 | F15.6 | Self-sign-up and trial | Public sign-up, a trial company, onboarding | D-124 |

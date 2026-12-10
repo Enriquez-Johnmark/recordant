@@ -1,6 +1,6 @@
 # Re-plan: standalone app on Laravel for Rust
 
-**Started and answered:** 2026-12-09. **Triggered by:** D-115 (Officetul agreement cancelled; the DMS becomes a standalone product) and D-116 (stack: Laravel for Rust with Inertia). **Outcome:** Round 17 answered as D-117 to D-128 (§5). The product is **Masinop** (working name), and its complete scope is in [FEATURES.md](FEATURES.md).
+**Started and answered:** 2026-12-09. **Triggered by:** D-115 (Officetul agreement cancelled; the DMS becomes a standalone product) and D-116 (stack: Laravel for Rust with Inertia). **Outcome:** Round 17 answered as D-117 to D-128 (§5). The product was **Masinop** (working name); it was renamed **Recordant** on 2026-12-10 (D-132). Its complete scope is in [FEATURES.md](FEATURES.md).
 
 This page is the impact register for the re-plan. It lists which of the 114 earlier decisions are **superseded**, which are **reopened** for Grilling Round 17, and which **still stand**. The reopened sections were rewritten on 2026-12-09 after Round 17. The Officetul name was removed from living documents. Historical decision rows and research notes keep their wording.
 

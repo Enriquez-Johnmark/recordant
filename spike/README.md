@@ -1,6 +1,6 @@
 # Framework spike (D-122)
 
-`masinop/` is the Stage 0 spike: a small working app on **Laravel for Rust 0.3.0** with **Inertia v3, React, TypeScript, Tailwind CSS v4 and shadcn/ui** (D-129), on **PostgreSQL** (D-121). It tests the six criteria in D-122. The results are in [report/SPIKE-REPORT.md](report/SPIKE-REPORT.md).
+`recordant/` is the Stage 0 spike: a small working app on **Laravel for Rust 0.3.0** with **Inertia v3, React, TypeScript, Tailwind CSS v4 and shadcn/ui** (D-129), on **PostgreSQL** (D-121). It tests the six criteria in D-122. The results are in [report/SPIKE-REPORT.md](report/SPIKE-REPORT.md).
 
 It is proof code, allowed as the first Phase 13 step (MASTER-PLAN ground rules), not the start of production code. Stage 1 may reuse parts of it after review.
 
@@ -14,14 +14,14 @@ It is proof code, allowed as the first Phase 13 step (MASTER-PLAN ground rules),
 ## Run it
 
 ```bash
-cd spike/masinop
+cd spike/recordant
 cp .env.example .env
 cp .env.worker.example .env.worker
 npm install
 npm run build
 cargo build
-./target/debug/masinop key:generate
-./target/debug/masinop migrate
+./target/debug/recordant key:generate
+./target/debug/recordant migrate
 ```
 
 Start storage and create the buckets:
@@ -34,11 +34,11 @@ python3 scripts/s3-setup.py
 Run the web server and, separately, the worker with its own environment:
 
 ```bash
-./target/debug/masinop serve
+./target/debug/recordant serve
 ```
 
 ```bash
-(set -a; . ./.env.worker; set +a; ./target/debug/masinop queue:work --queue=scan)
+(set -a; . ./.env.worker; set +a; ./target/debug/recordant queue:work --queue=scan)
 ```
 
 The web server's `.env` has keys for the quarantine bucket only. The worker's `.env.worker` adds the documents bucket keys, so only the worker can write checked files.
@@ -54,9 +54,9 @@ cargo test
 The browser check runs the whole flow (sign in, enrol MFA, upload with a dropped connection and a resume, scan on the worker, file, next item). It needs the web server, the worker, storage and the demo data:
 
 ```bash
-./target/debug/masinop migrate:fresh
-psql postgres://masinop:masinop@127.0.0.1/masinop -v password_hash="$(node -e "console.log(require('bcryptjs').hashSync('correct horse battery', 10))")" -f scripts/demo-seed.sql
-node tests/browser/inbox-flow.cjs /tmp/masinop-shots
+./target/debug/recordant migrate:fresh
+psql postgres://recordant:recordant@127.0.0.1/recordant -v password_hash="$(node -e "console.log(require('bcryptjs').hashSync('correct horse battery', 10))")" -f scripts/demo-seed.sql
+node tests/browser/inbox-flow.cjs /tmp/recordant-shots
 ```
 
 The demo sign-in is `demo@acme.test` with the password `correct horse battery`.

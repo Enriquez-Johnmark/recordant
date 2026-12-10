@@ -2,7 +2,7 @@
 
 **Status:** Accepted, 2026-10-21; updated 2026-12-09. Decisions D-052, D-075, D-121, D-124 (also D-127). Subject to spike criteria 5 and 6 (D-122).
 
-> **Updated 2026-12-09 (D-121, D-124).** This ADR first assumed Officetul's tenancy model and MySQL, which has no row-level security. Masinop is now standalone with its own companies (ADR 0007) on PostgreSQL (ADR 0008). The guard and composite keys stay. PostgreSQL row-level security is added behind them. One user may belong to several companies, but every request works in one.
+> **Updated 2026-12-09 (D-121, D-124).** This ADR first assumed Officetul's tenancy model and MySQL, which has no row-level security. Recordant is now standalone with its own companies (ADR 0007) on PostgreSQL (ADR 0008). The guard and composite keys stay. PostgreSQL row-level security is added behind them. One user may belong to several companies, but every request works in one.
 
 ## Context
 

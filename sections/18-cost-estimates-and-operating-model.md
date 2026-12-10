@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Describe **what drives the cost of running Masinop** and **who runs it day to day**. This section **does not set a price** and **does not choose a host**. Both are deferred (D-125, D-126). It keeps the operating rules that still hold and lists what must be costed when hosting is chosen.
+Describe **what drives the cost of running Recordant** and **who runs it day to day**. This section **does not set a price** and **does not choose a host**. Both are deferred (D-125, D-126). It keeps the operating rules that still hold and lists what must be costed when hosting is chosen.
 
 ## 2. Status
 
@@ -24,7 +24,7 @@ Describe **what drives the cost of running Masinop** and **who runs it day to da
 
 ## 4. Business Context
 
-Masinop is sold on its own to paper-heavy organisations (D-117). There is no ERP subscription to absorb its costs, and no shared servers or database. Every running cost is ours.
+Recordant is sold on its own to paper-heavy organisations (D-117). There is no ERP subscription to absorb its costs, and no shared servers or database. Every running cost is ours.
 
 The owner has chosen to build the complete product first (D-126) and price it later. The running cost still matters now, for two reasons:
 - the hosting choice before our own pilot (D-125) fixes most of the cost;

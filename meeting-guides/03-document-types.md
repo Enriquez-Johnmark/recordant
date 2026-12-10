@@ -1,12 +1,12 @@
 # Meeting Guide — Document Types
 
-> **Still applies (2026-12-09).** Prepared for a senior-partner meeting on the Officetul-module plan, which was cancelled (D-115). The content still applies, with "Masinop" in place of "Officetul Documents"; whether the senior partner still approves anything is an Open question. Current scope is in [FEATURES.md](../FEATURES.md) and decisions D-115 to D-128 in the [decision log](../DECISION-LOG.md).
+> **Still applies (2026-12-09).** Prepared for a senior-partner meeting on the Officetul-module plan, which was cancelled (D-115). The content still applies, with "Recordant" in place of "Officetul Documents"; whether the senior partner still approves anything is an Open question. Current scope is in [FEATURES.md](../FEATURES.md) and decisions D-115 to D-128 in the [decision log](../DECISION-LOG.md).
 
 **Duration:** about 20 minutes. **Detail:** [Section 03](../sections/03-philippine-sme-workflows.md) and the [catalogue](../appendices/document-type-catalogue.md).
 
 ## Meeting Objective
 
-Agree **which document types Masinop knows out of the box**, and whether to pay for a short legal and tax check.
+Agree **which document types Recordant knows out of the box**, and whether to pay for a short legal and tax check.
 
 ## Why This Matters to the Business
 

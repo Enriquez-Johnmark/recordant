@@ -2,7 +2,7 @@
 
 Research, decisions, and planning for a possible Document Management System (DMS) for Philippine SMEs.
 
-> **December 2026:** the DMS is now **Masinop** (working name, D-118), a **standalone app** built on Laravel for Rust with Inertia and PostgreSQL (D-115, D-116, D-121). It is no longer an Officetul module. The complete feature list, from zero to final, is in [FEATURES.md](FEATURES.md).
+> **December 2026:** the DMS is now **Recordant** (D-132; first called Masinop, D-118), a **standalone app** built on Laravel for Rust with Inertia and PostgreSQL (D-115, D-116, D-121). It is no longer an Officetul module. The complete feature list, from zero to final, is in [FEATURES.md](FEATURES.md).
 
 **This workspace holds no application code.** No implementation starts until the research, requirements, major architecture decisions, and MVP scope are approved by the project owner and the senior partner. See [MASTER-PLAN.md](MASTER-PLAN.md) for the approval gates.
 

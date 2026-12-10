@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Set out **what Masinop needs from its hosting**: servers, database, file storage and network, and how much storage it needs as it grows. No provider is chosen here (D-125). Costs are in [Section 18](18-cost-estimates-and-operating-model.md); backups are in [Section 15](15-backup-retention-and-disaster-recovery.md).
+Set out **what Recordant needs from its hosting**: servers, database, file storage and network, and how much storage it needs as it grows. No provider is chosen here (D-125). Costs are in [Section 18](18-cost-estimates-and-operating-model.md); backups are in [Section 15](15-backup-retention-and-disaster-recovery.md).
 
 ## 2. Status
 
@@ -10,13 +10,13 @@ Set out **what Masinop needs from its hosting**: servers, database, file storage
 
 ## 3. Executive Summary
 
-- **No provider is chosen.** Any provider that meets the requirements in §6.1 can host Masinop. *(D-125)*
+- **No provider is chosen.** Any provider that meets the requirements in §6.1 can host Recordant. *(D-125)*
 - **The requirements stay** *(D-125)*:
   - S3-compatible file storage with versioning, lifecycle rules and compliance-mode object lock;
   - managed PostgreSQL with point-in-time restore (D-121);
   - an isolated processing server (D-051, D-077);
   - locked backups in a second region (D-080).
-- **Masinop now runs everything itself:** web servers, database, email sending and login. Nothing is shared with another product (D-115).
+- **Recordant now runs everything itself:** web servers, database, email sending and login. Nothing is shared with another product (D-115).
 - **One dedicated 16 GB processing server** for ClamAV, Gotenberg/LibreOffice, Tika and OCR, separate from the web servers. *(D-077)*
 - **Downloads come from a separate domain through a CDN**, with short signed links and safe headers. *(D-103)*
 - **Singapore is the working default region.** No Philippine hosting in the first stages unless the lawyer or a paying client requires it. *(Working assumption, from D-076 and R18; confirmed when hosting is chosen)*
@@ -78,7 +78,7 @@ Any provider, or mix of providers, must meet every row.
 | Web servers (Laravel for Rust with Inertia) and light queue jobs | Our web servers | Login, pages, API; no file tools |
 | File-pipeline workers (validate, scan, convert, OCR, fixity), with their own settings, database user and storage role (D-099) | Processing server, outside the tool containers | Only these may read Quarantine |
 | File tools (ClamAV, Gotenberg/LibreOffice, Tika, OCRmyPDF/Tesseract, Poppler, libvips), each in its own container with no network (D-051) | One dedicated 16 GB processing server | ClamAV updater in its own container (D-110f) |
-| PostgreSQL (managed) | Our own database | All Masinop tables (Section 16) |
+| PostgreSQL (managed) | Our own database | All Recordant tables (Section 16) |
 | Queue | The database at first *(Recommendation; spike item 2, D-122)* | Redis or a hosted queue only if the database queue can't keep up |
 | Object storage | S3-compatible, six buckets (§6.3) | Original files versioned; digests and ledger locked |
 | CDN and download domain | In front of the derived and originals buckets | 5-minute signed links (D-103) |
@@ -145,7 +145,7 @@ See [Section 18](18-cost-estimates-and-operating-model.md). Hosting is not chose
 | 16 GB processing server | ≈ ₱7,800/month on AWS; ≈ ₱6,100 on Linode | D-077 |
 | Object storage (S3 Standard, Singapore) | $0.025 per GB-month | R18 §2.1 |
 | Locked backups | ≈ ₱500/month pilot; ≈ ₱2,200 year 1 | D-080 |
-| Whole increment on AWS | ≈ ₱8,500/month pilot; ≈ ₱13,800 year 1 | R18 §3.1; excluded web servers, the base database and email, which Masinop now pays for itself |
+| Whole increment on AWS | ≈ ₱8,500/month pilot; ≈ ₱13,800 year 1 | R18 §3.1; excluded web servers, the base database and email, which Recordant now pays for itself |
 
 Most of the fixed cost at pilot and year 1 was the processing server. A standalone app adds its own web servers, database and email on top.
 
@@ -155,7 +155,7 @@ Section 19 is the single home for risks (D-110c).
 
 | ID | Risk | Mitigation |
 |---|---|---|
-| RK-56 | **Masinop spans two providers** because no single one meets every requirement | Keep files, processing and backups together; one data processing addendum lists both |
+| RK-56 | **Recordant spans two providers** because no single one meets every requirement | Keep files, processing and backups together; one data processing addendum lists both |
 | RK-57 | **Container images don't run on ARM servers**, about 24% more cost | Check before choosing server types |
 | RK-58 | **A client or the lawyer requires Philippine hosting** | Revisit; Alibaba and Huawei Manila are the candidates to research; government options in FEATURES F16.4 |
 | RK-59 | **OCR is slower than the laptop estimate** | D-050 benchmark on the real server class |

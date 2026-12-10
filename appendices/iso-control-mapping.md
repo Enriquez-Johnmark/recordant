@@ -1,8 +1,8 @@
 # ISO Control Mapping (certification-support traceability)
 
-**Purpose:** show which ISO requirements Masinop can support with evidence, and what still needs people, policy or other systems. It references clause and control **titles only**; no standard text is reproduced. Titles are from public sources cited in [R03](../research/R03-iso-standards-primer.md) §5.
+**Purpose:** show which ISO requirements Recordant can support with evidence, and what still needs people, policy or other systems. It references clause and control **titles only**; no standard text is reproduced. Titles are from public sources cited in [R03](../research/R03-iso-standards-primer.md) §5.
 
-**Scope assumed:** ISO/IEC 27001:2022 for the company, covering Masinop's development, hosting and support (Section 04 recommendation, not yet decided). Rows for ISO 9001:2026 apply only if goal A is chosen. ISO 9001:2026 subclause numbering was not verified, so those rows cite the topic.
+**Scope assumed:** ISO/IEC 27001:2022 for the company, covering Recordant's development, hosting and support (Section 04 recommendation, not yet decided). Rows for ISO 9001:2026 apply only if goal A is chosen. ISO 9001:2026 subclause numbering was not verified, so those rows cite the topic.
 
 **Ownership:** ISO certification is a future goal; the senior partner decides the standard and timing (D-028). This mapping is reference material for that decision and for building ISO-ready controls (D-011). It is not a project gate.
 
@@ -10,7 +10,7 @@
 
 ## ISO/IEC 27001:2022, management-system clauses
 
-| Requirement (title) | Applicability | Business process | Masinop capability | Non-software control | Evidence | Gap | Owner | Status |
+| Requirement (title) | Applicability | Business process | Recordant capability | Non-software control | Evidence | Gap | Owner | Status |
 |---|---|---|---|---|---|---|---|---|
 | 4 Context of the organization (incl. scope) | Applies | Management | Hosts the scope statement | Leadership defines scope, interested parties, climate consideration (Amd 1) | Approved scope document | Scope and legal entity not defined | Senior partner | Unverified |
 | 5 Leadership (incl. policy, roles) | Applies | Management | Hosts the policy with approval record (next release) | Management commitment; roles assigned | Signed policy; role assignments | No ISMS roles yet | Senior partner | Unverified |
@@ -25,7 +25,7 @@
 
 ## ISO/IEC 27001:2022 Annex A, controls the app directly supports
 
-| Control (title) | Masinop capability | Non-software control | Evidence | Gap / dependency | Status |
+| Control (title) | Recordant capability | Non-software control | Evidence | Gap / dependency | Status |
 |---|---|---|---|---|---|
 | A.5.9 Inventory of information and other associated assets | Document and folder inventory per tenant | Asset register | Inventory report | — | Planned |
 | A.5.12 Classification of information | Sensitivity field with defaults per type (D-024, D-026) | Classification policy | Type configuration; labelled documents | — | Planned |
@@ -46,7 +46,7 @@
 
 ## ISO 9001:2026 (only if goal A is chosen)
 
-| Topic | Masinop capability | Non-software control | Status |
+| Topic | Recordant capability | Non-software control | Status |
 |---|---|---|---|
 | Documented information (create, update, control) | Same as 27001 7.5 | Quality manual / procedures | Unverified |
 | Control of externally provided documents | Supplier documents linked to supplier Contacts (D-019, D-120) | Supplier management | Unverified |

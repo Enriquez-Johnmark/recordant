@@ -1,10 +1,10 @@
 # 0006 — Folders alone grant access; no per-Document permissions
 
-**Status:** Accepted, 2026-10-21. Decisions D-053, D-093 (also D-020, D-054, D-055, D-056, D-092, D-098a). Updated 2026-12-09 (D-120): Links now point to Masinop's own Contacts and Projects; the rule is unchanged.
+**Status:** Accepted, 2026-10-21. Decisions D-053, D-093 (also D-020, D-054, D-055, D-056, D-092, D-098a). Updated 2026-12-09 (D-120): Links now point to Recordant's own Contacts and Projects; the rule is unchanged.
 
 ## Context
 
-SMEs need "only HR sees HR". But per-file rules multiply fast, are hard to explain, and make every search query costlier. SharePoint advises minimising unique permission scopes, and Google restricts only at folder level (R15 §5.1). Link-based visibility (anyone who may open a Project sees its linked Documents) depends on who may open each Contact or Project. That rule is not decided for Masinop's own Contacts and Projects (D-120), and it carries leak risk (RK-13, RK-46).
+SMEs need "only HR sees HR". But per-file rules multiply fast, are hard to explain, and make every search query costlier. SharePoint advises minimising unique permission scopes, and Google restricts only at folder level (R15 §5.1). Link-based visibility (anyone who may open a Project sees its linked Documents) depends on who may open each Contact or Project. That rule is not decided for Recordant's own Contacts and Projects (D-120), and it carries leak risk (RK-13, RK-46).
 
 ## Decision
 

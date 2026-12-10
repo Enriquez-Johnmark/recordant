@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-09
 **Stack:** Laravel for Rust 0.3.0 (pinned `=0.3.0`), Rust 1.100, Inertia 3.11 with React 19 and TypeScript, Tailwind CSS 4.3, shadcn/ui (D-129), PostgreSQL 16.
-**Code:** [`spike/masinop/`](../masinop/). How to run it: [`spike/README.md`](../README.md).
+**Code:** [`spike/recordant/`](../recordant/). How to run it: [`spike/README.md`](../README.md).
 
 ## Summary
 
@@ -50,8 +50,8 @@ Do these early in Stage 1, before Gate A:
 1. **Worker on its own server** (criterion 2, D-099). The worker needs its own database login with only the rights it needs, on a machine with no web secrets.
 2. **Real bucket permissions** (criteria 1 and 2). moto accepts any key, so the test proved the web process *has* no documents keys, not that storage would *refuse* them. Repeat on the chosen S3-compatible storage, with one key per bucket and role. Check CORS there as well.
 3. **Production database login.**
-   - In development, the app connects as the database owner and drops to `masinop_app` inside each transaction.
-   - Production must connect as a login role that is `masinop_app` itself, so nothing can switch back to a stronger role.
+   - In development, the app connects as the database owner and drops to `recordant_app` inside each transaction.
+   - Production must connect as a login role that is `recordant_app` itself, so nothing can switch back to a stronger role.
    - Roles should be created by provisioning, not by migrations.
 4. **Large files.** The browser check used 12 MB. Try 1 GB (F3.1) on a slow connection.
 5. **Antivirus and OCR.** These are not part of the spike. The scan job has the slot for ClamAV between hashing and the copy (F3.3, Stage 2).

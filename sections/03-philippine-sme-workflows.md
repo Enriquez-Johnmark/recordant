@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Identify **which documents Masinop's target organisations actually handle** (D-117), which Contacts and Projects they belong to (D-120), and what the first version must get right for them. This sets the MVP preset document types (D-021) and what goes into later industry packs.
+Identify **which documents Recordant's target organisations actually handle** (D-117), which Contacts and Projects they belong to (D-120), and what the first version must get right for them. This sets the MVP preset document types (D-021) and what goes into later industry packs.
 
 Re-scoped 2026-10-18: desk research plus the owner's [client document profile](../questionnaires/client-document-profile.md), instead of interviews (D-004, D-009). Approval and revision workflows are designed in Phase 6.
 
@@ -26,7 +26,7 @@ Re-scoped 2026-10-18: desk research plus the owner's [client document profile](.
 
 ## 4. Business Context
 
-Masinop serves every paper-heavy organisation in the Philippines, across industries (D-117, which supersedes D-003). The common foundation is the BIR, registration, permit and HR paperwork every SME has; industry differences sit on top. This matches "one horizontal product, industry packs per segment" (D-014, D-117).
+Recordant serves every paper-heavy organisation in the Philippines, across industries (D-117, which supersedes D-003). The common foundation is the BIR, registration, permit and HR paperwork every SME has; industry differences sit on top. This matches "one horizontal product, industry packs per segment" (D-014, D-117).
 
 ## 5. Verified Research Findings
 

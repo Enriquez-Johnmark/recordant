@@ -2,7 +2,7 @@
 
 **Guiding principle:** build the right product before building the product.
 
-> **Re-plan (2026-12-09).** The Officetul agreement is cancelled. The DMS is now **Masinop**, a standalone app (D-115, D-118), built on **Laravel for Rust with Inertia and PostgreSQL** (D-116, D-121). Round 17 was answered (D-117 to D-128). The build scope is the complete product in [FEATURES.md](FEATURES.md) (D-126). There are no dates (D-123), and pricing and hosting are deferred (D-125, D-126).
+> **Re-plan (2026-12-09).** The Officetul agreement is cancelled. The DMS is now **Recordant**, a standalone app (D-115, D-132; first called Masinop, D-118), built on **Laravel for Rust with Inertia and PostgreSQL** (D-116, D-121). Round 17 was answered (D-117 to D-128). The build scope is the complete product in [FEATURES.md](FEATURES.md) (D-126). There are no dates (D-123), and pricing and hosting are deferred (D-125, D-126).
 
 **Destination:** an owner-approved discovery package (problem, customer, scope, legal position, architecture, costs, risks, roadmap; ISO certification is a future goal owned by the senior partner, D-028) that is mature enough to hand to implementation. Only then is a coding-agent implementation prompt written.
 

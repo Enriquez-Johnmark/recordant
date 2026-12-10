@@ -1,7 +1,7 @@
 {
   "v": 3,
   "createdOnFiles": {"v": 1, "at": "2026-10-21T09:00:00Z"},
-  "title": "Masinop — Screen Sketches",
+  "title": "Recordant — Screen Sketches",
   "launch": {"view": "canvas"},
   "pages": [],
   "boards": {
@@ -14,7 +14,7 @@
   },
   "order": ["Main.dc.html", "Document.dc.html", "Folder.dc.html", "Search.dc.html", "Expense.dc.html", "Report.dc.html"],
   "notes": {
-    "heading": {"x": 0, "y": -300, "text": "Masinop — screen sketches (standalone app, D-119, D-120)", "kind": "title1", "maxW": 4000}
+    "heading": {"x": 0, "y": -300, "text": "Recordant — screen sketches (standalone app, D-119, D-120)", "kind": "title1", "maxW": 4000}
   },
   "designSystems": []
 }

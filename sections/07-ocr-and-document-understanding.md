@@ -58,7 +58,7 @@ Source: R12 §2, §8.
 
 **No client documents are used** (D-009).
 
-**Main score:** keyword-hit rate, i.e. "does Masinop search find this document by its TIN, number, supplier or a Filipino word?". Character and word error rates, throughput, memory and cost per 1,000 pages are also measured.
+**Main score:** keyword-hit rate, i.e. "does Recordant search find this document by its TIN, number, supplier or a Filipino word?". Character and word error rates, throughput, memory and cost per 1,000 pages are also measured.
 
 **Pass bar:** set in a ~1-hour session where you look at 5–10 example pages with live search and mark "good enough to find" or not. There is a separate bar per document set.
 

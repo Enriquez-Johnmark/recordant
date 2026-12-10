@@ -1,0 +1,35 @@
+[package]
+name = "recordant"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+[lib]
+name = "app"
+path = "src/lib.rs"
+
+[[bin]]
+name = "recordant"
+path = "src/main.rs"
+
+[dependencies]
+# Same features as the framework uses, so no second TLS stack is built.
+aws-sdk-s3 = { version = "1", default-features = false, features = ["sigv4a", "http-1x", "rt-tokio"] }
+aws-smithy-http-client = { version = "1.5", default-features = false, features = ["rustls-ring"] }
+hex = "0.4"
+infer = "0.19"
+# Pinned on purpose: the framework is beta (0.x) and upgrades are deliberate (D-122).
+laravel-rust = { version = "=0.3.0", features = ["database-postgres", "s3"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+tokio = { version = "1", features = ["fs", "io-util"] }
+totp-rs = { version = "6.0.0", features = ["qr", "gen_secret"] }
+tracing = "0.1"
+
+[dev-dependencies]
+hex = "0.4"
+serde_json = "1"
+sha2 = "0.10"

@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Decide **which database and search approach** Masinop uses, how search stays fast, useful and exact about who may see what, and how the database itself backs up company isolation. The tables themselves are in [Section 16](16-erp-integration-and-data-model.md).
+Decide **which database and search approach** Recordant uses, how search stays fast, useful and exact about who may see what, and how the database itself backs up company isolation. The tables themselves are in [Section 16](16-erp-integration-and-data-model.md).
 
 ## 2. Status
 
@@ -39,7 +39,7 @@ Search is the reason clients digitise: "find the Meralco bill for March", "find 
 - **Showing a hidden document.** This is a privacy breach (D-056).
 - **Search too slow or too literal to trust.** Users would go back to paper.
 
-Masinop holds many companies in one database (D-115, D-124), so a single missed company filter would expose one client to another. That is why the database adds its own check behind our code.
+Recordant holds many companies in one database (D-115, D-124), so a single missed company filter would expose one client to another. That is why the database adds its own check behind our code.
 
 The pilot (our own company, then one external client, D-127) is small. Exactness and simplicity come first. Speed and typo tolerance are measured before we pay for them.
 
@@ -77,7 +77,7 @@ The pilot (our own company, then one external client, D-127) is small. Exactness
 
 1. **One entry point.** A `DocumentSearch` port with a PostgreSQL adapter now and a search-engine adapter later. Both share one set of contract tests, including the two-company and hidden-folder cases (D-052). The browser never talks to a search engine.
 2. **Search table** (`document_search_rows`, Section 16). One row per searchable Version. It holds a weighted `tsvector` built by our worker: title (weight A), Document type and details (B), and OCR text up to the cap (D). A GIN index covers it. Per-page text sits in `version_page_texts` for snippets with page numbers. *(Recommendation)*
-3. **Text-search configuration.** A Masinop configuration copied from `simple`, with `unaccent` added. The name is fixed in the index and the query, so both always agree. *(Recommendation; Working assumption that this fits a managed service, §14)*
+3. **Text-search configuration.** A Recordant configuration copied from `simple`, with `unaccent` added. The name is fixed in the index and the query, so both always agree. *(Recommendation; Working assumption that this fits a managed service, §14)*
 4. **Access filter inside the query.** The search query joins Documents, Versions, Folders and grants live. Results, counts and facets all come from the same filtered query. Row-level security adds the company condition again underneath (§6.5).
 5. **What each person searches (D-065).**
 

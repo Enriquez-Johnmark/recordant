@@ -4,7 +4,7 @@
 
 Decide **whether there is a problem worth solving, for whom, and why us**, before any product or technology decision.
 
-This version is for **Masinop** (working name, D-118), a standalone document management web app. It replaces the Officetul-module plan (D-115): there is no ERP to sell through, no ERP client base and no ERP records to link to.
+This version is for **Recordant** (D-132; first called Masinop, D-118), a standalone document management web app. It replaces the Officetul-module plan (D-115): there is no ERP to sell through, no ERP client base and no ERP records to link to.
 
 ## 2. Status
 
@@ -16,19 +16,19 @@ Research basis: [R01](../research/R01-ph-sme-market-and-demand-drivers.md) (mark
 
 ## 3. Executive Summary
 
-**What we will build** *(decided)*: **Masinop**, a standalone document management web app with its own login, users, companies and database (D-115). It is built on Laravel for Rust with Inertia and React (D-116) and PostgreSQL (D-121). The scope is the complete product in [FEATURES.md](../FEATURES.md), built stage by stage (D-126). There are no dates (D-123).
+**What we will build** *(decided)*: **Recordant**, a standalone document management web app with its own login, users, companies and database (D-115). It is built on Laravel for Rust with Inertia and React (D-116) and PostgreSQL (D-121). The scope is the complete product in [FEATURES.md](../FEATURES.md), built stage by stage (D-126). There are no dates (D-123).
 
 **For whom** *(decided)*: **every paper-heavy organisation in the Philippines**, served horizontally, with an industry pack per segment (D-117). The first user is **our own company**; then paper-heavy organisations we can reach directly (D-117, D-127). Government offices and healthcare need their own research before any client is onboarded (RK-91, RK-92).
 
 **The problem it solves** *(Working assumption, to be validated by the pilot)*: organisations can't quickly find a paper document, can't tell which copy is the official one, can't connect it to the client, project or case it belongs to, and can't tell who has seen or changed it.
 
-**Why Masinop** *(Working assumption; detail in [Section 02](02-market-and-competitor-research.md))*:
+**Why Recordant** *(Working assumption; detail in [Section 02](02-market-and-competitor-research.md))*:
 - General cloud storage (Google Drive, Microsoft 365) is the real incumbent. It is cheap, but formal document control needs higher tiers or expert setup (R02 §3).
 - Enterprise DMS reaches the Philippines through resellers at about ₱6,800 per user per month (R02 §5.3, [S-014]).
-- A first-pass search found no SME-focused, self-serve DMS from a Philippine company (R02 §4), and nothing with document control priced between the two (R02 (c)). That gap is where Masinop aims.
-- Masinop's proposed differentiators are OCR search inside every scan, an Official version marker, Philippine document types, links to Contacts and Projects, a tamper-evident log and industry packs (*Recommendation*, Section 02 §8).
+- A first-pass search found no SME-focused, self-serve DMS from a Philippine company (R02 §4), and nothing with document control priced between the two (R02 (c)). That gap is where Recordant aims.
+- Recordant's proposed differentiators are OCR search inside every scan, an Official version marker, Philippine document types, links to Contacts and Projects, a tamper-evident log and industry packs (*Recommendation*, Section 02 §8).
 
-**What we must not claim** *(Verified fact, R03; decision D-029)*: software cannot be "ISO-certified", and Masinop does not make clients legally compliant. The app never says "court-admissible", "tamper-proof", "BIR-compliant", "certified true copy" or "go paperless".
+**What we must not claim** *(Verified fact, R03; decision D-029)*: software cannot be "ISO-certified", and Recordant does not make clients legally compliant. The app never says "court-admissible", "tamper-proof", "BIR-compliant", "certified true copy" or "go paperless".
 
 **The main risks**:
 - Demand is unproven (D-006, RK-01).
@@ -39,7 +39,7 @@ Research basis: [R01](../research/R01-ph-sme-market-and-demand-drivers.md) (mark
 
 | Factor | What we know | Label |
 |---|---|---|
-| Product | Masinop, a standalone web app (working name; trademark and domain checks pending, OQ-033) | Decision D-115, D-118 |
+| Product | Recordant, a standalone web app (trademark and domain checks pending, OQ-033) | Decision D-115, D-132 |
 | Stack | Laravel for Rust (beta, 0.x, breaking changes possible before 1.0) with Inertia and React; PostgreSQL | Decision D-116, D-121; Verified fact for beta status [S-023, S-024] |
 | Target market | Every paper-heavy organisation in the Philippines, in 15 named segments (§4.1) | Decision D-117 |
 | First customers | Our own company, then paper-heavy organisations we can reach directly | Decision D-117, D-127 |
@@ -53,7 +53,7 @@ Research basis: [R01](../research/R01-ph-sme-market-and-demand-drivers.md) (mark
 
 **Problem statement** *(Working assumption until the pilot)*:
 
-> Paper-heavy Philippine organisations keep most of their documents on paper, or scattered across email, chat apps and shared drives. They can't find a document quickly, can't tell which copy is the current official one, can't see every document for one client, project or case, and have no record of who saw or changed it. Paper is also exposed to loss, flood and staff turnover. Masinop lets them capture paper by upload or phone; search by the text inside it; link it to their Contacts and Projects; control who sees it; and keep a full history. They keep the paper originals (D-008).
+> Paper-heavy Philippine organisations keep most of their documents on paper, or scattered across email, chat apps and shared drives. They can't find a document quickly, can't tell which copy is the current official one, can't see every document for one client, project or case, and have no record of who saw or changed it. Paper is also exposed to loss, flood and staff turnover. Recordant lets them capture paper by upload or phone; search by the text inside it; link it to their Contacts and Projects; control who sees it; and keep a full history. They keep the paper originals (D-008).
 
 ### 4.1 Target segments and why they are paper-heavy
 
@@ -100,13 +100,13 @@ D-117 names 15 segments. The reasons below are short. Where no source was found,
 
 ### 5.3 Regulatory context (R01 §3)
 
-These shape **features and claims**. They are not the main sales trigger, because Masinop is sold horizontally.
+These shape **features and claims**. They are not the main sales trigger, because Recordant is sold horizontally.
 
-| Area | What it means for Masinop | Label |
+| Area | What it means for Recordant | Label |
 |---|---|---|
 | Data Privacy Act + NPC Circular 2023-06 | Baseline for any app that stores client files: access control, MFA for sensitive data, backups, breach notification, disposal duties | Verified fact [S-010, S-011] |
 | NPC registration (Circular 2022-04) | Organisations with 250+ employees, or processing sensitive personal information of 1,000+ people, must register. Many of our customers will cross this line. | Verified fact for the thresholds, from excerpt (R01 §3d); Working assumption for our customers |
-| E-Commerce Act s.13 | An accurate, accessible electronic copy can satisfy a legal duty to keep records, and a third-party service may be used. This supports Masinop's value but doesn't make it sufficient. | Verified fact [S-006] |
+| E-Commerce Act s.13 | An accurate, accessible electronic copy can satisfy a legal duty to keep records, and a third-party service may be used. This supports Recordant's value but doesn't make it sufficient. | Verified fact [S-006] |
 | BIR (RA 11976, RR 7-2024) | Records are kept 5 years. **Manual and loose-leaf books must be kept in hard copy**, so digitising them doesn't replace the paper (D-008). | Verified fact (law) [S-004]; details secondary (R01 §3a) |
 | BIR e-invoicing (RR 26-2025) | Covered taxpayers issue e-invoices by 31 Dec 2026; micro taxpayers are exempt. Whether customers expect a DMS to hold e-invoices is untested. | Verified fact [S-005]; Working assumption (relevance) |
 | Revised Corporation Code s.73; Civil Code arts. 1144 and 1723 | Corporate records are kept whatever their form; contract actions prescribe in 10 years; building liability runs 15 years. These push organisations to keep records longer than the tax minimum. | Verified fact (R01 §3a, §3c) |
@@ -166,7 +166,7 @@ Resolved for this section:
 - **No hardware cost or client-side support** (D-015, D-016).
 - **We run everything Officetul would have shared**: login, accounts, our own database, email sending and web servers (REPLAN-STANDALONE; RK-89). The cost model in [Section 18](18-cost-estimates-and-operating-model.md) is redone for the standalone app. Pricing is deferred (D-126).
 - **Customer acquisition is a new cost.** Without an ERP channel, each customer needs direct contact, a demo and onboarding. No estimate exists. *(Open question)*
-- **Price comparison:** buyers will compare Masinop with what they pay for Google Workspace or Microsoft 365, so hosting and support must stay lean. *(Working assumption)*
+- **Price comparison:** buyers will compare Recordant with what they pay for Google Workspace or Microsoft 365, so hosting and support must stay lean. *(Working assumption)*
 - **ISO:** recurring certification-body audit costs if the company pursues certification. No credible Philippine SME figure was found. *(Open question)*
 
 ## 10. Risks and Limitations
@@ -175,7 +175,7 @@ Section 19 is the single home for risks (D-110c). The ones that come from this s
 
 | ID | Risk | L / I | Mitigation (summary) |
 |---|---|---|---|
-| RK-01 | **Weak demand.** Organisations don't adopt or pay for Masinop. | M / H | Own pilot first, then one client (D-127); measure use. |
+| RK-01 | **Weak demand.** Organisations don't adopt or pay for Recordant. | M / H | Own pilot first, then one client (D-127); measure use. |
 | RK-02 | **Incumbent good enough.** Organisations stay on Drive or chat apps. | M / M | Lead with what generic storage lacks: search inside scans, Official version, Contacts and Projects (Section 02 §8). *(Recommendation)* |
 | RK-03 | **ISO over-claiming**, e.g. "ISO-certified software". | L / M | Claims policy (D-029); Section 04. |
 | RK-04 | **Market too thin, no sales channel** (reopened by D-115). We must find and convince every customer ourselves. | H / H | Own pilot first; first client from a segment that needs no extra research (§8). |
@@ -205,7 +205,7 @@ The [meeting guide](../meeting-guides/01-business-problem-and-opportunity.md) ho
 |---|---|---|
 | Does anyone besides the owner still approve (OQ-036)? | Project owner | Open |
 | Does the cancelled agreement limit reuse of this work (OQ-032)? | Owner, then a lawyer | Owner said disregard Officetul (D-118); lawyer check recommended |
-| Final brand name and domains (OQ-033) | Project owner | Masinop is the working name (D-118); checks pending, before the first external client |
+| Final brand name and domains (OQ-033) | Project owner | Recordant is chosen (D-132); checks pending, before the first external client |
 | First external client's segment (§8 item 2) | Project owner | Recommendation |
 | ISO goal (standard and timing) | Senior partner (D-028), if still involved | Future goal; not blocking |
 
@@ -237,7 +237,8 @@ From the [Decision Log](../DECISION-LOG.md). The Round 17 decisions (2026-12-09)
 | D-115 | Standalone product; Officetul integration cancelled | New |
 | D-116 | Stack: Laravel for Rust with Inertia and React | New |
 | D-117 | Target market: every paper-heavy organisation in the Philippines, 15 segments, one industry pack each; government and healthcare researched first | New |
-| D-118 | Working name Masinop | New |
+| D-118 | Working name Masinop (renamed by D-132) | New |
+| D-132 | Product name Recordant | New |
 | D-120 | Links point to built-in Contacts and Projects | New |
 | D-121 | Database: PostgreSQL | New |
 | D-122 | Framework spike before the build | New |

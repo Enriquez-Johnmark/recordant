@@ -1,0 +1,100 @@
+const { chromium } = require('playwright');
+const crypto = require('crypto');
+// End-to-end check of D-122 criteria 1-4 in a real browser, against a running
+// web server, a separate queue worker and an S3-compatible server.
+// Usage: node tests/browser/inbox-flow.cjs <screenshot-dir>   (see spike README)
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const dir = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'recordant-shots-'));
+const files = fs.mkdtempSync(path.join(os.tmpdir(), 'recordant-files-'));
+const scale = Number(process.env.SCALE || 1);
+fs.writeFileSync(path.join(files, 'Meralco_Mar2026.pdf'), Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(12 * 1024 * 1024, 'x')]));
+fs.writeFileSync(path.join(files, 'ABC_Invoice_1043.pdf'), Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(300000, 'y')]));
+fs.writeFileSync(path.join(files, 'payment_details.pdf'), Buffer.concat([Buffer.from([0x4d, 0x5a, 0x90, 0x00, 0x03]), Buffer.alloc(5000)]));
+
+function base32Decode(s) {
+  const alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits = '';
+  for (const c of s.replace(/=+$/, '')) bits += alpha.indexOf(c).toString(2).padStart(5, '0');
+  const out = []; for (let i = 0; i + 8 <= bits.length; i += 8) out.push(parseInt(bits.slice(i, i + 8), 2));
+  return Buffer.from(out);
+}
+function totp(secret, t = Date.now()) {
+  const counter = Buffer.alloc(8); counter.writeBigUInt64BE(BigInt(Math.floor(t / 1000 / 30)));
+  const h = crypto.createHmac('sha1', base32Decode(secret)).update(counter).digest();
+  const o = h[h.length - 1] & 0xf;
+  return String(((h.readUInt32BE(o) & 0x7fffffff) % 1e6)).padStart(6, '0');
+}
+
+(async () => {
+  const b = await chromium.launch();
+  console.log('screenshots in', dir);
+  const p = await b.newPage({ viewport: { width: 1360, height: 860 }, deviceScaleFactor: scale });
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  p.on('console', m => m.type() === 'error' && !m.text().includes('Failed to load resource') && errs.push(m.text()));
+  const shot = name => p.screenshot({ path: `${dir}/${name}.png` });
+
+  // Sign in: password, then enrol the authenticator (first sign-in).
+  await p.goto('http://127.0.0.1:8000/login');
+  await p.fill('#email', 'demo@acme.test'); await p.fill('#password', 'correct horse battery');
+  await p.click('button[type=submit]'); await p.waitForURL('**/mfa/setup');
+  const secret = (await p.textContent('code')).trim();
+  await p.fill('#code', totp(secret)); await p.click('button[type=submit]');
+  await p.waitForURL('**/inbox'); await p.waitForLoadState('networkidle');
+  await shot('inbox-empty');
+
+  // Resumable upload: storage "drops" part 3 on the first try.
+  let blocked = 0;
+  await p.route(/recordant-quarantine.*partNumber=3/, async route => {
+    if (blocked++ === 0) return route.abort('connectionreset');
+    return route.continue();
+  });
+  const big = path.join(files, 'Meralco_Mar2026.pdf');
+  await p.setInputFiles('[data-testid=upload-input]', big);
+  await p.getByText(/Paused/).waitFor({ timeout: 30000 }); await p.waitForTimeout(1500);
+  await shot('upload-paused');
+  const partsBefore = await p.evaluate(async () => {
+    const id = Object.entries(localStorage).find(([k]) => k.startsWith('recordant-upload:'))[1];
+    const r = await fetch(`/uploads/${id}`, { headers: { Accept: 'application/json' } }); return r.json();
+  });
+  console.log('after drop, storage holds parts', JSON.stringify(partsBefore.uploaded), 'of', partsBefore.part_count);
+
+  // Choose the same file again: only the missing part is sent.
+  const puts = [];
+  p.on('request', r => r.method() === 'PUT' && r.url().includes('recordant-quarantine') && puts.push(new URL(r.url()).searchParams.get('partNumber')));
+  await p.setInputFiles('[data-testid=upload-input]', []);
+  await p.setInputFiles('[data-testid=upload-input]', big);
+  await p.getByText('Meralco_Mar2026.pdf').first().waitFor();
+  await p.locator('li', { hasText: 'Meralco_Mar2026.pdf' }).getByText(/Security check|Ready/).waitFor({ timeout: 30000 });
+  console.log('parts sent on resume:', JSON.stringify(puts));
+
+  // Two more files at once: a normal PDF and a program named .pdf.
+  await p.setInputFiles('[data-testid=upload-input]', [path.join(files, 'ABC_Invoice_1043.pdf'), path.join(files, 'payment_details.pdf')]);
+  await p.locator('li', { hasText: 'payment_details.pdf' }).getByText('Rejected').waitFor({ timeout: 30000 });
+  await p.locator('li', { hasText: 'ABC_Invoice_1043.pdf' }).getByText('Ready').waitFor({ timeout: 30000 });
+  await p.locator('li', { hasText: 'Meralco_Mar2026.pdf' }).getByText('Ready').waitFor({ timeout: 30000 });
+  await p.goto('http://127.0.0.1:8000/inbox'); await p.waitForLoadState('networkidle');
+  await shot('inbox-ready');
+
+  // File the selected item; the next ready item is selected afterwards (D-112).
+  const first = await p.locator('form[aria-label^="File "] h2').textContent();
+  await p.click('#doc_type'); await p.getByRole('option', { name: 'Invoice (purchase)' }).click();
+  await p.fill('#reference', 'MER-2026-03'); await p.fill('#document_date', '2026-03-15');
+  await p.fill('#folder', 'Finance › Payables'); await p.fill('#paper_location', 'Cabinet B, drawer 2');
+  await p.waitForTimeout(400); await shot('filing-panel');
+  await p.click('button:has-text("File document")');
+  await p.waitForFunction(f => !document.querySelector('form[aria-label^="File "] h2') || document.querySelector('form[aria-label^="File "] h2').textContent !== f, first);
+  await p.waitForLoadState('networkidle');
+  const next = await p.locator('form[aria-label^="File "] h2').textContent().catch(() => null);
+  console.log('filed:', first, '→ next selected:', next, '· next title field:', await p.inputValue('#title'));
+  await shot('after-filing');
+
+  // Folder required: an empty folder is refused with a message.
+  await p.click('#doc_type'); await p.getByRole('option', { name: 'Official receipt' }).click();
+  await p.click('button:has-text("File document")');
+  await p.locator('[role=alert]').first().waitFor();
+  console.log('validation message:', await p.locator('[role=alert]').first().textContent());
+
+  console.log('page errors:', JSON.stringify(errs));
+  await b.close();
+})().catch(e => { console.error(e); process.exit(1); });

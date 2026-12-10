@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Explain **what Masinop will build and in what order**, and **what must be true before each audience gets it**. This section is the short companion to [FEATURES.md](../FEATURES.md). FEATURES.md holds every item. This section holds the reasoning, the mapping from the old MVP, the "never" list and the release gates.
+Explain **what Recordant will build and in what order**, and **what must be true before each audience gets it**. This section is the short companion to [FEATURES.md](../FEATURES.md). FEATURES.md holds every item. This section holds the reasoning, the mapping from the old MVP, the "never" list and the release gates.
 
 ## 2. Status
 

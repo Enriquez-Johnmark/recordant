@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Decide how Masinop **backs up, restores and recovers** a company's documents and data, and how deletion (including at contract exit) works when copies still exist in backups. The design has to be something a small team can actually run and test.
+Decide how Recordant **backs up, restores and recovers** a company's documents and data, and how deletion (including at contract exit) works when copies still exist in backups. The design has to be something a small team can actually run and test.
 
 ## 2. Status
 

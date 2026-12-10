@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Make sure **no uploaded file can harm Masinop, its users or other companies** (Part A, file pipeline), and that **one company never sees another company's Documents, while people inside a company see only what they should** (Part B, access and isolation). Activity log protection is in [Section 09](09-audit-trails-and-integrity.md).
+Make sure **no uploaded file can harm Recordant, its users or other companies** (Part A, file pipeline), and that **one company never sees another company's Documents, while people inside a company see only what they should** (Part B, access and isolation). Activity log protection is in [Section 09](09-audit-trails-and-integrity.md).
 
 ## 2. Status
 
@@ -201,7 +201,7 @@ R13 (54 sources), R11 and R15 (85 sources), all accessed 2026-10-20.
 1. **Request:** our staff give the ticket, the reason and the scope.
 2. **Approval:** the company admin approves with MFA.
 3. **Access:** read-only, 4 hours by default (24 hours at most), then revoked automatically.
-4. **Logging:** everything is logged in the client's Activity log as "Masinop Support – name".
+4. **Logging:** everything is logged in the client's Activity log as "Recordant Support – name".
 
 Break-glass access needs two of our staff and lasts at most 1 hour; the client is told within 24 hours. There is no "log in as" feature and no ad-hoc production database access (D-057, D-128). Until this workflow is built, our staff have no access to content and help by screen-share with the client's admin (D-095); it must be built and tested before the second external client (D-109).
 

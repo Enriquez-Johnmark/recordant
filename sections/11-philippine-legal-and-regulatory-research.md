@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Record the legal obligations that shape Masinop and the company that runs it: **data privacy**, **electronic records**, **tax records** and **industry rules**. Separate legal requirements from recommendations, and list what a lawyer or tax adviser must confirm.
+Record the legal obligations that shape Recordant and the company that runs it: **data privacy**, **electronic records**, **tax records** and **industry rules**. Separate legal requirements from recommendations, and list what a lawyer or tax adviser must confirm.
 
 ## 2. Status
 
@@ -10,7 +10,7 @@ Record the legal obligations that shape Masinop and the company that runs it: **
 
 ## 3. Executive Summary
 
-- **The company that runs Masinop is a "personal information processor" (PIP); its clients are "controllers" (PICs).** A storage provider acts as a PIP (NPC Circular 2023-06 s.10). **Most security duties apply to both** *(Verified fact, R10 §1–2)*:
+- **The company that runs Recordant is a "personal information processor" (PIP); its clients are "controllers" (PICs).** A storage provider acts as a PIP (NPC Circular 2023-06 s.10). **Most security duties apply to both** *(Verified fact, R10 §1–2)*:
   - MFA or similar for access to sensitive data;
   - secure email;
   - backups and continuity planning;
@@ -26,7 +26,7 @@ Record the legal obligations that shape Masinop and the company that runs it: **
 
 ## 4. Business Context
 
-Masinop holds documents on behalf of its client companies, so the company that runs it acts as a **processor** for each of them. The stakes are high: Masinop holds IDs, tax returns, payroll, health and court records, which are **sensitive personal information**.
+Recordant holds documents on behalf of its client companies, so the company that runs it acts as a **processor** for each of them. The stakes are high: Recordant holds IDs, tax returns, payroll, health and court records, which are **sensitive personal information**.
 
 ## 5. Verified Research Findings
 
@@ -112,7 +112,7 @@ Privacy and security features this section adds to the plan *(Recommendation)*:
 
 | ID | Risk | Mitigation |
 |---|---|---|
-| RK-23 | **The company isn't registered or has no DPO** when Masinop launches | Pre-launch checklist (§8.1) |
+| RK-23 | **The company isn't registered or has no DPO** when Recordant launches | Pre-launch checklist (§8.1) |
 | RK-24 | **Slow breach notice** makes clients miss the NPC 72-hour deadline | 24-hour contractual commitment; incident procedure; logs |
 | RK-25 | **Exit data lingers in backups** | Backup retention designed with a deletion window (Section 15) |
 | RK-26 | **Law firms' professional duties** (CPRA s.27–28) conflict with cloud hosting | Lawyer question; law-firm rider; law pack later |

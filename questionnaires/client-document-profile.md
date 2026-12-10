@@ -1,6 +1,6 @@
 # Client Document Profile
 
-**Purpose:** with no client interviews (D-004, D-009), this profile records what the project owner already knows about the paperwork of organisations we can reach directly (D-001 as reworded by D-117). It shapes OCR, storage and cost estimates and helps pick the first external client after our own-company pilot (D-012, D-127). It was first written for Officetul clients; since D-115 Masinop is a standalone app, so the organisations need not use any particular software.
+**Purpose:** with no client interviews (D-004, D-009), this profile records what the project owner already knows about the paperwork of organisations we can reach directly (D-001 as reworded by D-117). It shapes OCR, storage and cost estimates and helps pick the first external client after our own-company pilot (D-012, D-127). It was first written for Officetul clients; since D-115 Recordant is a standalone app, so the organisations need not use any particular software.
 
 **Who fills it in:** the project owner, from memory. **Don't contact clients for this.** Write "unknown" freely; a rough guess labelled "guess" is better than a blank.
 
@@ -50,7 +50,7 @@ For example: a lost file, flood damage, slow BIR audit preparation, the wrong ve
 ### 7. Which Contacts and Projects would clients most want to link documents to?
 For example: customers, suppliers, employees, agencies (Contacts); projects, engagements, matters, cases, jobs, loans (Projects).
 
-_Why this matters: Links to Contacts and Projects (D-120) are Masinop's main advantage over Google Drive, and the answers show which industry packs (FEATURES Stage 13) matter first._
+_Why this matters: Links to Contacts and Projects (D-120) are Recordant's main advantage over Google Drive, and the answers show which industry packs (FEATURES Stage 13) matter first._
 
 >
 

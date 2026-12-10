@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Decide how Masinop records **what happened, who did it and when**, in a form that a client, an auditor or a court can trust, and how it shows that stored files **have not changed** since they arrived. The section was called "Audit trails and integrity"; it now uses the agreed term **Activity log** ([GLOSSARY.md](../GLOSSARY.md)).
+Decide how Recordant records **what happened, who did it and when**, in a form that a client, an auditor or a court can trust, and how it shows that stored files **have not changed** since they arrived. The section was called "Audit trails and integrity"; it now uses the agreed term **Activity log** ([GLOSSARY.md](../GLOSSARY.md)).
 
 ## 2. Status
 
@@ -41,7 +41,7 @@ Keeping the log for the account's life is a real difference (**Estimate**, R14 �
 | RA 10173 s.16(c)(7): data subjects may learn when their personal information was last accessed and changed | R14 §4.1 |
 | IRR s.44: a processor must allow and contribute to the client's audits | R14 §4.1 |
 | REE Rule 5 s.2(c): a private electronic document can be authenticated by "other evidence showing its integrity and reliability"; the Rules never use the words "audit trail" or "log" | R14 §4.3 |
-| RR 9-2009 requires an audit trail for computerised accounting systems; Masinop is **not** such a system, but source documents linked to ledger entries help a client show the trail | R14 §4.2 |
+| RR 9-2009 requires an audit trail for computerised accounting systems; Recordant is **not** such a system, but source documents linked to ledger entries help a client show the trail | R14 §4.2 |
 | MySQL allows insert-and-read-only table grants; TRUNCATE needs the DROP privilege; triggers can block updates and deletes, but anyone with the TRIGGER privilege can drop them *(researched for MySQL; with PostgreSQL, D-121, the equivalent grants, triggers and insert-only log user are proven in the framework spike, D-122)* | R14 §2.2 |
 | AWS S3 Object Lock in compliance mode: an object "can't be overwritten or deleted by any user, including the root user" | R14 §2.2 |
 | No Philippine storage provider with published Object Lock was found; Alibaba (Manila) and Huawei (Philippines) WORM availability is unconfirmed | R14 §2.3 |
@@ -66,7 +66,7 @@ Keeping the log for the account's life is a real difference (**Estimate**, R14 �
 | Duplicate warning outcome (D-042); Encrypted file accepted (D-048) | |
 | Fixity results: failures, plus one summary per run | |
 
-Each entry records the actor (or "Masinop Support – name"), the company, the time, IP and device for access events, and the object.
+Each entry records the actor (or "Recordant Support – name"), the company, the time, IP and device for access events, and the object.
 
 ### 6.2 Protection *(D-061; R14 §2)*
 

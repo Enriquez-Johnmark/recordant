@@ -1,4 +1,4 @@
-# Architecture decision records — Masinop
+# Architecture decision records — Recordant
 
 Short records of decisions that are **hard to reverse**, **surprising without context**, and **the result of a real trade-off**. The full architecture is in [Section 20](../../sections/20-architecture-proposal.md); the earlier research is [R21](../../research/R21-architecture-proposal.md). Confirmed decisions themselves live in [DECISION-LOG.md](../../DECISION-LOG.md); an ADR explains one or more of them and never overrides the log.
 
@@ -12,7 +12,7 @@ Short records of decisions that are **hard to reverse**, **surprising without co
 | [0006](0006-folders-only-access.md) | Folders alone grant access; no per-Document permissions | D-053, D-093 | Accepted 2026-10-21; wording updated 2026-12-09 |
 | [0007](0007-standalone-app-on-laravel-for-rust.md) | Standalone app on Laravel for Rust with Inertia | D-115, D-116 | Accepted 2026-12-09 |
 | [0008](0008-postgresql-with-row-level-security-and-full-text-search.md) | PostgreSQL with row-level security and full-text search | D-121 | Accepted 2026-12-09 |
-| [0009](0009-document-memory-built-into-masinop.md) | Document memory built into Masinop, from the Kronomind design | D-130, D-131 | Accepted 2026-12-10 |
+| [0009](0009-document-memory-built-into-recordant.md) | Document memory built into Recordant, from the Kronomind design | D-130, D-131 | Accepted 2026-12-10 |
 
 ## Conventions
 

@@ -2,7 +2,7 @@
 
 Baseline as of 2026-10-18. Update this file when facts change, and link to the decision or source that changed them.
 
-> **2026-12-09:** the Officetul agreement is cancelled. The DMS is **Masinop** (working name, D-118), a **standalone app** (D-115) on **Laravel for Rust with Inertia and PostgreSQL** (D-116, D-121). It is for **every paper-heavy organisation in the Philippines** (D-117). The scope is the complete product in [FEATURES.md](FEATURES.md) (D-126). Rows about Officetul below are history; see [REPLAN-STANDALONE.md](REPLAN-STANDALONE.md).
+> **2026-12-09:** the Officetul agreement is cancelled. The DMS is **Recordant** (D-132; first called Masinop, D-118), a **standalone app** (D-115) on **Laravel for Rust with Inertia and PostgreSQL** (D-116, D-121). It is for **every paper-heavy organisation in the Philippines** (D-117). The scope is the complete product in [FEATURES.md](FEATURES.md) (D-126). Rows about Officetul below are history; see [REPLAN-STANDALONE.md](REPLAN-STANDALONE.md).
 
 ## People
 
@@ -36,7 +36,7 @@ Baseline as of 2026-10-18. Update this file when facts change, and link to the d
 |---|---|---|
 | ~~MySQL is retained for the DMS.~~ ~~D-074: MySQL 8.4 LTS.~~ **Now decided (D-121):** PostgreSQL with row-level security. | Avoids a second database platform for a small team. | Phase 9 comparison done (R17 §8). |
 | A small development team (size unknown) will build and run the product. No timeline is planned (D-123). | Shapes every complexity and hosting choice. | Round 1 grilling. |
-| ~~The DMS might integrate with the ERP.~~ **Superseded twice:** first by the Officetul module plan (D-002, D-010), then by D-115: Masinop is standalone; other systems connect through a public API later (D-120, FEATURES Stage 15). | — | Phase 9 integration contract done. |
+| ~~The DMS might integrate with the ERP.~~ **Superseded twice:** first by the Officetul module plan (D-002, D-010), then by D-115: Recordant is standalone; other systems connect through a public API later (D-120, FEATURES Stage 15). | — | Phase 9 integration contract done. |
 | Philippine SMEs have limited IT budgets and staff. | Drives pricing, hosting, and admin burden. | R01 research + customer interviews. |
 
 All of these are **Working assumptions**. None is a decision.

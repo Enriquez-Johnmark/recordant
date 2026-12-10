@@ -1,12 +1,12 @@
 # Questions for a Philippine Lawyer and Tax Adviser
 
-**Purpose:** the brief for the one or two professional sessions agreed in D-027. The answers decide what Masinop may claim, which documents must stay on paper, and what our contracts must say.
+**Purpose:** the brief for the one or two professional sessions agreed in D-027. The answers decide what Recordant may claim, which documents must stay on paper, and what our contracts must say.
 
 **From:** the project owner. **To:** a Philippine lawyer (part A) and a tax adviser (part B). **How the answers are used:** they update Sections 03, 10 and 11 in this planning repository, and the app's claims and default settings.
 
 ## Context
 
-We're building **Masinop** (working name), a standalone cloud document management app for paper-heavy Philippine organisations (law, accounting, construction and others; D-117). It has its own login, users and companies and is not part of any ERP. Clients scan or upload documents, which are kept unchanged with a SHA-256 fingerprint, made searchable with OCR, linked to the client's Contacts and Projects in Masinop, and access-logged. We **never advise clients to destroy paper originals**. Our research (cited, but not legal advice) is in Sections 10 and 11.
+We're building **Recordant**, a standalone cloud document management app for paper-heavy Philippine organisations (law, accounting, construction and others; D-117). It has its own login, users and companies and is not part of any ERP. Clients scan or upload documents, which are kept unchanged with a SHA-256 fingerprint, made searchable with OCR, linked to the client's Contacts and Projects in Recordant, and access-logged. We **never advise clients to destroy paper originals**. Our research (cited, but not legal advice) is in Sections 10 and 11.
 
 ## How to answer
 
@@ -40,7 +40,7 @@ Please mark each answer **confirmed**, **likely** or **unsure**. Short answers a
 
 ## A. Lawyer: data privacy
 
-### A7. Are we, as the company that runs Masinop, a personal information processor for all client documents, including those arriving by email before anyone opens them?
+### A7. Are we, as the company that runs Recordant, a personal information processor for all client documents, including those arriving by email before anyone opens them?
 
 >
 
@@ -160,7 +160,7 @@ Please mark each answer **confirmed**, **likely** or **unsure**. Short answers a
 
 >
 
-### B6. Is the 12% VAT on foreign cloud services (e.g. AWS, Linode bills) creditable input VAT for the company that sells Masinop?
+### B6. Is the 12% VAT on foreign cloud services (e.g. AWS, Linode bills) creditable input VAT for the company that sells Recordant?
 
 >
 

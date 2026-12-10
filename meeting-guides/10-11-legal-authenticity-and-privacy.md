@@ -1,6 +1,6 @@
 # Meeting Guide — Legal: Authenticity and Data Privacy
 
-> **Still applies (2026-12-09).** Prepared for a senior-partner meeting on the Officetul-module plan, which was cancelled (D-115). The content still applies, with "Masinop" in place of "Officetul Documents"; whether the senior partner still approves anything is an Open question. Current scope is in [FEATURES.md](../FEATURES.md) and decisions D-115 to D-128 in the [decision log](../DECISION-LOG.md).
+> **Still applies (2026-12-09).** Prepared for a senior-partner meeting on the Officetul-module plan, which was cancelled (D-115). The content still applies, with "Recordant" in place of "Officetul Documents"; whether the senior partner still approves anything is an Open question. Current scope is in [FEATURES.md](../FEATURES.md) and decisions D-115 to D-128 in the [decision log](../DECISION-LOG.md).
 
 **Duration:** about 30 minutes. **Detail:** [Section 10](../sections/10-authenticity-and-certified-true-copies.md) and [Section 11](../sections/11-philippine-legal-and-regulatory-research.md). **Questions for professionals:** [legal-and-tax-questions.md](../questionnaires/legal-and-tax-questions.md).
 
@@ -26,7 +26,7 @@ A wrong promise ("court-admissible", "certified true copy") can cost a client a 
 
 ## Questions to Discuss
 
-1. Is the company **already registered with the NPC**, and does it have a **Data Protection Officer** who could cover Masinop?
+1. Is the company **already registered with the NPC**, and does it have a **Data Protection Officer** who could cover Recordant?
 2. Who will own the **pre-launch privacy tasks** (contract template, sub-processor list, incident procedure)?
 3. Do you agree with the **"words we never use"** list for sales and marketing?
 4. Who is our **lawyer and tax adviser** for the review sessions (D-027)?

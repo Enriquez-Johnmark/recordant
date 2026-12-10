@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Lay out **in what order Masinop is built** and **what must be true to move on**: the stages, their entry and exit criteria, the dependencies between them, the release gates, and the company, legal and research tasks that run alongside. There are **no dates** (D-123).
+Lay out **in what order Recordant is built** and **what must be true to move on**: the stages, their entry and exit criteria, the dependencies between them, the release gates, and the company, legal and research tasks that run alongside. There are **no dates** (D-123).
 
 ## 2. Status
 

@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Define **what Masinop stores** (its tables, keys and rules), **how Documents connect to Contacts and Projects** (Links), **how the database keeps companies apart**, and **how stored files and database rows stay consistent**. Integrations with other systems come later, through a public API. Uses the agreed terms in [GLOSSARY.md](../GLOSSARY.md).
+Define **what Recordant stores** (its tables, keys and rules), **how Documents connect to Contacts and Projects** (Links), **how the database keeps companies apart**, and **how stored files and database rows stay consistent**. Integrations with other systems come later, through a public API. Uses the agreed terms in [GLOSSARY.md](../GLOSSARY.md).
 
 ## 2. Status
 
@@ -10,14 +10,14 @@ Define **what Masinop stores** (its tables, keys and rules), **how Documents con
 
 ## 3. Executive Summary
 
-- **Masinop owns all its data:** companies, users, memberships, roles, Documents, Contacts, Projects and logs, in its own PostgreSQL database (D-115, D-121).
+- **Recordant owns all its data:** companies, users, memberships, roles, Documents, Contacts, Projects and logs, in its own PostgreSQL database (D-115, D-121).
 - **One person, several companies.** A user has one login and a Company membership in each company they work for. Every request works in one company only. *(D-124)*
 - **The database itself blocks the worst mistakes:**
   - a row can't point at another company's row (composite company keys, D-075);
   - a row of another company can't be read or written (row-level security, D-121);
   - a Document can't have two Official versions (a partial unique index);
   - a Version's content can't be changed (a write-once rule with a trigger backstop, D-075).
-- **Links point to Contacts and Projects** inside Masinop: labelled, many-to-many, without copies. *(D-019, D-120)*
+- **Links point to Contacts and Projects** inside Recordant: labelled, many-to-many, without copies. *(D-019, D-120)*
 - **Links survive.** When a Contact or Project is deleted, its Documents stay and the Link is marked "deleted". *(D-069, D-120)*
 - **One stored copy per company per file.** Duplicates filed on purpose share one copy, which is never shared across companies. *(D-070)*
 - **Standard details are real fields; type-specific details are flexible** and filter by exact value at first. *(D-071)*
@@ -171,7 +171,7 @@ The first stages connect to no outside system. Later:
 |---|---|
 | F15.1 Public API | Per-company API tokens with scopes; the same permissions and logs as the app |
 | F15.2 Webhooks | Tell another system when a Document is filed, marked Official, withdrawn, and so on |
-| F15.3 Integrations | Accounting and other business software link their records to Masinop through the API |
+| F15.3 Integrations | Accounting and other business software link their records to Recordant through the API |
 
 **What the data model prepares now** *(Recommendation)*:
 - An optional **external reference** on Contacts and Projects (source system and its ID, unique per company), so an outside system can match its own records later.
@@ -241,7 +241,7 @@ Grilling Round 12, Q6–Q8, Q10 and Q12; Round 17 Q4 (D-120), Q5 (D-121) and Q8 
 
 - OQ-029: Contact names and Link labels that name people, and erasure.
 - OQ-034: can the framework's typed models use composite keys and composite foreign keys? How is a ULID stored? Can migrations create triggers, roles and row-level security policies?
-- When a company admin invites an email that already has a Masinop login, what does the admin see? *(Recommendation: the same message either way, so nothing hints that the person uses Masinop elsewhere.)*
+- When a company admin invites an email that already has a Recordant login, what does the admin see? *(Recommendation: the same message either way, so nothing hints that the person uses Recordant elsewhere.)*
 - What may a company admin see about a user's other companies? *(Recommendation: nothing.)*
 - Who may see the Contact and Project lists (FEATURES F6.8, **New**)?
 - Does the chosen storage support versioning and lifecycle rules like S3? (Hosting, D-125; Section 14.)

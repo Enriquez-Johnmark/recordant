@@ -2,11 +2,11 @@
 
 ## 1. Purpose
 
-Learn what a Philippine paper-heavy organisation would **compare Masinop with**: what to **copy**, what to **avoid**, and where Masinop can **differ**.
+Learn what a Philippine paper-heavy organisation would **compare Recordant with**: what to **copy**, what to **avoid**, and where Recordant can **differ**.
 
-Re-scoped on 2026-12-09. The earlier version studied ERP-embedded document apps (Odoo Documents, ERPNext) and how to price a module inside an ERP. This replaces the Officetul-module plan (D-115): there is no ERP to sit inside, so buyers will see Masinop as a separate product beside the tools they already use. ERP and accounting suites stay in this section only as one kind of alternative (§5.6).
+Re-scoped on 2026-12-09. The earlier version studied ERP-embedded document apps (Odoo Documents, ERPNext) and how to price a module inside an ERP. This replaces the Officetul-module plan (D-115): there is no ERP to sit inside, so buyers will see Recordant as a separate product beside the tools they already use. ERP and accounting suites stay in this section only as one kind of alternative (§5.6).
 
-Prices in this section are **market context only**. Masinop has no price; pricing is deferred (D-126).
+Prices in this section are **market context only**. Recordant has no price; pricing is deferred (D-126).
 
 ## 2. Status
 
@@ -31,11 +31,11 @@ Prices may have changed since 2026-10-18. Re-check them before any external use 
 - **Filipino OCR is not a gap at engine level.** Tesseract ships a Filipino model. Handwriting is an Open question. *(Verified fact, R02 §5.1)*
 - **Philippine data residency is not a legal requirement.** The Data Privacy Act does not impose general localisation, and no AWS, Azure or Google Cloud region exists in the Philippines. *(Verified fact (secondary), R02 §5.2)*
 
-**Recommendation:** position Masinop on six differentiators: (1) OCR search inside every scan with no per-page OCR fee; (2) an Official version marker; (3) Philippine document types; (4) links to Contacts and Projects; (5) a tamper-evident activity log; (6) industry packs. Detail and safe wording in §8.
+**Recommendation:** position Recordant on six differentiators: (1) OCR search inside every scan with no per-page OCR fee; (2) an Official version marker; (3) Philippine document types; (4) links to Contacts and Projects; (5) a tamper-evident activity log; (6) industry packs. Detail and safe wording in §8.
 
 ## 4. Business Context
 
-- Masinop is a **standalone product** (D-115). Buyers adopt it beside whatever they already use: paper, email, chat apps, Google Drive or Microsoft 365, and an accounting system. *(Working assumption, R01 §2)*
+- Recordant is a **standalone product** (D-115). Buyers adopt it beside whatever they already use: paper, email, chat apps, Google Drive or Microsoft 365, and an accounting system. *(Working assumption, R01 §2)*
 - The target is **every paper-heavy organisation in the Philippines** (D-117). A buyer in each segment may also see a vertical tool built for that segment (§5.4).
 - **There is no sales channel** (RK-04). Each comparison is made in a direct conversation, usually against free or already-paid storage. *(Working assumption)*
 - **Pricing is deferred** (D-126). Usage is still measured (D-097), so a pricing decision later has real data.
@@ -107,7 +107,7 @@ Local support exists only through resellers and integrators. Whether small organ
 
 ### 5.6 Accounting and ERP suites with document features (R05, R06)
 
-An organisation's finance team may already keep receipts in one of these. Masinop sits beside them, and connects through its public API later (D-120; FEATURES Stage 15).
+An organisation's finance team may already keep receipts in one of these. Recordant sits beside them, and connects through its public API later (D-120; FEATURES Stage 15).
 
 | Product | Price (published) | Document features | Limits |
 |---|---|---|---|
@@ -150,7 +150,7 @@ All **Verified fact** (R05 §1–§4, R06 §1–§2), except ERPNext's missing c
 | PH data residency | **Weak** as a legal driver; Open question as a trust driver |
 | Filipino OCR | **Not a gap** for printed text; handwriting is an Open question |
 
-**What would show Masinop is not needed** (R02 (d)): target organisations are satisfied with Drive or SharePoint folders; a local IT partner can configure Microsoft 365 document control cheaply; local resellers already quote SME-friendly prices; or each segment is already served by its vertical tool.
+**What would show Recordant is not needed** (R02 (d)): target organisations are satisfied with Drive or SharePoint folders; a local IT partner can configure Microsoft 365 document control cheaply; local resellers already quote SME-friendly prices; or each segment is already served by its vertical tool.
 
 ## 6. Technical Analysis
 
@@ -175,7 +175,7 @@ Product principles the comparison supports. All are already decided or listed in
 
 ## 8. Recommendation
 
-1. **Position Masinop on six differentiators.** Each one is a *Recommendation*; the claim wording follows D-029 and [Section 10](10-authenticity-and-certified-true-copies.md) §10.
+1. **Position Recordant on six differentiators.** Each one is a *Recommendation*; the claim wording follows D-029 and [Section 10](10-authenticity-and-certified-true-copies.md) §10.
 
    | Differentiator | Evidence it differs | Built in | Safe wording |
    |---|---|---|---|
@@ -186,7 +186,7 @@ Product principles the comparison supports. All are already decided or listed in
    | **Tamper-evident activity log** | Dropbox and Zoho WorkDrive keep file audit logs for their top tiers; Google Workspace lists them for Enterprise editions (R02 §2.1, §3.2) | Stage 5 (D-061) | "Tamper-evident for changes after upload", only once the hash chain and digest run in production (F5.13). Never "tamper-proof" |
    | **Industry packs** | Vertical tools exist for law, accounting and construction, but not localised; other segments were not researched (R02 §2) | Stage 13 (D-117) | "Set up for your industry." Each pack ships only after its research |
 
-2. **Positioning line** *(Recommendation)*: "Masinop: find paper fast. Search inside every scan, link it to the right client or project, and always know which version is official." It avoids "go paperless" (D-029).
+2. **Positioning line** *(Recommendation)*: "Recordant: find paper fast. Search inside every scan, link it to the right client or project, and always know which version is official." It avoids "go paperless" (D-029).
 3. **Copy these patterns** *(Recommendation; R05 §8)*. All are already in FEATURES.md:
    - an email address per company for scans, with approved senders only (Odoo, Zoho; F10.5);
    - the Inbox as a to-do list (Zoho, Business Central; F3.11);
@@ -201,11 +201,11 @@ Product principles the comparison supports. All are already decided or listed in
    - OCR with no progress shown: show the backlog to admins (F4.6);
    - a steep learning curve, the common complaint about DocuWare, Procore and TaxDome (*anecdotal*).
 5. **Research competitors per industry pack** before that pack ships, starting with the segments §5.4 did not cover. *(Recommendation)*
-6. **When pricing reopens**, quote in PHP, flat per company, and say whether 12% VAT is included. Foreign competitors' USD pricing is then a point in Masinop's favour. *(Recommendation, R06 §9; pricing deferred, D-126)*
+6. **When pricing reopens**, quote in PHP, flat per company, and say whether 12% VAT is included. Foreign competitors' USD pricing is then a point in Recordant's favour. *(Recommendation, R06 §9; pricing deferred, D-126)*
 
 ## 9. Cost and Operational Implications
 
-Unit costs from R06 §8, as inputs for Section 18. They are not Masinop prices. The AWS Singapore figures are reference prices only; no provider is chosen (D-125).
+Unit costs from R06 §8, as inputs for Section 18. They are not Recordant prices. The AWS Singapore figures are reference prices only; no provider is chosen (D-125).
 
 | Cost | Unit price | ≈ PHP |
 |---|---|---|
@@ -298,7 +298,7 @@ Details are in R02, R05, R06 and R01. Sources already in the [Source Register](.
 
 **Acceptance criteria for closing Section 02:**
 - [x] Re-scoped from ERP-embedded apps to standalone alternatives (D-115)
-- [x] Competitor pricing kept as market context only; no Masinop price (D-126)
+- [x] Competitor pricing kept as market context only; no Recordant price (D-126)
 - [ ] Owner accepts or changes the positioning and differentiators (§8)
 - [ ] R02 sources used here added to the Source Register
 - [ ] Prices re-checked before any external use (RK-05)

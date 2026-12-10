@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-Show **how Masinop is put together**: its parts, how files and requests flow, where everything runs, and the few hard-to-reverse choices, recorded as ADRs in [`docs/adr/`](../docs/adr/README.md). It brings together the confirmed decisions up to D-128 and the build stages in [FEATURES.md](../FEATURES.md). It adds no new product scope.
+Show **how Recordant is put together**: its parts, how files and requests flow, where everything runs, and the few hard-to-reverse choices, recorded as ADRs in [`docs/adr/`](../docs/adr/README.md). It brings together the confirmed decisions up to D-128 and the build stages in [FEATURES.md](../FEATURES.md). It adds no new product scope.
 
 ## 2. Status
 
@@ -16,7 +16,7 @@ Show **how Masinop is put together**: its parts, how files and requests flow, wh
 
 ## 3. Executive Summary
 
-- **One standalone modular monolith.** Masinop is its own web app with its own codebase, database, login, users and companies (D-115). It is built on **Laravel for Rust** with Inertia, React, TypeScript, Tailwind and shadcn/ui (D-116, D-119, D-129). *(Verified fact)*
+- **One standalone modular monolith.** Recordant is its own web app with its own codebase, database, login, users and companies (D-115). It is built on **Laravel for Rust** with Inertia, React, TypeScript, Tailwind and shadcn/ui (D-116, D-119, D-129). *(Verified fact)*
 - **The spike comes first.** The framework is beta (0.x). Before the build, a spike must pass six criteria (D-122). If it fails, the owner chooses the fallback: Laravel (PHP) with the same Inertia React pages. *(Verified fact)*
 - **PostgreSQL** is the database (D-121): row-level security (RLS) as a second layer behind the fail-closed company guard; full-text search behind the same search port (D-064); `timestamptz` times. *(Verified fact)*
 - **We own accounts now.** Login, MFA, sessions, companies, memberships, roles and the staff console are built by us. Accounts are invite-only at first. One user may belong to several companies; every request works in one (D-124). *(Verified fact)*
@@ -38,7 +38,7 @@ Show **how Masinop is put together**: its parts, how files and requests flow, wh
 
 ### 1. Context diagram
 
-Who and what Masinop talks to. Solid lines are Stages 0–8. Dotted lines come later.
+Who and what Recordant talks to. Solid lines are Stages 0–8. Dotted lines come later.
 
 ```mermaid
 flowchart LR
@@ -46,7 +46,7 @@ flowchart LR
   STAFF["Our staff<br/>staff console, on-call (D-087, D-095)"]
   CP["Copier / scanner<br/>(scan-to-email, Stage 10)"]
   subgraph PR["Primary region — provider chosen later (D-125)"]
-    APP["Masinop web app<br/>Laravel for Rust + Inertia React"]
+    APP["Recordant web app<br/>Laravel for Rust + Inertia React"]
     PROC["Processing server<br/>isolated tool containers<br/>(D-051, D-077, D-099)"]
     DB[("Managed PostgreSQL<br/>RLS, point-in-time restore (D-121)")]
     BQ[("quarantine")]
@@ -88,7 +88,7 @@ flowchart LR
 | Company users | Capture, file, search, view and download within their Access levels; company admins run settings, users and the Activity page | Verified fact (D-053, D-054, D-092) |
 | Our staff | Create companies and first admins (D-124); on-call, restores, export and exit jobs; **no access to document content** | Verified fact (D-087, D-095, D-128) |
 | Processing server | Hash, validate, scan, convert, preview and OCR | Verified fact (D-051, D-077, D-099) |
-| Managed PostgreSQL | Masinop's own database, with RLS and point-in-time restore | Verified fact (D-121, D-125) |
+| Managed PostgreSQL | Recordant's own database, with RLS and point-in-time restore | Verified fact (D-121, D-125) |
 | Object storage | Six classes, random-ID keys, versioning, lifecycle rules, compliance-mode lock | Verified fact (D-075, D-100, D-125) |
 | Email service | Sends invitations, password resets and notifications. Officetul used to provide this. Chosen with hosting | Recommendation |
 | Inbound email | Scan-to-email in Stage 10; writes to quarantine only | Verified fact (D-094) |
@@ -142,7 +142,7 @@ flowchart TB
 
 #### 2.3 Module boundaries *(Recommendation)*
 
-The old design let other Officetul apps call a public PHP namespace, and Pest architecture tests guarded it. Neither exists now (ADR 0007). Masinop has no other apps, but the modules above still need walls.
+The old design let other Officetul apps call a public PHP namespace, and Pest architecture tests guarded it. Neither exists now (ADR 0007). Recordant has no other apps, but the modules above still need walls.
 
 - Each module is a **Rust crate** in one Cargo workspace, or at least a Rust module. It exposes a small public API (`pub`) and keeps its tables, queries and helpers private (`pub(crate)`). The compiler then refuses calls into another module's internals.
 - Only the database layer opens a company-scoped transaction. Modules receive a company context value from it; they can't create one.
@@ -209,7 +209,7 @@ Two layers. Either one alone should stop a leak.
 sequenceDiagram
   autonumber
   actor U as Capturer
-  participant W as Masinop web
+  participant W as Recordant web
   participant Q as quarantine bucket
   participant P as Pipeline worker (processing server)
   participant T as Tool containers (no network)
@@ -285,7 +285,7 @@ sequenceDiagram
 sequenceDiagram
   autonumber
   actor U as User
-  participant W as Masinop web
+  participant W as Recordant web
   participant DB as PostgreSQL
   participant DL as Download domain (CDN)
   participant O as originals bucket
@@ -315,7 +315,7 @@ sequenceDiagram
 #### 3.d Attach from a Contact or Project page *(D-113, D-120)*
 
 1. A user opens a Contact or Project page. Its Documents panel shows only linked Documents the viewer may open, with the same filter as search. The empty state is the same whether none are linked or none are visible (D-056).
-2. The user attaches a file and chooses the Document type and link label. Masinop creates an Inbox item whose filing intent holds the type, its default Folder, its Official or Draft default (D-098h) and the Link.
+2. The user attaches a file and chooses the Document type and link label. Recordant creates an Inbox item whose filing intent holds the type, its default Folder, its Official or Draft default (D-098h) and the Link.
 3. The file is uploaded, validated, scanned and promoted as in flow 3.a. The panel shows "Checking file…".
 4. On a clean verdict, an auto-file job re-checks at run time: the user still Contributes in the Folder, and the Contact or Project is not deleted.
 5. If all checks pass, one transaction writes the Document, v1, the Link and the Activity log events. If not, the item stays in the Inbox for a person to file.
@@ -326,7 +326,7 @@ sequenceDiagram
 sequenceDiagram
   autonumber
   actor OP as On-call (our staff)
-  participant APP as Masinop
+  participant APP as Recordant
   participant DB as Managed PostgreSQL
   participant ST as originals bucket / backup vault
   participant L as Purge ledger (ledger bucket)
@@ -361,7 +361,7 @@ The context diagram (§1) shows where each part runs. This table adds the isolat
 | **Web servers** | The Rust web process and light jobs. File bytes never pass through it; the request body limit stays small | No Inertia server-side rendering: every page is behind login | Verified fact (D-046); no SSR Recommendation |
 | **Processing server** | Pipeline worker plus tool containers: ClamAV, Gotenberg/LibreOffice, Tika, Poppler, OCRmyPDF/Tesseract, libvips | Each tool unprivileged, read-only root, scratch wiped per job, CPU/memory/time limits, **no network** (D-051). The worker has its own environment file with no web secrets, a database user limited to pipeline tables, and the only storage role that can read quarantine (D-099) | Verified fact |
 | **ClamAV updater** | Signature updates | The one container with outbound access, only to the signature mirror; alert when signatures are over 24 h old | Verified fact (D-110f) |
-| **Managed PostgreSQL** | All Masinop tables | Database users: web app, pipeline worker, migrations, purge (D-061, D-099, D-101). Web and pipeline users can't bypass RLS and may only insert and read log rows | Verified fact (D-121); user list Recommendation |
+| **Managed PostgreSQL** | All Recordant tables | Database users: web app, pipeline worker, migrations, purge (D-061, D-099, D-101). Web and pipeline users can't bypass RLS and may only insert and read log rows | Verified fact (D-121); user list Recommendation |
 | **Object storage** | Six classes; keys hold random IDs only | Web role can't read quarantine. Originals versioned 35 days, no Object Lock (D-073, D-098c). Digests compliance-locked 10 years (D-062). Ledger locked at least 120 days (D-100) | Verified fact |
 | **Backup account, second region** | Daily copies of the database and Original files; locked replicas of digests and ledger | Own root login with MFA held by two people; own keys; no standing access from the main account. Not backed up: Derived files, quarantine, exports (D-080). The copy mechanism depends on the provider (D-125) | Verified fact (D-080); controls Recommendation |
 | **CDN / download domain** | Signed downloads and previews | Separate registrable domain, no shared cookies, caching off, `nosniff` and CSP `sandbox` (D-103) | Verified fact |
