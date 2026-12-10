@@ -2606,3 +2606,43 @@ A gate is passed only when every item is checked with evidence. The owner signs 
 
 ---
 
+## 10. Company, legal and research tracks
+
+These are not developer work, but work items depend on them. Owners and timing follow [Section 21](sections/21-implementation-roadmap.md).
+
+### Company and legal tasks
+
+| ID | Task | Who | Needed for | Decisions | Status |
+|---|---|---|---|---|---|
+| CT-01 | Check NPC registration; register as a processor; name a DPO. Start early: NPC processing time is unknown (RK-23) | Owner | Gate B (W8.7) | D-032, D-105, OQ-024 | Pending |
+| CT-02 | Name a Philippine lawyer and tax adviser, with a budget | Owner | CT-03, CT-04 | D-027, D-105, OQ-036 | Pending |
+| CT-03 | Session 1: claims A1–A6, privacy A7–A12, A22; tax B1–B6 (and A13 on law firms and cloud hosting) | Lawyer, tax adviser | Claims list, addendum draft, W11.1, W13.2 | D-027, D-034 | Pending |
+| CT-04 | Session 2: A17–A30 (log retention, backups, exit, restore) and addendum review; later wording reviews (evidence pack, "copy issued") | Lawyer | Exit runbook, drill record, W11.1, W11.5, W14.11 | D-027, D-105 | Pending |
+| CT-05 | A lawyer reads the cancelled Officetul agreement | Owner, lawyer | Before contacting former Officetul clients | OQ-032, RK-90 | Pending |
+| CT-06 | Data processing addendum with 24-hour breach notice; published sub-processor list; written incident procedure; tabletop exercise | Owner, lawyer, on-call | Gate B (W8.7) | D-032, D-087 | Pending |
+| CT-07 | Lawyer review of the claims list, or open items recorded as accepted risks | Lawyer, owner | Gate B (W8.7) | D-029 | Pending |
+| CT-08 | Choose hosting that meets the requirements; settle the backup region | Owner, developers | W3.1, W3.5, W7.7, Gate A | D-125, OQ-030 | Pending |
+| CT-09 | Name the on-call person and backup; prepare the runbook and break-glass kit | Owner | W7.6, Gate A | D-087 | Pending |
+| CT-10 | Gather the OCR benchmark page set (240 pages, no client documents); owner calibration session | Owner and staff | W4.8 | D-050 | Pending |
+| CT-11 | Trademark (IPOPHL) and domain checks for **Recordant** | Owner | Gate B, W15.6 | D-132, OQ-033 | Pending |
+| CT-12 | Choose the first external client by D-127; agree free-pilot terms in writing | Owner | Gate B (W8.7) | D-126, D-127 | Pending |
+| CT-13 | Copier check at the first client | Owner (at the client) | W10.4 | D-094, OQ-019 | Pending |
+| CT-14 | Fill in the client document profile for the first client's segment | Owner | Benchmark page mix (CT-10); client shortlist | D-012 | Pending |
+| CT-15 | Claude API account under commercial terms, a key for production, and a monthly spending limit | Owner | W14.1 | D-131 | Pending |
+
+### Research tasks
+
+| ID | Research | Needed for | Source | Status |
+|---|---|---|---|---|
+| RS-01 | Government: procurement rules, records law (RA 9470, National Archives disposition schedules), audit, hosting and data-residency expectations | W13.5, W11.1 (F11.8), W16.4 | RK-91, OQ-037 | Pending |
+| RS-02 | Health: sensitive personal information and health-records rules | W13.6 | RK-92 | Pending |
+| RS-03 | Law firms: client confidences and cloud hosting (CPRA s.27–28), client-file retention | W13.3 | A13, OQ-010, OQ-022, RK-26 | Pending |
+| RS-04 | Construction: drawing control, permits and retention | W13.4 | OQ-023 | Pending |
+| RS-05 | Finance: BSP, CDA, SEC and AMLA record rules | W13.9 | Section 21 | Pending |
+| RS-06 | Other segments: education records, Insurance Commission, customs, FDA and dangerous drugs, identity documents | W13.7, W13.10, W13.12, W13.14, W13.16 | Section 21 | Pending |
+| RS-07 | Embedding model for Filipino and Taglish (for example multilingual-e5-small or BGE-M3), benchmarked on our own question set | W14.18 | OQ-041 | Pending |
+| RS-08 | E-signatures: Philippine law and the Supreme Court's e-notarisation rules | W14.9 | Section 10 | Pending |
+| RS-09 | Trusted time-stamping and whether DICT's PNPKI service is live | W11.6 | OQ-027 | Pending |
+
+---
+
