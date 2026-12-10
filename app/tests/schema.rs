@@ -49,9 +49,10 @@ async fn strings(sql: &'static str) -> laravel::Result<Vec<String>> {
     rows.iter().map(|row| row.try_get::<String>("v")).collect()
 }
 
-/// Every company-scoped table (a `company_id` column, or `companies` itself)
-/// has row-level security switched on, forced for the owner too, and at least
-/// one policy. A new table that forgets any of these fails here.
+/// Every company-scoped table (a `company_id` column, `companies` itself, and
+/// `users`, scoped through memberships since W1.11) has row-level security
+/// switched on, forced for the owner too, and at least one policy. A new
+/// table that forgets any of these fails here.
 #[laravel::test]
 async fn company_tables_have_forced_row_level_security(_app: Application) -> laravel::Result<()> {
     let offending = strings(
@@ -62,7 +63,7 @@ async fn company_tables_have_forced_row_level_security(_app: Application) -> lar
          FROM pg_class c
          JOIN pg_namespace n ON n.oid = c.relnamespace
          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
-           AND (c.relname = 'companies' OR EXISTS (
+           AND (c.relname IN ('companies', 'users') OR EXISTS (
                 SELECT 1 FROM pg_attribute a
                 WHERE a.attrelid = c.oid AND a.attname = 'company_id' AND NOT a.attisdropped))
            AND (NOT c.relrowsecurity OR NOT c.relforcerowsecurity

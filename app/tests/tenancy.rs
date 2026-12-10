@@ -488,3 +488,69 @@ async fn the_app_role_is_not_privileged(_app: Application) -> laravel::Result<()
 
     Ok(())
 }
+
+async fn emails(tx: &mut db::Transaction<'_>, sql: &'static str) -> laravel::Result<Vec<String>> {
+    let rows = tx.query(sql).select().await?;
+    rows.iter()
+        .map(|row| row.try_get::<String>("email"))
+        .collect()
+}
+
+/// W1.11: `users` has no `company_id`, because one person can belong to
+/// several companies. Inside a company's transaction the app role sees only
+/// that company's members: other people cannot be listed, read, counted or
+/// changed. Outside one (sign-in, before a company is chosen) it still finds
+/// any user, as sign-in needs.
+#[laravel::test]
+async fn a_company_sees_only_its_own_users(_app: Application) -> laravel::Result<()> {
+    let f = two_companies().await?;
+    let carol = db::query!(
+        "INSERT INTO users (name, email, password, created_at, updated_at)
+         VALUES ('Carol', 'carol@both.test', 'x', now(), now()) RETURNING id"
+    )
+    .insert_returning_id()
+    .await?
+    .expect("user id");
+    fixtures::member(f.acme, carol, "member").await?;
+    fixtures::member(f.bravo, carol, "member").await?;
+
+    let all = "SELECT email FROM users ORDER BY email";
+    let acme = tenancy::within(f.acme, async |tx| emails(tx, all).await).await?;
+    assert_eq!(acme, ["alice@acme.test", "carol@both.test"]);
+    let bravo = tenancy::within(f.bravo, async |tx| emails(tx, all).await).await?;
+    assert_eq!(bravo, ["bob@bravo.test", "carol@both.test"]);
+
+    let bob = f.bob;
+    let (by_id, counted, renamed) = tenancy::within(f.acme, async |tx| {
+        let by_id = db::query!(tx, "SELECT email FROM users WHERE id = {bob}")
+            .select()
+            .await?
+            .len();
+        let counted: Option<i64> = db::query!(tx, "SELECT count(*) FROM users")
+            .scalar()
+            .await?;
+        let renamed = db::query!(tx, "UPDATE users SET name = 'Taken' WHERE id = {bob}")
+            .update()
+            .await?;
+        Ok((by_id, counted, renamed))
+    })
+    .await?;
+    assert_eq!((by_id, counted, renamed), (0, Some(2), 0));
+
+    // As the app role with no company set, as at sign-in.
+    let found = db::transaction(async |tx| {
+        tx.query("SET LOCAL ROLE recordant_app")
+            .unprepared()
+            .await?;
+        emails(tx, "SELECT email FROM users WHERE email = 'bob@bravo.test'").await
+    })
+    .await?;
+    assert_eq!(found, ["bob@bravo.test"]);
+
+    let name: Option<String> = db::query!("SELECT name FROM users WHERE id = {bob}")
+        .scalar()
+        .await?;
+    assert_eq!(name.as_deref(), Some("Bob"));
+
+    Ok(())
+}

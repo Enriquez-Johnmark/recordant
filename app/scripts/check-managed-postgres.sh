@@ -80,9 +80,11 @@ INSERT INTO companies (id, name, slug) VALUES
     ('01KC0000000000000000000ACM', 'Acme', 'acme'),
     ('01KC0000000000000000000BRV', 'Bravo', 'bravo');
 INSERT INTO users (name, email, password, created_at, updated_at)
-    VALUES ('Alice', 'alice@acme.test', 'x', now(), now());
+    VALUES ('Alice', 'alice@acme.test', 'x', now(), now()), ('Bob', 'bob@bravo.test', 'x', now(), now());
 INSERT INTO memberships (company_id, user_id, role)
-    SELECT c.id, u.id, 'owner' FROM companies c, users u WHERE c.slug = 'acme' AND u.email = 'alice@acme.test';
+    SELECT c.id, u.id, 'owner' FROM companies c, users u WHERE c.slug = 'acme' AND u.email = 'alice@acme.test'
+    UNION ALL
+    SELECT c.id, u.id, 'owner' FROM companies c, users u WHERE c.slug = 'bravo' AND u.email = 'bob@bravo.test';
 SQL
 
 # The checks. Each failure raises an error, which fails this script.
@@ -116,9 +118,13 @@ BEGIN
     IF found IS DISTINCT FROM ARRAY[acme] THEN
         RAISE EXCEPTION 'sign-in lookup returned % (expected {%})', found, acme;
     END IF;
-    SELECT count(*) INTO seen FROM memberships;
+    SELECT count(*) INTO seen FROM memberships WHERE company_id = acme;
     IF seen <> 0 THEN
         RAISE EXCEPTION 'the app role in Bravo sees % of Acme''s memberships (expected 0)', seen;
+    END IF;
+    SELECT count(*) INTO seen FROM memberships;
+    IF seen <> 1 THEN
+        RAISE EXCEPTION 'the app role in Bravo sees % memberships (expected its own 1)', seen;
     END IF;
     RESET ROLE;
 
@@ -160,4 +166,11 @@ refused_as_app "permission denied for table companies" "INSERT INTO companies (i
 seen=$(as_app -At -c "BEGIN" -c "SELECT set_config('app.company_id', '01KC0000000000000000000ACM', true)" -c "SELECT count(*) FROM memberships" -c "COMMIT" | sed -n 2p)
 [[ "$seen" == 1 ]] || { echo "As the app's login in Acme, expected Acme's 1 membership, saw $seen" >&2; exit 1; }
 
-echo "Managed PostgreSQL check passed: provisioned roles, migrations as an ordinary user, isolation and sign-in lookup hold, no company means an error, and the app's login cannot escape."
+# users (W1.11): sign-in finds anyone before a company is chosen; inside a
+# company only its members are visible.
+found=$(as_app -At -c "SELECT email FROM users WHERE email = 'bob@bravo.test'")
+[[ "$found" == bob@bravo.test ]] || { echo "As the app's login with no company, sign-in could not find bob@bravo.test (got '$found')" >&2; exit 1; }
+seen=$(as_app -At -c "BEGIN" -c "SELECT set_config('app.company_id', '01KC0000000000000000000ACM', true)" -c "SELECT string_agg(email, ',' ORDER BY email) FROM users" -c "COMMIT" | sed -n 2p)
+[[ "$seen" == alice@acme.test ]] || { echo "As the app's login in Acme, expected only Acme's users, saw '$seen'" >&2; exit 1; }
+
+echo "Managed PostgreSQL check passed: provisioned roles, migrations as an ordinary user, isolation and sign-in lookup hold, users are scoped to their company, no company means an error, and the app's login cannot escape."
