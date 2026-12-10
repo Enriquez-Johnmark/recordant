@@ -1,0 +1,174 @@
+# How we test Recordant
+
+This is the working guide for tests in `app/`. The rules come from [ROADMAP.md §13](../planning/ROADMAP.md#13-quality-and-verification-track) (Q2) and §2 rules 14–17. The tools are the ones **Laravel for Rust 0.3.0** gives us. Its own guide is `docs/testing.md` in the `laravel-rust` crate.
+
+A test is only worth having if it fails when the behaviour breaks. Every rule below serves that.
+
+## 1. Rules
+
+1. **Every change comes with tests.** A pull request or push that changes behaviour without a test is not done (§12, definition of done).
+2. **A bug fix starts with a failing test.** Write the test, watch it fail for the reason in the bug report, then fix the code (§2 rule 15).
+3. **Test the refusal, not only the success.** For every permission, guard or validation, one test proves that the allowed case works and one proves that the refused case is refused. A guard tested only on the happy path is not tested.
+4. **Assert what must not be there.** Pages must not carry secrets or another company's data: use `.missing(...)` on Inertia props and `assert_database_missing` for rows.
+5. **Nothing skips silently.** A test that cannot run fails. Upload tests need an S3 server; with `REQUIRE_STORAGE=1` (CI and `scripts/check.sh`) a missing server is a failure. `#[ignore]` needs a written reason, and CI checks it (§2 rule 16).
+6. **No sleeps, no real clock.** Move time with `app.travel(...)`. Code reads time with `laravel::now()` (or `mfa::now()`, which wraps it), never `SystemTime::now()`, so tests can control it.
+7. **No fixed IDs.** IDs keep counting across tests because rollbacks do not reset sequences. Use the IDs the code returns.
+8. **Each test stands alone.** It creates the rows it needs, in the test, so a reader sees what it relies on. No test depends on another test's rows or order.
+9. **The database enforces the rules, and the tests prove it.** Company isolation, write-once tables and role limits are tested at the database level, as the restricted role, not only through HTTP (§2 rule 17).
+10. **Test names say the behaviour.** `a_company_cannot_write_into_another_company`, not `test_insert_2`.
+
+## 2. The tools
+
+### Test functions
+
+Integration tests live in `tests/`. Each test is marked `#[laravel::test]`:
+
+```rust
+use laravel::testing::prelude::*;
+
+#[laravel::test]
+async fn the_inbox_needs_sign_in(app: Application) -> laravel::Result<()> {
+    app.get("/inbox").await.assert_redirect_to("/login");
+    Ok(())
+}
+```
+
+- A test that takes `app: Application` gets a fresh application of its own: its own services, clock and database copy. Tests run in parallel and do not affect each other.
+- Name it `_app` when the test only needs to run inside the application (for example, to call `tenancy::within` or `laravel::config()`).
+- A test with no parameters is a plain unit test and boots nothing.
+- Tests may be `async` and return `laravel::Result<()>` so `?` works.
+
+### Test configuration
+
+`src/testing.rs` builds the test application with `for_testing(env!("CARGO_MANIFEST_DIR"))`:
+
+- It reads `.env` (or `.env.testing` if that file exists); shell variables win.
+- It sets fast, in-memory settings: sessions, cache, queue (`sync`, so queued jobs run during the test), mail and SMS to the log, 4 bcrypt rounds, `SESSION_LIFETIME=60` (the idle timeout under test).
+- `.refresh_database()` gives each test its own migrated database copy (see §2 Database).
+
+A test that needs different settings names its own builder: `#[laravel::test(app = app_with_x)]`, where `app_with_x` starts from `app::testing::configure()` and chains `with_env(...)`.
+
+### HTTP requests
+
+`app.get(...)`, `app.post(...)` and the other verbs send a request through the full middleware, routing and error handling, without a network port. Useful parts:
+
+| Tool | Use |
+|---|---|
+| `.form([...])`, `.json(...)` | Send input |
+| `.acting_as(&user)` | Send as a signed-in user |
+| `.with_cookies_from(&response)` | Carry the session from an earlier response (two-step sign-in) |
+| `assert_ok`, `assert_forbidden`, `assert_not_found`, … | Status |
+| `assert_redirect_to("/login")` | Redirects |
+| `assert_invalid([...])` | Validation errors on named fields |
+| `assert_authenticated_as(&user)`, `assert_guest()` | Who is signed in after the request |
+| `assert_see`, `assert_json_path` | Content |
+| `assert_error::<E>()`, `assert_reported::<E>()`, `assert_nothing_reported()` | Errors by type, not by HTML text |
+
+### Inertia pages
+
+From `tests/inbox.rs`, where a second company with three items of its own exists in the same test:
+
+```rust
+app.get("/inbox")
+    .acting_as(&alice)
+    .await
+    .assert_inertia()
+    .component("Inbox")
+    .equals("company", "acme")
+    .equals("waiting", 2)
+    .equals("items.0.filename", "scan_0.pdf")
+    .missing("items.2")
+    .missing("auth.user.password")
+    .missing("auth.user.mfa_secret");
+```
+
+`.has(...)` checks that a prop exists and `.prop(...)` returns its value for further checks. Every page test checks the component name and the props the page needs, and uses `.missing(...)` for anything secret (password hashes, MFA secrets, storage keys) or belonging to another company.
+
+### Database
+
+`refresh_database` gives each test a numbered copy of the database built from the migrations. The test runs in a transaction that is never committed, so its rows disappear when it ends. The copies are kept between runs and rebuilt when application code or a migration changes; `touch src/app.rs` forces a rebuild.
+
+Assertions:
+
+| Assertion | Checks |
+|---|---|
+| `app.assert_database_has(table, json!({...}))` | A row has all these values |
+| `app.assert_database_missing(table, json!({...}))` | No row has all these values |
+| `app.assert_database_count(table, n)` / `assert_database_empty(table)` | Row count |
+| `app.assert_model_exists(&m)` / `assert_model_missing(&m)` | A model's row is there or gone |
+
+`timestamptz` values are written as PostgreSQL prints them: `2026-10-23 12:00:00+00`.
+
+Things to know:
+
+- **The test connection is a superuser in CI** (the PostgreSQL service user). Superusers ignore row-level security. Isolation tests must therefore run their queries inside `tenancy::within(company, ...)`, which sets the company and drops to the restricted `recordant_app` role, exactly as the application does. A query outside it proves nothing about isolation.
+- **Rows are not visible to other processes.** A worker started outside the test cannot see them. Jobs are tested by running them in the test (the queue is `sync`); the separate-worker path is covered by the browser check.
+- **Migrations must be safe to run in parallel on an empty server.** Each CI run starts with a new PostgreSQL server, and the test copies migrate at the same time. Cluster-wide objects such as roles must be created in a way that tolerates a parallel run (see `database/sql/0002_tenancy.sql`). The first CI run found this bug.
+
+### Fakes
+
+Code that talks to the outside world is faked in tests. Each fake is a guard that stays active until dropped, so bind it to a name:
+
+```rust
+let mail = mail::fake();
+// ... act ...
+// mail assertions
+```
+
+Fakes are available for mail, queue, storage, HTTP client, events, notifications, processes, SMS, feature flags and broadcasting. Our own services (OCR, virus scan, payment) get a `fake()` constructor and are put in with `app.swap(Service::fake())`, or `app.swap_as(...)` for a trait. Swap before the request that uses the service.
+
+A fake proves our side of the contract. It does not prove the real service behaves the same way, so every outside service also has a test against the real thing (or a faithful local copy, such as the S3 server in CI) before Gate A (D-133).
+
+### Time
+
+`app.travel(61.minutes())`, `app.travel_to(time)`, `app.freeze_time()`, `app.freeze_second()` and `app.travel_back()` move the test application's own clock. Expiry, idle timeouts, retention periods and authenticator codes are all tested this way. Example: the idle-timeout test signs in, travels 59 minutes (still signed in), then 61 more (sent to sign-in).
+
+### Without a request
+
+`app.resolve::<T>().await` returns the same service the handlers get, for testing it directly. `app.command("name --flag")` runs a console command and checks its exit status and output (`assert_successful`, `assert_output_contains`, `assert_error_output_contains`).
+
+## 3. What each kind of change needs
+
+| Change | Tests it needs |
+|---|---|
+| Route or handler | Feature test through `app.get/post`: signed out, wrong user or company (refused), right user (allowed), bad input (`assert_invalid`) |
+| Inertia page | `assert_inertia`: component, required props, `.missing(...)` for secrets and other companies' data |
+| Table, policy, trigger or grant | Database test inside `tenancy::within`: the allowed write works, the forbidden one fails, and the other company sees nothing |
+| Anything with a company | Two companies in the test; prove each sees only its own |
+| Time-based rule | `app.travel` just before and just after the limit |
+| Job | Run the job in the test; assert the rows and stored files; test the failure path |
+| Outside service | Fake or swapped service in the test; a real-infrastructure test before Gate A |
+| Console command | `app.command(...)` with exit status and output |
+| Front end | Type check and build now; ESLint, unit tests and a browser test as they arrive (Q7) |
+| Bug fix | A test that failed before the fix, named for the behaviour |
+
+## 4. Running tests
+
+```bash
+REQUIRE_STORAGE=1 cargo test --locked      # all Rust tests; storage required
+cargo test tenancy                          # only tests whose names contain "tenancy"
+cargo nextest run                           # same tests with nextest, if installed
+scripts/check.sh                            # every CI check, in CI's order; run before each push
+```
+
+The tests need PostgreSQL (with a user that may create databases) and, for uploads, the S3 server from `scripts/s3-setup.py`. See [README.md](README.md).
+
+CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs the same checks on every push to `main`, on pull requests, weekly and on demand, against a new PostgreSQL 16 server and a local S3 server each time.
+
+## 5. The current suite
+
+28 tests:
+
+| File | Tests | What they prove |
+|---|---|---|
+| `tests/tenancy.rs` | 9 | Each company sees only its own documents, by list and by ID; without a company nothing is visible; no writes into another company; a version cannot point at another company's document; file versions and the log are write-once for the app; memberships are listed per user; the app role has no special powers |
+| `tests/auth.rs` | 9 | A wrong password is refused; a password alone does not sign in; password then code signs in; wrong and reused codes are refused; the code step expires after five minutes; first sign-in enrols an authenticator; guests cannot reach the Inbox; sessions end after 60 idle minutes |
+| `tests/uploads.rs` | 5 | An interrupted upload resumes and becomes a document; a disguised program is rejected; file checks use content, not names; another user cannot touch my upload; the web process cannot write checked files |
+| `tests/inbox.rs` | 4 | The Inbox lists ready items oldest first and shows no other company's items or user secrets; filing moves on to the next item; a folder and a known type are required; nobody else can file my items |
+| `tests/home.rs` | 1 | The welcome page renders |
+
+`tests/browser/inbox-flow.cjs` is the browser check of the whole flow (see README). It is run by hand for now; it joins CI with the Playwright suite (Q7).
+
+## 6. Checking that a test can fail
+
+A test that cannot fail is worse than none, because it gives false comfort. When a test guards a security or data rule, break the rule on purpose once and watch the test fail, then restore the code. For example, the Inbox test above was checked by listing uploads outside `tenancy::within` and without the user filter: it failed at `waiting` (5 instead of 2). Mutation testing (`cargo mutants`, Q3) will do this automatically for critical code.
