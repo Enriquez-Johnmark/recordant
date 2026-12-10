@@ -2559,3 +2559,50 @@ Goal: bigger search, more processing power and enterprise needs, each built only
 
 ---
 
+## 9. Gate checklists
+
+A gate is passed only when every item is checked with evidence. The owner signs each gate (PD-05).
+
+### Gate 0 — Framework decision
+
+- [x] All six D-122 criteria pass or partly pass, recorded in the spike report.
+- [ ] Owner's go or fallback decision recorded (PD-01, W0.7).
+
+### Gate A — Own-company pilot
+
+- [ ] Stages 0–7 built (W0.1–W7.7 done).
+- [ ] Isolation suite green on the release being deployed (W1.11).
+- [ ] Manual two-company check done (W7.8, D-091).
+- [ ] Only our company is switched on.
+- [ ] Hosting chosen and meeting D-125 (CT-08, W7.7).
+- [ ] Processing server isolated (W3.5).
+- [ ] Point-in-time restore and Original-file versioning on (W7.5, W3.1).
+- [ ] Alerts going to the named on-call people (W7.6, CT-09).
+- [ ] Inbox visibility enforced (W3.7, D-092).
+- [ ] Our company has enough paper for a meaningful pilot (D-017).
+
+### Gate B — First external client
+
+- [ ] Chain, digest, verification and fixity checks running in production (W8.1).
+- [ ] Locked backups live and the first restore drill recorded (W8.2).
+- [ ] Purge ledger working (W7.4).
+- [ ] MFA enforced for admins (W8.3).
+- [ ] Interim support policy written (W8.4).
+- [ ] Exit runbook tested (W8.5).
+- [ ] OCR benchmark and search-and-leak test passed (W8.6).
+- [ ] Pilot report written (W8.6).
+- [ ] NPC registration and DPO (CT-01); addendum, sub-processor list and incident procedure (CT-06).
+- [ ] Lawyer review of the claims list, or open items recorded as accepted risks (CT-07).
+- [ ] Final brand cleared: trademark and domain (CT-11, D-132).
+- [ ] First client meets D-127; free-pilot terms in writing (CT-12, D-126).
+
+### Second-client gate
+
+- [ ] Support-access workflow with break-glass built and tested (W9.1).
+- [ ] Second quarterly restore drill done (W9.8).
+- [ ] First client stable for 6 weeks.
+- [ ] Risk register reviewed ([Section 19](sections/19-risk-register.md)).
+- [ ] Written promise not to start a second client earlier (D-109).
+
+---
+
