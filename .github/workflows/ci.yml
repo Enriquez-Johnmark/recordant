@@ -38,6 +38,10 @@ jobs:
           POSTGRES_USER: recordant
           POSTGRES_PASSWORD: recordant
           POSTGRES_DB: recordant
+          # A Philippine server's time zone, not UTC, so every test runs where
+          # a time stored without a zone would be eight hours off (W1.12).
+          # Local runs keep UTC, which covers the other case.
+          TZ: Asia/Manila
         ports:
           - 5432:5432
         options: >-
@@ -89,6 +93,8 @@ jobs:
       - name: Migrations as an ordinary user (managed PostgreSQL)
         run: |
           command -v psql || { sudo apt-get update -q && sudo apt-get install -y -q postgresql-client; }
+          zone=$(psql "$DATABASE_URL" -Atc 'SHOW TimeZone')
+          [ "$zone" = Asia/Manila ] || { echo "PostgreSQL's time zone is $zone, not Asia/Manila"; exit 1; }
           scripts/check-managed-postgres.sh
 
       - name: Lints (warnings are errors)
