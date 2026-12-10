@@ -31,7 +31,7 @@ A superuser skips row-level security. So:
 ## Data
 
 - `refresh_database()` is on in `src/testing.rs`. Each test runs in a rolled-back transaction on its own database copy, so never write cleanup code.
-- Seed company data with `app::testing::fixtures::{company, member, document}`, and users with `create!(User { ... })`.
+- Seed company data with `app::testing::fixtures::{company, member, document}`, and users with `fixtures::user(name, email)` (verified, password `fixtures::PASSWORD`) or `fixtures::unverified_user`. `fixtures::sign_in(&app, &user, password)` signs in through both steps for a real session; `acting_as` skips them.
 - Never hard-code ids: use the returned `Ulid` or `user.id`.
 - Every test needs PostgreSQL. The upload tests also need the S3-compatible server (`moto_server` on port 9000, see `README.md`); `scripts/check.sh` and CI refuse to let them skip.
 

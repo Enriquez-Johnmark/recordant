@@ -14,8 +14,10 @@ Adapted from the Laravel for Rust starter template's skill (see `../README.md`).
 - Mark auth pages with `#[laravel::auth::page(...)]` only for pages the app has.
 - Take the signed-in user as `Authenticated<User>`. Protect route groups with the `Authenticate` middleware; never hand-roll session checks.
 - **In Recordant:** sign-in is two steps: password, then an authenticator code (`src/mfa.rs`, D-058). The code step is reachable only after the password step, and the code expires. There is never an SMS option.
-- **In Recordant:** sign-in and code attempts are rate limited per normalised (lower-cased) email. Every new auth endpoint (reset, verification, invitations, password re-entry) gets a limit and a lockout test.
-- **In Recordant:** messages never reveal whether an email address has an account (W1.3).
+- **In Recordant:** wrong passwords and codes go through `src/lockout.rs` (W1.3): 5 a minute per address and IP address, 100 an hour per IP address, and 10 in 15 minutes lock the address for 15 minutes; all keyed by the lower-cased address, never by whether it has an account; a password reset lifts the lock. Every new auth endpoint (invitations, password re-entry) gets a limit and a lockout test.
+- **In Recordant:** a form that sets a password validates it with `#[validate(bail, required, password, confirmed, GoodPassword)]` (`src/passwords.rs`): 12 to 64 characters, not common, not the email name or the app's name, not in a breach (Pwned Passwords range API, faked in tests with `client::fake()`). No composition rules, no forced changes.
+- **In Recordant:** company routes sit behind `RequireVerifiedEmail` (W1.3); the first link is sent when the person finishes signing in. Password reset is the framework's `Passwords<User>` (`src/http/handlers/passwords.rs`): one-time, 60 minutes, and it does not sign in.
+- **In Recordant:** messages never reveal whether an email address has an account (W1.3): sign-in, the link request, the reset form and the lock read the same for both, and `tests/passwords.rs` and `tests/lockout.rs` check it.
 - **In Recordant:** sessions end after 60 idle minutes and 12 hours in total (W1.7). Read the time with `laravel::now()` / `mfa::now()` so tests can travel in time.
 
 ## Authorization

@@ -13,6 +13,7 @@ Commands below run from the repository root.
 - `src/abilities.rs`: **the ability check**. Handlers get their company from `abilities::require(session, user, Ability::...)`, which answers 403 when the person's role lacks the ability. `src/roles.rs`: role changes (admins only, logged).
 - `src/models/`: models (only for tables without `company_id`).
 - `src/jobs/`: queued jobs. The scan job runs on the separate worker.
+- `src/passwords.rs`: the rules for a new password (`GoodPassword`). `src/lockout.rs`: sign-in slow-down and lockout.
 - `src/mfa.rs`: authenticator-app codes. `src/storage.rs`: S3 clients.
 - `src/testing.rs`: test application and fixtures.
 - `database/migrations/` and `database/sql/`: forward-only migrations; our tables are created in SQL.
