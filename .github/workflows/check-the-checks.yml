@@ -1,0 +1,99 @@
+# Proves that every check can fail (ROADMAP Q1): app/scripts/check-the-checks.sh
+# plants one break per check in a throw-away copy and requires that check to
+# fail for that reason. Runs when a check or its configuration changes,
+# weekly, and on demand. It never changes main.
+name: Check the checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/**"
+      - ".semgrep/**"
+      - "app/scripts/**"
+      - "app/deny.toml"
+      - "app/.oxlintrc.json"
+      - "app/tsconfig.json"
+      - "app/rust-toolchain.toml"
+      - "app/package.json"
+      - "app/Cargo.toml"
+  schedule:
+    - cron: "53 3 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: app
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  prove:
+    name: Every check fails on a planted break
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: recordant
+          POSTGRES_PASSWORD: recordant
+          POSTGRES_DB: recordant
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U recordant"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://recordant:recordant@127.0.0.1/recordant
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: app
+
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        with:
+          tool: cargo-deny,cargo-llvm-cov
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Start S3-compatible storage, install Semgrep and the npm packages
+        run: |
+          python -m pip install --quiet "moto[server]==5.2.7" "semgrep==1.189.0"
+          moto_server -H 127.0.0.1 -p 9000 > "$RUNNER_TEMP/moto.log" 2>&1 &
+          for i in $(seq 1 30); do
+            python -c "import socket; socket.create_connection(('127.0.0.1', 9000), 1)" 2>/dev/null && break
+            sleep 1
+          done
+          python scripts/s3-setup.py
+          command -v psql || { sudo apt-get update -q && sudo apt-get install -y -q postgresql-client; }
+          npm ci
+          cp .env.example .env
+
+      - name: Plant a break for each check and require it to fail
+        run: scripts/check-the-checks.sh
