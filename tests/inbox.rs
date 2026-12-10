@@ -205,6 +205,18 @@ async fn captured(company: Ulid, user: &User, name: &str) -> laravel::Result<(St
     Ok((upload.to_string(), document))
 }
 
+/// A member of `company` with the role named `role`.
+async fn colleague(company: Ulid, name: &str, email: &str, role: &str) -> laravel::Result<User> {
+    let user = create!(User {
+        name: name,
+        email: email,
+        password: "correct horse battery"
+    })
+    .await?;
+    fixtures::member(company, user.id, role).await?;
+    Ok(user)
+}
+
 /// D-092, W1.8: in the same company, an Inbox item is seen and filed only by
 /// the person who captured it and by Inbox reviewers. To a colleague without
 /// the ability it does not exist.
@@ -213,22 +225,9 @@ async fn only_the_capturer_and_inbox_reviewers_see_an_item(
     app: Application,
 ) -> laravel::Result<()> {
     let company = fixtures::company("Dela Cruz Trading", "dela-cruz").await?;
-    let mut people = Vec::new();
-    for (name, email, role) in [
-        ("Ana", "ana@delacruz.test", "Staff"),
-        ("Ben", "ben@delacruz.test", "Staff"),
-        ("Rosa", "rosa@delacruz.test", "Admin"),
-    ] {
-        let user = create!(User {
-            name: name,
-            email: email,
-            password: "correct horse battery"
-        })
-        .await?;
-        fixtures::member(company, user.id, role).await?;
-        people.push(user);
-    }
-    let [ana, ben, rosa] = <[User; 3]>::try_from(people).ok().expect("three people");
+    let ana = colleague(company, "Ana", "ana@delacruz.test", "Staff").await?;
+    let ben = colleague(company, "Ben", "ben@delacruz.test", "Staff").await?;
+    let rosa = colleague(company, "Rosa", "rosa@delacruz.test", "Admin").await?;
     let (ana_upload, _) = captured(company, &ana, "ana_receipt.pdf").await?;
     let (ben_upload, ben_doc) = captured(company, &ben, "ben_contract.pdf").await?;
 
