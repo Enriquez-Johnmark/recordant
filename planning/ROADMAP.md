@@ -2539,3 +2539,23 @@ Goal: Recordant opens up to other software, phones, self-sign-up and paying cust
 
 ---
 
+### Stage 16 — Scale and enterprise
+
+Goal: bigger search, more processing power and enterprise needs, each built only when its trigger happens.
+
+| ID | Work item | Feature | Trigger (start only when) | Acceptance criteria |
+|---|---|---|---|---|
+| W16.1 | Search engine behind the search port | F16.1 | A D-064 trigger from W4.7 holds for two weeks | Meilisearch (or similar) passes the same contract and leak tests as the PostgreSQL adapter; the access filter still runs inside each query |
+| W16.2 | Separate OCR server and autoscaling workers | F16.2 | The OCR backlog stays above its limit (W4.3) | Backlog returns under the limit at peak load; workers keep the W3.5 isolation |
+| W16.3 | Per-company encryption keys | F16.3 | A contract requires it (D-059) | Each company's files use their own key; destroying the key makes the files unreadable (crypto-shredding test) |
+| W16.4 | Philippine or government hosting | F16.4 | RS-01 and a client require it (D-076, D-117) | The environment from W7.7 runs on the required hosting and passes the Gate A infrastructure checks |
+| W16.5 | Load test | F16.5 | About 1 million Documents in sight | Search, upload and preview times recorded at 1 million Documents and within the targets set before the test |
+| W16.6 | Yearly penetration test and full rebuild drill | F16.6 | Yearly, from the first paying client | External test report with findings closed or accepted; rebuild done by someone who didn't write the runbook |
+| W16.7 | ISO 27001 evidence | F16.7 | The company pursues certification (D-011, D-028) | Access, log and backup evidence can be produced for an auditor |
+| W16.8 | Security hardening | F16.8 | Risk register review or a client requirement | Sandboxed in-browser PDF viewer, second scan engine, content disarm, stronger sandboxing (for example gVisor), Inbox rescans on new signatures, archive unpacking and SIEM export, each with its own test |
+| W16.9 | Recovery extras | F16.9 | About 1 TB stored, or a client requirement (D-080; R19) | Per-company copy-back tool, a third backup copy with another provider, and cheaper storage replication, each tested by a restore |
+
+**Status of every Stage 16 item:** Pending.
+
+---
+
