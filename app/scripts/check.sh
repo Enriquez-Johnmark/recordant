@@ -2,7 +2,7 @@
 # Runs the same checks as CI (.github/workflows/ci.yml), in the same
 # order, and stops at the first failure. Run it before every push to main.
 #
-# Needs: PostgreSQL (DATABASE_URL in .env) and an S3-compatible server on
+# Needs: PostgreSQL (DATABASE_URL in .env, a superuser), psql, and an S3-compatible server on
 # 127.0.0.1:9000 with the buckets from scripts/s3-setup.py. Upload tests do
 # not skip here: REQUIRE_STORAGE=1 makes a missing server a failure.
 #
@@ -15,6 +15,9 @@ step() { printf '\n==> %s\n' "$1"; }
 
 step "Rust formatting"
 cargo fmt --all --check
+
+step "Migrations as an ordinary user (managed PostgreSQL)"
+scripts/check-managed-postgres.sh
 
 step "Rust lints (warnings are errors)"
 cargo clippy --all-targets --locked -- -D warnings

@@ -81,6 +81,13 @@ jobs:
       - name: Formatting
         run: cargo fmt --all --check
 
+      # Before the tests, while the server is new: the migrations run as an
+      # ordinary user and create the roles themselves, as on managed PostgreSQL.
+      - name: Migrations as an ordinary user (managed PostgreSQL)
+        run: |
+          command -v psql || { sudo apt-get update -q && sudo apt-get install -y -q postgresql-client; }
+          scripts/check-managed-postgres.sh
+
       - name: Lints (warnings are errors)
         run: cargo clippy --all-targets --locked -- -D warnings
 
