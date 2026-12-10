@@ -18,6 +18,9 @@ TARGET_CRITICAL = 95.0
 # Security-critical modules and their floors (measured 2026-12-10).
 CRITICAL = {
     "src/tenancy.rs": 97.0,
+    # The ability check and role changes (W1.8), measured 2026-12-11.
+    "src/abilities.rs": 95.0,
+    "src/roles.rs": 96.0,
     "src/http/handlers/auth.rs": 96.0,
     "src/http/handlers/inbox.rs": 96.0,
     "src/http/handlers/uploads.rs": 95.0,
