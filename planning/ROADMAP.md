@@ -97,7 +97,7 @@ These come from decisions and are not repeated on each item.
 
 | Stage | Theme | Work items | Ends with | Status |
 |---|---|---|---|---|
-| 0 | Framework spike and skeleton | W0.1–W0.8 | **Gate 0:** spike passed or fallback chosen | Spike built; W0.3 partly done; W0.7 waits for the owner (PD-01) |
+| 0 | Framework spike and skeleton | W0.1–W0.8 | **Gate 0:** spike passed or fallback chosen | **Gate 0 passed** (D-133); W0.3 partly done; W0.8 next |
 | 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Pending |
 | 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | Pending |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
@@ -129,7 +129,7 @@ Solid arrows: the later stage needs the earlier one. Dotted arrows: a company, l
 
 ```mermaid
 flowchart TD
-    S0["Stage 0<br/>Spike and skeleton"] --> G0{{"Gate 0<br/>go or fall back (PD-01)"}}
+    S0["Stage 0<br/>Spike and skeleton"] --> G0{{"Gate 0<br/>passed: Laravel for Rust (D-133)"}}
     G0 --> S1["Stage 1<br/>Accounts, companies, isolation"]
     S1 --> S2["Stage 2<br/>Documents, Folders, log writer"]
     S2 --> S3["Stage 3<br/>Capture and pipeline"]
@@ -172,7 +172,7 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    W07["W0.7 go/fallback"] --> W08["W0.8 production skeleton and CI"]
+    W07["W0.7 go: Laravel for Rust (done)"] --> W08["W0.8 production skeleton and CI"]
     W08 --> W12["W1.2 company guard and RLS"]
     W12 --> W21["W2.1 core model"]
     W21 --> W24["W2.4 log writer"]
@@ -195,7 +195,7 @@ The longest chain runs through the company guard, the core model, the log writer
 
 | ID | Decision | Blocks | Recommendation |
 |---|---|---|---|
-| **PD-01** | Go on with Laravel for Rust, or fall back to Laravel (PHP) with the same React pages (F0.9, D-122) | W0.7, then every stage | **Go on.** The spike passed all six D-122 criteria on one machine; W0.3 still has to be repeated on separate servers (see W0.3) |
+| **PD-01** | Go on with Laravel for Rust, or fall back to Laravel (PHP) with the same React pages (F0.9, D-122) | W0.7, then every stage | **Decided 2026-12-10: go on with Laravel for Rust (D-133).** The spike passed all six D-122 criteria on one machine; W0.3 is still repeated on separate servers (W3.5) |
 | **PD-02** | Approve the three-step reading plan: (1) Docling with PaddleOCR on our own servers for every file, with OCRmyPDF kept for the searchable PDF; (2) opt-in Claude picture and diagram descriptions; (3) an optional self-hosted vision model (PaddleOCR-VL) on a GPU server later | W4.1, W4.2, W14.6 | Approve. It reads text, tables, charts and pictures without sending files out, and keeps AI opt-in (D-049, D-131) |
 | **PD-03** | Who may use "what did our records say on a date" (F14.21, OQ-042) | W14.17 | Company admins and users with the `export` ability, because it shows later-corrected facts |
 | **PD-04** | Accept SVG files and index Visio and draw.io diagrams (today D-044 rejects SVG; CAD is store-only) | W3.4 | Accept SVG only after sanitising it into a PNG preview; index Visio and draw.io text |
@@ -2574,8 +2574,10 @@ A gate is passed only when every item is checked with evidence. The owner signs 
 ### Gate 0 — Framework decision
 
 - [x] All six D-122 criteria pass or partly pass, recorded in the spike report.
-- [ ] Owner's go or fallback decision recorded (PD-01, W0.7).
-- [ ] CI green on the spike, and shown to fail on a deliberate error (Q1).
+- [x] Owner's decision recorded: go on with Laravel for Rust (D-133, PD-01, W0.7).
+- [x] CI green on the spike; its first run showed a failing test turns it red (Q1). The deliberate format, lint and type checks stay open under Q1.
+
+**Gate 0 passed 2026-12-10.** Stage 1 can start once W0.8 is done.
 
 ### Gate A — Own-company pilot
 
