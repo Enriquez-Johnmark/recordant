@@ -1,7 +1,7 @@
-# CI for the Stage 0 spike (spike/recordant). The same checks run locally with
-# spike/recordant/scripts/check.sh. A red run on main is fixed before any other
-# work (ROADMAP Q1). Actions are pinned to full commit SHAs (ROADMAP Q6).
-name: Spike CI
+# CI for the Recordant app (app/). The same checks run locally with
+# app/scripts/check.sh. A red run on main is fixed before any other work
+# (ROADMAP Q1). Actions are pinned to full commit SHAs (ROADMAP Q6).
+name: CI
 
 on:
   push:
@@ -21,7 +21,7 @@ concurrency:
 
 defaults:
   run:
-    working-directory: spike/recordant
+    working-directory: app
 
 env:
   CARGO_TERM_COLOR: always
@@ -59,7 +59,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: spike/recordant
+          workspaces: app
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -100,7 +100,7 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: spike/recordant/package-lock.json
+          cache-dependency-path: app/package-lock.json
 
       - name: Install exact dependencies
         run: npm ci
