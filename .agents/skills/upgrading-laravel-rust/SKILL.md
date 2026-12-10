@@ -5,7 +5,7 @@ description: Upgrades Recordant's pinned laravel-rust version deliberately - rea
 
 # Upgrading Laravel for Rust in Recordant
 
-Adapted from the Laravel for Rust starter template's skill (see `../README.md`). `app/UPGRADING.md` is the project procedure and wins over this summary. Framework upgrades are deliberate, never automatic (RK-86).
+Adapted from the Laravel for Rust starter template's skill (see `../README.md`). `UPGRADING.md` is the project procedure and wins over this summary. Framework upgrades are deliberate, never automatic (RK-86).
 
 ## 1. Record the current version
 
@@ -39,7 +39,7 @@ For each version section newer than the starting version:
 
 ## 5. Re-sync these skills
 
-Compare these skills with the starter template's `.agents/skills/` at the matching release (`app/.agents/skills/README.md` says how). Bring in new framework advice, keep every **In Recordant:** rule, and record the template commit you compared against.
+Compare these skills with the starter template's `.agents/skills/` at the matching release (`.agents/skills/README.md` says how). Bring in new framework advice, keep every **In Recordant:** rule, and record the template commit you compared against.
 
 ## 6. Verify everything
 

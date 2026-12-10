@@ -57,4 +57,4 @@ Tests connect as a **superuser**, and a superuser skips row-level security. So:
 
 ## Before you finish
 
-Run `scripts/check.sh` from `app/`. It runs the ignored-test check, formatting, the managed-PostgreSQL check, clippy, tests with coverage floors, the TypeScript check, oxlint, the build, the dependency audits and Semgrep. Do not lower a coverage floor or weaken a check to get green.
+Run `scripts/check.sh`. It runs the ignored-test check, formatting, the managed-PostgreSQL check, clippy, tests with coverage floors, the TypeScript check, oxlint, the build, the dependency audits and Semgrep. Do not lower a coverage floor or weaken a check to get green.

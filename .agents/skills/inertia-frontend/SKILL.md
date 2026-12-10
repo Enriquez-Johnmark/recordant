@@ -34,7 +34,7 @@ Adapted from the Laravel for Rust starter template's skill (see `../README.md`).
 
 ## Checks (not Vite Plus)
 
-**In Recordant:** the template's Vite Plus checks (`vp check`) are not used here. Run from `app/`:
+**In Recordant:** the template's Vite Plus checks (`vp check`) are not used here. Run from the repository root:
 
 ```sh
 npm run typecheck   # tsc --noEmit

@@ -1,5 +1,5 @@
 // Prints the docs directory bundled with the laravel-rust version in Cargo.lock.
-// Run from app/: node .agents/skills/writing-laravel-rust-apps/scripts/docs-path.mjs
+// Run from the repository root: node .agents/skills/writing-laravel-rust-apps/scripts/docs-path.mjs
 //
 // It asks Cargo for the package metadata without touching the network
 // (--offline), so it only reads crates that are already downloaded. Run
@@ -19,7 +19,7 @@ try {
         }),
     );
 } catch {
-    console.error('cargo metadata failed: run `cargo fetch --locked` in app/ first');
+    console.error('cargo metadata failed: run `cargo fetch --locked` first');
     process.exit(1);
 }
 

@@ -2,9 +2,9 @@
 
 Instructions that coding agents load when they work on a specific area of Recordant. They follow the [Agent Skills](https://agentskills.io) format: one folder per skill, each with a `SKILL.md`.
 
-- **Claude Code** reads them through the root [`.claude/skills/`](../../.claude/skills/), where each skill is a link to the folder here. There is one copy; edit it here.
+- **Claude Code** reads them through [`.claude/skills/`](../../.claude/skills/), where each skill is a link to the folder here. There is one copy; edit it here.
 - **Other agents** that read `.agents/skills/` find them directly.
-- [`app/AGENTS.md`](../../AGENTS.md) lists them, and the root [`CLAUDE.md`](../../CLAUDE.md) imports it.
+- [`AGENTS.md`](../../AGENTS.md) lists them, and [`CLAUDE.md`](../../CLAUDE.md) imports it.
 
 | Skill | Use it for |
 | --- | --- |
@@ -35,9 +35,9 @@ Every Recordant-specific rule is marked **In Recordant:** in the skill text.
 | 403 or 404 for another tenant's record | Always 404 | Another company must not learn a record exists (D-052) |
 | One guard; roles on the user | Roles on the membership (user × company); separate staff accounts | A person can hold different roles in different companies (W1.5, W1.8, W1.1) |
 | Vite Plus check and its type-check script | `npm run lint` (oxlint), `npm run typecheck`, `scripts/check.sh` | Our tool choices (W0.8, Q7) |
-| `version = "0.x"` and `cargo update` | Exact pin `=0.3.0`; run check-the-checks after an upgrade | Upgrades are deliberate (RK-86, `app/UPGRADING.md`) |
+| `version = "0.x"` and `cargo update` | Exact pin `=0.3.0`; run check-the-checks after an upgrade | Upgrades are deliberate (RK-86, `UPGRADING.md`) |
 | "Comments almost never" | Comments explain why, and name the decision or work item | Reviewers trace code back to the plan |
-| Testing advice | Plus: two-company tests, refusals checked by reason, proof that each test can fail, the superuser caveat | Our quality rules (`app/TESTING.md`, ROADMAP §13) |
+| Testing advice | Plus: two-company tests, refusals checked by reason, proof that each test can fail, the superuser caveat | Our quality rules (`TESTING.md`, ROADMAP §13) |
 
 ## Keeping them true
 

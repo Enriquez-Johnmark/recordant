@@ -1,8 +1,8 @@
 # Recordant application
 
-Recordant is a document management system for Philippine companies. Many client companies share one database, and **company A must never see company B's data**. This folder is the application: Laravel for Rust (`laravel-rust =0.3.0`), Inertia v3 with React 19, TypeScript and Tailwind 4 (shadcn/ui), and PostgreSQL 16 with forced row-level security. The plan and every decision live in `docs/planning/` (`ROADMAP.md`, `DECISION-LOG.md`).
+Recordant is a document management system for Philippine companies. Many client companies share one database, and **company A must never see company B's data**. This repository is the application, in the Laravel for Rust layout: Laravel for Rust (`laravel-rust =0.3.0`), Inertia v3 with React 19, TypeScript and Tailwind 4 (shadcn/ui), and PostgreSQL 16 with forced row-level security. The plan and every decision live in `docs/planning/` (`ROADMAP.md`, `DECISION-LOG.md`).
 
-Commands below run from `app/`.
+Commands below run from the repository root.
 
 ## Layout
 

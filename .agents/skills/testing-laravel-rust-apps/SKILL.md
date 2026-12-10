@@ -5,7 +5,7 @@ description: Writes strong, high-signal tests for Recordant with Laravel for Rus
 
 # Testing Recordant
 
-Adapted from the Laravel for Rust starter template's skill (see `../README.md`). `app/TESTING.md` is the full guide and wins over this summary. Read `testing.md` in the installed docs, plus the "Testing" section of `queues.md`, `mail.md`, `events.md`, `http-client.md` or `filesystem.md` when you fake that subsystem.
+Adapted from the Laravel for Rust starter template's skill (see `../README.md`). `TESTING.md` is the full guide and wins over this summary. Read `testing.md` in the installed docs, plus the "Testing" section of `queues.md`, `mail.md`, `events.md`, `http-client.md` or `filesystem.md` when you fake that subsystem.
 
 ## What to test
 
@@ -33,7 +33,7 @@ A superuser skips row-level security. So:
 - `refresh_database()` is on in `src/testing.rs`. Each test runs in a rolled-back transaction on its own database copy, so never write cleanup code.
 - Seed company data with `app::testing::fixtures::{company, member, document}`, and users with `create!(User { ... })`.
 - Never hard-code ids: use the returned `Ulid` or `user.id`.
-- Every test needs PostgreSQL. The upload tests also need the S3-compatible server (`moto_server` on port 9000, see `app/README.md`); `scripts/check.sh` and CI refuse to let them skip.
+- Every test needs PostgreSQL. The upload tests also need the S3-compatible server (`moto_server` on port 9000, see `README.md`); `scripts/check.sh` and CI refuse to let them skip.
 
 ## Fakes and time
 

@@ -1,11 +1,11 @@
 ---
 name: writing-laravel-rust-apps
-description: Builds and refactors Recordant's Laravel for Rust code using the installed framework's bundled Markdown docs, resource-oriented handlers and idiomatic Laravel for Rust patterns. Use when adding features, routes, handlers, models, migrations, validation, jobs, mail, events, scheduling, or any backend code under app/.
+description: Builds and refactors Recordant's Laravel for Rust code using the installed framework's bundled Markdown docs, resource-oriented handlers and idiomatic Laravel for Rust patterns. Use when adding features, routes, handlers, models, migrations, validation, jobs, mail, events, scheduling, or any backend code in the repository.
 ---
 
 # Writing Laravel for Rust code in Recordant
 
-Adapted from the Laravel for Rust starter template's skill (see `../README.md`). Paths and commands are relative to `app/`. Recordant's own rules are marked **In Recordant:**. Where they differ from general framework advice, they win.
+Adapted from the Laravel for Rust starter template's skill (see `../README.md`). Paths and commands are relative to the repository root. Recordant's own rules are marked **In Recordant:**. Where they differ from general framework advice, they win.
 
 ## 1. Read the installed framework docs first
 
@@ -82,4 +82,4 @@ Start with `<docs>/documentation.md`, or open a guide directly:
 
 ## 5. Finish
 
-Run `scripts/check.sh` from `app/`, and fix the cause of any failure. Never weaken a check to get green.
+Run `scripts/check.sh`, and fix the cause of any failure. Never weaken a check to get green.
