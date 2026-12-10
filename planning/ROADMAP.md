@@ -1675,3 +1675,81 @@ Goal: everything needed to run our own company on Recordant. **Ends with:** Gate
 
 ---
 
+### Stage 8 — First-client readiness → Gate B
+
+Goal: everything needed before a client outside our company stores records with us. **Ends with:** Gate B (see §9).
+
+#### W8.1 — Integrity checks in production
+
+**Status:** Pending · **Features:** F8.1 · **Decisions:** D-061 · **Depends on:** W5.1–W5.3, W7.8
+
+**Acceptance criteria**
+- [ ] Chain, digest, nightly verification and fixity checks run in production for at least two weeks without an unexplained failure.
+
+**Tests:** production job reports.
+
+#### W8.2 — Locked backups and the first restore drill
+
+**Status:** Pending · **Features:** F8.2 · **Decisions:** D-080, D-085 · **Depends on:** W7.5
+
+**Acceptance criteria**
+- [ ] Locked backups in the second region are running.
+- [ ] A full restore drill is done and written up: time taken, problems found, fixes made.
+
+**Tests:** drill record.
+
+#### W8.3 — MFA enforced for admins
+
+**Status:** Pending · **Features:** F8.3 · **Decisions:** D-058 · **Depends on:** W1.6
+
+**Acceptance criteria**
+- [ ] No admin account in production lacks MFA (query).
+- [ ] An admin can't turn off their own MFA.
+
+**Tests:** feature test; production query.
+
+#### W8.4 — Interim support policy
+
+**Status:** Pending · **Features:** F8.4 · **Decisions:** D-095 · **Depends on:** W7.8
+
+**Objective:** Until support access (W9.1) exists, our staff never see client content; help is given by screen-share with the client's admin.
+
+**Acceptance criteria**
+- [ ] Policy written, agreed by the owner, and given to the first client.
+
+**Tests:** written record.
+
+#### W8.5 — Exit runbook tested
+
+**Status:** Pending · **Features:** F8.5 · **Decisions:** D-083 · **Depends on:** W7.3, W7.4
+
+**Acceptance criteria**
+- [ ] The exit runbook is run on a copy of our own company, from export to certificate, and the result is recorded.
+
+**Tests:** written record.
+
+#### W8.6 — Benchmark, search test and pilot report
+
+**Status:** Pending · **Features:** F8.6, F8.7 · **Decisions:** D-017, D-050, D-068 · **Depends on:** W4.8, W7.8
+
+**Acceptance criteria**
+- [ ] OCR benchmark passes the owner's bar; search and leak tests pass (W4.8).
+- [ ] Pilot report written: usage, event volume, operations hours, OCR backlog, Inbox age.
+
+**Tests:** benchmark results; pilot report.
+
+#### W8.7 — Gate B review and company privacy tasks
+
+**Status:** Pending · **Features:** F8.8 · **Decisions:** D-029, D-032, D-109, D-118, D-126, D-127 · **Depends on:** W8.1–W8.6, CT-01, CT-06, CT-07, CT-11, CT-12
+
+**Objective:** Confirm everything on the Gate B checklist (§9) before the first external client.
+
+**Scope:** NPC registration and a named DPO; a data processing addendum with 24-hour breach notice; a sub-processor list; an incident procedure; lawyer review of the claims list; brand and domain cleared; first client chosen with free-pilot terms in writing.
+
+**Acceptance criteria**
+- [ ] Every Gate B item in §9 checked, with evidence.
+- [ ] Owner signs Gate B (PD-05).
+
+**Tests:** written record.
+
+---
