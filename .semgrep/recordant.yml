@@ -47,6 +47,20 @@ rules:
       exclude: ["app/src/testing.rs"]
     pattern-regex: 'db::query!\(\s*"(?:[^"\\]|\\.)*\b(companies|memberships|documents|document_versions|audit_log|uploads)\b'
 
+  - id: recordant.users-outside-the-guard-only-for-sign-in
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      Outside tenancy::within, the users table shows every company's people,
+      because sign-in reads it before a company is chosen. Only sign-in code
+      (src/http/handlers/auth.rs, src/models/) may query users there.
+      Everywhere else, query users inside tenancy::within(company, ...), where
+      row-level security shows only that company's members (W1.11).
+    paths:
+      include: ["app/src/"]
+      exclude: ["app/src/http/handlers/auth.rs", "app/src/models/", "app/src/testing.rs"]
+    pattern-regex: 'db::query!\(\s*"(?:[^"\\]|\\.)*\busers\b|\bUser::(?:query|find|all|first|where_|filter)\b|\bcreate!\(\s*User\b'
+
   - id: recordant.transactions-only-in-the-guard
     languages: [rust]
     severity: ERROR
