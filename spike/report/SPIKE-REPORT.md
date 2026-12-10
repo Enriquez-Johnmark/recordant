@@ -14,7 +14,9 @@ Nothing needed a workaround inside the framework.
 
 Two criteria were proven only in part: the separate worker and the storage key separation (criteria 1 and 2). They ran as separate processes on one machine, against a local S3 test server that does not check keys. They must be repeated on real infrastructure before Gate A. See [Not proven yet](#not-proven-yet).
 
-**Recommendation:** go on with Laravel for Rust, pinned at 0.3.0, and do the two follow-ups below first in Stage 1. The decision is the owner's (F0.9). The fallback is still Laravel (PHP) with the same Inertia React pages; nearly all of `resources/js` would carry over.
+**Decision (2026-12-10):** the owner chose to go on with Laravel for Rust (D-133). Gate 0 is passed.
+
+**Recommendation (as written before the decision):** go on with Laravel for Rust, pinned at 0.3.0, and do the two follow-ups below first in Stage 1. The decision is the owner's (F0.9). The fallback is still Laravel (PHP) with the same Inertia React pages; nearly all of `resources/js` would carry over.
 
 ## Results by criterion
 
