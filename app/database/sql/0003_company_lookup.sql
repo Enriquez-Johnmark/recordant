@@ -27,8 +27,16 @@ BEGIN
     END IF;
     -- An ordinary role may hand ownership only to a role it can switch to.
     -- INHERIT FALSE: it may switch, but does not pick up the lookup policy.
-    IF NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) THEN
-        EXECUTE format('GRANT recordant_lookup TO %I WITH INHERIT FALSE, SET TRUE', current_user);
+    -- If another user created the role (a second environment on the same
+    -- server), only an administrator can grant it: say exactly what to run.
+    IF NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user)
+       AND NOT pg_has_role(current_user, 'recordant_lookup', 'SET') THEN
+        BEGIN
+            EXECUTE format('GRANT recordant_lookup TO %I WITH INHERIT FALSE, SET TRUE', current_user);
+        EXCEPTION WHEN insufficient_privilege THEN
+            RAISE EXCEPTION 'role recordant_lookup was created by another user, so % cannot take it on', current_user
+                USING HINT = format('A database administrator must run once: GRANT recordant_lookup TO %I WITH INHERIT FALSE, SET TRUE', current_user);
+        END;
     END IF;
 END
 $$;
