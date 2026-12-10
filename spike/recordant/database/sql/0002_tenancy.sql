@@ -4,14 +4,34 @@
 -- Roles are cluster-wide, so create them only when missing. They have no
 -- login here: production grants LOGIN to recordant_app during provisioning, and
 -- the purge role is used only through ops commands (D-101).
+--
+-- Several databases can run this migration at the same moment (parallel tests
+-- each get their own database on one server), so two sessions can both see a
+-- role as missing. The loser of that race gets a unique_violation or
+-- duplicate_object error, which is safe to ignore: the role now exists.
 DO $$
+DECLARE
+    role_name text;
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'recordant_app') THEN
-        CREATE ROLE recordant_app NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
-    END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'recordant_purge') THEN
-        CREATE ROLE recordant_purge NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
-    END IF;
+    FOREACH role_name IN ARRAY ARRAY['recordant_app', 'recordant_purge'] LOOP
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name) THEN
+            BEGIN
+                EXECUTE format(
+                    'CREATE ROLE %I NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE',
+                    role_name
+                );
+            EXCEPTION WHEN unique_violation OR duplicate_object THEN
+                NULL;
+            END;
+        END IF;
+        -- A role that already existed must not be able to defeat isolation.
+        IF EXISTS (
+            SELECT 1 FROM pg_roles
+            WHERE rolname = role_name AND (rolsuper OR rolbypassrls)
+        ) THEN
+            RAISE EXCEPTION 'role % exists with SUPERUSER or BYPASSRLS; refusing to continue', role_name;
+        END IF;
+    END LOOP;
 END
 $$;
 
