@@ -471,3 +471,148 @@ Every feature in [FEATURES.md](FEATURES.md) is delivered by exactly one work ite
 | **Total** | **221 features** | **159 work items** |
 
 ---
+## 7. Work items, Stages 0–8 (to the first external client)
+
+### Stage 0 — Framework spike and skeleton
+
+Goal: prove that Laravel for Rust can carry Recordant before anything else is built (D-122). Code: [spike/recordant/](../spike/recordant/). Report: [SPIKE-REPORT.md](../spike/report/SPIKE-REPORT.md).
+
+#### W0.1 — App skeleton
+
+**Status:** Done (spike) · **Features:** F0.1 · **Decisions:** D-116, D-121, D-129 · **Depends on:** —
+
+**Objective:** One codebase on Laravel for Rust with Inertia, React, TypeScript, Tailwind CSS, shadcn/ui and PostgreSQL, with tests and checks on every change.
+
+**Scope**
+- Rust crate `recordant` on `laravel-rust =0.3.0`; Inertia v3 with React 19 and TypeScript; Tailwind CSS 4; shadcn/ui components; Vite build.
+- PostgreSQL 16 with migrations; database queue; sessions.
+- `cargo test`, `tsc --noEmit` and `npm run build` as the minimum checks.
+
+**Acceptance criteria**
+- [x] `cargo test` passes (28 tests in the spike).
+- [x] `npx tsc --noEmit` and `npm run build` pass.
+- [x] The app starts and serves an Inertia page against PostgreSQL.
+
+**Tests:** feature tests; build checks. **Carried into:** W0.8 makes this the production skeleton.
+
+#### W0.2 — Resumable upload spike
+
+**Status:** Done (spike) · **Features:** F0.2 · **Decisions:** D-046, D-122 · **Depends on:** W0.1
+
+**Objective:** Prove that large files upload in parts straight to quarantine storage and resume after a dropped connection.
+
+**Scope**
+- Multipart upload through 15-minute signed part URLs (AWS SDK; the framework signs single uploads only).
+- The server completes the upload from storage's own list of parts, not from the browser's claim.
+- Resume state kept in the browser (`recordant-upload:` keys).
+
+**Acceptance criteria**
+- [x] A dropped part is re-sent alone after the file is chosen again (browser check `tests/browser/inbox-flow.cjs`).
+- [x] Completion uses storage's part list (`tests/uploads.rs`).
+- [ ] Repeated against the chosen S3-compatible storage with one key per bucket and role, CORS included (moved to W3.1).
+- [ ] 1 GB file on a slow connection (moved to W3.2).
+
+**Tests:** feature tests, browser check.
+
+#### W0.3 — Separate worker spike
+
+**Status:** Partly done · **Features:** F0.3 · **Decisions:** D-099, D-122 · **Depends on:** W0.2
+
+**Objective:** Prove the queue worker can run with its own settings file and no web secrets.
+
+**Scope**
+- `queue:work` started from its own `.env.worker`; the web settings hold no documents-bucket keys.
+- The scan job `uploads.scan` copies checked files from quarantine to documents.
+
+**Acceptance criteria**
+- [x] Worker runs as a separate process from its own settings file.
+- [x] The web process has no keys for the documents bucket (tested).
+- [ ] Worker runs on a **second server** with no web secrets (moved to W3.5).
+- [ ] Worker has its **own database login** with only the rights it needs (moved to W3.5).
+- [ ] Storage **refuses** the web key on the documents bucket, on real storage (moved to W3.1).
+
+**Tests:** feature test; infrastructure check on real servers.
+
+#### W0.4 — Inertia pages spike
+
+**Status:** Done (spike) · **Features:** F0.4 · **Decisions:** D-112, D-122 · **Depends on:** W0.1
+
+**Objective:** Prove Inertia React pages work for the hardest early screen: the Inbox list with the filing panel beside it.
+
+**Acceptance criteria**
+- [x] Inbox shows uploading, security check, ready and rejected states, with live refresh during the check.
+- [x] After filing, the next ready item is selected (D-112) (`tests/inbox.rs`, screenshots in the report).
+
+**Tests:** feature tests, browser check.
+
+#### W0.5 — Login and MFA spike
+
+**Status:** Done (spike) · **Features:** F0.5 · **Decisions:** D-058, D-122 · **Depends on:** W0.1
+
+**Objective:** Prove password plus authenticator-app MFA and the 60-minute idle logout.
+
+**Acceptance criteria**
+- [x] First sign-in enrols with a QR code; each code works once; the pending step expires after 5 minutes; attempts are rate-limited; the secret is stored encrypted (`tests/auth.rs`).
+- [x] The session ends after 60 idle minutes (tested with time travel).
+- [ ] Recovery codes and admin reset of MFA (moved to W1.6).
+
+**Tests:** feature tests.
+
+#### W0.6 — Database protections and isolation test spike
+
+**Status:** Done (spike) · **Features:** F0.6, F0.7 · **Decisions:** D-052, D-061, D-101, D-121, D-122 · **Depends on:** W0.1
+
+**Objective:** Prove row-level security, write-once triggers and restricted database users can all be created by migrations, and that a two-company test runs in the parallel suite.
+
+**Acceptance criteria**
+- [x] Forced row-level security on every company table; write-once triggers on file versions and the log; an app role that can only read and insert log rows; a purge role that alone may delete (`database/sql/0002_tenancy.sql`).
+- [x] Nine isolation tests pass in parallel, each on its own database copy (`tests/tenancy.rs`).
+- [x] Each refusal checked by hand in `psql` to confirm the right guard caused it.
+- [ ] Production connects as a login role that **is** the app role, and roles are created by provisioning, not migrations (moved to W1.2).
+
+**Tests:** isolation tests.
+
+#### W0.7 — Spike report, version pin and go or fall back
+
+**Status:** Blocked (PD-01) · **Features:** F0.8, F0.9 · **Decisions:** D-122 · **Depends on:** W0.2–W0.6, PD-01
+
+**Objective:** Record the result of each criterion and get the owner's decision: go on with Laravel for Rust, or fall back to Laravel (PHP) with the same React pages.
+
+**Scope**
+- Spike report written (done). Framework pinned at `=0.3.0` (done).
+- Owner reads the report and decides (PD-01). The decision is recorded in the decision log.
+
+**Acceptance criteria**
+- [x] Spike report with pass or fail per criterion and the open follow-ups.
+- [x] `laravel-rust` pinned exactly in `Cargo.toml`.
+- [ ] Owner's go or fallback decision recorded in [DECISION-LOG.md](DECISION-LOG.md).
+- [ ] If fallback: a replan of Stage 0 for Laravel (PHP) is written before W0.8 starts.
+
+**Gate:** this closes **Gate 0**.
+
+#### W0.8 — Production skeleton and continuous integration
+
+**Status:** Pending · **Features:** F0.1, F0.8 · **Decisions:** D-121, D-122, RK-77, RK-86 · **Depends on:** W0.7
+
+**Objective:** Turn the spike into the production codebase with automatic checks that block a bad change.
+
+**Scope**
+- Move the app from `spike/recordant/` to its production place; keep the spike folder as a record.
+- Continuous integration on every push: `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, `tsc --noEmit`, ESLint, `npm run build`, and the isolation suite once it exists (W1.11).
+- Dependency audit (`cargo audit`, `npm audit`) and a licence check that refuses AGPL packages (D-051).
+- Staging environment deployed from `main`; secrets stored outside the repository.
+- Written upgrade procedure for the framework: one release at a time, full suite, release notes read (RK-86).
+- Code-owner rule: changes to guard, search, log, pipeline and access code need a human review (RK-77).
+
+**Not in scope:** production hosting (W7.7).
+
+**Acceptance criteria**
+- [ ] A pull request with a failing test, lint error or type error cannot be merged.
+- [ ] A package with an AGPL licence fails the licence check.
+- [ ] Staging is rebuilt from `main` by one command.
+- [ ] The upgrade procedure is written in the repository.
+
+**Tests:** continuous-integration run; a deliberate failing change to prove the block.
+
+---
+
