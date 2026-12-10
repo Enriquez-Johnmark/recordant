@@ -9,7 +9,7 @@
 ## Working method
 
 1. **One major section at a time.** Each section produces two outputs: a research and decision document (`sections/`) and a short meeting guide (`meeting-guides/`).
-2. **Research before recommending.** Facts are gathered by research agents against primary sources and saved in `research/`. Each claim is cited and labelled (see [README](README.md#statement-labels)).
+2. **Research before recommending.** Facts are gathered by research agents against primary sources and saved in `research/`. Each claim is cited and labelled (see [README](../README.md#statement-labels)).
 3. **Decisions go through grilling.** Every decision that needs the owner or partner uses the `grilling` skill: numbered rounds, each question with a recommended answer worded so "yes" accepts it. Facts are looked up, never asked.
 4. **Silence is not approval.** A decision enters [DECISION-LOG.md](DECISION-LOG.md) only when the owner or partner confirms it.
 5. **Gates.** A phase closes only when its exit condition is met or the project owner explicitly waives it.
@@ -49,7 +49,7 @@ Inspected 2026-10-18 (mattpocock-skills plugin v1.3.1, installed via AI Hero).
 | 10 | Infrastructure, cost, backup, DR | Sections 14, 15, 18 | Operating model is financially and operationally realistic | **Deferred:** hosting and pricing (D-125, D-126); backup design stands |
 | 11 | MVP scope | Section 17 | Partner approves scope and release boundaries | **Re-decided:** complete scope in FEATURES.md (D-126); accounts (D-124); pilot (D-127) |
 | 12 | Architecture and roadmap | Sections 19–21, ADRs | Requirements and architecture mature enough to plan implementation | **Re-decided:** ADRs 0007–0008; dateless roadmap (Sections 20–21) |
-| R | Standalone re-plan | [REPLAN-STANDALONE.md](REPLAN-STANDALONE.md), Round 17, rewritten Sections 01, 02, 13, 14, 16–18, 20, 21, framework spike | Round 17 answered; reopened sections agreed; the spike passes, or the owner chooses the fallback | **Round 17 answered (D-117 to D-128); sections rewritten 2026-12-09. Spike built 2026-12-09: six criteria pass on one machine ([report](spike/report/SPIKE-REPORT.md)).** Next: the owner decides go or fallback (F0.9); then repeat criteria 1–2 on real infrastructure early in Stage 1 |
+| R | Standalone re-plan | [REPLAN-STANDALONE.md](REPLAN-STANDALONE.md), Round 17, rewritten Sections 01, 02, 13, 14, 16–18, 20, 21, framework spike | Round 17 answered; reopened sections agreed; the spike passes, or the owner chooses the fallback | **Round 17 answered (D-117 to D-128); sections rewritten 2026-12-09. Spike built 2026-12-09: six criteria pass on one machine ([report](../spike/report/SPIKE-REPORT.md)).** Next: the owner decides go or fallback (F0.9); then repeat criteria 1–2 on real infrastructure early in Stage 1 |
 | 13 | Implementation handoff | Spec, tickets, test plan, coding prompt | All prior gates, including the re-plan, closed or explicitly waived | Not started |
 
 The order follows dependencies: who the customer is (1–3) decides which workflows, laws, and standards matter (4–5), which decide the document model (6), which decides the technical design (7–10) and scope (11–13). Any change to the order is recorded in [DISCUSSION-TRACKER.md](DISCUSSION-TRACKER.md) with its reason.

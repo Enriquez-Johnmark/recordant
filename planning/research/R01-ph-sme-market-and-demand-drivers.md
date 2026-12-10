@@ -5,7 +5,7 @@
 - **Question:** How big is the Philippine SME market, how digital is it, and which regulations create document-management demand in each candidate segment (accounting/bookkeeping, law firms, construction)?
 - **Scope:** This note frames the opportunity. It does **not** conclude that a DMS should be built.
 
-**Labels used** (from the [README](../README.md#statement-labels)): **Verified fact**, **Estimate**, **Working assumption**, **Open question**, **Recommendation**. Source IDs `[S#]` point to the list at the end.
+**Labels used** (from the [README](../../README.md#statement-labels)): **Verified fact**, **Estimate**, **Working assumption**, **Open question**, **Recommendation**. Source IDs `[S#]` point to the list at the end.
 
 **Access caveat:** dti.gov.ph, psa.gov.ph, privacy.gov.ph and sc.judiciary.gov.ph blocked automated fetching (Cloudflare or 403 errors). For those sources, figures come from the search engine's excerpt of the official page and are marked *(excerpt)*. Re-check them in a browser before quoting them to the partner. Statute text from lawphil.net and BIR PDFs from bir-cdn.bir.gov.ph was read directly.
 

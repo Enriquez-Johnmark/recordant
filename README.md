@@ -2,26 +2,26 @@
 
 Research, decisions, and planning for a possible Document Management System (DMS) for Philippine SMEs.
 
-> **December 2026:** the DMS is now **Recordant** (D-132; first called Masinop, D-118), a **standalone app** built on Laravel for Rust with Inertia and PostgreSQL (D-115, D-116, D-121). It is no longer an Officetul module. The complete feature list, from zero to final, is in [FEATURES.md](FEATURES.md).
+> **December 2026:** the DMS is now **Recordant** (D-132; first called Masinop, D-118), a **standalone app** built on Laravel for Rust with Inertia and PostgreSQL (D-115, D-116, D-121). It is no longer an Officetul module. The complete feature list, from zero to final, is in [FEATURES.md](planning/FEATURES.md).
 
-**This workspace holds no application code.** No implementation starts until the research, requirements, major architecture decisions, and MVP scope are approved by the project owner and the senior partner. See [MASTER-PLAN.md](MASTER-PLAN.md) for the approval gates.
+**This workspace holds no application code.** No implementation starts until the research, requirements, major architecture decisions, and MVP scope are approved by the project owner and the senior partner. See [MASTER-PLAN.md](planning/MASTER-PLAN.md) for the approval gates.
 
 ## Start here
 
 | If you want to… | Read |
 |---|---|
-| See every feature we will build, zero to final | [FEATURES.md](FEATURES.md) |
-| Understand what we're doing and in what order | [MASTER-PLAN.md](MASTER-PLAN.md) |
-| See what we know, assume, and don't know | [PROJECT-CONTEXT.md](PROJECT-CONTEXT.md) |
-| See which section is being discussed now | [DISCUSSION-TRACKER.md](DISCUSSION-TRACKER.md) |
-| See what has been decided | [DECISION-LOG.md](DECISION-LOG.md) |
-| Check what a word means (Document, Version, Official version…) | [GLOSSARY.md](GLOSSARY.md) |
-| See what is still unanswered | [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md) |
-| Find research notes | [RESEARCH-INDEX.md](RESEARCH-INDEX.md) |
-| Check a citation | [sources/SOURCE-REGISTER.md](sources/SOURCE-REGISTER.md) |
-| See what changed when the DMS became standalone (Dec 2026) | [REPLAN-STANDALONE.md](REPLAN-STANDALONE.md) |
-| See what the app looks like | [design/](design/README.md) (six MVP screen sketches) |
-| Read the old partner meeting guides (archived) | [meeting-guides/](meeting-guides/) |
+| See every feature we will build, zero to final | [FEATURES.md](planning/FEATURES.md) |
+| Understand what we're doing and in what order | [MASTER-PLAN.md](planning/MASTER-PLAN.md) |
+| See what we know, assume, and don't know | [PROJECT-CONTEXT.md](planning/PROJECT-CONTEXT.md) |
+| See which section is being discussed now | [DISCUSSION-TRACKER.md](planning/DISCUSSION-TRACKER.md) |
+| See what has been decided | [DECISION-LOG.md](planning/DECISION-LOG.md) |
+| Check what a word means (Document, Version, Official version…) | [GLOSSARY.md](planning/GLOSSARY.md) |
+| See what is still unanswered | [OPEN-QUESTIONS.md](planning/OPEN-QUESTIONS.md) |
+| Find research notes | [RESEARCH-INDEX.md](planning/RESEARCH-INDEX.md) |
+| Check a citation | [sources/SOURCE-REGISTER.md](planning/sources/SOURCE-REGISTER.md) |
+| See what changed when the DMS became standalone (Dec 2026) | [REPLAN-STANDALONE.md](planning/REPLAN-STANDALONE.md) |
+| See what the app looks like | [design/](planning/design/README.md) (six MVP screen sketches) |
+| Read the old partner meeting guides (archived) | [meeting-guides/](planning/meeting-guides/) |
 
 ## Folder layout
 

@@ -37,7 +37,7 @@ Everything Recordant will do, from the first line of code to the final product, 
 
 ## Stage 0 — Framework spike and skeleton
 
-**Spike built 2026-12-09** ([spike/](spike/README.md), [report](spike/report/SPIKE-REPORT.md)): F0.1, F0.2 and F0.4–F0.8 pass on one machine, and F0.3 (separate worker) passes in part; the worker on its own server and real bucket permissions are still to repeat before Gate A. F0.9 waits for the owner's go/fallback decision.
+**Spike built 2026-12-09** ([spike/](../spike/README.md), [report](../spike/report/SPIKE-REPORT.md)): F0.1, F0.2 and F0.4–F0.8 pass on one machine, and F0.3 (separate worker) passes in part; the worker on its own server and real bucket permissions are still to repeat before Gate A. F0.9 waits for the owner's go/fallback decision.
 
 | ID | Feature | Details | From |
 |---|---|---|---|
