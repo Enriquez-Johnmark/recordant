@@ -1861,3 +1861,92 @@ Goal: what the second client needs. **Ends with:** the second-client gate (see �
 
 ---
 
+### Stage 10 — Workflow
+
+Goal: approvals, reminders, document requests and scan-to-email.
+
+#### W10.1 — Approval chains
+
+**Status:** Pending · **Features:** F10.1 · **Decisions:** D-014, D-037 · **Depends on:** W2.2, W9.8
+
+**Scope:** approval steps per Document type before "mark official"; formal rejection with a reason; urgent bypass by a Manage holder with a reason; all logged.
+
+**Acceptance criteria**
+- [ ] A Document type with a two-step chain can't become Official until both steps approve.
+- [ ] A bypass needs a reason and is flagged in the log.
+
+**Tests:** feature tests.
+
+#### W10.2 — Reminders
+
+**Status:** Pending · **Features:** F10.2 · **Decisions:** D-014, D-021 · **Depends on:** W2.6, W10.5
+
+**Scope:** review dates and expiry reminders (permits, contracts, licences) by email and in the app, with lead times per Document type.
+
+**Acceptance criteria**
+- [ ] A permit expiring in 30 days produces a reminder on the set day (time-travel test).
+- [ ] Reminders name only Documents the recipient may open.
+
+**Tests:** job tests; leak test.
+
+#### W10.3 — Document requests and the missing-documents checklist
+
+**Status:** Pending · **Features:** F10.3, F10.4 · **Decisions:** D-022, D-120 · **Depends on:** W6.4, W10.5
+
+**Scope:** a request placeholder with an assignee, due date and reminders, fulfilled by an upload; a checklist per Contact or Project from a list of required Document types.
+
+**Acceptance criteria**
+- [ ] An upload against a request fills it and notifies the requester.
+- [ ] The checklist shows which required types are missing for a Project.
+
+**Tests:** feature tests.
+
+#### W10.4 — Scan-to-email
+
+**Status:** Pending · **Features:** F10.5 · **Decisions:** D-015, D-094 · **Depends on:** W3.3, CT-13
+
+**Scope:** a per-company address; approved senders only; DMARC failures held; about 35 MB per message; attachments go through the full pipeline to the Inbox.
+
+**Acceptance criteria**
+- [ ] Mail from an unapproved sender is held and never reaches the Inbox.
+- [ ] A copier at the client sends a scan that arrives in the Inbox (copier check, CT-13).
+
+**Tests:** mail tests; field test record.
+
+#### W10.5 — Notifications
+
+**Status:** Pending · **Features:** F10.6 · **Decisions:** New (follows D-056) · **Depends on:** W9.8
+
+**Scope:** an in-app notification centre and email digests; per-user settings; no notification names a Document the recipient can't open.
+
+**Acceptance criteria**
+- [ ] Losing access to a Folder removes its notifications from the centre.
+- [ ] Users can choose immediate, daily or no email.
+
+**Tests:** feature tests; leak test.
+
+#### W10.6 — Comments and mentions
+
+**Status:** Pending · **Features:** F10.7 · **Decisions:** New · **Depends on:** W10.5
+
+**Scope:** comments on a Document with @mentions; logged; an @mention of someone without access doesn't grant access and tells the writer.
+
+**Acceptance criteria**
+- [ ] Mentioning a user without access sends nothing to them and warns the writer.
+- [ ] Comments are kept with the Document in exports.
+
+**Tests:** feature tests.
+
+#### W10.7 — Reports
+
+**Status:** Pending · **Features:** F10.8 · **Decisions:** New · **Depends on:** W10.3
+
+**Scope:** Documents per type, expiring soon, Inbox age, missing documents; CSV export.
+
+**Acceptance criteria**
+- [ ] Each report counts only Documents the viewer may open.
+
+**Tests:** feature tests; leak test.
+
+---
+
