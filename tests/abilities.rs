@@ -7,18 +7,12 @@
 use app::abilities::{self, Abilities, Ability};
 use app::models::User;
 use app::testing::fixtures;
-use laravel::model::create;
 use laravel::str::Ulid;
 use laravel::testing::prelude::*;
 use serde_json::json;
 
 async fn person(name: &str, email: &str) -> laravel::Result<User> {
-    create!(User {
-        name: name,
-        email: email,
-        password: "correct horse battery"
-    })
-    .await
+    fixtures::user(name, email).await
 }
 
 /// The ability matrix: each preset role, and someone with no role.

@@ -4,16 +4,10 @@ use app::mfa;
 use app::models::User;
 use app::testing::fixtures;
 use laravel::db;
-use laravel::model::create;
 use laravel::testing::prelude::*;
 
 async fn user(email: &str) -> laravel::Result<User> {
-    create!(User {
-        name: "Alice",
-        email: email,
-        password: "correct horse battery"
-    })
-    .await
+    fixtures::user("Alice", email).await
 }
 
 /// Give `user` a confirmed authenticator secret and return the plain secret.

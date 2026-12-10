@@ -61,12 +61,7 @@ async fn database_sessions_last_60_idle_minutes_on_a_manila_server(
 ) -> laravel::Result<()> {
     server_in_manila().await?;
 
-    let alice = create!(User {
-        name: "Alice",
-        email: "alice@acme.test",
-        password: "correct horse battery"
-    })
-    .await?;
+    let alice = fixtures::user("Alice", "alice@acme.test").await?;
     let secret = mfa::new_secret();
     let encrypted = mfa::encrypt(&secret)?;
     db::query!(

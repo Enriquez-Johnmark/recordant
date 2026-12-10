@@ -5,7 +5,7 @@
 //! enrolling an authenticator app) completes `auth.login`. Remember-me is not
 //! offered, so `SESSION_LIFETIME=60` is a hard 60-minute idle timeout.
 
-use laravel::auth::Auth;
+use laravel::auth::{Auth, EmailVerification, MustVerifyEmail};
 use laravel::db;
 use laravel::hash::Password;
 use laravel::inertia::{self, Inertia, Page, props};
@@ -96,9 +96,20 @@ fn forget_pending(session: &Session) {
     session.forget(SETUP_SECRET);
 }
 
-async fn finish(auth: &Auth<User>, session: &Session, user: &User) -> laravel::Result<Redirect> {
+async fn finish(
+    auth: &Auth<User>,
+    verification: &EmailVerification<User>,
+    session: &Session,
+    user: &User,
+) -> laravel::Result<Redirect> {
     forget_pending(session);
     auth.login(user).await?;
+
+    // Company pages wait for a verified address (W1.3); the first link goes
+    // out now, so it is waiting in their inbox.
+    if !user.has_verified_email() {
+        verification.send_link(user).await?;
+    }
 
     Ok(Redirect::intended(inbox::show, ()))
 }
@@ -135,6 +146,7 @@ pub async fn show_challenge(session: Session) -> laravel::Result<Response> {
 
 pub async fn verify_challenge(
     auth: Auth<User>,
+    verification: EmailVerification<User>,
     session: Session,
     Valid(form): Valid<Code>,
 ) -> laravel::Result<Redirect> {
@@ -164,7 +176,7 @@ pub async fn verify_challenge(
     }
 
     rate_limit::clear(&key).await?;
-    finish(&auth, &session, &user).await
+    finish(&auth, &verification, &session, &user).await
 }
 
 pub async fn show_setup(session: Session) -> laravel::Result<Response> {
@@ -196,6 +208,7 @@ pub async fn show_setup(session: Session) -> laravel::Result<Response> {
 
 pub async fn confirm_setup(
     auth: Auth<User>,
+    verification: EmailVerification<User>,
     session: Session,
     Valid(form): Valid<Code>,
 ) -> laravel::Result<Redirect> {
@@ -222,7 +235,7 @@ pub async fn confirm_setup(
     .await?;
 
     rate_limit::clear(&key).await?;
-    finish(&auth, &session, &user).await
+    finish(&auth, &verification, &session, &user).await
 }
 
 pub async fn logout(auth: Auth<User>, inertia: Inertia) -> laravel::Result<Redirect> {

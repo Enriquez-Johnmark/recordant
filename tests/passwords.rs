@@ -8,7 +8,6 @@ use app::testing::fixtures;
 use laravel::auth::ResetPasswordEmail;
 use laravel::http::client;
 use laravel::mail;
-use laravel::model::create;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use sha1::{Digest, Sha1};
@@ -17,12 +16,7 @@ use sha1::{Digest, Sha1};
 const NEW: &str = "violet tractor sings quietly";
 
 async fn alice() -> laravel::Result<User> {
-    create!(User {
-        name: "Alice",
-        email: "alice@acme.test",
-        password: "correct horse battery"
-    })
-    .await
+    fixtures::user("Alice", "alice@acme.test").await
 }
 
 /// The breach service, answering that no password was breached.

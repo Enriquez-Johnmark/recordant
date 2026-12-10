@@ -4,7 +4,6 @@
 use app::models::User;
 use app::testing::fixtures;
 use laravel::db;
-use laravel::model::create;
 use laravel::str::Ulid;
 use laravel::testing::prelude::*;
 
@@ -14,12 +13,7 @@ async fn inbox_with(
     slug: &str,
     n: usize,
 ) -> laravel::Result<(User, Vec<(String, Ulid)>)> {
-    let user = create!(User {
-        name: "Alice",
-        email: email,
-        password: "correct horse battery"
-    })
-    .await?;
+    let user = fixtures::user("Alice", email).await?;
     let company = fixtures::company(slug, slug).await?;
     fixtures::member(company, user.id, "Staff").await?;
 
@@ -207,12 +201,7 @@ async fn captured(company: Ulid, user: &User, name: &str) -> laravel::Result<(St
 
 /// A member of `company` with the role named `role`.
 async fn colleague(company: Ulid, name: &str, email: &str, role: &str) -> laravel::Result<User> {
-    let user = create!(User {
-        name: name,
-        email: email,
-        password: "correct horse battery"
-    })
-    .await?;
+    let user = fixtures::user(name, email).await?;
     fixtures::member(company, user.id, role).await?;
     Ok(user)
 }

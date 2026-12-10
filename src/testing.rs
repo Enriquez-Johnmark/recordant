@@ -36,8 +36,43 @@ pub mod fixtures {
     use laravel::testing::TestResponse;
     use laravel::testing::prelude::*;
 
+    use laravel::model::create;
+
     use crate::mfa;
     use crate::models::User;
+
+    /// The password every fixture user has.
+    pub const PASSWORD: &str = "correct horse battery";
+
+    /// Create a person who has verified their email address (W1.3), with
+    /// [`PASSWORD`].
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error, for example for an address already taken.
+    pub async fn user(name: &str, email: &str) -> laravel::Result<User> {
+        let user = unverified_user(name, email).await?;
+        db::query!("UPDATE users SET email_verified_at = now() WHERE id = {user.id}")
+            .update()
+            .await?;
+        User::find(user.id)
+            .await?
+            .ok_or_else(|| laravel::Error::msg("the user just created is gone"))
+    }
+
+    /// Create a person who has not yet opened their verification link.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error, for example for an address already taken.
+    pub async fn unverified_user(name: &str, email: &str) -> laravel::Result<User> {
+        create!(User {
+            name: name,
+            email: email,
+            password: PASSWORD
+        })
+        .await
+    }
 
     /// Sign `user` in through both steps, password then an authenticator
     /// code, enrolling an authenticator first if they have none, and return
@@ -171,7 +206,6 @@ pub mod fixtures {
 /// security) keeps them out.
 pub mod look_alike {
     use laravel::db;
-    use laravel::model::create;
     use laravel::str::{self, Ulid};
 
     use super::fixtures;
@@ -217,12 +251,7 @@ pub mod look_alike {
     ///
     /// Returns the first query's error.
     pub async fn create() -> laravel::Result<Pair> {
-        let both = create!(User {
-            name: "Maria Santos",
-            email: "maria@bookkeeping.test",
-            password: "correct horse battery"
-        })
-        .await?;
+        let both = fixtures::user("Maria Santos", "maria@bookkeeping.test").await?;
         let a = side(
             &both,
             "Dela Cruz Trading",
@@ -250,12 +279,7 @@ pub mod look_alike {
         // Admin in both: every ability, including the Inbox reviewer's (W1.8),
         // so nothing but the company filter keeps the other side out.
         fixtures::member(company, both.id, "Admin").await?;
-        let colleague = create!(User {
-            name: "Jose Reyes",
-            email: colleague_email,
-            password: "correct horse battery"
-        })
-        .await?;
+        let colleague = fixtures::user("Jose Reyes", colleague_email).await?;
         fixtures::member(company, colleague.id, "Staff").await?;
 
         let mut documents = Vec::new();

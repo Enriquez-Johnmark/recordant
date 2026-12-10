@@ -17,7 +17,6 @@ use app::models::User;
 use app::testing::fixtures;
 use app::testing::look_alike::{self, Pair};
 use laravel::db;
-use laravel::model::create;
 use laravel::str::Ulid;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -102,6 +101,24 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         "POST",
         "/reset-password",
         Sweep::NoCompanyData("sets the person's own password from an emailed token"),
+        None,
+    ),
+    (
+        "GET",
+        "/verify-email",
+        Sweep::NoCompanyData("the person's own verification notice"),
+        None,
+    ),
+    (
+        "POST",
+        "/verify-email",
+        Sweep::NoCompanyData("emails the person their own verification link"),
+        None,
+    ),
+    (
+        "GET",
+        "/verify-email/{id}/{hash}",
+        Sweep::NoCompanyData("a signed link for the signed-in person's own address"),
         None,
     ),
     ("GET", "/inbox", Sweep::OnlyOwn, Some(Ability::Use)),
@@ -381,12 +398,7 @@ fn refusal(ability: Ability) -> &'static str {
 async fn a_role_without_the_ability_reaches_nothing(app: Application) -> laravel::Result<()> {
     let pair = look_alike::create().await?;
     fixtures::role(pair.a.company, "No abilities", &[]).await?;
-    let ana = create!(User {
-        name: "Ana Lim",
-        email: "ana@delacruz.test",
-        password: "correct horse battery"
-    })
-    .await?;
+    let ana = fixtures::user("Ana Lim", "ana@delacruz.test").await?;
     fixtures::member(pair.a.company, ana.id, "No abilities").await?;
     let before = snapshot(pair.a.company).await?;
 
@@ -429,6 +441,54 @@ async fn a_role_without_the_ability_reaches_nothing(app: Application) -> laravel
         snapshot(pair.a.company).await?,
         before,
         "a role without abilities changed company A's data"
+    );
+
+    Ok(())
+}
+
+/// W1.3: someone who has not verified their email address reaches no company
+/// route, even as an admin with every ability and with their company's own
+/// ids. Pages send them to the verification notice; JSON gets 403.
+#[laravel::test]
+async fn an_unverified_person_reaches_no_company_route(app: Application) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let new = fixtures::unverified_user("Nora Cruz", "nora@delacruz.test").await?;
+    fixtures::member(pair.a.company, new.id, "Admin").await?;
+    let before = snapshot(pair.a.company).await?;
+
+    for (method, route, _, ability) in ROUTES {
+        if ability.is_none() {
+            continue;
+        }
+        let uris: Vec<String> = if route.contains('{') {
+            pair.a
+                .ids()
+                .into_iter()
+                .map(|id| with_id(route, id))
+                .collect()
+        } else {
+            vec![(*route).to_owned()]
+        };
+        for uri in uris {
+            let response = call_as(&app, &new, pair.a.company, method, route, &uri).await;
+            let to_notice = response.status().is_redirection()
+                && response
+                    .headers()
+                    .get("location")
+                    .and_then(|to| to.to_str().ok())
+                    .is_some_and(|to| to.ends_with("/verify-email"));
+            assert!(
+                to_notice || response.status() == 403,
+                "{method} {uri} answered {} to an unverified person, not the notice or 403",
+                response.status()
+            );
+        }
+    }
+
+    assert_eq!(
+        snapshot(pair.a.company).await?,
+        before,
+        "an unverified person changed company A's data"
     );
 
     Ok(())

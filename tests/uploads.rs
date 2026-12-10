@@ -11,7 +11,6 @@ use app::storage::Storage;
 use app::testing::fixtures;
 use laravel::db;
 use laravel::http::client;
-use laravel::model::create;
 use laravel::str::Ulid;
 use laravel::testing::prelude::*;
 use serde_json::Value;
@@ -46,12 +45,7 @@ fn storage_running() -> bool {
 }
 
 async fn member() -> laravel::Result<User> {
-    let user = create!(User {
-        name: "Alice",
-        email: "alice@acme.test",
-        password: "correct horse battery"
-    })
-    .await?;
+    let user = fixtures::user("Alice", "alice@acme.test").await?;
     let company = fixtures::company("Acme Law", "acme").await?;
     fixtures::member(company, user.id, "Admin").await?;
     Ok(user)
@@ -222,12 +216,7 @@ async fn a_user_without_a_company_cannot_use_uploads(app: Application) -> larave
         return Ok(());
     }
     let alice = member().await?;
-    let mallory = create!(User {
-        name: "Mallory",
-        email: "mallory@other.test",
-        password: "correct horse battery"
-    })
-    .await?;
+    let mallory = fixtures::user("Mallory", "mallory@other.test").await?;
 
     let started = app
         .post("/uploads")
@@ -269,12 +258,7 @@ fn file_checks_use_content_not_names() {
 
 /// A user who belongs to the company `company_id`.
 async fn user_in(name: &str, email: &str, company_id: Ulid) -> laravel::Result<User> {
-    let user = create!(User {
-        name: name,
-        email: email,
-        password: "correct horse battery"
-    })
-    .await?;
+    let user = fixtures::user(name, email).await?;
     fixtures::member(company_id, user.id, "Staff").await?;
     Ok(user)
 }

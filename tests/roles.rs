@@ -7,7 +7,6 @@ use app::models::User;
 use app::roles;
 use app::testing::fixtures;
 use laravel::db;
-use laravel::model::create;
 use laravel::str::Ulid;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
@@ -28,12 +27,7 @@ async fn company(slug: &str) -> laravel::Result<Company> {
 }
 
 async fn colleague(company: Ulid, name: &str, email: &str, role: &str) -> laravel::Result<User> {
-    let user = create!(User {
-        name: name,
-        email: email,
-        password: "correct horse battery"
-    })
-    .await?;
+    let user = fixtures::user(name, email).await?;
     fixtures::member(company, user.id, role).await?;
     Ok(user)
 }

@@ -6,23 +6,15 @@
 use app::jobs::ScanUpload;
 use app::testing::fixtures;
 use laravel::db;
-use laravel::model::create;
 use laravel::str::{self, Ulid};
 use laravel::testing::prelude::*;
-
-use app::models::User;
 
 /// A scan job pointed at another company's upload finds nothing under the
 /// guard and changes nothing: no document, no version, no log entry, and the
 /// upload stays in quarantine for the right company's job.
 #[laravel::test]
 async fn a_scan_job_for_the_wrong_company_touches_nothing(app: Application) -> laravel::Result<()> {
-    let alice = create!(User {
-        name: "Alice",
-        email: "alice@acme.test",
-        password: "correct horse battery"
-    })
-    .await?;
+    let alice = fixtures::user("Alice", "alice@acme.test").await?;
     let acme = fixtures::company("Acme", "acme").await?;
     let bravo = fixtures::company("Bravo", "bravo").await?;
     fixtures::member(acme, alice.id, "Admin").await?;
