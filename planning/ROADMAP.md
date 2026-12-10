@@ -225,7 +225,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
 | [W1.1](#w11--companies-and-our-staff-console) | Companies and our staff console | F1.1, F1.13 | W1.2 | Pending |
-| [W1.2](#w12--fail-closed-company-guard-and-row-level-security) | Fail-closed company guard and row-level security | F1.8, F1.9, F1.10 | W0.8 | Pending |
+| [W1.2](#w12--fail-closed-company-guard-and-row-level-security) | Fail-closed company guard and row-level security | F1.8, F1.9, F1.10 | W0.8 | Done |
 | [W1.3](#w13--login-verification-reset-and-lockout) | Login, verification, reset and lockout | F1.4 | W1.2 | Pending |
 | [W1.4](#w14--invitations) | Invitations | F1.2 | W1.1, W1.3 | Pending |
 | [W1.5](#w15--several-companies-per-user-and-the-company-switcher) | Several companies per user and the company switcher | F1.3 | W1.4, W1.6 | Pending |
@@ -574,7 +574,7 @@ Goal: prove that Laravel for Rust can carry Recordant before anything else is bu
 - [x] Forced row-level security on every company table; write-once triggers on file versions and the log; an app role that can only read and insert log rows; a purge role that alone may delete (`database/sql/0002_tenancy.sql`).
 - [x] Nine isolation tests pass in parallel, each on its own database copy (`tests/tenancy.rs`).
 - [x] Each refusal checked by hand in `psql` to confirm the right guard caused it.
-- [ ] Production connects as a login role that **is** the app role, and roles are created by provisioning, not migrations (moved to W1.2).
+- [x] Production connects as a login role that **is** the app role, and roles are created by provisioning, not migrations (done in W1.2: `app/database/provision.sql`, `db:check-login`).
 
 **Tests:** isolation tests.
 
@@ -664,7 +664,7 @@ Goal: two companies fully isolated, with tests. Build order starts with the comp
 
 #### W1.2 — Fail-closed company guard and row-level security
 
-**Status:** Pending · **Features:** F1.8, F1.9, F1.10 · **Decisions:** D-052, D-075, D-104, D-121; ADR 0003, ADR 0008 · **Depends on:** W0.8
+**Status:** Done · **Features:** F1.8, F1.9, F1.10 · **Decisions:** D-052, D-075, D-104, D-121; ADR 0003, ADR 0008 · **Depends on:** W0.8
 
 **Objective:** No query, job or command can run without a known company, and the database refuses cross-company access even if the code is wrong.
 
@@ -677,12 +677,14 @@ Goal: two companies fully isolated, with tests. Build order starts with the comp
 - A migration check: a new company table without row-level security fails the build.
 
 **Acceptance criteria**
-- [ ] A query with no company context raises an error and returns nothing.
-- [ ] A queued job without a company stops before touching data.
-- [ ] Reading, updating or moving a row into another company fails in the database even when the app's check is bypassed in a test.
-- [ ] Company A asking for company B's Document ID gets the same 404 as a missing ID, with no timing or wording difference visible to the user.
-- [ ] The migration check fails on a test table without row-level security.
-- [ ] The app's database login has no superuser or `BYPASSRLS` right (tested).
+- [x] A query with no company context raises an error and returns nothing. `app_company_id()` raises "no company is set for this transaction" (migration `2026_12_11_000001`), and the policies apply only to the app and purge roles, so the schema owner sees nothing either (`without_a_company_every_query_fails`, `the_schema_owner_sees_no_company_rows`). Two Semgrep rules fail the build on a company-table query or a transaction opened outside `tenancy::within`.
+- [x] A queued job without a company stops before touching data. A job's company is a required field (`ScanUpload.company_id: Ulid`, no `Option`), so a job without one does not compile; the job runs inside `tenancy::within`, and a job given the wrong company touches nothing (`a_scan_job_for_the_wrong_company_touches_nothing`).
+- [x] Reading, updating or moving a row into another company fails in the database even when the app's check is bypassed in a test (`tests/tenancy.rs`: read by ID, insert and move into another company, a version or upload pointing at another company's document).
+- [x] Company A asking for company B's Document ID gets the same 404 as a missing ID, with no wording difference (`another_companys_document_is_not_found_like_a_missing_one`: B's ID, a random ULID, a lowercase copy and malformed IDs give identical 404 pages). Timing is not measured; both cases run the same single query and branch, because row-level security removes B's row before the app sees it.
+- [x] The migration check fails on a test table without row-level security (`company_tables_have_forced_row_level_security`, shown to fail with a throw-away migration in W0.8). Company tables are keyed by ULIDs, also checked from the catalog (`company_keys_are_ulids`).
+- [x] The app's database login has no superuser or `BYPASSRLS` right (tested). Roles come from `app/database/provision.sql`; `db:check-login` refuses a login that is not `recordant_app` or could escape row-level security (`tests/database_login.rs`), and `scripts/check-managed-postgres.sh` provisions, migrates as an ordinary owner and logs in as `recordant_app` on every CI run.
+
+**Done in:** commits `dd4ef97` to `4028559` on `main`. Each new test was shown to fail with the code it guards broken (TESTING.md §6).
 
 **Tests:** isolation tests; database-level tests; migration check.
 
@@ -835,11 +837,13 @@ Goal: two companies fully isolated, with tests. Build order starts with the comp
 - Two-company fixtures with matching data shapes and look-alike names.
 - A route sweep: every route is called as company A with company B's IDs and must answer 404 or an empty result.
 - A check that fails when a new route is not in the sweep.
+- A guard for `users` (no row-level security, because a user can belong to several companies): a scoped view or a lookup function, with a test that one company cannot list another's users (moved from W1.2 and Q5).
 - The suite runs in continuous integration and blocks merging and releases.
 
 **Acceptance criteria**
 - [ ] Removing a company filter in a test branch makes the suite fail.
 - [ ] Adding a route without adding it to the sweep fails the build.
+- [ ] One company cannot list or read another company's users, tested as the app role.
 - [ ] The suite runs on every pull request.
 
 **Tests:** the suite itself.
@@ -2866,7 +2870,8 @@ This track makes sure bugs are caught before production: in the code, the featur
 
 **Scope**
 - **Done in W0.8** ([`app/tests/schema.rs`](../app/tests/schema.rs), [`app/scripts/check-managed-postgres.sh`](../app/scripts/check-managed-postgres.sh)): forced row-level security and a policy on every company table; references between company tables include `company_id`, and every id column has a foreign key unless listed; time-zone columns (framework tables listed as exceptions); exact table rights per role; no role with special powers; no security-definer function with a privileged owner; migrations run as an ordinary user, as on managed PostgreSQL. Each was shown to fail on a deliberate break. They found and fixed two bugs: the sign-in company lookup returned nothing under an ordinary owner, and an upload could point at another company's document.
-- **Still open:** `users` has no row-level security, because a user can belong to several companies. The app role can read every user row, so a careless query could list other companies' users. W1.2 decides the guard for it (a scoped view or a lookup function) and adds a leak test.
+- **Done in W1.2:** company queries fail closed without a company; the schema owner sees no company rows; company keys are ULIDs (checked from the catalog); roles come from provisioning, and the managed check logs in as `recordant_app` and runs `db:check-login`.
+- **Still open:** `users` has no row-level security, because a user can belong to several companies. The app role can read every user row, so a careless query could list other companies' users. Moved to W1.11, which decides the guard for it (a scoped view or a lookup function) and adds a leak test.
 - **Schema checks in CI** (queries against the migrated test database):
   - Every company table has `company_id`, forced row-level security and a policy using `app_company_id()`.
   - Foreign keys between company tables include `company_id`.
