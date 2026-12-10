@@ -20,7 +20,7 @@ export default function Login() {
             <form onSubmit={submit} className="space-y-4">
                 <div className="space-y-2">
                     <Label htmlFor="email">Email</Label>
-                    <Input id="email" type="email" autoComplete="username" autoFocus required
+                    <Input id="email" type="email" autoComplete="username" required
                         value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} />
                     <FieldError message={form.errors.email} />
                 </div>

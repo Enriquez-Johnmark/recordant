@@ -17,7 +17,7 @@ export function CodeForm({ action, submitLabel }: { action: string; submitLabel:
         <form onSubmit={submit} className="space-y-4">
             <div className="space-y-2">
                 <Label htmlFor="code">6-digit code</Label>
-                <Input id="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]*" maxLength={7} autoFocus required
+                <Input id="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]*" maxLength={7} required
                     className="text-center font-mono text-lg tracking-[0.4em]"
                     value={form.data.code} onChange={(e) => form.setData('code', e.target.value)} />
                 <FieldError message={form.errors.code} />
