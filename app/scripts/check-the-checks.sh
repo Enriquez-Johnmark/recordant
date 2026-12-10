@@ -81,6 +81,8 @@ seed_licence()   {
 }
 seed_semgrep()   { append src/tenancy.rs $'pub fn planted_clock() -> std::time::SystemTime {\n    std::time::SystemTime::now()\n}'; }
 seed_skills()    { rm ../.claude/skills/inertia-frontend; }
+seed_unit()      { sed -i "/timeZone: 'Asia\/Manila',/d" resources/js/lib/format.ts; }
+seed_timefmt()   { append resources/js/pages/Inbox.tsx 'export const plantedClock = (d: Date) => d.toLocaleString();'; }
 seed_guard()     { append src/http/handlers/home.rs $'pub async fn planted_unguarded() -> laravel::Result<()> {\n    laravel::db::query!("SELECT title FROM documents").select().await?;\n    Ok(())\n}'; }
 
 coverage_run() {
@@ -97,10 +99,12 @@ check "Schema tests"               "company tables without full row-level securi
 check "Managed PostgreSQL check"   "not owned by recordant_lookup"          seed_managed   scripts/check-managed-postgres.sh
 check "TypeScript type check"      "TS2322"                                 seed_types     npm run --silent typecheck
 check "Front-end lint"             "no-eval"                                seed_frontlint npm run --silent lint
+check "Front-end unit tests"       "a UTC evening is the next morning in Manila" seed_unit npm test --silent
 check "Coverage floors"            "below 100.0%"                           seed_coverage  coverage_run
 check "Licence check (AGPL)"       "AGPL-3.0-only"                          seed_licence   cargo deny check licenses
 check "Semgrep project rules"      "recordant.time-from-the-app-clock"      seed_semgrep   semgrep_run
 check "Company guard rule"         "recordant.company-tables-only-through-the-guard" seed_guard semgrep_run
+check "Manila time rule"           "recordant.times-shown-through-format"   seed_timefmt   semgrep_run
 check "Agent skills check"         "Claude Code would not see the skill"    seed_skills    python3 scripts/check-agent-skills.py
 
 printf '\n'
