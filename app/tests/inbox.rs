@@ -143,3 +143,51 @@ async fn nobody_else_can_file_my_items(app: Application) -> laravel::Result<()> 
 
     Ok(())
 }
+
+/// W1.2: another company's document id gets exactly the answer a missing id
+/// gets, so Acme cannot even learn that Bravo's document exists. Malformed
+/// and old-style numeric ids are answered the same way.
+#[laravel::test]
+async fn another_companys_document_is_not_found_like_a_missing_one(
+    app: Application,
+) -> laravel::Result<()> {
+    let (alice, _) = inbox_with("alice@acme.test", "acme", 1).await?;
+    let (_, bravo) = inbox_with("bob@bravo.test", "bravo", 1).await?;
+    let bravo_doc = bravo[0].1;
+
+    let mut answers = Vec::new();
+    for id in [
+        bravo_doc.to_string(),
+        laravel::str::ulid().to_string(),
+        bravo_doc.to_string().to_lowercase(),
+        "not-a-ulid".to_owned(),
+        "1".to_owned(),
+    ] {
+        let response = app
+            .post(format!("/inbox/{id}/file"))
+            .acting_as(&alice)
+            .form(filing("Finance"))
+            .await;
+        response.assert_not_found();
+        // The page echoes the URL it was asked for; everything else must match.
+        let body = response
+            .text()
+            .replace(&format!("\\/inbox\\/{id}\\/file"), "\\/inbox\\/{id}\\/file");
+        answers.push((id, body));
+    }
+
+    let first = answers[0].1.clone();
+    for (id, body) in &answers {
+        assert_eq!(
+            body, &first,
+            "the answer for {id} differs from the answer for Bravo's document"
+        );
+    }
+    app.assert_database_has(
+        "documents",
+        json!({ "id": bravo_doc.to_string(), "status": "inbox", "filed_to": null }),
+    )
+    .await;
+
+    Ok(())
+}
