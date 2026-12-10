@@ -51,7 +51,7 @@ Do these early in Stage 1, before Gate A:
 
 1. **Worker on its own server** (criterion 2, D-099). The worker needs its own database login with only the rights it needs, on a machine with no web secrets.
 2. **Real bucket permissions** (criteria 1 and 2). moto accepts any key, so the test proved the web process *has* no documents keys, not that storage would *refuse* them. Repeat on the chosen S3-compatible storage, with one key per bucket and role. Check CORS there as well.
-3. **Production database login.** Done in W1.2: roles come from `app/database/provision.sql`, the app logs in as `recordant_app`, and `db:check-login` refuses any other login.
+3. **Production database login.** Done in W1.2: roles come from `database/provision.sql`, the app logs in as `recordant_app`, and `db:check-login` refuses any other login.
    - In development, the app connects as the database owner and drops to `recordant_app` inside each transaction.
    - Production must connect as a login role that is `recordant_app` itself, so nothing can switch back to a stronger role.
    - Roles should be created by provisioning, not by migrations.

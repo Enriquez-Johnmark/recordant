@@ -1,6 +1,6 @@
 # How we test Recordant
 
-This is the working guide for tests in `app/`. The rules come from [ROADMAP.md §13](docs/planning/ROADMAP.md#13-quality-and-verification-track) (Q2) and §2 rules 14–17. The tools are the ones **Laravel for Rust 0.3.0** gives us. Its own guide is `docs/testing.md` in the `laravel-rust` crate.
+This is the working guide for Recordant's tests. The rules come from [ROADMAP.md §13](docs/planning/ROADMAP.md#13-quality-and-verification-track) (Q2) and §2 rules 14–17. The tools are the ones **Laravel for Rust 0.3.0** gives us. Its own guide is `docs/testing.md` in the `laravel-rust` crate.
 
 A test is only worth having if it fails when the behaviour breaks. Every rule below serves that.
 
