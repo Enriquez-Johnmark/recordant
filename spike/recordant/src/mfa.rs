@@ -38,9 +38,16 @@ pub fn qr_data_url(secret: &str, account: &str) -> laravel::Result<String> {
 
 /// The time step `code` matches at `now`, if it matches one and that step is
 /// newer than `last_step` (so a code is accepted only once).
-pub fn verify(secret: &str, code: &str, last_step: Option<i64>, now: u64) -> laravel::Result<Option<i64>> {
+pub fn verify(
+    secret: &str,
+    code: &str,
+    last_step: Option<i64>,
+    now: u64,
+) -> laravel::Result<Option<i64>> {
     let code: String = code.chars().filter(|c| !c.is_whitespace()).collect();
-    let step = totp(secret, "check")?.check(&code, now).map(|step| step as i64);
+    let step = totp(secret, "check")?
+        .check(&code, now)
+        .map(|step| step as i64);
 
     Ok(step.filter(|step| last_step.is_none_or(|last| *step > last)))
 }

@@ -20,10 +20,15 @@ pub async fn within<T>(
 ) -> laravel::Result<T> {
     db::transaction(async move |tx| {
         let company = company_id.to_string();
-        db::query!(tx, "SELECT set_config('app.company_id', {company}::text, true)")
-            .select()
+        db::query!(
+            tx,
+            "SELECT set_config('app.company_id', {company}::text, true)"
+        )
+        .select()
+        .await?;
+        db::query!(tx, "SET LOCAL ROLE recordant_app")
+            .statement()
             .await?;
-        db::query!(tx, "SET LOCAL ROLE recordant_app").statement().await?;
 
         let result = callback(tx).await?;
 
@@ -49,7 +54,9 @@ pub async fn company_ids_for(user_id: i64) -> laravel::Result<Vec<i64>> {
         .select()
         .await?;
 
-    rows.iter().map(|row| row.try_get::<i64>("company_id")).collect()
+    rows.iter()
+        .map(|row| row.try_get::<i64>("company_id"))
+        .collect()
 }
 
 const CURRENT_COMPANY: &str = "company_id";
@@ -61,7 +68,10 @@ const CURRENT_COMPANY: &str = "company_id";
 /// # Errors
 ///
 /// Returns 403 when the user has no company, or the query's error.
-pub async fn current_company(session: &laravel::prelude::Session, user_id: i64) -> laravel::Result<i64> {
+pub async fn current_company(
+    session: &laravel::prelude::Session,
+    user_id: i64,
+) -> laravel::Result<i64> {
     let companies = company_ids_for(user_id).await?;
     let chosen = session
         .get::<i64>(CURRENT_COMPANY)

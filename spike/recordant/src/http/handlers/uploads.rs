@@ -87,7 +87,10 @@ async fn own_upload(user: &User, session: &Session, id: &str) -> laravel::Result
 }
 
 /// Every part storage holds for this upload: (part number, etag, size).
-async fn stored_parts(storage: &Storage, upload: &Upload) -> laravel::Result<Vec<(i32, String, i64)>> {
+async fn stored_parts(
+    storage: &Storage,
+    upload: &Upload,
+) -> laravel::Result<Vec<(i32, String, i64)>> {
     let client = storage.quarantine()?;
     let mut parts = Vec::new();
     let mut marker: Option<String> = None;
@@ -131,7 +134,10 @@ pub async fn start(
 
     let company = tenancy::current_company(&session, user.id).await?;
     let part_size = storage.part_size();
-    let id: String = db::query!("SELECT gen_random_uuid()::text").scalar().await?.expect("a uuid");
+    let id: String = db::query!("SELECT gen_random_uuid()::text")
+        .scalar()
+        .await?
+        .expect("a uuid");
     let key = format!("{company}/{id}");
 
     let created = storage
@@ -160,7 +166,9 @@ pub async fn start(
     .await?;
 
     let part_count = (form.size + part_size - 1) / part_size;
-    Ok(Json(json!({ "id": id, "part_size": part_size, "part_count": part_count })))
+    Ok(Json(
+        json!({ "id": id, "part_size": part_size, "part_count": part_count }),
+    ))
 }
 
 pub async fn status(
@@ -171,7 +179,11 @@ pub async fn status(
 ) -> laravel::Result<Json<Value>> {
     let (_, upload) = own_upload(&user, &session, &id).await?;
     let uploaded: Vec<i32> = if upload.status == "uploading" {
-        stored_parts(&storage, &upload).await?.into_iter().map(|(n, _, _)| n).collect()
+        stored_parts(&storage, &upload)
+            .await?
+            .into_iter()
+            .map(|(n, _, _)| n)
+            .collect()
     } else {
         Vec::new()
     };
@@ -196,7 +208,13 @@ pub async fn sign_parts(
     if upload.status != "uploading" {
         invalid!(parts => "This upload is already finished.");
     }
-    if form.parts.is_empty() || form.parts.len() > 100 || form.parts.iter().any(|n| *n < 1 || *n > upload.part_count()) {
+    if form.parts.is_empty()
+        || form.parts.len() > 100
+        || form
+            .parts
+            .iter()
+            .any(|n| *n < 1 || *n > upload.part_count())
+    {
         invalid!(parts => "Ask for between 1 and 100 parts of this upload.");
     }
 
@@ -241,7 +259,12 @@ pub async fn complete(
         .set_parts(Some(
             parts
                 .iter()
-                .map(|(number, etag, _)| CompletedPart::builder().part_number(*number).e_tag(etag).build())
+                .map(|(number, etag, _)| {
+                    CompletedPart::builder()
+                        .part_number(*number)
+                        .e_tag(etag)
+                        .build()
+                })
                 .collect(),
         ))
         .build();
@@ -288,7 +311,9 @@ pub async fn abort(
             .await
             .map_err(s3_error)?;
         tenancy::within(company, async |tx| {
-            db::query!(tx, "DELETE FROM uploads WHERE id::text = {upload.id}").delete().await?;
+            db::query!(tx, "DELETE FROM uploads WHERE id::text = {upload.id}")
+                .delete()
+                .await?;
             Ok(())
         })
         .await?;

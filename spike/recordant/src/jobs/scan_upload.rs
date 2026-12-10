@@ -42,9 +42,15 @@ const ALLOWED: &[&str] = &[
 /// # Errors
 ///
 /// Returns the reason to show the uploader when the file is refused.
-pub fn check_file(head: &[u8], actual_size: i64, declared_size: i64) -> Result<&'static str, String> {
+pub fn check_file(
+    head: &[u8],
+    actual_size: i64,
+    declared_size: i64,
+) -> Result<&'static str, String> {
     if actual_size != declared_size {
-        return Err(format!("The file is {actual_size} bytes, but {declared_size} were expected."));
+        return Err(format!(
+            "The file is {actual_size} bytes, but {declared_size} were expected."
+        ));
     }
     if actual_size == 0 {
         return Err("The file is empty.".to_owned());
@@ -52,8 +58,13 @@ pub fn check_file(head: &[u8], actual_size: i64, declared_size: i64) -> Result<&
 
     match infer::get(head) {
         Some(kind) if ALLOWED.contains(&kind.mime_type()) => Ok(kind.mime_type()),
-        Some(kind) => Err(format!("Files of type {} aren't accepted.", kind.mime_type())),
-        None if std::str::from_utf8(head).is_ok() || head.len() == 8192 && std::str::from_utf8(&head[..8188]).is_ok() => {
+        Some(kind) => Err(format!(
+            "Files of type {} aren't accepted.",
+            kind.mime_type()
+        )),
+        None if std::str::from_utf8(head).is_ok()
+            || head.len() == 8192 && std::str::from_utf8(&head[..8188]).is_ok() =>
+        {
             Ok("text/plain")
         }
         None => Err("This file's type wasn't recognised.".to_owned()),

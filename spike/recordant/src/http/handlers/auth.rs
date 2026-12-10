@@ -44,7 +44,11 @@ pub async fn show_login() -> Page {
     inertia::render("auth/Login", ())
 }
 
-pub async fn login(auth: Auth<User>, session: Session, login: ValidRequest<Login>) -> laravel::Result<Redirect> {
+pub async fn login(
+    auth: Auth<User>,
+    session: Session,
+    login: ValidRequest<Login>,
+) -> laravel::Result<Redirect> {
     let limit = Limit::per_minute(5);
     let key = format!("login:{}|{}", login.email, login.request().ip());
 
@@ -71,7 +75,10 @@ pub async fn login(auth: Auth<User>, session: Session, login: ValidRequest<Login
 
 /// The user who passed the password step in the last five minutes, if any.
 async fn pending_user(session: &Session) -> laravel::Result<Option<User>> {
-    let (Some(id), Some(since)) = (session.get::<i64>(PENDING_USER), session.get::<u64>(PENDING_SINCE)) else {
+    let (Some(id), Some(since)) = (
+        session.get::<i64>(PENDING_USER),
+        session.get::<u64>(PENDING_SINCE),
+    ) else {
         return Ok(None);
     };
 
@@ -118,17 +125,27 @@ async fn throttle(user_id: i64) -> laravel::Result<(String, Limit)> {
 
 pub async fn show_challenge(session: Session) -> laravel::Result<Response> {
     match pending_user(&session).await? {
-        Some(user) if user.mfa_confirmed_at.is_some() => Ok(inertia::render("auth/MfaChallenge", ()).into_response()),
+        Some(user) if user.mfa_confirmed_at.is_some() => {
+            Ok(inertia::render("auth/MfaChallenge", ()).into_response())
+        }
         Some(_) => Ok(Redirect::to("/mfa/setup").into_response()),
         None => Ok(Redirect::to("/login").into_response()),
     }
 }
 
-pub async fn verify_challenge(auth: Auth<User>, session: Session, Valid(form): Valid<Code>) -> laravel::Result<Redirect> {
+pub async fn verify_challenge(
+    auth: Auth<User>,
+    session: Session,
+    Valid(form): Valid<Code>,
+) -> laravel::Result<Redirect> {
     let Some(user) = pending_user(&session).await? else {
         return Ok(Redirect::to("/login"));
     };
-    let Some(stored) = user.mfa_secret.as_deref().filter(|_| user.mfa_confirmed_at.is_some()) else {
+    let Some(stored) = user
+        .mfa_secret
+        .as_deref()
+        .filter(|_| user.mfa_confirmed_at.is_some())
+    else {
         return Ok(Redirect::to("/mfa/setup"));
     };
 
@@ -177,7 +194,11 @@ pub async fn show_setup(session: Session) -> laravel::Result<Response> {
     .into_response())
 }
 
-pub async fn confirm_setup(auth: Auth<User>, session: Session, Valid(form): Valid<Code>) -> laravel::Result<Redirect> {
+pub async fn confirm_setup(
+    auth: Auth<User>,
+    session: Session,
+    Valid(form): Valid<Code>,
+) -> laravel::Result<Redirect> {
     let Some(user) = pending_user(&session).await? else {
         return Ok(Redirect::to("/login"));
     };

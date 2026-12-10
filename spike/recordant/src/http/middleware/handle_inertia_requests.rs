@@ -16,7 +16,11 @@ struct SharedUser {
 impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
         let user: Option<User> = request.user().await?;
-        let user = user.map(|user| SharedUser { id: user.id, name: user.name, email: user.email });
+        let user = user.map(|user| SharedUser {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+        });
 
         Ok(props! {
             name => laravel::config().app.name.clone(),

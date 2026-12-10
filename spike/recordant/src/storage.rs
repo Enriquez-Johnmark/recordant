@@ -8,7 +8,9 @@
 use std::time::Duration;
 
 use aws_sdk_s3::Client;
-use aws_sdk_s3::config::{BehaviorVersion, Credentials, Region, RequestChecksumCalculation, ResponseChecksumValidation};
+use aws_sdk_s3::config::{
+    BehaviorVersion, Credentials, Region, RequestChecksumCalculation, ResponseChecksumValidation,
+};
 use aws_smithy_http_client::tls::{Provider, rustls_provider::CryptoMode};
 use laravel::config::Section;
 
@@ -63,17 +65,35 @@ impl Storage {
     }
 
     pub fn quarantine(&self) -> laravel::Result<Client> {
-        self.client("quarantine", self.quarantine_key.as_deref(), self.quarantine_secret.as_deref())
+        self.client(
+            "quarantine",
+            self.quarantine_key.as_deref(),
+            self.quarantine_secret.as_deref(),
+        )
     }
 
     /// Only the worker's environment has these keys.
     pub fn documents(&self) -> laravel::Result<Client> {
-        self.client("documents", self.documents_key.as_deref(), self.documents_secret.as_deref())
+        self.client(
+            "documents",
+            self.documents_key.as_deref(),
+            self.documents_secret.as_deref(),
+        )
     }
 
-    fn client(&self, name: &str, key: Option<&str>, secret: Option<&str>) -> laravel::Result<Client> {
-        let (Some(key), Some(secret)) = (key.filter(|k| !k.is_empty()), secret.filter(|s| !s.is_empty())) else {
-            return Err(laravel::Error::msg(format!("this process has no {name} storage keys")));
+    fn client(
+        &self,
+        name: &str,
+        key: Option<&str>,
+        secret: Option<&str>,
+    ) -> laravel::Result<Client> {
+        let (Some(key), Some(secret)) = (
+            key.filter(|k| !k.is_empty()),
+            secret.filter(|s| !s.is_empty()),
+        ) else {
+            return Err(laravel::Error::msg(format!(
+                "this process has no {name} storage keys"
+            )));
         };
 
         let mut config = aws_sdk_s3::Config::builder()

@@ -88,22 +88,39 @@ async fn items(company: i64, user_id: i64) -> laravel::Result<Vec<InboxItem>> {
 }
 
 #[laravel::auth::page(home)]
-pub async fn show(user: Authenticated<User>, session: Session, Query(selection): Query<Selection>) -> laravel::Result<Page> {
+pub async fn show(
+    user: Authenticated<User>,
+    session: Session,
+    Query(selection): Query<Selection>,
+) -> laravel::Result<Page> {
     let company = tenancy::current_company(&session, user.id).await?;
     let company_name: String = tenancy::within(company, async |tx| {
-        db::query!(tx, "SELECT name FROM companies WHERE id = {company}").scalar().await
+        db::query!(tx, "SELECT name FROM companies WHERE id = {company}")
+            .scalar()
+            .await
     })
     .await?
     .unwrap_or_default();
 
     let items = items(company, user.id).await?;
-    let waiting = items.iter().filter(|item| item.status != "rejected").count();
+    let waiting = items
+        .iter()
+        .filter(|item| item.status != "rejected")
+        .count();
     let selected = selection
         .item
         .filter(|id| items.iter().any(|item| &item.id == id))
-        .or_else(|| items.iter().find(|item| item.status == "clean").map(|item| item.id.clone()));
+        .or_else(|| {
+            items
+                .iter()
+                .find(|item| item.status == "clean")
+                .map(|item| item.id.clone())
+        });
 
-    let types: Vec<_> = DOCUMENT_TYPES.iter().map(|(name, file_as)| serde_json::json!({ "name": name, "file_as": file_as })).collect();
+    let types: Vec<_> = DOCUMENT_TYPES
+        .iter()
+        .map(|(name, file_as)| serde_json::json!({ "name": name, "file_as": file_as }))
+        .collect();
 
     Ok(inertia::render(
         "Inbox",
@@ -124,7 +141,10 @@ pub async fn file(
     Valid(form): Valid<FileDocument>,
 ) -> laravel::Result<Redirect> {
     let company = tenancy::current_company(&session, user.id).await?;
-    if !DOCUMENT_TYPES.iter().any(|(name, _)| *name == form.doc_type) {
+    if !DOCUMENT_TYPES
+        .iter()
+        .any(|(name, _)| *name == form.doc_type)
+    {
         invalid!(doc_type => "Choose a document type from the list.");
     }
     let date = form.document_date.as_deref().filter(|d| !d.is_empty());
@@ -167,7 +187,10 @@ pub async fn file(
     inertia::flash("toast", format!("Filed “{}”.", form.title))?;
 
     // D-112: carry on with the next ready item.
-    let next = items(company, user.id).await?.into_iter().find(|item| item.status == "clean");
+    let next = items(company, user.id)
+        .await?
+        .into_iter()
+        .find(|item| item.status == "clean");
     Ok(match next {
         Some(item) => Redirect::to(format!("/inbox?item={}", item.id)),
         None => Redirect::to("/inbox"),
