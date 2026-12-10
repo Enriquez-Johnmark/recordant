@@ -80,6 +80,30 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::NoCompanyData("confirms the person's own authenticator"),
         None,
     ),
+    (
+        "GET",
+        "/forgot-password",
+        Sweep::NoCompanyData("the form that asks for a reset link"),
+        None,
+    ),
+    (
+        "POST",
+        "/forgot-password",
+        Sweep::NoCompanyData("emails a reset link; runs before any company is chosen"),
+        None,
+    ),
+    (
+        "GET",
+        "/reset-password/{token}",
+        Sweep::NoCompanyData("the new-password form for an emailed token"),
+        None,
+    ),
+    (
+        "POST",
+        "/reset-password",
+        Sweep::NoCompanyData("sets the person's own password from an emailed token"),
+        None,
+    ),
     ("GET", "/inbox", Sweep::OnlyOwn, Some(Ability::Use)),
     (
         "POST",

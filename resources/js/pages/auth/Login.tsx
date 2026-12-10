@@ -1,4 +1,4 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, Link, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import { FieldError } from '@/components/field-error';
 import { Button } from '@/components/ui/button';
@@ -33,6 +33,9 @@ export default function Login() {
                 <Button type="submit" className="w-full" disabled={form.processing}>
                     Continue
                 </Button>
+                <p className="text-center text-sm">
+                    <Link href="/forgot-password" className="underline underline-offset-4">Forgot your password?</Link>
+                </p>
             </form>
         </AuthLayout>
     );

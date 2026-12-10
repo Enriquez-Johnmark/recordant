@@ -1,5 +1,6 @@
 use laravel::auth::{Authenticatable, RememberToken};
 use laravel::hash::PasswordHash;
+use laravel::mail::Address;
 use laravel::model::model;
 use laravel::time::Timestamp;
 
@@ -21,4 +22,11 @@ pub struct User {
     pub mfa_last_step: Option<i64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+/// Where the framework sends a person's reset and verification links.
+impl From<&User> for Address {
+    fn from(user: &User) -> Self {
+        Address::new(&user.email).with_name(&user.name)
+    }
 }

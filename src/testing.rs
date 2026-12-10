@@ -30,14 +30,67 @@ pub fn configure() -> ApplicationBuilder {
 /// Test fixtures. They write as the test's database connection, outside the
 /// company guard, the way provisioning would.
 pub mod fixtures {
+    use laravel::Application;
     use laravel::db;
     use laravel::str::{self, Ulid};
+    use laravel::testing::TestResponse;
+    use laravel::testing::prelude::*;
 
-    /// Create a company and return its id.
+    use crate::mfa;
+    use crate::models::User;
+
+    /// Sign `user` in through both steps, password then an authenticator
+    /// code, enrolling an authenticator first if they have none, and return
+    /// the last response: its cookies carry the signed-in session. Unlike
+    /// `acting_as`, the session is a real one, so a password change ends it.
     ///
     /// # Errors
     ///
-    /// Returns the query's error.
+    /// Returns an error when the password or the code step is refused.
+    pub async fn sign_in(
+        app: &Application,
+        user: &User,
+        password: &str,
+    ) -> laravel::Result<TestResponse> {
+        let secret = mfa::new_secret();
+        let encrypted = mfa::encrypt(&secret)?;
+        db::query!(
+            "UPDATE users SET mfa_secret = {encrypted}, mfa_confirmed_at = now(), mfa_last_step = NULL
+             WHERE id = {user.id}"
+        )
+        .update()
+        .await?;
+
+        let step = app
+            .post("/login")
+            .form([("email", user.email.as_str()), ("password", password)])
+            .await;
+        if !redirects_to(&step, "/login/mfa") {
+            return Err(laravel::Error::msg("the password step was refused"));
+        }
+
+        let code = mfa::code_at(&secret, mfa::now())?;
+        let signed_in = app
+            .post("/login/mfa")
+            .with_cookies_from(&step)
+            .form([("code", code.as_str())])
+            .await;
+        if !signed_in.status().is_redirection() || redirects_to(&signed_in, "/login/mfa") {
+            return Err(laravel::Error::msg("the code step was refused"));
+        }
+
+        Ok(signed_in)
+    }
+
+    /// Whether `response` redirects to `path`, written as a path or a full URL.
+    fn redirects_to(response: &TestResponse, path: &str) -> bool {
+        response
+            .headers()
+            .get("location")
+            .and_then(|to| to.to_str().ok())
+            .is_some_and(|to| to == path || to.ends_with(path))
+    }
+
     /// Create a company with the preset roles (Admin, Staff, Viewer) and
     /// return its id.
     ///

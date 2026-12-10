@@ -72,6 +72,14 @@ Run the web server and, separately, the worker with its own environment:
 
 The web server's `.env` has keys for the quarantine bucket only. The worker's `.env.worker` adds the documents bucket keys, so only the worker can write checked files.
 
+Email (password reset links) goes out from its own queue, with the web server's environment:
+
+```bash
+./target/debug/recordant queue:work --queue=mail
+```
+
+With `MAIL_MAILER=log` the emails, links included, are written to that worker's log.
+
 ## Database roles outside development
 
 In development the migrations create the roles they need, because the development user may create roles. Every other environment is set up once by an administrator, then migrated by an ordinary owner, and the app logs in as `recordant_app` (W1.2):
