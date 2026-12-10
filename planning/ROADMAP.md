@@ -2411,3 +2411,131 @@ Goal: AI help that stays opt-in and reviewed, Recordant Memory, and signing. All
 **Tests:** evaluation set; leak test.
 
 ---
+### Stage 15 — Platform and growth
+
+Goal: Recordant opens up to other software, phones, self-sign-up and paying customers. Pricing must be decided first (D-126).
+
+#### W15.1 — Public API
+
+**Status:** Pending · **Features:** F15.1 · **Decisions:** D-120 · **Depends on:** W9.8
+
+**Scope:** per-company API tokens with scopes; the same permissions, company guard and logs as the app; rate limits; published reference documentation.
+
+**Acceptance criteria**
+- [ ] Every API route is in the isolation route sweep.
+- [ ] A token sees no more than the user who created it.
+
+**Tests:** contract tests; isolation tests.
+
+#### W15.2 — Webhooks
+
+**Status:** Pending · **Features:** F15.2 · **Decisions:** D-120 · **Depends on:** W15.1
+
+**Scope:** events for Document filed, marked official, withdrawn and others; signed payloads; retries; payloads carry IDs, not content.
+
+**Acceptance criteria**
+- [ ] A receiver can verify each payload's signature.
+- [ ] No payload contains document text or details beyond IDs and event type.
+
+**Tests:** contract tests.
+
+#### W15.3 — Integrations
+
+**Status:** Pending · **Features:** F15.3 · **Decisions:** D-120 · **Depends on:** W15.1, W15.2
+
+**Scope:** accounting and other business software link their records to Recordant through the API; first integration chosen by client demand.
+
+**Acceptance criteria**
+- [ ] One integration built and used by a real client.
+
+**Tests:** integration tests.
+
+#### W15.4 — Bulk import
+
+**Status:** Pending · **Features:** F15.4 · **Decisions:** D-086 · **Depends on:** W3.3, W4.3
+
+**Scope:** back-file migration from ZIP files, folder trees or cloud drives, with CSV details; every file through the full pipeline at back-file priority; quoted as projects.
+
+**Acceptance criteria**
+- [ ] A 10,000-file import completes with a report of every file's result.
+- [ ] New captures stay ahead of the import in the OCR queue.
+
+**Tests:** import tests.
+
+#### W15.5 — Mobile app
+
+**Status:** Pending · **Features:** F15.5 · **Decisions:** New · **Depends on:** W15.1
+
+**Scope:** scan, an upload queue that works offline, notifications; uses the public API.
+
+**Acceptance criteria**
+- [ ] Scans taken offline upload when the phone reconnects.
+
+**Tests:** device tests.
+
+#### W15.6 — Self-sign-up and trial
+
+**Status:** Pending · **Features:** F15.6 · **Decisions:** D-124 · **Depends on:** W15.7, CT-11
+
+**Scope:** public sign-up, a trial company, onboarding steps; abuse checks.
+
+**Acceptance criteria**
+- [ ] A new company can sign up and file its first Document without our staff.
+
+**Tests:** browser tests.
+
+#### W15.7 — Plans, quotas and billing
+
+**Status:** Blocked (pricing) · **Features:** F15.7 · **Decisions:** D-086, D-097, D-126 · **Depends on:** W7.2, the owner's pricing decision
+
+**Scope:** storage and OCR allowances, online payment, invoices; prices set by the owner.
+
+**Acceptance criteria**
+- [ ] Quotas enforce the plan; invoices match usage.
+
+**Tests:** billing tests.
+
+#### W15.8 — Single sign-on
+
+**Status:** Pending · **Features:** F15.8 · **Decisions:** New · **Depends on:** W1.6
+
+**Scope:** Google and Microsoft sign-in, then SAML for larger clients; company admins can require it.
+
+**Acceptance criteria**
+- [ ] A company that requires SSO refuses password sign-in for its users.
+
+**Tests:** feature tests.
+
+#### W15.9 — Filipino interface
+
+**Status:** Pending · **Features:** F15.9 · **Decisions:** New · **Depends on:** W2.13
+
+**Scope:** a Filipino interface beside English; per-user language choice.
+
+**Acceptance criteria**
+- [ ] Every screen has Filipino text, reviewed by a native speaker.
+
+**Tests:** translation coverage check.
+
+#### W15.10 — Partner and reseller accounts
+
+**Status:** Pending · **Features:** F15.10 · **Decisions:** New (builds on D-124) · **Depends on:** W1.5, W15.7
+
+**Scope:** accounting firms manage their clients' companies; partner staff join client companies by invitation, not by a hidden master key.
+
+**Acceptance criteria**
+- [ ] A partner sees only the client companies that invited them.
+
+**Tests:** isolation tests.
+
+#### W15.11 — Watch-folder agent or browser scanning
+
+**Status:** Pending · **Features:** F15.11 · **Decisions:** D-015 · **Depends on:** a paying client insists
+
+**Scope:** built only if a paying client insists; nothing is installed on client PCs otherwise.
+
+**Acceptance criteria**
+- [ ] A written client request exists before work starts.
+
+---
+
