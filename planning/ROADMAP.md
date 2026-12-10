@@ -1074,3 +1074,176 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 
 ---
 
+### Stage 3 — Capture, file pipeline, virus scanning, previews
+
+Goal: upload → scan → Inbox → filed → preview, with nothing visible before a clean virus verdict (D-047). **Ends with:** the full capture path works on real storage and a separate processing server.
+
+#### W3.1 — Storage layout and Original-file versioning
+
+**Status:** Pending · **Features:** F3.16, F3.17 · **Decisions:** D-073, D-075, D-098c, D-100 · **Depends on:** W2.1, CT-08
+
+**Objective:** Files are stored safely, separately by class, and an accidental delete can be undone.
+
+**Scope**
+- Separate buckets: quarantine, originals, derived, exports, digests, ledger. Random object keys; no names or company data in keys.
+- One storage key per bucket and role; the web role can write quarantine only (spike follow-up 2). CORS checked on real storage.
+- "Object before row, row before delete"; a daily orphan sweep that reports and cleans objects with no row.
+- Versioning on the originals bucket: accidental delete or overwrite recoverable for 35 days.
+
+**Acceptance criteria**
+- [ ] On the chosen storage, the web key is refused on the originals bucket.
+- [ ] An object key reveals nothing about the company or file.
+- [ ] A deleted original can be recovered within 35 days (tested on real storage).
+- [ ] The orphan sweep finds a planted orphan.
+
+**Tests:** infrastructure tests on real storage; feature tests.
+
+#### W3.2 — Browser and phone upload
+
+**Status:** Pending · **Features:** F3.1, F3.2 · **Decisions:** D-016, D-045, D-046, D-098g · **Depends on:** W3.1, W0.2
+
+**Objective:** Anyone can capture from a browser or a phone, without installing anything.
+
+**Scope**
+- Resumable browser upload up to 1 GB per file, straight to quarantine (from the spike).
+- SHA-256 computed by our worker, not trusted from the browser.
+- A phone-friendly upload page; HEIC accepted; the phone's own scanner app is used for capture.
+
+**Acceptance criteria**
+- [ ] A 1 GB file uploads on a throttled connection and resumes after a drop (spike follow-up 4).
+- [ ] A file over 1 GB is refused before upload starts.
+- [ ] A HEIC photo from a phone uploads and reaches the Inbox.
+
+**Tests:** browser tests on desktop and phone sizes; worker tests.
+
+#### W3.3 — Fail-closed pipeline and failure handling
+
+**Status:** Pending · **Features:** F3.3, F3.4, F3.5 · **Decisions:** D-047, D-048 · **Depends on:** W3.2, W3.5
+
+**Objective:** Every file is checked before anyone can see it, and every failure ends safely.
+
+**Scope**
+- Quarantine → validate type and hash → ClamAV → promote to originals → process → Inbox.
+- Scanner down: files wait; alert after 15 minutes. Infected: blocked; uploader and admins told. Corrupt files, timeouts, stale virus signatures and abandoned uploads all handled.
+- Password-protected files held; a company admin may accept the risk (logged); "Encrypted" badge; no preview or search.
+
+**Acceptance criteria**
+- [ ] The EICAR test file is blocked and never reaches the originals bucket.
+- [ ] With ClamAV stopped, files wait and an alert fires after 15 minutes; nothing is promoted.
+- [ ] With signatures older than the limit, scanning stops and alerts.
+- [ ] An encrypted PDF is held until an admin accepts it, and then shows "Encrypted".
+- [ ] An abandoned upload is cleaned from quarantine.
+
+**Tests:** pipeline tests with sample files (EICAR, corrupt, encrypted, oversize).
+
+#### W3.4 — File tools in isolation and file formats
+
+**Status:** Pending · **Features:** F3.6, F3.8 · **Decisions:** D-044, D-051, D-110f · **Depends on:** W3.5, PD-04
+
+**Objective:** Risky file tools can't reach anything if a file attacks them, and every format has a defined treatment.
+
+**Scope**
+- Each tool (ClamAV, Gotenberg/LibreOffice, Tika, Poppler, Tesseract, libvips) in its own unprivileged container, with no network, and with time, memory and process limits. A separate ClamAV updater.
+- Format matrix from D-044: full support for PDF, scans, Office, images (including HEIC and multi-page TIFF) and email; store-only for archives, CAD, audio/video and macro files; others rejected. SVG and diagram files per PD-04.
+
+**Acceptance criteria**
+- [ ] A tool container has no network (connection attempt fails in a test).
+- [ ] A file that makes a tool hang is stopped at the time limit and marked failed.
+- [ ] Each format in the matrix has a test file with the expected result.
+
+**Tests:** container tests; format test set.
+
+#### W3.5 — Processing server
+
+**Status:** Pending · **Features:** F3.7 · **Decisions:** D-077, D-099 · **Depends on:** W0.3, CT-08
+
+**Objective:** Workers run on their own server, with their own settings and a limited database login (spike follow-up 1).
+
+**Scope:** a separate server; its own settings file with no web secrets; a database login with only the rights the jobs need; network rules so the web server can't reach it directly.
+
+**Acceptance criteria**
+- [ ] The processing server holds no web session or app keys.
+- [ ] The worker's database login can't read users' password hashes or MFA secrets.
+- [ ] Stopping the web server doesn't stop processing, and the reverse.
+
+**Tests:** infrastructure checks; written record.
+
+#### W3.6 — Previews and downloads
+
+**Status:** Pending · **Features:** F3.9, F3.10 · **Decisions:** D-044, D-054, D-103 · **Depends on:** W3.4, W2.4
+
+**Objective:** Users see files safely in the browser and download them only when allowed.
+
+**Scope**
+- Server-made page images for PDFs, images, Office files and email.
+- Downloads from a separate download domain through a CDN, with 5-minute signed links, forced download and safe headers; permission and logging checked on every request.
+
+**Acceptance criteria**
+- [ ] A signed link stops working after 5 minutes.
+- [ ] A user who loses access can't use a link issued before.
+- [ ] Downloaded files come with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`.
+- [ ] Each download writes a log entry first (W2.4).
+
+**Tests:** feature tests; header checks.
+
+#### W3.7 — Inbox, filing and capture record
+
+**Status:** Pending · **Features:** F3.11, F3.12, F3.13, F3.15 · **Decisions:** D-031, D-036, D-092, D-111, D-112 · **Depends on:** W3.3, W2.2, W2.7
+
+**Objective:** New captures wait in an Inbox until a person files them.
+
+**Scope**
+- Inbox list with a waiting count; filing panel beside the list; the next item is selected after filing (from the spike).
+- Filing choice: Official record or Draft, defaulting per Document type.
+- Capture record: who, when, which channel and device.
+- Only the capturer and Inbox reviewers see an item; rejected items are deleted after 30 days (logged).
+
+**Acceptance criteria**
+- [ ] A user who is neither capturer nor reviewer sees no item and no count.
+- [ ] Filing puts the Document in the chosen Folder with the chosen state.
+- [ ] A rejected item is gone after 30 days, with a log entry.
+- [ ] The capture record is shown on the Document page.
+
+**Tests:** feature tests; browser test of the filing flow; leak test of the count.
+
+#### W3.8 — Duplicates
+
+**Status:** Pending · **Features:** F3.14 · **Decisions:** D-042, D-070 · **Depends on:** W3.3
+
+**Objective:** The same file isn't stored twice in a company.
+
+**Scope:** same fingerprint → "link to existing" or "file anyway"; one stored copy per company; never matched across companies.
+
+**Acceptance criteria**
+- [ ] Uploading the same file twice in a company offers the choice and stores one object.
+- [ ] The same file in two companies is stored twice and neither is told about the other.
+- [ ] The duplicate notice names only a Document the uploader may open; otherwise it says nothing.
+
+**Tests:** feature tests; isolation test; leak test.
+
+#### W3.9 — Scanner guide
+
+**Status:** Pending · **Features:** F3.18 · **Decisions:** D-016 · **Depends on:** W3.2
+
+**Objective:** A one-page guide to scanners and phone apps that work with Recordant. We don't supply scanners.
+
+**Acceptance criteria**
+- [ ] Guide tested with at least one desktop scanner and the built-in scanner apps on iPhone and Android.
+- [ ] Linked from the upload page.
+
+**Tests:** manual test record.
+
+#### W3.10 — Stage 3 end-to-end check
+
+**Status:** Pending · **Features:** all of Stage 3 · **Depends on:** W3.1–W3.9
+
+**Objective:** Prove the whole capture path on staging, on real storage and a separate processing server.
+
+**Acceptance criteria**
+- [ ] A browser test uploads a PDF, a phone photo and an Office file; each passes the scan, reaches the Inbox, is filed, and shows a preview.
+- [ ] The EICAR file is blocked in the same run.
+- [ ] The run's log entries match the steps taken.
+
+**Tests:** browser test on staging; written record.
+
+---
