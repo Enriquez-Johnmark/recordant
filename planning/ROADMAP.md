@@ -1950,3 +1950,91 @@ Goal: approvals, reminders, document requests and scan-to-email.
 
 ---
 
+### Stage 11 — Records management and evidence
+
+Goal: retention, legal hold, disposal and evidence. Starts only after the lawyer and tax adviser answer the retention questions (CT-03, CT-04).
+
+#### W11.1 — Retention rules and schedules
+
+**Status:** Pending · **Features:** F11.1, F11.8 · **Decisions:** D-014, D-027, D-117 · **Depends on:** W9.8, CT-03, CT-04
+
+**Scope:** retention per Document type with a trigger (document date, event date, Project close), a review date and disposal approval; schedules per industry pack, including the National Archives' disposition schedules for government.
+
+**Acceptance criteria**
+- [ ] A Document past its retention period appears in a disposal review list; nothing is deleted automatically (D-041).
+- [ ] Each preset retention period cites its source (law, regulation or adviser answer).
+
+**Tests:** job tests; written source list.
+
+#### W11.2 — Legal hold
+
+**Status:** Pending · **Features:** F11.2 · **Decisions:** D-033, D-073 · **Depends on:** W11.1
+
+**Scope:** holds on Documents, Folders, Contacts or Projects; a hold blocks deletion and disposal; governance-mode object lock on held Original files.
+
+**Acceptance criteria**
+- [ ] Deleting a held Document is refused, including by an admin.
+- [ ] The held Original file can't be deleted in storage during the hold (tested).
+
+**Tests:** feature tests; storage test.
+
+#### W11.3 — Disposal log and certified deletion
+
+**Status:** Pending · **Features:** F11.3 · **Decisions:** D-033, D-041 · **Depends on:** W11.1, W7.4
+
+**Scope:** a record of what was destroyed, when and by whose approval; a disposal certificate; ledger entries so a restore doesn't bring it back.
+
+**Acceptance criteria**
+- [ ] A disposal produces a certificate listing Documents, approvers and dates.
+- [ ] A restore test does not bring disposed files back.
+
+**Tests:** feature tests; restore test.
+
+#### W11.4 — Data-subject tools
+
+**Status:** Pending · **Features:** F11.4 · **Decisions:** D-033, D-061 · **Depends on:** W4.4, W5.1
+
+**Scope:** search and an access report for one person; erasure with log-payload redaction that keeps the chain valid.
+
+**Acceptance criteria**
+- [ ] An access report lists every Document and log entry naming the person, within the admin's access.
+- [ ] After erasure, the chain still verifies and the person's details are gone from payloads.
+
+**Tests:** feature tests; chain verification test.
+
+#### W11.5 — Evidence pack
+
+**Status:** Pending · **Features:** F11.5 · **Decisions:** D-029, D-031 · **Depends on:** W5.3, W5.4
+
+**Scope:** one download with the Original file, its hash, the activity extract, fixity history and a draft custodian affidavit; no "court-admissible" wording.
+
+**Acceptance criteria**
+- [ ] The hash in the pack matches the file in the pack.
+- [ ] The affidavit draft has been reviewed by the lawyer (CT-04).
+
+**Tests:** feature tests; written record.
+
+#### W11.6 — Time-stamps on the Log digest
+
+**Status:** Pending · **Features:** F11.6 · **Decisions:** D-061, OQ-027 · **Depends on:** W5.2, RS-09
+
+**Scope:** RFC 3161 time-stamps on each daily digest; PNPKI if DICT's service is live; a weekly digest email to the company admin.
+
+**Acceptance criteria**
+- [ ] Each digest has a time-stamp token that verifies with standard tools (for example `openssl ts -verify`).
+
+**Tests:** job tests.
+
+#### W11.7 — Database audit logging
+
+**Status:** Pending · **Features:** F11.7 · **Decisions:** D-061, D-121 · **Depends on:** W7.7
+
+**Scope:** PostgreSQL audit logging (for example pgaudit) for role changes, schema changes and direct sessions, sent to the outside store.
+
+**Acceptance criteria**
+- [ ] A manual change by a database administrator appears in the audit log.
+
+**Tests:** infrastructure test.
+
+---
+
