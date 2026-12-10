@@ -8,6 +8,8 @@ Lay out **in what order Recordant is built** and **what must be true to move on*
 
 **Owner agreed (Round 17, D-122, D-123, D-127), 2026-12-09.** Rewritten for the standalone app (D-115).
 
+**Gate 0 passed, 2026-12-10:** the spike passed and the owner chose to go on with Laravel for Rust (D-133). The fallback below was not needed. The detailed work items, including the quality and verification track, are in [ROADMAP.md](../ROADMAP.md).
+
 The earlier roadmap (Round 15, D-104, D-105, D-108, D-109) planned the Officetul module month by month with two developers. Its dates, its Officetul platform work, its code review and its MySQL upgrade no longer apply (D-115, D-123). What carries over:
 - the guard-first build order of D-104, now the stage order in [FEATURES.md](../FEATURES.md);
 - the long-lead company tasks of D-105, without the ERP questionnaire (D-128);
@@ -91,7 +93,7 @@ Exit criteria come from FEATURES.md "Ends with". Entry criteria are a **Recommen
 
 | Stage | Entry | Exit |
 |---|---|---|
-| **0** Spike and skeleton | Now | All six D-122 criteria pass, or the owner picks the fallback; spike report written (F0.9); version pinned (F0.8). **Gate 0** |
+| **0** Spike and skeleton | Now | All six D-122 criteria pass, or the owner picks the fallback; spike report written (F0.9); version pinned (F0.8). **Gate 0: passed 2026-12-10, go on (D-133)** |
 | **1** Accounts and isolation | Gate 0 | Two companies fully isolated, with tests; fail-closed guard and row-level security on every company table (D-052, D-121); isolation suite blocks releases (F1.14) |
 | **2** Documents and Folders | Stage 1 guard merged: every later table is born behind it (D-104 rule) | Documents can be created, versioned and protected; Folder access and "no hints" tested (D-053, D-056) |
 | **3** Capture and pipeline | Stage 2 model; processing server available for the workers (D-099) | Upload → quarantine → scan → Inbox → filed → preview, for one company, with the suite green |
