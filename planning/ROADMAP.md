@@ -1388,3 +1388,95 @@ The reading engine follows D-049 (OCRmyPDF and Tesseract 5, `eng+fil`) until the
 
 ---
 
+### Stage 5 — Activity log and integrity
+
+Goal: a tamper-evident log and fixity checks. The log writer itself was built in W2.4. **Ends with:** the chain, digest and fixity checks run and alert on failure.
+
+#### W5.1 — Hash chain
+
+**Status:** Pending · **Features:** F5.7 · **Decisions:** D-061 · **Depends on:** W2.4
+
+**Objective:** Any change to past log entries can be detected.
+
+**Scope:** one chain per company; each entry stores the hash of the previous one; personal details sit in a redactable payload so erasure (W11.4) doesn't break the chain.
+
+**Acceptance criteria**
+- [ ] Changing one old entry directly in the database makes verification fail at that entry.
+- [ ] Redacting a payload keeps the chain verifiable.
+- [ ] Two companies' chains are independent.
+
+**Tests:** database tests; verification tests.
+
+#### W5.2 — Log digest and nightly verification
+
+**Status:** Pending · **Features:** F5.8 · **Decisions:** D-061 · **Depends on:** W5.1, W3.1
+
+**Objective:** A daily fingerprint of each company's log is kept where we can't change it.
+
+**Scope:** a daily digest written to locked (object-lock) storage; nightly verification of each chain against its digests; an alert on any mismatch.
+
+**Acceptance criteria**
+- [ ] A digest object can't be deleted or overwritten during its lock period (tested on real storage).
+- [ ] A broken chain raises an alert the next night.
+
+**Tests:** infrastructure test; job tests.
+
+#### W5.3 — Fixity checks
+
+**Status:** Pending · **Features:** F5.9 · **Decisions:** D-031 · **Depends on:** W3.3
+
+**Objective:** Prove stored files are still exactly what was uploaded.
+
+**Scope:** re-hash on arrival, move and restore; a rolling 90-day pass over all Original files plus a nightly random sample; "Integrity last verified" on each Document; a written procedure for a mismatch.
+
+**Acceptance criteria**
+- [ ] A file changed in storage is caught by the next check and raises an alert.
+- [ ] Every Original file is checked at least once in 90 days (report).
+- [ ] The Document page shows the last verification date.
+
+**Tests:** job tests; storage tamper test.
+
+#### W5.4 — Activity page
+
+**Status:** Pending · **Features:** F5.10 · **Decisions:** R20 7.11, D-056, D-060 · **Depends on:** W2.4, W2.9
+
+**Objective:** Company admins see the company-wide log and can export it.
+
+**Scope:** filters by user, Document, action and date; CSV export (logged); entries about Folders the admin can't open (Confidential) are hidden.
+
+**Acceptance criteria**
+- [ ] An admin sees no entries for Confidential folders they aren't granted.
+- [ ] The CSV export matches the filtered list and is itself logged.
+
+**Tests:** feature tests; leak test.
+
+#### W5.5 — Security log copy and retention
+
+**Status:** Pending · **Features:** F5.11, F5.12 · **Decisions:** D-062, D-102 · **Depends on:** W1.10
+
+**Objective:** The Security log survives even if the database is lost or tampered with, and every log is kept for the agreed time.
+
+**Scope**
+- Security log entries copied within about a minute to append-only storage outside the database, kept 2 years.
+- Retention: Activity log for the account's life; Security log 2 years; app logs 30 days; digests 10 years.
+
+**Acceptance criteria**
+- [ ] A Security log entry appears in the outside store within 2 minutes.
+- [ ] Retention jobs remove only what is past its period (test with time travel).
+
+**Tests:** job tests; infrastructure check.
+
+#### W5.6 — "Tamper-evident" claim gate
+
+**Status:** Pending · **Features:** F5.13 · **Decisions:** D-029 · **Depends on:** W5.1, W5.2
+
+**Objective:** We only say "tamper-evident for changes after upload" once it is true in production.
+
+**Acceptance criteria**
+- [ ] Chain and digest running in production for at least one full verification cycle (record).
+- [ ] Owner signs off before the wording appears in the product or sales material.
+
+**Tests:** written record.
+
+---
+
