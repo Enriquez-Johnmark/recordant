@@ -297,3 +297,177 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W6.3](#w63--labelled-links) | Labelled Links | F6.3, F6.5, F6.6 | W6.2, W3.7 | Pending |
 | [W6.4](#w64--contact-and-project-pages) | Contact and Project pages | F6.4, F6.7, F6.8 | W6.3, W2.9 | Pending |
 
+### Stage 7 — Admin, export, backup and operations → Gate A
+
+| ID | Work item | Features | Depends on | Status |
+|---|---|---|---|---|
+| [W7.1](#w71--company-settings-and-user-admin) | Company settings and user admin | F7.1, F7.2 | W1.8, W4.1 | Pending |
+| [W7.2](#w72--usage-page) | Usage page | F7.3 | W4.3, W3.1 | Pending |
+| [W7.3](#w73--company-export-and-exit) | Company export and exit | F7.4, F7.5 | W6.3, W5.4 | Pending |
+| [W7.4](#w74--purge-ledger-restore-marker-and-delete-categories) | Purge ledger, restore marker and delete categories | F7.6, F7.7 | W2.10, W3.1 | Pending |
+| [W7.5](#w75--backups-and-restore-checks) | Backups and restore checks | F7.8, F7.9 | W7.4, W7.7 | Pending |
+| [W7.6](#w76--alerts-and-on-call) | Alerts and on-call | F7.10, F7.11 | W3.3, W5.2, CT-09 | Pending |
+| [W7.7](#w77--infrastructure-as-code-and-hosting) | Infrastructure as code and hosting | F7.12, F7.13 | CT-08 | Pending |
+| [W7.8](#w78--gate-a-review) | Gate A review | F7.14 | W7.1–W7.7, all of Stages 1–6 | Pending |
+
+### Stage 8 — First-client readiness → Gate B
+
+| ID | Work item | Features | Depends on | Status |
+|---|---|---|---|---|
+| [W8.1](#w81--integrity-checks-in-production) | Integrity checks in production | F8.1 | W5.1–W5.3, W7.8 | Pending |
+| [W8.2](#w82--locked-backups-and-the-first-restore-drill) | Locked backups and the first restore drill | F8.2 | W7.5 | Pending |
+| [W8.3](#w83--mfa-enforced-for-admins) | MFA enforced for admins | F8.3 | W1.6 | Pending |
+| [W8.4](#w84--interim-support-policy) | Interim support policy | F8.4 | W7.8 | Pending |
+| [W8.5](#w85--exit-runbook-tested) | Exit runbook tested | F8.5 | W7.3, W7.4 | Pending |
+| [W8.6](#w86--benchmark-search-test-and-pilot-report) | Benchmark, search test and pilot report | F8.6, F8.7 | W4.8, W7.8 | Pending |
+| [W8.7](#w87--gate-b-review-and-company-privacy-tasks) | Gate B review and company privacy tasks | F8.8 | W8.1–W8.6, CT-01, CT-06, CT-07, CT-11, CT-12 | Pending |
+
+### Stage 9 — Support access and conveniences → Second-client gate
+
+| ID | Work item | Features | Depends on | Status |
+|---|---|---|---|---|
+| [W9.1](#w91--support-access-workflow) | Support access workflow | F9.1 | W8.7 | Pending |
+| [W9.2](#w92--stale-draft-warning-and-related-documents) | Stale-draft warning and related documents | F9.2, F9.3 | W2.2 | Pending |
+| [W9.3](#w93--include-history-and-search-trash) | Include history and Search Trash | F9.4 | W4.4, W2.10 | Pending |
+| [W9.4](#w94--taglish-synonyms-and-the-ocr-quality-flag) | Taglish synonyms and the OCR-quality flag | F9.5, F9.6 | W4.4, W4.2 | Pending |
+| [W9.5](#w95--searchable-pdfa-copy) | Searchable PDF/A copy | F9.7 | W4.1 | Pending |
+| [W9.6](#w96--self-service-export) | Self-service export | F9.8 | W7.3 | Pending |
+| [W9.7](#w97--link-granted-view-and-range-filters) | Link-granted View and range filters | F9.9, F9.10 | W6.3, W2.5 | Pending |
+| [W9.8](#w98--quarterly-drill-and-second-client-gate-review) | Quarterly drill and second-client gate review | F9.11 | W9.1, W8.2 | Pending |
+
+### Stage 10 — Workflow
+
+| ID | Work item | Features | Depends on | Status |
+|---|---|---|---|---|
+| [W10.1](#w101--approval-chains) | Approval chains | F10.1 | W2.2, W9.8 | Pending |
+| [W10.2](#w102--reminders) | Reminders | F10.2 | W2.6, W10.5 | Pending |
+| [W10.3](#w103--document-requests-and-the-missing-documents-checklist) | Document requests and the missing-documents checklist | F10.3, F10.4 | W6.4, W10.5 | Pending |
+| [W10.4](#w104--scan-to-email) | Scan-to-email | F10.5 | W3.3, CT-13 | Pending |
+| [W10.5](#w105--notifications) | Notifications | F10.6 | W9.8 | Pending |
+| [W10.6](#w106--comments-and-mentions) | Comments and mentions | F10.7 | W10.5 | Pending |
+| [W10.7](#w107--reports) | Reports | F10.8 | W10.3 | Pending |
+
+### Stage 11 — Records management and evidence
+
+| ID | Work item | Features | Depends on | Status |
+|---|---|---|---|---|
+| [W11.1](#w111--retention-rules-and-schedules) | Retention rules and schedules | F11.1, F11.8 | W9.8, CT-03, CT-04 | Pending |
+| [W11.2](#w112--legal-hold) | Legal hold | F11.2 | W11.1 | Pending |
+| [W11.3](#w113--disposal-log-and-certified-deletion) | Disposal log and certified deletion | F11.3 | W11.1, W7.4 | Pending |
+| [W11.4](#w114--data-subject-tools) | Data-subject tools | F11.4 | W4.4, W5.1 | Pending |
+| [W11.5](#w115--evidence-pack) | Evidence pack | F11.5 | W5.3, W5.4 | Pending |
+| [W11.6](#w116--time-stamps-on-the-log-digest) | Time-stamps on the Log digest | F11.6 | W5.2, RS-09 | Pending |
+| [W11.7](#w117--database-audit-logging) | Database audit logging | F11.7 | W7.7 | Pending |
+
+### Stage 12 — Sharing and client portal
+
+| ID | Work item | Features | Depends on | Status |
+|---|---|---|---|---|
+| [W12.1](#w121--share-links) | Share links | F12.1 | W3.6, W5.4 | Pending |
+| [W12.2](#w122--client-portal-and-requests-through-it) | Client portal and requests through it | F12.2, F12.3 | W12.1, W10.3 | Pending |
+| [W12.3](#w123--guest-upload-links) | Guest upload links | F12.4 | W12.2 | Pending |
+
+### Stage 13 — Industry packs
+
+| ID | Work item | Features | Depends on | Status |
+|---|---|---|---|---|
+| [W13.1](#w131--pack-framework-and-pack-builder) | Pack framework and pack builder | F13.16 | W2.3, W10.2, W11.1 | Pending |
+| [W13.2](#w132w1316--the-fifteen-industry-packs) | Accounting, bookkeeping and audit pack | F13.1 | W13.1, CT-03, CT-04 | Pending |
+| [W13.3](#w132w1316--the-fifteen-industry-packs) | Law firm pack | F13.2 | W13.1, RS-03 | Pending |
+| [W13.4](#w132w1316--the-fifteen-industry-packs) | Construction, engineering and architecture pack | F13.3 | W13.1, RS-04 | Pending |
+| [W13.5](#w132w1316--the-fifteen-industry-packs) | Government offices and LGUs pack | F13.4 | W13.1, RS-01 | Pending |
+| [W13.6](#w132w1316--the-fifteen-industry-packs) | Clinics, hospitals and laboratories pack | F13.5 | W13.1, RS-02 | Pending |
+| [W13.7](#w132w1316--the-fifteen-industry-packs) | Schools and universities pack | F13.6 | W13.1, RS-06 | Pending |
+| [W13.8](#w132w1316--the-fifteen-industry-packs) | Real estate and property management pack | F13.7 | W13.1, CT-04 | Pending |
+| [W13.9](#w132w1316--the-fifteen-industry-packs) | Banks, lending, cooperatives and microfinance pack | F13.8 | W13.1, RS-05 | Pending |
+| [W13.10](#w132w1316--the-fifteen-industry-packs) | Insurance agencies and brokers pack | F13.9 | W13.1, RS-06 | Pending |
+| [W13.11](#w132w1316--the-fifteen-industry-packs) | HR, manpower and BPO pack | F13.10 | W13.1, CT-04 | Pending |
+| [W13.12](#w132w1316--the-fifteen-industry-packs) | Logistics, freight and customs brokers pack | F13.11 | W13.1, RS-06 | Pending |
+| [W13.13](#w132w1316--the-fifteen-industry-packs) | Manufacturing, distribution and quality (ISO) pack | F13.12 | W13.1, W10.1 | Pending |
+| [W13.14](#w132w1316--the-fifteen-industry-packs) | Pharmacies and drug distributors pack | F13.13 | W13.1, RS-06 | Pending |
+| [W13.15](#w132w1316--the-fifteen-industry-packs) | NGOs, foundations, associations, HOAs and condominiums pack | F13.14 | W13.1 | Pending |
+| [W13.16](#w132w1316--the-fifteen-industry-packs) | Travel and immigration agencies pack | F13.15 | W13.1, RS-06 | Pending |
+
+### Stage 14 — Intelligence, Recordant Memory and signing
+
+| ID | Work item | Features | Depends on | Status |
+|---|---|---|---|---|
+| [W14.1](#w141--ai-foundation-claude-api-opt-in-metering-and-cost-cap) | AI foundation: Claude API, opt-in, metering and cost cap | D-131 | W7.1, CT-15, PD-06 | Pending |
+| [W14.2](#w142--ai-field-extraction) | AI field extraction | F14.1 | W14.1, W2.5 | Pending |
+| [W14.3](#w143--auto-suggest-filing) | Auto-suggest filing | F14.2 | W14.1, W6.3 | Pending |
+| [W14.4](#w144--auto-split-scans) | Auto-split scans | F14.3 | W3.7 | Pending |
+| [W14.5](#w145--barcodes-qr-codes-and-table-extraction) | Barcodes, QR codes and table extraction | F14.4, F14.5 | W4.1 | Pending |
+| [W14.6](#w146--more-reading-engines) | More reading engines | F14.6 | W4.8, PD-02 | Pending |
+| [W14.7](#w147--unlock-encrypted-files) | Unlock encrypted files | F14.7 | W3.3 | Pending |
+| [W14.8](#w148--per-user-search-suggestions) | Per-user search suggestions | F14.8 | W4.4 | Pending |
+| [W14.9](#w149--e-signatures-and-signature-status) | E-signatures and signature status | F14.9, F14.13 | W2.11, RS-08 | Pending |
+| [W14.10](#w1410--document-templates) | Document templates | F14.10 | W6.2 | Pending |
+| [W14.11](#w1411--copy-issued-from-company-records) | "Copy issued from [Company] records" | F14.11 | CT-04 | Pending |
+| [W14.12](#w1412--memory-schema-facts-with-two-dates-sources-and-typed-values) | Memory schema: Facts, two dates, sources, typed values | F14.14, F14.15, F14.24 | W2.2, W5.1 | Pending |
+| [W14.13](#w1413--fact-templates-and-subjects) | Fact templates and subjects | F14.16, F14.27 | W14.12, W13.1 | Pending |
+| [W14.14](#w1414--fact-extraction) | Fact extraction | F14.17 | W14.1, W14.13 | Pending |
+| [W14.15](#w1415--fact-proposals-and-approval) | Fact proposals and approval | F14.18 | W14.14 | Pending |
+| [W14.16](#w1416--one-value-at-a-time-and-amendments) | One value at a time, and amendments | F14.19 | W14.15, W9.2 | Pending |
+| [W14.17](#w1417--fact-timeline-and-what-did-our-records-say-on) | Fact timeline and "What did our records say on…" | F14.20, F14.21 | W14.16, W14.19, PD-03 | Pending |
+| [W14.18](#w1418--search-facts-by-words-and-meaning) | Search Facts by words and meaning | F14.22 | W14.19, RS-07 | Pending |
+| [W14.19](#w1419--facts-follow-folder-access) | Facts follow Folder access | F14.23 | W14.12 | Pending |
+| [W14.20](#w1420--self-correction-when-versions-change) | Self-correction when Versions change | F14.25 | W14.15 | Pending |
+| [W14.21](#w1421--facts-leave-with-their-documents) | Facts leave with their Documents | F14.26 | W14.12, W11.3, W11.4 | Pending |
+| [W14.22](#w1422--ask-your-documents) | Ask your documents | F14.12 | W14.18, W4.4 | Pending |
+
+### Stage 15 — Platform and growth
+
+| ID | Work item | Features | Depends on | Status |
+|---|---|---|---|---|
+| [W15.1](#w151--public-api) | Public API | F15.1 | W9.8 | Pending |
+| [W15.2](#w152--webhooks) | Webhooks | F15.2 | W15.1 | Pending |
+| [W15.3](#w153--integrations) | Integrations | F15.3 | W15.1, W15.2 | Pending |
+| [W15.4](#w154--bulk-import) | Bulk import | F15.4 | W3.3, W4.3 | Pending |
+| [W15.5](#w155--mobile-app) | Mobile app | F15.5 | W15.1 | Pending |
+| [W15.6](#w156--self-sign-up-and-trial) | Self-sign-up and trial | F15.6 | W15.7, CT-11 | Pending |
+| [W15.7](#w157--plans-quotas-and-billing) | Plans, quotas and billing | F15.7 | W7.2, pricing decision (D-126) | Blocked (pricing) |
+| [W15.8](#w158--single-sign-on) | Single sign-on | F15.8 | W1.6 | Pending |
+| [W15.9](#w159--filipino-interface) | Filipino interface | F15.9 | W2.13 | Pending |
+| [W15.10](#w1510--partner-and-reseller-accounts) | Partner and reseller accounts | F15.10 | W1.5, W15.7 | Pending |
+| [W15.11](#w1511--watch-folder-agent-or-browser-scanning) | Watch-folder agent or browser scanning | F15.11 | A paying client insists (D-015) | Pending |
+
+### Stage 16 — Scale and enterprise
+
+| ID | Work item | Features | Depends on | Status |
+|---|---|---|---|---|
+| [W16.1](#stage-16--scale-and-enterprise-1) | Search engine behind the search port | F16.1 | W4.7 trigger held two weeks | Pending |
+| [W16.2](#stage-16--scale-and-enterprise-1) | Separate OCR server and autoscaling workers | F16.2 | W4.3 backlog trigger | Pending |
+| [W16.3](#stage-16--scale-and-enterprise-1) | Per-company encryption keys | F16.3 | A contract requires it | Pending |
+| [W16.4](#stage-16--scale-and-enterprise-1) | Philippine or government hosting | F16.4 | RS-01, a client requires it | Pending |
+| [W16.5](#stage-16--scale-and-enterprise-1) | Load test | F16.5 | About 1 million Documents in sight | Pending |
+| [W16.6](#stage-16--scale-and-enterprise-1) | Yearly penetration test and full rebuild drill | F16.6 | W7.7 | Pending |
+| [W16.7](#stage-16--scale-and-enterprise-1) | ISO 27001 evidence | F16.7 | W5.5, W7.5 | Pending |
+| [W16.8](#stage-16--scale-and-enterprise-1) | Security hardening | F16.8 | W3.4 | Pending |
+| [W16.9](#stage-16--scale-and-enterprise-1) | Recovery extras | F16.9 | W7.5 | Pending |
+
+### Feature coverage check
+
+Every feature in [FEATURES.md](FEATURES.md) is delivered by exactly one work item, except F0.1 and F0.8, which are proven in the spike (W0.1, W0.7) and repeated for production (W0.8). The log writer features F5.1–F5.6 are built in Stage 2 (W2.4), before downloads and previews ship, as FEATURES.md requires (D-104).
+
+| Stage | Features | Work items |
+|---|---|---|
+| 0 | F0.1–F0.9 (9) | W0.1–W0.8 |
+| 1 | F1.1–F1.15 (15) | W1.1–W1.12 |
+| 2 | F2.1–F2.21 (21) | W2.1–W2.13 (W2.4 also covers F5.1–F5.6) |
+| 3 | F3.1–F3.18 (18) | W3.1–W3.10 |
+| 4 | F4.1–F4.21 (21) | W4.1–W4.8 |
+| 5 | F5.1–F5.13 (13) | W2.4 and W5.1–W5.6 |
+| 6 | F6.1–F6.8 (8) | W6.1–W6.4 |
+| 7 | F7.1–F7.14 (14) | W7.1–W7.8 |
+| 8 | F8.1–F8.8 (8) | W8.1–W8.7 |
+| 9 | F9.1–F9.11 (11) | W9.1–W9.8 |
+| 10 | F10.1–F10.8 (8) | W10.1–W10.7 |
+| 11 | F11.1–F11.8 (8) | W11.1–W11.7 |
+| 12 | F12.1–F12.4 (4) | W12.1–W12.3 |
+| 13 | F13.1–F13.16 (16) | W13.1–W13.16 |
+| 14 | F14.1–F14.27 (27) | W14.1–W14.22 |
+| 15 | F15.1–F15.11 (11) | W15.1–W15.11 |
+| 16 | F16.1–F16.9 (9) | W16.1–W16.9 |
+| **Total** | **221 features** | **159 work items** |
+
+---
