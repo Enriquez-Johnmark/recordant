@@ -108,24 +108,102 @@ async fn a_company_cannot_read_another_companys_row_by_id(
     Ok(())
 }
 
-#[laravel::test]
-async fn without_a_company_nothing_is_visible(_app: Application) -> laravel::Result<()> {
-    two_companies().await?;
-
-    // Switch to the app role but set no company: the guard fails closed.
-    let seen = db::transaction(async |tx| {
+/// Run `sql` as the web app's role with no company set.
+async fn as_app_without_a_company(sql: &'static str) -> laravel::Result<()> {
+    db::transaction(async |tx| {
         db::query!(tx, "SET LOCAL ROLE recordant_app")
             .statement()
             .await?;
-        let rows = db::query!(tx, "SELECT title FROM documents")
-            .select()
+        tx.query(sql).unprepared().await?;
+        Ok(())
+    })
+    .await
+}
+
+/// A forgotten company guard must be an error the moment a row is touched,
+/// not an empty page that looks like "no documents yet" (W1.2, F1.8).
+#[laravel::test]
+async fn without_a_company_every_query_fails(_app: Application) -> laravel::Result<()> {
+    let f = two_companies().await?;
+    let reason = "no company is set for this transaction";
+
+    refused(
+        as_app_without_a_company("SELECT title FROM documents").await,
+        reason,
+    );
+    refused(
+        as_app_without_a_company("SELECT id FROM companies").await,
+        reason,
+    );
+    refused(
+        as_app_without_a_company("UPDATE documents SET title = 'x'").await,
+        reason,
+    );
+    refused(
+        as_app_without_a_company("DELETE FROM memberships").await,
+        reason,
+    );
+    refused(
+        as_app_without_a_company(
+            "INSERT INTO audit_log (company_id, id, action) VALUES ('01KC0000000000000000000ACM', '01KC0000000000000000000LOG', 'x')",
+        )
+        .await,
+        reason,
+    );
+
+    // Nothing was changed by the refused writes.
+    let acme = tenancy::within(f.acme, async |tx| titles(tx).await).await?;
+    assert_eq!(acme, ["Acme retainer"]);
+
+    Ok(())
+}
+
+/// The schema owner runs migrations, not company work: with the company
+/// policies limited to the app and purge roles, it sees no company rows even
+/// with a company set (forced row-level security, no policy for it).
+#[laravel::test]
+async fn the_schema_owner_sees_no_company_rows(_app: Application) -> laravel::Result<()> {
+    let f = two_companies().await?;
+    owned_by_an_ordinary_role().await?;
+
+    let company = f.acme.to_string();
+    let seen = db::transaction(async |tx| {
+        let owner: String = db::query!(tx, "SELECT 'recordant_probe_' || pg_backend_pid()")
+            .scalar()
+            .await?
+            .expect("owner name");
+        db::query!(
+            tx,
+            "SELECT set_config('app.company_id', {company}::text, true)"
+        )
+        .select()
+        .await?;
+        tx.query(&*format!("SET LOCAL ROLE {owner}").leak())
+            .statement()
             .await?;
-        db::query!(tx, "SET LOCAL ROLE NONE").statement().await?;
-        Ok(rows)
+        let mut seen = Vec::new();
+        for table in [
+            "companies",
+            "memberships",
+            "documents",
+            "audit_log",
+            "uploads",
+        ] {
+            let n: i64 = tx
+                .query(&*format!("SELECT count(*) FROM {table}").leak())
+                .scalar()
+                .await?
+                .expect("a count");
+            seen.push((table, n));
+        }
+        Ok(seen)
     })
     .await?;
 
-    assert!(seen.is_empty());
+    assert!(
+        seen.iter().all(|(_, n)| *n == 0),
+        "the owner sees company rows: {seen:?}"
+    );
 
     Ok(())
 }

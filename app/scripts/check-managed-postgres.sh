@@ -108,8 +108,19 @@ BEGIN
         RAISE EXCEPTION 'the app role in Bravo sees % of Acme''s memberships (expected 0)', seen;
     END IF;
     RESET ROLE;
+
+    -- The web app's role with no company set: an error, not an empty answer.
+    PERFORM set_config('app.company_id', '', true);
+    SET LOCAL ROLE recordant_app;
+    BEGIN
+        SELECT count(*) INTO seen FROM memberships;
+        RAISE EXCEPTION 'the app role read memberships with no company set (expected an error)';
+    EXCEPTION WHEN insufficient_privilege THEN
+        NULL;
+    END;
+    RESET ROLE;
 END
 \$\$;
 SQL
 
-echo "Managed PostgreSQL check passed: migrations ran as an ordinary user, isolation and sign-in lookup hold."
+echo "Managed PostgreSQL check passed: migrations ran as an ordinary user, isolation and sign-in lookup hold, no company means an error."
