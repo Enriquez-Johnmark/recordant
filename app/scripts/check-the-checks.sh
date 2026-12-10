@@ -82,6 +82,9 @@ seed_licence()   {
 seed_semgrep()   { append src/tenancy.rs $'pub fn planted_clock() -> std::time::SystemTime {\n    std::time::SystemTime::now()\n}'; }
 seed_skills()    { rm ../.claude/skills/inertia-frontend; }
 seed_unit()      { sed -i "/timeZone: 'Asia\/Manila',/d" resources/js/lib/format.ts; }
+seed_isolation() { sed -i '/SET LOCAL ROLE recordant_app/,+2d' src/tenancy.rs; }
+seed_sweep()     { sed -i 's|        route.post("/logout", auth::logout);|&\n        route.get("/inbox/{document}", inbox::show);|' src/routes/web.rs; }
+seed_users()     { append src/http/handlers/home.rs $'pub async fn planted_users() -> laravel::Result<()> {\n    laravel::db::query!("SELECT email FROM users").select().await?;\n    Ok(())\n}'; }
 seed_timefmt()   { append resources/js/pages/Inbox.tsx 'export const plantedClock = (d: Date) => d.toLocaleString();'; }
 seed_guard()     { append src/http/handlers/home.rs $'pub async fn planted_unguarded() -> laravel::Result<()> {\n    laravel::db::query!("SELECT title FROM documents").select().await?;\n    Ok(())\n}'; }
 
@@ -95,6 +98,8 @@ check "Ignored-test check"         "without a reason"                       seed
 check "Rust formatting"            "planted_badly_formatted"                seed_format    cargo fmt --all --check
 check "Rust lints"                 "eq_op"                                  seed_lint      cargo clippy --all-targets --locked -- -D warnings
 check "Rust tests"                 "the_welcome_page_renders ... FAILED"               seed_test      cargo test --locked --test home
+check "Isolation sweep: company filter" "to someone working in company A"      seed_isolation cargo test --locked --test isolation
+check "Isolation sweep: every route" "routes not in the isolation sweep"      seed_sweep     cargo test --locked --test isolation
 check "Schema tests"               "company tables without full row-level security" seed_schema cargo test --locked --test schema
 check "Managed PostgreSQL check"   "not owned by recordant_lookup"          seed_managed   scripts/check-managed-postgres.sh
 check "TypeScript type check"      "TS2322"                                 seed_types     npm run --silent typecheck
@@ -104,6 +109,7 @@ check "Coverage floors"            "below 100.0%"                           seed
 check "Licence check (AGPL)"       "AGPL-3.0-only"                          seed_licence   cargo deny check licenses
 check "Semgrep project rules"      "recordant.time-from-the-app-clock"      seed_semgrep   semgrep_run
 check "Company guard rule"         "recordant.company-tables-only-through-the-guard" seed_guard semgrep_run
+check "Users guard rule"           "recordant.users-outside-the-guard-only-for-sign-in" seed_users semgrep_run
 check "Manila time rule"           "recordant.times-shown-through-format"   seed_timefmt   semgrep_run
 check "Agent skills check"         "Claude Code would not see the skill"    seed_skills    python3 scripts/check-agent-skills.py
 
