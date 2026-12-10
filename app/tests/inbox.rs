@@ -62,15 +62,22 @@ fn filing(folder: &str) -> Vec<(&'static str, String)> {
 #[laravel::test]
 async fn the_inbox_lists_ready_items_oldest_first(app: Application) -> laravel::Result<()> {
     let (alice, items) = inbox_with("alice@acme.test", "acme", 2).await?;
+    // Another company with more ready items: none of them may reach Alice's page.
+    inbox_with("bob@bravo.test", "bravo", 3).await?;
 
     app.get("/inbox")
         .acting_as(&alice)
         .await
         .assert_inertia()
         .component("Inbox")
+        .equals("company", "acme")
         .equals("waiting", 2)
         .equals("items.0.filename", "scan_0.pdf")
-        .equals("selected", items[0].0.as_str());
+        .equals("selected", items[0].0.as_str())
+        .missing("items.2")
+        .equals("auth.user.email", "alice@acme.test")
+        .missing("auth.user.password")
+        .missing("auth.user.mfa_secret");
 
     Ok(())
 }
