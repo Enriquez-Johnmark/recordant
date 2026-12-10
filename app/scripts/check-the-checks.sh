@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Proves that each check can fail (ROADMAP Q1: "a failing check turns CI red,
+# shown on purpose for each"). A check that cannot fail gives false comfort.
+#
+# In a throw-away copy of the committed code (main is never touched), each
+# check first runs on the clean copy and must pass; then one deliberate break
+# is planted and the same check must FAIL, with output naming that break. A
+# failure for some other reason does not count.
+#
+# Needs what scripts/check.sh needs. Takes a while: it builds the copy.
+# Usage: scripts/check-the-checks.sh
+set -uo pipefail
+APP="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$APP/.." && pwd)"
+WORK="$(mktemp -d)"
+COPY="$WORK/repo"
+LOG="$WORK/log"
+# Share the build cache with the real app so the copy builds faster.
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$APP/target/check-the-checks}"
+export REQUIRE_STORAGE=1
+
+cleanup() { git -C "$ROOT" worktree remove --force "$COPY" >/dev/null 2>&1; rm -rf "$WORK"; }
+trap cleanup EXIT
+
+git -C "$ROOT" worktree add --detach --quiet "$COPY" HEAD
+cp "$APP/.env" "$COPY/app/.env"
+ln -s "$APP/node_modules" "$COPY/app/node_modules"
+cd "$COPY/app"
+
+missed=()
+reset() { git -C "$COPY" checkout --quiet -- . && git -C "$COPY" clean -fdq -e app/.env -e app/node_modules; }
+
+# check NAME EXPECTED-TEXT SEED-FUNCTION COMMAND...
+#   Runs COMMAND on the clean copy (must pass), plants the break, runs it
+#   again (must fail, and the output must contain EXPECTED-TEXT).
+check() {
+  local name="$1" expected="$2" seed="$3"; shift 3
+  printf '\n==> %s\n' "$name"
+  reset
+  if ! "$@" >"$LOG" 2>&1; then
+    echo "   the clean copy already fails; cannot judge this check:"; tail -20 "$LOG"
+    missed+=("$name (fails on clean code)"); return
+  fi
+  "$seed"
+  if "$@" >"$LOG" 2>&1; then
+    echo "   MISSED: the check passed with the break planted"
+    missed+=("$name (passed with the break)")
+  elif grep -qF -- "$expected" "$LOG"; then
+    echo "   caught: failed, naming \"$expected\""
+  else
+    echo "   failed, but not for the planted reason (expected \"$expected\"):"; tail -20 "$LOG"
+    missed+=("$name (failed for another reason)")
+  fi
+  reset
+}
+
+append() { printf '%s\n' "$2" >>"$1"; }
+
+seed_ignored()   { append tests/home.rs $'#[test]\n#[ignore]\nfn planted() {}'; }
+seed_format()    { append src/tenancy.rs 'pub fn planted_badly_formatted( ) ->i64{1}'; }
+seed_lint()      { append src/tenancy.rs $'pub fn planted_lint(x: i64) -> bool {\n    x == x\n}'; }
+seed_test()      { sed -i 's/\.assert_ok()/.assert_not_found()/' tests/home.rs; }
+seed_schema()    { cat >database/migrations/2099_01_01_000000_planted.rs <<'EOF'
+use laravel::db::Transaction;
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
+    tx.query("ALTER TABLE uploads NO FORCE ROW LEVEL SECURITY").unprepared().await?;
+    Ok(())
+}
+EOF
+}
+seed_managed()   { sed -i 's/^ALTER FUNCTION user_company_ids(bigint) OWNER TO recordant_lookup;/-- planted: no hand-over/' database/sql/0003_company_lookup.sql; }
+seed_types()     { append resources/js/lib/format.ts 'export const planted: number = "not a number";'; }
+seed_frontlint() { append resources/js/lib/format.ts 'export const plantedEval = () => eval("1");'; }
+seed_coverage()  { sed -i 's/^TOTAL_FLOOR = .*/TOTAL_FLOOR = 100.0/' scripts/check-coverage.py; }
+seed_licence()   {
+  mkdir -p planted-agpl/src
+  printf '[package]\nname = "planted-agpl"\nversion = "0.1.0"\nedition = "2021"\nlicense = "AGPL-3.0-only"\n' >planted-agpl/Cargo.toml
+  : >planted-agpl/src/lib.rs
+  sed -i 's/^\[dependencies\]/[dependencies]\nplanted-agpl = { path = "planted-agpl" }/' Cargo.toml
+  cargo metadata --format-version 1 >/dev/null 2>&1 # refresh Cargo.lock for the copy
+}
+seed_semgrep()   { append src/tenancy.rs $'pub fn planted_clock() -> std::time::SystemTime {\n    std::time::SystemTime::now()\n}'; }
+
+coverage_run() {
+  cargo llvm-cov --locked --json --summary-only --output-path "$WORK/coverage.json" >/dev/null 2>&1 &&
+    python3 scripts/check-coverage.py "$WORK/coverage.json"
+}
+semgrep_run() { (cd .. && semgrep scan --metrics=off --error --quiet --config .semgrep/recordant.yml app); }
+
+check "Ignored-test check"         "without a reason"                       seed_ignored   scripts/check-ignored-tests.sh
+check "Rust formatting"            "planted_badly_formatted"                seed_format    cargo fmt --all --check
+check "Rust lints"                 "eq_op"                                  seed_lint      cargo clippy --all-targets --locked -- -D warnings
+check "Rust tests"                 "the_welcome_page_renders ... FAILED"               seed_test      cargo test --locked --test home
+check "Schema tests"               "company tables without full row-level security" seed_schema cargo test --locked --test schema
+check "Managed PostgreSQL check"   "not owned by recordant_lookup"          seed_managed   scripts/check-managed-postgres.sh
+check "TypeScript type check"      "TS2322"                                 seed_types     npm run --silent typecheck
+check "Front-end lint"             "no-eval"                                seed_frontlint npm run --silent lint
+check "Coverage floors"            "below 100.0%"                           seed_coverage  coverage_run
+check "Licence check (AGPL)"       "AGPL-3.0-only"                          seed_licence   cargo deny check licenses
+check "Semgrep project rules"      "recordant.time-from-the-app-clock"      seed_semgrep   semgrep_run
+
+printf '\n'
+if ((${#missed[@]})); then
+  printf 'Checks that did not prove they can fail:\n' >&2
+  printf '  - %s\n' "${missed[@]}" >&2
+  exit 1
+fi
+echo "Every check failed on its planted break, and passed without it."
