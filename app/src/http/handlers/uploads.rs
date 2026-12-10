@@ -14,6 +14,7 @@ use laravel::auth::Authenticated;
 use laravel::config::Section;
 use laravel::db;
 use laravel::prelude::*;
+use laravel::str::{self, Ulid};
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
@@ -41,7 +42,7 @@ pub struct SignParts {
 
 #[derive(db::FromRow)]
 pub struct Upload {
-    pub id: String,
+    pub id: Ulid,
     pub user_id: i64,
     pub filename: String,
     pub mime_type: String,
@@ -62,13 +63,13 @@ impl Upload {
     /// # Errors
     ///
     /// Returns the query's error.
-    pub async fn find(company: i64, id: &str) -> laravel::Result<Option<Upload>> {
+    pub async fn find(company: Ulid, id: Ulid) -> laravel::Result<Option<Upload>> {
         tenancy::within(company, async |tx| {
             db::query!(
                 tx,
-                "SELECT id::text AS id, user_id, filename, mime_type, size_bytes, part_size,
+                "SELECT id, user_id, filename, mime_type, size_bytes, part_size,
                         storage_key, s3_upload_id, status
-                 FROM uploads WHERE id::text = {id}"
+                 FROM uploads WHERE id = {id}"
             )
             .select_one_as::<Upload>()
             .await
@@ -78,7 +79,7 @@ impl Upload {
 }
 
 /// The signed-in user's own upload in their current company, or 404.
-async fn own_upload(user: &User, session: &Session, id: &str) -> laravel::Result<(i64, Upload)> {
+async fn own_upload(user: &User, session: &Session, id: Ulid) -> laravel::Result<(Ulid, Upload)> {
     let company = tenancy::current_company(session, user.id).await?;
     match Upload::find(company, id).await? {
         Some(upload) if upload.user_id == user.id => Ok((company, upload)),
@@ -134,10 +135,7 @@ pub async fn start(
 
     let company = tenancy::current_company(&session, user.id).await?;
     let part_size = storage.part_size();
-    let id: String = db::query!("SELECT gen_random_uuid()::text")
-        .scalar()
-        .await?
-        .expect("a uuid");
+    let id = str::ulid();
     let key = format!("{company}/{id}");
 
     let created = storage
@@ -157,7 +155,7 @@ pub async fn start(
         db::query!(
             tx,
             "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, part_size, storage_key, s3_upload_id)
-             VALUES ({company}, {id}::uuid, {user.id}, {form.filename}, {form.mime_type}, {form.size}, {part_size}, {key}, {s3_upload_id})"
+             VALUES ({company}, {id}, {user.id}, {form.filename}, {form.mime_type}, {form.size}, {part_size}, {key}, {s3_upload_id})"
         )
         .insert()
         .await?;
@@ -175,9 +173,9 @@ pub async fn status(
     user: Authenticated<User>,
     session: Session,
     storage: Section<Storage>,
-    Params(id): Params<String>,
+    Params(id): Params<Ulid>,
 ) -> laravel::Result<Json<Value>> {
-    let (_, upload) = own_upload(&user, &session, &id).await?;
+    let (_, upload) = own_upload(&user, &session, id).await?;
     let uploaded: Vec<i32> = if upload.status == "uploading" {
         stored_parts(&storage, &upload)
             .await?
@@ -201,10 +199,10 @@ pub async fn sign_parts(
     user: Authenticated<User>,
     session: Session,
     storage: Section<Storage>,
-    Params(id): Params<String>,
+    Params(id): Params<Ulid>,
     Valid(form): Valid<SignParts>,
 ) -> laravel::Result<Json<Value>> {
-    let (_, upload) = own_upload(&user, &session, &id).await?;
+    let (_, upload) = own_upload(&user, &session, id).await?;
     if upload.status != "uploading" {
         invalid!(parts => "This upload is already finished.");
     }
@@ -240,9 +238,9 @@ pub async fn complete(
     user: Authenticated<User>,
     session: Session,
     storage: Section<Storage>,
-    Params(id): Params<String>,
+    Params(id): Params<Ulid>,
 ) -> laravel::Result<Json<Value>> {
-    let (company, upload) = own_upload(&user, &session, &id).await?;
+    let (company, upload) = own_upload(&user, &session, id).await?;
     if upload.status != "uploading" {
         return Ok(Json(json!({ "id": upload.id, "status": upload.status })));
     }
@@ -281,11 +279,19 @@ pub async fn complete(
         .map_err(s3_error)?;
 
     tenancy::within(company, async |tx| {
-        db::query!(tx, "UPDATE uploads SET status = 'quarantined', updated_at = now() WHERE id::text = {upload.id}")
-            .update()
-            .await?;
+        db::query!(
+            tx,
+            "UPDATE uploads SET status = 'quarantined', updated_at = now() WHERE id = {upload.id}"
+        )
+        .update()
+        .await?;
         // Queued after the commit, onto the worker's own queue.
-        ScanUpload { company_id: company, upload_id: upload.id.clone() }.dispatch().await?;
+        ScanUpload {
+            company_id: company,
+            upload_id: upload.id,
+        }
+        .dispatch()
+        .await?;
         Ok(())
     })
     .await?;
@@ -297,9 +303,9 @@ pub async fn abort(
     user: Authenticated<User>,
     session: Session,
     storage: Section<Storage>,
-    Params(id): Params<String>,
+    Params(id): Params<Ulid>,
 ) -> laravel::Result<Json<Value>> {
-    let (company, upload) = own_upload(&user, &session, &id).await?;
+    let (company, upload) = own_upload(&user, &session, id).await?;
     if upload.status == "uploading" {
         storage
             .quarantine()?
@@ -311,7 +317,7 @@ pub async fn abort(
             .await
             .map_err(s3_error)?;
         tenancy::within(company, async |tx| {
-            db::query!(tx, "DELETE FROM uploads WHERE id::text = {upload.id}")
+            db::query!(tx, "DELETE FROM uploads WHERE id = {upload.id}")
                 .delete()
                 .await?;
             Ok(())

@@ -8,6 +8,7 @@ use laravel::auth::Authenticated;
 use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
+use laravel::str::{self, Ulid};
 use laravel::validation::invalid;
 use serde::Serialize;
 
@@ -28,8 +29,8 @@ pub const DOCUMENT_TYPES: &[(&str, &str)] = &[
 
 #[derive(Serialize, db::FromRow)]
 pub struct InboxItem {
-    id: String,
-    document_id: Option<i64>,
+    id: Ulid,
+    document_id: Option<Ulid>,
     filename: String,
     status: String,
     size_bytes: i64,
@@ -42,7 +43,7 @@ pub struct InboxItem {
 
 #[laravel::query]
 pub struct Selection {
-    item: Option<String>,
+    item: Option<Ulid>,
 }
 
 #[laravel::input]
@@ -66,11 +67,11 @@ pub struct FileDocument {
     paper_location: Option<String>,
 }
 
-async fn items(company: i64, user_id: i64) -> laravel::Result<Vec<InboxItem>> {
+async fn items(company: Ulid, user_id: i64) -> laravel::Result<Vec<InboxItem>> {
     tenancy::within(company, async |tx| {
         db::query!(
             tx,
-            "SELECT u.id::text AS id, u.document_id, u.filename, u.status, u.size_bytes,
+            "SELECT u.id, u.document_id, u.filename, u.status, u.size_bytes,
                     coalesce(v.mime_type, u.mime_type) AS mime_type,
                     to_char(u.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
                     u.reject_reason, usr.name AS uploader, u.sha256
@@ -109,12 +110,12 @@ pub async fn show(
         .count();
     let selected = selection
         .item
-        .filter(|id| items.iter().any(|item| &item.id == id))
+        .filter(|id| items.iter().any(|item| item.id == *id))
         .or_else(|| {
             items
                 .iter()
                 .find(|item| item.status == "clean")
-                .map(|item| item.id.clone())
+                .map(|item| item.id)
         });
 
     let types: Vec<_> = DOCUMENT_TYPES
@@ -137,7 +138,7 @@ pub async fn show(
 pub async fn file(
     user: Authenticated<User>,
     session: Session,
-    Params(document): Params<i64>,
+    Params(document): Params<Ulid>,
     Valid(form): Valid<FileDocument>,
 ) -> laravel::Result<Redirect> {
     let company = tenancy::current_company(&session, user.id).await?;
@@ -168,10 +169,11 @@ pub async fn file(
         .await?;
         if filed == 1 {
             let detail = serde_json::json!({ "doc_type": form.doc_type, "file_as": form.file_as, "folder": form.folder }).to_string();
+            let entry = str::ulid();
             db::query!(
                 tx,
-                "INSERT INTO audit_log (company_id, actor_id, action, subject_type, subject_id, detail)
-                 VALUES ({company}, {user.id}, 'document.filed', 'document', {document}, {detail}::jsonb)"
+                "INSERT INTO audit_log (company_id, id, actor_id, action, subject_type, subject_id, detail)
+                 VALUES ({company}, {entry}, {user.id}, 'document.filed', 'document', {document}, {detail}::jsonb)"
             )
             .insert()
             .await?;

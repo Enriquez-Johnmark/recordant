@@ -8,6 +8,7 @@
 //! pooled connection.
 
 use laravel::db::{self, Transaction};
+use laravel::str::Ulid;
 
 /// Run `callback` with row-level security bound to `company_id`.
 ///
@@ -15,7 +16,7 @@ use laravel::db::{self, Transaction};
 ///
 /// Returns the callback's error after rolling its writes back.
 pub async fn within<T>(
-    company_id: i64,
+    company_id: Ulid,
     callback: impl AsyncFnOnce(&mut Transaction<'_>) -> laravel::Result<T>,
 ) -> laravel::Result<T> {
     db::transaction(async move |tx| {
@@ -49,13 +50,13 @@ pub async fn within<T>(
 /// # Errors
 ///
 /// Returns an error when the query fails.
-pub async fn company_ids_for(user_id: i64) -> laravel::Result<Vec<i64>> {
+pub async fn company_ids_for(user_id: i64) -> laravel::Result<Vec<Ulid>> {
     let rows = db::query!("SELECT company_id FROM user_company_ids({user_id})")
         .select()
         .await?;
 
     rows.iter()
-        .map(|row| row.try_get::<i64>("company_id"))
+        .map(|row| row.try_get::<Ulid>("company_id"))
         .collect()
 }
 
@@ -71,10 +72,10 @@ const CURRENT_COMPANY: &str = "company_id";
 pub async fn current_company(
     session: &laravel::prelude::Session,
     user_id: i64,
-) -> laravel::Result<i64> {
+) -> laravel::Result<Ulid> {
     let companies = company_ids_for(user_id).await?;
     let chosen = session
-        .get::<i64>(CURRENT_COMPANY)
+        .get::<Ulid>(CURRENT_COMPANY)
         .filter(|id| companies.contains(id))
         .or_else(|| companies.first().copied());
 

@@ -108,7 +108,7 @@ async fn company_references_include_the_company(_app: Application) -> laravel::R
          JOIN pg_class c ON c.oid = a.attrelid
          JOIN pg_namespace n ON n.oid = c.relnamespace
          WHERE n.nspname = 'public' AND c.relkind = 'r' AND a.attnum > 0 AND NOT a.attisdropped
-           AND a.attname LIKE '%\\_id' AND a.atttypid IN ('bigint'::regtype, 'uuid'::regtype)
+           AND a.attname LIKE '%\\_id' AND a.atttypid IN ('bigint'::regtype, 'uuid'::regtype, 'varchar'::regtype)
            AND EXISTS (SELECT 1 FROM pg_attribute x WHERE x.attrelid = c.oid AND x.attname = 'company_id')
            AND NOT EXISTS (SELECT 1 FROM pg_constraint k
                            WHERE k.conrelid = c.oid AND k.contype = 'f' AND a.attnum = ANY (k.conkey))
@@ -120,6 +120,43 @@ async fn company_references_include_the_company(_app: Application) -> laravel::R
         // The log names any kind of subject and must outlive it (D-061, D-101).
         ["audit_log.subject_id"],
         "id columns in company tables without a foreign key"
+    );
+
+    Ok(())
+}
+
+/// Company tables are keyed by ULIDs, never by counting numbers (D-075): the
+/// keys appear in URLs, and counting numbers give away how many records exist
+/// and invite guessing. Every `id` and `company_id` column is a ULID column,
+/// and every `id` column refuses anything that is not an upper-case ULID.
+#[laravel::test]
+async fn company_keys_are_ulids(_app: Application) -> laravel::Result<()> {
+    let offending = strings(
+        "SELECT c.relname || '.' || a.attname || ' is ' || format_type(a.atttypid, a.atttypmod)
+                || CASE WHEN a.attname = 'id' AND NOT EXISTS (
+                        SELECT 1 FROM pg_constraint k
+                        WHERE k.conrelid = c.oid AND k.contype = 'c' AND a.attnum = ANY (k.conkey)
+                          AND pg_get_constraintdef(k.oid) LIKE '%^[0-9A-HJKMNP-TV-Z]{26}$%')
+                   THEN ' with no ULID check' ELSE '' END AS v
+         FROM pg_attribute a
+         JOIN pg_class c ON c.oid = a.attrelid
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE n.nspname = 'public' AND c.relkind = 'r' AND a.attnum > 0 AND NOT a.attisdropped
+           AND a.attname IN ('id', 'company_id')
+           AND (c.relname = 'companies' OR EXISTS (
+                SELECT 1 FROM pg_attribute x WHERE x.attrelid = c.oid AND x.attname = 'company_id'))
+           AND (format_type(a.atttypid, a.atttypmod) <> 'character varying(26)'
+                OR (a.attname = 'id' AND NOT EXISTS (
+                    SELECT 1 FROM pg_constraint k
+                    WHERE k.conrelid = c.oid AND k.contype = 'c' AND a.attnum = ANY (k.conkey)
+                      AND pg_get_constraintdef(k.oid) LIKE '%^[0-9A-HJKMNP-TV-Z]{26}$%')))
+         ORDER BY 1",
+    )
+    .await?;
+
+    assert!(
+        offending.is_empty(),
+        "company keys that are not ULIDs: {offending:?}"
     );
 
     Ok(())

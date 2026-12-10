@@ -8,9 +8,11 @@
 use app::jobs::check_file;
 use app::models::User;
 use app::storage::Storage;
+use app::testing::fixtures;
 use laravel::db;
 use laravel::http::client;
 use laravel::model::create;
+use laravel::str::Ulid;
 use laravel::testing::prelude::*;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -50,16 +52,8 @@ async fn member() -> laravel::Result<User> {
         password: "correct horse battery"
     })
     .await?;
-    let company =
-        db::query!("INSERT INTO companies (name, slug) VALUES ('Acme Law', 'acme') RETURNING id")
-            .insert_returning_id()
-            .await?
-            .expect("company");
-    db::query!(
-        "INSERT INTO memberships (company_id, user_id, role) VALUES ({company}, {user.id}, 'owner')"
-    )
-    .insert()
-    .await?;
+    let company = fixtures::company("Acme Law", "acme").await?;
+    fixtures::member(company, user.id, "owner").await?;
     Ok(user)
 }
 
@@ -155,7 +149,7 @@ async fn an_interrupted_upload_resumes_and_becomes_a_document(
         "SELECT u.status, u.sha256, v.storage_key, v.size_bytes, v.mime_type, d.title
          FROM uploads u JOIN documents d ON d.company_id = u.company_id AND d.id = u.document_id
          JOIN document_versions v ON v.company_id = d.company_id AND v.document_id = d.id
-         WHERE u.id::text = {id}"
+         WHERE u.id = {id}"
     )
     .select_one()
     .await?
@@ -213,7 +207,7 @@ async fn a_disguised_program_is_rejected(app: Application) -> laravel::Result<()
         .await
         .assert_ok();
 
-    let status: Option<String> = db::query!("SELECT status FROM uploads WHERE id::text = {id}")
+    let status: Option<String> = db::query!("SELECT status FROM uploads WHERE id = {id}")
         .scalar()
         .await?;
     assert_eq!(status.as_deref(), Some("rejected"));
@@ -274,18 +268,14 @@ fn file_checks_use_content_not_names() {
 }
 
 /// A user who belongs to the company `company_id`.
-async fn user_in(name: &str, email: &str, company_id: i64) -> laravel::Result<User> {
+async fn user_in(name: &str, email: &str, company_id: Ulid) -> laravel::Result<User> {
     let user = create!(User {
         name: name,
         email: email,
         password: "correct horse battery"
     })
     .await?;
-    db::query!(
-        "INSERT INTO memberships (company_id, user_id, role) VALUES ({company_id}, {user.id}, 'member')"
-    )
-    .insert()
-    .await?;
+    fixtures::member(company_id, user.id, "member").await?;
     Ok(user)
 }
 
@@ -297,15 +287,11 @@ async fn colleagues_and_other_companies_cannot_touch_my_upload(
         return Ok(());
     }
     let alice = member().await?;
-    let acme: i64 = db::query!("SELECT company_id FROM memberships WHERE user_id = {alice.id}")
+    let acme: Ulid = db::query!("SELECT company_id FROM memberships WHERE user_id = {alice.id}")
         .scalar()
         .await?
         .expect("acme");
-    let bravo =
-        db::query!("INSERT INTO companies (name, slug) VALUES ('Bravo', 'bravo') RETURNING id")
-            .insert_returning_id()
-            .await?
-            .expect("bravo");
+    let bravo = fixtures::company("Bravo", "bravo").await?;
     let bob = user_in("Bob", "bob@acme.test", acme).await?;
     let mallory = user_in("Mallory", "mallory@bravo.test", bravo).await?;
 

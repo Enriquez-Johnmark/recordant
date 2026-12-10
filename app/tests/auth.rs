@@ -2,6 +2,7 @@
 
 use app::mfa;
 use app::models::User;
+use app::testing::fixtures;
 use laravel::db;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -220,14 +221,8 @@ async fn guests_cannot_reach_the_inbox(app: Application) {
 async fn sessions_end_after_60_idle_minutes(app: Application) -> laravel::Result<()> {
     let alice = user("alice@acme.test").await?;
     let secret = enrol(&alice).await?;
-    let company =
-        db::query!("INSERT INTO companies (name, slug) VALUES ('Acme', 'acme') RETURNING id")
-            .insert_returning_id()
-            .await?
-            .expect("company");
-    db::query!("INSERT INTO memberships (company_id, user_id, role) VALUES ({company}, {alice.id}, 'member')")
-        .insert()
-        .await?;
+    let company = fixtures::company("Acme", "acme").await?;
+    fixtures::member(company, alice.id, "member").await?;
 
     let password = app
         .post("/login")

@@ -2,8 +2,10 @@
 //! filing panel files them, moving on to the next ready item (D-112).
 
 use app::models::User;
+use app::testing::fixtures;
 use laravel::db;
 use laravel::model::create;
+use laravel::str::Ulid;
 use laravel::testing::prelude::*;
 
 /// A user in a company, with `n` scanned, ready files in their Inbox.
@@ -11,38 +13,28 @@ async fn inbox_with(
     email: &str,
     slug: &str,
     n: usize,
-) -> laravel::Result<(User, Vec<(String, i64)>)> {
+) -> laravel::Result<(User, Vec<(String, Ulid)>)> {
     let user = create!(User {
         name: "Alice",
         email: email,
         password: "correct horse battery"
     })
     .await?;
-    let company =
-        db::query!("INSERT INTO companies (name, slug) VALUES ({slug}, {slug}) RETURNING id")
-            .insert_returning_id()
-            .await?
-            .expect("company");
-    db::query!("INSERT INTO memberships (company_id, user_id, role) VALUES ({company}, {user.id}, 'member')")
-        .insert()
-        .await?;
+    let company = fixtures::company(slug, slug).await?;
+    fixtures::member(company, user.id, "member").await?;
 
     let mut items = Vec::new();
     for i in 0..n {
         let name = format!("scan_{i}.pdf");
-        let document = db::query!("INSERT INTO documents (company_id, title, created_by) VALUES ({company}, {name}, {user.id}) RETURNING id")
-            .insert_returning_id()
-            .await?
-            .expect("document");
-        let upload: String = db::query!(
-            "INSERT INTO uploads (company_id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, document_id, created_at)
-             VALUES ({company}, {user.id}, {name}, 'application/pdf', 10, 'k', 'u', 'clean', {document}, now() + make_interval(secs => {i}::int))
-             RETURNING id::text"
+        let document = fixtures::document(company, &name, user.id).await?;
+        let upload = laravel::str::ulid();
+        db::query!(
+            "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, document_id, created_at)
+             VALUES ({company}, {upload}, {user.id}, {name}, 'application/pdf', 10, 'k', 'u', 'clean', {document}, now() + make_interval(secs => {i}::int))"
         )
-        .scalar()
-        .await?
-        .expect("upload");
-        items.push((upload, document));
+        .insert()
+        .await?;
+        items.push((upload.to_string(), document));
     }
     Ok((user, items))
 }

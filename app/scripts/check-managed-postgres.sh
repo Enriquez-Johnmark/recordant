@@ -63,7 +63,9 @@ DATABASE_URL=$OWNER_URL cargo run --locked --quiet -- migrate
 # even the owner from creating a company, since no company is set yet: how our
 # staff create companies is designed in W1.1.)
 admin_check_db <<'SQL'
-INSERT INTO companies (name, slug) VALUES ('Acme', 'acme'), ('Bravo', 'bravo');
+INSERT INTO companies (id, name, slug) VALUES
+    ('01KC0000000000000000000ACM', 'Acme', 'acme'),
+    ('01KC0000000000000000000BRV', 'Bravo', 'bravo');
 INSERT INTO users (name, email, password, created_at, updated_at)
     VALUES ('Alice', 'alice@acme.test', 'x', now(), now());
 INSERT INTO memberships (company_id, user_id, role)
@@ -75,9 +77,9 @@ admin_check_db <<SQL
 DO \$\$
 DECLARE
     alice bigint := (SELECT id FROM users WHERE email = 'alice@acme.test');
-    acme bigint := (SELECT id FROM companies WHERE slug = 'acme');
-    bravo bigint := (SELECT id FROM companies WHERE slug = 'bravo');
-    found bigint[];
+    acme text := (SELECT id FROM companies WHERE slug = 'acme');
+    bravo text := (SELECT id FROM companies WHERE slug = 'bravo');
+    found text[];
     seen bigint;
 BEGIN
     IF (SELECT r.rolname FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
@@ -95,9 +97,9 @@ BEGIN
     RESET ROLE;
 
     -- The web app's role, with another company set, as at sign-in.
-    PERFORM set_config('app.company_id', bravo::text, true);
+    PERFORM set_config('app.company_id', bravo, true);
     SET LOCAL ROLE recordant_app;
-    SELECT array_agg(company_id) INTO found FROM user_company_ids(alice);
+    SELECT array_agg(company_id::text) INTO found FROM user_company_ids(alice);
     IF found IS DISTINCT FROM ARRAY[acme] THEN
         RAISE EXCEPTION 'sign-in lookup returned % (expected {%})', found, acme;
     END IF;

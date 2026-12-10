@@ -7,7 +7,7 @@ export type SharedProps = {
 
 export type InboxItem = {
     id: string;
-    document_id: number | null;
+    document_id: string | null;
     filename: string;
     status: 'uploading' | 'quarantined' | 'clean' | 'rejected';
     size_bytes: number;

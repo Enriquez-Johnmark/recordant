@@ -12,6 +12,7 @@ use aws_sdk_s3::primitives::ByteStream;
 use laravel::config::Section;
 use laravel::db;
 use laravel::queue::{Queueable, job};
+use laravel::str::{self, Ulid};
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
@@ -21,8 +22,8 @@ use crate::tenancy;
 
 #[derive(Queueable)]
 pub struct ScanUpload {
-    pub company_id: i64,
-    pub upload_id: String,
+    pub company_id: Ulid,
+    pub upload_id: Ulid,
 }
 
 /// File types the spike accepts, by their real content (not their name).
@@ -75,7 +76,7 @@ pub fn check_file(
 impl ScanUpload {
     async fn handle(self, storage: Section<Storage>) -> laravel::Result<()> {
         let company = self.company_id;
-        let Some(upload) = Upload::find(company, &self.upload_id).await? else {
+        let Some(upload) = Upload::find(company, self.upload_id).await? else {
             return Ok(());
         };
         if upload.status != "quarantined" {
@@ -118,15 +119,16 @@ impl ScanUpload {
                     db::query!(
                         tx,
                         "UPDATE uploads SET status = 'rejected', sha256 = {sha256}, reject_reason = {reason}, updated_at = now()
-                         WHERE id::text = {upload.id}"
+                         WHERE id = {upload.id}"
                     )
                     .update()
                     .await?;
-                    let detail = serde_json::json!({ "upload": upload.id, "filename": upload.filename, "reason": reason }).to_string();
+                    let detail = serde_json::json!({ "filename": upload.filename, "reason": reason }).to_string();
+                    let entry = str::ulid();
                     db::query!(
                         tx,
-                        "INSERT INTO audit_log (company_id, actor_id, action, subject_type, detail)
-                         VALUES ({company}, {upload.user_id}, 'upload.rejected', 'upload', {detail}::jsonb)"
+                        "INSERT INTO audit_log (company_id, id, actor_id, action, subject_type, subject_id, detail)
+                         VALUES ({company}, {entry}, {upload.user_id}, 'upload.rejected', 'upload', {upload.id}, {detail}::jsonb)"
                     )
                     .insert()
                     .await?;
@@ -151,13 +153,13 @@ impl ScanUpload {
             .map_err(s3_error)?;
 
         tenancy::within(company, async |tx| {
-            let document: i64 = db::query!(
+            let document = str::ulid();
+            db::query!(
                 tx,
-                "INSERT INTO documents (company_id, title, created_by) VALUES ({company}, {upload.filename}, {upload.user_id}) RETURNING id"
+                "INSERT INTO documents (company_id, id, title, created_by) VALUES ({company}, {document}, {upload.filename}, {upload.user_id})"
             )
-            .insert_returning_id()
-            .await?
-            .expect("document id");
+            .insert()
+            .await?;
             db::query!(
                 tx,
                 "INSERT INTO document_versions (company_id, document_id, version, storage_key, sha256, size_bytes, mime_type, created_by)
@@ -168,15 +170,16 @@ impl ScanUpload {
             db::query!(
                 tx,
                 "UPDATE uploads SET status = 'clean', sha256 = {sha256}, document_id = {document}, updated_at = now()
-                 WHERE id::text = {upload.id}"
+                 WHERE id = {upload.id}"
             )
             .update()
             .await?;
             let detail = serde_json::json!({ "upload": upload.id, "filename": upload.filename, "sha256": sha256, "size": size }).to_string();
+            let entry = str::ulid();
             db::query!(
                 tx,
-                "INSERT INTO audit_log (company_id, actor_id, action, subject_type, subject_id, detail)
-                 VALUES ({company}, {upload.user_id}, 'document.uploaded', 'document', {document}, {detail}::jsonb)"
+                "INSERT INTO audit_log (company_id, id, actor_id, action, subject_type, subject_id, detail)
+                 VALUES ({company}, {entry}, {upload.user_id}, 'document.uploaded', 'document', {document}, {detail}::jsonb)"
             )
             .insert()
             .await?;

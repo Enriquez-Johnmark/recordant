@@ -2,12 +2,16 @@
 //! These run in the parallel suite: each test gets its own database copy.
 
 use app::tenancy;
+use app::testing::fixtures;
 use laravel::db;
+use laravel::str::Ulid;
 use laravel::testing::prelude::*;
 
 struct Fixture {
-    acme: i64,
-    bravo: i64,
+    acme: Ulid,
+    bravo: Ulid,
+    acme_doc: Ulid,
+    bravo_doc: Ulid,
     alice: i64,
     bob: i64,
 }
@@ -15,17 +19,8 @@ struct Fixture {
 /// Two companies with one user each and one document each. Setup runs as the
 /// migration owner (outside `tenancy::within`), the way provisioning would.
 async fn two_companies() -> laravel::Result<Fixture> {
-    let acme =
-        db::query!("INSERT INTO companies (name, slug) VALUES ('Acme Law', 'acme') RETURNING id")
-            .insert_returning_id()
-            .await?
-            .expect("company id");
-    let bravo = db::query!(
-        "INSERT INTO companies (name, slug) VALUES ('Bravo Builders', 'bravo') RETURNING id"
-    )
-    .insert_returning_id()
-    .await?
-    .expect("company id");
+    let acme = fixtures::company("Acme Law", "acme").await?;
+    let bravo = fixtures::company("Bravo Builders", "bravo").await?;
     let alice = db::query!(
         "INSERT INTO users (name, email, password, created_at, updated_at)
          VALUES ('Alice', 'alice@acme.test', 'x', now(), now()) RETURNING id"
@@ -41,16 +36,16 @@ async fn two_companies() -> laravel::Result<Fixture> {
     .await?
     .expect("user id");
 
-    db::query!("INSERT INTO memberships (company_id, user_id, role) VALUES ({acme}, {alice}, 'owner'), ({bravo}, {bob}, 'owner')")
-        .insert()
-        .await?;
-    db::query!("INSERT INTO documents (company_id, title, created_by) VALUES ({acme}, 'Acme retainer', {alice}), ({bravo}, 'Bravo permit', {bob})")
-        .insert()
-        .await?;
+    fixtures::member(acme, alice, "owner").await?;
+    fixtures::member(bravo, bob, "owner").await?;
+    let acme_doc = fixtures::document(acme, "Acme retainer", alice).await?;
+    let bravo_doc = fixtures::document(bravo, "Bravo permit", bob).await?;
 
     Ok(Fixture {
         acme,
         bravo,
+        acme_doc,
+        bravo_doc,
         alice,
         bob,
     })
@@ -99,10 +94,7 @@ async fn a_company_cannot_read_another_companys_row_by_id(
     _app: Application,
 ) -> laravel::Result<()> {
     let f = two_companies().await?;
-    let bravo_doc: i64 = db::query!("SELECT id FROM documents WHERE company_id = {f.bravo}")
-        .scalar()
-        .await?
-        .expect("bravo document");
+    let bravo_doc = f.bravo_doc;
 
     let seen = tenancy::within(f.acme, async |tx| {
         db::query!(tx, "SELECT title FROM documents WHERE id = {bravo_doc}")
@@ -142,10 +134,11 @@ async fn without_a_company_nothing_is_visible(_app: Application) -> laravel::Res
 async fn a_company_cannot_write_into_another_company(_app: Application) -> laravel::Result<()> {
     let f = two_companies().await?;
 
+    let planted = laravel::str::ulid();
     let insert = tenancy::within(f.acme, async |tx| {
         db::query!(
             tx,
-            "INSERT INTO documents (company_id, title) VALUES ({f.bravo}, 'Planted')"
+            "INSERT INTO documents (company_id, id, title) VALUES ({f.bravo}, {planted}, 'Planted')"
         )
         .insert()
         .await
@@ -172,10 +165,7 @@ async fn a_version_cannot_point_at_another_companys_document(
     _app: Application,
 ) -> laravel::Result<()> {
     let f = two_companies().await?;
-    let bravo_doc: i64 = db::query!("SELECT id FROM documents WHERE company_id = {f.bravo}")
-        .scalar()
-        .await?
-        .expect("bravo document");
+    let bravo_doc = f.bravo_doc;
     let hash = "0".repeat(64);
 
     let result = tenancy::within(f.acme, async |tx| {
@@ -199,16 +189,14 @@ async fn an_upload_cannot_point_at_another_companys_document(
     _app: Application,
 ) -> laravel::Result<()> {
     let f = two_companies().await?;
-    let bravo_doc: i64 = db::query!("SELECT id FROM documents WHERE company_id = {f.bravo}")
-        .scalar()
-        .await?
-        .expect("bravo document");
+    let bravo_doc = f.bravo_doc;
+    let upload = laravel::str::ulid();
 
     let result = tenancy::within(f.acme, async |tx| {
         db::query!(
             tx,
-            "INSERT INTO uploads (company_id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, document_id)
-             VALUES ({f.acme}, {f.alice}, 'a.pdf', 'application/pdf', 1, 'k', 'u', 'clean', {bravo_doc})"
+            "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, document_id)
+             VALUES ({f.acme}, {upload}, {f.alice}, 'a.pdf', 'application/pdf', 1, 'k', 'u', 'clean', {bravo_doc})"
         )
         .insert()
         .await
@@ -226,7 +214,7 @@ async fn file_versions_are_write_once(_app: Application) -> laravel::Result<()> 
     let hash = "a".repeat(64);
 
     tenancy::within(f.acme, async |tx| {
-        let doc: i64 = db::query!(tx, "SELECT id FROM documents").scalar().await?.expect("doc");
+        let doc = f.acme_doc;
         db::query!(
             tx,
             "INSERT INTO document_versions (company_id, document_id, version, storage_key, sha256, size_bytes, mime_type)
@@ -279,9 +267,10 @@ async fn file_versions_are_write_once(_app: Application) -> laravel::Result<()> 
 #[laravel::test]
 async fn the_log_is_insert_only_for_the_app(_app: Application) -> laravel::Result<()> {
     let f = two_companies().await?;
+    let entry = laravel::str::ulid();
 
     tenancy::within(f.acme, async |tx| {
-        db::query!(tx, "INSERT INTO audit_log (company_id, actor_id, action) VALUES ({f.acme}, {f.alice}, 'document.viewed')")
+        db::query!(tx, "INSERT INTO audit_log (company_id, id, actor_id, action) VALUES ({f.acme}, {entry}, {f.alice}, 'document.viewed')")
             .insert()
             .await?;
         Ok(())
@@ -399,8 +388,8 @@ async fn memberships_are_found_when_an_ordinary_role_owns_the_schema(
             .select()
             .await?;
         rows.iter()
-            .map(|row| row.try_get::<i64>("company_id"))
-            .collect::<laravel::Result<Vec<i64>>>()
+            .map(|row| row.try_get::<Ulid>("company_id"))
+            .collect::<laravel::Result<Vec<Ulid>>>()
     })
     .await?;
     assert_eq!(found, [f.acme]);

@@ -68,7 +68,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
 }
 EOF
 }
-seed_managed()   { sed -i 's/^ALTER FUNCTION user_company_ids(bigint) OWNER TO recordant_lookup;/-- planted: no hand-over/' database/sql/0003_company_lookup.sql; }
+seed_managed()   { sed -i 's/^ALTER FUNCTION user_company_ids(bigint) OWNER TO recordant_lookup;/-- planted: no hand-over/' database/sql/0004_ulid_keys.sql; }
 seed_types()     { append resources/js/lib/format.ts 'export const planted: number = "not a number";'; }
 seed_frontlint() { append resources/js/lib/format.ts 'export const plantedEval = () => eval("1");'; }
 seed_coverage()  { sed -i 's/^TOTAL_FLOOR = .*/TOTAL_FLOOR = 100.0/' scripts/check-coverage.py; }
