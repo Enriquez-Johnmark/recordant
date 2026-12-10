@@ -1247,3 +1247,144 @@ Goal: upload → scan → Inbox → filed → preview, with nothing visible befo
 **Tests:** browser test on staging; written record.
 
 ---
+### Stage 4 — OCR and search
+
+Goal: search inside every scan, and only what you may see. **Ends with:** scans are read on our own servers and found by words, identifiers and filters, with no leaks across Folders.
+
+The reading engine follows D-049 (OCRmyPDF and Tesseract 5, `eng+fil`) until the owner decides PD-02. If PD-02 is approved, W4.1 uses Docling with PaddleOCR for text, tables, charts and pictures, and keeps OCRmyPDF to make the searchable PDF; the acceptance criteria below stay the same.
+
+#### W4.1 — OCR pipeline
+
+**Status:** Blocked (PD-02) · **Features:** F4.1, F4.2, F4.4, F4.5, F4.11 · **Decisions:** D-026, D-031, D-044, D-049 · **Depends on:** W3.4, PD-02
+
+**Objective:** Read the text of every scan and photo on our own servers, without changing the Original file.
+
+**Scope**
+- Self-hosted engine with English and Filipino; Cebuano as a per-company option.
+- What is read: scanned PDFs, phone photos, JPEG/PNG/HEIC and multi-page TIFF. PDFs and Office files that already contain text use that text (Tika, Poppler), with no OCR.
+- Per-page text stored as a Derived file; the Original file is never changed.
+- Signed PDFs get a text sidecar only.
+- No cloud OCR: documents never leave our servers for reading.
+
+**Acceptance criteria**
+- [ ] A scanned Filipino and English page is searchable after processing.
+- [ ] A text PDF skips OCR (checked in the job record).
+- [ ] The Original file's hash is unchanged after OCR.
+- [ ] The engine containers have no network access.
+
+**Tests:** pipeline tests with sample pages; hash checks.
+
+#### W4.2 — Page clean-up and page confidence
+
+**Status:** Pending · **Features:** F4.3, F4.8 · **Decisions:** New (confirm at stage start) · **Depends on:** W4.1
+
+**Objective:** Straighten pages before reading, and record how sure the reader was.
+
+**Scope:** automatic rotation and deskew before OCR; a confidence score stored per page (used by the "OCR quality low" flag, W9.4).
+
+**Acceptance criteria**
+- [ ] A page scanned upside down or skewed by 5° reads as well as a straight one in the test set.
+- [ ] Every OCR'd page has a stored confidence score.
+
+**Tests:** pipeline tests.
+
+#### W4.3 — OCR queue, cap, re-run and page meter
+
+**Status:** Pending · **Features:** F4.6, F4.7, F4.9, F4.10 · **Decisions:** D-077, D-097, D-098k, D-099 · **Depends on:** W4.1
+
+**Objective:** OCR keeps up, can't be swamped, and is measured.
+
+**Scope**
+- Queue on the processing server: new captures first, back-file scans after; retries; backlog shown to admins.
+- A cap on indexed text per Version, set from benchmark throughput; a "partly searchable" badge beyond it.
+- A company admin can re-run OCR (for example after switching on Cebuano).
+- Pages read per company per month.
+
+**Acceptance criteria**
+- [ ] A new capture jumps ahead of a back-file batch in the queue.
+- [ ] A Version over the cap shows "partly searchable".
+- [ ] Re-running OCR replaces the Derived text and is logged.
+- [ ] The page meter matches the number of pages processed in a test run.
+
+**Tests:** worker tests; feature tests.
+
+#### W4.4 — Search port and PostgreSQL adapter
+
+**Status:** Pending · **Features:** F4.13, F4.14 · **Decisions:** D-064, D-065, D-121 · **Depends on:** W4.1, W2.7
+
+**Objective:** One search interface with the access filter inside the query, so search can never show more than the user may open.
+
+**Scope**
+- A search port (interface) with a PostgreSQL full-text adapter; shared contract tests any later adapter must pass (W16.1).
+- The access filter runs inside the query; counts and facets come from the same query.
+- Coverage by access: View sees details and Official text; Contribute and Manage also see Drafts; encrypted files are found by details only.
+
+**Acceptance criteria**
+- [ ] A word that appears only in a Draft is found by a Contribute holder and not by a View holder.
+- [ ] Facet counts equal the number of results the user can open.
+- [ ] The contract tests run against the PostgreSQL adapter in continuous integration.
+
+**Tests:** contract tests; leak tests.
+
+#### W4.5 — Identifiers and type aliases
+
+**Status:** Pending · **Features:** F4.15, F4.16 · **Decisions:** D-023, D-066 · **Depends on:** W4.4
+
+**Objective:** People find Documents by the numbers they actually type.
+
+**Scope:** TINs and invoice and receipt numbers normalised from details and OCR text, found with or without dashes or spaces; "OR" and "2307" become Document type filters.
+
+**Acceptance criteria**
+- [ ] `123-456-789-000` and `123456789000` find the same Document.
+- [ ] Searching "OR" filters to Payment Receipts.
+
+**Tests:** search tests.
+
+#### W4.6 — Snippets, filters and sorting
+
+**Status:** Pending · **Features:** F4.17, F4.18 · **Decisions:** D-071, R20 5.9 · **Depends on:** W4.4
+
+**Objective:** Results show where the words are, and can be narrowed.
+
+**Scope:** snippets built in our code from per-page text, with page numbers; filters for Document type, Folder, dates, amount and status (Contact and Project filters arrive with W6.3).
+
+**Acceptance criteria**
+- [ ] A snippet shows the matching words and the page number.
+- [ ] Each filter narrows results correctly and combines with the others.
+
+**Tests:** search tests.
+
+#### W4.7 — Search privacy and measurements
+
+**Status:** Pending · **Features:** F4.19, F4.20 · **Decisions:** D-064, D-067 · **Depends on:** W4.4
+
+**Objective:** Search terms are never kept, and search speed is watched.
+
+**Scope:** no suggestions; terms never stored or logged; only daily counts. Measured: time per search, zero-result rate, searchable-text size, compared against the D-064 triggers for moving to a search engine (W16.1).
+
+**Acceptance criteria**
+- [ ] A search for a unique test word leaves no trace of it in logs, database or metrics (test).
+- [ ] The measurements appear on an internal dashboard.
+
+**Tests:** privacy test; metrics check.
+
+#### W4.8 — OCR benchmark and search-and-leak test
+
+**Status:** Pending · **Features:** F4.12, F4.21 · **Decisions:** D-050, D-068 · **Depends on:** W4.3, W4.6, CT-10
+
+**Objective:** Prove reading and search are good enough, and that search leaks nothing.
+
+**Scope**
+- OCR benchmark: 240 pages with no client documents; the main score is the keyword-hit rate; the owner sets the pass bar.
+- Search test: Taglish, typos and identifier formats.
+- Leak test: a word that exists only in a Confidential folder must look identical to a word that doesn't exist (results, counts, timing within noise, empty state).
+
+**Acceptance criteria**
+- [ ] Benchmark run and scored; the result recorded against the owner's pass bar.
+- [ ] Search test passes its written cases.
+- [ ] Leak test passes.
+
+**Tests:** benchmark script; search and leak test suite. **Feeds:** W8.6 (Gate B).
+
+---
+
