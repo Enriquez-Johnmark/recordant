@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Fail when line coverage drops below its floor (ROADMAP Q3).
+
+Reads the JSON summary from `cargo llvm-cov report --json --summary-only`.
+The floors are the coverage measured when each was set, rounded down: they
+only ever go up. Security-critical modules have their own floor, so a drop
+there cannot hide inside a good total. The target for critical code is 95%.
+
+Usage: scripts/check-coverage.py coverage.json
+"""
+
+import json
+import sys
+
+TOTAL_FLOOR = 94.0
+TARGET_CRITICAL = 95.0
+
+# Security-critical modules and their floors (measured 2026-12-10).
+CRITICAL = {
+    "src/tenancy.rs": 97.0,
+    "src/http/handlers/auth.rs": 96.0,
+    "src/http/handlers/inbox.rs": 96.0,
+    "src/http/handlers/uploads.rs": 95.0,
+    "src/jobs/scan_upload.rs": 95.0,
+    # The uncovered lines map errors from the TOTP and QR libraries that
+    # cannot be triggered from outside; corrupt secrets are tested.
+    "src/mfa.rs": 93.0,
+}
+
+
+def main(path: str) -> int:
+    with open(path, encoding="utf-8") as handle:
+        report = json.load(handle)
+    data = report["data"][0]
+    files = {
+        entry["filename"]: entry["summary"]["lines"]["percent"] for entry in data["files"]
+    }
+    total = data["totals"]["lines"]["percent"]
+
+    failures = []
+    print(f"total lines: {total:.2f}% (floor {TOTAL_FLOOR}%)")
+    if total < TOTAL_FLOOR:
+        failures.append(f"total {total:.2f}% is below {TOTAL_FLOOR}%")
+
+    for module, floor in CRITICAL.items():
+        matches = [percent for name, percent in files.items() if name.endswith("/" + module)]
+        if len(matches) != 1:
+            failures.append(f"{module}: not found in the report (renamed? update the floors)")
+            continue
+        percent = matches[0]
+        note = "" if percent >= TARGET_CRITICAL else f" (target {TARGET_CRITICAL}%)"
+        print(f"{module}: {percent:.2f}% (floor {floor}%){note}")
+        if percent < floor:
+            failures.append(f"{module} {percent:.2f}% is below its floor {floor}%")
+
+    for failure in failures:
+        print(f"coverage: {failure}", file=sys.stderr)
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        print(__doc__, file=sys.stderr)
+        sys.exit(2)
+    sys.exit(main(sys.argv[1]))
