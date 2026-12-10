@@ -223,7 +223,7 @@ async fn a_disguised_program_is_rejected(app: Application) -> laravel::Result<()
 }
 
 #[laravel::test(app = app_with_storage)]
-async fn another_user_cannot_touch_my_upload(app: Application) -> laravel::Result<()> {
+async fn a_user_without_a_company_cannot_use_uploads(app: Application) -> laravel::Result<()> {
     if !storage_running() {
         return Ok(());
     }
@@ -271,4 +271,89 @@ fn file_checks_use_content_not_names() {
         "a short file is refused"
     );
     assert_eq!(check_file(b"Plain notes", 11, 11), Ok("text/plain"));
+}
+
+/// A user who belongs to the company `company_id`.
+async fn user_in(name: &str, email: &str, company_id: i64) -> laravel::Result<User> {
+    let user = create!(User {
+        name: name,
+        email: email,
+        password: "correct horse battery"
+    })
+    .await?;
+    db::query!(
+        "INSERT INTO memberships (company_id, user_id, role) VALUES ({company_id}, {user.id}, 'member')"
+    )
+    .insert()
+    .await?;
+    Ok(user)
+}
+
+#[laravel::test(app = app_with_storage)]
+async fn colleagues_and_other_companies_cannot_touch_my_upload(
+    app: Application,
+) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let alice = member().await?;
+    let acme: i64 = db::query!("SELECT company_id FROM memberships WHERE user_id = {alice.id}")
+        .scalar()
+        .await?
+        .expect("acme");
+    let bravo =
+        db::query!("INSERT INTO companies (name, slug) VALUES ('Bravo', 'bravo') RETURNING id")
+            .insert_returning_id()
+            .await?
+            .expect("bravo");
+    let bob = user_in("Bob", "bob@acme.test", acme).await?;
+    let mallory = user_in("Mallory", "mallory@bravo.test", bravo).await?;
+
+    let started = app
+        .post("/uploads")
+        .acting_as(&alice)
+        .json(json!({ "filename": "a.pdf", "mime_type": "application/pdf", "size": 10 }))
+        .await;
+    started.assert_ok();
+    let id = started.json()["id"].as_str().expect("id").to_owned();
+
+    // A colleague in the same company, and a user in another company, get
+    // "not found" on every route: they cannot even learn that it exists.
+    for intruder in [&bob, &mallory] {
+        app.get(format!("/uploads/{id}"))
+            .acting_as(intruder)
+            .await
+            .assert_not_found();
+        app.post(format!("/uploads/{id}/parts"))
+            .acting_as(intruder)
+            .json(json!({ "parts": [1] }))
+            .await
+            .assert_not_found();
+        app.post(format!("/uploads/{id}/complete"))
+            .acting_as(intruder)
+            .json(json!({}))
+            .await
+            .assert_not_found();
+        app.delete(format!("/uploads/{id}"))
+            .acting_as(intruder)
+            .await
+            .assert_not_found();
+    }
+    app.assert_database_has("uploads", json!({ "id": id, "status": "uploading" }))
+        .await;
+
+    // The owner can abort it: the row goes and the upload is no longer found.
+    app.delete(format!("/uploads/{id}"))
+        .acting_as(&alice)
+        .await
+        .assert_ok()
+        .assert_json_path("status", "aborted");
+    app.assert_database_missing("uploads", json!({ "id": id }))
+        .await;
+    app.get(format!("/uploads/{id}"))
+        .acting_as(&alice)
+        .await
+        .assert_not_found();
+
+    Ok(())
 }
