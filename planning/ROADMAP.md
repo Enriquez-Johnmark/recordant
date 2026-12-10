@@ -2761,3 +2761,54 @@ This track makes sure bugs are caught before production: in the code, the featur
 - [ ] Each Stage 1 work item's criteria map to named tests (checked at its review).
 
 **Tests:** the CI ignored-test check; review record.
+
+#### Q3 — Coverage and mutation testing
+
+**Status:** Pending · **Starts in:** Stage 1 · **Decisions:** RK-77 · **Depends on:** Q1, Q2
+
+**Objective:** Measure that tests reach the code, and prove they would catch a wrong change, not just run it.
+
+**Scope**
+- **Coverage** with `cargo llvm-cov` in CI, line and branch:
+  - **Critical code** (company guard and tenancy, access checks, log writer, file pipeline, search access filter, sign-in and MFA, purge and erasure): at least **95%** of lines and branches.
+  - **All other Rust code:** at least **80%** of lines.
+  - Coverage of critical code may not go down on `main`.
+- **Mutation testing** with `cargo-mutants`: it changes the code on purpose (for example `>` to `>=`, or removes a check) and the tests must fail.
+  - Critical code: **no surviving mutants**, unless each one is written down as equivalent (a change that can't alter behaviour).
+  - Runs on changed critical files on every push, and in full weekly.
+- Front-end logic (for example the resumable uploader) measured with Vitest coverage (Q7).
+- Coverage is a floor, not a goal: a covered line without a meaningful assertion still fails mutation testing.
+
+**Acceptance criteria**
+- [ ] Coverage report in CI; thresholds enforced; the build fails below them.
+- [ ] Mutation testing runs in CI on critical code with zero unexplained survivors.
+- [ ] A list of the critical modules is kept in `TESTING.md` and reviewed at each stage.
+
+**Tests:** CI coverage and mutation jobs.
+
+#### Q4 — Property-based and fuzz testing
+
+**Status:** Pending · **Starts in:** Stage 1 · **Decisions:** D-038, D-047, D-061, D-130 · **Depends on:** Q2
+
+**Objective:** Test rules against thousands of generated cases, and test every parser of untrusted input against hostile data.
+
+**Scope**
+- **Property-based tests** (`proptest`) for the rules the product depends on:
+  - The access check equals a simple reference model, for random Folder trees, grants, Restricted folders and Confidential folders (model-based test).
+  - At most one Official Version per Document after any sequence of state changes.
+  - Identifier normalisation: any formatting of a TIN or invoice number finds the same record.
+  - Hash chain: changing, removing or reordering any one entry is detected.
+  - Facts: single-value Facts never overlap in valid time after any sequence of approvals (W14.16).
+  - Purge-ledger replay after a restore leaves the same result as no restore.
+- **Fuzz targets** (`cargo-fuzz`) for everything that reads untrusted input:
+  - File-type detection and validation; upload part and completion handling; filename cleaning.
+  - CSV import (Contacts, details); email parsing (scan-to-email); search query parsing.
+  - Each target runs in CI for a short time on every push to its code, and for longer nightly.
+- Any crash or failing case found becomes a permanent regression test.
+
+**Acceptance criteria**
+- [ ] Property tests exist for each rule listed above as its feature is built.
+- [ ] Fuzz targets exist for each parser above as it is built, with a nightly run.
+- [ ] Before Gate A: every fuzz target has run at least 1 hour in total with no open crash.
+
+**Tests:** property tests; fuzz runs; regression tests from findings.
