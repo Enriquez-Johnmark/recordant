@@ -235,7 +235,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W1.9](#w19--password-re-entry) | Password re-entry | F1.11 | W1.3 | Pending |
 | [W1.10](#w110--security-log) | Security log | F1.12 | W1.3, W2.4 | Pending |
 | [W1.11](#w111--isolation-test-suite-and-route-sweep) | Isolation test suite and route sweep | F1.14 | W1.2 | Pending |
-| [W1.12](#w112--time-handling) | Time handling | F1.15 | W0.8 | Pending |
+| [W1.12](#w112--time-handling) | Time handling | F1.15 | W0.8 | Done |
 
 ### Stage 2 — Documents, Versions, types, Folders and permissions
 
@@ -850,15 +850,16 @@ Goal: two companies fully isolated, with tests. Build order starts with the comp
 
 #### W1.12 — Time handling
 
-**Status:** Pending · **Features:** F1.15 · **Decisions:** D-063, D-121 · **Depends on:** W0.8
+**Status:** Done (exports carry their own criterion: W5.4, W7.3, W10.7) · **Features:** F1.15 · **Decisions:** D-063, D-121 · **Depends on:** W0.8
 
 **Objective:** Times are stored once, correctly, and shown in Philippine time.
 
 **Scope:** `timestamptz` in UTC everywhere; display in Asia/Manila; date-only fields stored as dates; an alert when the server clock drifts more than 1 second (W7.6).
 
 **Acceptance criteria**
-- [ ] A schema check finds no `timestamp without time zone` columns.
-- [ ] Pages show Manila time; exports state the time zone.
+- [x] A schema check finds no `timestamp without time zone` columns (`timestamps_carry_a_time_zone`, now with no exceptions). It found a real bug: the framework's own tables (users, sessions, cache, queue) had such columns, and the framework sends times as `timestamptz`, so on a server set to Asia/Manila their times read back eight hours late. `tests/time.rs` failed by exactly 28,800 seconds before migration `2026_12_11_000002` converted them. CI's PostgreSQL now runs in Asia/Manila time (checked by the job); local runs stay on UTC, so both settings are covered.
+- [x] Pages show Manila time. Every time goes through `resources/js/lib/format.ts`, which uses Asia/Manila whatever the viewer's computer is set to and refuses a time without an offset; its unit tests run in UTC (`npm test`, Node's own test runner), and the Semgrep rule `recordant.times-shown-through-format` fails the build on `toLocaleString`, `Intl.DateTimeFormat` or `getHours()` anywhere else. Both were shown to fail on a planted break.
+- Moved, not done here: "exports state the time zone". No export exists yet, so each export item carries it as its own criterion (W5.4 Activity CSV, W7.3 company export, W10.7 reports).
 
 **Tests:** schema check; feature tests.
 
@@ -1471,6 +1472,7 @@ Goal: a tamper-evident log and fixity checks. The log writer itself was built in
 **Acceptance criteria**
 - [ ] An admin sees no entries for Confidential folders they aren't granted.
 - [ ] The CSV export matches the filtered list and is itself logged.
+- [ ] Times in the CSV state their zone (Asia/Manila, with the offset) (W1.12).
 
 **Tests:** feature tests; leak test.
 
@@ -1617,6 +1619,7 @@ Goal: everything needed to run our own company on Recordant. **Ends with:** Gate
 
 **Acceptance criteria**
 - [ ] An export re-hashes to the stored hashes for every file.
+- [ ] Times in the export are ISO 8601 with their offset, and the manifest names the time zone (W1.12).
 - [ ] After exit, the company's rows and objects are gone from live systems within 7 days (checked).
 - [ ] The certificate states the date the last backup holding the data expires.
 
@@ -1969,6 +1972,7 @@ Goal: approvals, reminders, document requests and scan-to-email.
 
 **Acceptance criteria**
 - [ ] Each report counts only Documents the viewer may open.
+- [ ] Report CSVs state the time zone of their times (W1.12).
 
 **Tests:** feature tests; leak test.
 
