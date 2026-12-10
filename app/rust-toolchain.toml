@@ -3,5 +3,5 @@
 # (scripts/check.sh), like the framework pin (D-122).
 [toolchain]
 channel = "1.100.1"
-components = ["rustfmt", "clippy"]
+components = ["rustfmt", "clippy", "llvm-tools-preview"]
 profile = "minimal"
