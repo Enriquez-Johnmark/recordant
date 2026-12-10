@@ -2,7 +2,7 @@
 
 **Status:** Accepted, 2026-12-09. Decisions D-115, D-116. Supersedes [0001](0001-native-module-in-shared-database.md). Database engine, hosting and the framework spike are open in Grilling Round 17 ([REPLAN-STANDALONE.md](../../REPLAN-STANDALONE.md)).
 
-**Confirmed 2026-12-10 after the spike (D-133):** the owner chose to go on with Laravel for Rust. All six spike criteria passed on one machine ([spike report](../../../spike/report/SPIKE-REPORT.md)). The framework stays pinned at `=0.3.0`; MFA uses `totp-rs` and resumable upload uses the AWS SDK. The Laravel (PHP) fallback below was not taken.
+**Confirmed 2026-12-10 after the spike (D-133):** the owner chose to go on with Laravel for Rust. All six spike criteria passed on one machine ([spike report](../../../../../spike/report/SPIKE-REPORT.md)). The framework stays pinned at `=0.3.0`; MFA uses `totp-rs` and resumable upload uses the AWS SDK. The Laravel (PHP) fallback below was not taken.
 
 ## Context
 

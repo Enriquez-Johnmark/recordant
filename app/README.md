@@ -2,7 +2,7 @@
 
 The Recordant application: **Laravel for Rust 0.3.0** (pinned `=0.3.0`, D-133) with **Inertia v3, React, TypeScript, Tailwind CSS v4 and shadcn/ui** (D-129), on **PostgreSQL** (D-121).
 
-It started as the Stage 0 spike (D-122) and moved here in W0.8 as the production skeleton. Stage 1 builds on it. What the spike proved is in [spike/report/SPIKE-REPORT.md](../spike/report/SPIKE-REPORT.md). The plan is in [planning/ROADMAP.md](../planning/ROADMAP.md).
+It started as the Stage 0 spike (D-122) and moved here in W0.8 as the production skeleton. Stage 1 builds on it. What the spike proved is in [spike/report/SPIKE-REPORT.md](../spike/report/SPIKE-REPORT.md). The plan is in [planning/ROADMAP.md](docs/planning/ROADMAP.md).
 
 ## What you need
 
@@ -80,7 +80,7 @@ scripts/check.sh
 
 `scripts/check.sh --fast` leaves out the dependency and advisory scans.
 
-CI runs the same checks on every push to `main`, on pull requests, weekly and on demand: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml). How we write tests with Laravel for Rust, and what each kind of change must prove, is in [TESTING.md](TESTING.md). The quality rules are in [ROADMAP.md §13](../planning/ROADMAP.md#13-quality-and-verification-track).
+CI runs the same checks on every push to `main`, on pull requests, weekly and on demand: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml). How we write tests with Laravel for Rust, and what each kind of change must prove, is in [TESTING.md](TESTING.md). The quality rules are in [ROADMAP.md §13](docs/planning/ROADMAP.md#13-quality-and-verification-track).
 
 The browser check runs the whole flow (sign in, enrol MFA, upload with a dropped connection and a resume, scan on the worker, file, next item). It needs the web server, the worker, storage and the demo data:
 

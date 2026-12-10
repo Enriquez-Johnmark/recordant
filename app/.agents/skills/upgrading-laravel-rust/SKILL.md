@@ -58,4 +58,4 @@ Report:
 - configuration to review;
 - check results.
 
-Record the upgrade in `planning/DECISION-LOG.md` if behaviour changed.
+Record the upgrade in `docs/planning/DECISION-LOG.md` if behaviour changed.

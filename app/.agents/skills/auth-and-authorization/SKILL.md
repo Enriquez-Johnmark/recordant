@@ -5,7 +5,7 @@ description: Implements Recordant's sign-in, MFA, sessions, rate limits, policie
 
 # Authentication and authorization in Recordant
 
-Adapted from the Laravel for Rust starter template's skill (see `../README.md`). Read `authentication.md`, `authorization.md`, `passwords.md`, `verification.md` and `rate-limiting.md` in the installed docs. The Stage 1 work items in `planning/ROADMAP.md` (W1.1–W1.10) say what each part must do.
+Adapted from the Laravel for Rust starter template's skill (see `../README.md`). Read `authentication.md`, `authorization.md`, `passwords.md`, `verification.md` and `rate-limiting.md` in the installed docs. The Stage 1 work items in `docs/planning/ROADMAP.md` (W1.1–W1.10) say what each part must do.
 
 ## Authentication
 

@@ -1,6 +1,6 @@
 # Recordant — Roadmap and Work Items
 
-**Status:** written 2026-12-10 from [FEATURES.md](FEATURES.md) (the agreed scope, D-126), [Section 21](sections/21-implementation-roadmap.md) (stage order, gates, company tasks), [Section 17](sections/17-mvp-scope-and-prioritisation.md) (gate checklists) and the [spike report](../spike/report/SPIKE-REPORT.md). This file is the **work tracker**: every piece of work to build Recordant from zero to final is a work item here, with its features, decisions, dependencies, scope and acceptance criteria.
+**Status:** written 2026-12-10 from [FEATURES.md](FEATURES.md) (the agreed scope, D-126), [Section 21](sections/21-implementation-roadmap.md) (stage order, gates, company tasks), [Section 17](sections/17-mvp-scope-and-prioritisation.md) (gate checklists) and the [spike report](../../../spike/report/SPIKE-REPORT.md). This file is the **work tracker**: every piece of work to build Recordant from zero to final is a work item here, with its features, decisions, dependencies, scope and acceptance criteria.
 
 There are **no dates and no effort sizes** (D-123). Order comes from stages, gates and dependencies only.
 
@@ -46,7 +46,7 @@ A work item's number is `W<stage>.<n>`. Numbers are permanent: an item is never 
 | Status | Means | Evidence needed |
 |---|---|---|
 | **Done** | Every acceptance criterion is met | The commit on `main` and the passing test output |
-| **Done (spike)** | Proven in the Stage 0 spike; the production build repeats it inside its own stage item | The [spike report](../spike/report/SPIKE-REPORT.md) |
+| **Done (spike)** | Proven in the Stage 0 spike; the production build repeats it inside its own stage item | The [spike report](../../../spike/report/SPIKE-REPORT.md) |
 | **Partly done** | Some criteria are met; the rest are listed on the item | What passed, and what is still open |
 | **Pending** | Not finished. This includes not started and in progress | None |
 | **Blocked** | Cannot move until something outside the item changes | The blocker: a `PD`, `CT`, `RS`, `OQ` or another `W` |
@@ -481,7 +481,7 @@ Every feature in [FEATURES.md](FEATURES.md) is delivered by exactly one work ite
 
 ### Stage 0 — Framework spike and skeleton
 
-Goal: prove that Laravel for Rust can carry Recordant before anything else is built (D-122). Code: [app/](../app/) (the spike code as tested is kept at commit [`95f43b1`](https://github.com/Enriquez-Johnmark/recordant/tree/95f43b14f42145c731781681a7bb2d48f1843330/spike/recordant)). Report: [SPIKE-REPORT.md](../spike/report/SPIKE-REPORT.md).
+Goal: prove that Laravel for Rust can carry Recordant before anything else is built (D-122). Code: [app/](../../) (the spike code as tested is kept at commit [`95f43b1`](https://github.com/Enriquez-Johnmark/recordant/tree/95f43b14f42145c731781681a7bb2d48f1843330/spike/recordant)). Report: [SPIKE-REPORT.md](../../../spike/report/SPIKE-REPORT.md).
 
 #### W0.1 — App skeleton
 
@@ -603,8 +603,8 @@ Goal: prove that Laravel for Rust can carry Recordant before anything else is bu
 **Objective:** Turn the spike into the production codebase with automatic checks that block a bad change.
 
 **Scope**
-- Move the app from `spike/recordant/` to [`app/`](../app/); keep the spike folder as a record.
-- Carry over the spike's CI (now [`ci.yml`](../.github/workflows/ci.yml)), `scripts/check.sh`, `deny.toml` and `rust-toolchain.toml`, pointed at the production app (Q1, Q6).
+- Move the app from `spike/recordant/` to [`app/`](../../); keep the spike folder as a record.
+- Carry over the spike's CI (now [`ci.yml`](../../../.github/workflows/ci.yml)), `scripts/check.sh`, `deny.toml` and `rust-toolchain.toml`, pointed at the production app (Q1, Q6).
 - Add what the spike lacks: linting (oxlint, see Q7) and strict TypeScript (Q7), the ignored-test check (Q2), coverage (Q3), schema and privilege checks (Q5), CodeQL and Semgrep (Q6), and the isolation suite once it exists (W1.11).
 - Licence check that refuses AGPL packages (D-051), through `cargo deny`.
 - Staging environment deployed from `main`; secrets stored outside the repository.
@@ -612,11 +612,11 @@ Goal: prove that Laravel for Rust can carry Recordant before anything else is bu
 - Code-owner rule: changes to guard, search, log, pipeline and access code need a human review (RK-77).
 
 **Done (2026-12-10):**
-- The app is in [`app/`](../app/); the spike folder is a record. CI is renamed from `spike-ci.yml` to [`ci.yml`](../.github/workflows/ci.yml).
-- [`app/TESTING.md`](../app/TESTING.md): how we test with Laravel for Rust's own tools, rules, critical modules. Tests grew from 28 to 49.
+- The app is in [`app/`](../../); the spike folder is a record. CI is renamed from `spike-ci.yml` to [`ci.yml`](../../../.github/workflows/ci.yml).
+- [`app/TESTING.md`](../../TESTING.md): how we test with Laravel for Rust's own tools, rules, critical modules. Tests grew from 28 to 49.
 - New checks, each in CI and `scripts/check.sh`: ignored-test check; schema and privilege tests from the catalog; migrations as an ordinary user (managed PostgreSQL); coverage floors; oxlint and stricter TypeScript; `npm audit signatures`; Semgrep with registry and project rules; CodeQL for Rust, TypeScript and workflows (any finding fails).
-- [`app/scripts/check-the-checks.sh`](../app/scripts/check-the-checks.sh) and its [workflow](../.github/workflows/check-the-checks.yml) plant one break for each of 11 checks and require each to fail for that reason. All 11 did, locally and on GitHub.
-- [`app/UPGRADING.md`](../app/UPGRADING.md) and [`.github/CODEOWNERS`](../.github/CODEOWNERS).
+- [`app/scripts/check-the-checks.sh`](../../scripts/check-the-checks.sh) and its [workflow](../../../.github/workflows/check-the-checks.yml) plant one break for each of 11 checks and require each to fail for that reason. All 11 did, locally and on GitHub.
+- [`app/UPGRADING.md`](../../UPGRADING.md) and [`.github/CODEOWNERS`](../../../.github/CODEOWNERS).
 - **Bugs found and fixed:** the sign-in company lookup returned nothing when an ordinary role owns the schema (as on managed PostgreSQL); an upload could point at another company's document; a failed upload lost its file name in the list. Two tests were weaker than their names: one passed on any error, one never reached the ownership check. Both were fixed.
 
 **Open:** staging needs a host (CT-08). Automatic dependency update pull requests are left until pull requests are used (Q1).
@@ -628,7 +628,7 @@ Goal: prove that Laravel for Rust can carry Recordant before anything else is bu
 - [x] `scripts/check.sh` and CI run the same steps for the production app.
 - [x] A package with an AGPL licence fails the licence check (planted by `check-the-checks.sh`).
 - [ ] Staging is rebuilt from `main` by one command.
-- [x] The upgrade procedure is written in the repository ([`app/UPGRADING.md`](../app/UPGRADING.md)).
+- [x] The upgrade procedure is written in the repository ([`app/UPGRADING.md`](../../UPGRADING.md)).
 
 **Tests:** continuous-integration run; a deliberate failing change to prove the block.
 
@@ -2748,11 +2748,11 @@ This track makes sure bugs are caught before production: in the code, the featur
 **Objective:** Every change to `main` is checked automatically, and a failing check is fixed before any other work.
 
 **Scope**
-- GitHub Actions workflow [`ci.yml`](../.github/workflows/ci.yml) (named `CI`; it was `spike-ci.yml` while it covered only the spike) on every push to `main`, on pull requests, weekly (for new security advisories) and on demand. Three jobs:
+- GitHub Actions workflow [`ci.yml`](../../../.github/workflows/ci.yml) (named `CI`; it was `spike-ci.yml` while it covered only the spike) on every push to `main`, on pull requests, weekly (for new security advisories) and on demand. Three jobs:
   - **Rust:** `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` against PostgreSQL 16 and an S3-compatible server, with upload tests required to run.
   - **Front end:** `npm ci`, TypeScript type check, production build.
   - **Security:** see Q6.
-- [`app/scripts/check.sh`](../app/scripts/check.sh) runs the same checks locally. It is run before every push, because `main` has no required checks yet.
+- [`app/scripts/check.sh`](../../scripts/check.sh) runs the same checks locally. It is run before every push, because `main` has no required checks yet.
 - Pinned versions everywhere: Rust toolchain (`rust-toolchain.toml`), `Cargo.lock`, `package-lock.json`, Laravel for Rust, and GitHub Actions by full commit SHA.
 - **Stop the line:** when CI on `main` is red, the next commit is the fix. Nothing else is pushed until it is green.
 - **Before Gate A:** `main` becomes a protected branch. Changes arrive through pull requests with the CI jobs as required checks, and a person reviews guard, search, log, pipeline and access code (§2 rule 12). This changes the current direct-to-`main` way of working, so it is an owner decision at that time.
@@ -2777,7 +2777,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 **Objective:** One written standard for what is tested, at which level, and how, so every developer tests the same way.
 
 **Scope**
-- [`app/TESTING.md`](../app/TESTING.md) describes the rules, the Laravel for Rust test tools, what each kind of change needs, and the test levels:
+- [`app/TESTING.md`](../../TESTING.md) describes the rules, the Laravel for Rust test tools, what each kind of change needs, and the test levels:
 
   | Level | What it proves | Example | Tool |
   |---|---|---|---|
@@ -2806,7 +2806,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 - A test that guards a security or data rule is shown once to fail when the rule is broken on purpose (as done for the Inbox page test in W0.8); `cargo mutants` (Q3) makes this automatic.
 
 **Acceptance criteria**
-- [x] `TESTING.md` written, built on the Laravel for Rust test tools ([`app/TESTING.md`](../app/TESTING.md)).
+- [x] `TESTING.md` written, built on the Laravel for Rust test tools ([`app/TESTING.md`](../../TESTING.md)).
 - [ ] `TESTING.md` agreed by the owner.
 - [x] A CI step fails when a test is ignored without a reason (`scripts/check-ignored-tests.sh`, shown to fail on a bare `#[ignore]`).
 - [ ] Factories exist for the core records and are used by the Stage 1 tests.
@@ -2831,7 +2831,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 - Front-end logic (for example the resumable uploader) measured with Vitest coverage (Q7).
 - Coverage is a floor, not a goal: a covered line without a meaningful assertion still fails mutation testing.
 
-**Done in W0.8:** `cargo llvm-cov` runs the tests in CI and `scripts/check.sh`; [`scripts/check-coverage.py`](../app/scripts/check-coverage.py) fails the build below the floors. Lines: 94.6% overall; tenancy 98.0%, sign-in 96.6%, Inbox 96.7%, uploads 95.6%, scanning 95.5%, MFA 93.6% (its remaining lines map library errors that cannot be triggered). Writing the tests that raised these numbers from 89.2% found that brute-force lockout, sign-out and upload ownership had no tests. Branch coverage and mutation testing are still to come.
+**Done in W0.8:** `cargo llvm-cov` runs the tests in CI and `scripts/check.sh`; [`scripts/check-coverage.py`](../../scripts/check-coverage.py) fails the build below the floors. Lines: 94.6% overall; tenancy 98.0%, sign-in 96.6%, Inbox 96.7%, uploads 95.6%, scanning 95.5%, MFA 93.6% (its remaining lines map library errors that cannot be triggered). Writing the tests that raised these numbers from 89.2% found that brute-force lockout, sign-out and upload ownership had no tests. Branch coverage and mutation testing are still to come.
 
 **Acceptance criteria**
 - [x] Coverage report in CI; thresholds enforced; the build fails below them (lines; branch coverage still to add).
@@ -2874,7 +2874,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 **Objective:** The database schema, its protections and every migration are checked automatically, so a database mistake never reaches production.
 
 **Scope**
-- **Done in W0.8** ([`app/tests/schema.rs`](../app/tests/schema.rs), [`app/scripts/check-managed-postgres.sh`](../app/scripts/check-managed-postgres.sh)): forced row-level security and a policy on every company table; references between company tables include `company_id`, and every id column has a foreign key unless listed; time-zone columns (framework tables listed as exceptions); exact table rights per role; no role with special powers; no security-definer function with a privileged owner; migrations run as an ordinary user, as on managed PostgreSQL. Each was shown to fail on a deliberate break. They found and fixed two bugs: the sign-in company lookup returned nothing under an ordinary owner, and an upload could point at another company's document.
+- **Done in W0.8** ([`app/tests/schema.rs`](../../tests/schema.rs), [`app/scripts/check-managed-postgres.sh`](../../scripts/check-managed-postgres.sh)): forced row-level security and a policy on every company table; references between company tables include `company_id`, and every id column has a foreign key unless listed; time-zone columns (framework tables listed as exceptions); exact table rights per role; no role with special powers; no security-definer function with a privileged owner; migrations run as an ordinary user, as on managed PostgreSQL. Each was shown to fail on a deliberate break. They found and fixed two bugs: the sign-in company lookup returned nothing under an ordinary owner, and an upload could point at another company's document.
 - **Done in W1.2:** company queries fail closed without a company; the schema owner sees no company rows; company keys are ULIDs (checked from the catalog); roles come from provisioning, and the managed check logs in as `recordant_app` and runs `db:check-login`.
 - **Still open:** `users` has no row-level security, because a user can belong to several companies. The app role can read every user row, so a careless query could list other companies' users. Moved to W1.11, which decides the guard for it (a scoped view or a lookup function) and adds a leak test.
 - **Schema checks in CI** (queries against the migrated test database):
@@ -2909,7 +2909,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 
 **Scope**
 - **Dependencies:**
-  - `cargo deny` ([`deny.toml`](../app/deny.toml)): permissive licences only, no AGPL or GPL (D-051), crates.io only, and any security advisory, unmaintained or yanked crate fails.
+  - `cargo deny` ([`deny.toml`](../../deny.toml)): permissive licences only, no AGPL or GPL (D-051), crates.io only, and any security advisory, unmaintained or yanked crate fails.
   - `cargo audit`, `npm audit` (high and critical fail).
   - Weekly CI run, so new advisories are found even when nothing changes.
   - Automatic update pull requests (Dependabot or Renovate) for crates, npm packages and pinned GitHub Actions, each going through full CI.
@@ -2930,7 +2930,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 - [x] `cargo deny`, `cargo audit`, `npm audit` and gitleaks run in CI for the spike.
 - [x] GitHub Actions pinned by full commit SHA.
 - [ ] Automatic dependency update pull requests switched on (waits until changes go through pull requests, Q1).
-- [x] CodeQL (Rust, TypeScript, workflows) and Semgrep (registry rules plus [`.semgrep/recordant.yml`](../.semgrep/recordant.yml)) running in CI; any finding fails the run (W0.8).
+- [x] CodeQL (Rust, TypeScript, workflows) and Semgrep (registry rules plus [`.semgrep/recordant.yml`](../../../.semgrep/recordant.yml)) running in CI; any finding fails the run (W0.8).
 - [x] `npm audit signatures` checks the signature and provenance of every npm package (W0.8).
 - [ ] Container image scanning in CI (from W3.4).
 - [ ] ZAP baseline on staging deploys; header and cookie tests in CI.
@@ -2945,8 +2945,8 @@ This track makes sure bugs are caught before production: in the code, the featur
 **Objective:** The screens work in every supported browser and on phones, for the tasks people actually do.
 
 **Scope**
-- **TypeScript strict mode** plus `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and the unused-code flags ([`app/tsconfig.json`](../app/tsconfig.json)).
-- **Linting with oxlint** ([`app/.oxlintrc.json`](../app/.oxlintrc.json)): correctness and suspicious rules, React Hooks rules, `jsx-a11y` accessibility rules, TypeScript rules (no `any`, no non-null assertions), no `eval`; warnings fail, and a disable comment needs a reason and is reported when unused. oxlint replaces the planned ESLint because `typescript-eslint` does not support TypeScript 7, and keeping an older TypeScript only for linting would weaken the type check. A probe file with a conditional hook, `eval`, `any`, a missing list key, an image without `alt` and a clickable `div` was refused on every count.
+- **TypeScript strict mode** plus `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and the unused-code flags ([`app/tsconfig.json`](../../tsconfig.json)).
+- **Linting with oxlint** ([`app/.oxlintrc.json`](../../.oxlintrc.json)): correctness and suspicious rules, React Hooks rules, `jsx-a11y` accessibility rules, TypeScript rules (no `any`, no non-null assertions), no `eval`; warnings fail, and a disable comment needs a reason and is reported when unused. oxlint replaces the planned ESLint because `typescript-eslint` does not support TypeScript 7, and keeping an older TypeScript only for linting would weaken the type check. A probe file with a conditional hook, `eval`, `any`, a missing list key, an image without `alt` and a clickable `div` was refused on every count.
 - **Supply chain:** `npm audit signatures` checks the registry signature and build provenance of every installed package (Q6).
 - **Unit tests** with Vitest for front-end logic, starting with the resumable uploader (`resources/js/lib/uploader.ts`).
 - **End-to-end tests** with Playwright, against a running app, worker and storage, in Chromium, Firefox and WebKit, and at a phone screen size:

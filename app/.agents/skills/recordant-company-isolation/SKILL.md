@@ -5,7 +5,7 @@ description: Recordant's company isolation rules - the company guard (tenancy::w
 
 # Company isolation in Recordant
 
-Recordant keeps many client companies in one database. One company seeing another's documents is the worst bug this product can have. These rules come from W1.2 in `planning/ROADMAP.md`, ADR 0003 and ADR 0008, and decisions D-052, D-075, D-104 and D-121.
+Recordant keeps many client companies in one database. One company seeing another's documents is the worst bug this product can have. These rules come from W1.2 in `docs/planning/ROADMAP.md`, ADR 0003 and ADR 0008, and decisions D-052, D-075, D-104 and D-121.
 
 ## The guard
 
