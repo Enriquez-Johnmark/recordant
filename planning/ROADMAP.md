@@ -2798,6 +2798,7 @@ This track makes sure bugs are caught before production: in the code, the featur
   - Tests are independent and run in parallel, each on its own database copy (as in the spike).
 - Laravel for Rust's own tools are the default: fakes (`mail::fake()`, `queue::fake()`, `storage::fake()`, `client::fake()` and others) and `app.swap` for outside services, `app.travel` for time, `app.command` for console commands, `app.resolve` for services. Each outside service also has one test against the real thing, or a faithful local copy, before Gate A (D-133).
 - Test data builders (factories) for companies, users, Folders, Documents and Versions, so tests state only what matters.
+- Coding agents get the same standard: `app/AGENTS.md` and the `testing-laravel-rust-apps` and `recordant-company-isolation` skills restate these rules, and `scripts/check-agent-skills.py` keeps them in step with the code (D-134).
 - A test that guards a security or data rule is shown once to fail when the rule is broken on purpose (as done for the Inbox page test in W0.8); `cargo mutants` (Q3) makes this automatic.
 
 **Acceptance criteria**
