@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Runs the same checks as CI (.github/workflows/spike-ci.yml), in the same
+# order, and stops at the first failure. Run it before every push to main.
+#
+# Needs: PostgreSQL (DATABASE_URL in .env) and an S3-compatible server on
+# 127.0.0.1:9000 with the buckets from scripts/s3-setup.py. Upload tests do
+# not skip here: REQUIRE_STORAGE=1 makes a missing server a failure.
+#
+# Usage: scripts/check.sh            all checks
+#        scripts/check.sh --fast     skip the dependency and advisory checks
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+step() { printf '\n==> %s\n' "$1"; }
+
+step "Rust formatting"
+cargo fmt --all --check
+
+step "Rust lints (warnings are errors)"
+cargo clippy --all-targets --locked -- -D warnings
+
+step "Rust tests (storage required)"
+REQUIRE_STORAGE=1 cargo test --locked
+
+step "TypeScript type check"
+npm run --silent typecheck
+
+step "Production build of the front end"
+npx vite build --logLevel warn
+
+if [[ "${1:-}" != "--fast" ]]; then
+  step "Rust dependencies: licences, bans, sources and advisories"
+  cargo deny --locked check
+
+  step "Rust security advisories"
+  cargo audit --deny warnings
+
+  step "npm security advisories (high and critical)"
+  npm audit --audit-level=high
+fi
+
+printf '\nAll checks passed.\n'
