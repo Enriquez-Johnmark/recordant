@@ -141,7 +141,7 @@ A fake proves our side of the contract. It does not prove the real service behav
 | Job | Run the job in the test; assert the rows and stored files; test the failure path |
 | Outside service | Fake or swapped service in the test; a real-infrastructure test before Gate A |
 | Console command | `app.command(...)` with exit status and output |
-| Front end | Type check and build now; ESLint, unit tests and a browser test as they arrive (Q7) |
+| Front end | Strict type check, lint (`npm run lint`: hooks, accessibility, no `any`) and build now; unit tests (Vitest) and the browser test in CI as they arrive (Q7) |
 | Bug fix | A test that failed before the fix, named for the behaviour |
 
 ## 4. Running tests
