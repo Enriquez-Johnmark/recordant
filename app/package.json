@@ -6,6 +6,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
+    "test": "TZ=UTC node --test 'resources/js/**/*.test.ts'",
     "lint": "oxlint --deny-warnings --report-unused-disable-directives resources/js vite.config.ts"
   },
   "dependencies": {

@@ -1,0 +1,33 @@
+// W1.12: times are shown in Manila time, whatever zone the test machine uses.
+// Run with `npm test` (Node's own test runner; no extra packages).
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { formatTime } from './format.ts';
+
+test('a UTC evening is the next morning in Manila', () => {
+    assert.equal(formatTime('2026-12-10T16:30:00Z'), 'Dec 11, 12:30 AM');
+});
+
+test('the year turns over at Manila midnight, not UTC midnight', () => {
+    assert.equal(formatTime('2026-12-31T23:59:00+00:00'), 'Jan 1, 07:59 AM');
+    assert.equal(formatTime('2026-12-31T15:59:00Z'), 'Dec 31, 11:59 PM');
+});
+
+test('the same instant reads the same in any offset', () => {
+    const manila = formatTime('2026-12-10T09:05:00+08:00');
+    assert.equal(manila, 'Dec 10, 09:05 AM');
+    assert.equal(formatTime('2026-12-10T01:05:00Z'), manila);
+    assert.equal(formatTime('2026-12-09T20:05:00-0500'), manila);
+});
+
+test('microseconds from the server are accepted', () => {
+    assert.equal(formatTime('2026-12-10T08:00:00.123456Z'), 'Dec 10, 04:00 PM');
+});
+
+test('a time without an offset is refused, not guessed', () => {
+    assert.throws(() => formatTime('2026-12-10T08:00:00'), RangeError);
+    assert.throws(() => formatTime('2026-12-10 08:00:00'), RangeError);
+    assert.throws(() => formatTime('not a time Z'), RangeError);
+    assert.throws(() => formatTime(''), RangeError);
+});

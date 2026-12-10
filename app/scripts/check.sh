@@ -38,6 +38,9 @@ python3 scripts/check-coverage.py "$coverage"
 step "TypeScript type check"
 npm run --silent typecheck
 
+step "Front-end unit tests"
+npm test --silent
+
 step "Front-end lint (warnings are errors)"
 npm run --silent lint
 

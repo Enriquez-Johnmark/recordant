@@ -137,6 +137,9 @@ jobs:
       - name: Type check
         run: npm run typecheck
 
+      - name: Unit tests (Node's test runner, in UTC)
+        run: npm test
+
       - name: Lint (React Hooks, accessibility, TypeScript; warnings are errors)
         run: npm run --silent lint
 
