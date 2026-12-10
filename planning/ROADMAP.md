@@ -1550,3 +1550,128 @@ Goal: Documents connected to clients and projects without copies. **Ends with:**
 
 ---
 
+### Stage 7 — Admin, export, backup and operations → Gate A
+
+Goal: everything needed to run our own company on Recordant. **Ends with:** Gate A (see §9).
+
+#### W7.1 — Company settings and user admin
+
+**Status:** Pending · **Features:** F7.1, F7.2 · **Decisions:** D-033, D-054, D-058, D-092 · **Depends on:** W1.8, W4.1
+
+**Objective:** Company admins run their own company.
+
+**Scope**
+- Settings: Cebuano OCR, link types, MFA for everyone, idle time, default Folders per Document type.
+- Users: invite, deactivate, roles, abilities, Inbox reviewers.
+
+**Acceptance criteria**
+- [ ] Each setting takes effect and is logged with old and new values.
+- [ ] A deactivated user is signed out at once.
+
+**Tests:** feature tests.
+
+#### W7.2 — Usage page
+
+**Status:** Pending · **Features:** F7.3 · **Decisions:** D-097 · **Depends on:** W4.3, W3.1
+
+**Objective:** Companies and our staff see storage and OCR use. No limits are enforced yet.
+
+**Acceptance criteria**
+- [ ] Storage and OCR page numbers match the raw counts in a test company.
+
+**Tests:** feature tests.
+
+#### W7.3 — Company export and exit
+
+**Status:** Pending · **Features:** F7.4, F7.5 · **Decisions:** D-033, D-083, D-090 · **Depends on:** W6.3, W5.4
+
+**Objective:** A company can take all its records and leave.
+
+**Scope**
+- Export of Original files, details, Versions, Links and the Activity log, in open formats with a manifest of hashes. Run by our staff at first.
+- Exit: 30 days of read-only export; live deletion within 7 days after; a deletion certificate naming the last backup expiry.
+
+**Acceptance criteria**
+- [ ] An export re-hashes to the stored hashes for every file.
+- [ ] After exit, the company's rows and objects are gone from live systems within 7 days (checked).
+- [ ] The certificate states the date the last backup holding the data expires.
+
+**Tests:** export test; exit test on a test company.
+
+#### W7.4 — Purge ledger, restore marker and delete categories
+
+**Status:** Pending · **Features:** F7.6, F7.7 · **Decisions:** D-082, D-084, D-100 · **Depends on:** W2.10, W3.1
+
+**Objective:** A restore from backup never brings back data that was meant to be gone.
+
+**Scope**
+- Every permanent deletion recorded in a ledger outside the database and replayed after any restore.
+- A marker records any lost log period after a restore.
+- Delete categories: clean-up/mistake, disposal, data-subject erasure; only the first can be recovered from backup.
+
+**Acceptance criteria**
+- [ ] In a restore test, a Document erased after the backup is erased again by the ledger replay.
+- [ ] A restore writes a marker showing the gap in the log.
+
+**Tests:** restore test on staging.
+
+#### W7.5 — Backups and restore checks
+
+**Status:** Pending · **Features:** F7.8, F7.9 · **Decisions:** D-079–D-081, D-085 · **Depends on:** W7.4, W7.7
+
+**Objective:** Data can be brought back after any accident.
+
+**Scope**
+- 35-day point-in-time restore for the database; Original-file versioning (W3.1); daily locked backups in a second region; monthly copies kept 120 days.
+- Restore runbook; an automatic restore check every month.
+
+**Acceptance criteria**
+- [ ] A point-in-time restore to a chosen minute succeeds on staging.
+- [ ] The monthly restore check runs and reports success or failure.
+- [ ] The runbook is written and someone other than its writer has followed it.
+
+**Tests:** restore test; written record.
+
+#### W7.6 — Alerts and on-call
+
+**Status:** Pending · **Features:** F7.10, F7.11 · **Decisions:** D-087 · **Depends on:** W3.3, W5.2, CT-09
+
+**Objective:** Problems reach a named person quickly.
+
+**Scope:** alerts for scanner down, stale signatures, queues, fixity, chain and digest failures, disk, clock drift and backup health; a named on-call person and a named backup; a break-glass kit.
+
+**Acceptance criteria**
+- [ ] Each alert fires in a test and reaches the on-call person.
+- [ ] The break-glass kit is written, stored safely and checked.
+
+**Tests:** alert tests; written record.
+
+#### W7.7 — Infrastructure as code and hosting
+
+**Status:** Pending · **Features:** F7.12, F7.13 · **Decisions:** D-125, R20 9.12 · **Depends on:** CT-08
+
+**Objective:** The production environment can be rebuilt from code, on hosting that meets D-125.
+
+**Acceptance criteria**
+- [ ] The whole environment is created from code in the second region in a test.
+- [ ] A written check shows the hosting meets each requirement in D-125.
+
+**Tests:** rebuild test; written record.
+
+#### W7.8 — Gate A review
+
+**Status:** Pending · **Features:** F7.14 · **Decisions:** D-017, D-052, D-091, D-127 · **Depends on:** W7.1–W7.7, all of Stages 1–6
+
+**Objective:** Confirm everything on the Gate A checklist (§9) before our own company starts using Recordant.
+
+**Scope:** the manual two-company check (D-091): two people, two companies, trying to see each other's data through every screen; then the Gate A checklist.
+
+**Acceptance criteria**
+- [ ] Manual two-company check done and recorded with no findings open.
+- [ ] Every Gate A item in §9 checked, with evidence.
+- [ ] Owner signs Gate A (PD-05).
+
+**Tests:** manual check record; isolation suite green.
+
+---
+
