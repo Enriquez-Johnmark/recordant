@@ -2,6 +2,8 @@
 
 **Status:** Accepted, 2026-12-09. Decisions D-115, D-116. Supersedes [0001](0001-native-module-in-shared-database.md). Database engine, hosting and the framework spike are open in Grilling Round 17 ([REPLAN-STANDALONE.md](../../REPLAN-STANDALONE.md)).
 
+**Confirmed 2026-12-10 after the spike (D-133):** the owner chose to go on with Laravel for Rust. All six spike criteria passed on one machine ([spike report](../../../spike/report/SPIKE-REPORT.md)). The framework stays pinned at `=0.3.0`; MFA uses `totp-rs` and resumable upload uses the AWS SDK. The Laravel (PHP) fallback below was not taken.
+
 ## Context
 
 The agreement with Officetul was cancelled (D-115). ADR 0001 relied on Officetul's codebase, database, login, roles and company model. None of these is available now. The project owner chose Laravel for Rust with Inertia as the stack (D-116). It is a full-stack framework written in Rust. On 2026-12-09 it was in beta (0.x), and its documentation warns of breaking changes before 1.0.
@@ -29,5 +31,5 @@ The agreement with Officetul was cancelled (D-115). ADR 0001 relied on Officetul
 
 ## Alternatives considered
 
-- **Laravel (PHP) with Inertia React:** mature, the team's known stack, rich ecosystem. This is the fallback if the spike fails (Round 17 Q6).
+- **Laravel (PHP) with Inertia React:** mature, the team's known stack, rich ecosystem. This was the fallback if the spike failed (Round 17 Q6); not taken (D-133).
 - **Embed an open-source DMS (Paperless-ngx, Mayan):** still rejected for the reasons in D-010: a second permission model, licence risk, and no control over isolation and logs.
