@@ -25,6 +25,9 @@ CRITICAL = {
     # The uncovered lines map errors from the TOTP and QR libraries that
     # cannot be triggered from outside; corrupt secrets are tested.
     "src/mfa.rs": 93.0,
+    # The uncovered lines are the success message, reached only with a real
+    # recordant_app login: scripts/check-managed-postgres.sh runs that path.
+    "src/console/database_login.rs": 92.0,
 }
 
 

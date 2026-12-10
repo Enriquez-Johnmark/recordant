@@ -1,4 +1,5 @@
 mod app;
+pub mod console;
 pub mod http;
 pub mod jobs;
 pub mod mfa;
