@@ -1,6 +1,6 @@
 # Recordant — Roadmap and Work Items
 
-**Status:** written 2026-12-10 from [FEATURES.md](FEATURES.md) (the agreed scope, D-126), [Section 21](sections/21-implementation-roadmap.md) (stage order, gates, company tasks), [Section 17](sections/17-mvp-scope-and-prioritisation.md) (gate checklists) and the [spike report](../../../spike/report/SPIKE-REPORT.md). This file is the **work tracker**: every piece of work to build Recordant from zero to final is a work item here, with its features, decisions, dependencies, scope and acceptance criteria.
+**Status:** written 2026-12-10 from [FEATURES.md](FEATURES.md) (the agreed scope, D-126), [Section 21](sections/21-implementation-roadmap.md) (stage order, gates, company tasks), [Section 17](sections/17-mvp-scope-and-prioritisation.md) (gate checklists) and the [spike report](../spike/report/SPIKE-REPORT.md). This file is the **work tracker**: every piece of work to build Recordant from zero to final is a work item here, with its features, decisions, dependencies, scope and acceptance criteria.
 
 There are **no dates and no effort sizes** (D-123). Order comes from stages, gates and dependencies only.
 
@@ -46,7 +46,7 @@ A work item's number is `W<stage>.<n>`. Numbers are permanent: an item is never 
 | Status | Means | Evidence needed |
 |---|---|---|
 | **Done** | Every acceptance criterion is met | The commit on `main` and the passing test output |
-| **Done (spike)** | Proven in the Stage 0 spike; the production build repeats it inside its own stage item | The [spike report](../../../spike/report/SPIKE-REPORT.md) |
+| **Done (spike)** | Proven in the Stage 0 spike; the production build repeats it inside its own stage item | The [spike report](../spike/report/SPIKE-REPORT.md) |
 | **Partly done** | Some criteria are met; the rest are listed on the item | What passed, and what is still open |
 | **Pending** | Not finished. This includes not started and in progress | None |
 | **Blocked** | Cannot move until something outside the item changes | The blocker: a `PD`, `CT`, `RS`, `OQ` or another `W` |
@@ -481,7 +481,7 @@ Every feature in [FEATURES.md](FEATURES.md) is delivered by exactly one work ite
 
 ### Stage 0 — Framework spike and skeleton
 
-Goal: prove that Laravel for Rust can carry Recordant before anything else is built (D-122). Code: [app/](../../) (the spike code as tested is kept at commit [`95f43b1`](https://github.com/Enriquez-Johnmark/recordant/tree/95f43b14f42145c731781681a7bb2d48f1843330/spike/recordant)). Report: [SPIKE-REPORT.md](../../../spike/report/SPIKE-REPORT.md).
+Goal: prove that Laravel for Rust can carry Recordant before anything else is built (D-122). Code: [app/](../../) (the spike code as tested is kept at commit [`95f43b1`](https://github.com/Enriquez-Johnmark/recordant/tree/95f43b14f42145c731781681a7bb2d48f1843330/spike/recordant)). Report: [SPIKE-REPORT.md](../spike/report/SPIKE-REPORT.md).
 
 #### W0.1 — App skeleton
 

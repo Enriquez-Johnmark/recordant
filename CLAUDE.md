@@ -1,8 +1,8 @@
 # Recordant
 
+- `app/`: the application, in the Laravel for Rust layout.
 - `app/docs/planning/`: the plan. Its main files are `ROADMAP.md` (work items, gates, the quality track), `DECISION-LOG.md`, `FEATURES.md` and the research.
-- `app/`: the application.
-- `spike/`: the record of the Stage 0 spike.
+- `app/docs/spike/`: the record of the Stage 0 spike.
 
 Before changing a work item, read its entry in `app/docs/planning/ROADMAP.md`, and update its status and acceptance boxes in the same piece of work.
 

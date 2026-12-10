@@ -6,6 +6,6 @@ The results are in [report/SPIKE-REPORT.md](report/SPIKE-REPORT.md).
 
 ## Where the code is now
 
-In W0.8 the spike code moved to [`app/`](../app/) as the production skeleton. Run and test steps are in [app/README.md](../app/README.md).
+In W0.8 the spike code moved to [`app/`](../../) as the production skeleton. Run and test steps are in [app/README.md](../../README.md).
 
 The code exactly as the spike left it is kept in history at commit [`95f43b1`](https://github.com/Enriquez-Johnmark/recordant/tree/95f43b14f42145c731781681a7bb2d48f1843330/spike/recordant).

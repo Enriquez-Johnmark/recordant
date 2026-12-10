@@ -1,0 +1,10 @@
+# Recordant documents
+
+This folder is ours, not part of the Laravel for Rust layout. Nothing in it is built or served.
+
+| Folder | What |
+|---|---|
+| [planning/](planning/ROADMAP.md) | The plan: [ROADMAP.md](planning/ROADMAP.md) (work items, gates, the quality track), [FEATURES.md](planning/FEATURES.md), [DECISION-LOG.md](planning/DECISION-LOG.md), [OPEN-QUESTIONS.md](planning/OPEN-QUESTIONS.md), the research and the architecture decision records |
+| [spike/](spike/README.md) | The record of the Stage 0 framework spike (D-122) and its [report](spike/report/SPIKE-REPORT.md) |
+
+How to run and test the app is in [../README.md](../README.md) and [../TESTING.md](../TESTING.md).

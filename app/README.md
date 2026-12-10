@@ -2,7 +2,7 @@
 
 The Recordant application: **Laravel for Rust 0.3.0** (pinned `=0.3.0`, D-133) with **Inertia v3, React, TypeScript, Tailwind CSS v4 and shadcn/ui** (D-129), on **PostgreSQL** (D-121).
 
-It started as the Stage 0 spike (D-122) and moved here in W0.8 as the production skeleton. Stage 1 builds on it. What the spike proved is in [spike/report/SPIKE-REPORT.md](../spike/report/SPIKE-REPORT.md). The plan is in [planning/ROADMAP.md](docs/planning/ROADMAP.md).
+It started as the Stage 0 spike (D-122) and moved here in W0.8 as the production skeleton. Stage 1 builds on it. What the spike proved is in [spike/report/SPIKE-REPORT.md](docs/spike/report/SPIKE-REPORT.md). The plan is in [planning/ROADMAP.md](docs/planning/ROADMAP.md).
 
 ## What you need
 

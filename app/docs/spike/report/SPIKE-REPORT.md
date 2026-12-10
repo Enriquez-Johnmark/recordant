@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-09
 **Stack:** Laravel for Rust 0.3.0 (pinned `=0.3.0`), Rust 1.100, Inertia 3.11 with React 19 and TypeScript, Tailwind CSS 4.3, shadcn/ui (D-129), PostgreSQL 16.
-**Code:** as tested, at commit [`95f43b1`](https://github.com/Enriquez-Johnmark/recordant/tree/95f43b14f42145c731781681a7bb2d48f1843330/spike/recordant). It now lives in [`app/`](../../app/) as the production skeleton; how to run it: [`app/README.md`](../../app/README.md).
+**Code:** as tested, at commit [`95f43b1`](https://github.com/Enriquez-Johnmark/recordant/tree/95f43b14f42145c731781681a7bb2d48f1843330/spike/recordant). It now lives in [`app/`](../../../) as the production skeleton; how to run it: [`app/README.md`](../../../README.md).
 
 ## Summary
 

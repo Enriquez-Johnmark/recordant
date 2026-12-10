@@ -18,6 +18,7 @@ Commands below run from `app/`.
 - `resources/js/`: pages, components (shadcn/ui in `components/ui/`), layouts, lib.
 - `tests/`: feature and database tests (`#[laravel::test]`).
 - `scripts/`: the checks (`check.sh` and the scripts it calls).
+- `docs/`: not part of the framework's layout; the plan (`docs/planning/`) and the spike record (`docs/spike/`).
 
 ## Commands
 

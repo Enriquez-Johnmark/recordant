@@ -2,7 +2,7 @@
 
 **Recordant** is a document management system for Philippine organisations that run on paper: accounting firms, law firms, construction, government offices, clinics, schools and other paper-heavy offices. It turns scans and files into organised, searchable, access-controlled records with a full activity log. Recordant Memory adds a second layer: it remembers what documents say and when each thing was true.
 
-This repository holds the plan (`app/docs/planning/`), the application (`app/`) and the record of the framework spike (`spike/`). The product name was chosen in D-132; it replaced the working name Masinop (D-118). Recordant is a **standalone product** (D-115). It is not an Officetul module.
+This repository holds the application (`app/`), with the plan in `app/docs/planning/` and the record of the framework spike in `app/docs/spike/`. The product name was chosen in D-132; it replaced the working name Masinop (D-118). Recordant is a **standalone product** (D-115). It is not an Officetul module.
 
 | | |
 |---|---|
@@ -18,7 +18,7 @@ This repository holds the plan (`app/docs/planning/`), the application (`app/`) 
 |---|---|
 | See the work items, gates and what to build next | [planning/ROADMAP.md](app/docs/planning/ROADMAP.md) |
 | See every feature Recordant will have, zero to final | [planning/FEATURES.md](app/docs/planning/FEATURES.md) |
-| See the framework spike results | [spike/report/SPIKE-REPORT.md](spike/report/SPIKE-REPORT.md) |
+| See the framework spike results | [spike/report/SPIKE-REPORT.md](app/docs/spike/report/SPIKE-REPORT.md) |
 | Run and test the app | [app/README.md](app/README.md) |
 | See how we test and verify before anything ships | [ROADMAP.md §13](app/docs/planning/ROADMAP.md#13-quality-and-verification-track), the [CI workflow](.github/workflows/ci.yml) and [app/scripts/check.sh](app/scripts/check.sh) |
 | See what has been decided | [planning/DECISION-LOG.md](app/docs/planning/DECISION-LOG.md) |
@@ -38,31 +38,42 @@ This repository holds the plan (`app/docs/planning/`), the application (`app/`) 
 ```text
 recordant/                      (repository root)
 ├── README.md                   ← this file
-├── app/docs/planning/          ← every plan, decision and research document (moved from planning/)
-│   ├── ROADMAP.md              ← work items, gates, dependencies and status
-│   ├── FEATURES.md             ← every feature, zero to final, in 17 build stages (D-126)
-│   ├── DECISION-LOG.md         ← confirmed decisions (D-001 onward)
-│   ├── OPEN-QUESTIONS.md       ← unanswered questions, with owner
-│   ├── MASTER-PLAN.md          ← planning phases, gates and working method
-│   ├── PROJECT-CONTEXT.md      ← known / assumed / unknown / must-not-assume
-│   ├── GLOSSARY.md             ← agreed vocabulary
-│   ├── DISCUSSION-TRACKER.md   ← status of every section
-│   ├── REPLAN-STANDALONE.md    ← the standalone re-plan (D-115 to D-128)
-│   ├── RESEARCH-INDEX.md       ← list of research notes
-│   ├── sections/               ← one research and decision document per topic (01–21)
-│   ├── research/               ← raw research notes (R01–R22), cited
-│   ├── docs/adr/               ← architecture decision records (0001–0009)
-│   ├── appendices/             ← document-type catalogue, file-format matrix, ISO mapping
-│   ├── design/                 ← screen sketches
-│   ├── questionnaires/         ← for the lawyer, tax adviser and client profile
-│   ├── meeting-guides/         ← partner meeting guides (archived after D-115)
-│   └── sources/                ← source register (one row per source)
-├── app/                        ← the application (Rust, Inertia React, PostgreSQL)
-│   ├── README.md               ← how to run and test it
-│   └── scripts/check.sh        ← every CI check, run before each push
-└── spike/                      ← framework spike record (D-122)
-    ├── README.md               ← what it was; the code moved to app/
-    └── report/                 ← spike report and screenshots
+├── CLAUDE.md                   ← instructions for Claude Code (imports app/AGENTS.md)
+├── .github/                    ← CI, CodeQL and check-the-checks workflows; CODEOWNERS
+├── .semgrep/                   ← our Semgrep rules
+├── .claude/skills/             ← links to the agent skills in app/.agents/skills/
+└── app/                        ← the application, in the Laravel for Rust layout
+    ├── Cargo.toml, build.rs    ← the Rust crate (lib `app`, binary `recordant`)
+    ├── package.json, vite.config.ts, tsconfig.json ← the front end
+    ├── src/                    ← Rust code: routes, handlers, middleware, models, jobs, console, the company guard
+    ├── resources/              ← Inertia React pages, components, styles and the root view
+    ├── database/               ← migrations, their SQL, and provision.sql
+    ├── tests/                  ← Rust feature and database tests
+    ├── public/, storage/       ← served assets; files the app writes (ignored by Git)
+    ├── scripts/                ← check.sh and the checks it runs
+    ├── README.md, TESTING.md, UPGRADING.md, AGENTS.md
+    ├── .agents/skills/         ← agent skills (D-134)
+    └── docs/                   ← not part of the framework's layout; our documents
+        ├── planning/           ← every plan, decision and research document
+        │   ├── ROADMAP.md              ← work items, gates, dependencies and status
+        │   ├── FEATURES.md             ← every feature, zero to final, in 17 build stages (D-126)
+        │   ├── DECISION-LOG.md         ← confirmed decisions (D-001 onward)
+        │   ├── OPEN-QUESTIONS.md       ← unanswered questions, with owner
+        │   ├── MASTER-PLAN.md          ← planning phases, gates and working method
+        │   ├── PROJECT-CONTEXT.md      ← known / assumed / unknown / must-not-assume
+        │   ├── GLOSSARY.md             ← agreed vocabulary
+        │   ├── DISCUSSION-TRACKER.md   ← status of every section
+        │   ├── REPLAN-STANDALONE.md    ← the standalone re-plan (D-115 to D-128)
+        │   ├── RESEARCH-INDEX.md       ← list of research notes
+        │   ├── sections/               ← one research and decision document per topic (01–21)
+        │   ├── research/               ← raw research notes (R01–R22), cited
+        │   ├── docs/adr/               ← architecture decision records (0001–0009)
+        │   ├── appendices/             ← document-type catalogue, file-format matrix, ISO mapping
+        │   ├── design/                 ← screen sketches
+        │   ├── questionnaires/         ← for the lawyer, tax adviser and client profile
+        │   ├── meeting-guides/         ← partner meeting guides (archived after D-115)
+        │   └── sources/                ← source register (one row per source)
+        └── spike/              ← framework spike record (D-122): README and report with screenshots
 ```
 
 ## How the plan is organised
