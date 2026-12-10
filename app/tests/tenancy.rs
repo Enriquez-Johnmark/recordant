@@ -56,6 +56,22 @@ async fn two_companies() -> laravel::Result<Fixture> {
     })
 }
 
+/// Assert that the database refused an operation, for the expected reason.
+/// Any error is not enough: a typo in the SQL would also be an error.
+#[track_caller]
+fn refused<T: std::fmt::Debug>(result: laravel::Result<T>, reason: &str) {
+    match result {
+        Ok(value) => panic!("expected a refusal ({reason}), but it succeeded: {value:?}"),
+        Err(error) => {
+            let message = format!("{error:#}");
+            assert!(
+                message.contains(reason),
+                "expected a refusal containing {reason:?}, got: {message}"
+            );
+        }
+    }
+}
+
 async fn titles(tx: &mut db::Transaction<'_>) -> laravel::Result<Vec<String>> {
     let rows = db::query!(tx, "SELECT title FROM documents ORDER BY title")
         .select()
@@ -174,6 +190,32 @@ async fn a_version_cannot_point_at_another_companys_document(
     .await;
 
     assert!(result.is_err());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_upload_cannot_point_at_another_companys_document(
+    _app: Application,
+) -> laravel::Result<()> {
+    let f = two_companies().await?;
+    let bravo_doc: i64 = db::query!("SELECT id FROM documents WHERE company_id = {f.bravo}")
+        .scalar()
+        .await?
+        .expect("bravo document");
+
+    let result = tenancy::within(f.acme, async |tx| {
+        db::query!(
+            tx,
+            "INSERT INTO uploads (company_id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, document_id)
+             VALUES ({f.acme}, {f.alice}, 'a.pdf', 'application/pdf', 1, 'k', 'u', 'clean', {bravo_doc})"
+        )
+        .insert()
+        .await
+    })
+    .await;
+
+    refused(result, "foreign key");
 
     Ok(())
 }
