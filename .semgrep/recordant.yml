@@ -31,6 +31,34 @@ rules:
       exclude: ["app/src/tenancy.rs"]
     pattern-regex: (?i)(app\.company_id|set\s+(local\s+|session\s+)?role\b)
 
+  - id: recordant.company-tables-only-through-the-guard
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      A query on a company table must run on the transaction that
+      tenancy::within(company, async |tx| ...) hands you: db::query!(tx, "...").
+      Tests connect as a superuser, which skips row-level security, so a query
+      outside the guard can pass every test and still leak or fail in
+      production (W1.2, D-104).
+    paths:
+      include: ["app/src/"]
+      # Test fixtures write as the test's connection on purpose, the way
+      # provisioning would.
+      exclude: ["app/src/testing.rs"]
+    pattern-regex: 'db::query!\(\s*"(?:[^"\\]|\\.)*\b(companies|memberships|documents|document_versions|audit_log|uploads)\b'
+
+  - id: recordant.transactions-only-in-the-guard
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      Only src/tenancy.rs opens database transactions. Use
+      tenancy::within(company, ...), so every transaction has a company set and
+      runs as the restricted app role (W1.2, D-104).
+    paths:
+      include: ["app/src/"]
+      exclude: ["app/src/tenancy.rs"]
+    pattern-regex: '(db::transaction\s*\(|\.begin\(\)\s*\.await|\.transaction\s*\()'
+
   - id: recordant.no-debug-output
     languages: [rust]
     severity: ERROR
