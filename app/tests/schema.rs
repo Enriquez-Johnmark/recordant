@@ -42,3 +42,205 @@ async fn security_definer_functions_have_an_unprivileged_owner(
 
     Ok(())
 }
+
+/// Run a catalog query whose rows are one text column named `v`.
+async fn strings(sql: &'static str) -> laravel::Result<Vec<String>> {
+    let rows = db::transaction(async |tx| tx.query(sql).select().await).await?;
+    rows.iter().map(|row| row.try_get::<String>("v")).collect()
+}
+
+/// Every company-scoped table (a `company_id` column, or `companies` itself)
+/// has row-level security switched on, forced for the owner too, and at least
+/// one policy. A new table that forgets any of these fails here.
+#[laravel::test]
+async fn company_tables_have_forced_row_level_security(_app: Application) -> laravel::Result<()> {
+    let offending = strings(
+        "SELECT c.relname || CASE
+                    WHEN NOT c.relrowsecurity THEN ' (row-level security off)'
+                    WHEN NOT c.relforcerowsecurity THEN ' (not forced)'
+                    ELSE ' (no policy)' END AS v
+         FROM pg_class c
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+           AND (c.relname = 'companies' OR EXISTS (
+                SELECT 1 FROM pg_attribute a
+                WHERE a.attrelid = c.oid AND a.attname = 'company_id' AND NOT a.attisdropped))
+           AND (NOT c.relrowsecurity OR NOT c.relforcerowsecurity
+                OR NOT EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid))
+         ORDER BY 1",
+    )
+    .await?;
+
+    assert!(
+        offending.is_empty(),
+        "company tables without full row-level security: {offending:?}"
+    );
+
+    Ok(())
+}
+
+/// A reference from one company-scoped table to another must include
+/// `company_id`, so a row can never point at another company's row. Row-level
+/// security checks only the row being written, not the row it points at.
+#[laravel::test]
+async fn company_references_include_the_company(_app: Application) -> laravel::Result<()> {
+    let offending = strings(
+        "SELECT k.conrelid::regclass || ' -> ' || k.confrelid::regclass || ': ' || pg_get_constraintdef(k.oid) AS v
+         FROM pg_constraint k
+         WHERE k.contype = 'f' AND k.connamespace = 'public'::regnamespace
+           AND k.confrelid <> 'companies'::regclass
+           AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = k.conrelid AND a.attname = 'company_id')
+           AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = k.confrelid AND a.attname = 'company_id')
+           AND NOT (SELECT attnum FROM pg_attribute WHERE attrelid = k.conrelid AND attname = 'company_id') = ANY (k.conkey)
+         ORDER BY 1",
+    )
+    .await?;
+    assert!(
+        offending.is_empty(),
+        "references that skip company_id: {offending:?}"
+    );
+
+    // An id column in a company table with no foreign key at all is how
+    // uploads.document_id went unchecked. Each exception is deliberate.
+    let unreferenced = strings(
+        "SELECT c.relname || '.' || a.attname AS v
+         FROM pg_attribute a
+         JOIN pg_class c ON c.oid = a.attrelid
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE n.nspname = 'public' AND c.relkind = 'r' AND a.attnum > 0 AND NOT a.attisdropped
+           AND a.attname LIKE '%\\_id' AND a.atttypid IN ('bigint'::regtype, 'uuid'::regtype)
+           AND EXISTS (SELECT 1 FROM pg_attribute x WHERE x.attrelid = c.oid AND x.attname = 'company_id')
+           AND NOT EXISTS (SELECT 1 FROM pg_constraint k
+                           WHERE k.conrelid = c.oid AND k.contype = 'f' AND a.attnum = ANY (k.conkey))
+         ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(
+        unreferenced,
+        // The log names any kind of subject and must outlive it (D-061, D-101).
+        ["audit_log.subject_id"],
+        "id columns in company tables without a foreign key"
+    );
+
+    Ok(())
+}
+
+/// Our own tables store times with a time zone. The listed columns belong to
+/// the framework's tables (users, sessions, cache, queue) and are left as the
+/// framework made them; a new column outside this list must use timestamptz.
+#[laravel::test]
+async fn timestamps_carry_a_time_zone(_app: Application) -> laravel::Result<()> {
+    let without_zone = strings(
+        "SELECT table_name || '.' || column_name AS v
+         FROM information_schema.columns
+         WHERE table_schema = 'public' AND data_type = 'timestamp without time zone'
+         ORDER BY 1",
+    )
+    .await?;
+
+    assert_eq!(
+        without_zone,
+        [
+            "cache.expiration",
+            "cache_locks.expiration",
+            "failed_jobs.failed_at",
+            "job_batches.cancelled_at",
+            "job_batches.created_at",
+            "job_batches.finished_at",
+            "jobs.available_at",
+            "jobs.created_at",
+            "jobs.reserved_at",
+            "sessions.last_activity",
+            "users.created_at",
+            "users.email_verified_at",
+            "users.updated_at",
+        ]
+    );
+
+    Ok(())
+}
+
+/// The exact table rights of every Recordant role and of PUBLIC. Any new
+/// grant has to be added here on purpose, so a change of rights is reviewed.
+#[laravel::test]
+async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Result<()> {
+    let grants = strings(
+        "SELECT grantee || ' ' || table_name || ': ' || string_agg(privilege_type, ',' ORDER BY privilege_type) AS v
+         FROM information_schema.role_table_grants
+         WHERE table_schema = 'public'
+           AND grantee IN ('PUBLIC', 'recordant_app', 'recordant_purge', 'recordant_lookup')
+         GROUP BY grantee, table_name
+         ORDER BY 1",
+    )
+    .await?;
+
+    let rw = "DELETE,INSERT,SELECT,UPDATE";
+    let expected: Vec<String> = [
+        ("audit_log", "INSERT,SELECT"),
+        ("cache", rw),
+        ("cache_locks", rw),
+        ("companies", "SELECT"),
+        ("document_versions", "INSERT,SELECT"),
+        ("documents", "INSERT,SELECT,UPDATE"),
+        ("failed_jobs", rw),
+        ("job_batch_jobs", rw),
+        ("job_batches", rw),
+        ("jobs", rw),
+        ("memberships", rw),
+        ("sessions", rw),
+        ("uploads", rw),
+        ("users", rw),
+    ]
+    .iter()
+    .map(|(table, rights)| format!("recordant_app {table}: {rights}"))
+    .chain([
+        "recordant_purge audit_log: DELETE,SELECT".to_owned(),
+        "recordant_purge document_versions: DELETE,SELECT".to_owned(),
+    ])
+    .collect();
+    assert_eq!(grants, expected);
+
+    // The lookup role reads two columns of memberships and nothing else.
+    let lookup_columns = strings(
+        "SELECT table_name || '.' || column_name || ': ' || privilege_type AS v
+         FROM information_schema.column_privileges
+         WHERE grantee = 'recordant_lookup'
+         ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(
+        lookup_columns,
+        [
+            "memberships.company_id: SELECT",
+            "memberships.user_id: SELECT"
+        ]
+    );
+
+    Ok(())
+}
+
+/// No Recordant role can bypass isolation or create roles or databases. Only
+/// the web app's role may ever be given LOGIN (by provisioning, not here).
+#[laravel::test]
+async fn roles_have_no_special_powers(_app: Application) -> laravel::Result<()> {
+    let roles = strings(
+        "SELECT rolname || ':' || CASE WHEN rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb
+                                        OR (rolcanlogin AND rolname <> 'recordant_app')
+                                   THEN ' TOO POWERFUL' ELSE ' ok' END AS v
+         FROM pg_roles
+         WHERE rolname IN ('recordant_app', 'recordant_purge', 'recordant_lookup')
+         ORDER BY 1",
+    )
+    .await?;
+
+    assert_eq!(
+        roles,
+        [
+            "recordant_app: ok",
+            "recordant_lookup: ok",
+            "recordant_purge: ok"
+        ]
+    );
+
+    Ok(())
+}
