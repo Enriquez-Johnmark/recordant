@@ -151,7 +151,7 @@ async fn a_company_cannot_write_into_another_company(_app: Application) -> larav
         .await
     })
     .await;
-    assert!(insert.is_err(), "insert into another company must fail");
+    refused(insert, "violates row-level security policy");
 
     let moved = tenancy::within(f.acme, async |tx| {
         db::query!(tx, "UPDATE documents SET company_id = {f.bravo}")
@@ -159,7 +159,7 @@ async fn a_company_cannot_write_into_another_company(_app: Application) -> larav
             .await
     })
     .await;
-    assert!(moved.is_err(), "moving a row to another company must fail");
+    refused(moved, "violates row-level security policy");
 
     let bravo = tenancy::within(f.bravo, async |tx| titles(tx).await).await?;
     assert_eq!(bravo, ["Bravo permit"]);
@@ -189,7 +189,7 @@ async fn a_version_cannot_point_at_another_companys_document(
     })
     .await;
 
-    assert!(result.is_err());
+    refused(result, "foreign key");
 
     Ok(())
 }
@@ -251,8 +251,9 @@ async fn file_versions_are_write_once(_app: Application) -> laravel::Result<()> 
     })
     .await;
 
-    assert!(update.is_err(), "versions cannot be edited");
-    assert!(delete.is_err(), "versions cannot be deleted");
+    // The app role has no UPDATE or DELETE grant on versions.
+    refused(update, "permission denied for table document_versions");
+    refused(delete, "permission denied for table document_versions");
 
     // Not even the migration owner can change them: the trigger blocks everyone but purge.
     let owner_update = db::transaction(async |tx| {
@@ -261,7 +262,16 @@ async fn file_versions_are_write_once(_app: Application) -> laravel::Result<()> 
             .await
     })
     .await;
-    assert!(owner_update.is_err());
+    refused(
+        owner_update,
+        "document_versions is write-once: UPDATE is not allowed",
+    );
+    let owner_truncate =
+        db::transaction(async |tx| tx.query("TRUNCATE document_versions").unprepared().await).await;
+    refused(
+        owner_truncate,
+        "document_versions is write-once: TRUNCATE is not allowed",
+    );
 
     Ok(())
 }
@@ -288,7 +298,21 @@ async fn the_log_is_insert_only_for_the_app(_app: Application) -> laravel::Resul
         db::query!(tx, "DELETE FROM audit_log").delete().await
     })
     .await;
-    assert!(update.is_err() && delete.is_err());
+    refused(update, "permission denied for table audit_log");
+    refused(delete, "permission denied for table audit_log");
+
+    // Not even the migration owner can change, delete or empty the log.
+    for (sql, op) in [
+        ("UPDATE audit_log SET action = 'x'", "UPDATE"),
+        ("DELETE FROM audit_log", "DELETE"),
+        ("TRUNCATE audit_log", "TRUNCATE"),
+    ] {
+        let result = db::transaction(async |tx| tx.query(sql).unprepared().await).await;
+        refused(
+            result,
+            &format!("audit_log is write-once: {op} is not allowed"),
+        );
+    }
 
     // The purge role (D-101) may delete; it is used only by ops commands.
     let purged = db::transaction(async |tx| {
