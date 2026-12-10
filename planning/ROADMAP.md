@@ -2713,7 +2713,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 | ID | Item | Starts in | Status |
 |---|---|---|---|
 | [Q1](#q1--ci-on-every-push-and-stop-the-line) | CI on every push, and stop the line | Stage 0 | Partly done |
-| [Q2](#q2--test-strategy-and-standards) | Test strategy and standards | Stage 0 | Pending |
+| [Q2](#q2--test-strategy-and-standards) | Test strategy and standards | Stage 0 | Partly done |
 | [Q3](#q3--coverage-and-mutation-testing) | Coverage and mutation testing | Stage 1 | Pending |
 | [Q4](#q4--property-based-and-fuzz-testing) | Property-based and fuzz testing | Stage 1 | Pending |
 | [Q5](#q5--database-verification) | Database verification | Stage 1 | Pending |
@@ -2752,25 +2752,25 @@ This track makes sure bugs are caught before production: in the code, the featur
 
 #### Q2 — Test strategy and standards
 
-**Status:** Pending · **Starts in:** Stage 0 (before W1.1) · **Decisions:** D-052, D-056, RK-77 · **Depends on:** Q1
+**Status:** Partly done · **Starts in:** Stage 0 (before W1.1) · **Decisions:** D-052, D-056, RK-77 · **Depends on:** Q1
 
 **Objective:** One written standard for what is tested, at which level, and how, so every developer tests the same way.
 
 **Scope**
-- A `TESTING.md` in the code repository describing the test levels and when each is used:
+- [`app/TESTING.md`](../app/TESTING.md) describes the rules, the Laravel for Rust test tools, what each kind of change needs, and the test levels:
 
-  | Level | What it proves | Example |
-  |---|---|---|
-  | Unit | One function or module is correct | TIN normalisation |
-  | Feature (HTTP) | A route works end to end inside the app, with permissions | Filing an Inbox item |
-  | Database | PostgreSQL itself enforces a rule | Write-once trigger refuses an update |
-  | Isolation | Company A never sees company B | Route sweep with foreign IDs |
-  | Leak | Lists, counts, search and empty states reveal nothing unpermitted | A word only in a Confidential folder |
-  | Contract | Two implementations behave the same | Search port adapters |
-  | Property | A rule holds for thousands of generated cases | One Official Version per Document |
-  | Fuzz | Untrusted input never crashes or misbehaves | File-type sniffing |
-  | End-to-end | A person's whole task works in a real browser | Upload, scan, file, preview |
-  | Restore and drill | Backups and runbooks actually work | Monthly restore check |
+  | Level | What it proves | Example | Tool |
+  |---|---|---|---|
+  | Unit | One function or module is correct | TIN normalisation | `#[laravel::test]` with no parameters |
+  | Feature (HTTP) | A route works end to end inside the app, with permissions | Filing an Inbox item | `#[laravel::test]` with `app: Application`; `app.get/post`, `acting_as`, `assert_inertia`, `assert_invalid`, database assertions |
+  | Database | PostgreSQL itself enforces a rule | Write-once trigger refuses an update | `refresh_database` copy; queries inside `tenancy::within` as the restricted role |
+  | Isolation | Company A never sees company B | Route sweep with foreign IDs | Two companies per test; `.missing(...)` on page props |
+  | Leak | Lists, counts, search and empty states reveal nothing unpermitted | A word only in a Confidential folder | As isolation, plus search and count assertions |
+  | Contract | Two implementations behave the same | Search port adapters | One test body run against each adapter; `app.swap` |
+  | Property | A rule holds for thousands of generated cases | One Official Version per Document | `proptest` (Q4) |
+  | Fuzz | Untrusted input never crashes or misbehaves | File-type sniffing | `cargo fuzz` (Q4) |
+  | End-to-end | A person's whole task works in a real browser | Upload, scan, file, preview | Playwright (Q7) |
+  | Restore and drill | Backups and runbooks actually work | Monthly restore check | Scripted drill (Q8) |
 
 - Rules:
   - Every acceptance criterion in this roadmap names the test that proves it.
@@ -2780,10 +2780,13 @@ This track makes sure bugs are caught before production: in the code, the featur
   - Tests use no real client documents. Test files are made for the purpose or come from public sources with their licence noted.
   - Time, randomness and IDs in tests are controlled (time travel, fixed seeds that are printed on failure).
   - Tests are independent and run in parallel, each on its own database copy (as in the spike).
+- Laravel for Rust's own tools are the default: fakes (`mail::fake()`, `queue::fake()`, `storage::fake()`, `client::fake()` and others) and `app.swap` for outside services, `app.travel` for time, `app.command` for console commands, `app.resolve` for services. Each outside service also has one test against the real thing, or a faithful local copy, before Gate A (D-133).
 - Test data builders (factories) for companies, users, Folders, Documents and Versions, so tests state only what matters.
+- A test that guards a security or data rule is shown once to fail when the rule is broken on purpose (as done for the Inbox page test in W0.8); `cargo mutants` (Q3) makes this automatic.
 
 **Acceptance criteria**
-- [ ] `TESTING.md` written and agreed.
+- [x] `TESTING.md` written, built on the Laravel for Rust test tools ([`app/TESTING.md`](../app/TESTING.md)).
+- [ ] `TESTING.md` agreed by the owner.
 - [ ] A CI step fails when a test is ignored without a reason comment.
 - [ ] Factories exist for the core records and are used by the Stage 1 tests.
 - [ ] Each Stage 1 work item's criteria map to named tests (checked at its review).
