@@ -2718,7 +2718,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 | [Q2](#q2--test-strategy-and-standards) | Test strategy and standards | Stage 0 | Partly done |
 | [Q3](#q3--coverage-and-mutation-testing) | Coverage and mutation testing | Stage 1 | Pending |
 | [Q4](#q4--property-based-and-fuzz-testing) | Property-based and fuzz testing | Stage 1 | Pending |
-| [Q5](#q5--database-verification) | Database verification | Stage 1 | Pending |
+| [Q5](#q5--database-verification) | Database verification | Stage 0 | Partly done |
 | [Q6](#q6--security-verification) | Security verification | Stage 0 | Partly done |
 | [Q7](#q7--front-end-and-end-to-end-tests) | Front-end and end-to-end tests | Stage 2 | Pending |
 | [Q8](#q8--release-safety-and-production-verification) | Release safety and production verification | Stage 7 | Pending |
@@ -2789,7 +2789,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 **Acceptance criteria**
 - [x] `TESTING.md` written, built on the Laravel for Rust test tools ([`app/TESTING.md`](../app/TESTING.md)).
 - [ ] `TESTING.md` agreed by the owner.
-- [ ] A CI step fails when a test is ignored without a reason comment.
+- [x] A CI step fails when a test is ignored without a reason (`scripts/check-ignored-tests.sh`, shown to fail on a bare `#[ignore]`).
 - [ ] Factories exist for the core records and are used by the Stage 1 tests.
 - [ ] Each Stage 1 work item's criteria map to named tests (checked at its review).
 
@@ -2848,11 +2848,13 @@ This track makes sure bugs are caught before production: in the code, the featur
 
 #### Q5 — Database verification
 
-**Status:** Pending · **Starts in:** Stage 1 · **Decisions:** D-052, D-061, D-075, D-101, D-121; ADR 0008 · **Depends on:** Q1
+**Status:** Partly done · **Starts in:** Stage 0 · **Decisions:** D-052, D-061, D-075, D-101, D-121; ADR 0008 · **Depends on:** Q1
 
 **Objective:** The database schema, its protections and every migration are checked automatically, so a database mistake never reaches production.
 
 **Scope**
+- **Done in W0.8** ([`app/tests/schema.rs`](../app/tests/schema.rs), [`app/scripts/check-managed-postgres.sh`](../app/scripts/check-managed-postgres.sh)): forced row-level security and a policy on every company table; references between company tables include `company_id`, and every id column has a foreign key unless listed; time-zone columns (framework tables listed as exceptions); exact table rights per role; no role with special powers; no security-definer function with a privileged owner; migrations run as an ordinary user, as on managed PostgreSQL. Each was shown to fail on a deliberate break. They found and fixed two bugs: the sign-in company lookup returned nothing under an ordinary owner, and an upload could point at another company's document.
+- **Still open:** `users` has no row-level security, because a user can belong to several companies. The app role can read every user row, so a careless query could list other companies' users. W1.2 decides the guard for it (a scoped view or a lookup function) and adds a leak test.
 - **Schema checks in CI** (queries against the migrated test database):
   - Every company table has `company_id`, forced row-level security and a policy using `app_company_id()`.
   - Foreign keys between company tables include `company_id`.
@@ -2868,8 +2870,9 @@ This track makes sure bugs are caught before production: in the code, the featur
 - **Restore check in CI:** weekly, a backup is restored to a scratch database and the schema checks and a sample of row counts are run against it (complements W7.5).
 
 **Acceptance criteria**
-- [ ] Schema checks run in CI and fail on a test table without row-level security (shown once on purpose).
-- [ ] Privilege tests run in CI.
+- [x] Schema checks run in CI and fail on a test table without row-level security (shown once on purpose, W0.8).
+- [x] Privilege tests run in CI (exact rights per role, role powers, function owners).
+- [x] Migrations run in CI as an ordinary user, on a new server, before the tests.
 - [ ] Every migration has run on the anonymised data copy before it reaches production.
 - [ ] The migration linter runs in CI.
 - [ ] Before Gate A: query plans for the main queries recorded at 100,000 Documents.
