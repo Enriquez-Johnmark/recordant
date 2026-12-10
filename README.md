@@ -1,58 +1,79 @@
-# DMS Discovery Workspace
+# Recordant
 
-Research, decisions, and planning for a possible Document Management System (DMS) for Philippine SMEs.
+**Recordant** is a document management system for Philippine organisations that run on paper: accounting firms, law firms, construction, government offices, clinics, schools and other paper-heavy offices. It turns scans and files into organised, searchable, access-controlled records with a full activity log. Recordant Memory adds a second layer: it remembers what documents say and when each thing was true.
 
-> **December 2026:** the DMS is now **Recordant** (D-132; first called Masinop, D-118), a **standalone app** built on Laravel for Rust with Inertia and PostgreSQL (D-115, D-116, D-121). It is no longer an Officetul module. The complete feature list, from zero to final, is in [FEATURES.md](planning/FEATURES.md).
+This repository holds the plan (`planning/`) and the framework spike (`spike/`). The product name was chosen in D-132; it replaced the working name Masinop (D-118). Recordant is a **standalone product** (D-115). It is not an Officetul module.
 
-**This workspace holds no application code.** No implementation starts until the research, requirements, major architecture decisions, and MVP scope are approved by the project owner and the senior partner. See [MASTER-PLAN.md](planning/MASTER-PLAN.md) for the approval gates.
+| | |
+|---|---|
+| **Stack** | Laravel for Rust (`laravel-rust =0.3.0`), Inertia with React 19 and TypeScript, Tailwind CSS 4, shadcn/ui, PostgreSQL 16 (D-116, D-121, D-129) |
+| **Where we are** | Stage 0: the framework spike passes all six criteria on one machine. The next step is the owner's go or fallback decision ([ROADMAP.md §5](planning/ROADMAP.md#5-decisions-waiting-for-the-owner), PD-01) |
+| **Scope** | 221 features in 17 stages, from zero to final ([FEATURES.md](planning/FEATURES.md), D-126) |
+| **Work plan** | 159 work items with acceptance criteria, gates and dependencies ([ROADMAP.md](planning/ROADMAP.md)) |
+| **Dates** | None. Progress is tracked by stage and gate (D-123) |
 
 ## Start here
 
 | If you want to… | Read |
 |---|---|
-| See every feature we will build, zero to final | [FEATURES.md](planning/FEATURES.md) |
-| Understand what we're doing and in what order | [MASTER-PLAN.md](planning/MASTER-PLAN.md) |
-| See what we know, assume, and don't know | [PROJECT-CONTEXT.md](planning/PROJECT-CONTEXT.md) |
-| See which section is being discussed now | [DISCUSSION-TRACKER.md](planning/DISCUSSION-TRACKER.md) |
-| See what has been decided | [DECISION-LOG.md](planning/DECISION-LOG.md) |
-| Check what a word means (Document, Version, Official version…) | [GLOSSARY.md](planning/GLOSSARY.md) |
-| See what is still unanswered | [OPEN-QUESTIONS.md](planning/OPEN-QUESTIONS.md) |
-| Find research notes | [RESEARCH-INDEX.md](planning/RESEARCH-INDEX.md) |
-| Check a citation | [sources/SOURCE-REGISTER.md](planning/sources/SOURCE-REGISTER.md) |
-| See what changed when the DMS became standalone (Dec 2026) | [REPLAN-STANDALONE.md](planning/REPLAN-STANDALONE.md) |
-| See what the app looks like | [design/](planning/design/README.md) (six MVP screen sketches) |
-| Read the old partner meeting guides (archived) | [meeting-guides/](planning/meeting-guides/) |
+| See the work items, gates and what to build next | [planning/ROADMAP.md](planning/ROADMAP.md) |
+| See every feature Recordant will have, zero to final | [planning/FEATURES.md](planning/FEATURES.md) |
+| See the framework spike results | [spike/report/SPIKE-REPORT.md](spike/report/SPIKE-REPORT.md) |
+| Run the spike app | [spike/README.md](spike/README.md) |
+| See what has been decided | [planning/DECISION-LOG.md](planning/DECISION-LOG.md) |
+| See what is still unanswered | [planning/OPEN-QUESTIONS.md](planning/OPEN-QUESTIONS.md) |
+| Understand the architecture | [planning/sections/20-architecture-proposal.md](planning/sections/20-architecture-proposal.md) and [planning/docs/adr/](planning/docs/adr/) |
+| Understand Recordant Memory | [ADR 0009](planning/docs/adr/0009-document-memory-built-into-recordant.md) and [FEATURES.md, Stage 14](planning/FEATURES.md#recordant-memory-the-kronomind-design-built-in-rust) |
+| Check what a word means (Document, Version, Official version, Fact…) | [planning/GLOSSARY.md](planning/GLOSSARY.md) |
+| See what we know, assume and don't know | [planning/PROJECT-CONTEXT.md](planning/PROJECT-CONTEXT.md) |
+| See the phases and approval gates of the planning work | [planning/MASTER-PLAN.md](planning/MASTER-PLAN.md) |
+| See which section is being discussed | [planning/DISCUSSION-TRACKER.md](planning/DISCUSSION-TRACKER.md) |
+| See what changed when the product became standalone | [planning/REPLAN-STANDALONE.md](planning/REPLAN-STANDALONE.md) |
+| See the screen sketches | [planning/design/](planning/design/README.md) |
+| Find research notes or check a citation | [planning/RESEARCH-INDEX.md](planning/RESEARCH-INDEX.md), [planning/sources/SOURCE-REGISTER.md](planning/sources/SOURCE-REGISTER.md) |
 
 ## Folder layout
 
 ```text
-document-management-system/   (repository root)
-├── README.md               ← this file
-├── MASTER-PLAN.md          ← phases, gates, working method
-├── FEATURES.md             ← every feature, zero to final, in build stages (D-126)
-├── REPLAN-STANDALONE.md    ← standalone re-plan (D-115 to D-128): impact and Round 17
-├── PROJECT-CONTEXT.md      ← known / assumed / unknown / must-not-assume
-├── GLOSSARY.md             ← agreed vocabulary (domain-modeling skill)
-├── DISCUSSION-TRACKER.md   ← status of every section
-├── DECISION-LOG.md         ← confirmed decisions only
-├── OPEN-QUESTIONS.md       ← unanswered questions, with owner
-├── RESEARCH-INDEX.md       ← list of research notes
-├── research/               ← raw research notes (R01, R02, …), cited
-├── sources/                ← source register (one row per source)
-├── sections/               ← one research & decision document per section
-├── meeting-guides/         ← partner meeting guides (archived after D-115)
-├── questionnaires/         ← for the lawyer, tax adviser and project owner (ERP questionnaire retired)
-├── appendices/             ← matrices, traceability (created when needed)
-├── docs/adr/               ← architecture decision records (D-110a)
-├── design/                 ← MVP screen sketches
-└── spike/                  ← framework spike app and report (D-122, D-129)
+recordant/                      (repository root)
+├── README.md                   ← this file
+├── planning/                   ← every plan, decision and research document
+│   ├── ROADMAP.md              ← work items, gates, dependencies and status
+│   ├── FEATURES.md             ← every feature, zero to final, in 17 build stages (D-126)
+│   ├── DECISION-LOG.md         ← confirmed decisions (D-001 onward)
+│   ├── OPEN-QUESTIONS.md       ← unanswered questions, with owner
+│   ├── MASTER-PLAN.md          ← planning phases, gates and working method
+│   ├── PROJECT-CONTEXT.md      ← known / assumed / unknown / must-not-assume
+│   ├── GLOSSARY.md             ← agreed vocabulary
+│   ├── DISCUSSION-TRACKER.md   ← status of every section
+│   ├── REPLAN-STANDALONE.md    ← the standalone re-plan (D-115 to D-128)
+│   ├── RESEARCH-INDEX.md       ← list of research notes
+│   ├── sections/               ← one research and decision document per topic (01–21)
+│   ├── research/               ← raw research notes (R01–R22), cited
+│   ├── docs/adr/               ← architecture decision records (0001–0009)
+│   ├── appendices/             ← document-type catalogue, file-format matrix, ISO mapping
+│   ├── design/                 ← screen sketches
+│   ├── questionnaires/         ← for the lawyer, tax adviser and client profile
+│   ├── meeting-guides/         ← partner meeting guides (archived after D-115)
+│   └── sources/                ← source register (one row per source)
+└── spike/                      ← framework spike (D-122)
+    ├── README.md               ← how to run it
+    ├── recordant/              ← the spike app (Rust, Inertia React, PostgreSQL)
+    └── report/                 ← spike report and screenshots
 ```
 
-Change from the suggested structure: a `research/` folder was added for raw research notes, so section documents can summarise findings and link to them instead of repeating them. Appendices are created only when they first have real content.
+## How the plan is organised
+
+1. **[FEATURES.md](planning/FEATURES.md)** says *what* Recordant does: every feature, its stage and the decisions behind it.
+2. **[ROADMAP.md](planning/ROADMAP.md)** says *how the work is cut and tracked*: work items, acceptance criteria, dependencies, gates, company and legal tasks, research tasks and owner decisions.
+3. **[DECISION-LOG.md](planning/DECISION-LOG.md)** records every decision (D-numbers). Other documents cite decisions instead of repeating them.
+4. **Sections, research notes and ADRs** hold the reasoning and the sources.
+
+The gates are fixed: Gate 0 (framework decision), Gate A (our own company's pilot), Gate B (first external client) and the second-client gate. Nothing ships to an audience until its gate is met.
 
 ## Statement labels
 
-Every important statement carries one label:
+Every important statement in the planning documents carries one label:
 
 - **Verified fact**: supported by a cited, reliable source.
 - **Working assumption**: accepted for now, not yet verified.
