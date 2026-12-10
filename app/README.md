@@ -44,13 +44,33 @@ Run the web server and, separately, the worker with its own environment:
 
 The web server's `.env` has keys for the quarantine bucket only. The worker's `.env.worker` adds the documents bucket keys, so only the worker can write checked files.
 
+## Database roles outside development
+
+In development the migrations create the roles they need, because the development user may create roles. Every other environment is set up once by an administrator, then migrated by an ordinary owner, and the app logs in as `recordant_app` (W1.2):
+
+```bash
+psql "$ADMIN_URL" -v owner=recordant_owner -v database=recordant -f database/provision.sql
+```
+
+```bash
+psql "$ADMIN_URL" -c '\password recordant_app'
+```
+
+Run `migrate` with `DATABASE_URL` set to the owner, then set the web server's and the worker's `DATABASE_URL` to `recordant_app`. Before starting them, check that the login cannot escape row-level security; it fails, and says why, for a superuser, a login that can bypass row-level security or create roles or databases, a member of another role, or a login that owns anything:
+
+```bash
+./target/debug/recordant db:check-login
+```
+
+`scripts/check-managed-postgres.sh` runs this whole sequence on every CI run.
+
 ## Test it
 
 ```bash
 REQUIRE_STORAGE=1 cargo test --locked
 ```
 
-28 tests: tenancy and database guards (9), sign-in and MFA (9), uploads (5), Inbox filing (4) and the home page (1). With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
+57 tests: company isolation and database guards (12), the schema read from PostgreSQL's catalog (7), sign-in and MFA (21), uploads (6), the Inbox (5), the scan job (1), the database login check (4) and the home page (1); [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -77,12 +97,15 @@ The demo sign-in is `demo@acme.test` with the password `correct horse battery`. 
 | Path | What |
 |---|---|
 | `src/tenancy.rs` | The company guard: `tenancy::within(company, ...)` sets the company for one transaction and drops to the restricted role |
-| `database/sql/0002_tenancy.sql` | Tables, forced row-level security, write-once triggers, roles and grants |
+| `database/sql/` | Tables, forced row-level security, write-once triggers, roles and grants (`0004_ulid_keys.sql` is the current table shape; `0005_fail_closed.sql` makes a missing company an error) |
+| `database/provision.sql` | Roles and database an administrator creates once per environment |
+| `src/console/database_login.rs` | `db:check-login`: refuses a database login that could escape isolation |
 | `src/mfa.rs`, `src/http/handlers/auth.rs` | Two-step sign-in with an authenticator app |
 | `src/storage.rs`, `src/http/handlers/uploads.rs` | Two buckets with separate keys; resumable multipart upload |
 | `src/jobs/scan_upload.rs` | The worker's job: hash, check the real file type, move to the documents bucket, record |
 | `resources/js/lib/uploader.ts` | Browser side of the resumable upload |
 | `resources/js/pages/Inbox.tsx`, `resources/js/components/filing-panel.tsx` | The Inbox and the filing panel |
 | `tests/` | Rust tests (see [TESTING.md](TESTING.md)); `tests/browser/` holds the browser check |
+| `AGENTS.md`, `.agents/skills/` | Instructions and skills for coding agents; Claude Code finds the skills through the root `.claude/skills/` ([.agents/skills/README.md](.agents/skills/README.md)) |
 | `scripts/check.sh` | Every CI check, run locally before a push |
 | `deny.toml` | Licence, source and advisory rules for `cargo deny` |
