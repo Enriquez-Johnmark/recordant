@@ -2,12 +2,12 @@
 
 **Recordant** is a document management system for Philippine organisations that run on paper: accounting firms, law firms, construction, government offices, clinics, schools and other paper-heavy offices. It turns scans and files into organised, searchable, access-controlled records with a full activity log. Recordant Memory adds a second layer: it remembers what documents say and when each thing was true.
 
-This repository holds the plan (`planning/`) and the framework spike (`spike/`). The product name was chosen in D-132; it replaced the working name Masinop (D-118). Recordant is a **standalone product** (D-115). It is not an Officetul module.
+This repository holds the plan (`planning/`), the application (`app/`) and the record of the framework spike (`spike/`). The product name was chosen in D-132; it replaced the working name Masinop (D-118). Recordant is a **standalone product** (D-115). It is not an Officetul module.
 
 | | |
 |---|---|
 | **Stack** | Laravel for Rust (`laravel-rust =0.3.0`), Inertia with React 19 and TypeScript, Tailwind CSS 4, shadcn/ui, PostgreSQL 16 (D-116, D-121, D-129) |
-| **Where we are** | **Gate 0 passed:** the framework spike passes all six criteria and the owner chose to go on with Laravel for Rust (D-133). Next: W0.8, the production skeleton, then Stage 1. CI runs on every push ([ROADMAP.md §13](planning/ROADMAP.md#13-quality-and-verification-track)) |
+| **Where we are** | **Gate 0 passed:** the framework spike passes all six criteria and the owner chose to go on with Laravel for Rust (D-133). The spike code is now the production skeleton in `app/`; W0.8 is in progress, then Stage 1. CI runs on every push ([ROADMAP.md §13](planning/ROADMAP.md#13-quality-and-verification-track)) |
 | **Scope** | 221 features in 17 stages, from zero to final ([FEATURES.md](planning/FEATURES.md), D-126) |
 | **Work plan** | 159 work items with acceptance criteria, gates and dependencies ([ROADMAP.md](planning/ROADMAP.md)) |
 | **Dates** | None. Progress is tracked by stage and gate (D-123) |
@@ -19,8 +19,8 @@ This repository holds the plan (`planning/`) and the framework spike (`spike/`).
 | See the work items, gates and what to build next | [planning/ROADMAP.md](planning/ROADMAP.md) |
 | See every feature Recordant will have, zero to final | [planning/FEATURES.md](planning/FEATURES.md) |
 | See the framework spike results | [spike/report/SPIKE-REPORT.md](spike/report/SPIKE-REPORT.md) |
-| Run the spike app | [spike/README.md](spike/README.md) |
-| See how we test and verify before anything ships | [ROADMAP.md §13](planning/ROADMAP.md#13-quality-and-verification-track), the [CI workflow](.github/workflows/spike-ci.yml) and [scripts/check.sh](spike/recordant/scripts/check.sh) |
+| Run and test the app | [app/README.md](app/README.md) |
+| See how we test and verify before anything ships | [ROADMAP.md §13](planning/ROADMAP.md#13-quality-and-verification-track), the [CI workflow](.github/workflows/ci.yml) and [app/scripts/check.sh](app/scripts/check.sh) |
 | See what has been decided | [planning/DECISION-LOG.md](planning/DECISION-LOG.md) |
 | See what is still unanswered | [planning/OPEN-QUESTIONS.md](planning/OPEN-QUESTIONS.md) |
 | Understand the architecture | [planning/sections/20-architecture-proposal.md](planning/sections/20-architecture-proposal.md) and [planning/docs/adr/](planning/docs/adr/) |
@@ -57,9 +57,11 @@ recordant/                      (repository root)
 │   ├── questionnaires/         ← for the lawyer, tax adviser and client profile
 │   ├── meeting-guides/         ← partner meeting guides (archived after D-115)
 │   └── sources/                ← source register (one row per source)
-└── spike/                      ← framework spike (D-122)
-    ├── README.md               ← how to run it
-    ├── recordant/              ← the spike app (Rust, Inertia React, PostgreSQL)
+├── app/                        ← the application (Rust, Inertia React, PostgreSQL)
+│   ├── README.md               ← how to run and test it
+│   └── scripts/check.sh        ← every CI check, run before each push
+└── spike/                      ← framework spike record (D-122)
+    ├── README.md               ← what it was; the code moved to app/
     └── report/                 ← spike report and screenshots
 ```
 
