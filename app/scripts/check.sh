@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the same checks as CI (.github/workflows/spike-ci.yml), in the same
+# Runs the same checks as CI (.github/workflows/ci.yml), in the same
 # order, and stops at the first failure. Run it before every push to main.
 #
 # Needs: PostgreSQL (DATABASE_URL in .env) and an S3-compatible server on
