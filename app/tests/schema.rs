@@ -162,9 +162,10 @@ async fn company_keys_are_ulids(_app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Our own tables store times with a time zone. The listed columns belong to
-/// the framework's tables (users, sessions, cache, queue) and are left as the
-/// framework made them; a new column outside this list must use timestamptz.
+/// Every table, ours and the framework's, stores times with a time zone
+/// (W1.12, D-063). The framework sends times as timestamptz; a column without a
+/// time zone would read back shifted by the server's offset (tests/time.rs).
+/// Framework migrations make such columns, so a new one must be converted.
 #[laravel::test]
 async fn timestamps_carry_a_time_zone(_app: Application) -> laravel::Result<()> {
     let without_zone = strings(
@@ -175,24 +176,7 @@ async fn timestamps_carry_a_time_zone(_app: Application) -> laravel::Result<()> 
     )
     .await?;
 
-    assert_eq!(
-        without_zone,
-        [
-            "cache.expiration",
-            "cache_locks.expiration",
-            "failed_jobs.failed_at",
-            "job_batches.cancelled_at",
-            "job_batches.created_at",
-            "job_batches.finished_at",
-            "jobs.available_at",
-            "jobs.created_at",
-            "jobs.reserved_at",
-            "sessions.last_activity",
-            "users.created_at",
-            "users.email_verified_at",
-            "users.updated_at",
-        ]
-    );
+    assert_eq!(without_zone, Vec::<String>::new());
 
     Ok(())
 }
