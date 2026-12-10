@@ -14,6 +14,10 @@ use sha1::{Digest, Sha1};
 
 /// A password that passes every rule, unless the breach fake says otherwise.
 const NEW: &str = "violet tractor sings quietly";
+/// Another good one, for a second try with a used link.
+const SECOND: &str = "another quiet tractor song";
+/// One of the most common passwords of 12 characters or more.
+const COMMON: &str = "qwertyuiop123";
 
 async fn alice() -> laravel::Result<User> {
     fixtures::user("Alice", "alice@acme.test").await
@@ -113,14 +117,9 @@ async fn a_reset_link_works_once(app: Application) -> laravel::Result<()> {
     );
 
     // The same link again: refused, and the page says so before any typing.
-    reset(
-        &app,
-        "alice@acme.test",
-        &token,
-        "another quiet tractor song",
-    )
-    .await
-    .assert_invalid_messages(&[("email", "invalid")]);
+    reset(&app, "alice@acme.test", &token, SECOND)
+        .await
+        .assert_invalid_messages(&[("email", "invalid")]);
     app.get(format!("/reset-password/{token}?email=alice@acme.test"))
         .await
         .assert_inertia()
@@ -216,7 +215,7 @@ async fn a_new_password_must_be_long_uncommon_and_unbreached(
 
     let refusals = [
         ("short pass", "at least 12"),
-        ("qwertyuiop123", "too common"),
+        (COMMON, "too common"),
         ("alice-in-acme-2026", "email address"),
         ("my recordant login", "the name Recordant"),
     ];
@@ -266,7 +265,7 @@ async fn a_breach_service_outage_does_not_block_a_reset(app: Application) -> lar
     let token = last_token(&mail);
 
     // The other rules still apply while the service is down.
-    reset(&app, "alice@acme.test", &token, "qwertyuiop123")
+    reset(&app, "alice@acme.test", &token, COMMON)
         .await
         .assert_invalid_messages(&[("password", "too common")]);
     reset(&app, "alice@acme.test", &token, NEW)
