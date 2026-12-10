@@ -61,6 +61,19 @@ rules:
       exclude: ["/src/http/handlers/auth.rs", "/src/models/", "/src/testing.rs"]
     pattern-regex: 'db::query!\(\s*"(?:[^"\\]|\\.)*\busers\b|\bUser::(?:query|find|all|first|where_|filter)\b|\bcreate!\(\s*User\b'
 
+  - id: recordant.company-only-through-abilities
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      Find the current company with abilities::require(session, user_id,
+      Ability::...), which also checks the user's role there (W1.8, F1.7).
+      Reading the company straight from the guard skips that check, so a
+      person whose role lacks the ability would get through.
+    paths:
+      include: ["/src/"]
+      exclude: ["/src/tenancy.rs", "/src/abilities.rs"]
+    pattern-regex: '\b(?:tenancy::)?(?:current_company|chosen_company)\s*\('
+
   - id: recordant.transactions-only-in-the-guard
     languages: [rust]
     severity: ERROR

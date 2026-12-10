@@ -73,17 +73,28 @@ pub async fn current_company(
     session: &laravel::prelude::Session,
     user_id: i64,
 ) -> laravel::Result<Ulid> {
-    let companies = company_ids_for(user_id).await?;
-    let chosen = session
-        .get::<Ulid>(CURRENT_COMPANY)
-        .filter(|id| companies.contains(id))
-        .or_else(|| companies.first().copied());
-
-    match chosen {
+    match chosen_company(session, user_id).await? {
         Some(company) => {
             session.put(CURRENT_COMPANY, company);
             Ok(company)
         }
         None => laravel::abort!(403, "You don't belong to a company yet."),
     }
+}
+
+/// The company [`current_company`] would choose, without storing it or
+/// failing: `None` when the user belongs to no company.
+///
+/// # Errors
+///
+/// Returns the query's error.
+pub async fn chosen_company(
+    session: &laravel::prelude::Session,
+    user_id: i64,
+) -> laravel::Result<Option<Ulid>> {
+    let companies = company_ids_for(user_id).await?;
+    Ok(session
+        .get::<Ulid>(CURRENT_COMPANY)
+        .filter(|id| companies.contains(id))
+        .or_else(|| companies.first().copied()))
 }

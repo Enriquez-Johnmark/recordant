@@ -1,3 +1,4 @@
+pub mod abilities;
 mod app;
 pub mod console;
 pub mod http;

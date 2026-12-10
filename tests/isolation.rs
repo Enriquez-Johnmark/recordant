@@ -4,11 +4,20 @@
 //! look-alike companies, working in the first, and gives every route the
 //! second company's ids: each must answer 404, no page may show the second
 //! company's data, and nothing of the second company may change.
+//!
+//! Each route also names the ability it needs (W1.8). A second sweep signs in
+//! someone of the first company whose role has no abilities and gives every
+//! route that needs one that company's own ids: each must answer 403 from the
+//! ability check, and nothing may change.
 
 use std::collections::BTreeSet;
 
+use app::abilities::Ability;
+use app::models::User;
+use app::testing::fixtures;
 use app::testing::look_alike::{self, Pair};
 use laravel::db;
+use laravel::model::create;
 use laravel::str::Ulid;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -25,49 +34,102 @@ enum Sweep {
     NoCompanyData(&'static str),
 }
 
-/// Every route, as `route:list` shows it (methods without HEAD).
-const ROUTES: &[(&str, &str, Sweep)] = &[
-    ("GET", "/", Sweep::NoCompanyData("the public welcome page")),
-    ("GET", "/login", Sweep::NoCompanyData("the sign-in form")),
+/// Every route, as `route:list` shows it (methods without HEAD), how it is
+/// swept, and the ability it needs in the signed-in company (`None` for
+/// routes outside any company: sign-in, the welcome page).
+const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
+    (
+        "GET",
+        "/",
+        Sweep::NoCompanyData("the public welcome page"),
+        None,
+    ),
+    (
+        "GET",
+        "/login",
+        Sweep::NoCompanyData("the sign-in form"),
+        None,
+    ),
     (
         "POST",
         "/login",
         Sweep::NoCompanyData("checks a password; runs before any company is chosen"),
+        None,
     ),
-    ("GET", "/login/mfa", Sweep::NoCompanyData("the code form")),
+    (
+        "GET",
+        "/login/mfa",
+        Sweep::NoCompanyData("the code form"),
+        None,
+    ),
     (
         "POST",
         "/login/mfa",
         Sweep::NoCompanyData("checks the person's own code"),
+        None,
     ),
     (
         "GET",
         "/mfa/setup",
         Sweep::NoCompanyData("the person's own authenticator enrolment"),
+        None,
     ),
     (
         "POST",
         "/mfa/setup",
         Sweep::NoCompanyData("confirms the person's own authenticator"),
+        None,
     ),
-    ("GET", "/inbox", Sweep::OnlyOwn),
-    ("POST", "/inbox/{document}/file", Sweep::ForeignIds),
-    ("POST", "/logout", Sweep::NoCompanyData("ends the session")),
+    ("GET", "/inbox", Sweep::OnlyOwn, Some(Ability::Use)),
+    (
+        "POST",
+        "/inbox/{document}/file",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/logout",
+        Sweep::NoCompanyData("ends the session"),
+        None,
+    ),
     (
         "POST",
         "/uploads",
         Sweep::NoCompanyData(
             "starts a new upload in the signed-in company; takes no id (tests/uploads.rs)",
         ),
+        Some(Ability::Use),
     ),
-    ("GET", "/uploads/{upload}", Sweep::ForeignIds),
-    ("POST", "/uploads/{upload}/parts", Sweep::ForeignIds),
-    ("POST", "/uploads/{upload}/complete", Sweep::ForeignIds),
-    ("DELETE", "/uploads/{upload}", Sweep::ForeignIds),
+    (
+        "GET",
+        "/uploads/{upload}",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/uploads/{upload}/parts",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/uploads/{upload}/complete",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "DELETE",
+        "/uploads/{upload}",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
     (
         "GET|POST",
         "/_workflow/resume",
         Sweep::NoCompanyData("the framework's signed link that resumes a workflow; we have none"),
+        None,
     ),
 ];
 
@@ -88,7 +150,7 @@ fn every_route_is_in_the_sweep(app: Application) {
         .collect();
     let swept: BTreeSet<(String, String)> = ROUTES
         .iter()
-        .map(|(method, uri, _)| ((*method).to_owned(), (*uri).to_owned()))
+        .map(|(method, uri, _, _)| ((*method).to_owned(), (*uri).to_owned()))
         .collect();
 
     let missing: Vec<_> = registered.difference(&swept).collect();
@@ -119,39 +181,53 @@ async fn call(
     route: &str,
     uri: &str,
 ) -> TestResponse {
-    let session = json!({ "company_id": pair.a.company.to_string() });
+    call_as(app, &pair.both, pair.a.company, method, route, uri).await
+}
+
+/// Call `method uri` as `person`, working in `company`.
+async fn call_as(
+    app: &Application,
+    person: &User,
+    company: Ulid,
+    method: &str,
+    route: &str,
+    uri: &str,
+) -> TestResponse {
+    let session = json!({ "company_id": company.to_string() });
     match (method, route) {
-        ("GET", _) => {
-            app.get(uri)
-                .acting_as(&pair.both)
-                .with_session(session)
-                .await
-        }
+        ("GET", _) => app.get(uri).acting_as(person).with_session(session).await,
         ("POST", "/inbox/{document}/file") => {
             app.post(uri)
-                .acting_as(&pair.both)
+                .acting_as(person)
                 .with_session(session)
                 .form(filing())
                 .await
         }
         ("POST", "/uploads/{upload}/parts") => {
             app.post(uri)
-                .acting_as(&pair.both)
+                .acting_as(person)
                 .with_session(session)
                 .json(json!({ "parts": [1] }))
                 .await
         }
         ("POST", "/uploads/{upload}/complete") => {
             app.post(uri)
-                .acting_as(&pair.both)
+                .acting_as(person)
                 .with_session(session)
                 .json(json!({}))
                 .await
         }
         ("DELETE", _) => {
             app.delete(uri)
-                .acting_as(&pair.both)
+                .acting_as(person)
                 .with_session(session)
+                .await
+        }
+        ("POST", "/uploads") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .json(json!({ "filename": "scan.pdf", "mime_type": "application/pdf", "size": 1 }))
                 .await
         }
         _ => panic!("the sweep does not know how to call {method} {route}: add it to `call`"),
@@ -212,7 +288,7 @@ async fn company_a_never_reaches_company_b(app: Application) -> laravel::Result<
     let before = snapshot(pair.b.company).await?;
     let foreign = pair.b.ids();
 
-    for (method, route, sweep) in ROUTES {
+    for (method, route, sweep, _) in ROUTES {
         match sweep {
             Sweep::ForeignIds => {
                 for id in &foreign {
@@ -256,6 +332,79 @@ async fn company_a_never_reaches_company_b(app: Application) -> laravel::Result<
         snapshot(pair.b.company).await?,
         before,
         "the sweep changed company B's data"
+    );
+
+    Ok(())
+}
+
+/// What the ability check says when `ability` is missing
+/// (`app::abilities`), as it appears in a page or JSON body.
+fn refusal(ability: Ability) -> &'static str {
+    match ability {
+        Ability::Use => "does not let you work here",
+        Ability::Download => "does not allow downloads",
+        Ability::Export => "does not allow exports",
+        Ability::Admin => "Only company admins",
+        Ability::InboxReview => "Only Inbox reviewers",
+    }
+}
+
+/// W1.8: a company route answers 403 to someone whose role lacks the ability
+/// it needs, even with their own company's ids, and changes nothing. A route
+/// that works on company data and names no ability fails here, so a new route
+/// cannot forget the check.
+#[laravel::test]
+async fn a_role_without_the_ability_reaches_nothing(app: Application) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    fixtures::role(pair.a.company, "No abilities", &[]).await?;
+    let ana = create!(User {
+        name: "Ana Lim",
+        email: "ana@delacruz.test",
+        password: "correct horse battery"
+    })
+    .await?;
+    fixtures::member(pair.a.company, ana.id, "No abilities").await?;
+    let before = snapshot(pair.a.company).await?;
+
+    for (method, route, sweep, needs) in ROUTES {
+        if matches!(sweep, Sweep::ForeignIds | Sweep::OnlyOwn) {
+            assert!(
+                needs.is_some(),
+                "{method} {route} works on company data but names no ability in ROUTES"
+            );
+        }
+        let Some(ability) = needs else { continue };
+        let uris: Vec<String> = if route.contains('{') {
+            pair.a
+                .ids()
+                .into_iter()
+                .map(|id| with_id(route, id))
+                .collect()
+        } else {
+            vec![(*route).to_owned()]
+        };
+        for uri in uris {
+            let response = call_as(&app, &ana, pair.a.company, method, route, &uri).await;
+            assert_eq!(
+                response.status().as_u16(),
+                403,
+                "{method} {uri} answered {} to a role without {:?}, not 403",
+                response.status(),
+                ability
+            );
+            // The refusal is the ability check's, not some other 403.
+            assert!(
+                response.text().contains(refusal(*ability)),
+                "{method} {uri} refused, but not with the ability check's message: {}",
+                response.text()
+            );
+        }
+    }
+
+    assert_eq!(
+        snapshot(pair.a.company).await?,
+        before,
+        "a role without abilities changed company A's data"
     );
 
     Ok(())

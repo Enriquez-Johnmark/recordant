@@ -18,6 +18,7 @@ use laravel::str::{self, Ulid};
 use laravel::validation::invalid;
 use serde_json::{Value, json};
 
+use crate::abilities::{self, Ability};
 use crate::jobs::ScanUpload;
 use crate::models::User;
 use crate::storage::{PART_URL_LIFETIME, Storage, s3_error};
@@ -80,7 +81,9 @@ impl Upload {
 
 /// The signed-in user's own upload in their current company, or 404.
 async fn own_upload(user: &User, session: &Session, id: Ulid) -> laravel::Result<(Ulid, Upload)> {
-    let company = tenancy::current_company(session, user.id).await?;
+    let company = abilities::require(session, user.id, Ability::Use)
+        .await?
+        .company;
     match Upload::find(company, id).await? {
         Some(upload) if upload.user_id == user.id => Ok((company, upload)),
         _ => laravel::abort!(404),
@@ -133,7 +136,9 @@ pub async fn start(
         invalid!(size => "This file is too large.");
     }
 
-    let company = tenancy::current_company(&session, user.id).await?;
+    let company = abilities::require(&session, user.id, Ability::Use)
+        .await?
+        .company;
     let part_size = storage.part_size();
     let id = str::ulid();
     let key = format!("{company}/{id}");

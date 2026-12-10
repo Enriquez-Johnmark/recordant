@@ -2,6 +2,7 @@ use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 use serde::Serialize;
 
+use crate::abilities::{self, Abilities};
 use crate::models::User;
 
 pub struct HandleInertiaRequests;
@@ -16,6 +17,15 @@ struct SharedUser {
 impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
         let user: Option<User> = request.user().await?;
+        // What the person may do in their current company (W1.8), so pages
+        // leave out buttons they may not use. Evaluated when the page renders,
+        // after the handler, so it follows a company switch in the handler.
+        let session = request.session()?.clone();
+        let user_id = user.as_ref().map(|user| user.id);
+        let can = inertia::lazy(async move || match user_id {
+            Some(user_id) => abilities::for_session(&session, user_id).await,
+            None => Ok(Abilities::NONE),
+        });
         let user = user.map(|user| SharedUser {
             id: user.id,
             name: user.name,
@@ -24,7 +34,7 @@ impl inertia::Middleware for HandleInertiaRequests {
 
         Ok(props! {
             name => laravel::config().app.name.clone(),
-            auth => props! { user => user },
+            auth => props! { user => user, can => can },
         })
     }
 

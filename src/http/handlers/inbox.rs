@@ -12,6 +12,7 @@ use laravel::str::{self, Ulid};
 use laravel::validation::invalid;
 use serde::Serialize;
 
+use crate::abilities::{self, Ability};
 use crate::models::User;
 use crate::tenancy;
 
@@ -94,7 +95,9 @@ pub async fn show(
     session: Session,
     Query(selection): Query<Selection>,
 ) -> laravel::Result<Page> {
-    let company = tenancy::current_company(&session, user.id).await?;
+    let company = abilities::require(&session, user.id, Ability::Use)
+        .await?
+        .company;
     let company_name: String = tenancy::within(company, async |tx| {
         db::query!(tx, "SELECT name FROM companies WHERE id = {company}")
             .scalar()
@@ -141,7 +144,9 @@ pub async fn file(
     Params(document): Params<Ulid>,
     Valid(form): Valid<FileDocument>,
 ) -> laravel::Result<Redirect> {
-    let company = tenancy::current_company(&session, user.id).await?;
+    let company = abilities::require(&session, user.id, Ability::Use)
+        .await?
+        .company;
     if !DOCUMENT_TYPES
         .iter()
         .any(|(name, _)| *name == form.doc_type)

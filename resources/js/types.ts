@@ -1,8 +1,17 @@
 export type User = { id: number; name: string; email: string };
 
+/** What the signed-in person may do in their current company (W1.8). */
+export type Abilities = {
+    use: boolean;
+    download: boolean;
+    export: boolean;
+    admin: boolean;
+    inbox_review: boolean;
+};
+
 export type SharedProps = {
     name: string;
-    auth: { user: User | null };
+    auth: { user: User | null; can: Abilities };
 };
 
 export type InboxItem = {
