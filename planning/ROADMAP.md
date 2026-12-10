@@ -2726,7 +2726,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 |---|---|---|---|
 | [Q1](#q1--ci-on-every-push-and-stop-the-line) | CI on every push, and stop the line | Stage 0 | Partly done |
 | [Q2](#q2--test-strategy-and-standards) | Test strategy and standards | Stage 0 | Partly done |
-| [Q3](#q3--coverage-and-mutation-testing) | Coverage and mutation testing | Stage 1 | Pending |
+| [Q3](#q3--coverage-and-mutation-testing) | Coverage and mutation testing | Stage 0 | Partly done |
 | [Q4](#q4--property-based-and-fuzz-testing) | Property-based and fuzz testing | Stage 1 | Pending |
 | [Q5](#q5--database-verification) | Database verification | Stage 0 | Partly done |
 | [Q6](#q6--security-verification) | Security verification | Stage 0 | Partly done |
@@ -2757,7 +2757,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 - [x] Every GitHub Action is pinned to a full commit SHA.
 - [x] CI on GitHub is green: all 28 tests run, none skipped or ignored. Its first run was red and found a real bug: parallel migrations raced to create the database roles on a brand-new server. The bug was reproduced locally on a fresh server, fixed, and CI went green.
 - [x] A failing test turns CI red (shown by that first run).
-- [ ] A deliberate format, lint and type error are each shown to turn CI red, then reverted.
+- [x] A deliberate break is shown to fail each check, then removed: `scripts/check-the-checks.sh` does this for 11 checks in a throw-away copy (format, lints, tests, schema, managed PostgreSQL, types, front-end lint, coverage, AGPL licence, ignored tests, Semgrep), weekly and whenever a check changes.
 - [ ] Before Gate A: branch protection with required checks and review is on.
 
 **Tests:** the CI runs themselves; the deliberate-failure record.
@@ -2807,7 +2807,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 
 #### Q3 — Coverage and mutation testing
 
-**Status:** Pending · **Starts in:** Stage 1 · **Decisions:** RK-77 · **Depends on:** Q1, Q2
+**Status:** Partly done · **Starts in:** Stage 0 · **Decisions:** RK-77 · **Depends on:** Q1, Q2
 
 **Objective:** Measure that tests reach the code, and prove they would catch a wrong change, not just run it.
 
@@ -2822,10 +2822,12 @@ This track makes sure bugs are caught before production: in the code, the featur
 - Front-end logic (for example the resumable uploader) measured with Vitest coverage (Q7).
 - Coverage is a floor, not a goal: a covered line without a meaningful assertion still fails mutation testing.
 
+**Done in W0.8:** `cargo llvm-cov` runs the tests in CI and `scripts/check.sh`; [`scripts/check-coverage.py`](../app/scripts/check-coverage.py) fails the build below the floors. Lines: 94.6% overall; tenancy 98.0%, sign-in 96.6%, Inbox 96.7%, uploads 95.6%, scanning 95.5%, MFA 93.6% (its remaining lines map library errors that cannot be triggered). Writing the tests that raised these numbers from 89.2% found that brute-force lockout, sign-out and upload ownership had no tests. Branch coverage and mutation testing are still to come.
+
 **Acceptance criteria**
-- [ ] Coverage report in CI; thresholds enforced; the build fails below them.
+- [x] Coverage report in CI; thresholds enforced; the build fails below them (lines; branch coverage still to add).
 - [ ] Mutation testing runs in CI on critical code with zero unexplained survivors.
-- [ ] A list of the critical modules is kept in `TESTING.md` and reviewed at each stage.
+- [x] A list of the critical modules is kept in `TESTING.md` (§7) and reviewed at each stage.
 
 **Tests:** CI coverage and mutation jobs.
 
@@ -2917,8 +2919,9 @@ This track makes sure bugs are caught before production: in the code, the featur
 **Acceptance criteria**
 - [x] `cargo deny`, `cargo audit`, `npm audit` and gitleaks run in CI for the spike.
 - [x] GitHub Actions pinned by full commit SHA.
-- [ ] Automatic dependency update pull requests switched on.
-- [ ] CodeQL and Semgrep running in CI.
+- [ ] Automatic dependency update pull requests switched on (waits until changes go through pull requests, Q1).
+- [x] CodeQL (Rust, TypeScript, workflows) and Semgrep (registry rules plus [`.semgrep/recordant.yml`](../.semgrep/recordant.yml)) running in CI; any finding fails the run (W0.8).
+- [x] `npm audit signatures` checks the signature and provenance of every npm package (W0.8).
 - [ ] Container image scanning in CI (from W3.4).
 - [ ] ZAP baseline on staging deploys; header and cookie tests in CI.
 - [ ] Before Gate B: external security review done; no open critical or high findings.
