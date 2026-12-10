@@ -1,0 +1,36 @@
+# Code that guards company isolation, sign-in, storage, the database and the
+# checks themselves needs the owner's review (§2 rule 12, RK-77).
+#
+# GitHub enforces this only for pull requests on a protected branch. Today
+# changes go straight to main, so this file takes effect when main is
+# protected (before Gate A, ROADMAP Q1).
+
+# The checks and the build
+/.github/                                @Enriquez-Johnmark
+/.semgrep/                               @Enriquez-Johnmark
+/app/scripts/                            @Enriquez-Johnmark
+/app/deny.toml                           @Enriquez-Johnmark
+/app/rust-toolchain.toml                 @Enriquez-Johnmark
+/app/Cargo.toml                          @Enriquez-Johnmark
+/app/package.json                        @Enriquez-Johnmark
+/app/.oxlintrc.json                      @Enriquez-Johnmark
+/app/tsconfig.json                       @Enriquez-Johnmark
+
+# Company isolation and the database
+/app/src/tenancy.rs                      @Enriquez-Johnmark
+/app/database/                           @Enriquez-Johnmark
+/app/tests/tenancy.rs                    @Enriquez-Johnmark
+/app/tests/schema.rs                     @Enriquez-Johnmark
+
+# Sign-in, sessions and secrets
+/app/src/mfa.rs                          @Enriquez-Johnmark
+/app/src/http/handlers/auth.rs           @Enriquez-Johnmark
+/app/src/routes/                         @Enriquez-Johnmark
+/app/src/http/middleware/                @Enriquez-Johnmark
+/app/tests/auth.rs                       @Enriquez-Johnmark
+
+# Files: upload, quarantine, scanning and storage keys
+/app/src/storage.rs                      @Enriquez-Johnmark
+/app/src/http/handlers/uploads.rs        @Enriquez-Johnmark
+/app/src/jobs/                           @Enriquez-Johnmark
+/app/tests/uploads.rs                    @Enriquez-Johnmark
