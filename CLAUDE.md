@@ -1,10 +1,10 @@
 # Recordant
 
-- `app/`: the application, in the Laravel for Rust layout.
-- `app/docs/planning/`: the plan. Its main files are `ROADMAP.md` (work items, gates, the quality track), `DECISION-LOG.md`, `FEATURES.md` and the research.
-- `app/docs/spike/`: the record of the Stage 0 spike.
+- The repository root is the application, in the Laravel for Rust layout.
+- `docs/planning/`: the plan. Its main files are `ROADMAP.md` (work items, gates, the quality track), `DECISION-LOG.md`, `FEATURES.md` and the research.
+- `docs/spike/`: the record of the Stage 0 spike.
 
-Before changing a work item, read its entry in `app/docs/planning/ROADMAP.md`, and update its status and acceptance boxes in the same piece of work.
+Before changing a work item, read its entry in `docs/planning/ROADMAP.md`, and update its status and acceptance boxes in the same piece of work.
 
 ## Working rules for this repository
 
@@ -13,4 +13,4 @@ Before changing a work item, read its entry in `app/docs/planning/ROADMAP.md`, a
 - No model names or identifiers in commits, code or documents.
 - The repository is public: never commit secrets, personal data or client documents.
 
-@app/AGENTS.md
+@AGENTS.md

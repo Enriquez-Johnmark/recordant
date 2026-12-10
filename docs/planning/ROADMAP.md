@@ -481,7 +481,7 @@ Every feature in [FEATURES.md](FEATURES.md) is delivered by exactly one work ite
 
 ### Stage 0 — Framework spike and skeleton
 
-Goal: prove that Laravel for Rust can carry Recordant before anything else is built (D-122). Code: [app/](../../) (the spike code as tested is kept at commit [`95f43b1`](https://github.com/Enriquez-Johnmark/recordant/tree/95f43b14f42145c731781681a7bb2d48f1843330/spike/recordant)). Report: [SPIKE-REPORT.md](../spike/report/SPIKE-REPORT.md).
+Goal: prove that Laravel for Rust can carry Recordant before anything else is built (D-122). Code: [the repository root](../../README.md) (in `app/` until D-136) (the spike code as tested is kept at commit [`95f43b1`](https://github.com/Enriquez-Johnmark/recordant/tree/95f43b14f42145c731781681a7bb2d48f1843330/spike/recordant)). Report: [SPIKE-REPORT.md](../spike/report/SPIKE-REPORT.md).
 
 #### W0.1 — App skeleton
 
@@ -603,8 +603,8 @@ Goal: prove that Laravel for Rust can carry Recordant before anything else is bu
 **Objective:** Turn the spike into the production codebase with automatic checks that block a bad change.
 
 **Scope**
-- Move the app from `spike/recordant/` to [`app/`](../../); keep the spike folder as a record.
-- Carry over the spike's CI (now [`ci.yml`](../../../.github/workflows/ci.yml)), `scripts/check.sh`, `deny.toml` and `rust-toolchain.toml`, pointed at the production app (Q1, Q6).
+- Move the app from `spike/recordant/` to `app/` (since D-136, the [repository root](../../README.md)); keep the spike folder as a record.
+- Carry over the spike's CI (now [`ci.yml`](../../.github/workflows/ci.yml)), `scripts/check.sh`, `deny.toml` and `rust-toolchain.toml`, pointed at the production app (Q1, Q6).
 - Add what the spike lacks: linting (oxlint, see Q7) and strict TypeScript (Q7), the ignored-test check (Q2), coverage (Q3), schema and privilege checks (Q5), CodeQL and Semgrep (Q6), and the isolation suite once it exists (W1.11).
 - Licence check that refuses AGPL packages (D-051), through `cargo deny`.
 - Staging environment deployed from `main`; secrets stored outside the repository.
@@ -612,11 +612,11 @@ Goal: prove that Laravel for Rust can carry Recordant before anything else is bu
 - Code-owner rule: changes to guard, search, log, pipeline and access code need a human review (RK-77).
 
 **Done (2026-12-10):**
-- The app is in [`app/`](../../); the spike folder is a record. CI is renamed from `spike-ci.yml` to [`ci.yml`](../../../.github/workflows/ci.yml).
+- The app is in `app/` (since D-136, the [repository root](../../README.md)); the spike folder is a record. CI is renamed from `spike-ci.yml` to [`ci.yml`](../../.github/workflows/ci.yml).
 - [`app/TESTING.md`](../../TESTING.md): how we test with Laravel for Rust's own tools, rules, critical modules. Tests grew from 28 to 49.
 - New checks, each in CI and `scripts/check.sh`: ignored-test check; schema and privilege tests from the catalog; migrations as an ordinary user (managed PostgreSQL); coverage floors; oxlint and stricter TypeScript; `npm audit signatures`; Semgrep with registry and project rules; CodeQL for Rust, TypeScript and workflows (any finding fails).
-- [`app/scripts/check-the-checks.sh`](../../scripts/check-the-checks.sh) and its [workflow](../../../.github/workflows/check-the-checks.yml) plant one break for each of 11 checks and require each to fail for that reason. All 11 did, locally and on GitHub.
-- [`app/UPGRADING.md`](../../UPGRADING.md) and [`.github/CODEOWNERS`](../../../.github/CODEOWNERS).
+- [`app/scripts/check-the-checks.sh`](../../scripts/check-the-checks.sh) and its [workflow](../../.github/workflows/check-the-checks.yml) plant one break for each of 11 checks and require each to fail for that reason. All 11 did, locally and on GitHub.
+- [`app/UPGRADING.md`](../../UPGRADING.md) and [`.github/CODEOWNERS`](../../.github/CODEOWNERS).
 - **Bugs found and fixed:** the sign-in company lookup returned nothing when an ordinary role owns the schema (as on managed PostgreSQL); an upload could point at another company's document; a failed upload lost its file name in the list. Two tests were weaker than their names: one passed on any error, one never reached the ownership check. Both were fixed.
 
 **Open:** staging needs a host (CT-08). Automatic dependency update pull requests are left until pull requests are used (Q1).
@@ -2748,7 +2748,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 **Objective:** Every change to `main` is checked automatically, and a failing check is fixed before any other work.
 
 **Scope**
-- GitHub Actions workflow [`ci.yml`](../../../.github/workflows/ci.yml) (named `CI`; it was `spike-ci.yml` while it covered only the spike) on every push to `main`, on pull requests, weekly (for new security advisories) and on demand. Three jobs:
+- GitHub Actions workflow [`ci.yml`](../../.github/workflows/ci.yml) (named `CI`; it was `spike-ci.yml` while it covered only the spike) on every push to `main`, on pull requests, weekly (for new security advisories) and on demand. Three jobs:
   - **Rust:** `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` against PostgreSQL 16 and an S3-compatible server, with upload tests required to run.
   - **Front end:** `npm ci`, TypeScript type check, production build.
   - **Security:** see Q6.
@@ -2930,7 +2930,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 - [x] `cargo deny`, `cargo audit`, `npm audit` and gitleaks run in CI for the spike.
 - [x] GitHub Actions pinned by full commit SHA.
 - [ ] Automatic dependency update pull requests switched on (waits until changes go through pull requests, Q1).
-- [x] CodeQL (Rust, TypeScript, workflows) and Semgrep (registry rules plus [`.semgrep/recordant.yml`](../../../.semgrep/recordant.yml)) running in CI; any finding fails the run (W0.8).
+- [x] CodeQL (Rust, TypeScript, workflows) and Semgrep (registry rules plus [`.semgrep/recordant.yml`](../../.semgrep/recordant.yml)) running in CI; any finding fails the run (W0.8).
 - [x] `npm audit signatures` checks the signature and provenance of every npm package (W0.8).
 - [ ] Container image scanning in CI (from W3.4).
 - [ ] ZAP baseline on staging deploys; header and cookie tests in CI.

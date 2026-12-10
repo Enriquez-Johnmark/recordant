@@ -158,7 +158,7 @@ scripts/check.sh                            # every CI check, in CI's order; run
 
 The tests need PostgreSQL (with a user that may create databases) and, for uploads, the S3 server from `scripts/s3-setup.py`. See [README.md](README.md).
 
-CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs the same checks on every push to `main`, on pull requests, weekly and on demand, against a new PostgreSQL 16 server and a local S3 server each time.
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks on every push to `main`, on pull requests, weekly and on demand, against a new PostgreSQL 16 server and a local S3 server each time.
 
 ## 5. The current suite
 

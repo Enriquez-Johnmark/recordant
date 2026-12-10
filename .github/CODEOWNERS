@@ -8,29 +8,29 @@
 # The checks and the build
 /.github/                                @Enriquez-Johnmark
 /.semgrep/                               @Enriquez-Johnmark
-/app/scripts/                            @Enriquez-Johnmark
-/app/deny.toml                           @Enriquez-Johnmark
-/app/rust-toolchain.toml                 @Enriquez-Johnmark
-/app/Cargo.toml                          @Enriquez-Johnmark
-/app/package.json                        @Enriquez-Johnmark
-/app/.oxlintrc.json                      @Enriquez-Johnmark
-/app/tsconfig.json                       @Enriquez-Johnmark
+/scripts/                                @Enriquez-Johnmark
+/deny.toml                               @Enriquez-Johnmark
+/rust-toolchain.toml                     @Enriquez-Johnmark
+/Cargo.toml                              @Enriquez-Johnmark
+/package.json                            @Enriquez-Johnmark
+/.oxlintrc.json                          @Enriquez-Johnmark
+/tsconfig.json                           @Enriquez-Johnmark
 
 # Company isolation and the database
-/app/src/tenancy.rs                      @Enriquez-Johnmark
-/app/database/                           @Enriquez-Johnmark
-/app/tests/tenancy.rs                    @Enriquez-Johnmark
-/app/tests/schema.rs                     @Enriquez-Johnmark
+/src/tenancy.rs                          @Enriquez-Johnmark
+/database/                               @Enriquez-Johnmark
+/tests/tenancy.rs                        @Enriquez-Johnmark
+/tests/schema.rs                         @Enriquez-Johnmark
 
 # Sign-in, sessions and secrets
-/app/src/mfa.rs                          @Enriquez-Johnmark
-/app/src/http/handlers/auth.rs           @Enriquez-Johnmark
-/app/src/routes/                         @Enriquez-Johnmark
-/app/src/http/middleware/                @Enriquez-Johnmark
-/app/tests/auth.rs                       @Enriquez-Johnmark
+/src/mfa.rs                              @Enriquez-Johnmark
+/src/http/handlers/auth.rs               @Enriquez-Johnmark
+/src/routes/                             @Enriquez-Johnmark
+/src/http/middleware/                    @Enriquez-Johnmark
+/tests/auth.rs                           @Enriquez-Johnmark
 
 # Files: upload, quarantine, scanning and storage keys
-/app/src/storage.rs                      @Enriquez-Johnmark
-/app/src/http/handlers/uploads.rs        @Enriquez-Johnmark
-/app/src/jobs/                           @Enriquez-Johnmark
-/app/tests/uploads.rs                    @Enriquez-Johnmark
+/src/storage.rs                          @Enriquez-Johnmark
+/src/http/handlers/uploads.rs            @Enriquez-Johnmark
+/src/jobs/                               @Enriquez-Johnmark
+/tests/uploads.rs                        @Enriquez-Johnmark

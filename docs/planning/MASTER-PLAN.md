@@ -9,7 +9,7 @@
 ## Working method
 
 1. **One major section at a time.** Each section produces two outputs: a research and decision document (`sections/`) and a short meeting guide (`meeting-guides/`).
-2. **Research before recommending.** Facts are gathered by research agents against primary sources and saved in `research/`. Each claim is cited and labelled (see [README](../../../README.md#statement-labels)).
+2. **Research before recommending.** Facts are gathered by research agents against primary sources and saved in `research/`. Each claim is cited and labelled (see [README](../../README.md#statement-labels)).
 3. **Decisions go through grilling.** Every decision that needs the owner or partner uses the `grilling` skill: numbered rounds, each question with a recommended answer worded so "yes" accepts it. Facts are looked up, never asked.
 4. **Silence is not approval.** A decision enters [DECISION-LOG.md](DECISION-LOG.md) only when the owner or partner confirms it.
 5. **Gates.** A phase closes only when its exit condition is met or the project owner explicitly waives it.

@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Check the agent skills and instructions (app/.agents/skills, app/AGENTS.md,
-the root CLAUDE.md and .claude/skills) so they cannot quietly go stale.
+"""Check the agent skills and instructions (.agents/skills, AGENTS.md,
+CLAUDE.md and .claude/skills) so they cannot quietly go stale.
 
 Fails when:
 - a skill's front matter is missing, misnamed or too long (Agent Skills format);
 - a skill has no Claude Code link in .claude/skills, or a link dangles;
 - AGENTS.md and the skills folder list different skills;
-- the root CLAUDE.md does not import app/AGENTS.md;
+- CLAUDE.md does not import AGENTS.md;
 - a Markdown link, `scripts/...` or `tests/...` file, or `npm run` script named
   in the skills or AGENTS.md does not exist;
 - the docs helper cannot find the framework docs, or a framework guide named in
   a skill (`something.md`) is not among them (for example after an upgrade).
 
-Usage (from app/): python3 scripts/check-agent-skills.py
+Usage: python3 scripts/check-agent-skills.py
 """
 
 import json
@@ -21,9 +21,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-APP = Path(__file__).resolve().parent.parent
-ROOT = APP.parent
-SKILLS = APP / ".agents" / "skills"
+ROOT = Path(__file__).resolve().parent.parent
+SKILLS = ROOT / ".agents" / "skills"
 CLAUDE_SKILLS = ROOT / ".claude" / "skills"
 NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 
@@ -53,7 +52,7 @@ def front_matter(path: Path) -> dict[str, str]:
 
 skills = sorted(p.name for p in SKILLS.iterdir() if p.is_dir())
 if not skills:
-    problem("no skills found in app/.agents/skills")
+    problem("no skills found in .agents/skills")
 
 docs_text = {}
 for name in skills:
@@ -77,27 +76,27 @@ for name in skills:
     if not link.is_symlink():
         problem(f".claude/skills/{name} is missing (Claude Code would not see the skill)")
     elif link.resolve() != (SKILLS / name).resolve():
-        problem(f".claude/skills/{name} points at {link.resolve()}, not app/.agents/skills/{name}")
+        problem(f".claude/skills/{name} points at {link.resolve()}, not .agents/skills/{name}")
 
 if CLAUDE_SKILLS.is_dir():
     for entry in CLAUDE_SKILLS.iterdir():
         if entry.name not in skills:
-            problem(f".claude/skills/{entry.name} has no skill in app/.agents/skills")
+            problem(f".claude/skills/{entry.name} has no skill in .agents/skills")
         elif not entry.exists():
             problem(f".claude/skills/{entry.name} is a dangling link")
 
-agents_md = APP / "AGENTS.md"
+agents_md = ROOT / "AGENTS.md"
 agents_text = agents_md.read_text(encoding="utf-8")
 listed = set(re.findall(r"^- `([a-z0-9-]+)`:", agents_text, re.MULTILINE))
 if listed != set(skills):
     problem(f"AGENTS.md lists {sorted(listed)}, the skills folder has {skills}")
 
 claude_md = ROOT / "CLAUDE.md"
-if not claude_md.is_file() or "@app/AGENTS.md" not in claude_md.read_text(encoding="utf-8"):
-    problem("the root CLAUDE.md must import @app/AGENTS.md")
+if not claude_md.is_file() or not re.search(r"^@AGENTS\.md$", claude_md.read_text(encoding="utf-8"), re.MULTILINE):
+    problem("CLAUDE.md must import AGENTS.md (a line that reads @AGENTS.md)")
 
 # Files, links and npm scripts named in the instructions must exist.
-package = json.loads((APP / "package.json").read_text(encoding="utf-8"))
+package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
 npm_scripts = set(package.get("scripts", {}))
 documents = dict(docs_text)
 documents[agents_md] = agents_text
@@ -113,13 +112,13 @@ for path, text in documents.items():
         if script not in npm_scripts:
             problem(f"{where}: `npm run {script}` is not a script in package.json")
     for file in re.findall(r"`((?:scripts|tests)/[A-Za-z0-9_./-]+\.(?:sh|py|rs|cjs))", text):
-        if not (APP / file).exists():
+        if not (ROOT / file).exists():
             problem(f"{where}: {file} does not exist")
 
 # The docs helper must work, and every framework guide a skill names must exist.
 helper = SKILLS / "writing-laravel-rust-apps" / "scripts" / "docs-path.mjs"
 try:
-    docs = Path(subprocess.run(["node", str(helper)], cwd=APP, check=True,
+    docs = Path(subprocess.run(["node", str(helper)], cwd=ROOT, check=True,
                                capture_output=True, text=True).stdout.strip())
 except (subprocess.CalledProcessError, FileNotFoundError) as error:
     problem(f"the docs helper failed: {error}")

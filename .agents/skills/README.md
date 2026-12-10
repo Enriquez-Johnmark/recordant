@@ -2,9 +2,9 @@
 
 Instructions that coding agents load when they work on a specific area of Recordant. They follow the [Agent Skills](https://agentskills.io) format: one folder per skill, each with a `SKILL.md`.
 
-- **Claude Code** reads them through the root [`.claude/skills/`](../../../.claude/skills/), where each skill is a link to the folder here. There is one copy; edit it here.
+- **Claude Code** reads them through the root [`.claude/skills/`](../../.claude/skills/), where each skill is a link to the folder here. There is one copy; edit it here.
 - **Other agents** that read `.agents/skills/` find them directly.
-- [`app/AGENTS.md`](../../AGENTS.md) lists them, and the root [`CLAUDE.md`](../../../CLAUDE.md) imports it.
+- [`app/AGENTS.md`](../../AGENTS.md) lists them, and the root [`CLAUDE.md`](../../CLAUDE.md) imports it.
 
 | Skill | Use it for |
 | --- | --- |

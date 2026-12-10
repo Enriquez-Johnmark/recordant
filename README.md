@@ -2,85 +2,189 @@
 
 **Recordant** is a document management system for Philippine organisations that run on paper: accounting firms, law firms, construction, government offices, clinics, schools and other paper-heavy offices. It turns scans and files into organised, searchable, access-controlled records with a full activity log. Recordant Memory adds a second layer: it remembers what documents say and when each thing was true.
 
-This repository holds the application (`app/`), with the plan in `app/docs/planning/` and the record of the framework spike in `app/docs/spike/`. The product name was chosen in D-132; it replaced the working name Masinop (D-118). Recordant is a **standalone product** (D-115). It is not an Officetul module.
+This repository is the application, in the Laravel for Rust layout (D-136), with the plan in `docs/planning/` and the record of the framework spike in `docs/spike/`. The product name was chosen in D-132; it replaced the working name Masinop (D-118). Recordant is a **standalone product** (D-115). It is not an Officetul module.
 
 | | |
 |---|---|
 | **Stack** | Laravel for Rust (`laravel-rust =0.3.0`), Inertia with React 19 and TypeScript, Tailwind CSS 4, shadcn/ui, PostgreSQL 16 (D-116, D-121, D-129) |
-| **Where we are** | **Gate 0 passed:** the framework spike passes all six criteria and the owner chose to go on with Laravel for Rust (D-133). The spike code is now the production app in `app/`. W0.8 is done except staging, which waits for a host (CT-08). Stage 1 has started: W1.2 (the fail-closed company guard), W1.11 (the isolation suite and route sweep) and W1.12 (time handling) are done. Every push runs CI: 62 Rust tests and 5 front-end unit tests, schema and privilege checks, coverage floors, linting, CodeQL, Semgrep and dependency checks, and each check is proven able to fail ([ROADMAP.md §13](app/docs/planning/ROADMAP.md#13-quality-and-verification-track), [app/TESTING.md](app/TESTING.md)) |
-| **Scope** | 221 features in 17 stages, from zero to final ([FEATURES.md](app/docs/planning/FEATURES.md), D-126) |
-| **Work plan** | 159 work items with acceptance criteria, gates and dependencies ([ROADMAP.md](app/docs/planning/ROADMAP.md)) |
+| **Where we are** | **Gate 0 passed:** the framework spike passes all six criteria and the owner chose to go on with Laravel for Rust (D-133). The spike code is now the production app. W0.8 is done except staging, which waits for a host (CT-08). Stage 1 has started: W1.2 (the fail-closed company guard), W1.11 (the isolation suite and route sweep) and W1.12 (time handling) are done. Every push runs CI: 62 Rust tests and 5 front-end unit tests, schema and privilege checks, coverage floors, linting, CodeQL, Semgrep and dependency checks, and each check is proven able to fail ([ROADMAP.md §13](docs/planning/ROADMAP.md#13-quality-and-verification-track), [TESTING.md](TESTING.md)) |
+| **Scope** | 221 features in 17 stages, from zero to final ([FEATURES.md](docs/planning/FEATURES.md), D-126) |
+| **Work plan** | 159 work items with acceptance criteria, gates and dependencies ([ROADMAP.md](docs/planning/ROADMAP.md)) |
 | **Dates** | None. Progress is tracked by stage and gate (D-123) |
 
 ## Start here
 
 | If you want to… | Read |
 |---|---|
-| See the work items, gates and what to build next | [planning/ROADMAP.md](app/docs/planning/ROADMAP.md) |
-| See every feature Recordant will have, zero to final | [planning/FEATURES.md](app/docs/planning/FEATURES.md) |
-| See the framework spike results | [spike/report/SPIKE-REPORT.md](app/docs/spike/report/SPIKE-REPORT.md) |
-| Run and test the app | [app/README.md](app/README.md) |
-| See how we test and verify before anything ships | [ROADMAP.md §13](app/docs/planning/ROADMAP.md#13-quality-and-verification-track), the [CI workflow](.github/workflows/ci.yml) and [app/scripts/check.sh](app/scripts/check.sh) |
-| See what has been decided | [planning/DECISION-LOG.md](app/docs/planning/DECISION-LOG.md) |
-| See what is still unanswered | [planning/OPEN-QUESTIONS.md](app/docs/planning/OPEN-QUESTIONS.md) |
-| Understand the architecture | [planning/sections/20-architecture-proposal.md](app/docs/planning/sections/20-architecture-proposal.md) and [planning/docs/adr/](app/docs/planning/docs/adr/) |
-| Understand Recordant Memory | [ADR 0009](app/docs/planning/docs/adr/0009-document-memory-built-into-recordant.md) and [FEATURES.md, Stage 14](app/docs/planning/FEATURES.md#recordant-memory-the-kronomind-design-built-in-rust) |
-| Check what a word means (Document, Version, Official version, Fact…) | [planning/GLOSSARY.md](app/docs/planning/GLOSSARY.md) |
-| See what we know, assume and don't know | [planning/PROJECT-CONTEXT.md](app/docs/planning/PROJECT-CONTEXT.md) |
-| See the phases and approval gates of the planning work | [planning/MASTER-PLAN.md](app/docs/planning/MASTER-PLAN.md) |
-| See which section is being discussed | [planning/DISCUSSION-TRACKER.md](app/docs/planning/DISCUSSION-TRACKER.md) |
-| See what changed when the product became standalone | [planning/REPLAN-STANDALONE.md](app/docs/planning/REPLAN-STANDALONE.md) |
-| See the screen sketches | [planning/design/](app/docs/planning/design/README.md) |
-| Find research notes or check a citation | [planning/RESEARCH-INDEX.md](app/docs/planning/RESEARCH-INDEX.md), [planning/sources/SOURCE-REGISTER.md](app/docs/planning/sources/SOURCE-REGISTER.md) |
+| See the work items, gates and what to build next | [planning/ROADMAP.md](docs/planning/ROADMAP.md) |
+| See every feature Recordant will have, zero to final | [planning/FEATURES.md](docs/planning/FEATURES.md) |
+| See the framework spike results | [spike/report/SPIKE-REPORT.md](docs/spike/report/SPIKE-REPORT.md) |
+| Run and test the app | [Run it](#run-it) and [Test it](#test-it) below |
+| See how we test and verify before anything ships | [ROADMAP.md §13](docs/planning/ROADMAP.md#13-quality-and-verification-track), the [CI workflow](.github/workflows/ci.yml) and [scripts/check.sh](scripts/check.sh) |
+| See what has been decided | [planning/DECISION-LOG.md](docs/planning/DECISION-LOG.md) |
+| See what is still unanswered | [planning/OPEN-QUESTIONS.md](docs/planning/OPEN-QUESTIONS.md) |
+| Understand the architecture | [planning/sections/20-architecture-proposal.md](docs/planning/sections/20-architecture-proposal.md) and [planning/docs/adr/](docs/planning/docs/adr/) |
+| Understand Recordant Memory | [ADR 0009](docs/planning/docs/adr/0009-document-memory-built-into-recordant.md) and [FEATURES.md, Stage 14](docs/planning/FEATURES.md#recordant-memory-the-kronomind-design-built-in-rust) |
+| Check what a word means (Document, Version, Official version, Fact…) | [planning/GLOSSARY.md](docs/planning/GLOSSARY.md) |
+| See what we know, assume and don't know | [planning/PROJECT-CONTEXT.md](docs/planning/PROJECT-CONTEXT.md) |
+| See the phases and approval gates of the planning work | [planning/MASTER-PLAN.md](docs/planning/MASTER-PLAN.md) |
+| See which section is being discussed | [planning/DISCUSSION-TRACKER.md](docs/planning/DISCUSSION-TRACKER.md) |
+| See what changed when the product became standalone | [planning/REPLAN-STANDALONE.md](docs/planning/REPLAN-STANDALONE.md) |
+| See the screen sketches | [planning/design/](docs/planning/design/README.md) |
+| Find research notes or check a citation | [planning/RESEARCH-INDEX.md](docs/planning/RESEARCH-INDEX.md), [planning/sources/SOURCE-REGISTER.md](docs/planning/sources/SOURCE-REGISTER.md) |
+
+## What you need
+
+- Rust 1.100.1 (pinned in `rust-toolchain.toml`; `rustup` installs it on first use)
+- Node 22 or newer
+- PostgreSQL 16 or newer, with a user that may create databases (the tests make one copy per parallel test)
+- An S3-compatible server for the upload tests and the browser check. Local development uses [moto](https://github.com/getmoto/moto) (`pip install "moto[server]"`); MinIO or real S3 also work.
+- For `scripts/check.sh`: `cargo install --locked cargo-deny cargo-audit cargo-llvm-cov`, `pip install semgrep==1.189.0`, `psql`, and Python 3
+
+## Run it
+
+```bash
+cp .env.example .env
+cp .env.worker.example .env.worker
+npm install
+npm run build
+cargo build
+./target/debug/recordant key:generate
+./target/debug/recordant migrate
+```
+
+Start storage and create the buckets:
+
+```bash
+moto_server -H 127.0.0.1 -p 9000 &
+python3 scripts/s3-setup.py
+```
+
+Run the web server and, separately, the worker with its own environment:
+
+```bash
+./target/debug/recordant serve
+```
+
+```bash
+(set -a; . ./.env.worker; set +a; ./target/debug/recordant queue:work --queue=scan)
+```
+
+The web server's `.env` has keys for the quarantine bucket only. The worker's `.env.worker` adds the documents bucket keys, so only the worker can write checked files.
+
+## Database roles outside development
+
+In development the migrations create the roles they need, because the development user may create roles. Every other environment is set up once by an administrator, then migrated by an ordinary owner, and the app logs in as `recordant_app` (W1.2):
+
+```bash
+psql "$ADMIN_URL" -v owner=recordant_owner -v database=recordant -f database/provision.sql
+```
+
+```bash
+psql "$ADMIN_URL" -c '\password recordant_app'
+```
+
+Run `migrate` with `DATABASE_URL` set to the owner, then set the web server's and the worker's `DATABASE_URL` to `recordant_app`. Before starting them, check that the login cannot escape row-level security; it fails, and says why, for a superuser, a login that can bypass row-level security or create roles or databases, a member of another role, or a login that owns anything:
+
+```bash
+./target/debug/recordant db:check-login
+```
+
+`scripts/check-managed-postgres.sh` runs this whole sequence on every CI run.
+
+## Test it
+
+```bash
+REQUIRE_STORAGE=1 cargo test --locked
+```
+
+62 tests: the route sweep across two companies (2), company isolation and database guards (13), the schema read from PostgreSQL's catalog (7), sign-in and MFA (21), uploads (6), the Inbox (5), the scan job (1), the database login check (4), time zones (2) and the home page (1), plus 5 front-end unit tests (`npm test`); [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
+
+Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
+
+```bash
+scripts/check.sh
+```
+
+`scripts/check.sh --fast` leaves out the dependency and advisory scans.
+
+CI runs the same checks on every push to `main`, on pull requests, weekly and on demand: [`.github/workflows/ci.yml`](.github/workflows/ci.yml). How we write tests with Laravel for Rust, and what each kind of change must prove, is in [TESTING.md](TESTING.md). The quality rules are in [ROADMAP.md §13](docs/planning/ROADMAP.md#13-quality-and-verification-track).
+
+The browser check runs the whole flow (sign in, enrol MFA, upload with a dropped connection and a resume, scan on the worker, file, next item). It needs the web server, the worker, storage and the demo data:
+
+```bash
+./target/debug/recordant migrate:fresh
+psql postgres://recordant:recordant@127.0.0.1/recordant -v password_hash="$(node -e "console.log(require('bcryptjs').hashSync('correct horse battery', 10))")" -f scripts/demo-seed.sql
+node tests/browser/inbox-flow.cjs /tmp/recordant-shots
+```
+
+The demo sign-in is `demo@acme.test` with the password `correct horse battery`. It is for local use only.
+
+## Where things are in the code
+
+| Path | What |
+|---|---|
+| `src/tenancy.rs` | The company guard: `tenancy::within(company, ...)` sets the company for one transaction and drops to the restricted role |
+| `database/sql/` | Tables, forced row-level security, write-once triggers, roles and grants (`0004_ulid_keys.sql` is the current table shape; `0005_fail_closed.sql` makes a missing company an error) |
+| `database/provision.sql` | Roles and database an administrator creates once per environment |
+| `src/console/database_login.rs` | `db:check-login`: refuses a database login that could escape isolation |
+| `src/mfa.rs`, `src/http/handlers/auth.rs` | Two-step sign-in with an authenticator app |
+| `src/storage.rs`, `src/http/handlers/uploads.rs` | Two buckets with separate keys; resumable multipart upload |
+| `src/jobs/scan_upload.rs` | The worker's job: hash, check the real file type, move to the documents bucket, record |
+| `resources/js/lib/uploader.ts` | Browser side of the resumable upload |
+| `resources/js/pages/Inbox.tsx`, `resources/js/components/filing-panel.tsx` | The Inbox and the filing panel |
+| `tests/` | Rust tests (see [TESTING.md](TESTING.md)); `tests/browser/` holds the browser check |
+| `AGENTS.md`, `.agents/skills/` | Instructions and skills for coding agents; Claude Code finds the skills through `.claude/skills/` ([.agents/skills/README.md](.agents/skills/README.md)) |
+| `scripts/check.sh` | Every CI check, run locally before a push |
+| `deny.toml` | Licence, source and advisory rules for `cargo deny` |
 
 ## Folder layout
 
 ```text
-recordant/                      (repository root)
+recordant/                      (repository root, in the Laravel for Rust layout)
 ├── README.md                   ← this file
-├── CLAUDE.md                   ← instructions for Claude Code (imports app/AGENTS.md)
+├── AGENTS.md, CLAUDE.md        ← instructions for coding agents (CLAUDE.md imports AGENTS.md)
+├── TESTING.md, UPGRADING.md    ← how we test; how we move to a new framework release
+├── Cargo.toml, build.rs        ← the Rust crate (lib `app`, binary `recordant`)
+├── package.json, vite.config.ts, tsconfig.json ← the front end
+├── src/                        ← Rust code: routes, handlers, middleware, models, jobs, console, the company guard
+├── resources/                  ← Inertia React pages, components, styles and the root view
+├── database/                   ← migrations, their SQL, and provision.sql
+├── tests/                      ← Rust feature and database tests
+├── public/, storage/           ← served assets; files the app writes (ignored by Git)
+├── scripts/                    ← check.sh and the checks it runs
+├── .agents/skills/             ← agent skills (D-134)
+├── .claude/skills/             ← links to .agents/skills/, where Claude Code looks for them
 ├── .github/                    ← CI, CodeQL and check-the-checks workflows; CODEOWNERS
 ├── .semgrep/                   ← our Semgrep rules
-├── .claude/skills/             ← links to the agent skills in app/.agents/skills/
-└── app/                        ← the application, in the Laravel for Rust layout
-    ├── Cargo.toml, build.rs    ← the Rust crate (lib `app`, binary `recordant`)
-    ├── package.json, vite.config.ts, tsconfig.json ← the front end
-    ├── src/                    ← Rust code: routes, handlers, middleware, models, jobs, console, the company guard
-    ├── resources/              ← Inertia React pages, components, styles and the root view
-    ├── database/               ← migrations, their SQL, and provision.sql
-    ├── tests/                  ← Rust feature and database tests
-    ├── public/, storage/       ← served assets; files the app writes (ignored by Git)
-    ├── scripts/                ← check.sh and the checks it runs
-    ├── README.md, TESTING.md, UPGRADING.md, AGENTS.md
-    ├── .agents/skills/         ← agent skills (D-134)
-    └── docs/                   ← not part of the framework's layout; our documents
-        ├── planning/           ← every plan, decision and research document
-        │   ├── ROADMAP.md              ← work items, gates, dependencies and status
-        │   ├── FEATURES.md             ← every feature, zero to final, in 17 build stages (D-126)
-        │   ├── DECISION-LOG.md         ← confirmed decisions (D-001 onward)
-        │   ├── OPEN-QUESTIONS.md       ← unanswered questions, with owner
-        │   ├── MASTER-PLAN.md          ← planning phases, gates and working method
-        │   ├── PROJECT-CONTEXT.md      ← known / assumed / unknown / must-not-assume
-        │   ├── GLOSSARY.md             ← agreed vocabulary
-        │   ├── DISCUSSION-TRACKER.md   ← status of every section
-        │   ├── REPLAN-STANDALONE.md    ← the standalone re-plan (D-115 to D-128)
-        │   ├── RESEARCH-INDEX.md       ← list of research notes
-        │   ├── sections/               ← one research and decision document per topic (01–21)
-        │   ├── research/               ← raw research notes (R01–R22), cited
-        │   ├── docs/adr/               ← architecture decision records (0001–0009)
-        │   ├── appendices/             ← document-type catalogue, file-format matrix, ISO mapping
-        │   ├── design/                 ← screen sketches
-        │   ├── questionnaires/         ← for the lawyer, tax adviser and client profile
-        │   ├── meeting-guides/         ← partner meeting guides (archived after D-115)
-        │   └── sources/                ← source register (one row per source)
-        └── spike/              ← framework spike record (D-122): README and report with screenshots
+└── docs/                       ← not part of the framework's layout; our documents
+    ├── planning/               ← every plan, decision and research document
+    │   ├── ROADMAP.md              ← work items, gates, dependencies and status
+    │   ├── FEATURES.md             ← every feature, zero to final, in 17 build stages (D-126)
+    │   ├── DECISION-LOG.md         ← confirmed decisions (D-001 onward)
+    │   ├── OPEN-QUESTIONS.md       ← unanswered questions, with owner
+    │   ├── MASTER-PLAN.md          ← planning phases, gates and working method
+    │   ├── PROJECT-CONTEXT.md      ← known / assumed / unknown / must-not-assume
+    │   ├── GLOSSARY.md             ← agreed vocabulary
+    │   ├── DISCUSSION-TRACKER.md   ← status of every section
+    │   ├── REPLAN-STANDALONE.md    ← the standalone re-plan (D-115 to D-128)
+    │   ├── RESEARCH-INDEX.md       ← list of research notes
+    │   ├── sections/               ← one research and decision document per topic (01–21)
+    │   ├── research/               ← raw research notes (R01–R22), cited
+    │   ├── docs/adr/               ← architecture decision records (0001–0009)
+    │   ├── appendices/             ← document-type catalogue, file-format matrix, ISO mapping
+    │   ├── design/                 ← screen sketches
+    │   ├── questionnaires/         ← for the lawyer, tax adviser and client profile
+    │   ├── meeting-guides/         ← partner meeting guides (archived after D-115)
+    │   └── sources/                ← source register (one row per source)
+    └── spike/                  ← framework spike record (D-122): README and report with screenshots
 ```
 
 ## How the plan is organised
 
-1. **[FEATURES.md](app/docs/planning/FEATURES.md)** says *what* Recordant does: every feature, its stage and the decisions behind it.
-2. **[ROADMAP.md](app/docs/planning/ROADMAP.md)** says *how the work is cut and tracked*: work items, acceptance criteria, dependencies, gates, company and legal tasks, research tasks and owner decisions.
-3. **[DECISION-LOG.md](app/docs/planning/DECISION-LOG.md)** records every decision (D-numbers). Other documents cite decisions instead of repeating them.
+1. **[FEATURES.md](docs/planning/FEATURES.md)** says *what* Recordant does: every feature, its stage and the decisions behind it.
+2. **[ROADMAP.md](docs/planning/ROADMAP.md)** says *how the work is cut and tracked*: work items, acceptance criteria, dependencies, gates, company and legal tasks, research tasks and owner decisions.
+3. **[DECISION-LOG.md](docs/planning/DECISION-LOG.md)** records every decision (D-numbers). Other documents cite decisions instead of repeating them.
 4. **Sections, research notes and ADRs** hold the reasoning and the sources.
 
 The gates are fixed: Gate 0 (framework decision), Gate A (our own company's pilot), Gate B (first external client) and the second-client gate. Nothing ships to an audience until its gate is met.

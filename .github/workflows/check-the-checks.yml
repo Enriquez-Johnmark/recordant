@@ -1,4 +1,4 @@
-# Proves that every check can fail (ROADMAP Q1): app/scripts/check-the-checks.sh
+# Proves that every check can fail (ROADMAP Q1): scripts/check-the-checks.sh
 # plants one break per check in a throw-away copy and requires that check to
 # fail for that reason. Runs when a check or its configuration changes,
 # weekly, and on demand. It never changes main.
@@ -10,13 +10,13 @@ on:
     paths:
       - ".github/workflows/**"
       - ".semgrep/**"
-      - "app/scripts/**"
-      - "app/deny.toml"
-      - "app/.oxlintrc.json"
-      - "app/tsconfig.json"
-      - "app/rust-toolchain.toml"
-      - "app/package.json"
-      - "app/Cargo.toml"
+      - "scripts/**"
+      - "deny.toml"
+      - ".oxlintrc.json"
+      - "tsconfig.json"
+      - "rust-toolchain.toml"
+      - "package.json"
+      - "Cargo.toml"
   schedule:
     - cron: "53 3 * * 3"
   workflow_dispatch:
@@ -27,10 +27,6 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
-
-defaults:
-  run:
-    working-directory: app
 
 env:
   CARGO_TERM_COLOR: always
@@ -65,8 +61,6 @@ jobs:
         run: rustup show active-toolchain || rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: app
 
       - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
         with:
@@ -80,7 +74,7 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: app/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - name: Start S3-compatible storage, install Semgrep and the npm packages
         run: |

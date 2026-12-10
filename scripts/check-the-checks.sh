@@ -10,25 +10,24 @@
 # Needs what scripts/check.sh needs. Takes a while: it builds the copy.
 # Usage: scripts/check-the-checks.sh
 set -uo pipefail
-APP="$(cd "$(dirname "$0")/.." && pwd)"
-ROOT="$(cd "$APP/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$(mktemp -d)"
 COPY="$WORK/repo"
 LOG="$WORK/log"
 # Share the build cache with the real app so the copy builds faster.
-export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$APP/target/check-the-checks}"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target/check-the-checks}"
 export REQUIRE_STORAGE=1
 
 cleanup() { git -C "$ROOT" worktree remove --force "$COPY" >/dev/null 2>&1; rm -rf "$WORK"; }
 trap cleanup EXIT
 
 git -C "$ROOT" worktree add --detach --quiet "$COPY" HEAD
-cp "$APP/.env" "$COPY/app/.env"
-ln -s "$APP/node_modules" "$COPY/app/node_modules"
-cd "$COPY/app"
+cp "$ROOT/.env" "$COPY/.env"
+ln -s "$ROOT/node_modules" "$COPY/node_modules"
+cd "$COPY"
 
 missed=()
-reset() { git -C "$COPY" checkout --quiet -- . && git -C "$COPY" clean -fdq -e app/.env -e app/node_modules; }
+reset() { git -C "$COPY" checkout --quiet -- . && git -C "$COPY" clean -fdq -e .env -e node_modules; }
 
 # check NAME EXPECTED-TEXT SEED-FUNCTION COMMAND...
 #   Runs COMMAND on the clean copy (must pass), plants the break, runs it
@@ -80,7 +79,7 @@ seed_licence()   {
   cargo metadata --format-version 1 >/dev/null 2>&1 # refresh Cargo.lock for the copy
 }
 seed_semgrep()   { append src/tenancy.rs $'pub fn planted_clock() -> std::time::SystemTime {\n    std::time::SystemTime::now()\n}'; }
-seed_skills()    { rm ../.claude/skills/inertia-frontend; }
+seed_skills()    { rm .claude/skills/inertia-frontend; }
 seed_unit()      { sed -i "/timeZone: 'Asia\/Manila',/d" resources/js/lib/format.ts; }
 seed_isolation() { sed -i '/SET LOCAL ROLE recordant_app/,+2d' src/tenancy.rs; }
 seed_sweep()     { sed -i 's|        route.post("/logout", auth::logout);|&\n        route.get("/inbox/{document}", inbox::show);|' src/routes/web.rs; }
@@ -92,7 +91,7 @@ coverage_run() {
   cargo llvm-cov --locked --json --summary-only --output-path "$WORK/coverage.json" >/dev/null 2>&1 &&
     python3 scripts/check-coverage.py "$WORK/coverage.json"
 }
-semgrep_run() { (cd .. && semgrep scan --metrics=off --error --quiet --config .semgrep/recordant.yml app); }
+semgrep_run() { semgrep scan --metrics=off --error --quiet --config .semgrep/recordant.yml --exclude node_modules --exclude target --exclude public/build .; }
 
 check "Ignored-test check"         "without a reason"                       seed_ignored   scripts/check-ignored-tests.sh
 check "Rust formatting"            "planted_badly_formatted"                seed_format    cargo fmt --all --check

@@ -61,12 +61,12 @@ if [[ "${1:-}" != "--fast" ]]; then
   npm audit signatures
 
   step "Semgrep (registry rules and .semgrep/recordant.yml)"
-  (cd .. && semgrep scan --metrics=off --error --quiet \
+  semgrep scan --metrics=off --error --quiet \
     --config p/rust --config p/typescript --config p/react \
     --config p/github-actions --config p/secrets --config p/sql-injection \
     --config .semgrep/recordant.yml \
-    --exclude app/node_modules --exclude app/target --exclude app/public/build \
-    app .github)
+    --exclude node_modules --exclude target --exclude public/build \
+    .
 fi
 
 printf '\nAll checks passed.\n'

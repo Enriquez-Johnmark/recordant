@@ -1,1 +1,11 @@
 .DS_Store
+/target
+/node_modules
+/public/build
+/public/hot
+/bootstrap/ssr
+/storage/app/*
+/storage/logs/*
+.env
+.env.testing
+.env.worker
