@@ -12,6 +12,7 @@ Everything Recordant will do, from the first line of code to the final product, 
 - A stage can start before the previous one ends. The **gates** are fixed: nothing ships to that audience until its gate is met.
 - **Build order inside Stages 1–7 follows D-104:** company guard → Document model → **log writer** → file pipeline → capture → search and OCR → Links → operations. In practice, F5.1–F5.6 (log writer, "no log, no access") are built during Stage 2, before downloads and previews ship in Stage 3. The rest of Stage 5 (chain, digest, fixity) can follow.
 - There are no dates (D-123), and pricing is not decided (D-126). Usage is still measured (D-097).
+- The work items that deliver these features, with acceptance criteria, dependencies and status, are in [ROADMAP.md](ROADMAP.md).
 
 | Stage | Theme | Ends with |
 |---|---|---|
