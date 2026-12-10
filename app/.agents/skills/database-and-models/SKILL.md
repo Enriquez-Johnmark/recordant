@@ -33,7 +33,7 @@ Adapted from the Laravel for Rust starter template's skill (see `../README.md`).
 
 - Migrations are Rust files in `database/migrations/`, compiled in by `build.rs`. Each runs in a transaction (`tx: &mut Transaction<'_>`).
 - **In Recordant:** migrations are forward-only and **never edited after they are committed**, even before anything is deployed. Write a new migration instead. A rebuild that would lose data must refuse to run when rows exist (see `database/sql/0004_ulid_keys.sql`).
-- **In Recordant:** our own tables are created in SQL files (`database/sql/000N_name.sql`) run with `tx.query(include_str!(...)).unprepared()`, because row-level security, policies, grants, triggers and roles have no schema-builder helpers. Framework tables (users, sessions, cache, queue) use the framework's macros and stay as the framework made them.
+- **In Recordant:** our own tables are created in SQL files (`database/sql/000N_name.sql`) run with `tx.query(include_str!(...)).unprepared()`, because row-level security, policies, grants, triggers and roles have no schema-builder helpers. Framework tables (users, sessions, cache, queue) use the framework's macros, except that their time columns were converted to `timestamptz` (`0006_time_zones.sql`).
 - A new company table needs:
   - forced row-level security;
   - a `company_isolation` policy `TO recordant_app, recordant_purge`;
@@ -43,6 +43,7 @@ Adapted from the Laravel for Rust starter template's skill (see `../README.md`).
   - `timestamptz` columns.
 
   `tests/schema.rs` checks all of these from PostgreSQL's catalog, plus the exact grants of every role.
+- **In Recordant:** every time column is `timestamptz`, never `timestamp`. The framework sends times as `timestamptz`, and its schema builder's `timestamp()`, `timestamps()` and `soft_deletes()` make columns without a time zone, which read back shifted by the server's offset (eight hours on a Manila server). After a framework migration that adds one, convert it in a new SQL migration; `timestamps_carry_a_time_zone` allows none. A date with no time of day is a `date`.
 - Migrations must work as an ordinary owner with no `SUPERUSER` or `BYPASSRLS` (managed PostgreSQL). `scripts/check-managed-postgres.sh` runs them that way. A security-definer function gets its own unprivileged owner (see `0003_company_lookup.sql`).
 - Several test databases on one server run migrations at the same moment, so creating a cluster-wide object (a role) must be safe against that race (see `0002_tenancy.sql`).
 - A unique index on a live table is built `CONCURRENTLY` in its own migration taking `&AnyConnection` (no transaction).

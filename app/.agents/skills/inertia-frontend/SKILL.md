@@ -30,7 +30,7 @@ Adapted from the Laravel for Rust starter template's skill (see `../README.md`).
 - Use Inertia's `<Link>` for internal links, and `<Form>` or `useForm` for forms.
 - **In Recordant:** accessibility is checked by oxlint's jsx-a11y rules. Every input has a label, images have `alt`, nothing clickable is a bare `div`, and no `autoFocus`.
 - **In Recordant:** never use `dangerouslySetInnerHTML`; render document text as React children (Semgrep enforces this).
-- **In Recordant:** show times in Asia/Manila through the helpers in `resources/js/lib/format.ts` (W1.12).
+- **In Recordant:** show times only through `formatTime` in `resources/js/lib/format.ts` (W1.12). It shows Asia/Manila time whatever the viewer's zone is, and refuses a string without an offset. `toLocaleString`, `Intl.DateTimeFormat` and `getHours()` elsewhere fail Semgrep (`recordant.times-shown-through-format`).
 
 ## Checks (not Vite Plus)
 
@@ -38,6 +38,7 @@ Adapted from the Laravel for Rust starter template's skill (see `../README.md`).
 
 ```sh
 npm run typecheck   # tsc --noEmit
+npm test            # unit tests (*.test.ts, Node's test runner, in UTC)
 npm run lint        # oxlint, warnings are errors
 npx vite build      # production build
 ```

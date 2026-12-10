@@ -40,6 +40,7 @@ A superuser skips row-level security. So:
 - Bind every fake to a named variable (`let queue = queue::fake();`). `let _ = ...` drops it at once.
 - Use `app.travel(61.minutes())` and similar, never sleep. Code must read the time through `laravel::now()` / `mfa::now()`.
 - Swap container services with `app.swap(...)`.
+- CI's PostgreSQL runs in Asia/Manila time, and local servers usually in UTC. For a time-sensitive database test, set the zone inside the test as `tests/time.rs` does, so it proves the same thing everywhere.
 
 ## Prove the test can fail
 
