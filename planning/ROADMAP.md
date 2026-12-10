@@ -616,3 +616,226 @@ Goal: prove that Laravel for Rust can carry Recordant before anything else is bu
 
 ---
 
+### Stage 1 — Accounts, companies, login and isolation
+
+Goal: two companies fully isolated, with tests. Build order starts with the company guard (D-104). **Ends with:** two companies fully isolated; the isolation suite blocks every release.
+
+#### W1.1 — Companies and our staff console
+
+**Status:** Pending · **Features:** F1.1, F1.13 · **Decisions:** D-095, D-124 · **Depends on:** W1.2
+
+**Objective:** Each client organisation is a company, created by our staff, who can manage companies but never see their documents.
+
+**Scope**
+- Company record (name, legal name, TIN, status, settings) with a ULID.
+- Staff console: create, suspend and reactivate companies; see usage numbers (storage, OCR pages, users).
+- Staff accounts are separate from company users and always need MFA.
+- No route in the console returns document names, details, text or files.
+
+**Not in scope:** public sign-up (W15.6); support access to content (W9.1).
+
+**Acceptance criteria**
+- [ ] Our staff create a company and its first admin invitation.
+- [ ] A suspended company's users cannot sign in; their data is untouched.
+- [ ] A test walks every console route and finds no document content in any response.
+- [ ] Every console action is in the Security log (W1.10).
+
+**Tests:** feature tests; the console route sweep.
+
+#### W1.2 — Fail-closed company guard and row-level security
+
+**Status:** Pending · **Features:** F1.8, F1.9, F1.10 · **Decisions:** D-052, D-075, D-104, D-121; ADR 0003, ADR 0008 · **Depends on:** W0.8
+
+**Objective:** No query, job or command can run without a known company, and the database refuses cross-company access even if the code is wrong.
+
+**Scope**
+- A company context set once per request, job or command; any data access without it stops with an error.
+- `SET LOCAL app.company_id` inside each transaction; the policy function `app_company_id()`; forced row-level security on every company table.
+- Composite keys `(company_id, id)` with ULIDs; foreign keys include `company_id`, so a row can't point at another company's row.
+- Production login role **is** the app role (no switching to a stronger role); roles made by provisioning, not migrations (spike follow-up 3).
+- Another company's IDs return 404, the same as IDs that don't exist.
+- A migration check: a new company table without row-level security fails the build.
+
+**Acceptance criteria**
+- [ ] A query with no company context raises an error and returns nothing.
+- [ ] A queued job without a company stops before touching data.
+- [ ] Reading, updating or moving a row into another company fails in the database even when the app's check is bypassed in a test.
+- [ ] Company A asking for company B's Document ID gets the same 404 as a missing ID, with no timing or wording difference visible to the user.
+- [ ] The migration check fails on a test table without row-level security.
+- [ ] The app's database login has no superuser or `BYPASSRLS` right (tested).
+
+**Tests:** isolation tests; database-level tests; migration check.
+
+#### W1.3 — Login, verification, reset and lockout
+
+**Status:** Pending · **Features:** F1.4 · **Decisions:** D-058 · **Depends on:** W1.2
+
+**Objective:** Safe sign-in with email and password.
+
+**Scope**
+- Email and password sign-in; email verification before first use; password reset by an emailed link that works once and expires.
+- Lockout and slow-down after repeated failures, per account and per IP address.
+- Password rules: a minimum length and a check against common and breached passwords; no forced periodic changes.
+- Messages never say whether an email address has an account.
+
+**Acceptance criteria**
+- [ ] An unverified user cannot open company pages.
+- [ ] A reset link works once and expires.
+- [ ] Repeated failures lock the account for a set time, and the lock is in the Security log.
+- [ ] The sign-in and reset pages answer the same way for known and unknown addresses.
+
+**Tests:** feature tests; time-travel tests for expiry.
+
+#### W1.4 — Invitations
+
+**Status:** Pending · **Features:** F1.2 · **Decisions:** D-124 · **Depends on:** W1.1, W1.3
+
+**Objective:** Company admins bring users in by email.
+
+**Scope**
+- Invite by email with a role; the invitation expires; it can be re-sent or cancelled.
+- The invited person sets a password (or joins with an existing account, see W1.5).
+
+**Acceptance criteria**
+- [ ] An expired or cancelled invitation can't be used.
+- [ ] An invitation joins the person to the inviting company only.
+- [ ] Invitations sent, accepted and cancelled are logged.
+
+**Tests:** feature tests; isolation test (an invitation link for company A never grants company B).
+
+#### W1.5 — Several companies per user and the company switcher
+
+**Status:** Pending · **Features:** F1.3 · **Decisions:** D-124, D-058 · **Depends on:** W1.4, W1.6
+
+**Objective:** One login can belong to several companies, and every request works in exactly one of them.
+
+**Scope**
+- Membership table (user, company, roles); a company switcher in the header.
+- Switching companies asks for MFA again for everyone (D-058).
+- Open tabs from the old company stop working after a switch rather than showing mixed data.
+
+**Acceptance criteria**
+- [ ] A user in companies A and B sees only A's data while in A, on every page and API response.
+- [ ] Switching needs a fresh MFA code.
+- [ ] A request from a tab still set to the old company is refused.
+
+**Tests:** isolation tests with a shared user.
+
+#### W1.6 — MFA: authenticator app, passkeys, recovery
+
+**Status:** Pending · **Features:** F1.5 · **Decisions:** D-058 · **Depends on:** W1.3
+
+**Objective:** Strong second factors, never SMS.
+
+**Scope**
+- Authenticator app (TOTP, from the spike) and passkeys (WebAuthn).
+- One-time recovery codes; a company admin can reset another user's MFA (logged, password re-entry).
+- MFA required for company admins and our staff; a company setting can require it for everyone (W7.1).
+
+**Acceptance criteria**
+- [ ] A passkey and an authenticator app can both be enrolled and used.
+- [ ] Each recovery code works once.
+- [ ] There is no SMS option anywhere.
+- [ ] An admin without MFA cannot open admin pages.
+
+**Tests:** feature tests; WebAuthn test helper.
+
+#### W1.7 — Sessions
+
+**Status:** Pending · **Features:** F1.6 · **Decisions:** D-058 · **Depends on:** W1.3
+
+**Objective:** Sessions end after 60 idle minutes or 12 hours in total.
+
+**Scope**
+- Idle and absolute limits; companies may set a shorter idle time.
+- A user sees and ends their other sessions; a password change ends them all.
+
+**Acceptance criteria**
+- [ ] Idle and absolute limits enforced (time-travel tests).
+- [ ] A company's shorter idle time applies to its users.
+- [ ] Changing a password ends every other session.
+
+**Tests:** feature tests.
+
+#### W1.8 — Roles and abilities
+
+**Status:** Pending · **Features:** F1.7 · **Decisions:** D-054, D-092 · **Depends on:** W1.2
+
+**Objective:** Company-wide abilities, grouped into roles per company.
+
+**Scope**
+- Abilities: `use`, `download`, `export`, `admin`, and Inbox reviewer.
+- Preset roles (for example Admin, Staff, Viewer) that a company can copy and change.
+- One checking function used by every page, job and API route.
+
+**Not in scope:** Folder access levels (W2.7).
+
+**Acceptance criteria**
+- [ ] A user without `download` gets no download button and a 403 on the download route.
+- [ ] A user without `export` cannot start an export.
+- [ ] Role changes are logged with old and new values and need password re-entry.
+
+**Tests:** feature tests; ability matrix test.
+
+#### W1.9 — Password re-entry
+
+**Status:** Pending · **Features:** F1.11 · **Decisions:** R20 3.8 · **Depends on:** W1.3
+
+**Objective:** Ask for the password again before dangerous actions.
+
+**Scope:** permanent delete, access changes, export, and approving support access. A successful re-entry lasts a few minutes.
+
+**Acceptance criteria**
+- [ ] Each listed action is refused without a recent re-entry.
+- [ ] Failed re-entries count toward lockout.
+
+**Tests:** feature tests.
+
+#### W1.10 — Security log
+
+**Status:** Pending · **Features:** F1.12 · **Decisions:** D-060 · **Depends on:** W1.3, W2.4
+
+**Objective:** Our own log of security events, separate from the client's Activity log.
+
+**Scope:** sign-ins, failures, lockouts, MFA changes, refused access, company switches, staff console actions and (later) support access. No document content or search terms.
+
+**Acceptance criteria**
+- [ ] Each listed event writes one row with time, user, company, IP address and device.
+- [ ] No row holds a document name, detail value or search term (scanned by a test).
+
+**Tests:** feature tests. **Follow-up:** copy outside the database and retention in W5.5.
+
+#### W1.11 — Isolation test suite and route sweep
+
+**Status:** Pending · **Features:** F1.14 · **Decisions:** D-052, RK-77 · **Depends on:** W1.2
+
+**Objective:** An automatic proof, on every change, that company A never sees company B.
+
+**Scope**
+- Two-company fixtures with matching data shapes and look-alike names.
+- A route sweep: every route is called as company A with company B's IDs and must answer 404 or an empty result.
+- A check that fails when a new route is not in the sweep.
+- The suite runs in continuous integration and blocks merging and releases.
+
+**Acceptance criteria**
+- [ ] Removing a company filter in a test branch makes the suite fail.
+- [ ] Adding a route without adding it to the sweep fails the build.
+- [ ] The suite runs on every pull request.
+
+**Tests:** the suite itself.
+
+#### W1.12 — Time handling
+
+**Status:** Pending · **Features:** F1.15 · **Decisions:** D-063, D-121 · **Depends on:** W0.8
+
+**Objective:** Times are stored once, correctly, and shown in Philippine time.
+
+**Scope:** `timestamptz` in UTC everywhere; display in Asia/Manila; date-only fields stored as dates; an alert when the server clock drifts more than 1 second (W7.6).
+
+**Acceptance criteria**
+- [ ] A schema check finds no `timestamp without time zone` columns.
+- [ ] Pages show Manila time; exports state the time zone.
+
+**Tests:** schema check; feature tests.
+
+---
