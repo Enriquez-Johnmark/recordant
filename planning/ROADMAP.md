@@ -1480,3 +1480,73 @@ Goal: a tamper-evident log and fixity checks. The log writer itself was built in
 
 ---
 
+### Stage 6 — Contacts, Projects and Links
+
+Goal: Documents connected to clients and projects without copies. **Ends with:** a Document can be linked to several Contacts and Projects, and their pages show only what the viewer may open.
+
+#### W6.1 — Contacts
+
+**Status:** Pending · **Features:** F6.1 · **Decisions:** D-120 · **Depends on:** W1.2
+
+**Objective:** The people and organisations a company deals with.
+
+**Scope:** clients, suppliers, people and agencies: name, kind, TIN, address and contact persons; CSV import with a preview and error report.
+
+**Acceptance criteria**
+- [ ] A CSV of 1,000 Contacts imports with row-level errors reported and nothing half-imported.
+- [ ] TINs are validated and normalised (W4.5 format).
+
+**Tests:** feature tests; import tests.
+
+#### W6.2 — Projects
+
+**Status:** Pending · **Features:** F6.2 · **Decisions:** D-120 · **Depends on:** W6.1
+
+**Objective:** The work a company's Documents belong to.
+
+**Scope:** name, code, Contact, status and dates. The word for Project is set by industry packs (Matter, Case, Job, Loan) later (W13.1).
+
+**Acceptance criteria**
+- [ ] A Project belongs to at most one main Contact and can be filtered by status.
+- [ ] The display word can be changed per company without code changes.
+
+**Tests:** feature tests.
+
+#### W6.3 — Labelled Links
+
+**Status:** Pending · **Features:** F6.3, F6.5, F6.6 · **Decisions:** D-019, D-069, D-120 · **Depends on:** W6.2, W3.7
+
+**Objective:** One Document can belong to many Contacts and Projects without copies.
+
+**Scope**
+- Links with configurable types ("contract of", "receipt for").
+- Choose Contacts and Projects in the Inbox filing panel and on the Document page.
+- Deleting a Contact or Project keeps its Documents and Links; the Link is marked "deleted" and logged.
+- Contact and Project filters added to search (W4.6).
+
+**Acceptance criteria**
+- [ ] One Document linked to three Contacts is stored once.
+- [ ] Deleting a Project leaves its Documents in place, with the Link shown as deleted.
+- [ ] Search can filter by Contact and Project.
+
+**Tests:** feature tests.
+
+#### W6.4 — Contact and Project pages
+
+**Status:** Pending · **Features:** F6.4, F6.7, F6.8 · **Decisions:** D-056, D-093, D-113, D-120 · **Depends on:** W6.3, W2.9
+
+**Objective:** See everything about a client or project in one place, but only what you may open.
+
+**Scope**
+- Every linked Document by type, with a timeline.
+- A Documents panel with "attach": a file attached there is checked and filed directly, not through the Inbox.
+- Every company user with `use` sees Contacts and Projects; the Documents panel shows only Documents the viewer may open.
+
+**Acceptance criteria**
+- [ ] The panel count equals the Documents the viewer can open.
+- [ ] A file attached on a Project page goes through the virus scan and is filed with the Link.
+
+**Tests:** feature tests; leak test.
+
+---
+
