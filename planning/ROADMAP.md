@@ -20,6 +20,7 @@ There are **no dates and no effort sizes** (D-123). Order comes from stages, gat
 10. [Company, legal and research tracks](#10-company-legal-and-research-tracks)
 11. [Definition of done](#11-definition-of-done)
 12. [Keeping this roadmap true](#12-keeping-this-roadmap-true)
+13. [Quality and verification track](#13-quality-and-verification-track)
 
 ---
 
@@ -34,6 +35,7 @@ There are **no dates and no effort sizes** (D-123). Order comes from stages, gat
 | `G` | A gate | G-A own-company pilot |
 | `CT` | A company or legal task (not developer work) | CT-01 NPC registration |
 | `RS` | A research task | RS-01 government rules |
+| `Q` | A quality and verification item (§13), running across all stages | Q5 Database verification |
 | `PD` | A decision waiting for the owner | PD-01 go or fall back |
 | `D`, `OQ`, `RK` | Decision, open question, risk, from [DECISION-LOG.md](DECISION-LOG.md), [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md) and [Section 19](sections/19-risk-register.md) | D-052 |
 
@@ -109,7 +111,7 @@ These come from decisions and are not repeated on each item.
 | 15 | Platform and growth | W15.1–W15.11 | API, integrations, mobile, sign-up, billing, SSO | Pending |
 | 16 | Scale and enterprise | W16.1–W16.9 | Bigger search, own keys, government hosting | Pending |
 
-**Total: 159 work items** covering all 221 features in [FEATURES.md](FEATURES.md), plus 15 company and legal tasks, 9 research tasks and 6 owner decisions (§10, §5).
+**Total: 159 work items** covering all 221 features in [FEATURES.md](FEATURES.md), plus 8 quality and verification items that run across every stage, 15 company and legal tasks, 9 research tasks and 6 owner decisions (§13, §10, §5).
 
 A stage may start before the previous one ends; **a gate never moves**: nothing ships to that audience until its gate is met.
 
