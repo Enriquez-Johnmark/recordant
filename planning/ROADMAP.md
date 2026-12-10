@@ -839,3 +839,238 @@ Goal: two companies fully isolated, with tests. Build order starts with the comp
 **Tests:** schema check; feature tests.
 
 ---
+### Stage 2 — Documents, Versions, types, Folders and permissions
+
+Goal: Documents can be created, versioned and protected. The log writer (W2.4) is built here, before any download or preview exists (D-104). **Ends with:** a user can create a Document in a Folder, add Versions, mark one Official, and only permitted people can see it.
+
+#### W2.1 — Core Document model
+
+**Status:** Pending · **Features:** F2.1 · **Decisions:** D-035, D-075; ADR 0004 · **Depends on:** W1.2
+
+**Objective:** The tables everything else rests on: Document → Versions → Original file and Derived files.
+
+**Scope**
+- Tables for Documents, Versions, Original files and Derived files, all company-scoped with composite keys.
+- Versions and Original files are write-once: database triggers refuse updates and deletes, except by the purge role (D-101).
+- An Original file records its SHA-256, size, media type and storage key; the row is written only after the object exists in storage ("object before row", D-100).
+
+**Acceptance criteria**
+- [ ] Updating or deleting a Version or Original-file row as the app role fails in the database.
+- [ ] A Version cannot point at another company's Document (database test).
+- [ ] A Derived file always names the Version it came from.
+
+**Tests:** database tests; isolation tests.
+
+#### W2.2 — Version states, Official marking and Drafts
+
+**Status:** Pending · **Features:** F2.2, F2.3, F2.4 · **Decisions:** D-036, D-037, D-038 · **Depends on:** W2.1, W2.4, W2.7
+
+**Objective:** It is always clear which Version is the official one.
+
+**Scope**
+- States: Draft → Official → Superseded, plus Withdrawn (reason required). At most one Official Version, enforced by a unique partial index.
+- Only Manage holders mark Official, withdraw or restore, with an optional note; every change is logged.
+- A later upload is a Draft that shows "based on vN".
+- A Superseded Version can be restored to Official.
+
+**Acceptance criteria**
+- [ ] Two Official Versions of one Document cannot exist (database test).
+- [ ] Withdrawing without a reason is refused.
+- [ ] A Contribute holder cannot mark Official (403).
+- [ ] Each state change writes a log entry with old and new state.
+
+**Tests:** feature tests; database tests.
+
+#### W2.3 — Document types: presets and custom types
+
+**Status:** Pending · **Features:** F2.5, F2.6 · **Decisions:** D-023, D-024, D-071 · **Depends on:** W2.1
+
+**Objective:** Documents have types that fit Philippine paperwork, and companies can add their own.
+
+**Scope**
+- The 22 general Philippine presets (Sales Invoice, Invoice (purchase), Payment Receipt with the "OR" alias, BIR 2307, SEC GIS, Mayor's Permit, Contract and the rest) loaded as setup data.
+- Companies rename presets and add types; each type can have type-specific fields (text, number, amount, date, choice).
+- Aliases per type (used by search in W4.5).
+
+**Acceptance criteria**
+- [ ] A new company starts with the 22 presets.
+- [ ] Renaming a preset in company A doesn't change it in company B.
+- [ ] A custom field appears on Documents of that type only.
+
+**Tests:** feature tests; isolation tests.
+
+#### W2.4 — Log writer and "no log, no access"
+
+**Status:** Pending · **Features:** F5.1–F5.6 · **Decisions:** D-060, D-061, D-063, D-101, R20 7.5 · **Depends on:** W2.1
+
+**Objective:** Every event is logged by our own small log writer, and nothing is served if its log entry can't be written.
+
+**Scope**
+- One log-writing service used by all code; the event list in [Section 09](sections/09-audit-trails-and-integrity.md).
+- Two logs: the client's Activity log and our Security log; no document content or search terms in either.
+- Downloads and exports logged one by one; views grouped per person, per Version, per 10 minutes.
+- Who sees what: changes for Contribute and above; views, IP addresses and devices only for Manage holders and admins.
+- "No log, no access": a download or preview is refused if the log write fails.
+- Insert-and-read-only database user for log tables, blocking triggers, and a separate purge user for exit and erasure.
+
+**Acceptance criteria**
+- [ ] With the log table made unwritable in a test, a download returns an error and no file.
+- [ ] Ten views by one person of one Version in 10 minutes make one log entry.
+- [ ] `UPDATE` and `DELETE` on log tables fail for the app role.
+- [ ] A View-only user does not see IP addresses or views in the log.
+- [ ] No log row contains a search term (test).
+
+**Tests:** feature tests; database tests. **Follow-up:** hash chain and digest in W5.1–W5.2.
+
+#### W2.5 — Details and details history
+
+**Status:** Pending · **Features:** F2.7, F2.8 · **Decisions:** D-043, D-071 · **Depends on:** W2.3, W2.4
+
+**Objective:** Each Document carries typed details that can be filtered and sorted, with every change on record.
+
+**Scope**
+- Standard details: document date, reference number, amount (with currency), expiry date, event date. Plus type-specific details from W2.3.
+- Details belong to the Document, not to a Version; every change logs old and new values.
+- Filters and sorting on standard details in Folder lists.
+
+**Acceptance criteria**
+- [ ] Amounts are stored as exact decimals with a currency, not floating point.
+- [ ] Changing a detail writes a log entry with old and new values.
+- [ ] A Folder list can be filtered by date range and sorted by amount.
+
+**Tests:** feature tests.
+
+#### W2.6 — Paper original, revision label, expiry and sensitivity
+
+**Status:** Pending · **Features:** F2.9, F2.10, F2.11, F2.12 · **Decisions:** D-026, D-035, D-038, D-098a · **Depends on:** W2.5
+
+**Objective:** Record the facts about a Document that matter in an office: where the paper is, its revision, whether it has expired and how sensitive it is.
+
+**Scope**
+- Paper original: kept? where? custodian? on every Document type.
+- Revision label and Issue status ("Rev C", "For Construction"), separate from Official.
+- "Expired" badge from the expiry date (a badge, not a state).
+- Sensitivity label: Public, Internal, Confidential, Sensitive personal information. It suggests a Folder and **never grants access**.
+
+**Acceptance criteria**
+- [ ] A Document past its expiry date shows "Expired" and keeps its Version state.
+- [ ] Changing the sensitivity label changes nobody's access (test).
+- [ ] Paper-original fields are on every Document type, including custom ones.
+
+**Tests:** feature tests.
+
+#### W2.7 — Folders and access levels
+
+**Status:** Pending · **Features:** F2.15, F2.16 · **Decisions:** D-053, D-093; ADR 0006 · **Depends on:** W2.1, W1.8
+
+**Objective:** Folders alone decide who can open a Document.
+
+**Scope**
+- A Folder tree; each Document lives in one Folder.
+- Grants of View, Contribute or Manage to roles or users. Subfolders inherit, unless marked Restricted.
+- The access check runs inside database queries (a permitted-Folders set), so lists and counts are filtered, not trimmed afterwards.
+- No per-Document permissions.
+
+**Acceptance criteria**
+- [ ] A user with View on a Folder opens its Documents; without it they get 404.
+- [ ] A Restricted subfolder does not inherit its parent's grants.
+- [ ] Moving a Document to another Folder changes who can see it immediately.
+- [ ] Every grant change is logged and needs password re-entry.
+
+**Tests:** feature tests; access-matrix test across roles, users and inheritance.
+
+#### W2.8 — Confidential folders
+
+**Status:** Pending · **Features:** F2.17 · **Decisions:** D-055 · **Depends on:** W2.7, W2.4
+
+**Objective:** Some Folders are closed even to company admins.
+
+**Scope:** admins don't see a Confidential folder's contents. An admin can add themselves, which is logged and announced to the folder's Manage holders.
+
+**Acceptance criteria**
+- [ ] An admin without a grant gets no Documents, counts or search results from a Confidential folder.
+- [ ] An admin adding themselves creates a log entry and a notice to the Manage holders.
+
+**Tests:** feature tests; leak test (counts and empty states).
+
+#### W2.9 — "Why can I see this?", "Who can see this?" and no hints
+
+**Status:** Pending · **Features:** F2.18, F2.19 · **Decisions:** D-020, D-056 · **Depends on:** W2.7, W2.8
+
+**Objective:** Users can understand access, and nothing reveals what they can't open.
+
+**Scope**
+- Panels on each Document and Folder: "Why can I see this?" (the grant that applies) and "Who can see this?" (shown to Manage holders).
+- No hints: lists, counts, snippets, panels, previews, the log and empty states reflect only what the viewer may open.
+
+**Acceptance criteria**
+- [ ] A Folder with 10 Documents, 3 of them in a Restricted subfolder the viewer can't open, shows 7 everywhere.
+- [ ] An empty state reads the same whether nothing exists or nothing is visible.
+- [ ] "Who can see this?" lists roles and users that match the access check.
+
+**Tests:** feature tests; leak tests.
+
+#### W2.10 — Trash and permanent delete
+
+**Status:** Pending · **Features:** F2.13 · **Decisions:** D-041, D-082 · **Depends on:** W2.2, W1.9
+
+**Objective:** Mistakes can be undone, and permanent deletion is rare and on record.
+
+**Scope**
+- Restorable Trash with no automatic purge.
+- Permanent delete: company admin only, password re-entry, a reason and a category (clean-up/mistake, disposal, data-subject erasure; see W7.4).
+- An Official Version can't be deleted, only withdrawn.
+
+**Acceptance criteria**
+- [ ] A trashed Document can be restored with its Versions and details.
+- [ ] Nothing leaves Trash without an admin action.
+- [ ] Permanent delete without a reason and category is refused.
+- [ ] Deleting an Official Version is refused with a message to withdraw it instead.
+
+**Tests:** feature tests.
+
+#### W2.11 — Signed PDFs left untouched
+
+**Status:** Pending · **Features:** F2.14 · **Decisions:** D-031, D-049 · **Depends on:** W2.1
+
+**Objective:** Signed or e-notarised PDFs are never rewritten.
+
+**Scope:** detect PDF signatures on arrival; mark the Version as signed; every later step (OCR, PDF/A) writes Derived files only.
+
+**Acceptance criteria**
+- [ ] A signed test PDF keeps its exact hash after the whole pipeline runs.
+- [ ] Signed PDFs get a text sidecar, never an OCR layer inside the file.
+
+**Tests:** pipeline test with signed sample PDFs.
+
+#### W2.12 — Saved filters
+
+**Status:** Pending · **Features:** F2.20 · **Decisions:** D-110d · **Depends on:** W2.5
+
+**Objective:** Users keep the filters they use often.
+
+**Scope:** save, name and share filters within a company; a built-in filter "Documents with no Official version".
+
+**Acceptance criteria**
+- [ ] A saved filter shows only Documents the current viewer may open, whoever saved it.
+- [ ] The built-in filter is on every company.
+
+**Tests:** feature tests; leak test.
+
+#### W2.13 — Document page and Folder list screens
+
+**Status:** Pending · **Features:** F2.21 · **Decisions:** D-111–D-114, D-119 · **Depends on:** W2.2, W2.5, W2.9
+
+**Objective:** The two main screens, built from the agreed sketches ([design/screens/](design/screens/)) with shadcn/ui.
+
+**Scope:** Document page (Versions, details, paper original, panels, log); Folder list (filters, sorting, saved filters). Keyboard use, WCAG 2.2 AA, phone layouts.
+
+**Acceptance criteria**
+- [ ] Both screens match the sketches' layout and content.
+- [ ] An automated accessibility check (for example axe) reports no serious issues.
+- [ ] Both screens work with the keyboard alone and on a phone-sized screen.
+
+**Tests:** browser tests; accessibility check.
+
+---
+
