@@ -102,6 +102,8 @@ Assertions:
 Things to know:
 
 - **The test connection is a superuser in CI** (the PostgreSQL service user). Superusers ignore row-level security. Isolation tests must therefore run their queries inside `tenancy::within(company, ...)`, which sets the company and drops to the restricted `recordant_app` role, exactly as the application does. A query outside it proves nothing about isolation.
+- **A superuser also hides ownership bugs.** Code that works only because its owner skips row-level security passes every test. `scripts/check-managed-postgres.sh` runs the migrations as an ordinary user, as on managed PostgreSQL, and checks isolation and the sign-in lookup there. It found that the sign-in lookup returned nothing under an ordinary owner (fixed in migration `2026_12_10_000000`). It runs in CI before the tests, on a new server, and in `scripts/check.sh`.
+- **Refusals must fail for the right reason.** Use `refused(result, "reason")` (in `tests/tenancy.rs`), not `assert!(result.is_err())`: any error, even a typo in the SQL, would satisfy the second.
 - **Rows are not visible to other processes.** A worker started outside the test cannot see them. Jobs are tested by running them in the test (the queue is `sync`); the separate-worker path is covered by the browser check.
 - **Migrations must be safe to run in parallel on an empty server.** Each CI run starts with a new PostgreSQL server, and the test copies migrate at the same time. Cluster-wide objects such as roles must be created in a way that tolerates a parallel run (see `database/sql/0002_tenancy.sql`). The first CI run found this bug.
 
@@ -157,18 +159,26 @@ CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)) runs the same che
 
 ## 5. The current suite
 
-28 tests:
+36 tests:
 
 | File | Tests | What they prove |
 |---|---|---|
-| `tests/tenancy.rs` | 9 | Each company sees only its own documents, by list and by ID; without a company nothing is visible; no writes into another company; a version cannot point at another company's document; file versions and the log are write-once for the app; memberships are listed per user; the app role has no special powers |
+| `tests/tenancy.rs` | 11 | Each company sees only its own documents, by list and by ID; without a company nothing is visible; no writes into another company; neither a version nor an upload can point at another company's document; file versions and the log are write-once, even for the owner (no update, delete or truncate); memberships are listed per user, also when an ordinary role owns the schema; the app role has no special powers |
+| `tests/schema.rs` | 6 | Read from PostgreSQL's catalog, so new tables are covered too: every company table has forced row-level security and a policy; references between company tables include `company_id`, and every id column has a foreign key (one listed exception); our columns store time with a time zone; each role's table rights are exactly as designed; no role has special powers; no security-definer function has a privileged owner |
 | `tests/auth.rs` | 9 | A wrong password is refused; a password alone does not sign in; password then code signs in; wrong and reused codes are refused; the code step expires after five minutes; first sign-in enrols an authenticator; guests cannot reach the Inbox; sessions end after 60 idle minutes |
 | `tests/uploads.rs` | 5 | An interrupted upload resumes and becomes a document; a disguised program is rejected; file checks use content, not names; another user cannot touch my upload; the web process cannot write checked files |
 | `tests/inbox.rs` | 4 | The Inbox lists ready items oldest first and shows no other company's items or user secrets; filing moves on to the next item; a folder and a known type are required; nobody else can file my items |
 | `tests/home.rs` | 1 | The welcome page renders |
 
+Other checks in `scripts/check.sh` and CI:
+
+| Script | What it checks |
+|---|---|
+| `scripts/check-ignored-tests.sh` | No test is switched off without a written reason (`#[ignore = "..."]`); reasoned ones are listed |
+| `scripts/check-managed-postgres.sh` | Migrations run as an ordinary user; isolation and the sign-in lookup hold there |
+
 `tests/browser/inbox-flow.cjs` is the browser check of the whole flow (see README). It is run by hand for now; it joins CI with the Playwright suite (Q7).
 
 ## 6. Checking that a test can fail
 
-A test that cannot fail is worse than none, because it gives false comfort. When a test guards a security or data rule, break the rule on purpose once and watch the test fail, then restore the code. For example, the Inbox test above was checked by listing uploads outside `tenancy::within` and without the user filter: it failed at `waiting` (5 instead of 2). Mutation testing (`cargo mutants`, Q3) will do this automatically for critical code.
+A test that cannot fail is worse than none, because it gives false comfort. When a test guards a security or data rule, break the rule on purpose once and watch the test fail, then restore the code. For example, the Inbox test above was checked by listing uploads outside `tenancy::within` and without the user filter: it failed at `waiting` (5 instead of 2). The schema tests were checked with a throw-away migration that switched off forced row-level security, dropped a foreign key, added a column without a time zone and granted an extra right: exactly those four tests failed. Mutation testing (`cargo mutants`, Q3) will do this automatically for critical code.
