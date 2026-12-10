@@ -21,12 +21,12 @@ export function UploadButton() {
                 setJobs((jobs) => ({ ...jobs, [key]: { name: file.name, progress: jobs[key]?.progress ?? null } }));
                 try {
                     // Keep a failure visible even if parts still in flight report progress.
-                    await uploadFile(file, (progress) => setJobs((jobs) => ({ ...jobs, [key]: { ...jobs[key], name: file.name, progress } })), controller.signal);
+                    await uploadFile(file, (progress) => setJobs((jobs) => ({ ...jobs, [key]: { ...jobs[key], name: file.name, progress } satisfies Job })), controller.signal);
                     setJobs(({ [key]: _, ...rest }) => rest);
                     router.reload({ only: ['items', 'waiting', 'selected'] });
                 } catch (error) {
                     const message = error instanceof Error ? error.message : 'The upload failed.';
-                    setJobs((jobs) => ({ ...jobs, [key]: { ...jobs[key], error: message } }));
+                    setJobs((jobs) => ({ ...jobs, [key]: { name: file.name, progress: null, ...jobs[key], error: message } }));
                     toast.error(`${file.name}: ${message} Choose the file again to resume.`);
                 }
             }),
