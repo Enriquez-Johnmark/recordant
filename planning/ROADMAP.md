@@ -185,3 +185,15 @@ The longest chain runs through the company guard, the core model, the log writer
 
 ---
 
+## 5. Decisions waiting for the owner
+
+| ID | Decision | Blocks | Recommendation |
+|---|---|---|---|
+| **PD-01** | Go on with Laravel for Rust, or fall back to Laravel (PHP) with the same React pages (F0.9, D-122) | W0.7, then every stage | **Go on.** The spike passed all six D-122 criteria on one machine; W0.3 still has to be repeated on separate servers (see W0.3) |
+| **PD-02** | Approve the three-step reading plan: (1) Docling with PaddleOCR on our own servers for every file, with OCRmyPDF kept for the searchable PDF; (2) opt-in Claude picture and diagram descriptions; (3) an optional self-hosted vision model (PaddleOCR-VL) on a GPU server later | W4.1, W4.2, W14.6 | Approve. It reads text, tables, charts and pictures without sending files out, and keeps AI opt-in (D-049, D-131) |
+| **PD-03** | Who may use "what did our records say on a date" (F14.21, OQ-042) | W14.17 | Company admins and users with the `export` ability, because it shows later-corrected facts |
+| **PD-04** | Accept SVG files and index Visio and draw.io diagrams (today D-044 rejects SVG; CAD is store-only) | W3.4 | Accept SVG only after sanitising it into a PNG preview; index Visio and draw.io text |
+| **PD-05** | Does anyone besides the owner sign off the gates (OQ-036) | All gate reviews | The owner signs until told otherwise |
+| **PD-06** | The model behind AI features and the per-company cost cap (D-131) | W14.1 | Start with the current Claude Opus model; measure cost per page in W14.1 before choosing a cheaper model |
+
+---
