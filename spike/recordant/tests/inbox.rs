@@ -7,12 +7,22 @@ use laravel::model::create;
 use laravel::testing::prelude::*;
 
 /// A user in a company, with `n` scanned, ready files in their Inbox.
-async fn inbox_with(email: &str, slug: &str, n: usize) -> laravel::Result<(User, Vec<(String, i64)>)> {
-    let user = create!(User { name: "Alice", email: email, password: "correct horse battery" }).await?;
-    let company = db::query!("INSERT INTO companies (name, slug) VALUES ({slug}, {slug}) RETURNING id")
-        .insert_returning_id()
-        .await?
-        .expect("company");
+async fn inbox_with(
+    email: &str,
+    slug: &str,
+    n: usize,
+) -> laravel::Result<(User, Vec<(String, i64)>)> {
+    let user = create!(User {
+        name: "Alice",
+        email: email,
+        password: "correct horse battery"
+    })
+    .await?;
+    let company =
+        db::query!("INSERT INTO companies (name, slug) VALUES ({slug}, {slug}) RETURNING id")
+            .insert_returning_id()
+            .await?
+            .expect("company");
     db::query!("INSERT INTO memberships (company_id, user_id, role) VALUES ({company}, {user.id}, 'member')")
         .insert()
         .await?;
@@ -82,7 +92,11 @@ async fn filing_moves_on_to_the_next_item(app: Application) -> laravel::Result<(
         json!({ "id": first_doc, "status": "filed", "doc_type": "Invoice (purchase)", "filed_to": "Finance › Payables" }),
     )
     .await;
-    app.assert_database_has("audit_log", json!({ "action": "document.filed", "subject_id": first_doc })).await;
+    app.assert_database_has(
+        "audit_log",
+        json!({ "action": "document.filed", "subject_id": first_doc }),
+    )
+    .await;
 
     Ok(())
 }
@@ -101,9 +115,15 @@ async fn a_folder_and_a_known_type_are_required(app: Application) -> laravel::Re
 
     let mut unknown = filing("Finance");
     unknown[0].1 = "Spaceship".into();
-    app.post(format!("/inbox/{doc}/file")).acting_as(&alice).from("/inbox").form(unknown).await.assert_invalid(&["doc_type"]);
+    app.post(format!("/inbox/{doc}/file"))
+        .acting_as(&alice)
+        .from("/inbox")
+        .form(unknown)
+        .await
+        .assert_invalid(&["doc_type"]);
 
-    app.assert_database_has("documents", json!({ "id": doc, "status": "inbox" })).await;
+    app.assert_database_has("documents", json!({ "id": doc, "status": "inbox" }))
+        .await;
 
     Ok(())
 }
@@ -114,8 +134,13 @@ async fn nobody_else_can_file_my_items(app: Application) -> laravel::Result<()> 
     let (mallory, _) = inbox_with("mallory@bravo.test", "bravo", 0).await?;
     let doc = items[0].1;
 
-    app.post(format!("/inbox/{doc}/file")).acting_as(&mallory).form(filing("Stolen")).await.assert_not_found();
-    app.assert_database_has("documents", json!({ "id": doc, "status": "inbox" })).await;
+    app.post(format!("/inbox/{doc}/file"))
+        .acting_as(&mallory)
+        .form(filing("Stolen"))
+        .await
+        .assert_not_found();
+    app.assert_database_has("documents", json!({ "id": doc, "status": "inbox" }))
+        .await;
 
     Ok(())
 }

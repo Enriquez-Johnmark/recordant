@@ -15,14 +15,17 @@ struct Fixture {
 /// Two companies with one user each and one document each. Setup runs as the
 /// migration owner (outside `tenancy::within`), the way provisioning would.
 async fn two_companies() -> laravel::Result<Fixture> {
-    let acme = db::query!("INSERT INTO companies (name, slug) VALUES ('Acme Law', 'acme') RETURNING id")
-        .insert_returning_id()
-        .await?
-        .expect("company id");
-    let bravo = db::query!("INSERT INTO companies (name, slug) VALUES ('Bravo Builders', 'bravo') RETURNING id")
-        .insert_returning_id()
-        .await?
-        .expect("company id");
+    let acme =
+        db::query!("INSERT INTO companies (name, slug) VALUES ('Acme Law', 'acme') RETURNING id")
+            .insert_returning_id()
+            .await?
+            .expect("company id");
+    let bravo = db::query!(
+        "INSERT INTO companies (name, slug) VALUES ('Bravo Builders', 'bravo') RETURNING id"
+    )
+    .insert_returning_id()
+    .await?
+    .expect("company id");
     let alice = db::query!(
         "INSERT INTO users (name, email, password, created_at, updated_at)
          VALUES ('Alice', 'alice@acme.test', 'x', now(), now()) RETURNING id"
@@ -45,12 +48,21 @@ async fn two_companies() -> laravel::Result<Fixture> {
         .insert()
         .await?;
 
-    Ok(Fixture { acme, bravo, alice, bob })
+    Ok(Fixture {
+        acme,
+        bravo,
+        alice,
+        bob,
+    })
 }
 
 async fn titles(tx: &mut db::Transaction<'_>) -> laravel::Result<Vec<String>> {
-    let rows = db::query!(tx, "SELECT title FROM documents ORDER BY title").select().await?;
-    rows.iter().map(|row| row.try_get::<String>("title")).collect()
+    let rows = db::query!(tx, "SELECT title FROM documents ORDER BY title")
+        .select()
+        .await?;
+    rows.iter()
+        .map(|row| row.try_get::<String>("title"))
+        .collect()
 }
 
 #[laravel::test]
@@ -67,7 +79,9 @@ async fn each_company_sees_only_its_own_documents(_app: Application) -> laravel:
 }
 
 #[laravel::test]
-async fn a_company_cannot_read_another_companys_row_by_id(_app: Application) -> laravel::Result<()> {
+async fn a_company_cannot_read_another_companys_row_by_id(
+    _app: Application,
+) -> laravel::Result<()> {
     let f = two_companies().await?;
     let bravo_doc: i64 = db::query!("SELECT id FROM documents WHERE company_id = {f.bravo}")
         .scalar()
@@ -75,7 +89,9 @@ async fn a_company_cannot_read_another_companys_row_by_id(_app: Application) -> 
         .expect("bravo document");
 
     let seen = tenancy::within(f.acme, async |tx| {
-        db::query!(tx, "SELECT title FROM documents WHERE id = {bravo_doc}").select().await
+        db::query!(tx, "SELECT title FROM documents WHERE id = {bravo_doc}")
+            .select()
+            .await
     })
     .await?;
 
@@ -90,8 +106,12 @@ async fn without_a_company_nothing_is_visible(_app: Application) -> laravel::Res
 
     // Switch to the app role but set no company: the guard fails closed.
     let seen = db::transaction(async |tx| {
-        db::query!(tx, "SET LOCAL ROLE recordant_app").statement().await?;
-        let rows = db::query!(tx, "SELECT title FROM documents").select().await?;
+        db::query!(tx, "SET LOCAL ROLE recordant_app")
+            .statement()
+            .await?;
+        let rows = db::query!(tx, "SELECT title FROM documents")
+            .select()
+            .await?;
         db::query!(tx, "SET LOCAL ROLE NONE").statement().await?;
         Ok(rows)
     })
@@ -107,15 +127,20 @@ async fn a_company_cannot_write_into_another_company(_app: Application) -> larav
     let f = two_companies().await?;
 
     let insert = tenancy::within(f.acme, async |tx| {
-        db::query!(tx, "INSERT INTO documents (company_id, title) VALUES ({f.bravo}, 'Planted')")
-            .insert()
-            .await
+        db::query!(
+            tx,
+            "INSERT INTO documents (company_id, title) VALUES ({f.bravo}, 'Planted')"
+        )
+        .insert()
+        .await
     })
     .await;
     assert!(insert.is_err(), "insert into another company must fail");
 
     let moved = tenancy::within(f.acme, async |tx| {
-        db::query!(tx, "UPDATE documents SET company_id = {f.bravo}").update().await
+        db::query!(tx, "UPDATE documents SET company_id = {f.bravo}")
+            .update()
+            .await
     })
     .await;
     assert!(moved.is_err(), "moving a row to another company must fail");
@@ -127,7 +152,9 @@ async fn a_company_cannot_write_into_another_company(_app: Application) -> larav
 }
 
 #[laravel::test]
-async fn a_version_cannot_point_at_another_companys_document(_app: Application) -> laravel::Result<()> {
+async fn a_version_cannot_point_at_another_companys_document(
+    _app: Application,
+) -> laravel::Result<()> {
     let f = two_companies().await?;
     let bravo_doc: i64 = db::query!("SELECT id FROM documents WHERE company_id = {f.bravo}")
         .scalar()
@@ -170,16 +197,28 @@ async fn file_versions_are_write_once(_app: Application) -> laravel::Result<()> 
     .await?;
 
     let update = tenancy::within(f.acme, async |tx| {
-        db::query!(tx, "UPDATE document_versions SET size_bytes = 2").update().await
+        db::query!(tx, "UPDATE document_versions SET size_bytes = 2")
+            .update()
+            .await
     })
     .await;
-    let delete = tenancy::within(f.acme, async |tx| db::query!(tx, "DELETE FROM document_versions").delete().await).await;
+    let delete = tenancy::within(f.acme, async |tx| {
+        db::query!(tx, "DELETE FROM document_versions")
+            .delete()
+            .await
+    })
+    .await;
 
     assert!(update.is_err(), "versions cannot be edited");
     assert!(delete.is_err(), "versions cannot be deleted");
 
     // Not even the migration owner can change them: the trigger blocks everyone but purge.
-    let owner_update = db::transaction(async |tx| db::query!(tx, "UPDATE document_versions SET size_bytes = 3").update().await).await;
+    let owner_update = db::transaction(async |tx| {
+        db::query!(tx, "UPDATE document_versions SET size_bytes = 3")
+            .update()
+            .await
+    })
+    .await;
     assert!(owner_update.is_err());
 
     Ok(())
@@ -197,15 +236,30 @@ async fn the_log_is_insert_only_for_the_app(_app: Application) -> laravel::Resul
     })
     .await?;
 
-    let update = tenancy::within(f.acme, async |tx| db::query!(tx, "UPDATE audit_log SET action = 'x'").update().await).await;
-    let delete = tenancy::within(f.acme, async |tx| db::query!(tx, "DELETE FROM audit_log").delete().await).await;
+    let update = tenancy::within(f.acme, async |tx| {
+        db::query!(tx, "UPDATE audit_log SET action = 'x'")
+            .update()
+            .await
+    })
+    .await;
+    let delete = tenancy::within(f.acme, async |tx| {
+        db::query!(tx, "DELETE FROM audit_log").delete().await
+    })
+    .await;
     assert!(update.is_err() && delete.is_err());
 
     // The purge role (D-101) may delete; it is used only by ops commands.
     let purged = db::transaction(async |tx| {
-        db::query!(tx, "SET LOCAL ROLE recordant_purge").statement().await?;
+        db::query!(tx, "SET LOCAL ROLE recordant_purge")
+            .statement()
+            .await?;
         let company = f.acme.to_string();
-        db::query!(tx, "SELECT set_config('app.company_id', {company}::text, true)").select().await?;
+        db::query!(
+            tx,
+            "SELECT set_config('app.company_id', {company}::text, true)"
+        )
+        .select()
+        .await?;
         let n = db::query!(tx, "DELETE FROM audit_log").delete().await?;
         db::query!(tx, "SET LOCAL ROLE NONE").statement().await?;
         Ok(n)
@@ -228,12 +282,11 @@ async fn memberships_are_listed_per_user(_app: Application) -> laravel::Result<(
 
 #[laravel::test]
 async fn the_app_role_is_not_privileged(_app: Application) -> laravel::Result<()> {
-    let row = db::query!(
-        "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'recordant_app'"
-    )
-    .select_one()
-    .await?
-    .expect("recordant_app exists");
+    let row =
+        db::query!("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'recordant_app'")
+            .select_one()
+            .await?
+            .expect("recordant_app exists");
 
     assert!(!row.try_get::<bool>("rolsuper")?);
     assert!(!row.try_get::<bool>("rolbypassrls")?);

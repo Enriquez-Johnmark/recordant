@@ -38,14 +38,22 @@ fn storage_running() -> bool {
 }
 
 async fn member() -> laravel::Result<User> {
-    let user = create!(User { name: "Alice", email: "alice@acme.test", password: "correct horse battery" }).await?;
-    let company = db::query!("INSERT INTO companies (name, slug) VALUES ('Acme Law', 'acme') RETURNING id")
-        .insert_returning_id()
-        .await?
-        .expect("company");
-    db::query!("INSERT INTO memberships (company_id, user_id, role) VALUES ({company}, {user.id}, 'owner')")
-        .insert()
-        .await?;
+    let user = create!(User {
+        name: "Alice",
+        email: "alice@acme.test",
+        password: "correct horse battery"
+    })
+    .await?;
+    let company =
+        db::query!("INSERT INTO companies (name, slug) VALUES ('Acme Law', 'acme') RETURNING id")
+            .insert_returning_id()
+            .await?
+            .expect("company");
+    db::query!(
+        "INSERT INTO memberships (company_id, user_id, role) VALUES ({company}, {user.id}, 'owner')"
+    )
+    .insert()
+    .await?;
     Ok(user)
 }
 
@@ -57,8 +65,14 @@ fn pdf(size: usize) -> Vec<u8> {
 }
 
 async fn put_part(url: &str, bytes: Vec<u8>) -> laravel::Result<()> {
-    let response = client::put(url).body(bytes, "application/octet-stream").await?;
-    assert!(response.status().is_success(), "storage refused part: {}", response.status());
+    let response = client::put(url)
+        .body(bytes, "application/octet-stream")
+        .await?;
+    assert!(
+        response.status().is_success(),
+        "storage refused part: {}",
+        response.status()
+    );
     Ok(())
 }
 
@@ -70,11 +84,18 @@ async fn sign(app: &Application, user: &User, id: &str, parts: &[i32]) -> Vec<St
         .await;
     response.assert_ok();
     let body: Value = response.json();
-    body["parts"].as_array().expect("parts").iter().map(|p| p["url"].as_str().expect("url").to_owned()).collect()
+    body["parts"]
+        .as_array()
+        .expect("parts")
+        .iter()
+        .map(|p| p["url"].as_str().expect("url").to_owned())
+        .collect()
 }
 
 #[laravel::test(app = app_with_storage)]
-async fn an_interrupted_upload_resumes_and_becomes_a_document(app: Application) -> laravel::Result<()> {
+async fn an_interrupted_upload_resumes_and_becomes_a_document(
+    app: Application,
+) -> laravel::Result<()> {
     if !storage_running() {
         return Ok(());
     }
@@ -97,10 +118,18 @@ async fn an_interrupted_upload_resumes_and_becomes_a_document(app: Application) 
     put_part(&urls[0], file[..5 * MIB].to_vec()).await?;
 
     // Completing now is refused: part 2 is missing.
-    app.post(format!("/uploads/{id}/complete")).acting_as(&alice).json(json!({})).await.assert_invalid(&["parts"]);
+    app.post(format!("/uploads/{id}/complete"))
+        .acting_as(&alice)
+        .json(json!({}))
+        .await
+        .assert_invalid(&["parts"]);
 
     // Resume: storage reports what it already holds.
-    let status = app.get(format!("/uploads/{id}")).acting_as(&alice).header("accept", "application/json").await;
+    let status = app
+        .get(format!("/uploads/{id}"))
+        .acting_as(&alice)
+        .header("accept", "application/json")
+        .await;
     status.assert_ok();
     let status: Value = status.json();
     assert_eq!(status["uploaded"], json!([1]));
@@ -127,7 +156,10 @@ async fn an_interrupted_upload_resumes_and_becomes_a_document(app: Application) 
     .expect("the upload became a document");
     assert_eq!(row.try_get::<String>("status")?, "clean");
     assert_eq!(row.try_get::<String>("sha256")?, sha256);
-    assert_eq!(row.try_get::<i64>("size_bytes")?, i64::try_from(file.len()).unwrap());
+    assert_eq!(
+        row.try_get::<i64>("size_bytes")?,
+        i64::try_from(file.len()).unwrap()
+    );
     assert_eq!(row.try_get::<String>("mime_type")?, "application/pdf");
     assert_eq!(row.try_get::<String>("title")?, "retainer.pdf");
 
@@ -135,11 +167,19 @@ async fn an_interrupted_upload_resumes_and_becomes_a_document(app: Application) 
     let config = laravel::config();
     let storage = config.section::<Storage>();
     let key: String = row.try_get("storage_key")?;
-    let clean = storage.documents()?.get_object().bucket(&storage.documents_bucket).key(&key).send().await.expect("clean copy");
+    let clean = storage
+        .documents()?
+        .get_object()
+        .bucket(&storage.documents_bucket)
+        .key(&key)
+        .send()
+        .await
+        .expect("clean copy");
     let bytes = clean.body.collect().await.expect("body").into_bytes();
     assert_eq!(hex::encode(Sha256::digest(&bytes)), sha256);
 
-    app.assert_database_has("audit_log", json!({ "action": "document.uploaded" })).await;
+    app.assert_database_has("audit_log", json!({ "action": "document.uploaded" }))
+        .await;
 
     Ok(())
 }
@@ -161,9 +201,15 @@ async fn a_disguised_program_is_rejected(app: Application) -> laravel::Result<()
     let id = started.json()["id"].as_str().expect("id").to_owned();
     let urls = sign(&app, &alice, &id, &[1]).await;
     put_part(&urls[0], file).await?;
-    app.post(format!("/uploads/{id}/complete")).acting_as(&alice).json(json!({})).await.assert_ok();
+    app.post(format!("/uploads/{id}/complete"))
+        .acting_as(&alice)
+        .json(json!({}))
+        .await
+        .assert_ok();
 
-    let status: Option<String> = db::query!("SELECT status FROM uploads WHERE id::text = {id}").scalar().await?;
+    let status: Option<String> = db::query!("SELECT status FROM uploads WHERE id::text = {id}")
+        .scalar()
+        .await?;
     assert_eq!(status.as_deref(), Some("rejected"));
     app.assert_database_count("documents", 0).await;
 
@@ -176,7 +222,12 @@ async fn another_user_cannot_touch_my_upload(app: Application) -> laravel::Resul
         return Ok(());
     }
     let alice = member().await?;
-    let mallory = create!(User { name: "Mallory", email: "mallory@other.test", password: "correct horse battery" }).await?;
+    let mallory = create!(User {
+        name: "Mallory",
+        email: "mallory@other.test",
+        password: "correct horse battery"
+    })
+    .await?;
 
     let started = app
         .post("/uploads")
@@ -186,7 +237,11 @@ async fn another_user_cannot_touch_my_upload(app: Application) -> laravel::Resul
     let id = started.json()["id"].as_str().expect("id").to_owned();
 
     // Mallory has no company: refused before the upload is even looked up.
-    app.post(format!("/uploads/{id}/parts")).acting_as(&mallory).json(json!({ "parts": [1] })).await.assert_forbidden();
+    app.post(format!("/uploads/{id}/parts"))
+        .acting_as(&mallory)
+        .json(json!({ "parts": [1] }))
+        .await
+        .assert_forbidden();
 
     Ok(())
 }
@@ -201,7 +256,13 @@ fn the_web_process_cannot_write_clean_files(_app: Application) {
 #[laravel::test]
 fn file_checks_use_content_not_names() {
     assert_eq!(check_file(b"%PDF-1.7\n....", 13, 13), Ok("application/pdf"));
-    assert!(check_file(b"MZ\x90\x00", 4, 4).is_err(), "Windows programs are refused");
-    assert!(check_file(b"%PDF-1.7", 8, 9).is_err(), "a short file is refused");
+    assert!(
+        check_file(b"MZ\x90\x00", 4, 4).is_err(),
+        "Windows programs are refused"
+    );
+    assert!(
+        check_file(b"%PDF-1.7", 8, 9).is_err(),
+        "a short file is refused"
+    );
     assert_eq!(check_file(b"Plain notes", 11, 11), Ok("text/plain"));
 }
