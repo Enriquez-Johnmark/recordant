@@ -1,0 +1,56 @@
+# Recordant's own Semgrep rules (ROADMAP Q6). They turn written rules into
+# checks, so breaking one fails CI. Each rule names where the rule comes from.
+rules:
+  - id: recordant.time-from-the-app-clock
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      Read the time with laravel::now() (or mfa::now()), not the system clock,
+      so tests can move time with app.travel (app/TESTING.md rule 6).
+    paths:
+      include: ["app/src/"]
+    pattern-either:
+      - pattern: std::time::SystemTime::now()
+      - pattern: SystemTime::now()
+      - pattern: chrono::Utc::now()
+      - pattern: Utc::now()
+      - pattern: chrono::Local::now()
+      - pattern: jiff::Timestamp::now()
+      - pattern: Timestamp::now()
+      - pattern: jiff::Zoned::now()
+      - pattern: Zoned::now()
+
+  - id: recordant.company-is-set-only-by-the-guard
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      Only src/tenancy.rs may set the company or switch the database role.
+      Use tenancy::within(company, ...) (W1.2, D-104).
+    paths:
+      include: ["app/src/"]
+      exclude: ["app/src/tenancy.rs"]
+    pattern-regex: (?i)(app\.company_id|set\s+(local\s+|session\s+)?role\b)
+
+  - id: recordant.no-debug-output
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      Debug output does not belong in application code: it can leak document
+      details into logs. Use the framework's logging, without content.
+    paths:
+      include: ["app/src/"]
+    pattern-either:
+      - pattern: dbg!(...)
+      - pattern: println!(...)
+      - pattern: eprintln!(...)
+      - pattern: print!(...)
+
+  - id: recordant.no-html-injection
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      dangerouslySetInnerHTML can run script from document text. Render text
+      as React children instead.
+    paths:
+      include: ["app/resources/js/"]
+    pattern: <$EL dangerouslySetInnerHTML={...} />
