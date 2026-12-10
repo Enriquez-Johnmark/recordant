@@ -2038,3 +2038,44 @@ Goal: retention, legal hold, disposal and evidence. Starts only after the lawyer
 
 ---
 
+### Stage 12 — Sharing and client portal
+
+Goal: share with people outside the company safely.
+
+#### W12.1 — Share links
+
+**Status:** Pending · **Features:** F12.1 · **Decisions:** D-014 · **Depends on:** W3.6, W5.4
+
+**Scope:** expiring links, optional password, view-only or download, revocable; every open logged; only Manage holders (or a company setting) can share.
+
+**Acceptance criteria**
+- [ ] An expired or revoked link shows the same page as a link that never existed.
+- [ ] Each open is in the Activity log with time and IP address.
+
+**Tests:** feature tests.
+
+#### W12.2 — Client portal and requests through it
+
+**Status:** Pending · **Features:** F12.2, F12.3 · **Decisions:** D-014, D-022 · **Depends on:** W12.1, W10.3
+
+**Scope:** external users who see only Folders shared with them; they answer document requests by uploading, and uploads go through the full pipeline.
+
+**Acceptance criteria**
+- [ ] An external user can't reach any route outside the portal (route sweep extended).
+- [ ] A portal upload is scanned before anyone sees it.
+
+**Tests:** isolation tests; feature tests.
+
+#### W12.3 — Guest upload links
+
+**Status:** Pending · **Features:** F12.4 · **Decisions:** New · **Depends on:** W12.2
+
+**Scope:** a one-time upload link for someone without an account; size and file-count limits; uploads land in the Inbox.
+
+**Acceptance criteria**
+- [ ] The link works once and expires.
+- [ ] The uploader sees nothing from the company.
+
+**Tests:** feature tests.
+
+---
