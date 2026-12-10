@@ -25,8 +25,12 @@ scripts/check-managed-postgres.sh
 step "Rust lints (warnings are errors)"
 cargo clippy --all-targets --locked -- -D warnings
 
-step "Rust tests (storage required)"
-REQUIRE_STORAGE=1 cargo test --locked
+step "Rust tests (storage required), with coverage"
+coverage="$(mktemp)"
+REQUIRE_STORAGE=1 cargo llvm-cov --locked --json --summary-only --output-path "$coverage"
+
+step "Coverage floors"
+python3 scripts/check-coverage.py "$coverage"
 
 step "TypeScript type check"
 npm run --silent typecheck

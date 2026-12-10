@@ -94,8 +94,15 @@ jobs:
       - name: Lints (warnings are errors)
         run: cargo clippy --all-targets --locked -- -D warnings
 
-      - name: Tests
-        run: cargo test --locked
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        with:
+          tool: cargo-llvm-cov
+
+      - name: Tests, with coverage
+        run: cargo llvm-cov --locked --json --summary-only --output-path "$RUNNER_TEMP/coverage.json"
+
+      - name: Coverage floors (overall and per security-critical module)
+        run: python scripts/check-coverage.py "$RUNNER_TEMP/coverage.json"
 
   frontend:
     name: TypeScript and front-end build
