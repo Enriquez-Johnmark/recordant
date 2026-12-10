@@ -78,6 +78,9 @@ jobs:
       - name: Environment file
         run: cp .env.example .env
 
+      - name: No test switched off without a reason
+        run: scripts/check-ignored-tests.sh
+
       - name: Formatting
         run: cargo fmt --all --check
 

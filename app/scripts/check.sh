@@ -13,6 +13,9 @@ cd "$(dirname "$0")/.."
 
 step() { printf '\n==> %s\n' "$1"; }
 
+step "No test switched off without a reason"
+scripts/check-ignored-tests.sh
+
 step "Rust formatting"
 cargo fmt --all --check
 
