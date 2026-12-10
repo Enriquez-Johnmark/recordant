@@ -13,7 +13,7 @@ const SIGN_BATCH = 10;
 
 function xsrfToken(): string {
     const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
-    return match ? decodeURIComponent(match[1]) : '';
+    return match?.[1] ? decodeURIComponent(match[1]) : '';
 }
 
 async function api<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -25,7 +25,7 @@ async function api<T>(method: string, url: string, body?: unknown): Promise<T> {
             'Content-Type': 'application/json',
             'X-XSRF-TOKEN': xsrfToken(),
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: body === undefined ? null : JSON.stringify(body),
     });
     if (!response.ok) {
         const detail = await response.json().catch(() => null);
