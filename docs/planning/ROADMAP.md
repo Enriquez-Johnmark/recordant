@@ -231,7 +231,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W1.5](#w15--several-companies-per-user-and-the-company-switcher) | Several companies per user and the company switcher | F1.3 | W1.4, W1.6 | Pending |
 | [W1.6](#w16--mfa-authenticator-app-passkeys-recovery) | MFA: authenticator app, passkeys, recovery | F1.5 | W1.3 | Pending |
 | [W1.7](#w17--sessions) | Sessions | F1.6 | W1.3 | Pending |
-| [W1.8](#w18--roles-and-abilities) | Roles and abilities | F1.7 | W1.2 | Pending |
+| [W1.8](#w18--roles-and-abilities) | Roles and abilities | F1.7 | W1.2 | Done |
 | [W1.9](#w19--password-re-entry) | Password re-entry | F1.11 | W1.3 | Pending |
 | [W1.10](#w110--security-log) | Security log | F1.12 | W1.3, W2.4 | Pending |
 | [W1.11](#w111--isolation-test-suite-and-route-sweep) | Isolation test suite and route sweep | F1.14 | W1.2 | Done |
@@ -781,7 +781,7 @@ Goal: two companies fully isolated, with tests. Build order starts with the comp
 
 #### W1.8 — Roles and abilities
 
-**Status:** Pending · **Features:** F1.7 · **Decisions:** D-054, D-092 · **Depends on:** W1.2
+**Status:** Done (the download route, exports and password re-entry move to the items that build them: W3.6, W5.4, W9.6, W10.7, W1.9, W7.1) · **Features:** F1.7 · **Decisions:** D-054, D-092, D-137 · **Depends on:** W1.2
 
 **Objective:** Company-wide abilities, grouped into roles per company.
 
@@ -793,11 +793,13 @@ Goal: two companies fully isolated, with tests. Build order starts with the comp
 **Not in scope:** Folder access levels (W2.7).
 
 **Acceptance criteria**
-- [ ] A user without `download` gets no download button and a 403 on the download route.
-- [ ] A user without `export` cannot start an export.
-- [ ] Role changes are logged with old and new values and need password re-entry.
+- [x] Abilities and preset roles per company (D-137). `roles` is a company table with forced row-level security; the database refuses an unknown ability, a repeated role name, another company's role for a member, and removing a role in use, each checked by its reason as the app role (`tests/tenancy.rs`). Every company gets Admin, Staff and Viewer; the migration moved existing members onto them, checked on a copy of the old data as an ordinary database user. The ability matrix (`tests/abilities.rs`) fails when a preset gains or loses an ability.
+- [x] One checking function. Every company route finds its company through `abilities::require` (`src/abilities.rs`), which answers 403 when the role lacks the ability; Semgrep refuses `tenancy::current_company` in handlers (`recordant.company-only-through-abilities`, planted by check-the-checks). Each line of the route sweep names the ability its route needs, and a second sweep signs in someone whose role has no abilities: every company route answers 403 with that ability's message, even with the company's own ids, and changes nothing; it failed when an upload route used the old company lookup. Pages get `auth.can` for the current company. Jobs act for the system (the scan job), so a person's ability is checked at the route that starts one.
+- [x] Inbox reviewers (D-092): an Inbox item is seen and filed only by the person who captured it and by holders of `inbox_review`; for anyone else it is a 404 (`only_the_capturer_and_inbox_reviewers_see_an_item`, which failed with the check removed and with the wrong ability).
+- [x] Role changes are logged with old and new values (`src/roles.rs`, `tests/roles.rs`): moving a member to another role and changing what a role allows each write one log row with both; an unchanged role writes none. Only admins change roles (403 otherwise), another company's members and roles are not found, and the last admin cannot be removed (422). The tests failed with the admin check and the last-admin rule removed.
+- Moved: the 403 on the download route and the hidden button to W3.6, which builds downloads (pages already get `auth.can.download`); "a user without `export` cannot start an export" to W5.4, W9.6 and W10.7, which build exports; password re-entry for role changes to W1.9, and the role pages to W7.1.
 
-**Tests:** feature tests; ability matrix test.
+**Tests:** feature tests; ability matrix test; the no-ability route sweep.
 
 #### W1.9 — Password re-entry
 
@@ -809,6 +811,7 @@ Goal: two companies fully isolated, with tests. Build order starts with the comp
 
 **Acceptance criteria**
 - [ ] Each listed action is refused without a recent re-entry.
+- [ ] Role and ability changes (`roles::change_member_role`, `roles::change_abilities`) are refused without a recent re-entry (moved from W1.8).
 - [ ] Failed re-entries count toward lockout.
 
 **Tests:** feature tests.
@@ -1208,6 +1211,7 @@ Goal: upload → scan → Inbox → filed → preview, with nothing visible befo
 - [ ] A user who loses access can't use a link issued before.
 - [ ] Downloaded files come with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`.
 - [ ] Each download writes a log entry first (W2.4).
+- [ ] A user without `download` gets no download button (`auth.can.download`) and a 403 on the download route, through `abilities::require` (moved from W1.8).
 
 **Tests:** feature tests; header checks.
 
@@ -1473,6 +1477,7 @@ Goal: a tamper-evident log and fixity checks. The log writer itself was built in
 - [ ] An admin sees no entries for Confidential folders they aren't granted.
 - [ ] The CSV export matches the filtered list and is itself logged.
 - [ ] Times in the CSV state their zone (Asia/Manila, with the offset) (W1.12).
+- [ ] An admin without `export` sees no export button and gets a 403 from the export route (moved from W1.8).
 
 **Tests:** feature tests; leak test.
 
@@ -1593,6 +1598,7 @@ Goal: everything needed to run our own company on Recordant. **Ends with:** Gate
 **Acceptance criteria**
 - [ ] Each setting takes effect and is logged with old and new values.
 - [ ] A deactivated user is signed out at once.
+- [ ] The role pages change roles only through `src/roles.rs` (admins only, logged, never the last admin; W1.8) and need password re-entry (W1.9). An admin can copy a preset role, rename it and change what it allows.
 
 **Tests:** feature tests.
 
@@ -1860,6 +1866,7 @@ Goal: what the second client needs. **Ends with:** the second-client gate (see �
 
 **Acceptance criteria**
 - [ ] A company admin with `export` runs a full export without our staff, with password re-entry; it is logged.
+- [ ] Without `export`, or without `admin`, the export cannot be started: 403 (moved from W1.8).
 
 **Tests:** feature tests.
 
@@ -1973,6 +1980,7 @@ Goal: approvals, reminders, document requests and scan-to-email.
 **Acceptance criteria**
 - [ ] Each report counts only Documents the viewer may open.
 - [ ] Report CSVs state the time zone of their times (W1.12).
+- [ ] A user without `export` can view reports but not download their CSVs: 403 (moved from W1.8).
 
 **Tests:** feature tests; leak test.
 
