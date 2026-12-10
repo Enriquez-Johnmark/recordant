@@ -2878,3 +2878,57 @@ This track makes sure bugs are caught before production: in the code, the featur
 - [ ] Before Gate B: external security review done; no open critical or high findings.
 
 **Tests:** CI security jobs; scan reports; review report.
+
+#### Q7 — Front-end and end-to-end tests
+
+**Status:** Pending · **Starts in:** Stage 2 · **Decisions:** D-111–D-114, D-129 · **Depends on:** Q1
+
+**Objective:** The screens work in every supported browser and on phones, for the tasks people actually do.
+
+**Scope**
+- **TypeScript strict mode** and **ESLint** (typescript-eslint strict rules, React hooks rules, `jsx-a11y` for accessibility) in CI; warnings fail.
+- **Unit tests** with Vitest for front-end logic, starting with the resumable uploader (`resources/js/lib/uploader.ts`).
+- **End-to-end tests** with Playwright, against a running app, worker and storage, in Chromium, Firefox and WebKit, and at a phone screen size:
+  - Sign in with MFA; idle logout.
+  - Upload with a dropped connection and resume; virus-scan block; Inbox filing; next item selected.
+  - Search, filters and snippets; download refused without the `download` ability.
+  - Company switch; foreign IDs show "not found".
+  - The spike's browser check (`tests/browser/inbox-flow.cjs`) becomes the first of these.
+- **Accessibility:** axe checks inside the end-to-end tests; no serious or critical issues (WCAG 2.2 AA, §2 rule 11).
+- No errors in the browser console during any end-to-end test.
+
+**Acceptance criteria**
+- [ ] ESLint and strict TypeScript in CI.
+- [ ] Vitest tests for the uploader, including resume after a dropped part.
+- [ ] Playwright suite in CI across three browser engines and a phone size.
+- [ ] Accessibility and console-error checks in every end-to-end test.
+
+**Tests:** Vitest; Playwright; axe.
+
+#### Q8 — Release safety and production verification
+
+**Status:** Pending · **Starts in:** Stage 7 (staging from W0.8) · **Decisions:** D-085, D-087, D-125 · **Depends on:** Q1, W0.8, W7.7
+
+**Objective:** A release can't break production unnoticed, and a bad release can be undone quickly.
+
+**Scope**
+- **Reproducible builds:** pinned toolchain, lock files and container images by digest; the same build artefact goes to staging and then production.
+- **Staging first:** every release deploys to staging after green CI, runs smoke tests (sign in, upload, scan, file, search, download, log entry written), then goes to production.
+- **Database before code:** expand-style migrations run first; the previous app version keeps working (Q5).
+- **Rollback:** the previous release can be put back with one command; tried on staging before Gate A and after each change to the deploy process.
+- **Feature flags** for risky features, switched on per company (for example AI features).
+- **Watching production:**
+  - Error tracking with no document content and no personal details in reports.
+  - Health checks and alerts (W7.6).
+  - Response-time budgets for the main pages and search, checked in CI against a fixed data set, so a slowdown fails before release.
+- **After an incident:** a short written cause, a regression test, and a check that would have caught it.
+- A release checklist kept in the repository and followed each time.
+
+**Acceptance criteria**
+- [ ] Staging deploys automatically from green `main`, with smoke tests.
+- [ ] Rollback tried on staging and recorded.
+- [ ] Error tracking and health checks running, checked to contain no document content.
+- [ ] Response-time budgets in CI.
+- [ ] Release checklist written and used for the Gate A release.
+
+**Tests:** smoke tests; rollback record; performance checks.
