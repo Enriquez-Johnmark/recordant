@@ -604,8 +604,9 @@ Goal: prove that Laravel for Rust can carry Recordant before anything else is bu
 
 **Scope**
 - Move the app from `spike/recordant/` to its production place; keep the spike folder as a record.
-- Continuous integration on every push: `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, `tsc --noEmit`, ESLint, `npm run build`, and the isolation suite once it exists (W1.11).
-- Dependency audit (`cargo audit`, `npm audit`) and a licence check that refuses AGPL packages (D-051).
+- Carry over the spike's CI ([`spike-ci.yml`](../.github/workflows/spike-ci.yml)), `scripts/check.sh`, `deny.toml` and `rust-toolchain.toml`, pointed at the production app (Q1, Q6).
+- Add what the spike lacks: ESLint and strict TypeScript (Q7), the ignored-test check (Q2), coverage (Q3), schema and privilege checks (Q5), CodeQL and Semgrep (Q6), and the isolation suite once it exists (W1.11).
+- Licence check that refuses AGPL packages (D-051), through `cargo deny`.
 - Staging environment deployed from `main`; secrets stored outside the repository.
 - Written upgrade procedure for the framework: one release at a time, full suite, release notes read (RK-86).
 - Code-owner rule: changes to guard, search, log, pipeline and access code need a human review (RK-77).
@@ -613,7 +614,8 @@ Goal: prove that Laravel for Rust can carry Recordant before anything else is bu
 **Not in scope:** production hosting (W7.7).
 
 **Acceptance criteria**
-- [ ] A pull request with a failing test, lint error or type error cannot be merged.
+- [ ] A failing format, lint, type, test or dependency check turns CI red (shown once on purpose for each).
+- [ ] `scripts/check.sh` and CI run the same steps for the production app.
 - [ ] A package with an AGPL licence fails the licence check.
 - [ ] Staging is rebuilt from `main` by one command.
 - [ ] The upgrade procedure is written in the repository.
