@@ -118,9 +118,17 @@ for path, text in documents.items():
 # The docs helper must work, and every framework guide a skill names must exist.
 helper = SKILLS / "writing-laravel-rust-apps" / "scripts" / "docs-path.mjs"
 try:
+    # The helper reads Cargo's metadata offline, which needs every crate in
+    # Cargo.lock, including other platforms' crates that a build never
+    # downloads. On a fresh machine or a cold CI cache, fetch them first.
+    subprocess.run(["cargo", "fetch", "--locked"], cwd=ROOT, check=True,
+                   capture_output=True, text=True)
     docs = Path(subprocess.run(["node", str(helper)], cwd=ROOT, check=True,
                                capture_output=True, text=True).stdout.strip())
-except (subprocess.CalledProcessError, FileNotFoundError) as error:
+except subprocess.CalledProcessError as error:
+    problem(f"the docs helper failed: {' '.join(error.cmd)}: {error.stderr.strip()}")
+    docs = None
+except FileNotFoundError as error:
     problem(f"the docs helper failed: {error}")
     docs = None
 if docs is not None:
