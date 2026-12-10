@@ -1,7 +1,9 @@
 //! D-122 criteria 1 and 2: resumable upload to quarantine, scan, move to clean.
 //!
 //! Needs an S3-compatible server at STORAGE_ENDPOINT (moto or MinIO; see the
-//! spike README). Each test skips with a message when none is reachable.
+//! spike README). Each test skips with a message when none is reachable,
+//! unless REQUIRE_STORAGE=1 is set (as in CI): then a missing server fails
+//! the test, so a skipped upload test can never look like a pass.
 
 use app::jobs::check_file;
 use app::models::User;
@@ -32,6 +34,10 @@ fn app_with_storage() -> Application {
 fn storage_running() -> bool {
     let up = std::net::TcpStream::connect("127.0.0.1:9000").is_ok();
     if !up {
+        assert!(
+            std::env::var("REQUIRE_STORAGE").as_deref() != Ok("1"),
+            "REQUIRE_STORAGE=1 but no S3-compatible server at {ENDPOINT}"
+        );
         eprintln!("skipped: no S3-compatible server at {ENDPOINT}");
     }
     up
