@@ -2133,3 +2133,143 @@ Every pack item uses the same acceptance criteria:
 
 ---
 
+### Stage 14 — Intelligence, Recordant Memory and signing
+
+Goal: AI help that stays opt-in and reviewed, Recordant Memory, and signing. All AI calls use a paid Claude API key under commercial terms; a company switches AI on; documents are never used for training (D-033, D-131). Nothing an AI proposes is saved until a person confirms it.
+
+#### W14.1 — AI foundation: Claude API, opt-in, metering and cost cap
+
+**Status:** Pending · **Features:** foundation for F14.1–F14.3, F14.12, F14.17 · **Decisions:** D-033, D-131; ADR 0009 · **Depends on:** W7.1, CT-15, PD-06
+
+**Objective:** One safe way for every AI feature to call Claude.
+
+**Scope**
+- A Rust client for the Claude API over HTTPS (there is no official Rust SDK), with retries, timeouts and streaming.
+- A per-company switch, off by default, with a plain-language notice of what is sent and that nothing is used for training.
+- Metering of tokens and cost per company and feature; a monthly cap per company that stops AI calls when reached.
+- Only text from Documents the requesting user may open is ever sent; files never leave if the company is switched off.
+- The API key is stored as a secret on the processing server, not in the web server.
+
+**Acceptance criteria**
+- [ ] With AI off, no request reaches the API (network test).
+- [ ] The cap stops calls and tells the admin.
+- [ ] Usage per company matches the API's own usage numbers in a test month.
+- [ ] A test proves text from a Folder the user can't open is never in a prompt.
+
+**Tests:** feature tests; network test; leak test.
+
+#### W14.2 — AI field extraction
+
+**Status:** Pending · **Features:** F14.1 · **Decisions:** D-014, D-033 · **Depends on:** W14.1, W2.5
+
+**Scope:** proposes document date, amount, TIN, supplier and reference number in the filing panel; the user confirms each before saving; metered.
+
+**Acceptance criteria**
+- [ ] Nothing is saved without a user's confirmation.
+- [ ] Accuracy measured on a labelled test set and recorded.
+
+**Tests:** feature tests; evaluation set.
+
+#### W14.3 — Auto-suggest filing
+
+**Status:** Pending · **Features:** F14.2 · **Decisions:** New · **Depends on:** W14.1, W6.3
+
+**Scope:** suggests Document type, Folder, Contact and Project from content; only Folders the user can file into are suggested.
+
+**Acceptance criteria**
+- [ ] A suggestion never names a Folder the user can't file into.
+- [ ] Suggestion accuracy measured on a test set.
+
+**Tests:** feature tests; evaluation set.
+
+#### W14.4 — Auto-split scans
+
+**Status:** Pending · **Features:** F14.3 · **Decisions:** New · **Depends on:** W3.7
+
+**Scope:** splits one batch scan into Documents at blank pages or separator sheets; the user checks the split in the Inbox before filing.
+
+**Acceptance criteria**
+- [ ] A 20-page batch with 4 separator sheets becomes 5 Inbox items, with the original batch kept.
+
+**Tests:** pipeline tests.
+
+#### W14.5 — Barcodes, QR codes and table extraction
+
+**Status:** Pending · **Features:** F14.4, F14.5 · **Decisions:** New · **Depends on:** W4.1
+
+**Scope:** reads barcodes and QR codes into details; extracts line items from invoices and statements as tables, proposed for confirmation.
+
+**Acceptance criteria**
+- [ ] A QR code on a test receipt fills the reference number.
+- [ ] Line items from a test invoice are extracted with their totals matching.
+
+**Tests:** pipeline tests.
+
+#### W14.6 — More reading engines
+
+**Status:** Pending · **Features:** F14.6 · **Decisions:** D-049 · **Depends on:** W4.8, PD-02
+
+**Scope:** adds the engines PD-02 decides: picture and diagram descriptions through Claude (opt-in), and an optional self-hosted vision model (PaddleOCR-VL) on a GPU server; handwriting only through an opt-in engine. Added only when the benchmark shows a need.
+
+**Acceptance criteria**
+- [ ] The benchmark (W4.8) improves by the margin that justified the engine.
+- [ ] A company that hasn't opted in sends nothing outside our servers.
+
+**Tests:** benchmark; network test.
+
+#### W14.7 — Unlock encrypted files
+
+**Status:** Pending · **Features:** F14.7 · **Decisions:** D-048 · **Depends on:** W3.3
+
+**Scope:** a user enters the password; a searchable Derived copy is made; the Original stays as it was; the password is not stored.
+
+**Acceptance criteria**
+- [ ] After unlocking, the file is previewable and searchable; the password is in no log or table.
+
+**Tests:** pipeline tests.
+
+#### W14.8 — Per-user search suggestions
+
+**Status:** Pending · **Features:** F14.8 · **Decisions:** D-067 · **Depends on:** W4.4
+
+**Scope:** suggestions built only from Documents the user can open; no search terms stored.
+
+**Acceptance criteria**
+- [ ] A word only in a Folder the user can't open is never suggested (leak test).
+
+**Tests:** leak test.
+
+#### W14.9 — E-signatures and signature status
+
+**Status:** Pending · **Features:** F14.9, F14.13 · **Decisions:** D-014, D-031; Section 10 · **Depends on:** W2.11, RS-08
+
+**Scope:** sign and request signatures after legal research; show whether a signed PDF's signature is intact, with the Supreme Court verification link where one applies.
+
+**Acceptance criteria**
+- [ ] A tampered signed PDF shows "signature not intact".
+- [ ] The signing flow is reviewed by the lawyer before release.
+
+**Tests:** signature tests; written record.
+
+#### W14.10 — Document templates
+
+**Status:** Pending · **Features:** F14.10 · **Decisions:** New · **Depends on:** W6.2
+
+**Scope:** generate letters and contracts from templates filled with Contact and Project data; the result is a new Draft Document.
+
+**Acceptance criteria**
+- [ ] A generated document has the correct Contact and Project data and is filed as a Draft.
+
+**Tests:** feature tests.
+
+#### W14.11 — "Copy issued from [Company] records"
+
+**Status:** Pending · **Features:** F14.11 · **Decisions:** D-029, D-030 · **Depends on:** CT-04
+
+**Scope:** a stamped copy with this wording only after a lawyer approves it. Never a "Certified True Copy" (D-030).
+
+**Acceptance criteria**
+- [ ] Wording approved by the lawyer in writing before release.
+
+**Tests:** written record; feature tests.
+
