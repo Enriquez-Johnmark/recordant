@@ -574,7 +574,7 @@ Goal: prove that Laravel for Rust can carry Recordant before anything else is bu
 - [x] Forced row-level security on every company table; write-once triggers on file versions and the log; an app role that can only read and insert log rows; a purge role that alone may delete (`database/sql/0002_tenancy.sql`).
 - [x] Nine isolation tests pass in parallel, each on its own database copy (`tests/tenancy.rs`).
 - [x] Each refusal checked by hand in `psql` to confirm the right guard caused it.
-- [x] Production connects as a login role that **is** the app role, and roles are created by provisioning, not migrations (done in W1.2: `app/database/provision.sql`, `db:check-login`).
+- [x] Production connects as a login role that **is** the app role, and roles are created by provisioning, not migrations (done in W1.2: `database/provision.sql`, `db:check-login`).
 
 **Tests:** isolation tests.
 
@@ -613,10 +613,10 @@ Goal: prove that Laravel for Rust can carry Recordant before anything else is bu
 
 **Done (2026-12-10):**
 - The app is in `app/` (since D-136, the [repository root](../../README.md)); the spike folder is a record. CI is renamed from `spike-ci.yml` to [`ci.yml`](../../.github/workflows/ci.yml).
-- [`app/TESTING.md`](../../TESTING.md): how we test with Laravel for Rust's own tools, rules, critical modules. Tests grew from 28 to 49.
+- [`TESTING.md`](../../TESTING.md): how we test with Laravel for Rust's own tools, rules, critical modules. Tests grew from 28 to 49.
 - New checks, each in CI and `scripts/check.sh`: ignored-test check; schema and privilege tests from the catalog; migrations as an ordinary user (managed PostgreSQL); coverage floors; oxlint and stricter TypeScript; `npm audit signatures`; Semgrep with registry and project rules; CodeQL for Rust, TypeScript and workflows (any finding fails).
-- [`app/scripts/check-the-checks.sh`](../../scripts/check-the-checks.sh) and its [workflow](../../.github/workflows/check-the-checks.yml) plant one break for each of 11 checks and require each to fail for that reason. All 11 did, locally and on GitHub.
-- [`app/UPGRADING.md`](../../UPGRADING.md) and [`.github/CODEOWNERS`](../../.github/CODEOWNERS).
+- [`scripts/check-the-checks.sh`](../../scripts/check-the-checks.sh) and its [workflow](../../.github/workflows/check-the-checks.yml) plant one break for each of 11 checks and require each to fail for that reason. All 11 did, locally and on GitHub.
+- [`UPGRADING.md`](../../UPGRADING.md) and [`.github/CODEOWNERS`](../../.github/CODEOWNERS).
 - **Bugs found and fixed:** the sign-in company lookup returned nothing when an ordinary role owns the schema (as on managed PostgreSQL); an upload could point at another company's document; a failed upload lost its file name in the list. Two tests were weaker than their names: one passed on any error, one never reached the ownership check. Both were fixed.
 
 **Open:** staging needs a host (CT-08). Automatic dependency update pull requests are left until pull requests are used (Q1).
@@ -628,7 +628,7 @@ Goal: prove that Laravel for Rust can carry Recordant before anything else is bu
 - [x] `scripts/check.sh` and CI run the same steps for the production app.
 - [x] A package with an AGPL licence fails the licence check (planted by `check-the-checks.sh`).
 - [ ] Staging is rebuilt from `main` by one command.
-- [x] The upgrade procedure is written in the repository ([`app/UPGRADING.md`](../../UPGRADING.md)).
+- [x] The upgrade procedure is written in the repository ([`UPGRADING.md`](../../UPGRADING.md)).
 
 **Tests:** continuous-integration run; a deliberate failing change to prove the block.
 
@@ -682,7 +682,7 @@ Goal: two companies fully isolated, with tests. Build order starts with the comp
 - [x] Reading, updating or moving a row into another company fails in the database even when the app's check is bypassed in a test (`tests/tenancy.rs`: read by ID, insert and move into another company, a version or upload pointing at another company's document).
 - [x] Company A asking for company B's Document ID gets the same 404 as a missing ID, with no wording difference (`another_companys_document_is_not_found_like_a_missing_one`: B's ID, a random ULID, a lowercase copy and malformed IDs give identical 404 pages). Timing is not measured; both cases run the same single query and branch, because row-level security removes B's row before the app sees it.
 - [x] The migration check fails on a test table without row-level security (`company_tables_have_forced_row_level_security`, shown to fail with a throw-away migration in W0.8). Company tables are keyed by ULIDs, also checked from the catalog (`company_keys_are_ulids`).
-- [x] The app's database login has no superuser or `BYPASSRLS` right (tested). Roles come from `app/database/provision.sql`; `db:check-login` refuses a login that is not `recordant_app` or could escape row-level security (`tests/database_login.rs`), and `scripts/check-managed-postgres.sh` provisions, migrates as an ordinary owner and logs in as `recordant_app` on every CI run.
+- [x] The app's database login has no superuser or `BYPASSRLS` right (tested). Roles come from `database/provision.sql`; `db:check-login` refuses a login that is not `recordant_app` or could escape row-level security (`tests/database_login.rs`), and `scripts/check-managed-postgres.sh` provisions, migrates as an ordinary owner and logs in as `recordant_app` on every CI run.
 
 **Done in:** commits `dd4ef97` to `4028559` on `main`. Each new test was shown to fail with the code it guards broken (TESTING.md §6).
 
@@ -841,7 +841,7 @@ Goal: two companies fully isolated, with tests. Build order starts with the comp
 - The suite runs in continuous integration and blocks merging and releases.
 
 **Acceptance criteria**
-- [x] Removing a company filter in a test branch makes the suite fail. The sweep (`app/tests/isolation.rs`) signs in a person who works for two look-alike companies (`app::testing::look_alike`), working in the first. Her records in the second pass every "created by this user" filter, so only the company filter keeps them out: with it removed, her second-company item appeared in the first company's Inbox and the sweep failed. `scripts/check-the-checks.sh` plants that break on every run of the check-the-checks workflow. It also failed when an upload route answered 403 instead of 404.
+- [x] Removing a company filter in a test branch makes the suite fail. The sweep (`tests/isolation.rs`) signs in a person who works for two look-alike companies (`app::testing::look_alike`), working in the first. Her records in the second pass every "created by this user" filter, so only the company filter keeps them out: with it removed, her second-company item appeared in the first company's Inbox and the sweep failed. `scripts/check-the-checks.sh` plants that break on every run of the check-the-checks workflow. It also failed when an upload route answered 403 instead of 404.
 - [x] Adding a route without adding it to the sweep fails the build (`every_route_is_in_the_sweep`, which reads the framework's own route table; also planted by check-the-checks). Each route is `ForeignIds` (every id of the other company gives 404, and none of its rows change), `OnlyOwn` (the page shows the company's own data and nothing of the other's, even given the other's ids) or `NoCompanyData` with a written reason.
 - [x] One company cannot list or read another company's users, tested as the app role (`a_company_sees_only_its_own_users`; the managed check with the real `recordant_app` login). `users` now has forced row-level security: inside a company only its members; with no company set (sign-in) anyone. Semgrep keeps unguarded `users` queries in sign-in code (D-135). Writing it found that a policy subquery calling `app_company_id()` broke sign-in, because the planner evaluates it early; the check is a PL/pgSQL function instead.
 - [x] The suite runs on every pull request, and on every push to `main` (`.github/workflows/ci.yml`). It does not block merging yet: that needs branch protection on `main`, planned before Gate A (Q1).
@@ -2752,11 +2752,11 @@ This track makes sure bugs are caught before production: in the code, the featur
   - **Rust:** `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` against PostgreSQL 16 and an S3-compatible server, with upload tests required to run.
   - **Front end:** `npm ci`, TypeScript type check, production build.
   - **Security:** see Q6.
-- [`app/scripts/check.sh`](../../scripts/check.sh) runs the same checks locally. It is run before every push, because `main` has no required checks yet.
+- [`scripts/check.sh`](../../scripts/check.sh) runs the same checks locally. It is run before every push, because `main` has no required checks yet.
 - Pinned versions everywhere: Rust toolchain (`rust-toolchain.toml`), `Cargo.lock`, `package-lock.json`, Laravel for Rust, and GitHub Actions by full commit SHA.
 - **Stop the line:** when CI on `main` is red, the next commit is the fix. Nothing else is pushed until it is green.
 - **Before Gate A:** `main` becomes a protected branch. Changes arrive through pull requests with the CI jobs as required checks, and a person reviews guard, search, log, pipeline and access code (§2 rule 12). This changes the current direct-to-`main` way of working, so it is an owner decision at that time.
-- The workflow moved with the app to `app/` in W0.8 and was renamed from `spike-ci.yml` to `ci.yml`.
+- The workflow moved with the app to `app/` in W0.8 (the app is at the repository root since D-136) and was renamed from `spike-ci.yml` to `ci.yml`.
 
 **Acceptance criteria**
 - [x] CI workflow runs all three jobs on every push to `main`.
@@ -2777,7 +2777,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 **Objective:** One written standard for what is tested, at which level, and how, so every developer tests the same way.
 
 **Scope**
-- [`app/TESTING.md`](../../TESTING.md) describes the rules, the Laravel for Rust test tools, what each kind of change needs, and the test levels:
+- [`TESTING.md`](../../TESTING.md) describes the rules, the Laravel for Rust test tools, what each kind of change needs, and the test levels:
 
   | Level | What it proves | Example | Tool |
   |---|---|---|---|
@@ -2802,11 +2802,11 @@ This track makes sure bugs are caught before production: in the code, the featur
   - Tests are independent and run in parallel, each on its own database copy (as in the spike).
 - Laravel for Rust's own tools are the default: fakes (`mail::fake()`, `queue::fake()`, `storage::fake()`, `client::fake()` and others) and `app.swap` for outside services, `app.travel` for time, `app.command` for console commands, `app.resolve` for services. Each outside service also has one test against the real thing, or a faithful local copy, before Gate A (D-133).
 - Test data builders (factories) for companies, users, Folders, Documents and Versions, so tests state only what matters.
-- Coding agents get the same standard: `app/AGENTS.md` and the `testing-laravel-rust-apps` and `recordant-company-isolation` skills restate these rules, and `scripts/check-agent-skills.py` keeps them in step with the code (D-134).
+- Coding agents get the same standard: `AGENTS.md` and the `testing-laravel-rust-apps` and `recordant-company-isolation` skills restate these rules, and `scripts/check-agent-skills.py` keeps them in step with the code (D-134).
 - A test that guards a security or data rule is shown once to fail when the rule is broken on purpose (as done for the Inbox page test in W0.8); `cargo mutants` (Q3) makes this automatic.
 
 **Acceptance criteria**
-- [x] `TESTING.md` written, built on the Laravel for Rust test tools ([`app/TESTING.md`](../../TESTING.md)).
+- [x] `TESTING.md` written, built on the Laravel for Rust test tools ([`TESTING.md`](../../TESTING.md)).
 - [ ] `TESTING.md` agreed by the owner.
 - [x] A CI step fails when a test is ignored without a reason (`scripts/check-ignored-tests.sh`, shown to fail on a bare `#[ignore]`).
 - [ ] Factories exist for the core records and are used by the Stage 1 tests.
@@ -2874,7 +2874,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 **Objective:** The database schema, its protections and every migration are checked automatically, so a database mistake never reaches production.
 
 **Scope**
-- **Done in W0.8** ([`app/tests/schema.rs`](../../tests/schema.rs), [`app/scripts/check-managed-postgres.sh`](../../scripts/check-managed-postgres.sh)): forced row-level security and a policy on every company table; references between company tables include `company_id`, and every id column has a foreign key unless listed; time-zone columns (framework tables listed as exceptions); exact table rights per role; no role with special powers; no security-definer function with a privileged owner; migrations run as an ordinary user, as on managed PostgreSQL. Each was shown to fail on a deliberate break. They found and fixed two bugs: the sign-in company lookup returned nothing under an ordinary owner, and an upload could point at another company's document.
+- **Done in W0.8** ([`tests/schema.rs`](../../tests/schema.rs), [`scripts/check-managed-postgres.sh`](../../scripts/check-managed-postgres.sh)): forced row-level security and a policy on every company table; references between company tables include `company_id`, and every id column has a foreign key unless listed; time-zone columns (framework tables listed as exceptions); exact table rights per role; no role with special powers; no security-definer function with a privileged owner; migrations run as an ordinary user, as on managed PostgreSQL. Each was shown to fail on a deliberate break. They found and fixed two bugs: the sign-in company lookup returned nothing under an ordinary owner, and an upload could point at another company's document.
 - **Done in W1.2:** company queries fail closed without a company; the schema owner sees no company rows; company keys are ULIDs (checked from the catalog); roles come from provisioning, and the managed check logs in as `recordant_app` and runs `db:check-login`.
 - **Done in W1.11:** `users` has forced row-level security scoped through memberships (D-135), checked from the catalog, by `a_company_sees_only_its_own_users` and by the managed check with the real app login.
 - **Schema checks in CI** (queries against the migrated test database):
@@ -2945,8 +2945,8 @@ This track makes sure bugs are caught before production: in the code, the featur
 **Objective:** The screens work in every supported browser and on phones, for the tasks people actually do.
 
 **Scope**
-- **TypeScript strict mode** plus `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and the unused-code flags ([`app/tsconfig.json`](../../tsconfig.json)).
-- **Linting with oxlint** ([`app/.oxlintrc.json`](../../.oxlintrc.json)): correctness and suspicious rules, React Hooks rules, `jsx-a11y` accessibility rules, TypeScript rules (no `any`, no non-null assertions), no `eval`; warnings fail, and a disable comment needs a reason and is reported when unused. oxlint replaces the planned ESLint because `typescript-eslint` does not support TypeScript 7, and keeping an older TypeScript only for linting would weaken the type check. A probe file with a conditional hook, `eval`, `any`, a missing list key, an image without `alt` and a clickable `div` was refused on every count.
+- **TypeScript strict mode** plus `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and the unused-code flags ([`tsconfig.json`](../../tsconfig.json)).
+- **Linting with oxlint** ([`.oxlintrc.json`](../../.oxlintrc.json)): correctness and suspicious rules, React Hooks rules, `jsx-a11y` accessibility rules, TypeScript rules (no `any`, no non-null assertions), no `eval`; warnings fail, and a disable comment needs a reason and is reported when unused. oxlint replaces the planned ESLint because `typescript-eslint` does not support TypeScript 7, and keeping an older TypeScript only for linting would weaken the type check. A probe file with a conditional hook, `eval`, `any`, a missing list key, an image without `alt` and a clickable `div` was refused on every count.
 - **Supply chain:** `npm audit signatures` checks the registry signature and build provenance of every installed package (Q6).
 - **Unit tests** with Vitest for front-end logic, starting with the resumable uploader (`resources/js/lib/uploader.ts`).
 - **End-to-end tests** with Playwright, against a running app, worker and storage, in Chromium, Firefox and WebKit, and at a phone screen size:
