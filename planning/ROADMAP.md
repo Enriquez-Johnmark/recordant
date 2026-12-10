@@ -217,7 +217,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W0.4](#w04--inertia-pages-spike) | Inertia pages spike | F0.4 | W0.1 | Done (spike) |
 | [W0.5](#w05--login-and-mfa-spike) | Login and MFA spike | F0.5 | W0.1 | Done (spike) |
 | [W0.6](#w06--database-protections-and-isolation-test-spike) | Database protections and isolation test spike | F0.6, F0.7 | W0.1 | Done (spike) |
-| [W0.7](#w07--spike-report-version-pin-and-go-or-fall-back) | Spike report, version pin, go or fall back | F0.8, F0.9 | W0.2–W0.6, PD-01 | Blocked (PD-01) |
+| [W0.7](#w07--spike-report-version-pin-and-go-or-fall-back) | Spike report, version pin, go or fall back | F0.8, F0.9 | W0.2–W0.6, PD-01 | Done |
 | [W0.8](#w08--production-skeleton-and-continuous-integration) | Production skeleton and continuous integration | F0.1, F0.8 | W0.7 | Pending |
 
 ### Stage 1 — Accounts, companies, login and isolation
@@ -580,7 +580,7 @@ Goal: prove that Laravel for Rust can carry Recordant before anything else is bu
 
 #### W0.7 — Spike report, version pin and go or fall back
 
-**Status:** Blocked (PD-01) · **Features:** F0.8, F0.9 · **Decisions:** D-122 · **Depends on:** W0.2–W0.6, PD-01
+**Status:** Done · **Features:** F0.8, F0.9 · **Decisions:** D-122, D-133 · **Depends on:** W0.2–W0.6, PD-01
 
 **Objective:** Record the result of each criterion and get the owner's decision: go on with Laravel for Rust, or fall back to Laravel (PHP) with the same React pages.
 
@@ -591,8 +591,8 @@ Goal: prove that Laravel for Rust can carry Recordant before anything else is bu
 **Acceptance criteria**
 - [x] Spike report with pass or fail per criterion and the open follow-ups.
 - [x] `laravel-rust` pinned exactly in `Cargo.toml`.
-- [ ] Owner's go or fallback decision recorded in [DECISION-LOG.md](DECISION-LOG.md).
-- [ ] If fallback: a replan of Stage 0 for Laravel (PHP) is written before W0.8 starts.
+- [x] Owner's decision recorded in [DECISION-LOG.md](DECISION-LOG.md): go on with Laravel for Rust (D-133, 2026-12-10).
+- [x] If fallback: a replan of Stage 0 for Laravel (PHP). Not needed: the fallback was not taken.
 
 **Gate:** this closes **Gate 0**.
 
