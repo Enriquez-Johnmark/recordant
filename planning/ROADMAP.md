@@ -605,7 +605,7 @@ Goal: prove that Laravel for Rust can carry Recordant before anything else is bu
 **Scope**
 - Move the app from `spike/recordant/` to [`app/`](../app/); keep the spike folder as a record.
 - Carry over the spike's CI (now [`ci.yml`](../.github/workflows/ci.yml)), `scripts/check.sh`, `deny.toml` and `rust-toolchain.toml`, pointed at the production app (Q1, Q6).
-- Add what the spike lacks: ESLint and strict TypeScript (Q7), the ignored-test check (Q2), coverage (Q3), schema and privilege checks (Q5), CodeQL and Semgrep (Q6), and the isolation suite once it exists (W1.11).
+- Add what the spike lacks: linting (oxlint, see Q7) and strict TypeScript (Q7), the ignored-test check (Q2), coverage (Q3), schema and privilege checks (Q5), CodeQL and Semgrep (Q6), and the isolation suite once it exists (W1.11).
 - Licence check that refuses AGPL packages (D-051), through `cargo deny`.
 - Staging environment deployed from `main`; secrets stored outside the repository.
 - Written upgrade procedure for the framework: one release at a time, full suite, release notes read (RK-86).
@@ -2720,7 +2720,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 | [Q4](#q4--property-based-and-fuzz-testing) | Property-based and fuzz testing | Stage 1 | Pending |
 | [Q5](#q5--database-verification) | Database verification | Stage 0 | Partly done |
 | [Q6](#q6--security-verification) | Security verification | Stage 0 | Partly done |
-| [Q7](#q7--front-end-and-end-to-end-tests) | Front-end and end-to-end tests | Stage 2 | Pending |
+| [Q7](#q7--front-end-and-end-to-end-tests) | Front-end and end-to-end tests | Stage 0 | Partly done |
 | [Q8](#q8--release-safety-and-production-verification) | Release safety and production verification | Stage 7 | Pending |
 
 #### Q1 — CI on every push, and stop the line
@@ -2917,12 +2917,14 @@ This track makes sure bugs are caught before production: in the code, the featur
 
 #### Q7 — Front-end and end-to-end tests
 
-**Status:** Pending · **Starts in:** Stage 2 · **Decisions:** D-111–D-114, D-129 · **Depends on:** Q1
+**Status:** Partly done · **Starts in:** Stage 0 · **Decisions:** D-111–D-114, D-129 · **Depends on:** Q1
 
 **Objective:** The screens work in every supported browser and on phones, for the tasks people actually do.
 
 **Scope**
-- **TypeScript strict mode** and **ESLint** (typescript-eslint strict rules, React hooks rules, `jsx-a11y` for accessibility) in CI; warnings fail.
+- **TypeScript strict mode** plus `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and the unused-code flags ([`app/tsconfig.json`](../app/tsconfig.json)).
+- **Linting with oxlint** ([`app/.oxlintrc.json`](../app/.oxlintrc.json)): correctness and suspicious rules, React Hooks rules, `jsx-a11y` accessibility rules, TypeScript rules (no `any`, no non-null assertions), no `eval`; warnings fail, and a disable comment needs a reason and is reported when unused. oxlint replaces the planned ESLint because `typescript-eslint` does not support TypeScript 7, and keeping an older TypeScript only for linting would weaken the type check. A probe file with a conditional hook, `eval`, `any`, a missing list key, an image without `alt` and a clickable `div` was refused on every count.
+- **Supply chain:** `npm audit signatures` checks the registry signature and build provenance of every installed package (Q6).
 - **Unit tests** with Vitest for front-end logic, starting with the resumable uploader (`resources/js/lib/uploader.ts`).
 - **End-to-end tests** with Playwright, against a running app, worker and storage, in Chromium, Firefox and WebKit, and at a phone screen size:
   - Sign in with MFA; idle logout.
@@ -2934,7 +2936,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 - No errors in the browser console during any end-to-end test.
 
 **Acceptance criteria**
-- [ ] ESLint and strict TypeScript in CI.
+- [x] Linting (oxlint) and stricter TypeScript in CI and `scripts/check.sh` (W0.8). They found a real bug: a failed upload lost its file name in the list.
 - [ ] Vitest tests for the uploader, including resume after a dropped part.
 - [ ] Playwright suite in CI across three browser engines and a phone size.
 - [ ] Accessibility and console-error checks in every end-to-end test.
