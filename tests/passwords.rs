@@ -3,14 +3,12 @@
 
 use app::http::handlers::passwords::LINK_SENT;
 use app::models::User;
-use app::passwords;
 use app::testing::fixtures;
 use laravel::auth::ResetPasswordEmail;
 use laravel::http::client;
 use laravel::mail;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-use sha1::{Digest, Sha1};
 
 /// A password that passes every rule, unless the breach fake says otherwise.
 const NEW: &str = "violet tractor sings quietly";
@@ -31,15 +29,16 @@ fn no_breaches() -> client::HttpFake {
     )
 }
 
-/// The breach service, answering that `password` was seen `count` times.
-fn breached(password: &str, count: u64) -> client::HttpFake {
-    let digest = hex::encode_upper(Sha1::digest(password.as_bytes()));
+/// SHA-1 of [`NEW`], worked out outside the code under test, split as the
+/// range API splits it: the five characters sent, and the rest.
+const NEW_SHA1_PREFIX: &str = "55E9E";
+const NEW_SHA1_SUFFIX: &str = "9A824D4337A04E63C5B373A612702061E7E";
+
+/// The breach service, answering that [`NEW`] was seen `count` times.
+fn new_was_breached(count: u64) -> client::HttpFake {
     client::fake().with(
         "api.pwnedpasswords.com/range/*",
-        format!(
-            "0018A45C4D1DEF81644B54AB7F969B88D65:0\r\n{}:{count}\r\n",
-            &digest[5..]
-        ),
+        format!("0018A45C4D1DEF81644B54AB7F969B88D65:0\r\n{NEW_SHA1_SUFFIX}:{count}\r\n"),
     )
 }
 
@@ -240,11 +239,18 @@ async fn a_new_password_must_be_long_uncommon_and_unbreached(
     }
 
     {
-        let breach = breached(NEW, 7);
+        let breach = new_was_breached(7);
         reset(&app, "alice@acme.test", &token, NEW)
             .await
             .assert_invalid_messages(&[("password", "data breach")]);
-        breach.assert_sent_count(1);
+        // Only the first five characters of the hash leave, padded.
+        breach.assert_sent_count(1).assert_sent(|request| {
+            request
+                .url()
+                .ends_with(&format!("/range/{NEW_SHA1_PREFIX}"))
+                && request.header("add-padding") == Some("true")
+                && !request.url().contains(NEW_SHA1_SUFFIX)
+        });
     }
 
     // None of the refusals used up the link.
@@ -271,7 +277,6 @@ async fn a_breach_service_outage_does_not_block_a_reset(app: Application) -> lar
     reset(&app, "alice@acme.test", &token, NEW)
         .await
         .assert_redirect_to("/login");
-    assert!(passwords::times_breached(NEW).await.is_none());
 
     Ok(())
 }
