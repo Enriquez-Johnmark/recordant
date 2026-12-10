@@ -20,6 +20,7 @@ This repository holds the plan (`planning/`) and the framework spike (`spike/`).
 | See every feature Recordant will have, zero to final | [planning/FEATURES.md](planning/FEATURES.md) |
 | See the framework spike results | [spike/report/SPIKE-REPORT.md](spike/report/SPIKE-REPORT.md) |
 | Run the spike app | [spike/README.md](spike/README.md) |
+| See how we test and verify before anything ships | [ROADMAP.md §13](planning/ROADMAP.md#13-quality-and-verification-track), the [CI workflow](.github/workflows/spike-ci.yml) and [scripts/check.sh](spike/recordant/scripts/check.sh) |
 | See what has been decided | [planning/DECISION-LOG.md](planning/DECISION-LOG.md) |
 | See what is still unanswered | [planning/OPEN-QUESTIONS.md](planning/OPEN-QUESTIONS.md) |
 | Understand the architecture | [planning/sections/20-architecture-proposal.md](planning/sections/20-architecture-proposal.md) and [planning/docs/adr/](planning/docs/adr/) |
