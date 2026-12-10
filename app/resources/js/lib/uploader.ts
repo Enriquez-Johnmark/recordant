@@ -43,10 +43,10 @@ function putPart(url: string, blob: Blob, onProgress: (sent: number) => void, si
     return new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.open('PUT', url);
-        xhr.upload.onprogress = (event) => onProgress(event.loaded);
-        xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`Storage refused a part (${xhr.status}).`)));
-        xhr.onerror = () => reject(new Error('The connection to storage dropped.'));
-        xhr.onabort = () => reject(new DOMException('Upload paused', 'AbortError'));
+        xhr.upload.addEventListener('progress', (event) => onProgress(event.loaded));
+        xhr.addEventListener('load', () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`Storage refused a part (${xhr.status}).`))));
+        xhr.addEventListener('error', () => reject(new Error('The connection to storage dropped.')));
+        xhr.addEventListener('abort', () => reject(new DOMException('Upload paused', 'AbortError')));
         signal.addEventListener('abort', () => xhr.abort(), { once: true });
         xhr.send(blob);
     });
@@ -97,6 +97,7 @@ export async function uploadFile(file: File, onProgress: (progress: UploadProgre
     // storage keeps them, so a resume only sends what's truly missing.
     let failure: unknown = null;
     const todo = Array.from({ length: partCount }, (_, i) => i + 1).filter((n) => !done.has(n));
+    // oxlint-disable-next-line no-unmodified-loop-condition -- `failure` is set by the workers awaited inside the loop.
     for (let i = 0; i < todo.length && !failure; i += SIGN_BATCH) {
         const batch = todo.slice(i, i + SIGN_BATCH);
         const { parts } = await api<{ parts: { part: number; url: string }[] }>('POST', `/uploads/${id}/parts`, { parts: batch });
