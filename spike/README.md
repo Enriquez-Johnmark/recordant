@@ -51,6 +51,14 @@ cargo test
 
 28 tests: tenancy and database guards (9), sign-in and MFA (9), uploads (5, which need the S3 server on port 9000 and skip with a message without it), Inbox filing (4) and the home page (1).
 
+Before pushing, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It needs `cargo-deny` and `cargo-audit` (`cargo install --locked cargo-deny cargo-audit`):
+
+```bash
+scripts/check.sh
+```
+
+CI runs the same checks on every push to `main` ([`.github/workflows/spike-ci.yml`](../.github/workflows/spike-ci.yml)).
+
 The browser check runs the whole flow (sign in, enrol MFA, upload with a dropped connection and a resume, scan on the worker, file, next item). It needs the web server, the worker, storage and the demo data:
 
 ```bash
