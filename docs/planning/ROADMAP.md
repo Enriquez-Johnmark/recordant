@@ -226,7 +226,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 |---|---|---|---|---|
 | [W1.1](#w11--companies-and-our-staff-console) | Companies and our staff console | F1.1, F1.13 | W1.2 | Pending |
 | [W1.2](#w12--fail-closed-company-guard-and-row-level-security) | Fail-closed company guard and row-level security | F1.8, F1.9, F1.10 | W0.8 | Done |
-| [W1.3](#w13--login-verification-reset-and-lockout) | Login, verification, reset and lockout | F1.4 | W1.2 | Pending |
+| [W1.3](#w13--login-verification-reset-and-lockout) | Login, verification, reset and lockout | F1.4 | W1.2 | Done |
 | [W1.4](#w14--invitations) | Invitations | F1.2 | W1.1, W1.3 | Pending |
 | [W1.5](#w15--several-companies-per-user-and-the-company-switcher) | Several companies per user and the company switcher | F1.3 | W1.4, W1.6 | Pending |
 | [W1.6](#w16--mfa-authenticator-app-passkeys-recovery) | MFA: authenticator app, passkeys, recovery | F1.5 | W1.3 | Pending |
@@ -690,7 +690,7 @@ Goal: two companies fully isolated, with tests. Build order starts with the comp
 
 #### W1.3 — Login, verification, reset and lockout
 
-**Status:** Pending · **Features:** F1.4 · **Decisions:** D-058 · **Depends on:** W1.2
+**Status:** Done (the Security log row for a lock moves to W1.10) · **Features:** F1.4 · **Decisions:** D-058, D-138 · **Depends on:** W1.2
 
 **Objective:** Safe sign-in with email and password.
 
@@ -701,12 +701,12 @@ Goal: two companies fully isolated, with tests. Build order starts with the comp
 - Messages never say whether an email address has an account.
 
 **Acceptance criteria**
-- [ ] An unverified user cannot open company pages.
-- [ ] A reset link works once and expires.
-- [ ] Repeated failures lock the account for a set time, and the lock is in the Security log.
-- [ ] The sign-in and reset pages answer the same way for known and unknown addresses.
+- [x] An unverified user cannot open company pages. Company routes sit behind `RequireVerifiedEmail`; the first link goes out when the person finishes signing in, and only it opens the pages (`tests/verification.rs`). A third route sweep signs in an unverified admin: every company route sends them to the notice (403 for JSON) and changes nothing; it failed with the middleware removed. A link works only for its own person, unchanged, for 60 minutes.
+- [x] A reset link works once and expires (`tests/passwords.rs`): the same link a second time is refused and the page says so first; after 60 minutes it is refused (time travel). A reset signs out every session and does not sign in, so the second factor is still needed. A new password must be 12 to 64 characters, not common, not the email name or the app's name, and not in a breach (D-138); the tests failed with the rules removed and with the breach check blind.
+- [x] Repeated failures lock the account for a set time (`src/lockout.rs`, `tests/lockout.rs`): 10 wrong passwords or codes within 15 minutes lock the address for 15 minutes from every IP address, even for the right password; one IP address gets 100 failures an hour; one client is slowed after 5 a minute; a reset lifts the lock. Each failed when its part was removed. The lock is written to the app log (`recordant::security`); the Security log row moves to W1.10, which builds that log.
+- [x] The sign-in and reset pages answer the same way for known and unknown addresses: the link request, a made-up token, a wrong password and a lock read the same (`known_and_unknown_addresses_get_the_same_answer`, `an_unknown_address_locks_and_reads_the_same`). A failed password check takes the same time either way (the framework checks a dummy hash).
 
-**Tests:** feature tests; time-travel tests for expiry.
+**Tests:** feature tests; time-travel tests for expiry; the unverified route sweep.
 
 #### W1.4 — Invitations
 
@@ -720,6 +720,7 @@ Goal: two companies fully isolated, with tests. Build order starts with the comp
 
 **Acceptance criteria**
 - [ ] An expired or cancelled invitation can't be used.
+- [ ] Accepting an emailed invitation marks the address verified, as opening the link proves the mailbox (W1.3); the new password passes `GoodPassword` (D-138).
 - [ ] An invitation joins the person to the inviting company only.
 - [ ] Invitations sent, accepted and cancelled are logged.
 
@@ -826,6 +827,7 @@ Goal: two companies fully isolated, with tests. Build order starts with the comp
 
 **Acceptance criteria**
 - [ ] Each listed event writes one row with time, user, company, IP address and device.
+- [ ] A sign-in lock (W1.3) writes a row; today it goes to the app log under `recordant::security` (moved from W1.3).
 - [ ] No row holds a document name, detail value or search term (scanned by a test).
 
 **Tests:** feature tests. **Follow-up:** copy outside the database and retention in W5.5.
