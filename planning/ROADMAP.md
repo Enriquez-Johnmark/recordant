@@ -86,6 +86,10 @@ These come from decisions and are not repeated on each item.
 11. **Accessibility and browsers.** WCAG 2.2 AA, keyboard use, phone-friendly layouts; current Chrome, Edge, Firefox and Safari.
 12. **Human review** of guard, search, log, pipeline and access code before merge (RK-77).
 13. **Framework pinned.** Laravel for Rust is pinned (`=0.3.0`); upgrades are deliberate, one release at a time, with the full test suite (F0.8).
+14. **Checks before every push.** `scripts/check.sh` passes before anything is pushed to `main`, and CI runs the same checks on every push. When CI on `main` is red, the next commit is the fix (Q1).
+15. **A bug fix starts with a failing test.** The test fails before the fix, passes after, and stays (Q2).
+16. **Nothing skips silently.** A test that can't run fails, unless a written reason says otherwise (Q2).
+17. **The database enforces the rules that matter**, and tests prove it in PostgreSQL, not only in Rust (Q5).
 
 ---
 
