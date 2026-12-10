@@ -2646,3 +2646,25 @@ These are not developer work, but work items depend on them. Owners and timing f
 
 ---
 
+## 11. Definition of done
+
+A work item is **Done** only when all of these hold:
+
+1. Every acceptance criterion is checked, with evidence (test name, command output, or a written record).
+2. The code is on `main`, has passed continuous integration, and was reviewed by a person where rule 12 in §2 applies.
+3. The isolation suite passes, and any new route is in the route sweep.
+4. Leak tests cover any new list, count, search, panel or notification.
+5. Every new action writes the right log entries.
+6. New screens pass the accessibility check and work on a phone-sized screen.
+7. User-facing text follows the claims policy (D-029) and the [GLOSSARY.md](GLOSSARY.md) terms.
+8. [FEATURES.md](FEATURES.md), this roadmap and any affected section or ADR are updated in the same change.
+
+---
+
+## 12. Keeping this roadmap true
+
+- **One source of scope.** [FEATURES.md](FEATURES.md) says *what* Recordant does; this file says *how the work is cut and tracked*. A new feature goes into FEATURES.md first, then gets a work item here.
+- **Update status in the same change** that completes the work. Never mark an item Done from a claim alone.
+- **New decisions** go into [DECISION-LOG.md](DECISION-LOG.md) and are cited on the items they affect.
+- **Blocked items** name what blocks them. When a `PD`, `CT` or `RS` item is settled, update every item that depends on it.
+- **No dates or effort sizes** (D-123). If a date is ever needed, it is added outside this file.
