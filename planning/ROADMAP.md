@@ -481,7 +481,7 @@ Every feature in [FEATURES.md](FEATURES.md) is delivered by exactly one work ite
 
 ### Stage 0 — Framework spike and skeleton
 
-Goal: prove that Laravel for Rust can carry Recordant before anything else is built (D-122). Code: [spike/recordant/](../spike/recordant/). Report: [SPIKE-REPORT.md](../spike/report/SPIKE-REPORT.md).
+Goal: prove that Laravel for Rust can carry Recordant before anything else is built (D-122). Code: [app/](../app/) (the spike code as tested is kept at commit [`95f43b1`](https://github.com/Enriquez-Johnmark/recordant/tree/95f43b14f42145c731781681a7bb2d48f1843330/spike/recordant)). Report: [SPIKE-REPORT.md](../spike/report/SPIKE-REPORT.md).
 
 #### W0.1 — App skeleton
 
@@ -603,8 +603,8 @@ Goal: prove that Laravel for Rust can carry Recordant before anything else is bu
 **Objective:** Turn the spike into the production codebase with automatic checks that block a bad change.
 
 **Scope**
-- Move the app from `spike/recordant/` to its production place; keep the spike folder as a record.
-- Carry over the spike's CI ([`spike-ci.yml`](../.github/workflows/spike-ci.yml)), `scripts/check.sh`, `deny.toml` and `rust-toolchain.toml`, pointed at the production app (Q1, Q6).
+- Move the app from `spike/recordant/` to [`app/`](../app/); keep the spike folder as a record.
+- Carry over the spike's CI (now [`ci.yml`](../.github/workflows/ci.yml)), `scripts/check.sh`, `deny.toml` and `rust-toolchain.toml`, pointed at the production app (Q1, Q6).
 - Add what the spike lacks: ESLint and strict TypeScript (Q7), the ignored-test check (Q2), coverage (Q3), schema and privilege checks (Q5), CodeQL and Semgrep (Q6), and the isolation suite once it exists (W1.11).
 - Licence check that refuses AGPL packages (D-051), through `cargo deny`.
 - Staging environment deployed from `main`; secrets stored outside the repository.
@@ -2728,15 +2728,15 @@ This track makes sure bugs are caught before production: in the code, the featur
 **Objective:** Every change to `main` is checked automatically, and a failing check is fixed before any other work.
 
 **Scope**
-- GitHub Actions workflow [`spike-ci.yml`](../.github/workflows/spike-ci.yml) on every push to `main`, on pull requests, weekly (for new security advisories) and on demand. Three jobs:
+- GitHub Actions workflow [`ci.yml`](../.github/workflows/ci.yml) (named `CI`; it was `spike-ci.yml` while it covered only the spike) on every push to `main`, on pull requests, weekly (for new security advisories) and on demand. Three jobs:
   - **Rust:** `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` against PostgreSQL 16 and an S3-compatible server, with upload tests required to run.
   - **Front end:** `npm ci`, TypeScript type check, production build.
   - **Security:** see Q6.
-- [`scripts/check.sh`](../spike/recordant/scripts/check.sh) runs the same checks locally. It is run before every push, because `main` has no required checks yet.
+- [`app/scripts/check.sh`](../app/scripts/check.sh) runs the same checks locally. It is run before every push, because `main` has no required checks yet.
 - Pinned versions everywhere: Rust toolchain (`rust-toolchain.toml`), `Cargo.lock`, `package-lock.json`, Laravel for Rust, and GitHub Actions by full commit SHA.
 - **Stop the line:** when CI on `main` is red, the next commit is the fix. Nothing else is pushed until it is green.
 - **Before Gate A:** `main` becomes a protected branch. Changes arrive through pull requests with the CI jobs as required checks, and a person reviews guard, search, log, pipeline and access code (§2 rule 12). This changes the current direct-to-`main` way of working, so it is an owner decision at that time.
-- When the production app replaces the spike (W0.8), the same workflow moves with it.
+- The workflow moved with the app to `app/` in W0.8 and was renamed from `spike-ci.yml` to `ci.yml`.
 
 **Acceptance criteria**
 - [x] CI workflow runs all three jobs on every push to `main`.
@@ -2879,7 +2879,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 
 **Scope**
 - **Dependencies:**
-  - `cargo deny` ([`deny.toml`](../spike/recordant/deny.toml)): permissive licences only, no AGPL or GPL (D-051), crates.io only, and any security advisory, unmaintained or yanked crate fails.
+  - `cargo deny` ([`deny.toml`](../app/deny.toml)): permissive licences only, no AGPL or GPL (D-051), crates.io only, and any security advisory, unmaintained or yanked crate fails.
   - `cargo audit`, `npm audit` (high and critical fail).
   - Weekly CI run, so new advisories are found even when nothing changes.
   - Automatic update pull requests (Dependabot or Renovate) for crates, npm packages and pinned GitHub Actions, each going through full CI.
