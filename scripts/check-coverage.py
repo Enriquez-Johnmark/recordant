@@ -21,6 +21,13 @@ CRITICAL = {
     # The ability check and role changes (W1.8), measured 2026-12-11.
     "src/abilities.rs": 95.0,
     "src/roles.rs": 96.0,
+    # Sign-in safety (W1.3), measured 2026-12-11.
+    "src/passwords.rs": 98.0,
+    "src/lockout.rs": 100.0,
+    "src/http/handlers/passwords.rs": 100.0,
+    # The uncovered lines pass on an error other than a bad link, which the
+    # framework's verify cannot be made to return from outside.
+    "src/http/handlers/verification.rs": 94.0,
     "src/http/handlers/auth.rs": 96.0,
     "src/http/handlers/inbox.rs": 96.0,
     "src/http/handlers/uploads.rs": 95.0,

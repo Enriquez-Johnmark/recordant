@@ -213,6 +213,10 @@ Coverage floors are the coverage measured when each was set, rounded down. They 
 | `src/tenancy.rs` | The company guard | 97% |
 | `src/abilities.rs` | Decides what a person's role lets them do | 95% |
 | `src/roles.rs` | Role changes: admins only, logged, never the last admin | 96% |
+| `src/passwords.rs` | What a new password must be | 98% |
+| `src/lockout.rs` | Sign-in slow-down and lockout | 100% |
+| `src/http/handlers/passwords.rs` | Password reset | 100% |
+| `src/http/handlers/verification.rs` | Email verification | 94% (the rest passes on errors other than a bad link) |
 | `src/http/handlers/auth.rs` | Sign-in, MFA, lockout, sign-out | 96% |
 | `src/http/handlers/inbox.rs` | Shows and files company documents | 96% |
 | `src/http/handlers/uploads.rs` | Accepts files from the browser | 95% |
