@@ -324,3 +324,110 @@ async fn wrong_passwords_are_locked_out_after_five_tries(app: Application) -> la
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_code_steps_need_the_password_step_first(app: Application) -> laravel::Result<()> {
+    app.get("/login/mfa").await.assert_redirect_to("/login");
+    app.get("/mfa/setup").await.assert_redirect_to("/login");
+    app.post("/login/mfa")
+        .form([("code", "123456")])
+        .await
+        .assert_redirect_to("/login")
+        .assert_guest();
+    app.post("/mfa/setup")
+        .form([("code", "123456")])
+        .await
+        .assert_redirect_to("/login")
+        .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn each_user_is_sent_to_the_right_code_step(app: Application) -> laravel::Result<()> {
+    // Not enrolled yet: the challenge sends them to set up an authenticator.
+    user("new@acme.test").await?;
+    let new = password_step(&app, "new@acme.test").await;
+    app.get("/login/mfa")
+        .with_cookies_from(&new)
+        .await
+        .assert_redirect_to("/mfa/setup");
+    app.post("/login/mfa")
+        .with_cookies_from(&new)
+        .form([("code", "123456")])
+        .await
+        .assert_redirect_to("/mfa/setup")
+        .assert_guest();
+
+    // Enrolled: setup is skipped and the challenge page is shown.
+    let alice = user("alice@acme.test").await?;
+    enrol(&alice).await?;
+    let enrolled = password_step(&app, "alice@acme.test").await;
+    app.get("/mfa/setup")
+        .with_cookies_from(&enrolled)
+        .await
+        .assert_redirect_to("/login/mfa");
+    app.get("/login/mfa")
+        .with_cookies_from(&enrolled)
+        .await
+        .assert_inertia()
+        .component("auth/MfaChallenge");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn enrolment_refuses_a_wrong_code_and_needs_its_secret(
+    app: Application,
+) -> laravel::Result<()> {
+    let bob = user("bob@acme.test").await?;
+    let password = password_step(&app, "bob@acme.test").await;
+
+    // Confirming before the setup page has made a secret goes back to it.
+    app.post("/mfa/setup")
+        .with_cookies_from(&password)
+        .form([("code", "123456")])
+        .await
+        .assert_redirect_to("/mfa/setup")
+        .assert_guest();
+
+    let setup = app.get("/mfa/setup").with_cookies_from(&password).await;
+    app.post("/mfa/setup")
+        .with_cookies_from(&setup)
+        .from("/mfa/setup")
+        .form([("code", "000000")])
+        .await
+        .assert_invalid(&["code"])
+        .assert_guest();
+
+    // Nothing was enrolled.
+    app.assert_database_has("users", json!({ "id": bob.id, "mfa_confirmed_at": null }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn signing_out_ends_the_session(app: Application) -> laravel::Result<()> {
+    let alice = user("alice@acme.test").await?;
+    let secret = enrol(&alice).await?;
+    let password = password_step(&app, "alice@acme.test").await;
+    let code = mfa::code_at(&secret, mfa::now())?;
+    let signed_in = app
+        .post("/login/mfa")
+        .with_cookies_from(&password)
+        .form([("code", code.as_str())])
+        .await;
+    signed_in.assert_authenticated_as(&alice);
+
+    let out = app.post("/logout").with_cookies_from(&signed_in).await;
+    out.assert_redirect_to("/").assert_guest();
+
+    // The old session cookie no longer opens the Inbox.
+    app.get("/inbox")
+        .with_cookies_from(&signed_in)
+        .await
+        .assert_redirect_to("/login");
+
+    Ok(())
+}
