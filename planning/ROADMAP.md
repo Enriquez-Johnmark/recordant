@@ -2675,6 +2675,12 @@ A work item is **Done** only when all of these hold:
 6. New screens pass the accessibility check and work on a phone-sized screen.
 7. User-facing text follows the claims policy (D-029) and the [GLOSSARY.md](GLOSSARY.md) terms.
 8. [FEATURES.md](FEATURES.md), this roadmap and any affected section or ADR are updated in the same change.
+9. Coverage and mutation bars are met for any critical code it touches (Q3).
+10. Every new rule has a property test, and every new parser of untrusted input has a fuzz target (Q4).
+11. Every new migration passes the schema, privilege and linter checks and has run on the anonymised data copy (Q5).
+12. Dependency, secret and code scans are clean, or each finding has a recorded decision (Q6).
+13. Each user task it adds has an end-to-end test (Q7).
+14. No test was skipped, ignored or retried to get a green run (Q2).
 
 ---
 
