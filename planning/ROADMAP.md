@@ -97,7 +97,7 @@ These come from decisions and are not repeated on each item.
 
 | Stage | Theme | Work items | Ends with | Status |
 |---|---|---|---|---|
-| 0 | Framework spike and skeleton | W0.1–W0.8 | **Gate 0:** spike passed or fallback chosen | **Gate 0 passed** (D-133); W0.3 partly done; W0.8 next |
+| 0 | Framework spike and skeleton | W0.1–W0.8 | **Gate 0:** spike passed or fallback chosen | **Gate 0 passed** (D-133); W0.3 partly done; W0.8 done except staging (CT-08) |
 | 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Pending |
 | 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | Pending |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
@@ -172,7 +172,7 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    W07["W0.7 go: Laravel for Rust (done)"] --> W08["W0.8 production skeleton and CI"]
+    W07["W0.7 go: Laravel for Rust (done)"] --> W08["W0.8 production skeleton and CI (done, staging waits)"]
     W08 --> W12["W1.2 company guard and RLS"]
     W12 --> W21["W2.1 core model"]
     W21 --> W24["W2.4 log writer"]
@@ -218,7 +218,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W0.5](#w05--login-and-mfa-spike) | Login and MFA spike | F0.5 | W0.1 | Done (spike) |
 | [W0.6](#w06--database-protections-and-isolation-test-spike) | Database protections and isolation test spike | F0.6, F0.7 | W0.1 | Done (spike) |
 | [W0.7](#w07--spike-report-version-pin-and-go-or-fall-back) | Spike report, version pin, go or fall back | F0.8, F0.9 | W0.2–W0.6, PD-01 | Done |
-| [W0.8](#w08--production-skeleton-and-continuous-integration) | Production skeleton and continuous integration | F0.1, F0.8 | W0.7 | Pending |
+| [W0.8](#w08--production-skeleton-and-continuous-integration) | Production skeleton and continuous integration | F0.1, F0.8 | W0.7 | Done except staging (CT-08) |
 
 ### Stage 1 — Accounts, companies, login and isolation
 
@@ -598,7 +598,7 @@ Goal: prove that Laravel for Rust can carry Recordant before anything else is bu
 
 #### W0.8 — Production skeleton and continuous integration
 
-**Status:** Pending · **Features:** F0.1, F0.8 · **Decisions:** D-121, D-122, RK-77, RK-86 · **Depends on:** W0.7
+**Status:** Done except staging (waits for hosting, CT-08) · **Features:** F0.1, F0.8 · **Decisions:** D-121, D-122, RK-77, RK-86 · **Depends on:** W0.7
 
 **Objective:** Turn the spike into the production codebase with automatic checks that block a bad change.
 
@@ -611,14 +611,24 @@ Goal: prove that Laravel for Rust can carry Recordant before anything else is bu
 - Written upgrade procedure for the framework: one release at a time, full suite, release notes read (RK-86).
 - Code-owner rule: changes to guard, search, log, pipeline and access code need a human review (RK-77).
 
+**Done (2026-12-10):**
+- The app is in [`app/`](../app/); the spike folder is a record. CI is renamed from `spike-ci.yml` to [`ci.yml`](../.github/workflows/ci.yml).
+- [`app/TESTING.md`](../app/TESTING.md): how we test with Laravel for Rust's own tools, rules, critical modules. Tests grew from 28 to 49.
+- New checks, each in CI and `scripts/check.sh`: ignored-test check; schema and privilege tests from the catalog; migrations as an ordinary user (managed PostgreSQL); coverage floors; oxlint and stricter TypeScript; `npm audit signatures`; Semgrep with registry and project rules; CodeQL for Rust, TypeScript and workflows (any finding fails).
+- [`app/scripts/check-the-checks.sh`](../app/scripts/check-the-checks.sh) and its [workflow](../.github/workflows/check-the-checks.yml) plant one break for each of 11 checks and require each to fail for that reason. All 11 did, locally and on GitHub.
+- [`app/UPGRADING.md`](../app/UPGRADING.md) and [`.github/CODEOWNERS`](../.github/CODEOWNERS).
+- **Bugs found and fixed:** the sign-in company lookup returned nothing when an ordinary role owns the schema (as on managed PostgreSQL); an upload could point at another company's document; a failed upload lost its file name in the list. Two tests were weaker than their names: one passed on any error, one never reached the ownership check. Both were fixed.
+
+**Open:** staging needs a host (CT-08). Automatic dependency update pull requests are left until pull requests are used (Q1).
+
 **Not in scope:** production hosting (W7.7).
 
 **Acceptance criteria**
-- [ ] A failing format, lint, type, test or dependency check turns CI red (shown once on purpose for each).
-- [ ] `scripts/check.sh` and CI run the same steps for the production app.
-- [ ] A package with an AGPL licence fails the licence check.
+- [x] A failing format, lint, type, test or dependency check turns CI red (shown once on purpose for each, by `check-the-checks.sh`).
+- [x] `scripts/check.sh` and CI run the same steps for the production app.
+- [x] A package with an AGPL licence fails the licence check (planted by `check-the-checks.sh`).
 - [ ] Staging is rebuilt from `main` by one command.
-- [ ] The upgrade procedure is written in the repository.
+- [x] The upgrade procedure is written in the repository ([`app/UPGRADING.md`](../app/UPGRADING.md)).
 
 **Tests:** continuous-integration run; a deliberate failing change to prove the block.
 
@@ -2579,7 +2589,7 @@ A gate is passed only when every item is checked with evidence. The owner signs 
 - [x] Owner's decision recorded: go on with Laravel for Rust (D-133, PD-01, W0.7).
 - [x] CI green on the spike; its first run showed a failing test turns it red (Q1). The deliberate format, lint and type checks stay open under Q1.
 
-**Gate 0 passed 2026-12-10.** Stage 1 can start once W0.8 is done.
+**Gate 0 passed 2026-12-10.** Stage 1 can start once W0.8 is done. W0.8 is done except staging, which waits for a host (CT-08).
 
 ### Gate A — Own-company pilot
 
