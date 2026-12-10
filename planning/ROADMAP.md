@@ -115,3 +115,73 @@ A stage may start before the previous one ends; **a gate never moves**: nothing 
 
 ---
 
+## 4. Dependency map
+
+### Stages and gates
+
+Solid arrows: the later stage needs the earlier one. Dotted arrows: a company, legal, research task or owner decision that must be done first.
+
+```mermaid
+flowchart TD
+    S0["Stage 0<br/>Spike and skeleton"] --> G0{{"Gate 0<br/>go or fall back (PD-01)"}}
+    G0 --> S1["Stage 1<br/>Accounts, companies, isolation"]
+    S1 --> S2["Stage 2<br/>Documents, Folders, log writer"]
+    S2 --> S3["Stage 3<br/>Capture and pipeline"]
+    S3 --> S4["Stage 4<br/>OCR and search"]
+    S2 --> S5["Stage 5<br/>Activity log and integrity"]
+    S2 --> S6["Stage 6<br/>Contacts, Projects, Links"]
+    S4 --> S7["Stage 7<br/>Admin, export, backup, ops"]
+    S5 --> S7
+    S6 --> S7
+    S7 --> GA{{"Gate A<br/>own-company pilot"}}
+    GA --> S8["Stage 8<br/>First-client readiness"]
+    S8 --> GB{{"Gate B<br/>first external client"}}
+    GB --> S9["Stage 9<br/>Support access, conveniences"]
+    S9 --> G2{{"Second-client gate"}}
+    G2 --> S10["Stage 10<br/>Workflow"]
+    G2 --> S11["Stage 11<br/>Records management"]
+    S10 --> S12["Stage 12<br/>Sharing and portal"]
+    S11 --> S12
+    S10 --> S13["Stage 13<br/>Industry packs"]
+    S11 --> S13
+    S13 --> S14["Stage 14<br/>Intelligence, Recordant Memory, signing"]
+    S12 --> S15["Stage 15<br/>Platform and growth"]
+    S14 --> S15
+    S15 --> S16["Stage 16<br/>Scale and enterprise"]
+
+    H["CT-08 hosting chosen"] -.-> GA
+    OC["CT-09 on-call named"] -.-> GA
+    L["CT-01 NPC/DPO, CT-06 addendum, CT-07 claims review"] -.-> GB
+    BR["CT-11 trademark and domain"] -.-> GB
+    FC["CT-12 first client chosen"] -.-> GB
+    BM["CT-10 benchmark pages"] -.-> GB
+    T["CT-03/CT-04 lawyer and tax answers"] -.-> S11
+    R1["RS-01..RS-06 pack research"] -.-> S13
+    R7["RS-07 embedding benchmark"] -.-> S14
+    P["PD-02 reading plan"] -.-> S4
+    PR["Pricing reopened (D-126)"] -.-> S15
+```
+
+### Critical path to the own-company pilot (Gate A)
+
+```mermaid
+flowchart LR
+    W07["W0.7 go/fallback"] --> W08["W0.8 production skeleton and CI"]
+    W08 --> W12["W1.2 company guard and RLS"]
+    W12 --> W21["W2.1 core model"]
+    W21 --> W24["W2.4 log writer"]
+    W21 --> W27["W2.7 Folders and access"]
+    W24 --> W31["W3.1 storage layout"]
+    W27 --> W31
+    W31 --> W33["W3.3 fail-closed pipeline"]
+    W33 --> W37["W3.7 Inbox and filing"]
+    W37 --> W41["W4.1 OCR pipeline"]
+    W41 --> W44["W4.4 search port"]
+    W44 --> W75["W7.5 backups and restore"]
+    W75 --> W78["W7.8 Gate A review"]
+```
+
+The longest chain runs through the company guard, the core model, the log writer, the file pipeline, OCR and search. Contacts and Projects (Stage 6) and the log's integrity features (Stage 5) can run alongside Stages 3–4.
+
+---
+
