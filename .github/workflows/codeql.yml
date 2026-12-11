@@ -49,11 +49,31 @@ jobs:
           category: /language:${{ matrix.language }}
           output: ${{ runner.temp }}/codeql
 
-      # Make findings fail the run, not only appear as alerts.
+      # Make findings fail the run, not only appear as alerts. The only
+      # findings let through are the reviewed false positives in REVIEWED,
+      # each limited to the files named and with its reason (D-138). Anything
+      # else, and any reviewed rule outside its files or over its count, fails.
       - name: Fail on any error or warning finding
         shell: python
         run: |
           import glob, json, os, sys
+          REVIEWED = {
+              # Test passwords: the fixtures and tests type made-up passwords
+              # into the sign-in and reset forms. They are not credentials.
+              "rust/hard-coded-cryptographic-value": {
+                  "allowed": lambda file: file.startswith("tests/") or file == "src/testing.rs",
+                  "most": None,
+              },
+              # The breach check must send a SHA-1 prefix: the Pwned Passwords
+              # range API is defined on SHA-1. Only five hex characters leave
+              # and nothing is stored; passwords are stored by the framework's
+              # own password hasher.
+              "rust/weak-sensitive-data-hashing": {
+                  "allowed": lambda file: file == "src/passwords.rs",
+                  "most": 1,
+              },
+          }
+          let_through = {}
           found = []
           paths = glob.glob(os.path.join(os.environ["RUNNER_TEMP"], "codeql", "*.sarif"))
           if not paths:
@@ -68,6 +88,17 @@ jobs:
                           where = result["locations"][0]["physicalLocation"] if result.get("locations") else {}
                           file = where.get("artifactLocation", {}).get("uri", "?")
                           line = where.get("region", {}).get("startLine", "?")
-                          found.append(f"{level}: {result['ruleId']} at {file}:{line}: {result['message']['text']}")
+                          text = f"{level}: {result['ruleId']} at {file}:{line}: {result['message']['text']}"
+                          rule = REVIEWED.get(result["ruleId"])
+                          if rule and rule["allowed"](file):
+                              let_through.setdefault(result["ruleId"], []).append(text)
+                          else:
+                              found.append(text)
+          for rule_id, texts in let_through.items():
+              most = REVIEWED[rule_id]["most"]
+              if most is not None and len(texts) > most:
+                  found.extend(f"{text} (more than the {most} reviewed)" for text in texts)
+              else:
+                  print("\n".join(f"reviewed, let through: {text}" for text in texts))
           print("\n".join(found) or "No findings.")
           sys.exit(1 if found else 0)
