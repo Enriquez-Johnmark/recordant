@@ -2,13 +2,16 @@ const { chromium } = require('playwright');
 const crypto = require('crypto');
 // Browser check of the staff console (W1.1, D-139): sign in as staff, the
 // empty state, the New company form and its errors, creating companies,
-// sorting, suspending behind its confirmation, reactivating, the keyboard
-// path, and the phone layout. Run by hand, like inbox-flow.cjs (see README).
+// sorting, suspending behind its confirmation, password re-entry before a
+// suspend (W1.9), reactivating, the keyboard path, and the phone layout. Run by hand, like inbox-flow.cjs (see README).
 // Needs a fresh database with one staff account and no companies:
 //   ./target/debug/recordant migrate:fresh
 //   ./target/debug/recordant staff:create ops@recordant.test "Maria Santos"
 //   (then give it the password below and a verified address; README)
 // Usage: node tests/browser/console-flow.cjs <screenshot-dir>
+// DATABASE_URL (default: the README's local database) lets the check age a
+// password re-entry, as ten minutes passing would.
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -16,6 +19,7 @@ const dir = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'recordant-
 fs.mkdirSync(dir, { recursive: true });
 const scale = Number(process.env.SCALE || 1);
 const base = 'http://127.0.0.1:8000';
+const db = process.env.DATABASE_URL || 'postgres://recordant:recordant@127.0.0.1/recordant';
 
 function base32Decode(s) {
   const alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits = '';
@@ -98,6 +102,33 @@ const companies = [
   check(await p.getByText(/3 active, 1 suspended/).isVisible(), 'the summary counts both');
   await shot('05-suspended');
 
+  // Password re-entry (W1.9, D-143): signing in started ten minutes in which
+  // no second password is asked for. Age this session's re-entry as ten
+  // minutes passing would, then suspend again: the password is asked for,
+  // and the suspend goes through once it is typed.
+  await p.getByRole('button', { name: 'Reactivate Luzon Freight' }).click();
+  await p.getByText('The company is active again.', { exact: false }).waitFor();
+  const aged = execFileSync('psql', [db, '-c',
+    `UPDATE sessions SET payload = regexp_replace(payload, 'confirmed_at":[0-9]+', 'confirmed_at":0') WHERE payload LIKE '%confirmed_at":%'`]).toString();
+  check(/UPDATE [1-9]/.test(aged), `the session's re-entry is aged (${aged.trim()})`);
+  await p.getByRole('button', { name: 'Suspend Luzon Freight' }).click();
+  await p.getByRole('button', { name: 'Suspend company' }).click();
+  await p.getByRole('heading', { name: 'Enter your password to continue' }).waitFor(); await p.waitForTimeout(400);
+  check(await p.evaluate(() => document.activeElement?.id) === 'reentry-password', 'the password is asked for, with focus in its field');
+  check(await p.getByText(/3 active, 1 suspended/).count() === 0, 'nothing is suspended before the password is typed');
+  await shot('05b-reentry');
+  await p.fill('#reentry-password', 'not my password');
+  await p.getByRole('button', { name: 'Continue' }).click();
+  await p.getByText('That is not your current password.').waitFor();
+  await p.waitForFunction(() => document.activeElement?.id === 'reentry-password');
+  check(await p.getByRole('heading', { name: 'Enter your password to continue' }).isVisible(), 'a wrong password keeps the dialog open, with focus back in the field');
+  await shot('05c-reentry-wrong');
+  await p.fill('#reentry-password', 'correct horse battery');
+  await p.getByRole('button', { name: 'Continue' }).click();
+  await p.getByText('The company is suspended.', { exact: false }).waitFor();
+  await p.getByRole('dialog').waitFor({ state: 'detached' });
+  check(await p.getByText(/3 active, 1 suspended/).isVisible(), 'the right password sends the suspend again, and it is done');
+
   // Keyboard: from the top, the sidebar's current section comes first.
   await p.goto(`${base}/console`); await p.getByRole('link', { name: 'Companies' }).waitFor(); await p.keyboard.press('Tab');
   const first = await p.evaluate(() => `${document.activeElement?.textContent?.trim()} ${document.activeElement?.getAttribute('aria-current')}`);
@@ -120,6 +151,18 @@ const companies = [
   await p.waitForTimeout(400); await shot('08-phone-menu');
   await p.keyboard.press('Escape'); await menu.waitFor({ state: 'detached' });
   check(await p.evaluate(() => document.activeElement?.getAttribute('aria-label')) === 'Menu', 'Esc closes the menu and returns focus to its button');
+
+  // The re-entry dialog on a phone; Cancel sends nothing.
+  execFileSync('psql', [db, '-qc',
+    `UPDATE sessions SET payload = regexp_replace(payload, 'confirmed_at":[0-9]+', 'confirmed_at":0') WHERE payload LIKE '%confirmed_at":%'`]);
+  await p.getByRole('button', { name: 'Suspend Dela Cruz Trading' }).click();
+  await p.getByRole('button', { name: 'Suspend company' }).click();
+  await p.getByRole('heading', { name: 'Enter your password to continue' }).waitFor(); await p.waitForTimeout(400);
+  await shot('09-phone-reentry');
+  await p.getByRole('button', { name: 'Cancel' }).click();
+  await p.getByRole('dialog').waitFor({ state: 'detached' });
+  check(await p.getByRole('button', { name: 'Suspend Dela Cruz Trading' }).isVisible() && await p.getByText(/3 active, 1 suspended/).isVisible(),
+    'cancelling the password leaves the company as it was');
 
   await p.getByRole('button', { name: 'Reactivate Luzon Freight' }).click();
   await p.getByText('The company is active again.', { exact: false }).waitFor();
