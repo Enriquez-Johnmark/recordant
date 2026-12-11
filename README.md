@@ -137,6 +137,13 @@ psql postgres://recordant:recordant@127.0.0.1/recordant -c "UPDATE users SET pas
 node tests/browser/console-flow.cjs /tmp/recordant-console
 ```
 
+The Account page's browser check signs the staff account in on two devices, signs the other out, changes the password, and opens the page as the demo user on a phone. It needs the staff account above and the demo seed, on a fresh database (it changes the staff password, so reset before running it again). It waits for the next authenticator step once, so it takes about half a minute:
+
+```bash
+psql postgres://recordant:recordant@127.0.0.1/recordant -v password_hash="$(node -e "console.log(require('bcryptjs').hashSync('correct horse battery', 10))")" -f scripts/demo-seed.sql
+node tests/browser/account-flow.cjs /tmp/recordant-account
+```
+
 ## Where things are in the code
 
 | Path | What |
@@ -148,6 +155,7 @@ node tests/browser/console-flow.cjs /tmp/recordant-console
 | `database/sql/` | Tables, forced row-level security, write-once triggers, roles and grants (`0004_ulid_keys.sql` is the current table shape; `0005_fail_closed.sql` makes a missing company an error) |
 | `database/provision.sql` | Roles and database an administrator creates once per environment |
 | `src/console/database_login.rs` | `db:check-login`: refuses a database login that could escape isolation |
+| `src/http/handlers/account.rs` | The Account page at `/account` (W1.7, D-141): the person's signed-in devices, signing out the others, and changing the password; both ask for the current password |
 | `src/console/staff.rs`, `src/http/handlers/console.rs` | Our staff: `staff:create <email> <name>` makes a staff account, and the staff console at `/console` lists, creates, suspends and reactivates companies through the console's database functions, without reading document content (W1.1). Anyone who is not staff gets a 404 there |
 | `src/mfa.rs`, `src/http/handlers/auth.rs` | Two-step sign-in with an authenticator app |
 | `src/storage.rs`, `src/http/handlers/uploads.rs` | Two buckets with separate keys; resumable multipart upload |

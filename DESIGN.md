@@ -136,10 +136,12 @@ Controls have small radii (0.375rem) and panels 0.5rem. Status labels are pills.
 ## Components
 
 - **Index tab (the signature touch):** in the shell, the current section is drawn as a folder's index tab in the page colour, joining the page below it with curved feet. Other sections are plain text in `shell-ink`. Used in navigation only. `aria-current="page"` marks it, and its focus ring turns `focus-ring` because it sits on a light ground.
+- **Shell bar:** one for every signed-in page that has moved to the design system (`ShellLayout`): the product name, the sections as index tabs, then the person's name, which opens their Account page, and Sign out. Staff have Companies and Account; company users have Inbox and Account until the Inbox moves into it.
 - **Buttons:** one primary (`registry-teal`) per view; outline buttons for row actions; ghost for Cancel; `danger` only for the confirming button of an action that locks people out. Busy buttons say what they are doing ("Creating…").
 - **Tables:** a tinted header row; sortable headers are buttons with an arrow that shows the direction, and the header carries `aria-sort`. Row actions name their row for screen readers ("Suspend Luzon Freight").
 - **Status labels:** a pill with a dot and the state in words, with the date underneath when a state has one ("since Dec 11, 2026").
 - **Messages:** the result of an action appears once, under the page title, in an `output` region, in the state colour of its meaning.
+- **Lists of the person's own things** (signed-in devices): rows in a white panel divided by rules, a lucide icon, the name in medium weight, a neutral pill for "This device", and a secondary line with identifiers in Plex Mono. The panel's action sits in its own footer row and opens its confirmation in place.
 - **Empty states** teach the next step: what the thing is, what you need to create one, and the button to start.
 
 ## Do's and Don'ts
