@@ -81,6 +81,45 @@ async fn staff_sessions_end_after_12_hours_too(app: Application) -> laravel::Res
     Ok(())
 }
 
+/// A session signed in some other way than the sign-in form has no start
+/// time. It must still end: its twelve hours start at its first request.
+/// (`acting_as` signs in one request at a time, so each request repeats it;
+/// the session cookie carries the start time.)
+#[laravel::test]
+async fn a_session_with_no_start_time_ends_12_hours_after_its_first_request(
+    app: Application,
+) -> laravel::Result<()> {
+    let sam = fixtures::staff("Sam", "sam@recordant.test").await?;
+    let mut last = app.get("/console").acting_as(&sam).await;
+    last.assert_ok();
+
+    // Busy for 11 hours 40 minutes: still in.
+    for _ in 0..14 {
+        app.travel(50.minutes());
+        last = app
+            .get("/console")
+            .acting_as(&sam)
+            .with_cookies_from(&last)
+            .await;
+        last.assert_ok();
+    }
+    // Twenty-one minutes later the twelve hours from the first request are up.
+    app.travel(21.minutes());
+    let ended = app
+        .get("/console")
+        .acting_as(&sam)
+        .with_cookies_from(&last)
+        .await;
+    ended.assert_redirect_to("/login");
+    app.get("/login")
+        .with_cookies_from(&ended)
+        .await
+        .assert_inertia()
+        .flash("status", sessions::ENDED);
+
+    Ok(())
+}
+
 #[laravel::test]
 async fn a_companys_shorter_idle_time_signs_its_people_out(
     app: Application,

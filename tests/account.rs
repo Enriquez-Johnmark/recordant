@@ -344,6 +344,8 @@ fn devices_are_described_as_people_know_them() {
             "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0",
             "Firefox on Linux",
         ),
+        // A known browser on a system it does not name: just the browser.
+        ("Mozilla/5.0 (Haiku) Firefox/133.0", "Firefox"),
         ("curl/8.5.0", "Unknown browser"),
         (
             "Mozilla/5.0 (Windows NT 10.0) SomeNewBrowser/1.0",
