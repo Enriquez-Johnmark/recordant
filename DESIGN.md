@@ -1,0 +1,151 @@
+---
+name: Recordant
+description: Registry green. A calm working interface for filing and finding records, light only, in IBM Plex.
+colors:
+  page: "oklch(0.984 0.004 200)"
+  surface: "oklch(1 0 0)"
+  panel: "oklch(0.958 0.01 205)"
+  ink: "oklch(0.235 0.028 225)"
+  ink-muted: "oklch(0.47 0.022 220)"
+  registry-teal: "oklch(0.395 0.072 196)"
+  shell: "oklch(0.305 0.055 205)"
+  shell-ink: "oklch(0.88 0.025 200)"
+  hover-wash: "oklch(0.935 0.018 200)"
+  rule: "oklch(0.895 0.012 205)"
+  input-edge: "oklch(0.64 0.02 210)"
+  focus-ring: "oklch(0.56 0.095 196)"
+  ok: "oklch(0.47 0.105 155)"
+  ok-soft: "oklch(0.955 0.035 155)"
+  warn: "oklch(0.48 0.105 62)"
+  warn-soft: "oklch(0.955 0.05 85)"
+  danger: "oklch(0.52 0.185 27)"
+  danger-soft: "oklch(0.96 0.025 25)"
+typography:
+  page-title:
+    fontFamily: IBM Plex Sans
+    fontSize: 1.5rem
+    fontWeight: 600
+    letterSpacing: -0.025em
+  section-title:
+    fontFamily: IBM Plex Sans
+    fontSize: 1rem
+    fontWeight: 600
+  body:
+    fontFamily: IBM Plex Sans
+    fontSize: 0.875rem
+    fontWeight: 400
+  label:
+    fontFamily: IBM Plex Sans
+    fontSize: 0.875rem
+    fontWeight: 500
+  hint:
+    fontFamily: IBM Plex Sans
+    fontSize: 0.75rem
+    fontWeight: 400
+  identifier:
+    fontFamily: IBM Plex Mono
+    fontSize: 0.8125rem
+    fontWeight: 400
+rounded:
+  control: 0.375rem
+  panel: 0.5rem
+  tab: 0.5rem
+  pill: 9999px
+spacing:
+  page-gutter: 1.5rem
+  page-gutter-phone: 1rem
+  section-gap: 1.5rem
+  cell-x: 1rem
+  cell-y: 0.75rem
+components:
+  button-primary:
+    backgroundColor: "{colors.registry-teal}"
+    textColor: "{colors.surface}"
+    rounded: "{rounded.control}"
+    height: 2.25rem
+  index-tab-current:
+    backgroundColor: "{colors.page}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.tab}"
+  status-active:
+    backgroundColor: "{colors.ok-soft}"
+    textColor: "{colors.ok}"
+    rounded: "{rounded.pill}"
+  status-suspended:
+    backgroundColor: "{colors.warn-soft}"
+    textColor: "{colors.warn}"
+    rounded: "{rounded.pill}"
+---
+
+# Design System: Recordant
+
+Decided in D-139 and built first in the staff console (W1.1). The tokens above are the values in `resources/css/app.css`; that file is the source, and this one must agree with it. Product facts are in `PRODUCT.md`.
+
+## Overview
+
+Recordant is a working tool, used for long sessions in bright offices beside paper being scanned. The look is a records registry: a deep ink-teal shell that holds navigation, a cool white page, and white surfaces for the work itself. Layout, navigation and controls are the standard ones for web apps; the identity comes only from the palette, IBM Plex, a calm density, and one signature touch, the index tab.
+
+Light only for now. The dark tokens in `app.css` are kept but unused until offices ask for them.
+
+## Colors
+
+### Primary
+
+- **Registry teal** (`registry-teal`): main actions (one per view), links in the work area, the current sort direction. White text on it is 9:1.
+- **Shell** (`shell`): the top bar that holds navigation, nothing else. Its text is `shell-ink` (9:1); the product name and hovered items are white.
+
+### Neutral
+
+- **Page** is a cool white, so white **surfaces** (tables, forms, dialogs) stand off it without shadows. **Panel** tints table headers and the hover wash.
+- **Ink** for text (15:1 on the page), **ink-muted** for hints, secondary lines and column headers (6:1 or better on every ground).
+- **Rule** for dividers; **input-edge** for form controls, which must be 3:1 against their surface.
+
+### Named Rules
+
+- **State colours carry meaning only.** `ok` is an active or finished state, `warn` a suspended state or one that needs attention, `danger` an error or an action that locks people out. Never as decoration, never as a theme accent.
+- **Every text pair is 4.5:1 or better**, focus rings and control edges 3:1. Check new pairs by calculation before using them.
+- **No grey on colour.** Secondary text on a tinted ground takes that ground's own darker hue (for example `ok` on `ok-soft`).
+
+## Typography
+
+IBM Plex Sans for everything, self-hosted from npm (Latin, weights 400, 500 and 600). IBM Plex Mono only for identifiers people read and copy, such as TINs and document references, never as decoration.
+
+### Hierarchy
+
+- **Page title**: 1.5rem semibold, slightly tightened. One per page.
+- **Section title**: 1rem semibold.
+- **Body and table text**: 0.875rem. Numbers in tables use tabular figures and are right-aligned.
+- **Hints**: 0.75rem in `ink-muted`, under the field they describe. An error replaces the hint rather than stacking under it.
+- Prose stays within 65 to 75 characters a line (`max-w-prose`).
+
+## Layout
+
+- Content sits in a centred column up to 72rem wide, with 1.5rem gutters (1rem on phones).
+- More space above a heading than below it; 1.5rem between the blocks of a page.
+- Tables may scroll sideways inside their own box on a phone; the page itself never does. A table's scroll box is positioned, so hidden screen-reader text cannot escape it.
+- Forms open in place, above what they add to. A dialog is used only when an action needs protected focus, such as suspending a company.
+
+## Elevation & Depth
+
+Flat. Surfaces are separated by tone and a 1px rule, not shadows. Only dialogs float, over an overlay of `ink` at 40%.
+
+## Shapes
+
+Controls have small radii (0.375rem) and panels 0.5rem. Status labels are pills. The index tab has rounded top corners and small curved feet where it meets the page.
+
+## Components
+
+- **Index tab (the signature touch):** in the shell, the current section is drawn as a folder's index tab in the page colour, joining the page below it with curved feet. Other sections are plain text in `shell-ink`. Used in navigation only. `aria-current="page"` marks it, and its focus ring turns `focus-ring` because it sits on a light ground.
+- **Buttons:** one primary (`registry-teal`) per view; outline buttons for row actions; ghost for Cancel; `danger` only for the confirming button of an action that locks people out. Busy buttons say what they are doing ("Creating…").
+- **Tables:** a tinted header row; sortable headers are buttons with an arrow that shows the direction, and the header carries `aria-sort`. Row actions name their row for screen readers ("Suspend Luzon Freight").
+- **Status labels:** a pill with a dot and the state in words, with the date underneath when a state has one ("since Dec 11, 2026").
+- **Messages:** the result of an action appears once, under the page title, in an `output` region, in the state colour of its meaning.
+- **Empty states** teach the next step: what the thing is, what you need to create one, and the button to start.
+
+## Do's and Don'ts
+
+- Do use the glossary's words in every label and message.
+- Do show times and dates only through `formatTime` and `formatDate` (Manila time), and TINs through `formatTin`.
+- Don't add a second signature touch, an eyebrow label above a heading, gradient text, glass effects, a coloured bar down one side of a box, or emoji as icons. Icons come from lucide, at one stroke weight.
+- Don't nest cards, or lead a page with a big number and small label.
+- Don't use a dialog for a task that can happen in place.
