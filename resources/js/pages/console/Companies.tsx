@@ -5,6 +5,7 @@ import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowDown, ArrowUp, ArrowUpDown, Building2, CircleCheck, Plus } from 'lucide-react';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { FieldError } from '@/components/field-error';
+import { useReentry } from '@/components/reentry-dialog';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -100,10 +101,15 @@ export default function Companies({ companies }: { companies: Company[] }) {
         setCreating(false);
     }
 
+    // Suspending needs the password typed in the last 10 minutes (W1.9);
+    // when it is asked for, the suspend is sent again once it is typed.
+    const reentry = useReentry();
+
     function change(company: Company, action: 'suspend' | 'reactivate') {
         setBusy(company.id);
         router.post(`/console/companies/${company.id}/${action}`, {}, {
             preserveScroll: true,
+            onError: (errors) => reentry.askIfNeeded(errors, () => change(company, action)),
             onFinish: () => {
                 setBusy(null);
                 setSuspending(null);
@@ -277,6 +283,7 @@ export default function Companies({ companies }: { companies: Company[] }) {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+            {reentry.dialog}
         </ConsoleLayout>
     );
 }
