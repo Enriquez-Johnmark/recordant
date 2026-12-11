@@ -26,6 +26,10 @@ _Avoid_: Admin, support, superuser
 A browser where a person is signed in to Recordant, shown on their Account page with its browser, system, IP address and last activity. A person can sign out all their other signed-in devices at once.
 _Avoid_: Session (in the interface), login, token
 
+**Password re-entry**:
+Typing one's password again before a dangerous action, such as changing roles, suspending a company, permanent delete or an export. It lasts 10 minutes.
+_Avoid_: Sudo mode, step-up, re-authentication, confirm password
+
 **Staff console**:
 Where Recordant staff create, suspend and reactivate Companies and see how much each uses.
 _Avoid_: Admin panel, back office, dashboard

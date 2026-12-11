@@ -232,7 +232,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W1.6](#w16--mfa-authenticator-app-passkeys-recovery) | MFA: authenticator app, passkeys, recovery | F1.5 | W1.3 | Pending |
 | [W1.7](#w17--sessions) | Sessions | F1.6 | W1.3 | Done |
 | [W1.8](#w18--roles-and-abilities) | Roles and abilities | F1.7 | W1.2 | Done |
-| [W1.9](#w19--password-re-entry) | Password re-entry | F1.11 | W1.3 | Pending |
+| [W1.9](#w19--password-re-entry) | Password re-entry | F1.11 | W1.3 | In progress |
 | [W1.10](#w110--security-log) | Security log | F1.12 | W1.3, W2.4 | Pending |
 | [W1.11](#w111--isolation-test-suite-and-route-sweep) | Isolation test suite and route sweep | F1.14 | W1.2 | Done |
 | [W1.12](#w112--time-handling) | Time handling | F1.15 | W0.8 | Done |
@@ -769,6 +769,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 - [ ] Each recovery code works once.
 - [ ] There is no SMS option anywhere.
 - [ ] An admin without MFA cannot open admin pages.
+- [ ] Resetting another user's MFA needs a recent password re-entry (W1.9, D-143).
 
 **Tests:** feature tests; WebAuthn test helper.
 
@@ -813,16 +814,16 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 
 #### W1.9 — Password re-entry
 
-**Status:** Pending · **Features:** F1.11 · **Decisions:** R20 3.8 · **Depends on:** W1.3
+**Status:** In progress · **Features:** F1.11 · **Decisions:** R20 3.8, D-143 · **Depends on:** W1.3
 
 **Objective:** Ask for the password again before dangerous actions.
 
-**Scope:** permanent delete, access changes, export, and approving support access. A successful re-entry lasts a few minutes.
+**Scope:** password re-entry itself (`src/reentry.rs`, one shared dialog, `POST /confirm-password`), used now for role changes and for suspending a company in our staff console. A re-entry lasts 10 minutes from when it was made; a completed sign-in and the Account page's password checks also start the 10 minutes (D-143). The other dangerous actions get it in the work items that build them: permanent delete (W2.10), grant changes (W2.x Folders), exports (W5.4, W9.6, W10.7), approving support access (W9.1), resetting someone's MFA (W1.4) and the role pages (W7.1).
 
 **Acceptance criteria**
-- [ ] Each listed action is refused without a recent re-entry.
-- [ ] Role and ability changes (`roles::change_member_role`, `roles::change_abilities`) are refused without a recent re-entry (moved from W1.8).
-- [ ] Failed re-entries count toward lockout.
+- [ ] Each action W1.9 covers is refused without a recent re-entry: suspending a company is refused until the password is typed again, and again 10 minutes later.
+- [ ] Role and ability changes (`roles::change_member_role`, `roles::change_abilities`) cannot be called without a recent re-entry: they take a proof that only `reentry::require` gives (moved from W1.8).
+- [ ] Failed re-entries count toward lockout, and the try that locks the address signs that session out (also on the Account page).
 
 **Tests:** feature tests.
 
@@ -1066,6 +1067,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 - [ ] Nothing leaves Trash without an admin action.
 - [ ] Permanent delete without a reason and category is refused.
 - [ ] Deleting an Official Version is refused with a message to withdraw it instead.
+- [ ] Permanent delete without a recent password re-entry is refused (W1.9, D-143).
 
 **Tests:** feature tests.
 
@@ -1490,6 +1492,7 @@ Goal: a tamper-evident log and fixity checks. The log writer itself was built in
 - [ ] The CSV export matches the filtered list and is itself logged.
 - [ ] Times in the CSV state their zone (Asia/Manila, with the offset) (W1.12).
 - [ ] An admin without `export` sees no export button and gets a 403 from the export route (moved from W1.8).
+- [ ] The CSV export needs a recent password re-entry (W1.9, D-143).
 
 **Tests:** feature tests; leak test.
 
@@ -1821,6 +1824,7 @@ Goal: what the second client needs. **Ends with:** the second-client gate (see �
 - [ ] Access ends on time without anyone acting.
 - [ ] Every page a staff member opens during access is in the client's log.
 - [ ] Break-glass with one approver is refused; with two it works and the client notice is sent.
+- [ ] Approving a request needs a recent password re-entry as well as MFA (W1.9, D-143).
 
 **Tests:** feature tests; isolation tests; time-travel tests.
 
@@ -1993,6 +1997,7 @@ Goal: approvals, reminders, document requests and scan-to-email.
 - [ ] Each report counts only Documents the viewer may open.
 - [ ] Report CSVs state the time zone of their times (W1.12).
 - [ ] A user without `export` can view reports but not download their CSVs: 403 (moved from W1.8).
+- [ ] Downloading a report's CSV needs a recent password re-entry (W1.9, D-143).
 
 **Tests:** feature tests; leak test.
 
