@@ -77,6 +77,18 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         None,
     ),
     (
+        "POST",
+        "/login/passkey/options",
+        Sweep::NoCompanyData("options for the person's own passkeys (W1.6)"),
+        None,
+    ),
+    (
+        "POST",
+        "/login/passkey",
+        Sweep::NoCompanyData("checks one of the person's own passkeys (W1.6)"),
+        None,
+    ),
+    (
         "GET",
         "/mfa/setup",
         Sweep::NoCompanyData("the person's own authenticator enrolment"),
@@ -86,6 +98,18 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         "POST",
         "/mfa/setup",
         Sweep::NoCompanyData("confirms the person's own authenticator"),
+        None,
+    ),
+    (
+        "POST",
+        "/mfa/setup/passkey/options",
+        Sweep::NoCompanyData("options for the person's own first passkey (W1.6)"),
+        None,
+    ),
+    (
+        "POST",
+        "/mfa/setup/passkey",
+        Sweep::NoCompanyData("keeps the person's own first passkey (W1.6)"),
         None,
     ),
     (

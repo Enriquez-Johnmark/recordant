@@ -54,6 +54,8 @@ const companies = [
   await p.goto(`${base}/login`);
   await p.fill('#email', 'ops@recordant.test'); await p.fill('#password', 'correct horse battery');
   await p.click('button[type=submit]'); await p.waitForURL('**/mfa/setup');
+  // A passkey is offered first (W1.6); this check uses the app.
+  await p.getByRole('button', { name: 'Use an authenticator app instead' }).click();
   const secret = (await p.textContent('code')).trim();
   await p.fill('#code', totp(secret)); await p.click('button[type=submit]');
   // First sign-in: save the recovery codes (W1.6).

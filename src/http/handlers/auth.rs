@@ -1,9 +1,9 @@
-//! Sign-in in two steps: password, then a code from an authenticator app or
-//! one of the person's recovery codes (W1.6, D-144).
+//! Sign-in in two steps: password, then a passkey, a code from an
+//! authenticator app or one of the person's recovery codes (W1.6, D-144).
 //!
 //! The password step does not log the user in. It records a pending user in
-//! the session for five minutes; only a valid code (or, on first sign-in,
-//! enrolling an authenticator app) completes `auth.login`. A person who has
+//! the session for five minutes; only a passed second step (or, on first
+//! sign-in, adding a passkey or an authenticator app) completes `auth.login`. A person who has
 //! never had recovery codes is shown ten after that step, and is signed in
 //! once they say they have saved them (D-144). Remember-me is not
 //! offered, so `SESSION_LIFETIME=60` is a hard 60-minute idle timeout.
@@ -17,16 +17,23 @@ use laravel::mail;
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::validation::{ValidRequest, invalid};
+use serde_json::Value;
+use webauthn_rs::prelude::{
+    PasskeyAuthentication, PasskeyRegistration, PublicKeyCredential, RegisterPublicKeyCredential,
+};
 
 use crate::http::handlers::inbox;
 use crate::mail::RecoveryCodeUsed;
 use crate::models::User;
-use crate::{lockout, mfa, recovery, reentry, sessions, tenancy};
+use crate::{lockout, mfa, passkeys, recovery, reentry, sessions, tenancy};
 
 const PENDING_USER: &str = "mfa.pending_user";
 const PENDING_SINCE: &str = "mfa.pending_since";
 const SETUP_SECRET: &str = "mfa.setup_secret";
 const UNSAVED_CODES: &str = "mfa.unsaved_codes";
+/// A passkey ceremony waiting for the browser's answer, sealed.
+const PASSKEY_SIGN_IN: &str = "mfa.passkey_sign_in";
+const PASSKEY_SETUP: &str = "mfa.passkey_setup";
 const PENDING_SECONDS: u64 = 5 * 60;
 /// Time to write down the recovery codes, once the second step is passed.
 const SAVING_SECONDS: u64 = 15 * 60;
@@ -60,6 +67,23 @@ pub struct SavedCodes {
 pub struct RecoveryCode {
     #[validate(required, max_length(32))]
     code: String,
+}
+
+/// The browser's answer to a passkey ceremony, as JSON.
+#[laravel::input]
+#[validate(anyone)]
+pub struct PasskeyAnswer {
+    #[validate(required, max_length(16384))]
+    credential: String,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct NewPasskey {
+    #[validate(required, max_length(60))]
+    name: String,
+    #[validate(required, max_length(16384))]
+    credential: String,
 }
 
 #[laravel::auth::page(login)]
@@ -99,11 +123,17 @@ pub async fn login(
     session.put(PENDING_USER, user.id);
     session.put(PENDING_SINCE, mfa::now());
 
-    if user.mfa_confirmed_at.is_some() {
+    if has_second_step(&user).await? {
         Ok(Redirect::to("/login/mfa"))
     } else {
         Ok(Redirect::to("/mfa/setup"))
     }
+}
+
+/// Whether the person has a second step: a passkey or an authenticator app.
+/// Recovery codes only stand in for one.
+async fn has_second_step(user: &User) -> laravel::Result<bool> {
+    Ok(user.mfa_confirmed_at.is_some() || passkeys::count(user.id).await? > 0)
 }
 
 /// The user who passed the password step in the last five minutes, if any.
@@ -157,6 +187,15 @@ fn forget_pending(session: &Session) {
     session.forget(PENDING_SINCE);
     session.forget(SETUP_SECRET);
     session.forget(UNSAVED_CODES);
+    session.forget(PASSKEY_SIGN_IN);
+    session.forget(PASSKEY_SETUP);
+}
+
+/// The waiting ceremony under `key`, taken out: an answer is checked once.
+fn take_ceremony<T: serde::de::DeserializeOwned>(session: &Session, key: &str) -> Option<T> {
+    let sealed = session.get::<String>(key);
+    session.forget(key);
+    passkeys::open(&sealed?).ok()
 }
 
 /// The second step is passed. Someone who has never had recovery codes gets
@@ -249,13 +288,21 @@ async fn throttle(user_id: i64) -> laravel::Result<(String, Limit)> {
 }
 
 pub async fn show_challenge(session: Session) -> laravel::Result<Response> {
-    match pending_user(&session).await? {
-        Some(user) if user.mfa_confirmed_at.is_some() => {
-            Ok(inertia::render("auth/MfaChallenge", ()).into_response())
-        }
-        Some(_) => Ok(Redirect::to("/mfa/setup").into_response()),
-        None => Ok(Redirect::to("/login").into_response()),
+    let Some(user) = pending_user(&session).await? else {
+        return Ok(Redirect::to("/login").into_response());
+    };
+    if !has_second_step(&user).await? {
+        return Ok(Redirect::to("/mfa/setup").into_response());
     }
+
+    Ok(inertia::render(
+        "auth/MfaChallenge",
+        props! {
+            passkey => passkeys::count(user.id).await? > 0,
+            app => user.mfa_confirmed_at.is_some(),
+        },
+    )
+    .into_response())
 }
 
 pub async fn verify_challenge(
@@ -273,6 +320,7 @@ pub async fn verify_challenge(
         .as_deref()
         .filter(|_| user.mfa_confirmed_at.is_some())
     else {
+        // No app: setup, which sends someone with a passkey back to it.
         return Ok(Redirect::to("/mfa/setup"));
     };
 
@@ -292,6 +340,63 @@ pub async fn verify_challenge(
     }
 
     rate_limit::clear(&key).await?;
+    second_step_passed(&auth, &verification, &session, &user).await
+}
+
+/// Options for the browser to sign in with one of the pending person's
+/// passkeys. The ceremony waits, sealed, in the session.
+pub async fn passkey_options(session: Session) -> laravel::Result<Json<Value>> {
+    let Some(user) = pending_user(&session).await? else {
+        laravel::abort!(403, "Start again with your password.");
+    };
+    refuse_if_locked(&session, &user).await?;
+    throttle(user.id).await?;
+
+    let stored = passkeys::of(user.id).await?;
+    if stored.is_empty() {
+        laravel::abort!(403, "There is no passkey on this account.");
+    }
+    let keys: Vec<_> = stored.into_iter().map(|key| key.passkey).collect();
+    let (options, state) = passkeys::start_authentication(&keys)?;
+    session.put(PASSKEY_SIGN_IN, passkeys::seal(&state)?);
+
+    Ok(Json(serde_json::to_value(options)?))
+}
+
+/// The second step with a passkey (D-144). A refused passkey counts like a
+/// wrong code.
+pub async fn verify_passkey(
+    auth: Auth<User>,
+    verification: EmailVerification<User>,
+    session: Session,
+    form: ValidRequest<PasskeyAnswer>,
+) -> laravel::Result<Redirect> {
+    let Some(user) = pending_user(&session).await? else {
+        return Ok(Redirect::to("/login"));
+    };
+    refuse_if_locked(&session, &user).await?;
+    let (key, limit) = throttle(user.id).await?;
+
+    let state: Option<PasskeyAuthentication> = take_ceremony(&session, PASSKEY_SIGN_IN);
+    let answer = serde_json::from_str::<PublicKeyCredential>(&form.credential).ok();
+    let checked = match (state, answer) {
+        (Some(state), Some(answer)) => passkeys::finish_authentication(&answer, &state).ok(),
+        _ => None,
+    };
+    // Recorded only against the pending person's own passkeys.
+    let used = match checked {
+        Some(result) => passkeys::record_use(user.id, &result).await?,
+        None => false,
+    };
+
+    if !used {
+        rate_limit::hit(&key, limit).await?;
+        count_failure(&user.email, &form.request().ip().to_string()).await?;
+        invalid!(credential => "Your passkey wasn't accepted. Try again, or use another way to sign in.");
+    }
+
+    rate_limit::clear(&key).await?;
+    tracing::info!(target: "recordant::security", user_id = user.id, "signed in with a passkey");
     second_step_passed(&auth, &verification, &session, &user).await
 }
 
@@ -360,7 +465,9 @@ pub async fn show_setup(session: Session) -> laravel::Result<Response> {
     let Some(user) = pending_user(&session).await? else {
         return Ok(Redirect::to("/login").into_response());
     };
-    if user.mfa_confirmed_at.is_some() {
+    // Someone who has a second step proves it; setting up another here
+    // would let the password alone skip it.
+    if has_second_step(&user).await? {
         return Ok(Redirect::to("/login/mfa").into_response());
     }
 
@@ -392,6 +499,9 @@ pub async fn confirm_setup(
     let Some(user) = pending_user(&session).await? else {
         return Ok(Redirect::to("/login"));
     };
+    if has_second_step(&user).await? {
+        return Ok(Redirect::to("/login/mfa"));
+    }
     refuse_if_locked(&session, &user).await?;
     let Some(secret) = session.get::<String>(SETUP_SECRET) else {
         return Ok(Redirect::to("/mfa/setup"));
@@ -414,6 +524,61 @@ pub async fn confirm_setup(
     .await?;
 
     rate_limit::clear(&key).await?;
+    second_step_passed(&auth, &verification, &session, &user).await
+}
+
+/// Options for the browser to make the pending person's first passkey.
+pub async fn passkey_setup_options(session: Session) -> laravel::Result<Json<Value>> {
+    let Some(user) = pending_user(&session).await? else {
+        laravel::abort!(403, "Start again with your password.");
+    };
+    if has_second_step(&user).await? {
+        laravel::abort!(403, "This account already has a second step.");
+    }
+    refuse_if_locked(&session, &user).await?;
+    throttle(user.id).await?;
+
+    let (options, state) = passkeys::start_registration(&user, &[])?;
+    session.put(PASSKEY_SETUP, passkeys::seal(&state)?);
+
+    Ok(Json(serde_json::to_value(options)?))
+}
+
+/// The first passkey is made: it is kept, and it passes the second step.
+/// A failure only counts toward the slow-down: nothing is being guessed.
+pub async fn confirm_passkey_setup(
+    auth: Auth<User>,
+    verification: EmailVerification<User>,
+    session: Session,
+    form: ValidRequest<NewPasskey>,
+) -> laravel::Result<Redirect> {
+    let Some(user) = pending_user(&session).await? else {
+        return Ok(Redirect::to("/login"));
+    };
+    if has_second_step(&user).await? {
+        return Ok(Redirect::to("/login/mfa"));
+    }
+    refuse_if_locked(&session, &user).await?;
+    let (key, limit) = throttle(user.id).await?;
+
+    let state: Option<PasskeyRegistration> = take_ceremony(&session, PASSKEY_SETUP);
+    let answer = serde_json::from_str::<RegisterPublicKeyCredential>(&form.credential).ok();
+    let made = match (state, answer) {
+        (Some(state), Some(answer)) => passkeys::finish_registration(&answer, &state).ok(),
+        _ => None,
+    };
+    let kept = match made {
+        Some(passkey) => passkeys::store(user.id, &form.name, &passkey).await?,
+        None => false,
+    };
+
+    if !kept {
+        rate_limit::hit(&key, limit).await?;
+        invalid!(credential => "Your passkey couldn't be added. Try again, or use an authenticator app instead.");
+    }
+
+    rate_limit::clear(&key).await?;
+    tracing::info!(target: "recordant::security", user_id = user.id, "added a first passkey");
     second_step_passed(&auth, &verification, &session, &user).await
 }
 

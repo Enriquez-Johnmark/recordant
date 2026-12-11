@@ -49,7 +49,11 @@ async function signIn(p, email, secret) {
   await p.click('button[type=submit]');
   await p.waitForURL(/\/(mfa\/setup|login\/mfa)$/);
   const first = !secret;
-  if (first) secret = (await p.textContent('code')).trim();
+  if (first) {
+    // A passkey is offered first (W1.6); this check uses the app.
+    await p.getByRole('button', { name: 'Use an authenticator app instead' }).click();
+    secret = (await p.textContent('code')).trim();
+  }
   await p.fill('#code', totp(secret)); await p.click('button[type=submit]');
   // First sign-in: save the recovery codes (W1.6).
   if (first) { await p.waitForURL('**/mfa/recovery-codes'); await p.check('#saved'); await p.click('button[type=submit]'); }

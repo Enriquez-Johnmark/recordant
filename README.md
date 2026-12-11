@@ -150,6 +150,12 @@ The two-step sign-in check (W1.6) enrols an authenticator on the first sign-in, 
 node tests/browser/two-step-flow.cjs /tmp/recordant-two-step
 ```
 
+The passkey check (W1.6) uses Chrome's virtual authenticator in place of a phone: the first sign-in adds a passkey, the next one signs in with it, and a failed passkey prompt says so and keeps the other ways. Passkeys belong to a domain name, so it needs the server on `http://localhost:8000` with `APP_URL` set to that address, on a fresh database with the staff account:
+
+```bash
+node tests/browser/passkey-flow.cjs /tmp/recordant-passkey
+```
+
 ## Where things are in the code
 
 | Path | What |

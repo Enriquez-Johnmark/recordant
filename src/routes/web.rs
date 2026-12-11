@@ -16,8 +16,17 @@ pub fn routes(route: &mut Router) {
         route.get("/login/mfa", auth::show_challenge);
         route.post("/login/mfa", auth::verify_challenge);
         route.post("/login/recovery", auth::verify_recovery);
+        // Passkeys (W1.6): options for the browser, then its answer.
+        route
+            .post("/login/passkey/options", auth::passkey_options)
+            .middleware(Throttle::per_minute(20).bucket("passkey-options"));
+        route.post("/login/passkey", auth::verify_passkey);
         route.get("/mfa/setup", auth::show_setup);
         route.post("/mfa/setup", auth::confirm_setup);
+        route
+            .post("/mfa/setup/passkey/options", auth::passkey_setup_options)
+            .middleware(Throttle::per_minute(20).bucket("passkey-options"));
+        route.post("/mfa/setup/passkey", auth::confirm_passkey_setup);
         route.get("/mfa/recovery-codes", auth::show_recovery_codes);
         route.post("/mfa/recovery-codes", auth::save_recovery_codes);
 

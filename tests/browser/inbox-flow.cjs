@@ -38,6 +38,8 @@ function totp(secret, t = Date.now()) {
   await p.goto('http://127.0.0.1:8000/login');
   await p.fill('#email', 'demo@acme.test'); await p.fill('#password', 'correct horse battery');
   await p.click('button[type=submit]'); await p.waitForURL('**/mfa/setup');
+  // A passkey is offered first (W1.6); this check uses the app.
+  await p.getByRole('button', { name: 'Use an authenticator app instead' }).click();
   const secret = (await p.textContent('code')).trim();
   await p.fill('#code', totp(secret)); await p.click('button[type=submit]');
   // First sign-in: save the recovery codes (W1.6).
