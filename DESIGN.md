@@ -143,6 +143,7 @@ Controls have small radii (0.375rem) and panels 0.5rem. Status labels are pills.
 - **Status labels:** a pill with a dot and the state in words, with the date underneath when a state has one ("since Dec 11, 2026").
 - **Messages:** the result of an action appears once, under the page title, in an `output` region, in the state colour of its meaning.
 - **Lists of the person's own things** (signed-in devices): rows in a white panel divided by rules, a lucide icon, the name in medium weight, a neutral pill for "This device", and a secondary line with identifiers in Plex Mono. The panel's action sits in its own footer row and opens its confirmation in place.
+- **Two-step sign-in (W1.6, D-144):** at the first sign-in, "Add a passkey (recommended)" comes first, named after the device, with "Use an authenticator app instead" one click away; at the code step the passkey is asked for first, with the other ways the person has beneath it. On the Account page it is one panel of three rows (passkeys, authenticator app, recovery codes), each with a lucide icon and a secondary line. Passkeys are listed under their row, divided by rules rather than boxed, with when each was added and last used; actions sit in line with the row's text and open their confirmation in place. The last way in shows no Remove. Recovery codes are shown once, in Plex Mono, with Copy and Download.
 - **Empty states** teach the next step: what the thing is, what you need to create one, and the button to start.
 
 ## Do's and Don'ts

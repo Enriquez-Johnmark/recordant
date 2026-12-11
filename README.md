@@ -106,7 +106,7 @@ Run `migrate` with `DATABASE_URL` set to the owner, then set the web server's an
 REQUIRE_STORAGE=1 cargo test --locked
 ```
 
-132 tests: the route sweeps across two companies, across roles and for unverified people (4), company isolation and database guards (14), the schema read from PostgreSQL's catalog (8), roles and abilities (5), role changes (5), sign-in and MFA (21), session length (5), the Account page (10), password re-entry (5), password reset (6), email verification (3), lockout (6), the password rules (3), companies (6), the staff console (5), suspended companies (2), staff accounts (4), uploads (6), the Inbox (6), the scan job (1), the database login check (4), time zones (2) and the home page (1), plus 7 front-end unit tests (`npm test`) and a `compile_fail` doc example (`cargo test --doc`); [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
+187 tests: the route sweeps across two companies, across roles and for unverified people (4), company isolation and database guards (14), the schema read from PostgreSQL's catalog (8), roles and abilities (5), role changes (5), sign-in and MFA (21), recovery codes (14), passkeys (13), the passkey step (10), replacing the app (3), resetting two-step sign-in (7), session length (5), the Account page (11) and its passkeys and app (7), password re-entry (5), password reset (6), email verification (3), lockout (6), the password rules (3), companies (6), the staff console (5), suspended companies (2), staff accounts (4), uploads (6), the Inbox (6), the scan job (1), the database login check (4), time zones (2) and the home page (1), plus 17 front-end unit tests (`npm test`) and a `compile_fail` doc example (`cargo test --doc`); [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -150,7 +150,7 @@ The two-step sign-in check (W1.6) enrols an authenticator on the first sign-in, 
 node tests/browser/two-step-flow.cjs /tmp/recordant-two-step
 ```
 
-The passkey check (W1.6) uses Chrome's virtual authenticator in place of a phone: the first sign-in adds a passkey, the next one signs in with it, and a failed passkey prompt says so and keeps the other ways. Passkeys belong to a domain name, so it needs the server on `http://localhost:8000` with `APP_URL` set to that address, on a fresh database with the staff account:
+The passkey check (W1.6) uses Chrome's virtual authenticator in place of a phone: the first sign-in adds a passkey, the next one signs in with it, and a failed passkey prompt says so and keeps the other ways. On the Account page it adds a second passkey after a password re-entry, sets up an app, removes each, and shows that the last way in has no Remove. Passkeys belong to a domain name, so it needs the server on `http://localhost:8000` with `APP_URL` set to that address, on a fresh database with the staff account:
 
 ```bash
 node tests/browser/passkey-flow.cjs /tmp/recordant-passkey

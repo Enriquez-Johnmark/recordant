@@ -98,7 +98,7 @@ These come from decisions and are not repeated on each item.
 | Stage | Theme | Work items | Ends with | Status |
 |---|---|---|---|---|
 | 0 | Framework spike and skeleton | W0.1–W0.8 | **Gate 0:** spike passed or fallback chosen | **Gate 0 passed** (D-133); W0.3 partly done; W0.8 done except staging (CT-08) |
-| 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Pending: W1.1, W1.2, W1.3, W1.7, W1.8, W1.9, W1.11, W1.12 done; next W1.6 (order in §7, Stage 1); W1.10 waits for W2.4 |
+| 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Pending: W1.1, W1.2, W1.3, W1.6, W1.7, W1.8, W1.9, W1.11, W1.12 done; next W1.4 (order in §7, Stage 1); W1.10 waits for W2.4 |
 | 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | Pending |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
@@ -229,7 +229,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W1.3](#w13--login-verification-reset-and-lockout) | Login, verification, reset and lockout | F1.4 | W1.2 | Done |
 | [W1.4](#w14--invitations) | Invitations | F1.2 | W1.1, W1.3 | Pending |
 | [W1.5](#w15--several-companies-per-user-and-the-company-switcher) | Several companies per user and the company switcher | F1.3 | W1.4, W1.6 | Pending |
-| [W1.6](#w16--mfa-authenticator-app-passkeys-recovery) | MFA: authenticator app, passkeys, recovery | F1.5 | W1.3 | In progress |
+| [W1.6](#w16--mfa-authenticator-app-passkeys-recovery) | MFA: authenticator app, passkeys, recovery | F1.5 | W1.3 | Done |
 | [W1.7](#w17--sessions) | Sessions | F1.6 | W1.3 | Done |
 | [W1.8](#w18--roles-and-abilities) | Roles and abilities | F1.7 | W1.2 | Done |
 | [W1.9](#w19--password-re-entry) | Password re-entry | F1.11 | W1.3 | Done |
@@ -638,10 +638,9 @@ Goal: prove that Laravel for Rust can carry Recordant before anything else is bu
 
 Goal: two companies fully isolated, with tests. Build order starts with the company guard (D-104). **Ends with:** two companies fully isolated; the isolation suite blocks every release.
 
-**Order from here.** Done: W1.1, W1.2, W1.3, W1.7, W1.8, W1.9, W1.11, W1.12. Next, in this order:
-1. **W1.6** passkeys and recovery codes; resetting someone's MFA needs a password re-entry (W1.9).
-2. **W1.4** invitations, including a new company's first admin invitation from the staff console (W1.1), then **W1.5** the company switcher (needs W1.4 and W1.6).
-3. **W1.10** the Security log, once the Stage 2 log writer (W2.4) exists; it takes the staff console's actions, now in the app log (W1.1). Stage 1 closes then.
+**Order from here.** Done: W1.1, W1.2, W1.3, W1.6, W1.7, W1.8, W1.9, W1.11, W1.12. Next, in this order:
+1. **W1.4** invitations, including a new company's first admin invitation from the staff console (W1.1), then **W1.5** the company switcher (needs W1.4 and W1.6).
+2. **W1.10** the Security log, once the Stage 2 log writer (W2.4) exists; it takes the staff console's actions, now in the app log (W1.1). Stage 1 closes then.
 
 W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A, so it can start alongside the rest of Stage 1.
 
@@ -754,7 +753,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 
 #### W1.6 — MFA: authenticator app, passkeys, recovery
 
-**Status:** In progress · **Features:** F1.5 · **Decisions:** D-058, D-144 · **Depends on:** W1.3
+**Status:** Done · **Features:** F1.5 · **Decisions:** D-058, D-144 · **Depends on:** W1.3
 
 **Objective:** Strong second factors, never SMS.
 
@@ -765,14 +764,14 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 - Resets: `factors::reset_member` for company admins (the page comes with W7.1), and `mfa:reset <email>` for operators.
 
 **Acceptance criteria**
-- [ ] A passkey and an authenticator app can both be enrolled and used.
-- [ ] Each recovery code works once.
-- [ ] There is no SMS option anywhere.
-- [ ] An admin without MFA cannot open admin pages: nobody gets past sign-in without a second step.
-- [ ] Resetting another user's MFA needs a recent password re-entry (W1.9, D-143), is logged, and an admin cannot reset someone who belongs to another company.
-- [ ] Changes on the Account page need a re-entry, and the last way to sign in cannot be removed.
+- [x] A passkey and an authenticator app can both be enrolled and used: at the first sign-in either one, and both from the Account page (`tests/passkey_sign_in.rs`, `tests/account_passkeys.rs`, `tests/browser/passkey-flow.cjs`).
+- [x] Each recovery code works once (`tests/recovery.rs`).
+- [x] There is no SMS option anywhere: the only second steps are a passkey, an app and recovery codes.
+- [x] An admin without MFA cannot open admin pages: nobody gets past sign-in without a second step, and someone with one cannot skip it by setting up another (`tests/auth.rs`, `tests/passkey_sign_in.rs`).
+- [x] Resetting another user's MFA needs a recent password re-entry (W1.9, D-143), is logged, and an admin cannot reset someone who belongs to another company (`tests/factors.rs`): `factors::reset_member` takes the proof only `reentry::require` gives; someone who also works for another company is left to `mfa:reset`.
+- [x] Changes on the Account page need a re-entry, and the last way to sign in cannot be removed (`tests/account_passkeys.rs`, `tests/authenticator.rs`, `tests/recovery.rs`).
 
-**Tests:** feature tests; WebAuthn test helper.
+**Tests:** feature tests; WebAuthn test helper (`tests/support/passkey.rs`); the browser checks `two-step-flow.cjs` and `passkey-flow.cjs`.
 
 #### W1.7 — Sessions
 

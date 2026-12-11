@@ -32,7 +32,7 @@ Recordant captures a company's paper and digital records, identifies them, keeps
 
 ## Capabilities and Constraints
 
-- Sign-in is a password, then an authenticator-app code, never SMS. Admins and Recordant staff always need the code; today everyone uses it (D-058, D-138).
+- Sign-in is a password, then a second step for everyone: a passkey (recommended) or an authenticator-app code, with recovery codes as the way back in; never SMS (D-144).
 - A person can belong to several companies with a different role in each, and works in one company at a time (D-124).
 - Everything another company owns answers "not found", never "not allowed".
 - Times are shown in Manila time, whatever the viewer's device says.
