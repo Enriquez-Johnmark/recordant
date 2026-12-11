@@ -65,7 +65,11 @@ async fn company_tables_have_forced_row_level_security(_app: Application) -> lar
          WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
            AND (c.relname IN ('companies', 'users') OR EXISTS (
                 SELECT 1 FROM pg_attribute a
-                WHERE a.attrelid = c.oid AND a.attname = 'company_id' AND NOT a.attisdropped))
+                WHERE a.attrelid = c.oid AND NOT a.attisdropped
+                  AND (a.attname = 'company_id'
+                       -- A person's own records (W1.6). The framework's
+                       -- sessions table is read by its session driver.
+                       OR (a.attname = 'user_id' AND c.relname <> 'sessions'))))
            AND (NOT c.relrowsecurity OR NOT c.relforcerowsecurity
                 OR NOT EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid))
          ORDER BY 1",
@@ -209,6 +213,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("job_batches", rw),
         ("jobs", rw),
         ("memberships", rw),
+        ("passkeys", rw),
+        ("recovery_codes", rw),
         ("roles", rw),
         ("sessions", rw),
         ("uploads", rw),
