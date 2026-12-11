@@ -5,7 +5,8 @@ const crypto = require('crypto');
 // download, the "saved" tick, the keyboard path); a recovery code then signs
 // in once at the code step; the Account page counts the codes left, warns
 // when few are left, and makes new ones behind a password re-entry (W1.9);
-// and the phone layout. Run by hand, like the
+// the authenticator app is replaced in place; and the phone layout, signed
+// in with the new app. Run by hand, like the
 // other checks (see README).
 // Needs a fresh database with one staff account (as console-flow.cjs).
 // Usage: node tests/browser/two-step-flow.cjs <screenshot-dir>
@@ -62,7 +63,7 @@ async function shownCodes(p) {
 
   // First sign-in: enrol, then the codes, shown once.
   await passwordStep(p); await p.waitForURL('**/mfa/setup');
-  const secret = (await p.textContent('code')).trim();
+  let secret = (await p.textContent('code')).trim();
   await p.fill('#code', totp(secret)); await p.click('button[type=submit]');
   await p.waitForURL('**/mfa/recovery-codes'); await p.waitForLoadState('networkidle');
   const codes = await shownCodes(p);
@@ -146,6 +147,21 @@ async function shownCodes(p) {
   check(await twoStep.getByRole('button', { name: 'Make new codes' }).isVisible(), '"I\'ve saved them" puts the button back');
   await p.reload(); await p.waitForLoadState('networkidle');
   check(await p.getByRole('list', { name: 'Recovery codes' }).count() === 0, 'the codes are not shown again');
+
+  // Replacing the authenticator app, in place.
+  await twoStep.getByRole('button', { name: 'Replace', exact: true }).click();
+  await twoStep.getByText('Your current app keeps working until you enter a code from the new one.').waitFor();
+  check(await p.evaluate(() => document.activeElement?.textContent?.startsWith('Your current app keeps working')), 'focus moves to the new instructions');
+  const newSecret = (await twoStep.locator('code').textContent()).trim();
+  check(newSecret !== secret && await twoStep.getByRole('img', { name: 'QR code for your new authenticator app' }).isVisible(), 'a new QR code and key are shown');
+  await p.fill('#new-app-code', totp(secret)); await twoStep.getByRole('button', { name: 'Replace app' }).click();
+  await twoStep.getByText("That code isn't valid. Check the code in your new authenticator app").waitFor();
+  check(true, 'a code from the old app does not finish it');
+  await twoStep.screenshot({ path: `${dir}/10-account-replace-app.png` });
+  await p.fill('#new-app-code', totp(newSecret)); await twoStep.getByRole('button', { name: 'Replace app' }).click();
+  await p.getByText('Your authenticator app has been replaced. Codes from the old one no longer work.').waitFor();
+  check(await twoStep.getByRole('button', { name: 'Replace', exact: true }).isVisible(), 'a code from the new app replaces it');
+  secret = newSecret;
   check(errs.length === 0, `no console errors on the laptop ${errs.join(' | ')}`);
 
   // The phone: the codes page and the code step at 390px.

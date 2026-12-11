@@ -35,7 +35,14 @@ function DeviceIcon({ description }: { description: string }) {
     return <Icon className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />;
 }
 
-export default function Show({ devices, two_step, new_codes }: { devices: Device[]; two_step: TwoStep; new_codes: string[] | null }) {
+type NewApp = { qr: string; secret: string };
+
+export default function Show({ devices, two_step, new_codes, new_app }: {
+    devices: Device[];
+    two_step: TwoStep;
+    new_codes: string[] | null;
+    new_app: NewApp | null;
+}) {
     const page = usePage<SharedProps>();
     const { auth } = page.props;
     const flash = page.flash as { status?: unknown } | undefined;
@@ -91,7 +98,7 @@ export default function Show({ devices, two_step, new_codes }: { devices: Device
                     </div>
                 </section>
 
-                <TwoStepSignIn twoStep={two_step} newCodes={new_codes} />
+                <TwoStepSignIn twoStep={two_step} newCodes={new_codes} newApp={new_app} />
 
                 <ChangePassword />
             </div>
@@ -222,7 +229,7 @@ function ChangePassword() {
     );
 }
 
-function TwoStepSignIn({ twoStep, newCodes }: { twoStep: TwoStep; newCodes: string[] | null }) {
+function TwoStepSignIn({ twoStep, newCodes, newApp }: { twoStep: TwoStep; newCodes: string[] | null; newApp: NewApp | null }) {
     const few = twoStep.recovery_left <= twoStep.recovery_few;
 
     return (
@@ -233,14 +240,17 @@ function TwoStepSignIn({ twoStep, newCodes }: { twoStep: TwoStep; newCodes: stri
             </p>
             <div className="mt-4 rounded-lg border bg-card">
                 <ul className="divide-y">
-                    <li className="flex items-start gap-3 px-4 py-3 sm:px-5">
-                        <Smartphone className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
-                        <div className="min-w-0 flex-1">
-                            <span className="font-medium">Authenticator app</span>
-                            <p className="mt-0.5 text-sm text-muted-foreground">
-                                {twoStep.app_since ? `Set up ${formatDate(twoStep.app_since)}` : 'Not set up'}
-                            </p>
+                    <li className="px-4 py-3 sm:px-5">
+                        <div className="flex items-start gap-3">
+                            <Smartphone className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
+                            <div className="min-w-0 flex-1">
+                                <span className="font-medium">Authenticator app</span>
+                                <p className="mt-0.5 text-sm text-muted-foreground">
+                                    {twoStep.app_since ? `Set up ${formatDate(twoStep.app_since)}` : 'Not set up'}
+                                </p>
+                            </div>
                         </div>
+                        {newApp ? <ReplaceApp newApp={newApp} /> : <StartReplacingApp />}
                     </li>
                     <li className="px-4 py-3 sm:px-5">
                         <div className="flex items-start gap-3">
@@ -331,6 +341,90 @@ function NewCodes({ codes }: { codes: string[] }) {
             <div>
                 <Button variant="ghost" onClick={() => setOpen(false)}>I've saved them</Button>
             </div>
+        </div>
+    );
+}
+
+function StartReplacingApp() {
+    const [busy, setBusy] = useState(false);
+    const reentry = useReentry();
+
+    function start() {
+        setBusy(true);
+        router.post('/account/authenticator', {}, {
+            preserveScroll: true,
+            onError: (errors) => reentry.askIfNeeded(errors, start),
+            onFinish: () => setBusy(false),
+        });
+    }
+
+    return (
+        <div className="mt-3 pl-8">
+            <Button variant="outline" disabled={busy} onClick={start}>
+                {busy ? 'Starting…' : 'Replace'}
+            </Button>
+            {reentry.dialog}
+        </div>
+    );
+}
+
+// A new phone, or a new app: scan the new code; the old app works until a
+// code from the new one is accepted.
+function ReplaceApp({ newApp }: { newApp: NewApp }) {
+    const form = useForm({ code: '' });
+    const reentry = useReentry();
+    const heading = useRef<HTMLParagraphElement>(null);
+
+    useEffect(() => {
+        heading.current?.focus();
+    }, []);
+
+    function submit(event?: FormEvent) {
+        event?.preventDefault();
+        form.post('/account/authenticator/confirm', {
+            preserveScroll: true,
+            onError: (errors) => {
+                if (!reentry.askIfNeeded(errors, () => submit())) form.reset('code');
+            },
+        });
+    }
+
+    return (
+        <div className="mt-3 grid gap-4 rounded-md bg-muted/60 px-4 py-4 sm:ml-8">
+            <p ref={heading} tabIndex={-1} className="text-sm font-medium outline-none">
+                Your current app keeps working until you enter a code from the new one.
+            </p>
+            <ol className="list-decimal space-y-3 pl-5 text-sm">
+                <li>Open the authenticator app on your new phone, or a new app.</li>
+                <li>
+                    Scan this code.
+                    <img src={newApp.qr} alt="QR code for your new authenticator app" className="mt-2 size-40 rounded-md border bg-white p-1" />
+                    <span className="mt-2 block text-muted-foreground">
+                        Can't scan it? Enter this key: <code className="font-mono text-foreground break-all">{newApp.secret}</code>
+                    </span>
+                </li>
+                <li>Enter the 6-digit code the new app shows.</li>
+            </ol>
+            <form onSubmit={submit} noValidate className="grid gap-3">
+                <div className="grid max-w-sm gap-1.5">
+                    <Label htmlFor="new-app-code">6-digit code</Label>
+                    <Input id="new-app-code" inputMode="numeric" autoComplete="one-time-code" maxLength={7}
+                        className="max-w-48 font-mono tracking-[0.3em]"
+                        aria-invalid={form.errors.code ? true : undefined}
+                        value={form.data.code} onChange={(e) => form.setData('code', e.target.value)} />
+                    <FieldError message={form.errors.code} />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                    <Button type="submit" variant="outline" disabled={form.processing}>
+                        {form.processing ? 'Checking…' : 'Replace app'}
+                    </Button>
+                    <Button type="button" variant="ghost"
+                        onClick={() => router.post('/account/authenticator/cancel', {}, { preserveScroll: true })}>
+                        Cancel
+                    </Button>
+                </div>
+            </form>
+            {reentry.dialog}
         </div>
     );
 }

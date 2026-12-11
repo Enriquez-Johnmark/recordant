@@ -181,6 +181,24 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     (
         "POST",
+        "/account/authenticator",
+        Sweep::NoCompanyData("starts replacing the person's own authenticator app (W1.6)"),
+        None,
+    ),
+    (
+        "POST",
+        "/account/authenticator/confirm",
+        Sweep::NoCompanyData("confirms the person's own new authenticator app (W1.6)"),
+        None,
+    ),
+    (
+        "POST",
+        "/account/authenticator/cancel",
+        Sweep::NoCompanyData("forgets the person's own unfinished replacement (W1.6)"),
+        None,
+    ),
+    (
+        "POST",
         "/confirm-password",
         Sweep::NoCompanyData("checks the person's own password before a dangerous action (W1.9)"),
         None,

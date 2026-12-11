@@ -18,6 +18,7 @@ use laravel::prelude::*;
 use laravel::validation::{ValidRequest, invalid};
 use serde::Serialize;
 
+use crate::http::handlers::authenticator;
 use crate::models::User;
 use crate::passwords::{self, GoodPassword};
 use crate::reentry::{self, Check};
@@ -80,6 +81,7 @@ pub async fn show(
                 recovery_few => recovery::FEW,
             },
             new_codes => new_codes,
+            new_app => authenticator::pending(&session, &user)?,
         },
     ))
 }

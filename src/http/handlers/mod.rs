@@ -1,5 +1,6 @@
 pub mod account;
 pub mod auth;
+pub mod authenticator;
 pub mod console;
 pub mod home;
 pub mod inbox;

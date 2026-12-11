@@ -1,4 +1,5 @@
 use laravel::auth::{Authenticatable, MustVerifyEmail, RememberToken};
+use laravel::db;
 use laravel::hash::PasswordHash;
 use laravel::mail::Address;
 use laravel::model::model;
@@ -26,6 +27,32 @@ pub struct User {
     pub is_staff: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+impl User {
+    /// Put a new authenticator app in place of the person's old one (W1.6,
+    /// D-144). `encrypted_secret` is the new secret as `mfa::encrypt` gives
+    /// it, and `step` the step of the code that proved it, so that code
+    /// cannot be used again. A dangerous action: it takes a re-entry proof.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn replace_authenticator(
+        _reentered: &crate::reentry::Reentered,
+        user_id: i64,
+        encrypted_secret: &str,
+        step: i64,
+    ) -> laravel::Result<()> {
+        db::query!(
+            "UPDATE users SET mfa_secret = {encrypted_secret}, mfa_confirmed_at = now(),
+                              mfa_last_step = {step}
+             WHERE id = {user_id}"
+        )
+        .update()
+        .await?;
+        Ok(())
+    }
 }
 
 /// Where the framework sends a person's reset and verification links.
