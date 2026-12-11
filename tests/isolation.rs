@@ -138,6 +138,24 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         None,
     ),
     (
+        "GET",
+        "/account",
+        Sweep::NoCompanyData("the person's own devices; shows nothing of any company (W1.7)"),
+        None,
+    ),
+    (
+        "POST",
+        "/account/password",
+        Sweep::NoCompanyData("changes the person's own password (W1.7)"),
+        None,
+    ),
+    (
+        "POST",
+        "/account/devices/sign-out",
+        Sweep::NoCompanyData("signs out the person's own other devices (W1.7)"),
+        None,
+    ),
+    (
         "POST",
         "/uploads",
         Sweep::NoCompanyData(

@@ -36,6 +36,12 @@ pub fn is_common(password: &str) -> bool {
     COMMON.contains(password.to_lowercase().as_str())
 }
 
+/// What a password that names the account is told. Forms without an email
+/// field (a signed-in password change) check the person's own address with
+/// [`mentions_the_account`] after validation.
+pub const MENTIONS_THE_ACCOUNT: &str =
+    "The password must not contain your email address or the name Recordant.";
+
 /// Whether the password contains the app's name or the part of the person's
 /// email address before the `@` (when that part has four characters or more).
 pub fn mentions_the_account(password: &str, email: Option<&str>) -> bool {
@@ -99,9 +105,7 @@ impl ValidationRule for GoodPassword {
 
         let email = field.get("email").and_then(|value| value.as_str());
         if mentions_the_account(password, email) {
-            return Err(field.reject(
-                "The password must not contain your email address or the name Recordant.",
-            ));
+            return Err(field.reject(MENTIONS_THE_ACCOUNT));
         }
 
         if times_breached(password)

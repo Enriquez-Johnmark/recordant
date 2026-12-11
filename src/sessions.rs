@@ -61,3 +61,46 @@ pub fn was_idle_for(session: &Session, minutes: u64) -> bool {
 pub fn seen(session: &Session) {
     session.put(LAST_SEEN_AT, mfa::now());
 }
+
+/// A device as a person recognises it, from its browser's user agent:
+/// "Firefox on Windows". Our own small reading of the common browsers
+/// (D-141), not a full parser: anything else is "Unknown browser".
+#[must_use]
+pub fn describe_device(user_agent: &str) -> String {
+    // Order matters: Edge, Opera and Samsung Internet also say "Chrome";
+    // Chrome also says "Safari".
+    let browser = [
+        ("Edg", "Edge"),
+        ("OPR/", "Opera"),
+        ("SamsungBrowser/", "Samsung Internet"),
+        ("Firefox/", "Firefox"),
+        ("FxiOS/", "Firefox"),
+        ("CriOS/", "Chrome"),
+        ("Chrome/", "Chrome"),
+        ("Safari/", "Safari"),
+    ]
+    .iter()
+    .find(|(marker, _)| user_agent.contains(marker))
+    .map(|(_, name)| *name);
+
+    // iPhones and iPads also say "Mac OS X"; Android also says "Linux".
+    let system = [
+        ("iPhone", "iPhone"),
+        ("iPad", "iPad"),
+        ("Android", "Android"),
+        ("Windows", "Windows"),
+        ("CrOS", "ChromeOS"),
+        ("Macintosh", "macOS"),
+        ("Linux", "Linux"),
+    ]
+    .iter()
+    .find(|(marker, _)| user_agent.contains(marker))
+    .map(|(_, name)| *name);
+
+    match (browser, system) {
+        (Some(browser), Some(system)) => format!("{browser} on {system}"),
+        (Some(browser), None) => browser.to_owned(),
+        (None, Some(system)) => format!("Unknown browser on {system}"),
+        (None, None) => "Unknown browser".to_owned(),
+    }
+}

@@ -2,7 +2,9 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated, RequireVerifiedEmail}
 use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
-use crate::http::handlers::{auth, console, home, inbox, passwords, uploads, verification};
+use crate::http::handlers::{
+    account, auth, console, home, inbox, passwords, uploads, verification,
+};
 use crate::http::middleware::{end_long_sessions, require_staff};
 
 pub fn routes(route: &mut Router) {
@@ -34,6 +36,16 @@ pub fn routes(route: &mut Router) {
         .middleware((Authenticate, end_long_sessions))
         .group(|route| {
             route.post("/logout", auth::logout);
+
+            // The Account page (W1.7, D-141), for company users and staff
+            // alike. Wrong passwords also count toward the sign-in lockout.
+            route.get("/account", account::show);
+            route
+                .post("/account/password", account::update_password)
+                .middleware(Throttle::per_minute(10).bucket("account-password"));
+            route
+                .post("/account/devices/sign-out", account::sign_out_other_devices)
+                .middleware(Throttle::per_minute(10).bucket("account-password"));
 
             // Email verification (W1.3): the notice, another link, and the link.
             route.get("/verify-email", verification::notice);
