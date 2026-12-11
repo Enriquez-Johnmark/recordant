@@ -45,8 +45,13 @@ CRITICAL = {
     # The session limits (W1.7), measured 2026-12-11.
     "src/sessions.rs": 100.0,
     "src/http/middleware/session_limit.rs": 100.0,
-    # The Account page (W1.7, D-141), measured 2026-12-11.
-    "src/http/handlers/account.rs": 97.0,
+    # The Account page (W1.7, D-141), measured 2026-12-11; raised with W1.9.
+    "src/http/handlers/account.rs": 98.0,
+    # Password re-entry (W1.9, D-143), measured 2026-12-11. The rest of
+    # reentry.rs is the security log's fields, read only when a log
+    # subscriber listens.
+    "src/reentry.rs": 95.0,
+    "src/http/handlers/reentry.rs": 100.0,
 }
 
 
