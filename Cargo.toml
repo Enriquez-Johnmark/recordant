@@ -31,10 +31,20 @@ tempfile = "3"
 tokio = { version = "1", features = ["fs", "io-util"] }
 totp-rs = { version = "6.0.0", features = ["qr", "gen_secret"] }
 tracing = "0.1"
+# Passkeys (W1.6, D-144). The state feature lets a ceremony's state wait in
+# the session between its two requests.
+webauthn-rs = { version = "0.6", features = ["danger-allow-state-serialisation"] }
 
 [dev-dependencies]
+async-trait = "0.1"
 hex = "0.4"
 hmac = "0.12"
+# A software passkey for the tests, in place of a phone (W1.6, D-144).
+passkey-authenticator = "0.6"
+passkey-client = "0.6"
+passkey-crypto = "0.1"
+passkey-types = { version = "0.6", features = ["serialize_bytes_as_base64_string"] }
+public-suffix = "0.2"
 serde_json = "1"
 sha1 = "0.10"
 sha2 = "0.10"

@@ -29,6 +29,14 @@ allow = [
 exceptions = [
     { allow = ["CDLA-Permissive-2.0"], crate = "webpki-roots" },
     { allow = ["CDLA-Permissive-2.0"], crate = "webpki-root-certs" },
+    # Passkeys (W1.6, D-144). MPL-2.0 is a file-level copyleft: we use these
+    # crates unchanged, so it asks nothing of our own code. Allowed for these
+    # five crates only.
+    { allow = ["MPL-2.0"], crate = "webauthn-rs" },
+    { allow = ["MPL-2.0"], crate = "webauthn-rs-core" },
+    { allow = ["MPL-2.0"], crate = "webauthn-rs-proto" },
+    { allow = ["MPL-2.0"], crate = "webauthn-attestation-ca" },
+    { allow = ["MPL-2.0"], crate = "crypto-glue" },
 ]
 
 [licenses.private]

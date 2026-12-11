@@ -7,6 +7,7 @@ pub mod lockout;
 pub mod mail;
 pub mod mfa;
 pub mod models;
+pub mod passkeys;
 pub mod passwords;
 pub mod recovery;
 pub mod reentry;

@@ -3,6 +3,7 @@ use laravel::db;
 use laravel::hash::PasswordHash;
 use laravel::mail::Address;
 use laravel::model::model;
+use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
 #[model]
@@ -25,6 +26,11 @@ pub struct User {
     /// (W1.1, D-139). Set only by the `staff:create` command.
     #[default]
     pub is_staff: bool,
+    /// The random id passkeys know this person by (W1.6), so no email
+    /// address or database id is given to an authenticator.
+    #[default]
+    #[serde(skip)]
+    pub passkey_handle: Uuid,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
