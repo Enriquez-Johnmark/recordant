@@ -89,6 +89,7 @@ seed_users()     { append src/http/handlers/home.rs $'pub async fn planted_users
 seed_staff()     { append src/http/handlers/home.rs 'pub const PLANTED_STAFF: &str = "UPDATE users SET is_staff = true WHERE id = $1";'; }
 seed_ability()   { append src/http/handlers/home.rs $'pub async fn planted_company(session: laravel::prelude::Session) -> laravel::Result<()> {\n    crate::tenancy::current_company(&session, 1).await?;\n    Ok(())\n}'; }
 seed_timefmt()   { append resources/js/pages/Inbox.tsx 'export const plantedClock = (d: Date) => d.toLocaleString();'; }
+seed_testhelp()  { append src/http/handlers/console.rs $'pub fn planted_proof() -> crate::reentry::Reentered {\n    crate::testing::reentered()\n}'; }
 seed_guard()     { append src/http/handlers/home.rs $'pub async fn planted_unguarded() -> laravel::Result<()> {\n    laravel::db::query!("SELECT title FROM documents").select().await?;\n    Ok(())\n}'; }
 
 coverage_run() {
@@ -115,6 +116,7 @@ check "Company guard rule"         "recordant.company-tables-only-through-the-gu
 check "Users guard rule"           "recordant.users-outside-the-guard-only-for-sign-in" seed_users semgrep_run
 check "Staff flag rule"           "recordant.staff-flag-only-from-the-staff-command" seed_staff semgrep_run
 check "Ability check rule"         "recordant.company-only-through-abilities" seed_ability semgrep_run
+check "Test helpers rule"          "recordant.test-helpers-stay-in-tests"   seed_testhelp  semgrep_run
 check "Manila time rule"           "recordant.times-shown-through-format"   seed_timefmt   semgrep_run
 check "Agent skills check"         "Claude Code would not see the skill"    seed_skills    python3 scripts/check-agent-skills.py
 

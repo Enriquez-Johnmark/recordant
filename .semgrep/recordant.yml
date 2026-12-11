@@ -87,6 +87,19 @@ rules:
       exclude: ["/src/tenancy.rs", "/src/abilities.rs"]
     pattern-regex: '\b(?:tenancy::)?(?:current_company|chosen_company)\s*\('
 
+  - id: recordant.test-helpers-stay-in-tests
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      src/testing.rs is for tests only: its fixtures write outside the company
+      guard, and testing::reentered() makes a password re-entry proof without
+      a password (W1.9, D-143). In the app, get the proof from
+      reentry::require(session).
+    paths:
+      include: ["/src/"]
+      exclude: ["/src/testing.rs"]
+    pattern-regex: '\b(?:crate|app)::testing\b|(?<!fn )\bminted_for_tests\s*\('
+
   - id: recordant.transactions-only-in-the-guard
     languages: [rust]
     severity: ERROR
