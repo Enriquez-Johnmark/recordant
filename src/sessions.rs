@@ -1,6 +1,7 @@
-//! How long a signed-in session may last (W1.7, D-058). The idle limit is the
-//! session lifetime (`SESSION_LIFETIME=60`); this module keeps the other one:
-//! twelve hours from sign-in, however busy the session has been.
+//! How long a signed-in session may last (W1.7, D-058, D-141). The standard
+//! idle limit is the session lifetime (`SESSION_LIFETIME=60`); this module
+//! keeps the other two: twelve hours from sign-in, however busy the session
+//! has been, and a company's shorter idle time.
 
 use laravel::prelude::Session;
 
@@ -10,15 +11,28 @@ use crate::mfa;
 /// travel in time.
 const SIGNED_IN_AT: &str = "session.signed_in_at";
 
+/// When the person last opened a signed-in page, in the same seconds.
+const LAST_SEEN_AT: &str = "session.last_seen_at";
+
 /// A session ends twelve hours after sign-in (D-058).
 pub const MAX_SECONDS: u64 = 12 * 60 * 60;
 
-/// What the sign-in page says to someone the limit signed out.
+/// What the sign-in page says to someone the twelve hours signed out.
 pub const ENDED: &str = "You were signed out after 12 hours. Sign in again to continue.";
 
-/// Start the twelve hours. Called once sign-in has finished.
+/// What the sign-in page says to someone their company's idle time signed out.
+#[must_use]
+pub fn idle_message(minutes: u64) -> String {
+    format!(
+        "You were signed out after {minutes} minutes without activity. Sign in again to continue."
+    )
+}
+
+/// Start the twelve hours and the idle time. Called once sign-in has finished.
 pub fn start(session: &Session) {
-    session.put(SIGNED_IN_AT, mfa::now());
+    let now = mfa::now();
+    session.put(SIGNED_IN_AT, now);
+    session.put(LAST_SEEN_AT, now);
 }
 
 /// Whether the session has passed its twelve hours. A session with no start
@@ -33,4 +47,17 @@ pub fn has_ended(session: &Session) -> bool {
             false
         }
     }
+}
+
+/// Whether the session has been idle for longer than `minutes`. A session
+/// with no last activity has not been idle.
+pub fn was_idle_for(session: &Session, minutes: u64) -> bool {
+    session
+        .get::<u64>(LAST_SEEN_AT)
+        .is_some_and(|seen| mfa::now().saturating_sub(seen) > minutes * 60)
+}
+
+/// Note this request as the session's latest activity.
+pub fn seen(session: &Session) {
+    session.put(LAST_SEEN_AT, mfa::now());
 }

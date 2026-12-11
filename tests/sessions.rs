@@ -1,9 +1,29 @@
-//! W1.7: how long a session lasts (D-058). The 60-minute idle limit is in
-//! `auth.rs` and `time.rs`; these tests cover the 12 hours from sign-in.
+//! W1.7: how long a session lasts (D-058, D-141). The standard 60-minute idle
+//! limit is in `auth.rs` and `time.rs`; these tests cover the 12 hours from
+//! sign-in and a company's shorter idle time.
 
+use app::models::User;
 use app::sessions;
-use app::testing::fixtures;
+use app::testing::{fixtures, look_alike};
+use laravel::db;
+use laravel::str::Ulid;
 use laravel::testing::prelude::*;
+
+async fn find(email: &str) -> laravel::Result<User> {
+    User::query()
+        .filter(User::email.eq(email))
+        .first()
+        .await?
+        .ok_or_else(|| laravel::Error::msg("no such user"))
+}
+
+/// Shorten `company`'s idle time, as provisioning would until W7.1.
+async fn set_idle_minutes(company: Ulid, minutes: i16) -> laravel::Result<()> {
+    db::query!("UPDATE companies SET idle_minutes = {minutes} WHERE id = {company}")
+        .update()
+        .await?;
+    Ok(())
+}
 
 #[laravel::test]
 async fn a_busy_session_ends_12_hours_after_sign_in(app: Application) -> laravel::Result<()> {
@@ -57,6 +77,63 @@ async fn staff_sessions_end_after_12_hours_too(app: Application) -> laravel::Res
     }
     // 12.5 hours after sign-in, in a session never idle for an hour.
     last.assert_redirect_to("/login").assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_companys_shorter_idle_time_signs_its_people_out(
+    app: Application,
+) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    set_idle_minutes(pair.b.company, 15).await?;
+    let colleague = find(pair.b.colleague_email).await?;
+    let mut last = fixtures::sign_in(&app, &colleague, fixtures::PASSWORD).await?;
+
+    // Each page within 15 minutes keeps the session going.
+    for _ in 0..3 {
+        app.travel(14.minutes());
+        last = app.get("/inbox").with_cookies_from(&last).await;
+        last.assert_ok();
+    }
+
+    // Sixteen minutes without a page: signed out, and told why.
+    app.travel(16.minutes());
+    let ended = app.get("/inbox").with_cookies_from(&last).await;
+    ended.assert_redirect_to("/login").assert_guest();
+    app.get("/login")
+        .with_cookies_from(&ended)
+        .await
+        .assert_inertia()
+        .flash("status", sessions::idle_message(15));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_idle_time_is_that_of_the_company_being_worked_in(
+    app: Application,
+) -> laravel::Result<()> {
+    // Only the second company shortens it. The person who works for both is
+    // working in the first, so she keeps the standard 60 minutes; so does
+    // our staff, who belong to no company.
+    let pair = look_alike::create().await?;
+    set_idle_minutes(pair.b.company, 15).await?;
+    let sam = fixtures::staff("Sam", "sam@recordant.test").await?;
+    let both = fixtures::sign_in(&app, &pair.both, fixtures::PASSWORD).await?;
+    let staff = fixtures::sign_in(&app, &sam, fixtures::PASSWORD).await?;
+
+    app.travel(40.minutes());
+    app.get("/inbox")
+        .with_cookies_from(&both)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("company", pair.a.name);
+    app.get("/console")
+        .with_cookies_from(&staff)
+        .await
+        .assert_ok();
 
     Ok(())
 }

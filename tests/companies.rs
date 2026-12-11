@@ -202,6 +202,16 @@ async fn a_company_record_holds_only_valid_values(_app: Application) -> laravel:
             "UPDATE companies SET status = 'closed' WHERE slug = 'acme'",
             "companies_status_check",
         ),
+        // A company may shorten the idle time to 15 minutes, never lengthen
+        // it past the standard 60 (W1.7, D-141).
+        (
+            "UPDATE companies SET idle_minutes = 14 WHERE slug = 'acme'",
+            "companies_idle_minutes_check",
+        ),
+        (
+            "UPDATE companies SET idle_minutes = 61 WHERE slug = 'acme'",
+            "companies_idle_minutes_check",
+        ),
         (
             "UPDATE companies SET status = 'suspended' WHERE slug = 'acme'",
             "companies_suspended_at_check",
@@ -213,6 +223,12 @@ async fn a_company_record_holds_only_valid_values(_app: Application) -> laravel:
     // Head office and branch numbers of both lengths are accepted.
     for tin in ["123456789", "123456789000", "12345678900000"] {
         db::query!("UPDATE companies SET tin = {tin} WHERE id = {id}")
+            .update()
+            .await?;
+    }
+    // Both ends of the idle range, and the standard (empty), are accepted.
+    for minutes in [Some(15_i16), Some(60), None] {
+        db::query!("UPDATE companies SET idle_minutes = {minutes} WHERE id = {id}")
             .update()
             .await?;
     }

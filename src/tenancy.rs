@@ -115,3 +115,33 @@ pub async fn chosen_company(
         .filter(|id| companies.contains(id))
         .or_else(|| companies.first().copied()))
 }
+
+/// The shorter idle time, in minutes, of the company the user is working in
+/// (W1.7, D-141): `None` for the standard 60 minutes, and for someone with no
+/// company, such as our staff. Read here because only the guard chooses the
+/// company without an ability check, and every signed-in page needs this.
+///
+/// # Errors
+///
+/// Returns the query's error.
+pub async fn idle_minutes(
+    session: &laravel::prelude::Session,
+    user_id: i64,
+) -> laravel::Result<Option<u64>> {
+    let Some(company) = chosen_company(session, user_id).await? else {
+        return Ok(None);
+    };
+    // No row, or no shorter time set: both read as `None`.
+    let minutes: Option<Option<i16>> = within(company, async |tx| {
+        db::query!(
+            tx,
+            "SELECT idle_minutes FROM companies WHERE id = {company}"
+        )
+        .scalar()
+        .await
+    })
+    .await?;
+    Ok(minutes
+        .flatten()
+        .and_then(|minutes| u64::try_from(minutes).ok()))
+}
