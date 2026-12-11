@@ -27,6 +27,13 @@ pub fn configure() -> ApplicationBuilder {
         .refresh_database()
 }
 
+/// A password re-entry proof for tests that call dangerous functions
+/// directly (`roles`), with no request to re-enter the password in. Only
+/// tests may use this module (Semgrep: `recordant.test-helpers-stay-in-tests`).
+pub fn reentered() -> crate::reentry::Reentered {
+    crate::reentry::Reentered::minted_for_tests()
+}
+
 /// Test fixtures. They write as the test's database connection, outside the
 /// company guard, the way provisioning would.
 pub mod fixtures {

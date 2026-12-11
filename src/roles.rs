@@ -10,13 +10,16 @@
 //! - Changes in one company run one at a time (they lock that company's
 //!   roles), so two admins demoting each other cannot both succeed.
 //!
-//! Password re-entry before a change (W1.9) and the pages that call these
-//! (W7.1) come with those work items.
+//! - A change needs a password re-entry within the last ten minutes (W1.9,
+//!   D-143): both functions take the `Reentered` proof that only
+//!   `reentry::require` gives, so no page can call them without one. The
+//!   pages that call them come with W7.1.
 
 use laravel::db::{self, Transaction};
 use laravel::str::{self, Ulid};
 
 use crate::abilities::{self, Abilities, Ability};
+use crate::reentry::Reentered;
 use crate::tenancy;
 
 /// Give `member` the company role `role`.
@@ -27,6 +30,7 @@ use crate::tenancy;
 /// company or `role` is not one of its roles; 422 when the change would leave
 /// the company without an admin; or a query's error. Nothing changes on error.
 pub async fn change_member_role(
+    _reentered: &Reentered,
     company: Ulid,
     actor: i64,
     member: i64,
@@ -88,6 +92,7 @@ pub async fn change_member_role(
 /// company's roles; 422 when the change would leave the company without an
 /// admin; or a query's error. Nothing changes on error.
 pub async fn change_abilities(
+    _reentered: &Reentered,
     company: Ulid,
     actor: i64,
     role: Ulid,

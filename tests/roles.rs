@@ -5,7 +5,7 @@
 use app::abilities::{self, Abilities};
 use app::models::User;
 use app::roles;
-use app::testing::fixtures;
+use app::testing::{fixtures, reentered};
 use laravel::db;
 use laravel::str::Ulid;
 use laravel::testing::prelude::*;
@@ -87,7 +87,7 @@ async fn an_admin_moves_a_member_and_the_log_has_old_and_new(
     let viewer = role(c.id, "Viewer").await?;
     let staff = role(c.id, "Staff").await?;
 
-    roles::change_member_role(c.id, c.rosa.id, c.ana.id, viewer).await?;
+    roles::change_member_role(&reentered(), c.id, c.rosa.id, c.ana.id, viewer).await?;
 
     assert_eq!(role_of(c.id, &c.ana).await?, "Viewer");
     assert_eq!(abilities::of(c.id, c.ana.id).await?.names(), ["use"]);
@@ -115,7 +115,7 @@ async fn an_admin_changes_what_a_role_allows_and_the_log_has_old_and_new(
     let staff = role(c.id, "Staff").await?;
 
     let without_download = Abilities::from_names(["use"])?;
-    roles::change_abilities(c.id, c.rosa.id, staff, without_download).await?;
+    roles::change_abilities(&reentered(), c.id, c.rosa.id, staff, without_download).await?;
 
     assert_eq!(abilities::of(c.id, c.ana.id).await?.names(), ["use"]);
     assert_eq!(
@@ -128,8 +128,15 @@ async fn an_admin_changes_what_a_role_allows_and_the_log_has_old_and_new(
     );
 
     // The same abilities again: nothing changes, nothing is logged.
-    roles::change_abilities(c.id, c.rosa.id, staff, without_download).await?;
-    roles::change_member_role(c.id, c.rosa.id, c.rosa.id, role(c.id, "Admin").await?).await?;
+    roles::change_abilities(&reentered(), c.id, c.rosa.id, staff, without_download).await?;
+    roles::change_member_role(
+        &reentered(),
+        c.id,
+        c.rosa.id,
+        c.rosa.id,
+        role(c.id, "Admin").await?,
+    )
+    .await?;
     assert_eq!(log(c.id).await?.len(), 1);
 
     Ok(())
@@ -142,11 +149,12 @@ async fn only_admins_change_roles(_app: Application) -> laravel::Result<()> {
     let staff = role(c.id, "Staff").await?;
 
     refused(
-        roles::change_member_role(c.id, c.ana.id, c.ana.id, admin).await,
+        roles::change_member_role(&reentered(), c.id, c.ana.id, c.ana.id, admin).await,
         403,
     );
     refused(
         roles::change_abilities(
+            &reentered(),
             c.id,
             c.ana.id,
             staff,
@@ -180,15 +188,15 @@ async fn another_companys_roles_and_members_are_not_found(
     let a_viewer = role(a.id, "Viewer").await?;
 
     refused(
-        roles::change_member_role(a.id, a.rosa.id, a.ana.id, b_viewer).await,
+        roles::change_member_role(&reentered(), a.id, a.rosa.id, a.ana.id, b_viewer).await,
         404,
     );
     refused(
-        roles::change_member_role(a.id, a.rosa.id, b.ana.id, a_viewer).await,
+        roles::change_member_role(&reentered(), a.id, a.rosa.id, b.ana.id, a_viewer).await,
         404,
     );
     refused(
-        roles::change_abilities(a.id, a.rosa.id, b_staff, Abilities::NONE).await,
+        roles::change_abilities(&reentered(), a.id, a.rosa.id, b_staff, Abilities::NONE).await,
         404,
     );
 
@@ -212,11 +220,18 @@ async fn a_company_keeps_at_least_one_admin(_app: Application) -> laravel::Resul
     // Rosa is the only admin: she cannot step down, and the Admin role cannot
     // lose `admin`.
     refused(
-        roles::change_member_role(c.id, c.rosa.id, c.rosa.id, staff).await,
+        roles::change_member_role(&reentered(), c.id, c.rosa.id, c.rosa.id, staff).await,
         422,
     );
     refused(
-        roles::change_abilities(c.id, c.rosa.id, admin, Abilities::from_names(["use"])?).await,
+        roles::change_abilities(
+            &reentered(),
+            c.id,
+            c.rosa.id,
+            admin,
+            Abilities::from_names(["use"])?,
+        )
+        .await,
         422,
     );
     assert_eq!(role_of(c.id, &c.rosa).await?, "Admin");
@@ -232,8 +247,8 @@ async fn a_company_keeps_at_least_one_admin(_app: Application) -> laravel::Resul
     );
 
     // With a second admin, she can.
-    roles::change_member_role(c.id, c.rosa.id, c.ana.id, admin).await?;
-    roles::change_member_role(c.id, c.rosa.id, c.rosa.id, staff).await?;
+    roles::change_member_role(&reentered(), c.id, c.rosa.id, c.ana.id, admin).await?;
+    roles::change_member_role(&reentered(), c.id, c.rosa.id, c.rosa.id, staff).await?;
     assert_eq!(role_of(c.id, &c.rosa).await?, "Staff");
     assert_eq!(role_of(c.id, &c.ana).await?, "Admin");
 
