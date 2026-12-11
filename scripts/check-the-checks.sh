@@ -67,7 +67,9 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
 }
 EOF
 }
-seed_managed()   { sed -i 's/^ALTER FUNCTION user_company_ids(bigint) OWNER TO recordant_lookup;/-- planted: no hand-over/' database/sql/0004_ulid_keys.sql; }
+# 0009 replaces user_company_ids() as its owner, so a missing hand-over in 0004
+# now stops the migrations; the planted break is the console's hand-over.
+seed_managed()   { sed -i 's/^ALTER FUNCTION console_set_company_status(varchar, text) OWNER TO recordant_console;/-- planted: no hand-over/' database/sql/0009_companies_and_staff.sql; }
 seed_types()     { append resources/js/lib/format.ts 'export const planted: number = "not a number";'; }
 seed_frontlint() { append resources/js/lib/format.ts 'export const plantedEval = () => eval("1");'; }
 seed_coverage()  { sed -i 's/^TOTAL_FLOOR = .*/TOTAL_FLOOR = 100.0/' scripts/check-coverage.py; }
@@ -102,7 +104,7 @@ check "Rust tests"                 "the_welcome_page_renders ... FAILED"        
 check "Isolation sweep: company filter" "to someone working in company A"      seed_isolation cargo test --locked --test isolation
 check "Isolation sweep: every route" "routes not in the isolation sweep"      seed_sweep     cargo test --locked --test isolation
 check "Schema tests"               "company tables without full row-level security" seed_schema cargo test --locked --test schema
-check "Managed PostgreSQL check"   "not owned by recordant_lookup"          seed_managed   scripts/check-managed-postgres.sh
+check "Managed PostgreSQL check"   "not all owned by recordant_console"     seed_managed   scripts/check-managed-postgres.sh
 check "TypeScript type check"      "TS2322"                                 seed_types     npm run --silent typecheck
 check "Front-end lint"             "no-eval"                                seed_frontlint npm run --silent lint
 check "Front-end unit tests"       "a UTC evening is the next morning in Manila" seed_unit npm test --silent
