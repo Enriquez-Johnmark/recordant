@@ -247,6 +247,12 @@ Coverage floors are the coverage measured when each was set, rounded down. They 
 | `src/http/middleware/session_limit.rs` | Signs out a session 12 hours after sign-in, or after its company's idle time | 100% |
 | `src/reentry.rs` | Password re-entry: the 10 minutes, the proof, and wrong passwords toward the lockout | 95% (the rest is the security log's fields, read only when a log subscriber listens) |
 | `src/http/handlers/reentry.rs` | Checks the password typed into the re-entry dialog | 100% |
+| `src/passkeys.rs` | Makes and checks passkeys; the last way in cannot be removed | 94% (the rest maps webauthn-rs errors that cannot be triggered) |
+| `src/recovery.rs` | Recovery codes: keyed hashes, each works once | 95% (the rest maps app-key errors that cannot be triggered) |
+| `src/factors.rs` | An admin's reset of a member's two-step sign-in | 100% |
+| `src/console/two_step.rs` | `mfa:reset`, the operator's reset | 100% |
+| `src/http/handlers/passkeys.rs` | Adds and removes passkeys on the Account page | 100% |
+| `src/http/handlers/authenticator.rs` | Sets up, replaces and removes the app on the Account page | 98% |
 | All code | | 94% |
 
 Review this list at each stage. Every new module that guards access, data or files joins it.

@@ -52,6 +52,15 @@ CRITICAL = {
     # subscriber listens.
     "src/reentry.rs": 95.0,
     "src/http/handlers/reentry.rs": 100.0,
+    # Two-step sign-in (W1.6, D-144), measured 2026-12-12. The rest of
+    # passkeys.rs and recovery.rs maps errors from webauthn-rs and the
+    # app key that cannot be triggered from outside.
+    "src/passkeys.rs": 94.0,
+    "src/recovery.rs": 95.0,
+    "src/factors.rs": 100.0,
+    "src/console/two_step.rs": 100.0,
+    "src/http/handlers/passkeys.rs": 100.0,
+    "src/http/handlers/authenticator.rs": 98.0,
 }
 
 
