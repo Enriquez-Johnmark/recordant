@@ -195,7 +195,7 @@ Other checks in `scripts/check.sh` and CI:
 | `scripts/check-coverage.py` | Line coverage stays above its floors: overall, and for each security-critical module (§7) |
 | Semgrep, `.semgrep/recordant.yml` | Registry rules for Rust, TypeScript, React, Actions, secrets and SQL injection, plus ours: time from the app clock, the company set only by `tenancy.rs`, company tables queried only through `tenancy::within`, `users` queried outside it only by sign-in code, transactions opened only by the guard, pages format times only through `lib/format.ts`, no debug output, no HTML injection |
 | `scripts/check-agent-skills.py` | The agent skills in `.agents/skills/` are well formed, each is linked from `.claude/skills/` and listed in `AGENTS.md`, and every file, script and framework guide they name exists |
-| CodeQL (`.github/workflows/codeql.yml`) | Code scanning of Rust, TypeScript and workflows; any finding fails the run |
+| CodeQL (`.github/workflows/codeql.yml`) | Code scanning of Rust, TypeScript and workflows; any finding fails the run, except two reviewed false positives limited by file (D-138): made-up passwords in tests, and the one SHA-1 the breach check needs |
 | `scripts/check-the-checks.sh` | Every check above fails on a planted break, for that reason: 18 breaks (runs weekly and when a check changes) |
 
 `tests/browser/inbox-flow.cjs` is the browser check of the whole flow (see README). It is run by hand for now; it joins CI with the Playwright suite (Q7).
