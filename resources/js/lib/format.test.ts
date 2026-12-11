@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { formatTime } from './format.ts';
+import { formatDate, formatTime, formatTin } from './format.ts';
 
 test('a UTC evening is the next morning in Manila', () => {
     assert.equal(formatTime('2026-12-10T16:30:00Z'), 'Dec 11, 12:30 AM');
@@ -30,4 +30,18 @@ test('a time without an offset is refused, not guessed', () => {
     assert.throws(() => formatTime('2026-12-10 08:00:00'), RangeError);
     assert.throws(() => formatTime('not a time Z'), RangeError);
     assert.throws(() => formatTime(''), RangeError);
+});
+
+test('a date is the Manila calendar date', () => {
+    assert.equal(formatDate('2026-12-10T16:30:00Z'), 'Dec 11, 2026');
+    assert.equal(formatDate('2026-12-31T16:00:00Z'), 'Jan 1, 2027');
+    assert.throws(() => formatDate('2026-12-10'), RangeError);
+});
+
+test('a TIN is grouped as on the BIR certificate', () => {
+    assert.equal(formatTin('123456789'), '123-456-789');
+    assert.equal(formatTin('123456789000'), '123-456-789-000');
+    assert.equal(formatTin('12345678900000'), '123-456-789-00000');
+    assert.equal(formatTin('1234'), '1234');
+    assert.equal(formatTin('1234567890'), '1234567890');
 });

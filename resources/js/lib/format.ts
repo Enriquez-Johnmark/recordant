@@ -20,10 +20,37 @@ const manila = new Intl.DateTimeFormat('en-PH', {
 // the browser would read the time in the viewer's own zone.
 const withOffset = /(?:[zZ]|[+-]\d{2}:?\d{2})$/;
 
-export function formatTime(iso: string) {
+const manilaDate = new Intl.DateTimeFormat('en-PH', {
+    timeZone: 'Asia/Manila',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+});
+
+function instantOf(iso: string) {
     const instant = new Date(iso);
     if (!withOffset.test(iso) || Number.isNaN(instant.getTime())) {
         throw new RangeError(`Not a time with an offset: ${iso}`);
     }
-    return manila.format(instant);
+    return instant;
+}
+
+export function formatTime(iso: string) {
+    return manila.format(instantOf(iso));
+}
+
+/** The Manila calendar date of an instant, for "since" columns. */
+export function formatDate(iso: string) {
+    return manilaDate.format(instantOf(iso));
+}
+
+/**
+ * A TIN as printed on a BIR certificate: 123-456-789, then the branch code
+ * (000 or 00000). The server stores digits only (W1.1); anything else is
+ * shown as given rather than guessed at.
+ */
+export function formatTin(digits: string) {
+    const groups = /^(\d{3})(\d{3})(\d{3})(\d{3}|\d{5})?$/.exec(digits);
+    if (!groups) return digits;
+    return groups.slice(1).filter(Boolean).join('-');
 }
