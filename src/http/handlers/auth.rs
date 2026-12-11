@@ -144,6 +144,11 @@ async fn finish(
         verification.send_link(user).await?;
     }
 
+    // Our staff work in the console, not in a company (W1.1).
+    if user.is_staff {
+        return Ok(Redirect::to("/console"));
+    }
+
     Ok(Redirect::intended(inbox::show, ()))
 }
 

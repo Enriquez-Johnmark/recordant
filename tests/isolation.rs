@@ -31,6 +31,9 @@ enum Sweep {
     OnlyOwn,
     /// Reads and writes no company data. The reason says why.
     NoCompanyData(&'static str),
+    /// Our staff console (W1.1): to anyone who is not staff it does not
+    /// exist. With either company's id it answers 404 and changes nothing.
+    StaffOnly,
 }
 
 /// Every route, as `route:list` shows it (methods without HEAD), how it is
@@ -166,6 +169,20 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::ForeignIds,
         Some(Ability::Use),
     ),
+    ("GET", "/console", Sweep::StaffOnly, None),
+    ("POST", "/console/companies", Sweep::StaffOnly, None),
+    (
+        "POST",
+        "/console/companies/{company}/suspend",
+        Sweep::StaffOnly,
+        None,
+    ),
+    (
+        "POST",
+        "/console/companies/{company}/reactivate",
+        Sweep::StaffOnly,
+        None,
+    ),
     (
         "GET|POST",
         "/_workflow/resume",
@@ -271,6 +288,17 @@ async fn call_as(
                 .json(json!({ "filename": "scan.pdf", "mime_type": "application/pdf", "size": 1 }))
                 .await
         }
+        ("POST", "/console/companies") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("name", "Taken Over"), ("legal_name", "Taken Over Inc.")])
+                .await
+        }
+        (
+            "POST",
+            "/console/companies/{company}/suspend" | "/console/companies/{company}/reactivate",
+        ) => app.post(uri).acting_as(person).with_session(session).await,
         _ => panic!("the sweep does not know how to call {method} {route}: add it to `call`"),
     }
 }
@@ -297,7 +325,9 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'versions', (SELECT json_agg(v ORDER BY v.document_id) FROM document_versions v WHERE v.company_id = {company}),
             'uploads', (SELECT json_agg(u ORDER BY u.id) FROM uploads u WHERE u.company_id = {company}),
             'log', (SELECT json_agg(l ORDER BY l.id) FROM audit_log l WHERE l.company_id = {company}),
-            'members', (SELECT json_agg(m ORDER BY m.user_id) FROM memberships m WHERE m.company_id = {company})
+            'members', (SELECT json_agg(m ORDER BY m.user_id) FROM memberships m WHERE m.company_id = {company}),
+            'company', (SELECT row_to_json(c) FROM companies c WHERE c.id = {company}),
+            'companies', (SELECT count(*) FROM companies)
          )::text"
     )
     .scalar()
@@ -354,6 +384,25 @@ async fn company_a_never_reaches_company_b(app: Application) -> laravel::Result<
                     let page = call(&app, &pair, method, route, &uri).await;
                     page.assert_ok();
                     shows_nothing_of_b(&page, &pair, &uri);
+                }
+            }
+            Sweep::StaffOnly => {
+                let uris: Vec<String> = if route.contains('{') {
+                    [pair.a.company, pair.b.company]
+                        .into_iter()
+                        .map(|id| with_id(route, id))
+                        .collect()
+                } else {
+                    vec![(*route).to_owned()]
+                };
+                for uri in uris {
+                    let response = call(&app, &pair, method, route, &uri).await;
+                    assert_eq!(
+                        response.status().as_u16(),
+                        404,
+                        "{method} {uri} answered {} to a company admin who is not staff, not 404",
+                        response.status()
+                    );
                 }
             }
             Sweep::NoCompanyData(reason) => {

@@ -1,4 +1,4 @@
-export type User = { id: number; name: string; email: string };
+export type User = { id: number; name: string; email: string; is_staff: boolean };
 
 /** What the signed-in person may do in their current company (W1.8). */
 export type Abilities = {

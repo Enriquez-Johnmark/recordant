@@ -12,6 +12,8 @@ struct SharedUser {
     id: i64,
     name: String,
     email: String,
+    /// Our staff (W1.1): the page shows the console in place of company pages.
+    is_staff: bool,
 }
 
 impl inertia::Middleware for HandleInertiaRequests {
@@ -30,6 +32,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             id: user.id,
             name: user.name,
             email: user.email,
+            is_staff: user.is_staff,
         });
 
         Ok(props! {

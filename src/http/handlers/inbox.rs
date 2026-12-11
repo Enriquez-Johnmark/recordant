@@ -7,7 +7,7 @@
 
 use laravel::auth::Authenticated;
 use laravel::db;
-use laravel::inertia::{self, Page, props};
+use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::str::{self, Ulid};
 use laravel::validation::invalid;
@@ -96,7 +96,11 @@ pub async fn show(
     user: Authenticated<User>,
     session: Session,
     Query(selection): Query<Selection>,
-) -> laravel::Result<Page> {
+) -> laravel::Result<Response> {
+    // Home for our staff is the console; they belong to no company (W1.1).
+    if user.is_staff {
+        return Ok(Redirect::to("/console").into_response());
+    }
     let access = abilities::require(&session, user.id, Ability::Use).await?;
     let company = access.company;
     let reviewer = access.abilities.has(Ability::InboxReview);
@@ -137,7 +141,8 @@ pub async fn show(
             selected => selected,
             document_types => types,
         },
-    ))
+    )
+    .into_response())
 }
 
 pub async fn file(

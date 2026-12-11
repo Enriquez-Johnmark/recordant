@@ -1,0 +1,138 @@
+//! Our staff console (W1.1, F1.1, F1.13): create, suspend and reactivate
+//! companies, and see what each uses. Only staff reach it (`RequireStaff`;
+//! anyone else gets 404). It never shows document content (D-095): its
+//! queries run through the console's database functions, whose role cannot
+//! read a single column that holds any.
+
+use laravel::auth::Authenticated;
+use laravel::db;
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use laravel::str::{self, Ulid};
+use laravel::validation::invalid;
+use serde::Serialize;
+
+use crate::models::User;
+
+/// One company as the console lists it: its own record, counts and sizes.
+#[derive(Serialize, db::FromRow)]
+pub struct CompanyRow {
+    id: Ulid,
+    name: String,
+    legal_name: Option<String>,
+    tin: Option<String>,
+    status: String,
+    suspended_at: Option<String>,
+    created_at: String,
+    members: i64,
+    stored_bytes: i64,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewCompany {
+    #[validate(required, max_length(200))]
+    name: String,
+    #[validate(required, max_length(200))]
+    legal_name: String,
+    /// The BIR TIN as typed: dashes and spaces are dropped.
+    #[serde(default)]
+    #[validate(max_length(30))]
+    tin: Option<String>,
+}
+
+pub async fn companies(_staff: Authenticated<User>) -> laravel::Result<Page> {
+    let companies = db::query!(
+        "SELECT id, name, legal_name, tin, status,
+                to_char(suspended_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS suspended_at,
+                to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
+                members, stored_bytes
+         FROM console_companies()"
+    )
+    .select_as::<CompanyRow>()
+    .await?;
+
+    Ok(inertia::render(
+        "console/Companies",
+        props! { companies => companies },
+    ))
+}
+
+pub async fn create_company(
+    staff: Authenticated<User>,
+    Valid(form): Valid<NewCompany>,
+) -> laravel::Result<Redirect> {
+    let tin = match form.tin.as_deref().map(tin_digits) {
+        None | Some(Some(None)) => None,
+        Some(Some(Some(digits))) => Some(digits),
+        Some(None) => invalid!(
+            tin => "Enter the TIN as 9 digits, then the 3- or 5-digit branch code, for example 123-456-789-000."
+        ),
+    };
+    // `required` has refused blank fields already.
+    let name = form.name.trim();
+    let legal_name = form.legal_name.trim();
+    let slug = str::slug(name);
+    if slug.is_empty() {
+        invalid!(name => "Use at least one letter or digit in the name.");
+    }
+
+    let id = str::ulid();
+    let created: Option<bool> =
+        db::query!("SELECT console_create_company({id}, {name}, {legal_name}, {tin}, {slug})")
+            .scalar()
+            .await?;
+    if created != Some(true) {
+        invalid!(name => "A company with this name already exists.");
+    }
+
+    // The Security log (W1.10) takes these events; until then, the app log.
+    tracing::info!(target: "recordant::security", staff_id = staff.id, company_id = %id, "company created");
+    inertia::flash("status", format!("{name} was created."))?;
+    Ok(Redirect::to("/console"))
+}
+
+pub async fn suspend(
+    staff: Authenticated<User>,
+    Params(company): Params<Ulid>,
+) -> laravel::Result<Redirect> {
+    set_status(&staff, company, "suspended").await
+}
+
+pub async fn reactivate(
+    staff: Authenticated<User>,
+    Params(company): Params<Ulid>,
+) -> laravel::Result<Redirect> {
+    set_status(&staff, company, "active").await
+}
+
+async fn set_status(staff: &User, company: Ulid, status: &str) -> laravel::Result<Redirect> {
+    let found: Option<bool> = db::query!("SELECT console_set_company_status({company}, {status})")
+        .scalar()
+        .await?;
+    if found != Some(true) {
+        laravel::abort!(404);
+    }
+
+    tracing::info!(target: "recordant::security", staff_id = staff.id, company_id = %company, status, "company status changed");
+    inertia::flash(
+        "status",
+        if status == "active" {
+            "The company is active again. Its people can sign in."
+        } else {
+            "The company is suspended. Its people cannot sign in; its records are kept."
+        },
+    )?;
+    Ok(Redirect::to("/console"))
+}
+
+/// A typed TIN as digits: `None` when it is not a valid TIN, `Some(None)`
+/// when it is blank.
+fn tin_digits(typed: &str) -> Option<Option<String>> {
+    let digits: String = typed.chars().filter(|c| !matches!(c, '-' | ' ')).collect();
+    if digits.is_empty() {
+        return Some(None);
+    }
+    let valid = digits.chars().all(|c| c.is_ascii_digit()) && matches!(digits.len(), 9 | 12 | 14);
+    valid.then_some(Some(digits))
+}

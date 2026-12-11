@@ -2,7 +2,8 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated, RequireVerifiedEmail}
 use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
-use crate::http::handlers::{auth, home, inbox, passwords, uploads, verification};
+use crate::http::handlers::{auth, console, home, inbox, passwords, uploads, verification};
+use crate::http::middleware::require_staff;
 
 pub fn routes(route: &mut Router) {
     route.get("/", home::show);
@@ -50,6 +51,18 @@ pub fn routes(route: &mut Router) {
             route.post("/uploads/{upload}/parts", uploads::sign_parts);
             route.post("/uploads/{upload}/complete", uploads::complete);
             route.delete("/uploads/{upload}", uploads::abort);
+        });
+
+        // Our staff console (W1.1). Staff accounts are verified when they are
+        // made (staff:create); 404 for everyone else.
+        route.middleware(require_staff).group(|route| {
+            route.get("/console", console::companies);
+            route.post("/console/companies", console::create_company);
+            route.post("/console/companies/{company}/suspend", console::suspend);
+            route.post(
+                "/console/companies/{company}/reactivate",
+                console::reactivate,
+            );
         });
     });
 }
