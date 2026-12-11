@@ -98,7 +98,7 @@ These come from decisions and are not repeated on each item.
 | Stage | Theme | Work items | Ends with | Status |
 |---|---|---|---|---|
 | 0 | Framework spike and skeleton | W0.1–W0.8 | **Gate 0:** spike passed or fallback chosen | **Gate 0 passed** (D-133); W0.3 partly done; W0.8 done except staging (CT-08) |
-| 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Pending: W1.1, W1.2, W1.3, W1.7, W1.8, W1.11, W1.12 done; next W1.9 (order in §7, Stage 1); W1.10 waits for W2.4 |
+| 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Pending: W1.1, W1.2, W1.3, W1.7, W1.8, W1.9, W1.11, W1.12 done; next W1.6 (order in §7, Stage 1); W1.10 waits for W2.4 |
 | 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | Pending |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
@@ -232,7 +232,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W1.6](#w16--mfa-authenticator-app-passkeys-recovery) | MFA: authenticator app, passkeys, recovery | F1.5 | W1.3 | Pending |
 | [W1.7](#w17--sessions) | Sessions | F1.6 | W1.3 | Done |
 | [W1.8](#w18--roles-and-abilities) | Roles and abilities | F1.7 | W1.2 | Done |
-| [W1.9](#w19--password-re-entry) | Password re-entry | F1.11 | W1.3 | In progress |
+| [W1.9](#w19--password-re-entry) | Password re-entry | F1.11 | W1.3 | Done |
 | [W1.10](#w110--security-log) | Security log | F1.12 | W1.3, W2.4 | Pending |
 | [W1.11](#w111--isolation-test-suite-and-route-sweep) | Isolation test suite and route sweep | F1.14 | W1.2 | Done |
 | [W1.12](#w112--time-handling) | Time handling | F1.15 | W0.8 | Done |
@@ -638,11 +638,10 @@ Goal: prove that Laravel for Rust can carry Recordant before anything else is bu
 
 Goal: two companies fully isolated, with tests. Build order starts with the company guard (D-104). **Ends with:** two companies fully isolated; the isolation suite blocks every release.
 
-**Order from here.** Done: W1.1, W1.2, W1.3, W1.7, W1.8, W1.11, W1.12. Next, in this order:
-1. **W1.9** password re-entry, before role changes get pages (W7.1). Failed re-entries count toward the W1.3 lock; the Account page's password check (W1.7) already does this and can be shared.
-2. **W1.6** passkeys and recovery codes.
-3. **W1.4** invitations, including a new company's first admin invitation from the staff console (W1.1), then **W1.5** the company switcher (needs W1.4 and W1.6).
-4. **W1.10** the Security log, once the Stage 2 log writer (W2.4) exists; it takes the staff console's actions, now in the app log (W1.1). Stage 1 closes then.
+**Order from here.** Done: W1.1, W1.2, W1.3, W1.7, W1.8, W1.9, W1.11, W1.12. Next, in this order:
+1. **W1.6** passkeys and recovery codes; resetting someone's MFA needs a password re-entry (W1.9).
+2. **W1.4** invitations, including a new company's first admin invitation from the staff console (W1.1), then **W1.5** the company switcher (needs W1.4 and W1.6).
+3. **W1.10** the Security log, once the Stage 2 log writer (W2.4) exists; it takes the staff console's actions, now in the app log (W1.1). Stage 1 closes then.
 
 W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A, so it can start alongside the rest of Stage 1.
 
@@ -814,16 +813,16 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 
 #### W1.9 — Password re-entry
 
-**Status:** In progress · **Features:** F1.11 · **Decisions:** R20 3.8, D-143 · **Depends on:** W1.3
+**Status:** Done · **Features:** F1.11 · **Decisions:** R20 3.8, D-143 · **Depends on:** W1.3
 
 **Objective:** Ask for the password again before dangerous actions.
 
-**Scope:** password re-entry itself (`src/reentry.rs`, one shared dialog, `POST /confirm-password`), used now for role changes and for suspending a company in our staff console. A re-entry lasts 10 minutes from when it was made; a completed sign-in and the Account page's password checks also start the 10 minutes (D-143). The other dangerous actions get it in the work items that build them: permanent delete (W2.10), grant changes (W2.x Folders), exports (W5.4, W9.6, W10.7), approving support access (W9.1), resetting someone's MFA (W1.4) and the role pages (W7.1).
+**Scope:** password re-entry itself (`src/reentry.rs`, one shared dialog, `POST /confirm-password`), used now for role changes and for suspending a company in our staff console. A re-entry lasts 10 minutes from when it was made; a completed sign-in and the Account page's password checks also start the 10 minutes (D-143). The other dangerous actions get it in the work items that build them: permanent delete (W2.10), grant changes (W2.7), exports (W5.4, W9.6, W10.7), approving support access (W9.1), resetting someone's MFA (W1.6) and the role pages (W7.1).
 
 **Acceptance criteria**
-- [ ] Each action W1.9 covers is refused without a recent re-entry: suspending a company is refused until the password is typed again, and again 10 minutes later.
-- [ ] Role and ability changes (`roles::change_member_role`, `roles::change_abilities`) cannot be called without a recent re-entry: they take a proof that only `reentry::require` gives (moved from W1.8).
-- [ ] Failed re-entries count toward lockout, and the try that locks the address signs that session out (also on the Account page).
+- [x] Each action W1.9 covers is refused without a recent re-entry: suspending a company is refused until the password is typed again, and again 10 minutes later.
+- [x] Role and ability changes (`roles::change_member_role`, `roles::change_abilities`) cannot be called without a recent re-entry: they take a proof that only `reentry::require` gives (moved from W1.8).
+- [x] Failed re-entries count toward lockout, and the try that locks the address signs that session out (also on the Account page).
 
 **Tests:** feature tests.
 
