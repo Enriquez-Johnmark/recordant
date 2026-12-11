@@ -142,6 +142,7 @@ node tests/browser/console-flow.cjs /tmp/recordant-console
 | Path | What |
 |---|---|
 | `src/tenancy.rs` | The company guard: `tenancy::within(company, ...)` sets the company for one transaction and drops to the restricted role |
+| `src/sessions.rs` | How long a session lasts: 60 idle minutes (the session lifetime) and 12 hours from sign-in (W1.7) |
 | `src/passwords.rs`, `src/lockout.rs` | What a new password must be (12 to 64 characters, not common, not the account, not breached), and the sign-in lockout (per address, per IP address, lifted by a reset) |
 | `src/abilities.rs`, `src/roles.rs` | The ability check every company route uses (`abilities::require`), and role changes (admins only, logged with old and new values) |
 | `database/sql/` | Tables, forced row-level security, write-once triggers, roles and grants (`0004_ulid_keys.sql` is the current table shape; `0005_fail_closed.sql` makes a missing company an error) |

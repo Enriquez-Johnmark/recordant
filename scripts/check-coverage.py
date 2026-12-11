@@ -42,6 +42,9 @@ CRITICAL = {
     "src/console/staff.rs": 97.0,
     "src/http/handlers/console.rs": 97.0,
     "src/http/middleware/staff.rs": 100.0,
+    # The 12-hour session limit (W1.7), measured 2026-12-11.
+    "src/sessions.rs": 100.0,
+    "src/http/middleware/session_limit.rs": 100.0,
 }
 
 
