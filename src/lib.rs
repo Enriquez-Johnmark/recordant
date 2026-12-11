@@ -4,6 +4,7 @@ pub mod console;
 pub mod http;
 pub mod jobs;
 pub mod lockout;
+pub mod mail;
 pub mod mfa;
 pub mod models;
 pub mod passwords;

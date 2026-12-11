@@ -71,6 +71,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         None,
     ),
     (
+        "POST",
+        "/login/recovery",
+        Sweep::NoCompanyData("checks one of the person's own recovery codes (W1.6)"),
+        None,
+    ),
+    (
         "GET",
         "/mfa/setup",
         Sweep::NoCompanyData("the person's own authenticator enrolment"),

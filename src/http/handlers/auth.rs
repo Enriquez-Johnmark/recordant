@@ -1,4 +1,5 @@
-//! Sign-in in two steps: password, then a code from an authenticator app.
+//! Sign-in in two steps: password, then a code from an authenticator app or
+//! one of the person's recovery codes (W1.6, D-144).
 //!
 //! The password step does not log the user in. It records a pending user in
 //! the session for five minutes; only a valid code (or, on first sign-in,
@@ -9,13 +10,15 @@ use laravel::auth::{Auth, EmailVerification, MustVerifyEmail};
 use laravel::db;
 use laravel::hash::Password;
 use laravel::inertia::{self, Inertia, Page, props};
+use laravel::mail;
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::validation::{ValidRequest, invalid};
 
 use crate::http::handlers::inbox;
+use crate::mail::RecoveryCodeUsed;
 use crate::models::User;
-use crate::{lockout, mfa, reentry, sessions, tenancy};
+use crate::{lockout, mfa, recovery, reentry, sessions, tenancy};
 
 const PENDING_USER: &str = "mfa.pending_user";
 const PENDING_SINCE: &str = "mfa.pending_since";
@@ -36,6 +39,13 @@ pub struct Login {
 #[validate(anyone)]
 pub struct Code {
     #[validate(required, max_length(16))]
+    code: String,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct RecoveryCode {
+    #[validate(required, max_length(32))]
     code: String,
 }
 
@@ -220,6 +230,42 @@ pub async fn verify_challenge(
     }
 
     rate_limit::clear(&key).await?;
+    finish(&auth, &verification, &session, &user).await
+}
+
+/// The second step with a recovery code in place of the app (D-144). Wrong
+/// codes count like wrong app codes, and every use is emailed to the person.
+pub async fn verify_recovery(
+    auth: Auth<User>,
+    verification: EmailVerification<User>,
+    session: Session,
+    form: ValidRequest<RecoveryCode>,
+) -> laravel::Result<Redirect> {
+    let Some(user) = pending_user(&session).await? else {
+        return Ok(Redirect::to("/login"));
+    };
+    refuse_if_locked(&session, &user).await?;
+
+    let (key, limit) = throttle(user.id).await?;
+
+    if !recovery::consume(user.id, &form.code).await? {
+        rate_limit::hit(&key, limit).await?;
+        count_failure(&user.email, &form.request().ip().to_string()).await?;
+        invalid!(code => "That recovery code isn't valid, or it was used already.");
+    }
+
+    rate_limit::clear(&key).await?;
+    let remaining = recovery::remaining(user.id).await?;
+    tracing::info!(
+        target: "recordant::security",
+        user_id = user.id,
+        remaining,
+        "signed in with a recovery code"
+    );
+    mail::to(&user)
+        .queue(RecoveryCodeUsed::new(&user.name, remaining))
+        .await?;
+
     finish(&auth, &verification, &session, &user).await
 }
 

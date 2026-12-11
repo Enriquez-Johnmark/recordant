@@ -1,0 +1,17 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>A recovery code was used</h1>
+    <p>Hello {{ name }},</p>
+    <p>
+        A recovery code was used to sign in to your account. Each code works once.
+        You have {{ remaining }} {% if remaining == 1 %}code{% else %}codes{% endif %} left.
+    </p>
+    <p>
+        If this was you, make new codes on your Account page when you run low.
+        If it wasn't you, change your password now and ask your company admin to reset your two-step sign-in.
+    </p>
+
+    {{ mail.button("Open your Account page", account_url) }}
+{% endblock %}

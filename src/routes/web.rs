@@ -15,6 +15,7 @@ pub fn routes(route: &mut Router) {
         route.post("/login", auth::login);
         route.get("/login/mfa", auth::show_challenge);
         route.post("/login/mfa", auth::verify_challenge);
+        route.post("/login/recovery", auth::verify_recovery);
         route.get("/mfa/setup", auth::show_setup);
         route.post("/mfa/setup", auth::confirm_setup);
 

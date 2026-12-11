@@ -1,12 +1,18 @@
 //! W1.6 (F1.5, D-144): recovery codes. Ten codes of ten characters without
 //! look-alikes; only a keyed hash is stored; each works once, only for its
 //! owner; new codes replace the old ones; rotating the app key keeps them
-//! working.
+//! working. At the code step a recovery code signs a person in, is slowed
+//! and locked out like a wrong app code, and is emailed to its owner.
 
-use app::recovery;
+use app::lockout::LOCKED;
+use app::mail::RecoveryCodeUsed;
+use app::models::User;
 use app::testing::fixtures;
+use app::{mfa, recovery};
 use hmac::{Hmac, Mac};
 use laravel::db;
+use laravel::mail;
+use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use sha2::Sha256;
 
@@ -134,6 +140,142 @@ async fn codes_made_under_the_previous_key_still_work(_app: Application) -> lara
 
     assert!(recovery::consume(ana.id, code).await?);
     assert!(!recovery::consume(ana.id, code).await?);
+
+    Ok(())
+}
+
+// Signing in with a recovery code, at the code step.
+
+/// Give `user` an authenticator, so the password step leads to the code step.
+async fn enrol(user: &User) -> laravel::Result<()> {
+    let encrypted = mfa::encrypt(&mfa::new_secret())?;
+    db::query!(
+        "UPDATE users SET mfa_secret = {encrypted}, mfa_confirmed_at = now() WHERE id = {user.id}"
+    )
+    .update()
+    .await?;
+    Ok(())
+}
+
+async fn password_step(app: &Application, email: &str) -> TestResponse {
+    let step = app
+        .post("/login")
+        .form([("email", email), ("password", fixtures::PASSWORD)])
+        .await;
+    step.assert_redirect_to("/login/mfa");
+    step
+}
+
+async fn use_code(app: &Application, step: &TestResponse, code: &str) -> TestResponse {
+    app.post("/login/recovery")
+        .with_cookies_from(step)
+        .from("/login/mfa")
+        .form([("code", code)])
+        .await
+}
+
+#[laravel::test]
+async fn a_recovery_code_signs_in_once_and_the_person_is_emailed(
+    app: Application,
+) -> laravel::Result<()> {
+    let ana = fixtures::user("Ana", "ana@example.test").await?;
+    enrol(&ana).await?;
+    let codes = recovery::replace(ana.id).await?;
+    let mail = mail::fake();
+
+    let step = password_step(&app, "ana@example.test").await;
+    use_code(&app, &step, &codes[0].to_uppercase())
+        .await
+        .assert_redirect_to("/inbox")
+        .assert_authenticated_as(&ana);
+
+    mail.assert_queued_times::<RecoveryCodeUsed>(1);
+    mail.assert_queued_where::<RecoveryCodeUsed>(|sent| {
+        sent.has_to("ana@example.test")
+            && sent.subject() == "A recovery code was used to sign in to your account"
+            && sent.mailable().remaining == 9
+            && sent
+                .html()
+                .is_some_and(|html| html.contains("You have 9 codes left"))
+    });
+    assert_eq!(recovery::remaining(ana.id).await?, 9);
+
+    // The same code does not work a second time.
+    let again = password_step(&app, "ana@example.test").await;
+    use_code(&app, &again, &codes[0])
+        .await
+        .assert_invalid_messages(&[("code", "isn't valid, or it was used already")])
+        .assert_guest();
+    mail.assert_queued_times::<RecoveryCodeUsed>(1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_recovery_code_needs_the_password_step_and_its_owner(
+    app: Application,
+) -> laravel::Result<()> {
+    let ana = fixtures::user("Ana", "ana@example.test").await?;
+    let ben = fixtures::user("Ben", "ben@example.test").await?;
+    enrol(&ana).await?;
+    let anas = recovery::replace(ana.id).await?;
+    let bens = recovery::replace(ben.id).await?;
+    let mail = mail::fake();
+
+    // Without the password step, nothing is checked or used.
+    app.post("/login/recovery")
+        .form([("code", anas[0].as_str())])
+        .await
+        .assert_redirect_to("/login")
+        .assert_guest();
+    assert_eq!(recovery::remaining(ana.id).await?, 10);
+
+    // Ben's code does not sign Ana in, and Ben keeps it.
+    let step = password_step(&app, "ana@example.test").await;
+    use_code(&app, &step, &bens[0])
+        .await
+        .assert_invalid(&["code"])
+        .assert_guest();
+    assert_eq!(recovery::remaining(ben.id).await?, 10);
+    mail.assert_not_sent::<RecoveryCodeUsed>();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn wrong_recovery_codes_are_slowed_and_count_toward_the_lock(
+    app: Application,
+) -> laravel::Result<()> {
+    let ana = fixtures::user("Ana", "ana@example.test").await?;
+    enrol(&ana).await?;
+    let codes = recovery::replace(ana.id).await?;
+
+    // Five wrong codes a minute; the sixth try is refused even when right.
+    let step = password_step(&app, "ana@example.test").await;
+    for _ in 0..5 {
+        use_code(&app, &step, "k7m2p-x9q4t")
+            .await
+            .assert_invalid(&["code"]);
+    }
+    use_code(&app, &step, &codes[0])
+        .await
+        .assert_status(429)
+        .assert_guest();
+
+    // Five more a minute later make ten: the address is locked, and the open
+    // step refuses even a right code without using it.
+    app.travel(61.seconds());
+    let step = password_step(&app, "ana@example.test").await;
+    for _ in 0..5 {
+        use_code(&app, &step, "k7m2p-x9q4t")
+            .await
+            .assert_invalid(&["code"]);
+    }
+    use_code(&app, &step, &codes[0])
+        .await
+        .assert_invalid_messages(&[("code", LOCKED)])
+        .assert_guest();
+    assert_eq!(recovery::remaining(ana.id).await?, 10);
 
     Ok(())
 }
