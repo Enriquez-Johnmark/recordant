@@ -60,11 +60,27 @@ pub async fn company_ids_for(user_id: i64) -> laravel::Result<Vec<Ulid>> {
         .collect()
 }
 
+/// What a person whose companies are all suspended is told (W1.1).
+pub const SUSPENDED: &str = "Your company's account is suspended, so you cannot sign in. Your company's administrator can contact us.";
+
+/// Whether every company the user belongs to is suspended (W1.1). False for
+/// someone who belongs to no company, such as our staff.
+///
+/// # Errors
+///
+/// Returns the query's error.
+pub async fn is_suspended(user_id: i64) -> laravel::Result<bool> {
+    let suspended: Option<bool> = db::query!("SELECT user_is_suspended({user_id})")
+        .scalar()
+        .await?;
+    Ok(suspended.unwrap_or(false))
+}
+
 const CURRENT_COMPANY: &str = "company_id";
 
 /// The company the signed-in user is working in: the one stored in the
-/// session if they still belong to it, else their first. Fails with 403
-/// when they belong to none.
+/// session if they still belong to it, else their first. Suspended companies
+/// do not count (W1.1). Fails with 403 when they belong to none.
 ///
 /// # Errors
 ///
@@ -78,6 +94,7 @@ pub async fn current_company(
             session.put(CURRENT_COMPANY, company);
             Ok(company)
         }
+        None if is_suspended(user_id).await? => laravel::abort!(403, SUSPENDED),
         None => laravel::abort!(403, "You don't belong to a company yet."),
     }
 }

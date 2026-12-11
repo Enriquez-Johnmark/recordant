@@ -15,7 +15,7 @@ use laravel::validation::{ValidRequest, invalid};
 
 use crate::http::handlers::inbox;
 use crate::models::User;
-use crate::{lockout, mfa};
+use crate::{lockout, mfa, tenancy};
 
 const PENDING_USER: &str = "mfa.pending_user";
 const PENDING_SINCE: &str = "mfa.pending_since";
@@ -62,6 +62,12 @@ pub async fn login(
     };
 
     lockout::passed(&login.email, &ip).await?;
+
+    // Only after the right password, so it says nothing about who has an
+    // account (W1.3). A suspended company's people stop here (W1.1).
+    if tenancy::is_suspended(user.id).await? {
+        invalid!(email => tenancy::SUSPENDED);
+    }
 
     session.regenerate()?;
     session.forget(SETUP_SECRET);
