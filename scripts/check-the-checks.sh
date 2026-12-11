@@ -84,6 +84,7 @@ seed_unit()      { sed -i "/timeZone: 'Asia\/Manila',/d" resources/js/lib/format
 seed_isolation() { sed -i '/SET LOCAL ROLE recordant_app/,+2d' src/tenancy.rs; }
 seed_sweep()     { sed -i 's|        route.post("/logout", auth::logout);|&\n        route.get("/inbox/{document}", inbox::show);|' src/routes/web.rs; }
 seed_users()     { append src/http/handlers/home.rs $'pub async fn planted_users() -> laravel::Result<()> {\n    laravel::db::query!("SELECT email FROM users").select().await?;\n    Ok(())\n}'; }
+seed_staff()     { append src/http/handlers/home.rs 'pub const PLANTED_STAFF: &str = "UPDATE users SET is_staff = true WHERE id = $1";'; }
 seed_ability()   { append src/http/handlers/home.rs $'pub async fn planted_company(session: laravel::prelude::Session) -> laravel::Result<()> {\n    crate::tenancy::current_company(&session, 1).await?;\n    Ok(())\n}'; }
 seed_timefmt()   { append resources/js/pages/Inbox.tsx 'export const plantedClock = (d: Date) => d.toLocaleString();'; }
 seed_guard()     { append src/http/handlers/home.rs $'pub async fn planted_unguarded() -> laravel::Result<()> {\n    laravel::db::query!("SELECT title FROM documents").select().await?;\n    Ok(())\n}'; }
@@ -110,6 +111,7 @@ check "Licence check (AGPL)"       "AGPL-3.0-only"                          seed
 check "Semgrep project rules"      "recordant.time-from-the-app-clock"      seed_semgrep   semgrep_run
 check "Company guard rule"         "recordant.company-tables-only-through-the-guard" seed_guard semgrep_run
 check "Users guard rule"           "recordant.users-outside-the-guard-only-for-sign-in" seed_users semgrep_run
+check "Staff flag rule"           "recordant.staff-flag-only-from-the-staff-command" seed_staff semgrep_run
 check "Ability check rule"         "recordant.company-only-through-abilities" seed_ability semgrep_run
 check "Manila time rule"           "recordant.times-shown-through-format"   seed_timefmt   semgrep_run
 check "Agent skills check"         "Claude Code would not see the skill"    seed_skills    python3 scripts/check-agent-skills.py

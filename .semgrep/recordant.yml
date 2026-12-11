@@ -53,13 +53,26 @@ rules:
     message: >-
       Outside tenancy::within, the users table shows every company's people,
       because sign-in reads it before a company is chosen. Only sign-in code
-      (src/http/handlers/auth.rs, src/models/) may query users there.
-      Everywhere else, query users inside tenancy::within(company, ...), where
-      row-level security shows only that company's members (W1.11).
+      (src/http/handlers/auth.rs, src/models/) and the staff:create command
+      (src/console/staff.rs) may query users there. Everywhere else, query
+      users inside tenancy::within(company, ...), where row-level security
+      shows only that company's members (W1.11).
     paths:
       include: ["/src/"]
-      exclude: ["/src/http/handlers/auth.rs", "/src/models/", "/src/testing.rs"]
+      exclude: ["/src/http/handlers/auth.rs", "/src/models/", "/src/console/staff.rs", "/src/testing.rs"]
     pattern-regex: 'db::query!\(\s*"(?:[^"\\]|\\.)*\busers\b|\bUser::(?:query|find|all|first|where_|filter)\b|\bcreate!\(\s*User\b'
+
+  - id: recordant.staff-flag-only-from-the-staff-command
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      Only the staff:create command (src/console/staff.rs) makes someone our
+      staff (W1.1, D-139). A page, job or query elsewhere that sets is_staff
+      would let a company user into the staff console.
+    paths:
+      include: ["/src/"]
+      exclude: ["/src/console/staff.rs", "/src/testing.rs"]
+    pattern-regex: '\bis_staff\s*(?:=|:\s*true)'
 
   - id: recordant.company-only-through-abilities
     languages: [rust]
