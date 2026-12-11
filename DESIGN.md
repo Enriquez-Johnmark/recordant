@@ -79,7 +79,7 @@ components:
 
 # Design System: Recordant
 
-Decided in D-139 and built first in the staff console (W1.1). The tokens above are the values in `resources/css/app.css`; that file is the source, and this one must agree with it. Product facts are in `PRODUCT.md`.
+Decided in D-139, with navigation moved to a sidebar by D-142, and built first in the staff console (W1.1). The tokens above are the values in `resources/css/app.css`; that file is the source, and this one must agree with it. Product facts are in `PRODUCT.md`.
 
 ## Overview
 
@@ -92,7 +92,7 @@ Light only for now. The dark tokens in `app.css` are kept but unused until offic
 ### Primary
 
 - **Registry teal** (`registry-teal`): main actions (one per view), links in the work area, the current sort direction. White text on it is 9:1.
-- **Shell** (`shell`): the top bar that holds navigation, nothing else. Its text is `shell-ink` (9:1); the product name and hovered items are white.
+- **Shell** (`shell`): the sidebar that holds navigation, and the phone strip that opens it; nothing else. Its text is `shell-ink` (9:1); the product name and hovered items are white.
 
 ### Neutral
 
@@ -120,7 +120,7 @@ IBM Plex Sans for everything, self-hosted from npm (Latin, weights 400, 500 and 
 
 ## Layout
 
-- Content sits in a centred column up to 72rem wide, with 1.5rem gutters (1rem on phones).
+- Content sits beside the sidebar in a centred column up to 72rem wide, with 1.5rem gutters (2.5rem on wide screens, 1rem on phones).
 - More space above a heading than below it; 1.5rem between the blocks of a page.
 - Tables may scroll sideways inside their own box on a phone; the page itself never does. A table's scroll box is positioned, so hidden screen-reader text cannot escape it.
 - Forms open in place, above what they add to. A dialog is used only when an action needs protected focus, such as suspending a company.
@@ -131,12 +131,12 @@ Flat. Surfaces are separated by tone and a 1px rule, not shadows. Only dialogs f
 
 ## Shapes
 
-Controls have small radii (0.375rem) and panels 0.5rem. Status labels are pills. The index tab has rounded top corners and small curved feet where it meets the page.
+Controls have small radii (0.375rem) and panels 0.5rem. Status labels are pills. The index tab has rounded left corners and small curved feet where it meets the page.
 
 ## Components
 
-- **Index tab (the signature touch):** in the shell, the current section is drawn as a folder's index tab in the page colour, joining the page below it with curved feet. Other sections are plain text in `shell-ink`. Used in navigation only. `aria-current="page"` marks it, and its focus ring turns `focus-ring` because it sits on a light ground.
-- **Shell bar:** one for every signed-in page that has moved to the design system (`ShellLayout`): the product name, the sections as index tabs, then the person's name, which opens their Account page, and Sign out. Staff have Companies and Account; company users have Inbox and Account until the Inbox moves into it.
+- **Index tab (the signature touch):** in the sidebar, the current section is drawn as a folder's index tab in the page colour, reaching out of the sidebar into the page with curved feet above and below. Other sections are plain text with an icon in `shell-ink`. Used in navigation only. `aria-current="page"` marks it, and its focus ring turns `focus-ring` because it sits on a light ground. In the phone panel the sidebar floats over the page, so the tab is a plain rounded block without feet.
+- **Sidebar (D-142):** one for every signed-in page (`ShellLayout`), 15rem wide and full height: the product name with the console or the company being worked in under it, the sections that exist (never greyed-out ones for features not built), then the person's name, which opens their Account page, and Sign out at the foot. Staff have Companies and Account; company users have Inbox and Account. Below 1024px it folds into a 3.5rem strip with a Menu button that opens it from the left as a panel: focus stays inside, Esc or a tap outside closes it, and its slide honours reduced motion. A page may fill the whole area beside it (the Inbox's two panes); others sit in the centred column.
 - **Buttons:** one primary (`registry-teal`) per view; outline buttons for row actions; ghost for Cancel; `danger` only for the confirming button of an action that locks people out. Busy buttons say what they are doing ("Creating…").
 - **Tables:** a tinted header row; sortable headers are buttons with an arrow that shows the direction, and the header carries `aria-sort`. Row actions name their row for screen readers ("Suspend Luzon Freight").
 - **Status labels:** a pill with a dot and the state in words, with the date underneath when a state has one ("since Dec 11, 2026").
