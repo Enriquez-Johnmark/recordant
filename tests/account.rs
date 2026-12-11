@@ -3,9 +3,9 @@
 //! others too. Both ask for the current password, and wrong ones count
 //! toward the sign-in lockout.
 
-use app::http::handlers::account::WRONG_PASSWORD;
 use app::lockout;
 use app::models::User;
+use app::reentry::WRONG_PASSWORD;
 use app::sessions::describe_device;
 use app::testing::fixtures::{self, PASSWORD};
 use laravel::db;
@@ -263,26 +263,39 @@ async fn wrong_current_passwords_lock_sign_in(app: Application) -> laravel::Resu
     let device = fixtures::sign_in(&app, &alice, PASSWORD).await?;
     let wrong = || [("current_password", "not my password at all")];
 
-    // Ten failures, five a minute so the per-client slow-down allows them.
-    for _ in 0..2 {
-        for _ in 0..5 {
+    // Nine failures, five a minute so the per-client slow-down allows them.
+    for tries in [5, 4] {
+        for _ in 0..tries {
             app.post("/account/devices/sign-out")
                 .with_cookies_from(&device)
                 .from("/account")
                 .form(wrong())
                 .await
-                .assert_invalid(&["current_password"]);
+                .assert_invalid_messages(&[("current_password", WRONG_PASSWORD)]);
         }
         app.travel(61.seconds());
     }
 
-    // Now even the right password is refused here, and sign-in is locked.
-    app.post("/account/devices/sign-out")
+    // The tenth locks the address and signs this device out too (D-143):
+    // ten wrong passwords in a signed-in session suggest someone else.
+    let locked = app
+        .post("/account/devices/sign-out")
         .with_cookies_from(&device)
         .from("/account")
-        .form([("current_password", PASSWORD)])
+        .form(wrong())
+        .await;
+    locked.assert_redirect_to("/login").assert_guest();
+    app.get("/login")
+        .with_cookies_from(&locked)
         .await
-        .assert_invalid_messages(&[("current_password", lockout::LOCKED)]);
+        .assert_inertia()
+        .flash("status", lockout::LOCKED);
+    app.get("/account")
+        .with_cookies_from(&device)
+        .await
+        .assert_redirect_to("/login");
+
+    // Sign-in is locked, even with the right password.
     app.post("/login")
         .form([("email", alice.email.as_str()), ("password", PASSWORD)])
         .await

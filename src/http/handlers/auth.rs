@@ -15,7 +15,7 @@ use laravel::validation::{ValidRequest, invalid};
 
 use crate::http::handlers::inbox;
 use crate::models::User;
-use crate::{lockout, mfa, sessions, tenancy};
+use crate::{lockout, mfa, reentry, sessions, tenancy};
 
 const PENDING_USER: &str = "mfa.pending_user";
 const PENDING_SINCE: &str = "mfa.pending_since";
@@ -137,6 +137,9 @@ async fn finish(
     forget_pending(session);
     auth.login(user).await?;
     sessions::start(session);
+    // The password was just checked: the ten minutes of a re-entry start
+    // too (D-143).
+    reentry::record(session);
     lockout::signed_in(&user.email).await?;
 
     // Company pages wait for a verified address (W1.3); the first link goes

@@ -3,7 +3,7 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    account, auth, console, home, inbox, passwords, uploads, verification,
+    account, auth, console, home, inbox, passwords, reentry, uploads, verification,
 };
 use crate::http::middleware::{end_long_sessions, require_staff};
 
@@ -45,6 +45,11 @@ pub fn routes(route: &mut Router) {
                 .middleware(Throttle::per_minute(10).bucket("account-password"));
             route
                 .post("/account/devices/sign-out", account::sign_out_other_devices)
+                .middleware(Throttle::per_minute(10).bucket("account-password"));
+
+            // Password re-entry before dangerous actions (W1.9, D-143).
+            route
+                .post("/confirm-password", reentry::confirm)
                 .middleware(Throttle::per_minute(10).bucket("account-password"));
 
             // Email verification (W1.3): the notice, another link, and the link.

@@ -157,6 +157,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     (
         "POST",
+        "/confirm-password",
+        Sweep::NoCompanyData("checks the person's own password before a dangerous action (W1.9)"),
+        None,
+    ),
+    (
+        "POST",
         "/uploads",
         Sweep::NoCompanyData(
             "starts a new upload in the signed-in company; takes no id (tests/uploads.rs)",

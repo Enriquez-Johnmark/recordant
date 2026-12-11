@@ -13,6 +13,7 @@ use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::models::User;
+use crate::reentry;
 
 /// One company as the console lists it: its own record, counts and sizes.
 #[derive(Serialize, db::FromRow)]
@@ -92,10 +93,14 @@ pub async fn create_company(
     Ok(Redirect::to("/console"))
 }
 
+/// Suspending locks a whole company out, so it needs a password re-entry
+/// (W1.9, D-143); reactivating does not.
 pub async fn suspend(
     staff: Authenticated<User>,
+    session: Session,
     Params(company): Params<Ulid>,
 ) -> laravel::Result<Redirect> {
+    reentry::require(&session)?;
     set_status(&staff, company, "suspended").await
 }
 

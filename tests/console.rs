@@ -148,10 +148,13 @@ async fn staff_suspend_and_reactivate_a_company(app: Application) -> laravel::Re
     let sam = staff().await?;
     let jose = find(pair.a.colleague_email).await?;
     let a = pair.a.company;
+    // Signing in starts the ten minutes of a password re-entry, which
+    // suspending needs (W1.9; `tests/reentry.rs` covers the refusals).
+    let signed_in = fixtures::sign_in(&app, &sam, fixtures::PASSWORD).await?;
 
     let suspended = app
         .post(format!("/console/companies/{a}/suspend"))
-        .acting_as(&sam)
+        .with_cookies_from(&signed_in)
         .await;
     console_after(&app, &sam, &suspended)
         .await
@@ -184,11 +187,11 @@ async fn staff_suspend_and_reactivate_a_company(app: Application) -> laravel::Re
         "/console/companies/{}/suspend",
         laravel::str::ulid()
     ))
-    .acting_as(&sam)
+    .with_cookies_from(&signed_in)
     .await
     .assert_not_found();
     app.post("/console/companies/not-a-ulid/suspend")
-        .acting_as(&sam)
+        .with_cookies_from(&signed_in)
         .await
         .assert_not_found();
 
