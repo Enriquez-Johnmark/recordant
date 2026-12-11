@@ -163,7 +163,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks
 
 ## 5. The current suite
 
-127 Rust tests and 7 front-end unit tests:
+132 Rust tests, 7 front-end unit tests and 1 doc example (`cargo test --doc`, which coverage does not run):
 
 | File | Tests | What they prove |
 |---|---|---|
@@ -175,6 +175,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks
 | `tests/auth.rs` | 15 | A wrong password is refused; a password alone does not sign in; password then code signs in; wrong and reused codes are refused; five wrong codes or passwords lock sign-in for a minute, whatever the email's letter case; the code step expires after five minutes and needs the password step first; each user is sent to the right code step; first sign-in enrols an authenticator, and enrolment refuses a wrong code; guests cannot reach the Inbox; sign-out ends the session; sessions end after 60 idle minutes |
 | `tests/sessions.rs` | 5 | **Session length (W1.7, D-058, D-141).** A session that is never idle for an hour still ends 12 hours after sign-in, for company users and staff alike; a company's shorter idle time signs its people out, and only them: someone working in another company, and our staff, keep the standard 60 minutes; the sign-in page says why, and the old session cookie opens nothing; a session with no start time (signed in some other way) still ends, 12 hours after its first request |
 | `tests/account.rs` | 10 | **The Account page (W1.7, D-141).** It lists only the person's own devices, this one first, described as people know them and without session ids; a device idle past the lifetime is not listed; signing out the other devices, or changing the password, ends every other session and deletes its row while this device stays; a wrong current password changes nothing, and wrong ones lock sign-in as wrong sign-in passwords do; a new password follows the reset's rules, the email rule using the person's own address; guests are sent to sign in; staff have the same page |
+| `tests/reentry.rs` | 5 | **Password re-entry (W1.9, D-143).** Suspending a company is refused, and the page told to ask, until the password is typed again; a wrong one does not open it; a re-entry lasts 10 minutes and activity does not extend it; reactivating never needs one; signing in, "Sign out other devices" and a password change start the 10 minutes; wrong re-entries lock the address, and the one that locks it signs the session out and says why; an address locked from the sign-in page is told so and keeps its session; guests are sent to sign in |
 | `tests/passwords.rs` | 6 | **Password reset (W1.3).** A reset link works once; it expires after 60 minutes; known and unknown addresses get the same answers, from the link request, the reset form and the password step; a new password must be 12 or more characters, not common, not the email name or the app's name, and not in a breach (the breach service is faked, and only the first five characters of the hash are sent); a breach-service outage does not block a reset but the other rules still apply; a reset signs out every session |
 | `tests/verification.rs` | 3 | **Email verification (W1.3).** Signing in sends the link, and only the link opens company pages; a link works only for its own person and only for 60 minutes, and a changed link is refused; a verified person gets no more links |
 | `tests/lockout.rs` | 6 | **Lockout (W1.3).** Ten failures lock an address for 15 minutes from every IP address, even for the right password; an unknown address locks and reads the same, whatever the letter case; wrong codes count, and a lock closes an open code step; a password reset lifts the lock; one IP address gets 100 failures an hour across addresses; one client is slowed after 5 a minute |
@@ -190,6 +191,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks
 | `tests/staff.rs` | 4 | `staff:create` makes a staff account with no company and no known password, or marks an existing person without a company; a company member never becomes staff; it needs an address and a name |
 | `tests/console.rs` | 5 | **The staff console (W1.1).** Staff land on the console; they create a company with its preset roles, and a new company needs valid details; they suspend and reactivate a company; no console route shows document titles, file names, hashes or people's details |
 | `tests/home.rs` | 1 | The welcome page renders |
+| `src/reentry.rs` (doc example) | 1 | **`compile_fail`:** a password re-entry proof cannot be made by hand outside `src/reentry.rs`, so role changes cannot be called without a re-entry (W1.9) |
 | `resources/js/lib/format.test.ts` | 5 | Times show in Manila time whatever the machine's zone; the year turns at Manila midnight; the same instant reads the same in any offset; a time without an offset is refused (`npm test`) |
 
 Other checks in `scripts/check.sh` and CI:
@@ -233,8 +235,10 @@ Coverage floors are the coverage measured when each was set, rounded down. They 
 | `src/http/handlers/console.rs` | The staff console: companies, suspension | 97% |
 | `src/http/middleware/staff.rs` | Hides the console from anyone who is not staff | 100% |
 | `src/sessions.rs` | When a session passes its 12 hours or its company's idle time | 100% |
-| `src/http/handlers/account.rs` | Signed-in devices and password changes | 97% (the rest is the security log's fields, read only when a log subscriber listens) |
+| `src/http/handlers/account.rs` | Signed-in devices and password changes | 98% (the rest is the security log's fields, read only when a log subscriber listens) |
 | `src/http/middleware/session_limit.rs` | Signs out a session 12 hours after sign-in, or after its company's idle time | 100% |
+| `src/reentry.rs` | Password re-entry: the 10 minutes, the proof, and wrong passwords toward the lockout | 95% (the rest is the security log's fields, read only when a log subscriber listens) |
+| `src/http/handlers/reentry.rs` | Checks the password typed into the re-entry dialog | 100% |
 | All code | | 94% |
 
 Review this list at each stage. Every new module that guards access, data or files joins it.

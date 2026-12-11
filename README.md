@@ -106,7 +106,7 @@ Run `migrate` with `DATABASE_URL` set to the owner, then set the web server's an
 REQUIRE_STORAGE=1 cargo test --locked
 ```
 
-127 tests: the route sweeps across two companies, across roles and for unverified people (4), company isolation and database guards (14), the schema read from PostgreSQL's catalog (8), roles and abilities (5), role changes (5), sign-in and MFA (21), session length (5), the Account page (10), password reset (6), email verification (3), lockout (6), the password rules (3), companies (6), the staff console (5), suspended companies (2), staff accounts (4), uploads (6), the Inbox (6), the scan job (1), the database login check (4), time zones (2) and the home page (1), plus 7 front-end unit tests (`npm test`); [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
+132 tests: the route sweeps across two companies, across roles and for unverified people (4), company isolation and database guards (14), the schema read from PostgreSQL's catalog (8), roles and abilities (5), role changes (5), sign-in and MFA (21), session length (5), the Account page (10), password re-entry (5), password reset (6), email verification (3), lockout (6), the password rules (3), companies (6), the staff console (5), suspended companies (2), staff accounts (4), uploads (6), the Inbox (6), the scan job (1), the database login check (4), time zones (2) and the home page (1), plus 7 front-end unit tests (`npm test`) and a `compile_fail` doc example (`cargo test --doc`); [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -128,7 +128,7 @@ node tests/browser/inbox-flow.cjs /tmp/recordant-shots
 
 The demo sign-in is `demo@acme.test` with the password `correct horse battery`. It is for local use only.
 
-The staff console's browser check signs in as a staff account, then creates, sorts, suspends and reactivates companies, and checks the keyboard path and the phone layout. It needs only the web server, on a database with no companies:
+The staff console's browser check signs in as a staff account, then creates, sorts, suspends and reactivates companies, asks for the password again before a suspend (W1.9: it ages its own session's re-entry in the database with `psql`, as ten minutes passing would; set `DATABASE_URL` for another database), and checks the keyboard path and the phone layout. It needs only the web server, with `SESSION_DRIVER=database` as in `.env.example`, on a database with no companies:
 
 ```bash
 ./target/debug/recordant migrate:fresh
@@ -150,6 +150,7 @@ node tests/browser/account-flow.cjs /tmp/recordant-account
 |---|---|
 | `src/tenancy.rs` | The company guard: `tenancy::within(company, ...)` sets the company for one transaction and drops to the restricted role |
 | `src/sessions.rs` | How long a session lasts: 60 idle minutes (the session lifetime) or the company's shorter idle time, and 12 hours from sign-in (W1.7, D-141) |
+| `src/reentry.rs`, `src/http/handlers/reentry.rs` | Password re-entry (W1.9, D-143): a dangerous action needs the password typed in the last 10 minutes (`reentry::require`); `POST /confirm-password` checks it; role changes take its proof |
 | `src/passwords.rs`, `src/lockout.rs` | What a new password must be (12 to 64 characters, not common, not the account, not breached), and the sign-in lockout (per address, per IP address, lifted by a reset) |
 | `src/abilities.rs`, `src/roles.rs` | The ability check every company route uses (`abilities::require`), and role changes (admins only, logged with old and new values) |
 | `database/sql/` | Tables, forced row-level security, write-once triggers, roles and grants (`0004_ulid_keys.sql` is the current table shape; `0005_fail_closed.sql` makes a missing company an error) |
@@ -162,6 +163,7 @@ node tests/browser/account-flow.cjs /tmp/recordant-account
 | `src/jobs/scan_upload.rs` | The worker's job: hash, check the real file type, move to the documents bucket, record |
 | `resources/js/lib/uploader.ts` | Browser side of the resumable upload |
 | `resources/js/pages/Inbox.tsx`, `resources/js/components/filing-panel.tsx` | The Inbox and the filing panel |
+| `resources/js/components/reentry-dialog.tsx` | The shared password re-entry dialog (`useReentry`): asks when an action is refused for want of a re-entry, then sends it again |
 | `tests/` | Rust tests (see [TESTING.md](TESTING.md)); `tests/browser/` holds the browser checks |
 | `AGENTS.md`, `.agents/skills/` | Instructions and skills for coding agents; Claude Code finds the skills through `.claude/skills/` ([.agents/skills/README.md](.agents/skills/README.md)) |
 | `scripts/check.sh` | Every CI check, run locally before a push |
