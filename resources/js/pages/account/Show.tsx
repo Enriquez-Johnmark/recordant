@@ -1,16 +1,20 @@
-import { Head, useForm, usePage } from '@inertiajs/react';
-import { CircleCheck, Monitor, Smartphone, Tablet } from 'lucide-react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { CircleCheck, KeyRound, Monitor, Smartphone, Tablet, TriangleAlert } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { FieldError } from '@/components/field-error';
+import { RecoveryCodeList } from '@/components/recovery-code-list';
+import { useReentry } from '@/components/reentry-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AccountLayout from '@/layouts/AccountLayout';
-import { formatTime } from '@/lib/format';
+import { formatDate, formatTime } from '@/lib/format';
 import type { SharedProps } from '@/types';
 
-// The Account page (W1.7, D-141): the person's signed-in devices and their
-// password. Both actions ask for the current password.
+// The Account page (W1.7, D-141): the person's signed-in devices, their
+// two-step sign-in (W1.6, D-144) and their password. Device and password
+// actions ask for the current password; two-step changes need a password
+// re-entry (D-143).
 
 type Device = {
     description: string;
@@ -19,12 +23,19 @@ type Device = {
     this_device: boolean;
 };
 
+type TwoStep = {
+    app_since: string | null;
+    recovery_left: number;
+    recovery_total: number;
+    recovery_few: number;
+};
+
 function DeviceIcon({ description }: { description: string }) {
     const Icon = /iPad/.test(description) ? Tablet : /iPhone|Android/.test(description) ? Smartphone : Monitor;
     return <Icon className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />;
 }
 
-export default function Show({ devices }: { devices: Device[] }) {
+export default function Show({ devices, two_step, new_codes }: { devices: Device[]; two_step: TwoStep; new_codes: string[] | null }) {
     const page = usePage<SharedProps>();
     const { auth } = page.props;
     const flash = page.flash as { status?: unknown } | undefined;
@@ -79,6 +90,8 @@ export default function Show({ devices }: { devices: Device[] }) {
                         <SignOutOthers others={others} />
                     </div>
                 </section>
+
+                <TwoStepSignIn twoStep={two_step} newCodes={new_codes} />
 
                 <ChangePassword />
             </div>
@@ -206,5 +219,118 @@ function ChangePassword() {
                 </div>
             </form>
         </section>
+    );
+}
+
+function TwoStepSignIn({ twoStep, newCodes }: { twoStep: TwoStep; newCodes: string[] | null }) {
+    const few = twoStep.recovery_left <= twoStep.recovery_few;
+
+    return (
+        <section aria-labelledby="two-step-title" className="mt-10">
+            <h2 id="two-step-title" className="text-base font-semibold">Two-step sign-in</h2>
+            <p className="mt-1 max-w-prose text-sm text-muted-foreground">
+                After your password, Recordant asks for a code from your authenticator app. If you lose your phone, a recovery code gets you in.
+            </p>
+            <div className="mt-4 rounded-lg border bg-card">
+                <ul className="divide-y">
+                    <li className="flex items-start gap-3 px-4 py-3 sm:px-5">
+                        <Smartphone className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
+                        <div className="min-w-0 flex-1">
+                            <span className="font-medium">Authenticator app</span>
+                            <p className="mt-0.5 text-sm text-muted-foreground">
+                                {twoStep.app_since ? `Set up ${formatDate(twoStep.app_since)}` : 'Not set up'}
+                            </p>
+                        </div>
+                    </li>
+                    <li className="px-4 py-3 sm:px-5">
+                        <div className="flex items-start gap-3">
+                            <KeyRound className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
+                            <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                    <span className="font-medium">Recovery codes</span>
+                                    {few && (
+                                        <span className="inline-flex items-center gap-1 rounded-full bg-warn-soft px-2 py-0.5 text-xs font-medium text-warn">
+                                            <TriangleAlert className="size-3" aria-hidden />
+                                            Running low
+                                        </span>
+                                    )}
+                                </div>
+                                <p className="mt-0.5 text-sm text-muted-foreground">
+                                    {twoStep.recovery_left} of {twoStep.recovery_total} left.
+                                    {few && ' Make new codes before you run out.'}
+                                </p>
+                            </div>
+                        </div>
+                        {newCodes ? <NewCodes codes={newCodes} /> : <MakeNewCodes />}
+                    </li>
+                </ul>
+            </div>
+        </section>
+    );
+}
+
+function MakeNewCodes() {
+    const [confirming, setConfirming] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const reentry = useReentry();
+    const confirmButton = useRef<HTMLButtonElement>(null);
+
+    useEffect(() => {
+        if (confirming) confirmButton.current?.focus();
+    }, [confirming]);
+
+    function make() {
+        setBusy(true);
+        router.post('/account/recovery-codes', {}, {
+            preserveScroll: true,
+            onError: (errors) => reentry.askIfNeeded(errors, make),
+            onFinish: () => setBusy(false),
+        });
+    }
+
+    if (!confirming) {
+        return (
+            <div className="mt-3 pl-8">
+                <Button variant="outline" onClick={() => setConfirming(true)} aria-controls="new-codes-confirm">
+                    Make new codes
+                </Button>
+            </div>
+        );
+    }
+
+    return (
+        <div id="new-codes-confirm" className="mt-3 grid gap-3 rounded-md bg-muted/60 px-4 py-3 sm:ml-8">
+            <p className="text-sm">Your current recovery codes will stop working, and you will get ten new ones.</p>
+            <div className="flex flex-wrap gap-2">
+                <Button ref={confirmButton} variant="outline" disabled={busy} onClick={make}>
+                    {busy ? 'Making codes…' : 'Make new codes'}
+                </Button>
+                <Button variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>
+            </div>
+            {reentry.dialog}
+        </div>
+    );
+}
+
+function NewCodes({ codes }: { codes: string[] }) {
+    const [open, setOpen] = useState(true);
+    const heading = useRef<HTMLParagraphElement>(null);
+
+    useEffect(() => {
+        heading.current?.focus();
+    }, []);
+
+    if (!open) return <MakeNewCodes />;
+
+    return (
+        <div className="mt-3 grid gap-3 sm:ml-8">
+            <p ref={heading} tabIndex={-1} className="text-sm font-medium outline-none">
+                Save these now. This is the only time they are shown.
+            </p>
+            <RecoveryCodeList codes={codes} />
+            <div>
+                <Button variant="ghost" onClick={() => setOpen(false)}>I've saved them</Button>
+            </div>
+        </div>
     );
 }

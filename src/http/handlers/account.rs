@@ -1,6 +1,7 @@
 //! The Account page (W1.7, D-141): a person's signed-in devices, signing out
-//! the others, and changing their password. The same page for company users
-//! and our staff; it shows nothing of any company.
+//! the others, changing their password, and their two-step sign-in (W1.6,
+//! D-144). The same page for company users and our staff; it shows nothing
+//! of any company.
 //!
 //! Both actions ask for the current password, checked by `reentry::check`
 //! rather than by the `current_password` rule, so a wrong one counts toward
@@ -9,6 +10,7 @@
 //! minutes of a password re-entry (W1.9, D-143).
 
 use laravel::auth::{Auth, Authenticated};
+use laravel::crypt;
 use laravel::db;
 use laravel::hash::Password;
 use laravel::inertia::{self, Page, props};
@@ -19,7 +21,11 @@ use serde::Serialize;
 use crate::models::User;
 use crate::passwords::{self, GoodPassword};
 use crate::reentry::{self, Check};
-use crate::{mfa, sessions};
+use crate::{mfa, recovery, sessions};
+
+/// New recovery codes, kept encrypted in the session for the one page view
+/// that shows them.
+const NEW_CODES: &str = "account.new_recovery_codes";
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -53,10 +59,52 @@ pub async fn show(
     request: Request,
 ) -> laravel::Result<Page> {
     let devices = devices(&user, &session, &request).await?;
+
+    // Shown once: the next view of the page no longer has them.
+    let new_codes = match session.get::<String>(NEW_CODES) {
+        Some(stored) => {
+            session.forget(NEW_CODES);
+            Some(crypt::decrypt::<Vec<String>>(&stored)?)
+        }
+        None => None,
+    };
+
     Ok(inertia::render(
         "account/Show",
-        props! { devices => devices },
+        props! {
+            devices => devices,
+            two_step => props! {
+                app_since => user.mfa_confirmed_at,
+                recovery_left => recovery::remaining(user.id).await?,
+                recovery_total => recovery::COUNT,
+                recovery_few => recovery::FEW,
+            },
+            new_codes => new_codes,
+        },
     ))
+}
+
+/// Ten new recovery codes in place of the old ones, behind a password
+/// re-entry (D-144). The page shows them once.
+pub async fn replace_recovery_codes(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+) -> laravel::Result<Redirect> {
+    let reentered = reentry::require(&session)?;
+
+    let codes = recovery::replace(&reentered, user.id).await?;
+    session.put(NEW_CODES, crypt::encrypt(&codes)?);
+    tracing::info!(
+        target: "recordant::security",
+        user_id = user.id,
+        "new recovery codes made; the old ones no longer work"
+    );
+
+    inertia::flash(
+        "status",
+        "You have ten new recovery codes. Your old codes no longer work.",
+    )?;
+    Ok(redirect!(show))
 }
 
 pub async fn update_password(

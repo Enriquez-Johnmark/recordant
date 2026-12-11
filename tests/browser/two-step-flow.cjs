@@ -3,7 +3,9 @@ const crypto = require('crypto');
 // Browser check of two-step sign-in (W1.6, D-144): the first sign-in
 // enrols an authenticator and shows ten recovery codes once (copy,
 // download, the "saved" tick, the keyboard path); a recovery code then signs
-// in once at the code step; and the phone layout. Run by hand, like the
+// in once at the code step; the Account page counts the codes left, warns
+// when few are left, and makes new ones behind a password re-entry (W1.9);
+// and the phone layout. Run by hand, like the
 // other checks (see README).
 // Needs a fresh database with one staff account (as console-flow.cjs).
 // Usage: node tests/browser/two-step-flow.cjs <screenshot-dir>
@@ -111,6 +113,39 @@ async function shownCodes(p) {
   await p.getByRole('button', { name: 'Use your authenticator app instead' }).click();
   await p.getByLabel('6-digit code').waitFor();
   check(true, 'and the app code form is one click back');
+
+  // The Account page: how many are left, a warning when few are, new codes.
+  await new Promise(r => setTimeout(r, 31000 - (Date.now() % 30000)));
+  await p.fill('#code', totp(secret)); await p.click('button[type=submit]'); await p.waitForURL('**/console');
+  await p.goto(`${base}/account`); await p.waitForLoadState('networkidle');
+  const twoStep = p.locator('section[aria-labelledby=two-step-title]');
+  check(await twoStep.getByText('9 of 10 left.').isVisible(), 'the Account page counts the codes left');
+  check(!(await twoStep.getByText('Running low').isVisible()), 'no warning with 9 left');
+  const sql = (q) => execFileSync('psql', [db, '-qc', q]);
+  sql(`UPDATE recovery_codes SET used_at = now() WHERE code_hash IN (SELECT code_hash FROM recovery_codes WHERE used_at IS NULL AND user_id = (SELECT id FROM users WHERE email = '${email}') LIMIT 6)`);
+  await p.reload(); await p.waitForLoadState('networkidle');
+  check(await twoStep.getByText('Running low').isVisible() && await twoStep.getByText('3 of 10 left. Make new codes before you run out.').isVisible(), 'at 3 left the page warns');
+  await twoStep.screenshot({ path: `${dir}/06-account-low.png` });
+
+  // Ten minutes after the last password: making codes asks for it again.
+  sql(`UPDATE sessions SET payload = regexp_replace(payload, 'confirmed_at":[0-9]+', 'confirmed_at":0') WHERE user_id = (SELECT id FROM users WHERE email = '${email}')`);
+  await twoStep.getByRole('button', { name: 'Make new codes' }).click();
+  check(await p.getByText('Your current recovery codes will stop working').isVisible(), 'making new codes asks first, in place');
+  check(await p.evaluate(() => document.activeElement?.textContent === 'Make new codes'), 'focus moves to the confirming button');
+  await twoStep.getByRole('button', { name: 'Make new codes' }).click();
+  const dialog = p.getByRole('dialog', { name: 'Enter your password to continue' });
+  await dialog.waitFor();
+  await shot('07-account-reentry');
+  await dialog.getByLabel('Your password').fill(password); await dialog.getByRole('button', { name: 'Continue' }).click();
+  await p.getByText('You have ten new recovery codes. Your old codes no longer work.').waitFor();
+  const fresh = await shownCodes(p);
+  check(fresh.length === 10 && !fresh.includes(codes[1]), 'after the password, ten new codes are shown');
+  check(await twoStep.getByText('10 of 10 left.').isVisible(), 'and counted');
+  await shot('08-account-new-codes');
+  await twoStep.getByRole('button', { name: "I've saved them" }).click();
+  check(await twoStep.getByRole('button', { name: 'Make new codes' }).isVisible(), '"I\'ve saved them" puts the button back');
+  await p.reload(); await p.waitForLoadState('networkidle');
+  check(await p.getByRole('list', { name: 'Recovery codes' }).count() === 0, 'the codes are not shown again');
   check(errs.length === 0, `no console errors on the laptop ${errs.join(' | ')}`);
 
   // The phone: the codes page and the code step at 390px.
@@ -125,6 +160,10 @@ async function shownCodes(p) {
   check(fits, 'the codes page fits a 390px phone');
   await phone.screenshot({ path: `${dir}/05-phone-codes.png`, fullPage: true });
   await phone.check('#saved'); await phone.click('button[type=submit]'); await phone.waitForURL('**/console');
+  await phone.goto(`${base}/account`); await phone.waitForLoadState('networkidle');
+  check(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the Account page fits a 390px phone');
+  await phone.locator('section[aria-labelledby=two-step-title]').scrollIntoViewIfNeeded();
+  await phone.screenshot({ path: `${dir}/09-phone-account.png`, fullPage: true });
   check(phoneErrs.length === 0, `no console errors on the phone ${phoneErrs.join(' | ')}`);
 
   await b.close();

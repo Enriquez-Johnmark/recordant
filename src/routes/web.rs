@@ -50,6 +50,12 @@ pub fn routes(route: &mut Router) {
                 .post("/account/devices/sign-out", account::sign_out_other_devices)
                 .middleware(Throttle::per_minute(10).bucket("account-password"));
 
+            // Two-step sign-in on the Account page (W1.6, D-144); each change
+            // needs a password re-entry.
+            route
+                .post("/account/recovery-codes", account::replace_recovery_codes)
+                .middleware(Throttle::per_minute(10).bucket("account-two-step"));
+
             // Password re-entry before dangerous actions (W1.9, D-143).
             route
                 .post("/confirm-password", reentry::confirm)

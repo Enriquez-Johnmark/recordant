@@ -12,6 +12,8 @@ use laravel::db;
 use laravel::str;
 use sha2::Sha256;
 
+use crate::reentry::Reentered;
+
 /// How many codes a person gets.
 pub const COUNT: usize = 10;
 
@@ -90,8 +92,9 @@ struct Row {
 }
 
 /// Give `user_id` ten new codes, replacing any they had, in one statement.
-/// Returns the codes to show; they are not kept anywhere else.
-pub async fn replace(user_id: i64) -> laravel::Result<Vec<String>> {
+/// Returns the codes to show; they are not kept anywhere else. Making new
+/// codes is a dangerous action: it takes a password re-entry (D-143, D-144).
+pub async fn replace(_reentered: &Reentered, user_id: i64) -> laravel::Result<Vec<String>> {
     let codes = new_codes();
     store(user_id, &codes).await?;
 
@@ -99,7 +102,8 @@ pub async fn replace(user_id: i64) -> laravel::Result<Vec<String>> {
 }
 
 /// Store `codes` for `user_id` in place of any they had, in one statement.
-pub async fn store(user_id: i64, codes: &[String]) -> laravel::Result<()> {
+/// Only sign-in calls this, with codes it has just shown.
+pub(crate) async fn store(user_id: i64, codes: &[String]) -> laravel::Result<()> {
     let rows = codes
         .iter()
         .map(|code| {

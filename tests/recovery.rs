@@ -7,7 +7,7 @@
 use app::lockout::LOCKED;
 use app::mail::RecoveryCodeUsed;
 use app::models::User;
-use app::testing::fixtures;
+use app::testing::{fixtures, reentered};
 use app::{mfa, recovery};
 use hmac::{Hmac, Mac};
 use laravel::db;
@@ -62,7 +62,7 @@ async fn codes_are_ten_groups_of_five_and_five_without_look_alikes(
 #[laravel::test]
 async fn only_a_keyed_hash_of_each_code_is_stored(_app: Application) -> laravel::Result<()> {
     let ana = fixtures::user("Ana", "ana@example.test").await?;
-    let codes = recovery::replace(ana.id).await?;
+    let codes = recovery::replace(&reentered(), ana.id).await?;
 
     let key = laravel::config().app.key.clone().expect("tests have a key");
     let mut expected: Vec<String> = codes
@@ -83,8 +83,8 @@ async fn only_a_keyed_hash_of_each_code_is_stored(_app: Application) -> laravel:
 async fn each_code_works_once_and_only_for_its_owner(_app: Application) -> laravel::Result<()> {
     let ana = fixtures::user("Ana", "ana@example.test").await?;
     let ben = fixtures::user("Ben", "ben@example.test").await?;
-    let anas = recovery::replace(ana.id).await?;
-    let bens = recovery::replace(ben.id).await?;
+    let anas = recovery::replace(&reentered(), ana.id).await?;
+    let bens = recovery::replace(&reentered(), ben.id).await?;
     assert_eq!(recovery::remaining(ana.id).await?, 10);
 
     // Ben's code is not Ana's, and nothing else is.
@@ -110,10 +110,10 @@ async fn each_code_works_once_and_only_for_its_owner(_app: Application) -> larav
 async fn new_codes_replace_the_old_ones(_app: Application) -> laravel::Result<()> {
     let ana = fixtures::user("Ana", "ana@example.test").await?;
     assert!(!recovery::has_any(ana.id).await?);
-    let old = recovery::replace(ana.id).await?;
+    let old = recovery::replace(&reentered(), ana.id).await?;
     assert!(recovery::consume(ana.id, &old[0]).await?);
 
-    let new = recovery::replace(ana.id).await?;
+    let new = recovery::replace(&reentered(), ana.id).await?;
     assert_eq!(recovery::remaining(ana.id).await?, 10);
     assert_eq!(stored_hashes(ana.id).await?.len(), 10);
     assert!(!recovery::consume(ana.id, &old[1]).await?);
@@ -180,7 +180,7 @@ async fn a_recovery_code_signs_in_once_and_the_person_is_emailed(
 ) -> laravel::Result<()> {
     let ana = fixtures::user("Ana", "ana@example.test").await?;
     enrol(&ana).await?;
-    let codes = recovery::replace(ana.id).await?;
+    let codes = recovery::replace(&reentered(), ana.id).await?;
     let mail = mail::fake();
 
     let step = password_step(&app, "ana@example.test").await;
@@ -218,8 +218,8 @@ async fn a_recovery_code_needs_the_password_step_and_its_owner(
     let ana = fixtures::user("Ana", "ana@example.test").await?;
     let ben = fixtures::user("Ben", "ben@example.test").await?;
     enrol(&ana).await?;
-    let anas = recovery::replace(ana.id).await?;
-    let bens = recovery::replace(ben.id).await?;
+    let anas = recovery::replace(&reentered(), ana.id).await?;
+    let bens = recovery::replace(&reentered(), ben.id).await?;
     let mail = mail::fake();
 
     // Without the password step, nothing is checked or used.
@@ -248,7 +248,7 @@ async fn wrong_recovery_codes_are_slowed_and_count_toward_the_lock(
 ) -> laravel::Result<()> {
     let ana = fixtures::user("Ana", "ana@example.test").await?;
     enrol(&ana).await?;
-    let codes = recovery::replace(ana.id).await?;
+    let codes = recovery::replace(&reentered(), ana.id).await?;
 
     // Five wrong codes a minute; the sixth try is refused even when right.
     let step = password_step(&app, "ana@example.test").await;
@@ -484,6 +484,99 @@ async fn there_are_15_minutes_to_save_the_codes(app: Application) -> laravel::Re
         .assert_redirect_to("/login")
         .assert_guest();
     assert!(!recovery::has_any(ana.id).await?);
+
+    Ok(())
+}
+
+// The Account page: how many are left, and new codes behind a re-entry.
+
+fn codes_prop(page: &TestResponse) -> Option<Vec<String>> {
+    page.assert_inertia()
+        .prop("new_codes")
+        .and_then(|codes| codes.as_array().cloned())
+        .map(|codes| {
+            codes
+                .iter()
+                .filter_map(|code| code.as_str().map(str::to_owned))
+                .collect()
+        })
+}
+
+#[laravel::test]
+async fn the_account_page_says_how_many_codes_are_left(app: Application) -> laravel::Result<()> {
+    let ana = fixtures::user("Ana", "ana@example.test").await?;
+    let device = fixtures::sign_in(&app, &ana, fixtures::PASSWORD).await?;
+    let hashes = stored_hashes(ana.id).await?;
+    for hash in &hashes[..7] {
+        db::query!("UPDATE recovery_codes SET used_at = now() WHERE code_hash = {hash}")
+            .update()
+            .await?;
+    }
+
+    let page = app.get("/account").with_cookies_from(&device).await;
+    page.assert_inertia()
+        .component("account/Show")
+        .equals("two_step.recovery_left", 3)
+        .equals("two_step.recovery_total", 10)
+        .equals("two_step.recovery_few", 3)
+        .has("two_step.app_since")
+        .equals("new_codes", serde_json::Value::Null);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn new_codes_need_a_reentry_replace_the_old_ones_and_are_shown_once(
+    app: Application,
+) -> laravel::Result<()> {
+    let ana = fixtures::user("Ana", "ana@example.test").await?;
+    let ben = fixtures::user("Ben", "ben@example.test").await?;
+    let bens = recovery::replace(&reentered(), ben.id).await?;
+    let device = fixtures::sign_in(&app, &ana, fixtures::PASSWORD).await?;
+    let before = stored_hashes(ana.id).await?;
+
+    // Eleven minutes after sign-in, the password is asked for again.
+    app.travel(11.minutes());
+    app.post("/account/recovery-codes")
+        .with_cookies_from(&device)
+        .from("/account")
+        .await
+        .assert_invalid_messages(&[("reentry", app::reentry::NEEDED)]);
+    assert_eq!(stored_hashes(ana.id).await?, before);
+
+    app.post("/confirm-password")
+        .with_cookies_from(&device)
+        .from("/account")
+        .form([("current_password", fixtures::PASSWORD)])
+        .await
+        .assert_redirect_to("/account");
+    let made = app
+        .post("/account/recovery-codes")
+        .with_cookies_from(&device)
+        .from("/account")
+        .await;
+    made.assert_redirect_to("/account");
+
+    let page = app.get("/account").with_cookies_from(&made).await;
+    let codes = codes_prop(&page).expect("the new codes are shown");
+    assert_eq!(codes.len(), 10);
+    page.assert_inertia()
+        .equals("two_step.recovery_left", 10)
+        .flash(
+            "status",
+            "You have ten new recovery codes. Your old codes no longer work.",
+        );
+
+    // The old hashes are gone, the new codes work, and Ben's are untouched.
+    let after = stored_hashes(ana.id).await?;
+    assert!(after.iter().all(|hash| !before.contains(hash)));
+    assert!(recovery::consume(ana.id, &codes[0]).await?);
+    assert_eq!(recovery::remaining(ben.id).await?, 10);
+    assert!(recovery::consume(ben.id, &bens[0]).await?);
+
+    // Shown once.
+    let again = app.get("/account").with_cookies_from(&page).await;
+    assert_eq!(codes_prop(&again), None);
 
     Ok(())
 }

@@ -175,6 +175,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     (
         "POST",
+        "/account/recovery-codes",
+        Sweep::NoCompanyData("makes the person's own new recovery codes (W1.6)"),
+        None,
+    ),
+    (
+        "POST",
         "/confirm-password",
         Sweep::NoCompanyData("checks the person's own password before a dangerous action (W1.9)"),
         None,

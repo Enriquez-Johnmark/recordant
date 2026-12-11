@@ -1,7 +1,7 @@
 //! D-122 criterion 4: password, then an authenticator code; 60-minute idle.
 
 use app::models::User;
-use app::testing::fixtures;
+use app::testing::{fixtures, reentered};
 use app::{mfa, recovery};
 use laravel::db;
 use laravel::testing::prelude::*;
@@ -13,7 +13,7 @@ async fn user(email: &str) -> laravel::Result<User> {
 /// Set `user` up as someone who has signed in before: a confirmed
 /// authenticator secret and recovery codes. Returns the plain secret.
 async fn enrol(user: &User) -> laravel::Result<String> {
-    recovery::replace(user.id).await?;
+    recovery::replace(&reentered(), user.id).await?;
     let secret = mfa::new_secret();
     let encrypted = mfa::encrypt(&secret)?;
     db::query!(
