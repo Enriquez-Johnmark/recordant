@@ -17,10 +17,18 @@ Instructions that coding agents load when they work on a specific area of Record
 | [`testing-laravel-rust-apps`](testing-laravel-rust-apps/SKILL.md) | Writing tests that can fail; isolation tests |
 | [`inertia-frontend`](inertia-frontend/SKILL.md) | Pages, forms, props, front-end checks |
 | [`upgrading-laravel-rust`](upgrading-laravel-rust/SKILL.md) | Moving to a new `laravel-rust` release |
+| [`grill-me`](grill-me/SKILL.md), [`grill-with-docs`](grill-with-docs/SKILL.md), [`grilling`](grilling/SKILL.md) | Brainstorming and discussion: one decision at a time, each with a recommended answer |
+| [`domain-modeling`](domain-modeling/SKILL.md) | The glossary and decision records |
+| [`impeccable`](impeccable/SKILL.md) | UI and UX design: the design system, pages, critique and polish |
 
 ## Where they come from
 
 The eight framework skills are adapted from the skills in the Laravel for Rust starter template (`laravel new --rust`), repository `laravel/rust`, commit `fbfe5334914f8dcb3808d6ca4233a80dc5bbc2a2` (2026-12-08), for `laravel-rust` 0.3. That template is © Laravel Holdings Inc. under the MIT licence; its notice is in [`LICENSE-laravel-rust-skeleton.md`](LICENSE-laravel-rust-skeleton.md). They were rewritten for this project, not copied: the template's files were reviewed first, and its helper script was replaced by our own `writing-laravel-rust-apps/scripts/docs-path.mjs`.
+
+The discussion and design skills are third-party, copied unchanged so they can be compared with their source on update. Recordant's own conventions for them are in `AGENTS.md`.
+
+- `grill-me`, `grill-with-docs`, `grilling` and `domain-modeling` come from Matt Pocock's skills (https://www.aihero.dev/skills), repository `mattpocock/skills`, commit `de544d8daf3a6da0c6e55fee8b0c136bef0b1b8e` (2026-12-10), © 2026 Matt Pocock under the MIT licence: [`LICENSE-mattpocock-skills.md`](LICENSE-mattpocock-skills.md). Only the Markdown files are copied, not the per-agent `agents/openai.yaml`. In Recordant the glossary is `docs/planning/GLOSSARY.md` and decisions are D-numbers in `docs/planning/DECISION-LOG.md`, not `GLOSSARY.md` at the root and `docs/adr/`.
+- `impeccable` (version 4.13.8) comes from https://impeccable.style, repository `pbakaus/impeccable`, commit `bc91dceb9443dfa14e8c2f4b1e50cfeb30a8d382` (2026-12-10), under the Apache License 2.0: [`LICENSE-impeccable.md`](LICENSE-impeccable.md) and [`NOTICE-impeccable.md`](NOTICE-impeccable.md). `SKILL.md` and the `reference/` guides are copied; its `scripts/` folder (a launcher, a browser screenshot tool and hooks) is not, because we do not run unreviewed programs from a copied skill. The skill's own "Launcher unavailable" path covers this: read `PRODUCT.md` and `DESIGN.md` directly.
 
 ## What we changed, and why
 

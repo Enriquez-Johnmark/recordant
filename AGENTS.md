@@ -46,6 +46,8 @@ Commands below run from the repository root.
 - **Migrations are never edited once committed.** Write a new one.
 - Keep handlers lean and resource-oriented, and follow the pattern of sibling files. Comments explain *why* and name the decision or work item (`D-104`, `W1.2`).
 - Upgrades follow `UPGRADING.md`; dependencies are pinned on purpose.
+- **Brainstorming and discussion go through the grilling skills** (`grill-me`, `grill-with-docs`, `grilling`, `domain-modeling`). Look facts up yourself; put decisions to the owner, one numbered question at a time with a recommended answer; build nothing until the owner confirms. In Recordant the glossary is `docs/planning/GLOSSARY.md`, and decisions are D-numbered entries in `docs/planning/DECISION-LOG.md`, not `docs/adr/`.
+- **UI and UX work goes through `impeccable`**: read `PRODUCT.md` and `DESIGN.md` at the root, and `reference/craft-floor.md` before any UI edit. Its launcher scripts are not vendored, so follow its "Launcher unavailable" path.
 
 ## Skills
 
@@ -60,5 +62,10 @@ Load the relevant skill from `.agents/skills/` (Claude Code finds them through t
 - `testing-laravel-rust-apps`: tests that can fail, isolation tests, fakes, time travel.
 - `inertia-frontend`: pages, forms, props, front-end checks.
 - `upgrading-laravel-rust`: moving to a new `laravel-rust` release.
+- `grill-me`: start a grilling session about a plan or idea (invoked by name: `/grill-me`).
+- `grill-with-docs`: the same, also keeping the glossary and decisions up to date (`/grill-with-docs`).
+- `grilling`: questions one decision at a time, each with a recommended answer, until we share an understanding.
+- `domain-modeling`: the glossary and decision records.
+- `impeccable`: UI and UX design: the design system, pages, critique and polish.
 
 `.agents/skills/README.md` says where they come from and how they differ from the framework template.
