@@ -145,3 +145,25 @@ pub async fn idle_minutes(
         .flatten()
         .and_then(|minutes| u64::try_from(minutes).ok()))
 }
+
+/// The name of the company the user is working in, for the sidebar (D-142):
+/// `None` for someone with no company, such as our staff. Read here for the
+/// same reason as [`idle_minutes`].
+///
+/// # Errors
+///
+/// Returns the query's error.
+pub async fn company_name(
+    session: &laravel::prelude::Session,
+    user_id: i64,
+) -> laravel::Result<Option<String>> {
+    let Some(company) = chosen_company(session, user_id).await? else {
+        return Ok(None);
+    };
+    within(company, async |tx| {
+        db::query!(tx, "SELECT name FROM companies WHERE id = {company}")
+            .scalar()
+            .await
+    })
+    .await
+}

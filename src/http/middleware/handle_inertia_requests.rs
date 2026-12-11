@@ -4,6 +4,7 @@ use serde::Serialize;
 
 use crate::abilities::{self, Abilities};
 use crate::models::User;
+use crate::tenancy;
 
 pub struct HandleInertiaRequests;
 
@@ -28,6 +29,12 @@ impl inertia::Middleware for HandleInertiaRequests {
             Some(user_id) => abilities::for_session(&session, user_id).await,
             None => Ok(Abilities::NONE),
         });
+        // The company being worked in, named in the sidebar (D-142, D-124).
+        let session_for_company = request.session()?.clone();
+        let company = inertia::lazy(async move || match user_id {
+            Some(user_id) => tenancy::company_name(&session_for_company, user_id).await,
+            None => Ok(None),
+        });
         let user = user.map(|user| SharedUser {
             id: user.id,
             name: user.name,
@@ -37,7 +44,7 @@ impl inertia::Middleware for HandleInertiaRequests {
 
         Ok(props! {
             name => laravel::config().app.name.clone(),
-            auth => props! { user => user, can => can },
+            auth => props! { user => user, can => can, company => company },
         })
     }
 

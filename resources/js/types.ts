@@ -11,7 +11,7 @@ export type Abilities = {
 
 export type SharedProps = {
     name: string;
-    auth: { user: User | null; can: Abilities };
+    auth: { user: User | null; can: Abilities; company: string | null };
 };
 
 export type InboxItem = {

@@ -126,3 +126,36 @@ async fn pages_are_told_what_the_person_may_do(app: Application) -> laravel::Res
 
     Ok(())
 }
+
+/// Every page names the company being worked in, for the sidebar (D-142):
+/// the one chosen, never the person's other company, and none for staff or
+/// guests.
+#[laravel::test]
+async fn pages_name_the_company_being_worked_in(app: Application) -> laravel::Result<()> {
+    let a = fixtures::company("Dela Cruz Trading", "dela-cruz").await?;
+    let b = fixtures::company("Dela Cruz Trading Corp", "dela-cruz-corp").await?;
+    let maria = person("Maria Santos", "maria@bookkeeping.test").await?;
+    fixtures::member(a, maria.id, "Admin").await?;
+    fixtures::member(b, maria.id, "Viewer").await?;
+    let sam = fixtures::staff("Sam Cruz", "sam@recordant.test").await?;
+
+    for (company, name) in [(a, "Dela Cruz Trading"), (b, "Dela Cruz Trading Corp")] {
+        app.get("/account")
+            .acting_as(&maria)
+            .with_session(json!({ "company_id": company.to_string() }))
+            .await
+            .assert_inertia()
+            .equals("auth.company", name);
+    }
+    app.get("/account")
+        .acting_as(&sam)
+        .await
+        .assert_inertia()
+        .equals("auth.company", serde_json::Value::Null);
+    app.get("/login")
+        .await
+        .assert_inertia()
+        .equals("auth.company", serde_json::Value::Null);
+
+    Ok(())
+}
