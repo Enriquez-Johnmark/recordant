@@ -98,10 +98,10 @@ const companies = [
   check(await p.getByText(/3 active, 1 suspended/).isVisible(), 'the summary counts both');
   await shot('05-suspended');
 
-  // Keyboard: from the top, the tab, the sign-out link and New company are reachable.
+  // Keyboard: from the top, the sidebar's current section comes first.
   await p.goto(`${base}/console`); await p.getByRole('link', { name: 'Companies' }).waitFor(); await p.keyboard.press('Tab');
-  const first = await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 120));
-  check(first.includes('>Companies<'), `the first stop is the current section (${first})`);
+  const first = await p.evaluate(() => `${document.activeElement?.textContent?.trim()} ${document.activeElement?.getAttribute('aria-current')}`);
+  check(first === 'Companies page', `the first stop is the current section (${first})`);
   await shot('06-keyboard-focus');
 
   await p.setViewportSize({ width: 390, height: 844 });
@@ -110,6 +110,16 @@ const companies = [
   // The table may scroll inside its own box; the page itself must not.
   const width = await p.evaluate(() => document.documentElement.scrollWidth);
   check(width <= 390, `the page itself does not scroll sideways on a phone (${width}px wide)`);
+
+  // On a phone the sidebar opens from the Menu button (D-142).
+  await p.getByRole('button', { name: 'Menu' }).click();
+  const menu = p.getByRole('dialog', { name: 'Menu' });
+  await menu.waitFor();
+  check(await menu.getByRole('link', { name: 'Companies' }).getAttribute('aria-current') === 'page', 'the phone menu marks the current section');
+  check(await p.evaluate(() => Boolean(document.activeElement?.closest('[role=dialog]'))), 'focus moves into the menu');
+  await p.waitForTimeout(400); await shot('08-phone-menu');
+  await p.keyboard.press('Escape'); await menu.waitFor({ state: 'detached' });
+  check(await p.evaluate(() => document.activeElement?.getAttribute('aria-label')) === 'Menu', 'Esc closes the menu and returns focus to its button');
 
   await p.getByRole('button', { name: 'Reactivate Luzon Freight' }).click();
   await p.getByText('The company is active again.', { exact: false }).waitFor();

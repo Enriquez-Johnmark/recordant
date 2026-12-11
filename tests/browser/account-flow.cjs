@@ -3,7 +3,7 @@ const crypto = require('crypto');
 // Browser check of the Account page (W1.7, D-141): staff signed in on two
 // devices see both, sign out the other behind their password (a wrong one is
 // refused), and change their password; a company user reaches the same page
-// from the Inbox, and it fits a phone. Run by hand, like console-flow.cjs (see
+// from the Inbox, and it fits a phone, where the sidebar opens from Menu. Run by hand, like console-flow.cjs (see
 // README). Needs a fresh database with the staff account of console-flow.cjs
 // and the demo seed's demo@acme.test, both with the password below.
 // Usage: node tests/browser/account-flow.cjs <screenshot-dir>
@@ -121,7 +121,13 @@ async function signIn(p, email, secret) {
   const member = await device(b, safariOnIphone, { width: 390, height: 844 }, errs);
   await signIn(member, 'demo@acme.test');
   await member.goto(`${base}/account`); await member.waitForLoadState('networkidle');
-  check(await member.getByRole('link', { name: 'Inbox' }).isVisible(), 'a company user has the Inbox beside Account');
+  await member.getByRole('button', { name: 'Menu' }).click();
+  const menu = member.getByRole('dialog', { name: 'Menu' });
+  await menu.waitFor();
+  check(await menu.getByRole('link', { name: 'Inbox' }).isVisible(), 'a company user has the Inbox beside Account');
+  check(await menu.getByText('Dela Cruz Trading').isVisible(), 'the menu names the company being worked in');
+  await member.waitForTimeout(400); await shot(member, '07-company-phone-menu');
+  await member.keyboard.press('Escape'); await menu.waitFor({ state: 'detached' });
   const width = await member.evaluate(() => document.documentElement.scrollWidth);
   check(width <= 390, `the page fits a phone (${width}px wide)`);
   await shot(member, '05-company-phone');

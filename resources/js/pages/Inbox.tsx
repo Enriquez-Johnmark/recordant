@@ -6,7 +6,7 @@ import { FilingPanel } from '@/components/filing-panel';
 import { Badge } from '@/components/ui/badge';
 import { Toaster } from '@/components/ui/sonner';
 import { UploadButton } from '@/components/upload-button';
-import AppLayout from '@/layouts/AppLayout';
+import CompanyLayout from '@/layouts/CompanyLayout';
 import { formatSize, formatTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { DocumentType, InboxItem } from '@/types';
@@ -30,7 +30,7 @@ function extension(name: string) {
     return (name.split('.').pop() ?? '').slice(0, 4).toUpperCase();
 }
 
-export default function Inbox({ company, items, waiting, selected, document_types }: Props) {
+export default function Inbox({ items, waiting, selected, document_types }: Props) {
     const flash = usePage().flash as { toast?: string } | undefined;
     const current = items.find((item) => item.id === selected) ?? null;
     const checking = items.some((item) => item.status === 'quarantined');
@@ -48,10 +48,10 @@ export default function Inbox({ company, items, waiting, selected, document_type
     }, [flash]);
 
     return (
-        <AppLayout company={company} inboxCount={waiting}>
+        <CompanyLayout bleed>
             <Head title="Inbox" />
             <Toaster richColors position="bottom-right" />
-            <div className="flex h-screen">
+            <div className="flex h-[calc(100dvh-3.5rem)] lg:h-screen">
                 <section className="flex w-full max-w-md flex-col border-r bg-background">
                     <header className="space-y-3 border-b p-5">
                         <div>
@@ -116,6 +116,6 @@ export default function Inbox({ company, items, waiting, selected, document_type
                     )}
                 </section>
             </div>
-        </AppLayout>
+        </CompanyLayout>
     );
 }
