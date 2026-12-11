@@ -229,7 +229,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W1.3](#w13--login-verification-reset-and-lockout) | Login, verification, reset and lockout | F1.4 | W1.2 | Done |
 | [W1.4](#w14--invitations) | Invitations | F1.2 | W1.1, W1.3 | Pending |
 | [W1.5](#w15--several-companies-per-user-and-the-company-switcher) | Several companies per user and the company switcher | F1.3 | W1.4, W1.6 | Pending |
-| [W1.6](#w16--mfa-authenticator-app-passkeys-recovery) | MFA: authenticator app, passkeys, recovery | F1.5 | W1.3 | Pending |
+| [W1.6](#w16--mfa-authenticator-app-passkeys-recovery) | MFA: authenticator app, passkeys, recovery | F1.5 | W1.3 | In progress |
 | [W1.7](#w17--sessions) | Sessions | F1.6 | W1.3 | Done |
 | [W1.8](#w18--roles-and-abilities) | Roles and abilities | F1.7 | W1.2 | Done |
 | [W1.9](#w19--password-re-entry) | Password re-entry | F1.11 | W1.3 | Done |
@@ -754,21 +754,23 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 
 #### W1.6 — MFA: authenticator app, passkeys, recovery
 
-**Status:** Pending · **Features:** F1.5 · **Decisions:** D-058 · **Depends on:** W1.3
+**Status:** In progress · **Features:** F1.5 · **Decisions:** D-058, D-144 · **Depends on:** W1.3
 
 **Objective:** Strong second factors, never SMS.
 
 **Scope**
-- Authenticator app (TOTP, from the spike) and passkeys (WebAuthn).
-- One-time recovery codes; a company admin can reset another user's MFA (logged, password re-entry).
-- MFA required for company admins and our staff; a company setting can require it for everyone (W7.1).
+- Two-step sign-in for everyone, from the first sign-in (D-144): a passkey (recommended) or an authenticator app (TOTP, from the spike), as the second step after the password.
+- Ten one-time recovery codes, shown once after the first setup; an email when one is used.
+- The Account page's Two-step sign-in section: the app, named passkeys, recovery codes; every change needs a password re-entry; the last way in cannot be removed.
+- Resets: `factors::reset_member` for company admins (the page comes with W7.1), and `mfa:reset <email>` for operators.
 
 **Acceptance criteria**
 - [ ] A passkey and an authenticator app can both be enrolled and used.
 - [ ] Each recovery code works once.
 - [ ] There is no SMS option anywhere.
-- [ ] An admin without MFA cannot open admin pages.
-- [ ] Resetting another user's MFA needs a recent password re-entry (W1.9, D-143).
+- [ ] An admin without MFA cannot open admin pages: nobody gets past sign-in without a second step.
+- [ ] Resetting another user's MFA needs a recent password re-entry (W1.9, D-143), is logged, and an admin cannot reset someone who belongs to another company.
+- [ ] Changes on the Account page need a re-entry, and the last way to sign in cannot be removed.
 
 **Tests:** feature tests; WebAuthn test helper.
 
@@ -1606,7 +1608,8 @@ Goal: everything needed to run our own company on Recordant. **Ends with:** Gate
 **Objective:** Company admins run their own company.
 
 **Scope**
-- Settings: Cebuano OCR, link types, MFA for everyone, idle time, default Folders per Document type.
+- Settings: Cebuano OCR, link types, idle time, default Folders per Document type. (Two-step sign-in is required for everyone, so there is no switch for it: D-144.)
+- A member's two-step sign-in can be reset here, through `factors::reset_member` (W1.6): admins only, logged, password re-entry, and only for someone in no other company.
 - Users: invite, deactivate, roles, abilities, Inbox reviewers.
 
 **Acceptance criteria**

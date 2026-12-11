@@ -26,6 +26,18 @@ _Avoid_: Admin, support, superuser
 A browser where a person is signed in to Recordant, shown on their Account page with its browser, system, IP address and last activity. A person can sign out all their other signed-in devices at once.
 _Avoid_: Session (in the interface), login, token
 
+**Two-step sign-in**:
+Signing in with a password and then a second step: a passkey, a code from an authenticator app, or a recovery code. Everyone uses it (D-144).
+_Avoid_: MFA and 2FA (in the interface), two-factor, SMS code
+
+**Passkey**:
+A sign-in key kept by a phone, a computer or a security key, used with a fingerprint, face or PIN. In Recordant it is the second step after the password. People name each one ("Work laptop").
+_Avoid_: Security key (unless it is one), FIDO, WebAuthn (in the interface)
+
+**Recovery code**:
+One of ten single-use codes shown once when two-step sign-in is first set up, for signing in when the passkey or authenticator app is lost.
+_Avoid_: Backup code, scratch code
+
 **Password re-entry**:
 Typing one's password again before a dangerous action, such as changing roles, suspending a company, permanent delete or an export. It lasts 10 minutes.
 _Avoid_: Sudo mode, step-up, re-authentication, confirm password

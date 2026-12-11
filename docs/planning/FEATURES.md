@@ -60,7 +60,7 @@ Everything Recordant will do, from the first line of code to the final product, 
 | F1.2 | Invitations | Company admins invite users by email; invitations expire; users set their password | D-124 |
 | F1.3 | Several companies per user | One login can belong to several companies, with a company switcher; every request is scoped to one company | D-124 |
 | F1.4 | Login | Email and password, email verification, password reset, lockout after repeated failures | D-058 |
-| F1.5 | MFA | Authenticator app or passkey; never SMS. Required for company admins and our staff; a company switch requires it for everyone | D-058 |
+| F1.5 | MFA | Authenticator app or passkey, and recovery codes; never SMS. Required for everyone (D-144) | D-058, D-144 |
 | F1.6 | Sessions | 60 minutes idle, 12 hours total; companies may shorten the idle time | D-058 |
 | F1.7 | Roles and abilities | Abilities `use`, `download`, `export`, `admin` and Inbox reviewer, grouped into roles per company | D-054, D-092 |
 | F1.8 | Fail-closed company guard | Any query, job or command without a known company stops with an error | D-052 |
@@ -189,7 +189,7 @@ Everything Recordant will do, from the first line of code to the final product, 
 
 | ID | Feature | Details | From |
 |---|---|---|---|
-| F7.1 | Company settings | Cebuano OCR, link types, MFA for everyone, idle time, default Folders per Document type | D-033, D-058 |
+| F7.1 | Company settings | Cebuano OCR, link types, idle time, default Folders per Document type | D-033, D-058 |
 | F7.2 | User admin | Invite, deactivate, roles, abilities, Inbox reviewers | D-054, D-092 |
 | F7.3 | Usage page | Storage and OCR pages per company; no limits enforced | D-097 |
 | F7.4 | Company export | Original files, details, Versions, Links and the Activity log. Run by our staff at first | D-033, D-090 |
