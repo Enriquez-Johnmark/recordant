@@ -106,7 +106,7 @@ Run `migrate` with `DATABASE_URL` set to the owner, then set the web server's an
 REQUIRE_STORAGE=1 cargo test --locked
 ```
 
-94 tests: the route sweeps across two companies, across roles and for unverified people (4), company isolation and database guards (14), the schema read from PostgreSQL's catalog (8), roles and abilities (4), role changes (5), sign-in and MFA (21), password reset (6), email verification (3), lockout (6), the password rules (3), uploads (6), the Inbox (6), the scan job (1), the database login check (4), time zones (2) and the home page (1), plus 5 front-end unit tests (`npm test`); [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
+127 tests: the route sweeps across two companies, across roles and for unverified people (4), company isolation and database guards (14), the schema read from PostgreSQL's catalog (8), roles and abilities (5), role changes (5), sign-in and MFA (21), session length (5), the Account page (10), password reset (6), email verification (3), lockout (6), the password rules (3), companies (6), the staff console (5), suspended companies (2), staff accounts (4), uploads (6), the Inbox (6), the scan job (1), the database login check (4), time zones (2) and the home page (1), plus 7 front-end unit tests (`npm test`); [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
