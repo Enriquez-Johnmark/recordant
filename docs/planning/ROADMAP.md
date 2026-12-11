@@ -98,7 +98,7 @@ These come from decisions and are not repeated on each item.
 | Stage | Theme | Work items | Ends with | Status |
 |---|---|---|---|---|
 | 0 | Framework spike and skeleton | W0.1–W0.8 | **Gate 0:** spike passed or fallback chosen | **Gate 0 passed** (D-133); W0.3 partly done; W0.8 done except staging (CT-08) |
-| 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Pending: W1.2, W1.3, W1.8, W1.11, W1.12 done; next W1.1 (order in §7, Stage 1); W1.10 waits for W2.4 |
+| 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Pending: W1.2, W1.3, W1.8, W1.11, W1.12 done; W1.1 in progress (order in §7, Stage 1); W1.10 waits for W2.4 |
 | 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | Pending |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
@@ -224,7 +224,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
-| [W1.1](#w11--companies-and-our-staff-console) | Companies and our staff console | F1.1, F1.13 | W1.2 | Pending |
+| [W1.1](#w11--companies-and-our-staff-console) | Companies and our staff console | F1.1, F1.13 | W1.2 | In progress |
 | [W1.2](#w12--fail-closed-company-guard-and-row-level-security) | Fail-closed company guard and row-level security | F1.8, F1.9, F1.10 | W0.8 | Done |
 | [W1.3](#w13--login-verification-reset-and-lockout) | Login, verification, reset and lockout | F1.4 | W1.2 | Done |
 | [W1.4](#w14--invitations) | Invitations | F1.2 | W1.1, W1.3 | Pending |
@@ -650,25 +650,25 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 
 #### W1.1 — Companies and our staff console
 
-**Status:** Pending · **Features:** F1.1, F1.13 · **Decisions:** D-095, D-124 · **Depends on:** W1.2
+**Status:** In progress. Done: the company record, staff accounts (`staff:create`), suspension, and the console's routes and tests. Left: the console's design, which waits for the design decisions now under discussion. · **Features:** F1.1, F1.13 · **Decisions:** D-095, D-124 · **Depends on:** W1.2
 
 **Objective:** Each client organisation is a company, created by our staff, who can manage companies but never see their documents.
 
 **Scope**
-- Company record (name, legal name, TIN, status, settings) with a ULID.
-- Staff console: create, suspend and reactivate companies; see usage numbers (storage, OCR pages, users).
-- Staff accounts are separate from company users and always need MFA.
+- Company record (name, legal name, TIN, status, settings) with a ULID. Done (migration `0009`) except settings, which come with the first setting (W7.1).
+- Staff console: create, suspend and reactivate companies; see usage numbers (storage, OCR pages, users). Done for storage and people; OCR pages are counted once OCR exists (W4.1).
+- Staff accounts are separate from company users and always need MFA. Done: a staff account is a `users` row marked staff (the framework has one sign-in guard), made only by `staff:create`; the database refuses to let it belong to a company, or a member become staff; it signs in through the same two steps, the authenticator code included.
 - No route in the console returns document names, details, text or files.
 - **How a company row is created under forced row-level security.** `companies` only accepts a row whose id equals the company already set, so not even the schema owner can insert a new company (found by `scripts/check-managed-postgres.sh` in W0.8). Design the path, for example a narrow security-definer function owned by an unprivileged role (as `user_company_ids()` is), and test it as an ordinary user.
 
 **Not in scope:** public sign-up (W15.6); support access to content (W9.1).
 
 **Acceptance criteria**
-- [ ] Our staff create a company and its first admin invitation.
-- [ ] A suspended company's users cannot sign in; their data is untouched.
-- [ ] A test walks every console route and finds no document content in any response.
-- [ ] Every console action is in the Security log (W1.10).
-- [ ] Company creation works when the schema is owned by an ordinary role (managed PostgreSQL check).
+- [ ] Our staff create a company and its first admin invitation. The company, with its three preset roles, is done (`tests/console.rs`); the invitation comes with W1.4.
+- [x] A suspended company's users cannot sign in; their data is untouched (`tests/suspension.rs`, `tests/companies.rs`).
+- [x] A test walks every console route and finds no document content in any response (`no_console_route_shows_document_content`; the route sweep answers 404 to anyone who is not staff).
+- [ ] Every console action is in the Security log (W1.10). Until then each action goes to the app log under `recordant::security`.
+- [x] Company creation works when the schema is owned by an ordinary role (managed PostgreSQL check). Companies are created by `console_create_company()`, owned by the `recordant_console` role, which reads no document content.
 
 **Tests:** feature tests; the console route sweep; the managed PostgreSQL check.
 
