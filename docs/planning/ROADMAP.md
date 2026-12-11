@@ -775,7 +775,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 
 #### W1.7 — Sessions
 
-**Status:** In progress · **Features:** F1.6 · **Decisions:** D-058 · **Depends on:** W1.3
+**Status:** In progress · **Features:** F1.6 · **Decisions:** D-058, D-141 · **Depends on:** W1.3
 
 **Objective:** Sessions end after 60 idle minutes or 12 hours in total.
 

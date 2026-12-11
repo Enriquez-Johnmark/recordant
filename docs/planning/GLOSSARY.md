@@ -22,6 +22,10 @@ _Avoid_: Deleted company, disabled company, closed account
 Our own people, who manage Companies. They never belong to a Company and never see its Documents.
 _Avoid_: Admin, support, superuser
 
+**Signed-in device**:
+A browser where a person is signed in to Recordant, shown on their Account page with its browser, system, IP address and last activity. A person can sign out all their other signed-in devices at once.
+_Avoid_: Session (in the interface), login, token
+
 **Staff console**:
 Where Recordant staff create, suspend and reactivate Companies and see how much each uses.
 _Avoid_: Admin panel, back office, dashboard
