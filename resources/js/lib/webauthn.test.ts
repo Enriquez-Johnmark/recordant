@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import {
     credentialJson,
     deviceName,
+    firstErrors,
     fromBase64Url,
     promptFailure,
     toBase64Url,
@@ -100,4 +101,15 @@ test('a passkey is first named after its device', () => {
     assert.equal(deviceName('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'Windows computer');
     assert.equal(deviceName('Mozilla/5.0 (Linux; Android 15)'), 'Android phone');
     assert.equal(deviceName('curl'), 'My passkey');
+});
+
+test('a validation error keeps its first message per field, so re-entry can be asked for', () => {
+    const body = {
+        message: 'Enter your password to continue.',
+        errors: { reentry: ['Enter your password to continue.', 'second'], name: 'Too long' },
+    };
+    assert.deepEqual(firstErrors(body), { reentry: 'Enter your password to continue.', name: 'Too long' });
+    assert.deepEqual(firstErrors({ message: 'Unauthenticated.' }), {});
+    assert.deepEqual(firstErrors(null), {});
+    assert.deepEqual(firstErrors({ errors: { reentry: [42] } }), {});
 });

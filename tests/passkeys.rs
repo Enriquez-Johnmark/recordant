@@ -8,8 +8,9 @@
 mod support;
 
 use app::models::User;
-use app::passkeys;
+use app::passkeys::{self, Removal};
 use app::testing::{fixtures, reentered};
+use app::{mfa, recovery};
 use laravel::db;
 use laravel::testing::prelude::*;
 use serde_json::Value;
@@ -229,11 +230,68 @@ async fn only_the_owner_can_use_or_remove_a_passkey(_app: Application) -> larave
     assert!(!passkeys::record_use(ben.id, &result).await?);
     assert!(passkeys::of(ana.id).await?[0].last_used_at.is_none());
 
-    assert!(!passkeys::remove(&reentered(), ben.id, stored[0].id).await?);
+    // Ben has a way in of his own, so only ownership stops him.
+    let mut bens_phone = Device::new();
+    let bens = make(&mut bens_phone, &ben).await?;
+    passkeys::store(ben.id, "Ben's phone", &bens).await?;
+    assert_eq!(
+        passkeys::remove(&reentered(), &ben, stored[0].id).await?,
+        Removal::NotFound
+    );
     assert_eq!(passkeys::count(ana.id).await?, 1);
 
-    assert!(passkeys::remove(&reentered(), ana.id, stored[0].id).await?);
-    assert_eq!(passkeys::count(ana.id).await?, 0);
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_last_way_in_cannot_be_removed(_app: Application) -> laravel::Result<()> {
+    let ana = fixtures::user("Ana", "ana@example.com").await?;
+    let mut phone = Device::new();
+    let first = make(&mut phone, &ana).await?;
+    passkeys::store(ana.id, "Phone", &first).await?;
+    // Recovery codes only stand in for a way in; they do not count.
+    recovery::replace(&reentered(), ana.id).await?;
+    let only = passkeys::of(ana.id).await?[0].id;
+
+    assert_eq!(
+        passkeys::remove(&reentered(), &ana, only).await?,
+        Removal::LastWayIn
+    );
+    assert_eq!(passkeys::count(ana.id).await?, 1);
+    assert!(!User::remove_authenticator(&reentered(), ana.id).await?);
+
+    // With a second passkey, either can go, but not both.
+    let mut laptop = Device::new();
+    let second = make(&mut laptop, &ana).await?;
+    passkeys::store(ana.id, "Laptop", &second).await?;
+    assert_eq!(
+        passkeys::remove(&reentered(), &ana, only).await?,
+        Removal::Removed
+    );
+    let last = passkeys::of(ana.id).await?[0].id;
+    assert_eq!(
+        passkeys::remove(&reentered(), &ana, last).await?,
+        Removal::LastWayIn
+    );
+
+    // With an authenticator app, the last passkey can go; then the app is
+    // the last way in.
+    let encrypted = mfa::encrypt(&mfa::new_secret())?;
+    User::replace_authenticator(&reentered(), ana.id, &encrypted, 0).await?;
+    let ana = User::find(ana.id).await?.expect("Ana");
+    assert_eq!(
+        passkeys::remove(&reentered(), &ana, last).await?,
+        Removal::Removed
+    );
+    assert!(!User::remove_authenticator(&reentered(), ana.id).await?);
+    assert!(User::find(ana.id).await?.expect("Ana").mfa_secret.is_some());
+
+    // With a passkey back, the app can go.
+    passkeys::store(ana.id, "Phone again", &first).await?;
+    assert!(User::remove_authenticator(&reentered(), ana.id).await?);
+    let ana = User::find(ana.id).await?.expect("Ana");
+    assert!(ana.mfa_secret.is_none() && ana.mfa_confirmed_at.is_none());
+    assert_eq!(passkeys::count(ana.id).await?, 1);
 
     Ok(())
 }

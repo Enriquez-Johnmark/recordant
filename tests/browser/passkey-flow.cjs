@@ -3,12 +3,16 @@ const { chromium } = require('playwright');
 // authenticator in place of a phone: the first sign-in offers a passkey
 // first and adds one under the name given; the next sign-in asks for it and
 // signs in with it; a passkey prompt that fails says so and leaves the other
-// ways in; and the phone layout of both pages. Run by hand, like the other
+// ways in; on the Account page, another passkey is added after a password
+// re-entry, an app is set up, and each is removed, never the last way in;
+// and the phone layout of these pages. Run by hand, like the other
 // checks (see README).
 // Needs a fresh database with one staff account (as console-flow.cjs), and
 // the server on http://localhost:8000 with APP_URL set to that address:
 // passkeys belong to a domain name, never an IP address.
 // Usage: node tests/browser/passkey-flow.cjs <screenshot-dir>
+const { execFileSync } = require('child_process');
+const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -18,6 +22,20 @@ const scale = Number(process.env.SCALE || 1);
 const base = 'http://localhost:8000';
 const email = 'ops@recordant.test';
 const password = 'correct horse battery';
+const db = process.env.DATABASE_URL || 'postgres://recordant:recordant@127.0.0.1/recordant';
+
+function base32Decode(s) {
+  const alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits = '';
+  for (const c of s.replace(/=+$/, '')) bits += alpha.indexOf(c).toString(2).padStart(5, '0');
+  const out = []; for (let i = 0; i + 8 <= bits.length; i += 8) out.push(parseInt(bits.slice(i, i + 8), 2));
+  return Buffer.from(out);
+}
+function totp(secret, t = Date.now()) {
+  const counter = Buffer.alloc(8); counter.writeBigUInt64BE(BigInt(Math.floor(t / 1000 / 30)));
+  const h = crypto.createHmac('sha1', base32Decode(secret)).update(counter).digest();
+  const o = h[h.length - 1] & 0xf;
+  return String(((h.readUInt32BE(o) & 0x7fffffff) % 1e6)).padStart(6, '0');
+}
 
 function check(ok, what) { if (!ok) throw new Error(`failed: ${what}`); console.log(`ok: ${what}`); }
 
@@ -48,7 +66,7 @@ async function addPhone(p) {
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   p.on('console', m => m.type() === 'error' && !/status of 4\d\d/.test(m.text()) && errs.push(m.text()));
   const shot = name => p.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
-  const phone = await addPhone(p);
+  let phone = await addPhone(p);
 
   // First sign-in: a passkey is offered first, named after the device.
   await passwordStep(p); await p.waitForURL('**/mfa/setup'); await p.waitForLoadState('networkidle');
@@ -102,6 +120,71 @@ async function addPhone(p) {
   await p.getByRole('button', { name: 'Use passkey' }).click();
   await p.waitForURL('**/console'); await p.waitForLoadState('networkidle');
   check(true, 'the passkey signs in');
+
+  // The Account page lists it; as the only way in, it cannot be removed.
+  await p.goto(`${base}/account`); await p.waitForLoadState('networkidle');
+  const passkeys = p.getByRole('list', { name: 'Your passkeys' });
+  check(await passkeys.getByText('Work laptop').isVisible(), 'the Account page lists the passkey');
+  check(/Last used/.test(await passkeys.textContent()), 'with when it was last used');
+  check(!(await p.getByRole('button', { name: 'Remove passkey Work laptop' }).count()), 'the only way in has no Remove');
+  await shot('05-account');
+
+  // Another passkey from another device, once the re-entry has run out:
+  // the password is asked for, then the passkey is added without asking
+  // again. The phone's passkey is set aside, so the laptop answers.
+  const saved = (await phone.cdp.send('WebAuthn.getCredentials', { authenticatorId: phone.authenticatorId })).credentials;
+  await phone.cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: phone.authenticatorId });
+  const laptop = await addPhone(p);
+  execFileSync('psql', [db, '-qc',
+    `UPDATE sessions SET payload = regexp_replace(payload, 'confirmed_at":[0-9]+', 'confirmed_at":0') WHERE payload LIKE '%confirmed_at":%'`]);
+  await p.getByRole('button', { name: 'Add a passkey' }).click();
+  check(await p.evaluate(() => document.activeElement?.id) === 'new-passkey-name', 'adding starts in the name field');
+  await p.fill('#new-passkey-name', 'Laptop');
+  await p.getByRole('button', { name: 'Add passkey', exact: true }).click();
+  await p.getByRole('heading', { name: 'Enter your password to continue' }).waitFor();
+  await p.fill('#reentry-password', password);
+  await p.getByRole('button', { name: 'Continue' }).click();
+  await p.getByText('Your passkey was added.').waitFor();
+  check(await passkeys.getByText('Laptop', { exact: true }).isVisible(), 'after the password, the new passkey is listed');
+  check(await p.getByRole('button', { name: 'Remove passkey Laptop' }).isVisible(), 'with two, each can be removed');
+  await shot('06-account-two-passkeys');
+
+  // An authenticator app, set up from the page.
+  await p.getByRole('button', { name: 'Set up', exact: true }).click();
+  await p.getByAltText('QR code for your authenticator app').waitFor();
+  const secret = (await p.locator('code').first().textContent()).trim();
+  await p.fill('#new-app-code', totp(secret));
+  await p.getByRole('button', { name: 'Set up app' }).click();
+  await p.getByText('Your authenticator app is set up.').waitFor();
+  check(true, 'an app is set up from the Account page');
+
+  // Removing a passkey asks first, in place.
+  await p.getByRole('button', { name: 'Remove passkey Laptop' }).click();
+  check(/no longer sign you in/.test(await p.locator('li', { hasText: 'Laptop' }).last().textContent()), 'removing says what it does');
+  await shot('07-remove-passkey');
+  await p.getByRole('button', { name: 'Remove passkey', exact: true }).click();
+  await p.getByText('The passkey was removed. It no longer signs you in.').waitFor();
+  check(!(await passkeys.getByText('Laptop', { exact: true }).count()), 'the removed passkey is gone');
+
+  // And the app, which leaves the phone's passkey as the only way in.
+  await p.getByRole('button', { name: 'Remove', exact: true }).click();
+  await p.getByRole('button', { name: 'Remove app' }).click();
+  await p.getByText('Your authenticator app was removed. Its codes no longer work.').waitFor();
+  check(await p.getByRole('button', { name: 'Set up', exact: true }).isVisible(), 'the app can be set up again');
+  check(!(await p.getByRole('button', { name: 'Remove passkey Work laptop' }).count()), 'the last way in has no Remove again');
+
+  // The Account page on a phone.
+  await p.setViewportSize({ width: 390, height: 844 });
+  check(!(await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), 'the Account page fits a phone');
+  await shot('08-account-phone');
+  await p.setViewportSize({ width: 1440, height: 900 });
+
+  // The phone's passkey back on its own device.
+  await laptop.cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId: laptop.authenticatorId });
+  phone = await addPhone(p);
+  for (const credential of saved) {
+    await phone.cdp.send('WebAuthn.addCredential', { authenticatorId: phone.authenticatorId, credential });
+  }
   await p.getByRole('button', { name: 'Sign out' }).click(); await p.waitForURL(u => u.pathname === '/');
 
   // The keyboard path: Tab to the button, Enter.

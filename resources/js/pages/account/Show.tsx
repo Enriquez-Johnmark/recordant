@@ -1,5 +1,5 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { CircleCheck, KeyRound, Monitor, Smartphone, Tablet, TriangleAlert } from 'lucide-react';
+import { CircleCheck, Fingerprint, KeyRound, Monitor, Smartphone, Tablet, TriangleAlert } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { FieldError } from '@/components/field-error';
 import { RecoveryCodeList } from '@/components/recovery-code-list';
@@ -9,10 +9,21 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AccountLayout from '@/layouts/AccountLayout';
 import { formatDate, formatTime } from '@/lib/format';
+import {
+    type BrowserCredential,
+    credentialJson,
+    deviceName,
+    fetchOptions,
+    OptionsRefused,
+    passkeysSupported,
+    promptFailure,
+    toCreationOptions,
+} from '@/lib/webauthn';
 import type { SharedProps } from '@/types';
 
 // The Account page (W1.7, D-141): the person's signed-in devices, their
-// two-step sign-in (W1.6, D-144) and their password. Device and password
+// two-step sign-in (W1.6, D-144: passkeys, the app, recovery codes) and
+// their password. Device and password
 // actions ask for the current password; two-step changes need a password
 // re-entry (D-143).
 
@@ -23,8 +34,16 @@ type Device = {
     this_device: boolean;
 };
 
+type Passkey = {
+    id: string;
+    name: string;
+    created_at: string;
+    last_used_at: string | null;
+};
+
 type TwoStep = {
     app_since: string | null;
+    passkeys: Passkey[];
     recovery_left: number;
     recovery_total: number;
     recovery_few: number;
@@ -231,15 +250,40 @@ function ChangePassword() {
 
 function TwoStepSignIn({ twoStep, newCodes, newApp }: { twoStep: TwoStep; newCodes: string[] | null; newApp: NewApp | null }) {
     const few = twoStep.recovery_left <= twoStep.recovery_few;
+    const errors = usePage().props.errors as Record<string, string> | undefined;
+    // The last way in cannot go (D-144): recovery codes run out, so they
+    // don't count. The server refuses too; this only hides the button.
+    const ways = twoStep.passkeys.length + (twoStep.app_since ? 1 : 0);
 
     return (
         <section aria-labelledby="two-step-title" className="mt-10">
             <h2 id="two-step-title" className="text-base font-semibold">Two-step sign-in</h2>
             <p className="mt-1 max-w-prose text-sm text-muted-foreground">
-                After your password, Recordant asks for a code from your authenticator app. If you lose your phone, a recovery code gets you in.
+                After your password, Recordant asks for a passkey on your phone or computer, or a code from your authenticator app. If you lose them, a recovery code gets you in.
             </p>
             <div className="mt-4 rounded-lg border bg-card">
                 <ul className="divide-y">
+                    <li className="px-4 py-3 sm:px-5">
+                        <div className="flex items-start gap-3">
+                            <Fingerprint className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
+                            <div className="min-w-0 flex-1">
+                                <span className="font-medium">Passkeys</span>
+                                <p className="mt-0.5 text-sm text-muted-foreground">
+                                    {twoStep.passkeys.length === 0
+                                        ? 'None yet. A passkey uses the fingerprint, face or PIN on your device.'
+                                        : twoStep.passkeys.length === 1 ? '1 passkey' : `${twoStep.passkeys.length} passkeys`}
+                                </p>
+                            </div>
+                        </div>
+                        {twoStep.passkeys.length > 0 && (
+                            <ul aria-label="Your passkeys" className="mt-3 ml-8 divide-y border-y">
+                                {twoStep.passkeys.map((passkey) => (
+                                    <PasskeyRow key={passkey.id} passkey={passkey} removable={ways > 1} error={errors?.passkey} />
+                                ))}
+                            </ul>
+                        )}
+                        <AddPasskey />
+                    </li>
                     <li className="px-4 py-3 sm:px-5">
                         <div className="flex items-start gap-3">
                             <Smartphone className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
@@ -250,7 +294,9 @@ function TwoStepSignIn({ twoStep, newCodes, newApp }: { twoStep: TwoStep; newCod
                                 </p>
                             </div>
                         </div>
-                        {newApp ? <ReplaceApp newApp={newApp} /> : <StartReplacingApp />}
+                        {newApp
+                            ? <ReplaceApp newApp={newApp} replacing={twoStep.app_since !== null} />
+                            : <AppActions hasApp={twoStep.app_since !== null} removable={ways > 1} error={errors?.app} />}
                     </li>
                     <li className="px-4 py-3 sm:px-5">
                         <div className="flex items-start gap-3">
@@ -276,6 +322,158 @@ function TwoStepSignIn({ twoStep, newCodes, newApp }: { twoStep: TwoStep; newCod
                 </ul>
             </div>
         </section>
+    );
+}
+
+function PasskeyRow({ passkey, removable, error }: { passkey: Passkey; removable: boolean; error?: string | undefined }) {
+    const [confirming, setConfirming] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const reentry = useReentry();
+    const confirmButton = useRef<HTMLButtonElement>(null);
+
+    useEffect(() => {
+        if (confirming) confirmButton.current?.focus();
+    }, [confirming]);
+
+    function remove() {
+        setBusy(true);
+        router.delete(`/account/passkeys/${passkey.id}`, {
+            preserveScroll: true,
+            onError: (errors) => reentry.askIfNeeded(errors, remove),
+            onFinish: () => setBusy(false),
+        });
+    }
+
+    return (
+        <li className="py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <div className="min-w-0">
+                    <p className="font-medium break-words">{passkey.name}</p>
+                    <p className="text-sm text-muted-foreground">
+                        Added {formatDate(passkey.created_at)} · {passkey.last_used_at ? `Last used ${formatTime(passkey.last_used_at)}` : 'Not used yet'}
+                    </p>
+                </div>
+                {removable && !confirming && (
+                    <Button variant="outline" size="sm" onClick={() => setConfirming(true)} aria-label={`Remove passkey ${passkey.name}`}>
+                        Remove
+                    </Button>
+                )}
+            </div>
+            {confirming && (
+                <div className="mt-3 grid gap-3 rounded-md bg-muted/60 px-3 py-3">
+                    <p className="text-sm">“{passkey.name}” will no longer sign you in. If it was on a lost device, also sign out your other devices.</p>
+                    <div className="flex flex-wrap gap-2">
+                        <Button ref={confirmButton} variant="outline" disabled={busy} onClick={remove}>
+                            {busy ? 'Removing…' : 'Remove passkey'}
+                        </Button>
+                        <Button variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>
+                    </div>
+                    <FieldError message={error} />
+                </div>
+            )}
+            {reentry.dialog}
+        </li>
+    );
+}
+
+function AddPasskey() {
+    const [open, setOpen] = useState(false);
+    const [name, setName] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [problem, setProblem] = useState<string | null>(null);
+    const errors = usePage().props.errors as Record<string, string> | undefined;
+    const reentry = useReentry();
+    const nameInput = useRef<HTMLInputElement>(null);
+    const message = problem ?? errors?.credential;
+
+    useEffect(() => {
+        if (open) nameInput.current?.focus();
+    }, [open]);
+
+    if (!passkeysSupported()) {
+        return <p className="mt-3 pl-8 text-sm text-muted-foreground">This browser can't make passkeys. Try another browser or device.</p>;
+    }
+
+    function start() {
+        setName(deviceName(navigator.userAgent));
+        setProblem(null);
+        setOpen(true);
+    }
+
+    async function add(event?: FormEvent) {
+        event?.preventDefault();
+        setBusy(true);
+        setProblem(null);
+        let options;
+        try {
+            options = await fetchOptions('/account/passkeys/options');
+        } catch (error) {
+            setBusy(false);
+            if (error instanceof OptionsRefused && reentry.askIfNeeded(error.errors, () => void add())) return;
+            if (error instanceof OptionsRefused && error.restart) {
+                router.visit('/login');
+                return;
+            }
+            setProblem(error instanceof Error ? error.message : promptFailure(error));
+            return;
+        }
+
+        let credential;
+        try {
+            credential = await navigator.credentials.create({ publicKey: toCreationOptions(options) });
+        } catch (error) {
+            setBusy(false);
+            setProblem(promptFailure(error));
+            return;
+        }
+        if (!credential) {
+            setBusy(false);
+            setProblem(promptFailure(null));
+            return;
+        }
+
+        router.post(
+            '/account/passkeys',
+            { name, credential: JSON.stringify(credentialJson(credential as unknown as BrowserCredential)) },
+            {
+                preserveScroll: true,
+                onSuccess: () => setOpen(false),
+                onError: (refused) => reentry.askIfNeeded(refused, () => void add()),
+                onFinish: () => setBusy(false),
+            },
+        );
+    }
+
+    if (!open) {
+        return (
+            <div className="mt-3 pl-8">
+                <Button variant="outline" onClick={start} aria-controls="add-passkey">Add a passkey</Button>
+                {reentry.dialog}
+            </div>
+        );
+    }
+
+    return (
+        <form id="add-passkey" onSubmit={add} noValidate className="mt-3 grid gap-3 rounded-md bg-muted/60 px-4 py-4 sm:ml-8">
+            <div className="grid max-w-sm gap-1.5">
+                <Label htmlFor="new-passkey-name">Passkey name</Label>
+                <Input id="new-passkey-name" ref={nameInput} required maxLength={60} value={name}
+                    aria-invalid={errors?.name ? true : undefined}
+                    aria-describedby={errors?.name ? undefined : 'new-passkey-hint'}
+                    onChange={(event) => setName(event.target.value)} />
+                {errors?.name
+                    ? <FieldError message={errors.name} />
+                    : <p id="new-passkey-hint" className="text-xs text-muted-foreground">So you can tell your passkeys apart later. Your device asks for your fingerprint, face or PIN next.</p>}
+            </div>
+            <div className="flex flex-wrap gap-2">
+                <Button type="submit" variant="outline" disabled={busy}>
+                    {busy ? 'Waiting for your device…' : 'Add passkey'}
+                </Button>
+                <Button type="button" variant="ghost" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button>
+            </div>
+            <FieldError message={message} />
+            {reentry.dialog}
+        </form>
     );
 }
 
@@ -345,9 +543,15 @@ function NewCodes({ codes }: { codes: string[] }) {
     );
 }
 
-function StartReplacingApp() {
+function AppActions({ hasApp, removable, error }: { hasApp: boolean; removable: boolean; error?: string | undefined }) {
     const [busy, setBusy] = useState(false);
+    const [confirming, setConfirming] = useState(false);
     const reentry = useReentry();
+    const confirmButton = useRef<HTMLButtonElement>(null);
+
+    useEffect(() => {
+        if (confirming) confirmButton.current?.focus();
+    }, [confirming]);
 
     function start() {
         setBusy(true);
@@ -358,19 +562,49 @@ function StartReplacingApp() {
         });
     }
 
+    function remove() {
+        setBusy(true);
+        router.delete('/account/authenticator', {
+            preserveScroll: true,
+            onSuccess: () => setConfirming(false),
+            onError: (errors) => reentry.askIfNeeded(errors, remove),
+            onFinish: () => setBusy(false),
+        });
+    }
+
+    if (confirming) {
+        return (
+            <div id="remove-app-confirm" className="mt-3 grid gap-3 rounded-md bg-muted/60 px-4 py-3 sm:ml-8">
+                <p className="text-sm">Codes from your authenticator app will stop working. You will finish signing in with a passkey.</p>
+                <div className="flex flex-wrap gap-2">
+                    <Button ref={confirmButton} variant="outline" disabled={busy} onClick={remove}>
+                        {busy ? 'Removing…' : 'Remove app'}
+                    </Button>
+                    <Button variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>
+                </div>
+                <FieldError message={error} />
+                {reentry.dialog}
+            </div>
+        );
+    }
+
     return (
-        <div className="mt-3 pl-8">
+        <div className="mt-3 flex flex-wrap gap-2 pl-8">
             <Button variant="outline" disabled={busy} onClick={start}>
-                {busy ? 'Starting…' : 'Replace'}
+                {busy ? 'Starting…' : hasApp ? 'Replace' : 'Set up'}
             </Button>
+            {hasApp && removable && (
+                <Button variant="ghost" onClick={() => setConfirming(true)} aria-controls="remove-app-confirm">Remove</Button>
+            )}
             {reentry.dialog}
         </div>
     );
 }
 
 // A new phone, or a new app: scan the new code; the old app works until a
-// code from the new one is accepted.
-function ReplaceApp({ newApp }: { newApp: NewApp }) {
+// code from the new one is accepted. Without an app, the same steps set
+// one up.
+function ReplaceApp({ newApp, replacing }: { newApp: NewApp; replacing: boolean }) {
     const form = useForm({ code: '' });
     const reentry = useReentry();
     const heading = useRef<HTMLParagraphElement>(null);
@@ -392,18 +626,20 @@ function ReplaceApp({ newApp }: { newApp: NewApp }) {
     return (
         <div className="mt-3 grid gap-4 rounded-md bg-muted/60 px-4 py-4 sm:ml-8">
             <p ref={heading} tabIndex={-1} className="text-sm font-medium outline-none">
-                Your current app keeps working until you enter a code from the new one.
+                {replacing
+                    ? 'Your current app keeps working until you enter a code from the new one.'
+                    : 'Set up an authenticator app as another way to finish signing in.'}
             </p>
             <ol className="list-decimal space-y-3 pl-5 text-sm">
-                <li>Open the authenticator app on your new phone, or a new app.</li>
+                <li>{replacing ? 'Open the authenticator app on your new phone, or a new app.' : 'Open an authenticator app, such as Google Authenticator or Microsoft Authenticator.'}</li>
                 <li>
                     Scan this code.
-                    <img src={newApp.qr} alt="QR code for your new authenticator app" className="mt-2 size-40 rounded-md border bg-white p-1" />
+                    <img src={newApp.qr} alt={replacing ? 'QR code for your new authenticator app' : 'QR code for your authenticator app'} className="mt-2 size-40 rounded-md border bg-white p-1" />
                     <span className="mt-2 block text-muted-foreground">
                         Can't scan it? Enter this key: <code className="font-mono text-foreground break-all">{newApp.secret}</code>
                     </span>
                 </li>
-                <li>Enter the 6-digit code the new app shows.</li>
+                <li>Enter the 6-digit code the {replacing ? 'new ' : ''}app shows.</li>
             </ol>
             <form onSubmit={submit} noValidate className="grid gap-3">
                 <div className="grid max-w-sm gap-1.5">
@@ -416,7 +652,7 @@ function ReplaceApp({ newApp }: { newApp: NewApp }) {
                 </div>
                 <div className="flex flex-wrap gap-2">
                     <Button type="submit" variant="outline" disabled={form.processing}>
-                        {form.processing ? 'Checking…' : 'Replace app'}
+                        {form.processing ? 'Checking…' : replacing ? 'Replace app' : 'Set up app'}
                     </Button>
                     <Button type="button" variant="ghost"
                         onClick={() => router.post('/account/authenticator/cancel', {}, { preserveScroll: true })}>

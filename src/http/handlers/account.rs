@@ -15,6 +15,8 @@ use laravel::db;
 use laravel::hash::Password;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
+use laravel::str::Ulid;
+use laravel::time::Timestamp;
 use laravel::validation::{ValidRequest, invalid};
 use serde::Serialize;
 
@@ -54,12 +56,31 @@ struct Device {
     this_device: bool,
 }
 
+/// One of the person's passkeys, as the page lists it (W1.6).
+#[derive(Serialize)]
+struct Passkey {
+    id: Ulid,
+    name: String,
+    created_at: Timestamp,
+    last_used_at: Option<Timestamp>,
+}
+
 pub async fn show(
     Authenticated(user): Authenticated<User>,
     session: Session,
     request: Request,
 ) -> laravel::Result<Page> {
     let devices = devices(&user, &session, &request).await?;
+    let passkeys: Vec<Passkey> = crate::passkeys::of(user.id)
+        .await?
+        .into_iter()
+        .map(|stored| Passkey {
+            id: stored.id,
+            name: stored.name,
+            created_at: stored.created_at,
+            last_used_at: stored.last_used_at,
+        })
+        .collect();
 
     // Shown once: the next view of the page no longer has them.
     let new_codes = match session.get::<String>(NEW_CODES) {
@@ -76,6 +97,7 @@ pub async fn show(
             devices => devices,
             two_step => props! {
                 app_since => user.mfa_confirmed_at,
+                passkeys => passkeys,
                 recovery_left => recovery::remaining(user.id).await?,
                 recovery_total => recovery::COUNT,
                 recovery_few => recovery::FEW,

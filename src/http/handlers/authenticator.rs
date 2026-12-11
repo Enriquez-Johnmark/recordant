@@ -1,8 +1,10 @@
-//! Replacing the authenticator app from the Account page (W1.6, D-144).
+//! The authenticator app on the Account page (W1.6, D-144): set one up,
+//! replace it, or remove it, each behind a password re-entry (D-143).
 //!
-//! A replacement starts after a password re-entry: a new secret is kept,
-//! encrypted, in the session, and the page shows its QR code in place. A code
-//! from the new app finishes it; until then the old app keeps working.
+//! Setting up or replacing starts with a new secret kept, encrypted, in the
+//! session, and the page shows its QR code in place. A code from the new app
+//! finishes it; until then the old app keeps working. The app can be removed
+//! only by someone with a passkey: it must not be the last way in.
 
 use laravel::auth::Authenticated;
 use laravel::crypt;
@@ -11,7 +13,7 @@ use laravel::prelude::*;
 use laravel::validation::{ValidRequest, invalid};
 use serde::Serialize;
 
-use crate::http::handlers::account;
+use crate::http::handlers::{account, passkeys};
 use crate::models::User;
 use crate::{mfa, reentry};
 
@@ -75,15 +77,38 @@ pub async fn confirm(
 
     User::replace_authenticator(&reentered, user.id, &mfa::encrypt(&secret)?, step).await?;
     session.forget(NEW_SECRET);
-    tracing::info!(
-        target: "recordant::security",
-        user_id = user.id,
-        "authenticator app replaced"
-    );
+    let replaced = user.mfa_confirmed_at.is_some();
+    tracing::info!(target: "recordant::security", user_id = user.id, replaced, "authenticator app set up");
 
     inertia::flash(
         "status",
-        "Your authenticator app has been replaced. Codes from the old one no longer work.",
+        if replaced {
+            "Your authenticator app has been replaced. Codes from the old one no longer work."
+        } else {
+            "Your authenticator app is set up."
+        },
+    )?;
+    Ok(redirect!(account::show))
+}
+
+/// Remove the app, unless it is the person's last way in.
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+) -> laravel::Result<Redirect> {
+    let reentered = reentry::require(&session)?;
+    if user.mfa_confirmed_at.is_none() {
+        return Ok(redirect!(account::show));
+    }
+    if !User::remove_authenticator(&reentered, user.id).await? {
+        invalid!(app => passkeys::LAST_WAY_IN);
+    }
+    session.forget(NEW_SECRET);
+
+    tracing::info!(target: "recordant::security", user_id = user.id, "authenticator app removed");
+    inertia::flash(
+        "status",
+        "Your authenticator app was removed. Its codes no longer work.",
     )?;
     Ok(redirect!(account::show))
 }

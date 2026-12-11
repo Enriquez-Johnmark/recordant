@@ -113,14 +113,32 @@ function xsrfToken(): string {
     return match?.[1] ? decodeURIComponent(match[1]) : '';
 }
 
-/** Why the server would not give options: the step is over, or a message. */
+/**
+ * Why the server would not give options: the step is over, or a message.
+ * `errors` holds the server's validation errors by field, so a page can
+ * ask for a password re-entry (`reentry`) and try again.
+ */
 export class OptionsRefused extends Error {
     readonly restart: boolean;
+    readonly errors: Record<string, string>;
 
-    constructor(message: string, restart: boolean) {
+    constructor(message: string, restart: boolean, errors: Record<string, string> = {}) {
         super(message);
         this.restart = restart;
+        this.errors = errors;
     }
+}
+
+/** The first message for each field of a validation error body. */
+export function firstErrors(detail: unknown): Record<string, string> {
+    const errors = (detail as { errors?: unknown } | null)?.errors;
+    if (!errors || typeof errors !== 'object') return {};
+    const first: Record<string, string> = {};
+    for (const [field, messages] of Object.entries(errors as Record<string, unknown>)) {
+        const message = Array.isArray(messages) ? messages[0] : messages;
+        if (typeof message === 'string') first[field] = message;
+    }
+    return first;
 }
 
 /** Ask the server for a ceremony's options. */
@@ -132,9 +150,9 @@ export async function fetchOptions(url: string): Promise<Json> {
     });
     if (response.ok) return response.json() as Promise<Json>;
 
-    const detail = await response.json().catch(() => null);
-    const errors = detail?.errors ? Object.values(detail.errors).flat().join(' ') : '';
-    if (errors) throw new OptionsRefused(errors, false);
+    const errors = firstErrors(await response.json().catch(() => null));
+    const message = Object.values(errors).join(' ');
+    if (message) throw new OptionsRefused(message, false, errors);
     if (response.status === 429) throw new OptionsRefused('Too many tries. Wait a minute, then try again.', false);
     throw new OptionsRefused('This sign-in has ended. Start again with your password.', true);
 }

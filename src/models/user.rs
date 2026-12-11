@@ -36,6 +36,28 @@ pub struct User {
 }
 
 impl User {
+    /// Remove the person's authenticator app (W1.6, D-144), unless it is
+    /// their last way to pass the second step: only someone with a passkey
+    /// can. False when nothing was removed. A dangerous action: it takes a
+    /// re-entry proof.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn remove_authenticator(
+        _reentered: &crate::reentry::Reentered,
+        user_id: i64,
+    ) -> laravel::Result<bool> {
+        let removed = db::query!(
+            "UPDATE users SET mfa_secret = NULL, mfa_confirmed_at = NULL, mfa_last_step = NULL
+             WHERE id = {user_id} AND mfa_confirmed_at IS NOT NULL
+               AND EXISTS (SELECT 1 FROM passkeys WHERE user_id = {user_id})"
+        )
+        .update()
+        .await?;
+        Ok(removed == 1)
+    }
+
     /// Put a new authenticator app in place of the person's old one (W1.6,
     /// D-144). `encrypted_secret` is the new secret as `mfa::encrypt` gives
     /// it, and `step` the step of the code that proved it, so that code

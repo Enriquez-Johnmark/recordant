@@ -3,7 +3,8 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    account, auth, authenticator, console, home, inbox, passwords, reentry, uploads, verification,
+    account, auth, authenticator, console, home, inbox, passkeys, passwords, reentry, uploads,
+    verification,
 };
 use crate::http::middleware::{end_long_sessions, require_staff};
 
@@ -71,6 +72,18 @@ pub fn routes(route: &mut Router) {
                 .post("/account/authenticator/confirm", authenticator::confirm)
                 .middleware(Throttle::per_minute(10).bucket("account-two-step"));
             route.post("/account/authenticator/cancel", authenticator::cancel);
+            route
+                .delete("/account/authenticator", authenticator::destroy)
+                .middleware(Throttle::per_minute(10).bucket("account-two-step"));
+            route
+                .post("/account/passkeys/options", passkeys::options)
+                .middleware(Throttle::per_minute(10).bucket("account-two-step"));
+            route
+                .post("/account/passkeys", passkeys::store)
+                .middleware(Throttle::per_minute(10).bucket("account-two-step"));
+            route
+                .delete("/account/passkeys/{passkey}", passkeys::destroy)
+                .middleware(Throttle::per_minute(10).bucket("account-two-step"));
 
             // Password re-entry before dangerous actions (W1.9, D-143).
             route

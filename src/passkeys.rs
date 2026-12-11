@@ -214,11 +214,50 @@ pub async fn record_use(user_id: i64, result: &AuthenticationResult) -> laravel:
     Ok(true)
 }
 
-/// Remove passkey `id` of `user_id`. False if it is not theirs. A dangerous
-/// action: it takes a password re-entry.
-pub async fn remove(_reentered: &Reentered, user_id: i64, id: Ulid) -> laravel::Result<bool> {
-    let removed = db::query!("DELETE FROM passkeys WHERE user_id = {user_id} AND id = {id}")
-        .delete()
-        .await?;
-    Ok(removed == 1)
+/// What became of a request to remove a passkey.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Removal {
+    Removed,
+    /// It is the person's last way to pass the second step: another
+    /// passkey or an authenticator app comes first (D-144). Recovery codes
+    /// do not count; they only stand in for one.
+    LastWayIn,
+    /// The person has no passkey with that id.
+    NotFound,
+}
+
+/// Remove passkey `id` of `user`, unless it is their last way in. A
+/// dangerous action: it takes a password re-entry.
+///
+/// Two removals sent at the same moment could each see the other's passkey
+/// still there. Only the person can send them, in their own session and
+/// after typing their password, and they could change every way in anyway;
+/// the next sign-in then asks them to set one up again, as after a reset.
+///
+/// # Errors
+///
+/// Returns the query's error.
+pub async fn remove(_reentered: &Reentered, user: &User, id: Ulid) -> laravel::Result<Removal> {
+    let user_id = user.id;
+    let has_app = user.mfa_confirmed_at.is_some();
+    let removed = db::query!(
+        "DELETE FROM passkeys WHERE user_id = {user_id} AND id = {id}
+           AND ({has_app} OR EXISTS (
+                 SELECT 1 FROM passkeys other WHERE other.user_id = {user_id} AND other.id <> {id}))"
+    )
+    .delete()
+    .await?;
+    if removed == 1 {
+        return Ok(Removal::Removed);
+    }
+
+    let exists = db::query!("SELECT 1 FROM passkeys WHERE user_id = {user_id} AND id = {id}")
+        .select_one()
+        .await?
+        .is_some();
+    Ok(if exists {
+        Removal::LastWayIn
+    } else {
+        Removal::NotFound
+    })
 }

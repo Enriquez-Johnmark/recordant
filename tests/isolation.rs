@@ -222,6 +222,30 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         None,
     ),
     (
+        "DELETE",
+        "/account/authenticator",
+        Sweep::NoCompanyData("removes the person's own authenticator app (W1.6)"),
+        None,
+    ),
+    (
+        "POST",
+        "/account/passkeys/options",
+        Sweep::NoCompanyData("options for another passkey of the person's own (W1.6)"),
+        None,
+    ),
+    (
+        "POST",
+        "/account/passkeys",
+        Sweep::NoCompanyData("keeps another passkey of the person's own (W1.6)"),
+        None,
+    ),
+    (
+        "DELETE",
+        "/account/passkeys/{passkey}",
+        Sweep::NoCompanyData("removes one of the person's own passkeys; another's is a 404 (W1.6)"),
+        None,
+    ),
+    (
         "POST",
         "/confirm-password",
         Sweep::NoCompanyData("checks the person's own password before a dangerous action (W1.9)"),
