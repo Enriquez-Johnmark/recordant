@@ -1,0 +1,13 @@
+# cargo audit reads Cargo.lock, which also lists optional dependencies that
+# nothing turns on. Each exception names the advisory, why it does not reach
+# the built program, and the decision that accepted it. cargo deny, which
+# checks the real build graph, still covers every advisory.
+
+[advisories]
+ignore = [
+    # chrono is unmaintained. It is in Cargo.lock only as an optional
+    # dependency of serde_with (through webauthn-rs, W1.6), whose chrono
+    # feature is off: `cargo tree -i chrono -e all --target all` prints
+    # nothing. Remove this line if chrono is ever built (D-144).
+    "RUSTSEC-2026-0543",
+]
