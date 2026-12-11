@@ -14,6 +14,18 @@ _Avoid_: Tenant, account, organisation, workspace
 A user's place in a Company, with that Company's roles and Folder access. One user may belong to several Companies and switches between them; each request works in one Company only (D-124).
 _Avoid_: Account, seat, tenant user
 
+**Suspended company**:
+A Company whose people cannot sign in, set by Recordant staff. Every record is kept, and reactivating it restores access unchanged.
+_Avoid_: Deleted company, disabled company, closed account
+
+**Recordant staff**:
+Our own people, who manage Companies. They never belong to a Company and never see its Documents.
+_Avoid_: Admin, support, superuser
+
+**Staff console**:
+Where Recordant staff create, suspend and reactivate Companies and see how much each uses.
+_Avoid_: Admin panel, back office, dashboard
+
 ### Capture
 
 **Inbox item**:
@@ -121,7 +133,7 @@ A Restricted folder whose contents even company admins cannot see unless they ad
 _Avoid_: Secret folder, hidden folder
 
 **Support access**:
-Time-limited, read-only access to a company's Documents by our staff, approved by that company's admin.
+Time-limited, read-only access to a company's Documents by Recordant staff, approved by that company's admin.
 _Avoid_: Impersonation, log in as user, admin override
 
 ### Document memory

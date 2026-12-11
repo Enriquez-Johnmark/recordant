@@ -650,7 +650,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 
 #### W1.1 — Companies and our staff console
 
-**Status:** In progress. Done: the company record, staff accounts (`staff:create`), suspension, and the console's routes and tests. Left: the console's design, which waits for the design decisions now under discussion. · **Features:** F1.1, F1.13 · **Decisions:** D-095, D-124 · **Depends on:** W1.2
+**Status:** In progress. Done: the company record, staff accounts (`staff:create`), suspension, and the console's routes and tests. Left: the console's design (D-139). · **Features:** F1.1, F1.13 · **Decisions:** D-095, D-124, D-139, D-140 · **Depends on:** W1.2
 
 **Objective:** Each client organisation is a company, created by our staff, who can manage companies but never see their documents.
 
