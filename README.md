@@ -128,6 +128,15 @@ node tests/browser/inbox-flow.cjs /tmp/recordant-shots
 
 The demo sign-in is `demo@acme.test` with the password `correct horse battery`. It is for local use only.
 
+The staff console's browser check signs in as a staff account, then creates, sorts, suspends and reactivates companies, and checks the keyboard path and the phone layout. It needs only the web server, on a database with no companies:
+
+```bash
+./target/debug/recordant migrate:fresh
+./target/debug/recordant staff:create ops@recordant.test "Maria Santos"
+psql postgres://recordant:recordant@127.0.0.1/recordant -c "UPDATE users SET password = '$(node -e "console.log(require('bcryptjs').hashSync('correct horse battery', 10))")', email_verified_at = now() WHERE email = 'ops@recordant.test'"
+node tests/browser/console-flow.cjs /tmp/recordant-console
+```
+
 ## Where things are in the code
 
 | Path | What |
@@ -144,7 +153,7 @@ The demo sign-in is `demo@acme.test` with the password `correct horse battery`. 
 | `src/jobs/scan_upload.rs` | The worker's job: hash, check the real file type, move to the documents bucket, record |
 | `resources/js/lib/uploader.ts` | Browser side of the resumable upload |
 | `resources/js/pages/Inbox.tsx`, `resources/js/components/filing-panel.tsx` | The Inbox and the filing panel |
-| `tests/` | Rust tests (see [TESTING.md](TESTING.md)); `tests/browser/` holds the browser check |
+| `tests/` | Rust tests (see [TESTING.md](TESTING.md)); `tests/browser/` holds the browser checks |
 | `AGENTS.md`, `.agents/skills/` | Instructions and skills for coding agents; Claude Code finds the skills through `.claude/skills/` ([.agents/skills/README.md](.agents/skills/README.md)) |
 | `scripts/check.sh` | Every CI check, run locally before a push |
 | `deny.toml` | Licence, source and advisory rules for `cargo deny` |

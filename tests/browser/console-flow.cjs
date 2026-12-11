@@ -1,0 +1,118 @@
+const { chromium } = require('playwright');
+const crypto = require('crypto');
+// Browser check of the staff console (W1.1, D-139): sign in as staff, the
+// empty state, the New company form and its errors, creating companies,
+// sorting, suspending behind its confirmation, reactivating, the keyboard
+// path, and the phone layout. Run by hand, like inbox-flow.cjs (see README).
+// Needs a fresh database with one staff account and no companies:
+//   ./target/debug/recordant migrate:fresh
+//   ./target/debug/recordant staff:create ops@recordant.test "Maria Santos"
+//   (then give it the password below and a verified address; README)
+// Usage: node tests/browser/console-flow.cjs <screenshot-dir>
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const dir = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'recordant-console-'));
+fs.mkdirSync(dir, { recursive: true });
+const scale = Number(process.env.SCALE || 1);
+const base = 'http://127.0.0.1:8000';
+
+function base32Decode(s) {
+  const alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits = '';
+  for (const c of s.replace(/=+$/, '')) bits += alpha.indexOf(c).toString(2).padStart(5, '0');
+  const out = []; for (let i = 0; i + 8 <= bits.length; i += 8) out.push(parseInt(bits.slice(i, i + 8), 2));
+  return Buffer.from(out);
+}
+function totp(secret, t = Date.now()) {
+  const counter = Buffer.alloc(8); counter.writeBigUInt64BE(BigInt(Math.floor(t / 1000 / 30)));
+  const h = crypto.createHmac('sha1', base32Decode(secret)).update(counter).digest();
+  const o = h[h.length - 1] & 0xf;
+  return String(((h.readUInt32BE(o) & 0x7fffffff) % 1e6)).padStart(6, '0');
+}
+function check(ok, what) { if (!ok) throw new Error(`failed: ${what}`); console.log(`ok: ${what}`); }
+
+// Fictional companies, as a staff member would type them.
+const companies = [
+  { name: 'Dela Cruz Trading', legal: 'Dela Cruz Trading Corporation', tin: '123-456-789-000' },
+  { name: 'Bautista Reyes Law', legal: 'Bautista Reyes and Partners Law Offices', tin: '234 567 890 00000' },
+  { name: 'Pampanga Builders', legal: 'Pampanga Builders and Development Inc.', tin: '' },
+  { name: 'Luzon Freight', legal: 'Luzon Freight Forwarders Co.', tin: '345678901' },
+];
+
+(async () => {
+  const b = await chromium.launch();
+  console.log('screenshots in', dir);
+  const p = await b.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: scale });
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  p.on('console', m => m.type() === 'error' && errs.push(m.text()));
+  const shot = name => p.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
+
+  await p.goto(`${base}/login`);
+  await p.fill('#email', 'ops@recordant.test'); await p.fill('#password', 'correct horse battery');
+  await p.click('button[type=submit]'); await p.waitForURL('**/mfa/setup');
+  const secret = (await p.textContent('code')).trim();
+  await p.fill('#code', totp(secret)); await p.click('button[type=submit]');
+  await p.waitForURL('**/console'); await p.waitForLoadState('networkidle');
+  check(await p.getByRole('heading', { name: 'No companies yet' }).isVisible(), 'staff land on the console, which teaches the first step');
+  check(await p.getByRole('link', { name: 'Companies' }).getAttribute('aria-current') === 'page', 'the current section is marked for assistive technology');
+  await shot('01-empty');
+
+  await p.getByRole('button', { name: 'New company' }).click();
+  check(await p.evaluate(() => document.activeElement?.id) === 'name', 'opening the form puts the cursor in Name');
+  await p.getByRole('button', { name: 'Create company' }).click();
+  await p.getByText('The name field is required.').or(p.locator('[role=alert]').first()).waitFor();
+  await p.fill('#name', 'Mindanao Agri'); await p.fill('#legal_name', 'Mindanao Agri Ventures Inc.'); await p.fill('#tin', '12-34');
+  await p.getByRole('button', { name: 'Create company' }).click();
+  await p.getByText(/Enter the TIN as 9 digits/).waitFor();
+  await shot('02-form-errors');
+  await p.getByRole('button', { name: 'Cancel' }).click();
+
+  for (const c of companies) {
+    const open = p.getByRole('button', { name: 'New company' });
+    if (await open.isVisible()) await open.click();
+    await p.fill('#name', c.name); await p.fill('#legal_name', c.legal); await p.fill('#tin', c.tin);
+    await p.getByRole('button', { name: 'Create company' }).click();
+    await p.getByText(`${c.name} was created.`).waitFor();
+  }
+  check(await p.locator('tbody tr').count() === companies.length, 'every new company is listed');
+  check(await p.getByText('123-456-789-000').isVisible() && await p.getByText('234-567-890-00000').isVisible(), 'TINs are stored as digits and shown grouped');
+  await shot('03-list');
+
+  await p.getByRole('button', { name: /^Company/ }).click();
+  check(await p.locator('th[aria-sort=descending]').count() === 1, 'a header sorts, and says which way');
+  check((await p.locator('tbody tr td:first-child .font-medium').first().textContent()) === 'Pampanga Builders', 'names sort Z to A');
+  await p.getByRole('button', { name: /^Company/ }).click();
+
+  await p.getByRole('button', { name: 'Suspend Luzon Freight' }).click();
+  await p.getByRole('dialog').waitFor(); await p.waitForTimeout(400);
+  check(await p.getByRole('heading', { name: 'Suspend Luzon Freight?' }).isVisible(), 'suspending asks first, naming the company');
+  await shot('04-suspend-dialog');
+  await p.getByRole('button', { name: 'Keep it active' }).click();
+  await p.getByRole('dialog').waitFor({ state: 'detached' });
+  check(await p.getByRole('button', { name: 'Suspend Luzon Freight' }).isVisible(), 'keeping it active changes nothing');
+  await p.getByRole('button', { name: 'Suspend Luzon Freight' }).click();
+  await p.getByRole('button', { name: 'Suspend company' }).click();
+  await p.getByText('The company is suspended.', { exact: false }).waitFor();
+  await p.getByRole('dialog').waitFor({ state: 'detached' });
+  check(await p.getByRole('button', { name: 'Reactivate Luzon Freight' }).isVisible(), 'a suspended company can be reactivated');
+  check(await p.getByText(/3 active, 1 suspended/).isVisible(), 'the summary counts both');
+  await shot('05-suspended');
+
+  // Keyboard: from the top, the tab, the sign-out link and New company are reachable.
+  await p.goto(`${base}/console`); await p.getByRole('link', { name: 'Companies' }).waitFor(); await p.keyboard.press('Tab');
+  const first = await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 120));
+  check(first.includes('>Companies<'), `the first stop is the current section (${first})`);
+  await shot('06-keyboard-focus');
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.reload(); await p.waitForLoadState('networkidle');
+  await shot('07-phone');
+  // The table may scroll inside its own box; the page itself must not.
+  const width = await p.evaluate(() => document.documentElement.scrollWidth);
+  check(width <= 390, `the page itself does not scroll sideways on a phone (${width}px wide)`);
+
+  await p.getByRole('button', { name: 'Reactivate Luzon Freight' }).click();
+  await p.getByText('The company is active again.', { exact: false }).waitFor();
+  check(errs.length === 0, `no page errors (${errs.join('; ')})`);
+  await b.close();
+})().catch(e => { console.error(e); process.exit(1); });

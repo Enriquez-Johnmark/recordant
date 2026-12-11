@@ -202,7 +202,7 @@ Other checks in `scripts/check.sh` and CI:
 | CodeQL (`.github/workflows/codeql.yml`) | Code scanning of Rust, TypeScript and workflows; any finding fails the run, except two reviewed false positives limited by file (D-138): made-up passwords in tests, and the one SHA-1 the breach check needs |
 | `scripts/check-the-checks.sh` | Every check above fails on a planted break, for that reason: 20 breaks (runs weekly and when a check changes) |
 
-`tests/browser/inbox-flow.cjs` is the browser check of the whole flow (see README). It is run by hand for now; it joins CI with the Playwright suite (Q7).
+`tests/browser/inbox-flow.cjs` is the browser check of the whole Inbox flow, and `tests/browser/console-flow.cjs` of the staff console: the empty state, form errors, creating, sorting, suspending behind its confirmation, reactivating, the keyboard path, and no sideways scrolling on a phone (see README). They are run by hand for now; they join CI with the Playwright suite (Q7).
 
 ## 6. Checking that a test can fail
 
