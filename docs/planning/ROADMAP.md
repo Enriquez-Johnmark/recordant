@@ -98,7 +98,7 @@ These come from decisions and are not repeated on each item.
 | Stage | Theme | Work items | Ends with | Status |
 |---|---|---|---|---|
 | 0 | Framework spike and skeleton | W0.1–W0.8 | **Gate 0:** spike passed or fallback chosen | **Gate 0 passed** (D-133); W0.3 partly done; W0.8 done except staging (CT-08) |
-| 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Pending |
+| 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Pending: W1.2, W1.3, W1.8, W1.11, W1.12 done; next W1.1 (order in §7, Stage 1); W1.10 waits for W2.4 |
 | 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | Pending |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
@@ -637,6 +637,16 @@ Goal: prove that Laravel for Rust can carry Recordant before anything else is bu
 ### Stage 1 — Accounts, companies, login and isolation
 
 Goal: two companies fully isolated, with tests. Build order starts with the company guard (D-104). **Ends with:** two companies fully isolated; the isolation suite blocks every release.
+
+**Order from here.** Done: W1.2, W1.3, W1.8, W1.11, W1.12. Next, in this order:
+1. **W1.1** companies and the staff console. It unblocks W1.4 and then W1.5, and it holds the hardest open question: how a company row is created under forced row-level security.
+2. **W1.7** sessions. Small: the 60-minute idle limit exists; add the 12-hour limit, a company's shorter idle time, and ending other sessions.
+3. **W1.9** password re-entry, before role changes get pages (W7.1). Failed re-entries count toward the W1.3 lock.
+4. **W1.6** passkeys and recovery codes.
+5. **W1.4** invitations (needs W1.1), then **W1.5** the company switcher (needs W1.4 and W1.6).
+6. **W1.10** the Security log, once the Stage 2 log writer (W2.4) exists. Stage 1 closes then.
+
+W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A, so it can start alongside the rest of Stage 1.
 
 #### W1.1 — Companies and our staff console
 
@@ -2913,7 +2923,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 
 #### Q6 — Security verification
 
-**Status:** Partly done · **Starts in:** Stage 0 · **Decisions:** D-047, D-051, D-052, D-058, D-103, RK-77 · **Depends on:** Q1
+**Status:** Partly done · **Starts in:** Stage 0 · **Decisions:** D-047, D-051, D-052, D-058, D-103, D-138, RK-77 · **Depends on:** Q1
 
 **Objective:** Known weaknesses in our code, our dependencies and our servers are found automatically, and the app is attacked on purpose before clients use it.
 
@@ -2940,7 +2950,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 - [x] `cargo deny`, `cargo audit`, `npm audit` and gitleaks run in CI for the spike.
 - [x] GitHub Actions pinned by full commit SHA.
 - [ ] Automatic dependency update pull requests switched on (waits until changes go through pull requests, Q1).
-- [x] CodeQL (Rust, TypeScript, workflows) and Semgrep (registry rules plus [`.semgrep/recordant.yml`](../../.semgrep/recordant.yml)) running in CI; any finding fails the run (W0.8).
+- [x] CodeQL (Rust, TypeScript, workflows) and Semgrep (registry rules plus [`.semgrep/recordant.yml`](../../.semgrep/recordant.yml)) running in CI; any finding fails the run (W0.8). The CodeQL step lets through only two reviewed false positives, each limited by file: made-up passwords in the tests (`tests/`, `src/testing.rs`), and the one SHA-1 the breach check needs (`src/passwords.rs`, at most one finding). Either rule anywhere else, a second SHA-1, or any other finding still fails (D-138).
 - [x] `npm audit signatures` checks the signature and provenance of every npm package (W0.8).
 - [ ] Container image scanning in CI (from W3.4).
 - [ ] ZAP baseline on staging deploys; header and cookie tests in CI.
