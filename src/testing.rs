@@ -98,7 +98,8 @@ pub mod fixtures {
     }
 
     /// Sign `user` in through both steps, password then an authenticator
-    /// code, enrolling an authenticator first if they have none, and return
+    /// code, enrolling an authenticator first if they have none and saving
+    /// recovery codes if they never had any, and return
     /// the last response: its cookies carry the signed-in session. Unlike
     /// `acting_as`, the session is a real one, so a password change ends it.
     ///
@@ -135,6 +136,20 @@ pub mod fixtures {
             .await;
         if !signed_in.status().is_redirection() || redirects_to(&signed_in, "/login/mfa") {
             return Err(laravel::Error::msg("the code step was refused"));
+        }
+
+        // Someone who never had recovery codes is shown ten and says they
+        // have saved them (W1.6, D-144).
+        if redirects_to(&signed_in, "/mfa/recovery-codes") {
+            let saved = app
+                .post("/mfa/recovery-codes")
+                .with_cookies_from(&signed_in)
+                .form([("saved", "1")])
+                .await;
+            if !saved.status().is_redirection() || redirects_to(&saved, "/login") {
+                return Err(laravel::Error::msg("saving the recovery codes was refused"));
+            }
+            return Ok(saved);
         }
 
         Ok(signed_in)

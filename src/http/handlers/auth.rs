@@ -3,10 +3,13 @@
 //!
 //! The password step does not log the user in. It records a pending user in
 //! the session for five minutes; only a valid code (or, on first sign-in,
-//! enrolling an authenticator app) completes `auth.login`. Remember-me is not
+//! enrolling an authenticator app) completes `auth.login`. A person who has
+//! never had recovery codes is shown ten after that step, and is signed in
+//! once they say they have saved them (D-144). Remember-me is not
 //! offered, so `SESSION_LIFETIME=60` is a hard 60-minute idle timeout.
 
 use laravel::auth::{Auth, EmailVerification, MustVerifyEmail};
+use laravel::crypt;
 use laravel::db;
 use laravel::hash::Password;
 use laravel::inertia::{self, Inertia, Page, props};
@@ -23,7 +26,10 @@ use crate::{lockout, mfa, recovery, reentry, sessions, tenancy};
 const PENDING_USER: &str = "mfa.pending_user";
 const PENDING_SINCE: &str = "mfa.pending_since";
 const SETUP_SECRET: &str = "mfa.setup_secret";
+const UNSAVED_CODES: &str = "mfa.unsaved_codes";
 const PENDING_SECONDS: u64 = 5 * 60;
+/// Time to write down the recovery codes, once the second step is passed.
+const SAVING_SECONDS: u64 = 15 * 60;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -40,6 +46,13 @@ pub struct Login {
 pub struct Code {
     #[validate(required, max_length(16))]
     code: String,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct SavedCodes {
+    #[validate(accepted)]
+    saved: bool,
 }
 
 #[laravel::input]
@@ -80,7 +93,9 @@ pub async fn login(
     }
 
     session.regenerate()?;
-    session.forget(SETUP_SECRET);
+    // Nothing from an earlier, unfinished sign-in in this browser carries
+    // over to this person: not an enrolment, not a passed second step.
+    forget_pending(&session);
     session.put(PENDING_USER, user.id);
     session.put(PENDING_SINCE, mfa::now());
 
@@ -100,7 +115,12 @@ async fn pending_user(session: &Session) -> laravel::Result<Option<User>> {
         return Ok(None);
     };
 
-    if mfa::now().saturating_sub(since) > PENDING_SECONDS {
+    let window = if session.get::<String>(UNSAVED_CODES).is_some() {
+        SAVING_SECONDS
+    } else {
+        PENDING_SECONDS
+    };
+    if mfa::now().saturating_sub(since) > window {
         forget_pending(session);
         return Ok(None);
     }
@@ -136,6 +156,48 @@ fn forget_pending(session: &Session) {
     session.forget(PENDING_USER);
     session.forget(PENDING_SINCE);
     session.forget(SETUP_SECRET);
+    session.forget(UNSAVED_CODES);
+}
+
+/// The second step is passed. Someone who has never had recovery codes gets
+/// ten now, kept encrypted in the session until they say they have saved
+/// them; everyone else is signed in.
+async fn second_step_passed(
+    auth: &Auth<User>,
+    verification: &EmailVerification<User>,
+    session: &Session,
+    user: &User,
+) -> laravel::Result<Redirect> {
+    if recovery::has_any(user.id).await? {
+        return finish(auth, verification, session, user).await;
+    }
+
+    // Kept with the person's id, so they never serve anyone else.
+    session.put(
+        UNSAVED_CODES,
+        crypt::encrypt((user.id, recovery::new_codes()))?,
+    );
+    session.put(PENDING_SINCE, mfa::now());
+    Ok(Redirect::to("/mfa/recovery-codes"))
+}
+
+/// The codes waiting to be saved, for the pending user.
+async fn unsaved_codes(session: &Session) -> laravel::Result<Option<(User, Vec<String>)>> {
+    let Some(user) = pending_user(session).await? else {
+        return Ok(None);
+    };
+    let Some(stored) = session.get::<String>(UNSAVED_CODES) else {
+        return Ok(None);
+    };
+
+    // A second lock behind the password step's clearing: only the person
+    // whose second step made the codes can save them.
+    let (owner, codes): (i64, Vec<String>) = crypt::decrypt(&stored)?;
+    if owner != user.id {
+        return Ok(None);
+    }
+
+    Ok(Some((user, codes)))
 }
 
 async fn finish(
@@ -230,7 +292,7 @@ pub async fn verify_challenge(
     }
 
     rate_limit::clear(&key).await?;
-    finish(&auth, &verification, &session, &user).await
+    second_step_passed(&auth, &verification, &session, &user).await
 }
 
 /// The second step with a recovery code in place of the app (D-144). Wrong
@@ -266,6 +328,31 @@ pub async fn verify_recovery(
         .queue(RecoveryCodeUsed::new(&user.name, remaining))
         .await?;
 
+    finish(&auth, &verification, &session, &user).await
+}
+
+/// The new recovery codes, shown once before the person is signed in.
+pub async fn show_recovery_codes(session: Session) -> laravel::Result<Response> {
+    match unsaved_codes(&session).await? {
+        Some((_, codes)) => {
+            Ok(inertia::render("auth/RecoveryCodes", props! { codes => codes }).into_response())
+        }
+        None => Ok(Redirect::to("/login").into_response()),
+    }
+}
+
+/// "I've saved these": the codes start to work and the person is signed in.
+pub async fn save_recovery_codes(
+    auth: Auth<User>,
+    verification: EmailVerification<User>,
+    session: Session,
+    _form: ValidRequest<SavedCodes>,
+) -> laravel::Result<Redirect> {
+    let Some((user, codes)) = unsaved_codes(&session).await? else {
+        return Ok(Redirect::to("/login"));
+    };
+
+    recovery::store(user.id, &codes).await?;
     finish(&auth, &verification, &session, &user).await
 }
 
@@ -327,7 +414,7 @@ pub async fn confirm_setup(
     .await?;
 
     rate_limit::clear(&key).await?;
-    finish(&auth, &verification, &session, &user).await
+    second_step_passed(&auth, &verification, &session, &user).await
 }
 
 pub async fn logout(auth: Auth<User>, inertia: Inertia) -> laravel::Result<Redirect> {

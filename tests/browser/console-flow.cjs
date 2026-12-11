@@ -56,6 +56,8 @@ const companies = [
   await p.click('button[type=submit]'); await p.waitForURL('**/mfa/setup');
   const secret = (await p.textContent('code')).trim();
   await p.fill('#code', totp(secret)); await p.click('button[type=submit]');
+  // First sign-in: save the recovery codes (W1.6).
+  await p.waitForURL('**/mfa/recovery-codes'); await p.check('#saved'); await p.click('button[type=submit]');
   await p.waitForURL('**/console'); await p.waitForLoadState('networkidle');
   check(await p.getByRole('heading', { name: 'No companies yet' }).isVisible(), 'staff land on the console, which teaches the first step');
   check(await p.getByRole('link', { name: 'Companies' }).getAttribute('aria-current') === 'page', 'the current section is marked for assistive technology');

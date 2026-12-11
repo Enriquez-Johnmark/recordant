@@ -40,6 +40,8 @@ function totp(secret, t = Date.now()) {
   await p.click('button[type=submit]'); await p.waitForURL('**/mfa/setup');
   const secret = (await p.textContent('code')).trim();
   await p.fill('#code', totp(secret)); await p.click('button[type=submit]');
+  // First sign-in: save the recovery codes (W1.6).
+  await p.waitForURL('**/mfa/recovery-codes'); await p.check('#saved'); await p.click('button[type=submit]');
   await p.waitForURL('**/inbox'); await p.waitForLoadState('networkidle');
   await shot('inbox-empty');
 

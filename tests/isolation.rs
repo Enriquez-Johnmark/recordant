@@ -90,6 +90,18 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     (
         "GET",
+        "/mfa/recovery-codes",
+        Sweep::NoCompanyData("the person's own new recovery codes, shown once (W1.6)"),
+        None,
+    ),
+    (
+        "POST",
+        "/mfa/recovery-codes",
+        Sweep::NoCompanyData("saves the person's own new recovery codes (W1.6)"),
+        None,
+    ),
+    (
+        "GET",
         "/forgot-password",
         Sweep::NoCompanyData("the form that asks for a reset link"),
         None,

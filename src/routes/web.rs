@@ -18,6 +18,8 @@ pub fn routes(route: &mut Router) {
         route.post("/login/recovery", auth::verify_recovery);
         route.get("/mfa/setup", auth::show_setup);
         route.post("/mfa/setup", auth::confirm_setup);
+        route.get("/mfa/recovery-codes", auth::show_recovery_codes);
+        route.post("/mfa/recovery-codes", auth::save_recovery_codes);
 
         // Password reset (W1.3). Each address gets one link a minute from the
         // framework; these throttles stop one client trying many addresses

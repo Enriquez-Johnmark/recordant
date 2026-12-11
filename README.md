@@ -144,6 +144,12 @@ psql postgres://recordant:recordant@127.0.0.1/recordant -v password_hash="$(node
 node tests/browser/account-flow.cjs /tmp/recordant-account
 ```
 
+The two-step sign-in check (W1.6) enrols an authenticator on the first sign-in, saves the ten recovery codes it shows once (copy, download, the "saved" tick, by keyboard), signs in with one of them, shows it working only once, and opens the codes page on a phone. It needs the staff account of the console check, on a fresh database; it clears the codes with `psql` before the phone pass and waits for the next authenticator step once:
+
+```bash
+node tests/browser/two-step-flow.cjs /tmp/recordant-two-step
+```
+
 ## Where things are in the code
 
 | Path | What |

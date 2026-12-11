@@ -69,6 +69,7 @@ async fn database_sessions_last_60_idle_minutes_on_a_manila_server(
     )
     .update()
     .await?;
+    app::recovery::replace(alice.id).await?;
     let company = fixtures::company("Acme", "acme").await?;
     fixtures::member(company, alice.id, "Staff").await?;
 

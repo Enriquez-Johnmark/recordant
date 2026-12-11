@@ -279,3 +279,211 @@ async fn wrong_recovery_codes_are_slowed_and_count_toward_the_lock(
 
     Ok(())
 }
+
+// New codes after the first second step, shown once.
+
+/// Password and app code for `user`, who has an authenticator `secret`.
+async fn both_steps(app: &Application, email: &str, secret: &str) -> TestResponse {
+    let step = password_step(app, email).await;
+    let code = mfa::code_at(secret, mfa::now()).expect("a code");
+    app.post("/login/mfa")
+        .with_cookies_from(&step)
+        .form([("code", code.as_str())])
+        .await
+}
+
+async fn enrol_with_secret(user: &User) -> laravel::Result<String> {
+    let secret = mfa::new_secret();
+    let encrypted = mfa::encrypt(&secret)?;
+    db::query!(
+        "UPDATE users SET mfa_secret = {encrypted}, mfa_confirmed_at = now() WHERE id = {user.id}"
+    )
+    .update()
+    .await?;
+    Ok(secret)
+}
+
+fn shown_codes(page: &TestResponse) -> Vec<String> {
+    page.assert_inertia()
+        .component("auth/RecoveryCodes")
+        .prop("codes")
+        .and_then(|codes| codes.as_array().cloned())
+        .expect("a codes prop")
+        .iter()
+        .filter_map(|code| code.as_str().map(str::to_owned))
+        .collect()
+}
+
+#[laravel::test]
+async fn new_codes_work_only_once_the_person_says_they_saved_them(
+    app: Application,
+) -> laravel::Result<()> {
+    let ana = fixtures::user("Ana", "ana@example.test").await?;
+    let secret = enrol_with_secret(&ana).await?;
+
+    let passed = both_steps(&app, "ana@example.test", &secret).await;
+    passed
+        .assert_redirect_to("/mfa/recovery-codes")
+        .assert_guest();
+    let page = app
+        .get("/mfa/recovery-codes")
+        .with_cookies_from(&passed)
+        .await;
+    let codes = shown_codes(&page);
+    assert_eq!(codes.len(), 10);
+    assert!(
+        !recovery::has_any(ana.id).await?,
+        "not stored before saving"
+    );
+
+    // The tick is required.
+    app.post("/mfa/recovery-codes")
+        .with_cookies_from(&page)
+        .from("/mfa/recovery-codes")
+        .form([("saved", "0")])
+        .await
+        .assert_invalid(&["saved"])
+        .assert_guest();
+
+    let saved = app
+        .post("/mfa/recovery-codes")
+        .with_cookies_from(&page)
+        .form([("saved", "1")])
+        .await;
+    saved
+        .assert_redirect_to("/inbox")
+        .assert_authenticated_as(&ana);
+
+    // The codes shown are the codes stored, and they are not shown again.
+    assert_eq!(recovery::remaining(ana.id).await?, 10);
+    assert!(recovery::consume(ana.id, &codes[9]).await?);
+    app.travel(31.seconds());
+    both_steps(&app, "ana@example.test", &secret)
+        .await
+        .assert_redirect_to("/inbox");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn leaving_without_saving_stores_nothing_and_the_next_sign_in_shows_new_codes(
+    app: Application,
+) -> laravel::Result<()> {
+    let ana = fixtures::user("Ana", "ana@example.test").await?;
+    let secret = enrol_with_secret(&ana).await?;
+
+    let first = both_steps(&app, "ana@example.test", &secret).await;
+    let first_codes = shown_codes(
+        &app.get("/mfa/recovery-codes")
+            .with_cookies_from(&first)
+            .await,
+    );
+
+    app.travel(31.seconds());
+    let second = both_steps(&app, "ana@example.test", &secret).await;
+    second.assert_redirect_to("/mfa/recovery-codes");
+    let second_codes = shown_codes(
+        &app.get("/mfa/recovery-codes")
+            .with_cookies_from(&second)
+            .await,
+    );
+    assert_ne!(first_codes, second_codes);
+    assert!(!recovery::has_any(ana.id).await?);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_codes_step_needs_a_passed_second_step_by_the_same_person(
+    app: Application,
+) -> laravel::Result<()> {
+    let ana = fixtures::user("Ana", "ana@example.test").await?;
+    let ben = fixtures::user("Ben", "ben@example.test").await?;
+    let secret = enrol_with_secret(&ana).await?;
+    enrol_with_secret(&ben).await?;
+
+    // The password alone does not reach it.
+    let password = password_step(&app, "ben@example.test").await;
+    app.get("/mfa/recovery-codes")
+        .with_cookies_from(&password)
+        .await
+        .assert_redirect_to("/login");
+    app.post("/mfa/recovery-codes")
+        .with_cookies_from(&password)
+        .form([("saved", "1")])
+        .await
+        .assert_redirect_to("/login")
+        .assert_guest();
+
+    // Ana passes her second step; then Ben types his password in the same
+    // browser. Ana's passed step does not sign Ben in.
+    let anas = both_steps(&app, "ana@example.test", &secret).await;
+    anas.assert_redirect_to("/mfa/recovery-codes");
+    let bens = app
+        .post("/login")
+        .with_cookies_from(&anas)
+        .form([
+            ("email", "ben@example.test"),
+            ("password", fixtures::PASSWORD),
+        ])
+        .await;
+    bens.assert_redirect_to("/login/mfa");
+    app.get("/mfa/recovery-codes")
+        .with_cookies_from(&bens)
+        .await
+        .assert_redirect_to("/login");
+    app.post("/mfa/recovery-codes")
+        .with_cookies_from(&bens)
+        .form([("saved", "1")])
+        .await
+        .assert_redirect_to("/login")
+        .assert_guest();
+    assert!(!recovery::has_any(ben.id).await?);
+
+    // Nor does typing her own password again: the second step starts over.
+    app.travel(31.seconds());
+    let anas = both_steps(&app, "ana@example.test", &secret).await;
+    anas.assert_redirect_to("/mfa/recovery-codes");
+    let again = app
+        .post("/login")
+        .with_cookies_from(&anas)
+        .form([
+            ("email", "ana@example.test"),
+            ("password", fixtures::PASSWORD),
+        ])
+        .await;
+    again.assert_redirect_to("/login/mfa");
+    app.post("/mfa/recovery-codes")
+        .with_cookies_from(&again)
+        .form([("saved", "1")])
+        .await
+        .assert_redirect_to("/login")
+        .assert_guest();
+    assert!(!recovery::has_any(ana.id).await?);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn there_are_15_minutes_to_save_the_codes(app: Application) -> laravel::Result<()> {
+    let ana = fixtures::user("Ana", "ana@example.test").await?;
+    let secret = enrol_with_secret(&ana).await?;
+
+    let passed = both_steps(&app, "ana@example.test", &secret).await;
+    app.travel(14.minutes());
+    app.get("/mfa/recovery-codes")
+        .with_cookies_from(&passed)
+        .await
+        .assert_ok();
+
+    app.travel(2.minutes());
+    app.post("/mfa/recovery-codes")
+        .with_cookies_from(&passed)
+        .form([("saved", "1")])
+        .await
+        .assert_redirect_to("/login")
+        .assert_guest();
+    assert!(!recovery::has_any(ana.id).await?);
+
+    Ok(())
+}

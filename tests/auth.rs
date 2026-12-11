@@ -1,8 +1,8 @@
 //! D-122 criterion 4: password, then an authenticator code; 60-minute idle.
 
-use app::mfa;
 use app::models::User;
 use app::testing::fixtures;
+use app::{mfa, recovery};
 use laravel::db;
 use laravel::testing::prelude::*;
 
@@ -10,8 +10,10 @@ async fn user(email: &str) -> laravel::Result<User> {
     fixtures::user("Alice", email).await
 }
 
-/// Give `user` a confirmed authenticator secret and return the plain secret.
+/// Set `user` up as someone who has signed in before: a confirmed
+/// authenticator secret and recovery codes. Returns the plain secret.
 async fn enrol(user: &User) -> laravel::Result<String> {
+    recovery::replace(user.id).await?;
     let secret = mfa::new_secret();
     let encrypted = mfa::encrypt(&secret)?;
     db::query!(
@@ -189,12 +191,31 @@ async fn first_sign_in_enrols_an_authenticator(app: Application) -> laravel::Res
         .to_owned();
 
     let code = mfa::code_at(&secret, mfa::now())?;
-    app.post("/mfa/setup")
+    let enrolled = app
+        .post("/mfa/setup")
         .with_cookies_from(&setup)
         .form([("code", code.as_str())])
+        .await;
+    enrolled
+        .assert_redirect_to("/mfa/recovery-codes")
+        .assert_guest();
+
+    // Then ten recovery codes, once; signed in when they are saved (D-144).
+    let codes = app
+        .get("/mfa/recovery-codes")
+        .with_cookies_from(&enrolled)
+        .await;
+    codes
+        .assert_inertia()
+        .component("auth/RecoveryCodes")
+        .has_count("codes", 10);
+    app.post("/mfa/recovery-codes")
+        .with_cookies_from(&codes)
+        .form([("saved", "1")])
         .await
         .assert_redirect_to("/inbox")
         .assert_authenticated_as(&alice);
+    assert_eq!(recovery::remaining(alice.id).await?, 10);
 
     let stored: Option<String> = db::query!("SELECT mfa_secret FROM users WHERE id = {alice.id}")
         .scalar()
