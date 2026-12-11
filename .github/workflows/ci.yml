@@ -107,6 +107,11 @@ jobs:
       - name: Coverage floors (overall and per security-critical module)
         run: python scripts/check-coverage.py "$RUNNER_TEMP/coverage.json"
 
+      # Coverage runs no doc examples. They hold compile_fail proofs, such as
+      # a password re-entry proof that cannot be made by hand (W1.9).
+      - name: Doc examples
+        run: cargo test --locked --doc
+
   frontend:
     name: TypeScript and front-end build
     runs-on: ubuntu-24.04

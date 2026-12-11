@@ -35,6 +35,9 @@ REQUIRE_STORAGE=1 cargo llvm-cov --locked --json --summary-only --output-path "$
 step "Coverage floors"
 python3 scripts/check-coverage.py "$coverage"
 
+step "Doc examples (compile_fail proofs; coverage runs none)"
+cargo test --locked --doc
+
 step "TypeScript type check"
 npm run --silent typecheck
 

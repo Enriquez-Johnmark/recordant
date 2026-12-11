@@ -89,6 +89,7 @@ seed_users()     { append src/http/handlers/home.rs $'pub async fn planted_users
 seed_staff()     { append src/http/handlers/home.rs 'pub const PLANTED_STAFF: &str = "UPDATE users SET is_staff = true WHERE id = $1";'; }
 seed_ability()   { append src/http/handlers/home.rs $'pub async fn planted_company(session: laravel::prelude::Session) -> laravel::Result<()> {\n    crate::tenancy::current_company(&session, 1).await?;\n    Ok(())\n}'; }
 seed_timefmt()   { append resources/js/pages/Inbox.tsx 'export const plantedClock = (d: Date) => d.toLocaleString();'; }
+seed_doctest()   { sed -i 's/^    _private: (),$/    pub _private: (),/' src/reentry.rs; }
 seed_testhelp()  { append src/http/handlers/console.rs $'pub fn planted_proof() -> crate::reentry::Reentered {\n    crate::testing::reentered()\n}'; }
 seed_guard()     { append src/http/handlers/home.rs $'pub async fn planted_unguarded() -> laravel::Result<()> {\n    laravel::db::query!("SELECT title FROM documents").select().await?;\n    Ok(())\n}'; }
 
@@ -109,6 +110,7 @@ check "Managed PostgreSQL check"   "not all owned by recordant_console"     seed
 check "TypeScript type check"      "TS2322"                                 seed_types     npm run --silent typecheck
 check "Front-end lint"             "no-eval"                                seed_frontlint npm run --silent lint
 check "Front-end unit tests"       "a UTC evening is the next morning in Manila" seed_unit npm test --silent
+check "Doc examples"               "compile fail ... FAILED"                seed_doctest   cargo test --locked --doc
 check "Coverage floors"            "below 100.0%"                           seed_coverage  coverage_run
 check "Licence check (AGPL)"       "AGPL-3.0-only"                          seed_licence   cargo deny check licenses
 check "Semgrep project rules"      "recordant.time-from-the-app-clock"      seed_semgrep   semgrep_run
