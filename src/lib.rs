@@ -9,6 +9,7 @@ pub mod models;
 pub mod passwords;
 pub mod roles;
 pub mod routes;
+pub mod sessions;
 pub mod storage;
 pub mod tenancy;
 pub mod testing;

@@ -3,7 +3,7 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::handlers::{auth, console, home, inbox, passwords, uploads, verification};
-use crate::http::middleware::require_staff;
+use crate::http::middleware::{end_long_sessions, require_staff};
 
 pub fn routes(route: &mut Router) {
     route.get("/", home::show);
@@ -29,40 +29,43 @@ pub fn routes(route: &mut Router) {
             .middleware(Throttle::per_minute(10).bucket("password-reset"));
     });
 
-    route.middleware(Authenticate).group(|route| {
-        route.post("/logout", auth::logout);
+    // Signed-in pages; a session ends 12 hours after sign-in (W1.7).
+    route
+        .middleware((Authenticate, end_long_sessions))
+        .group(|route| {
+            route.post("/logout", auth::logout);
 
-        // Email verification (W1.3): the notice, another link, and the link.
-        route.get("/verify-email", verification::notice);
-        route
-            .post("/verify-email", verification::resend)
-            .middleware(Throttle::per_minute(6).bucket("verification-resend"));
-        route
-            .get("/verify-email/{id}/{hash}", verification::verify)
-            .middleware(Throttle::per_minute(6).bucket("verification-verify"));
+            // Email verification (W1.3): the notice, another link, and the link.
+            route.get("/verify-email", verification::notice);
+            route
+                .post("/verify-email", verification::resend)
+                .middleware(Throttle::per_minute(6).bucket("verification-resend"));
+            route
+                .get("/verify-email/{id}/{hash}", verification::verify)
+                .middleware(Throttle::per_minute(6).bucket("verification-verify"));
 
-        // Company pages only for a verified address (W1.3).
-        route.middleware(RequireVerifiedEmail).group(|route| {
-            route.get("/inbox", inbox::show);
-            route.post("/inbox/{document}/file", inbox::file);
+            // Company pages only for a verified address (W1.3).
+            route.middleware(RequireVerifiedEmail).group(|route| {
+                route.get("/inbox", inbox::show);
+                route.post("/inbox/{document}/file", inbox::file);
 
-            route.post("/uploads", uploads::start);
-            route.get("/uploads/{upload}", uploads::status);
-            route.post("/uploads/{upload}/parts", uploads::sign_parts);
-            route.post("/uploads/{upload}/complete", uploads::complete);
-            route.delete("/uploads/{upload}", uploads::abort);
+                route.post("/uploads", uploads::start);
+                route.get("/uploads/{upload}", uploads::status);
+                route.post("/uploads/{upload}/parts", uploads::sign_parts);
+                route.post("/uploads/{upload}/complete", uploads::complete);
+                route.delete("/uploads/{upload}", uploads::abort);
+            });
+
+            // Our staff console (W1.1). Staff accounts are verified when they are
+            // made (staff:create); 404 for everyone else.
+            route.middleware(require_staff).group(|route| {
+                route.get("/console", console::companies);
+                route.post("/console/companies", console::create_company);
+                route.post("/console/companies/{company}/suspend", console::suspend);
+                route.post(
+                    "/console/companies/{company}/reactivate",
+                    console::reactivate,
+                );
+            });
         });
-
-        // Our staff console (W1.1). Staff accounts are verified when they are
-        // made (staff:create); 404 for everyone else.
-        route.middleware(require_staff).group(|route| {
-            route.get("/console", console::companies);
-            route.post("/console/companies", console::create_company);
-            route.post("/console/companies/{company}/suspend", console::suspend);
-            route.post(
-                "/console/companies/{company}/reactivate",
-                console::reactivate,
-            );
-        });
-    });
 }
