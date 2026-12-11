@@ -46,7 +46,7 @@ export default function AppLayout({ company, inboxCount, children }: { company: 
                     )}
                 </nav>
                 <div className="border-t p-3 text-sm">
-                    <div className="truncate font-medium">{auth.user?.name}</div>
+                    <Link href="/account" className="block truncate font-medium underline-offset-4 hover:underline">{auth.user?.name}</Link>
                     <div className="truncate text-muted-foreground">{company}</div>
                     <Link href="/logout" method="post" as="button" className="mt-2 flex items-center gap-1.5 text-muted-foreground hover:text-foreground">
                         <LogOut className="size-3.5" /> Sign out
