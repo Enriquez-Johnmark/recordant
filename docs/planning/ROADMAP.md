@@ -785,7 +785,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 
 **Acceptance criteria**
 - [x] Idle and absolute limits enforced (time-travel tests): 60 idle minutes in `tests/auth.rs` and `tests/time.rs`, 12 hours from sign-in in `tests/sessions.rs`.
-- [ ] A company's shorter idle time applies to its users.
+- [x] A company's shorter idle time applies to its users (`tests/sessions.rs`; the setting screen comes in W7.1, D-141).
 - [ ] Changing a password ends every other session.
 
 **Tests:** feature tests.
