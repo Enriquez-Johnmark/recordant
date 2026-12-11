@@ -190,7 +190,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "SELECT grantee || ' ' || table_name || ': ' || string_agg(privilege_type, ',' ORDER BY privilege_type) AS v
          FROM information_schema.role_table_grants
          WHERE table_schema = 'public'
-           AND grantee IN ('PUBLIC', 'recordant_app', 'recordant_purge', 'recordant_lookup')
+           AND grantee IN ('PUBLIC', 'recordant_app', 'recordant_purge', 'recordant_lookup', 'recordant_console')
          GROUP BY grantee, table_name
          ORDER BY 1",
     )
@@ -223,7 +223,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     .collect();
     assert_eq!(grants, expected);
 
-    // The lookup role reads two columns of memberships and nothing else.
+    // The lookup role reads who belongs where, whether a company is active
+    // and whether a person is staff (W1.1), and nothing else.
     let lookup_columns = strings(
         "SELECT table_name || '.' || column_name || ': ' || privilege_type AS v
          FROM information_schema.column_privileges
@@ -234,8 +235,46 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     assert_eq!(
         lookup_columns,
         [
+            "companies.id: SELECT",
+            "companies.status: SELECT",
             "memberships.company_id: SELECT",
-            "memberships.user_id: SELECT"
+            "memberships.user_id: SELECT",
+            "users.id: SELECT",
+            "users.is_staff: SELECT"
+        ]
+    );
+
+    // The staff console's role (W1.1, D-095): a company's own record, who
+    // belongs (counted), file sizes, and the preset roles of a new company.
+    // No column of documents, uploads, the log or users: it cannot read
+    // document content even through a bug in the console.
+    let console_columns = strings(
+        "SELECT table_name || '.' || column_name || ': ' || string_agg(privilege_type, ',' ORDER BY privilege_type) AS v
+         FROM information_schema.column_privileges
+         WHERE grantee = 'recordant_console'
+         GROUP BY table_name, column_name
+         ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(
+        console_columns,
+        [
+            "companies.created_at: SELECT",
+            "companies.id: INSERT,SELECT",
+            "companies.legal_name: INSERT,SELECT",
+            "companies.name: INSERT,SELECT",
+            "companies.slug: INSERT,SELECT",
+            "companies.status: SELECT,UPDATE",
+            "companies.suspended_at: SELECT,UPDATE",
+            "companies.tin: INSERT,SELECT",
+            "companies.updated_at: UPDATE",
+            "document_versions.company_id: SELECT",
+            "document_versions.size_bytes: SELECT",
+            "memberships.company_id: SELECT",
+            "roles.abilities: INSERT",
+            "roles.company_id: INSERT",
+            "roles.id: INSERT",
+            "roles.name: INSERT"
         ]
     );
 
@@ -263,7 +302,11 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "app_company_id()",
             "app_user_visible(bigint)",
             "block_changes()",
-            "user_company_ids(bigint)"
+            "console_companies()",
+            "console_create_company(character varying,text,text,text,text)",
+            "console_set_company_status(character varying,text)",
+            "user_company_ids(bigint)",
+            "user_is_suspended(bigint)"
         ]
     );
 
@@ -279,7 +322,7 @@ async fn roles_have_no_special_powers(_app: Application) -> laravel::Result<()> 
                                         OR (rolcanlogin AND rolname <> 'recordant_app')
                                    THEN ' TOO POWERFUL' ELSE ' ok' END AS v
          FROM pg_roles
-         WHERE rolname IN ('recordant_app', 'recordant_purge', 'recordant_lookup')
+         WHERE rolname IN ('recordant_app', 'recordant_purge', 'recordant_lookup', 'recordant_console')
          ORDER BY 1",
     )
     .await?;
@@ -288,6 +331,7 @@ async fn roles_have_no_special_powers(_app: Application) -> laravel::Result<()> 
         roles,
         [
             "recordant_app: ok",
+            "recordant_console: ok",
             "recordant_lookup: ok",
             "recordant_purge: ok"
         ]

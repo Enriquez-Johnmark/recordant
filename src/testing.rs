@@ -60,6 +60,22 @@ pub mod fixtures {
             .ok_or_else(|| laravel::Error::msg("the user just created is gone"))
     }
 
+    /// Create one of our own staff (W1.1, D-139): a verified person with
+    /// [`PASSWORD`] and the staff flag, who belongs to no company.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error, for example for an address already taken.
+    pub async fn staff(name: &str, email: &str) -> laravel::Result<User> {
+        let user = user(name, email).await?;
+        db::query!("UPDATE users SET is_staff = true WHERE id = {user.id}")
+            .update()
+            .await?;
+        User::find(user.id)
+            .await?
+            .ok_or_else(|| laravel::Error::msg("the user just created is gone"))
+    }
+
     /// Create a person who has not yet opened their verification link.
     ///
     /// # Errors

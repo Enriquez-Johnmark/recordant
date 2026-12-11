@@ -20,6 +20,10 @@ pub struct User {
     pub mfa_confirmed_at: Option<Timestamp>,
     #[serde(skip)]
     pub mfa_last_step: Option<i64>,
+    /// Our own staff, who use the staff console and belong to no company
+    /// (W1.1, D-139). Set only by the `staff:create` command.
+    #[default]
+    pub is_staff: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

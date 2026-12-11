@@ -72,16 +72,20 @@ provision
 echo "Migrating as $OWNER (no SUPERUSER, no BYPASSRLS)..."
 DATABASE_URL=$OWNER_URL cargo run --locked --quiet -- migrate
 
-# Test data, written by the administrator. (Forced row-level security stops
-# even the owner from creating a company: how our staff create companies is
-# designed in W1.1.)
+# Companies are created as production creates them (W1.1): by the app's own
+# login, through the staff console's function. Forced row-level security
+# stops even the schema owner from inserting a company directly.
+echo "Creating two companies through the console, as the app's login..."
+created=$(as_app -At \
+  -c "SELECT console_create_company('01KC0000000000000000000ACM', 'Acme', 'Acme Inc.', '123456789000', 'acme')" \
+  -c "SELECT console_create_company('01KC0000000000000000000BRV', 'Bravo', NULL, NULL, 'bravo')" \
+  -c "SELECT count(*) FROM console_companies()")
+[[ "$created" == $'t\nt\n2' ]] || { echo "The console did not create both companies as the app's login (got: $created)" >&2; exit 1; }
+
+# The rest of the test data, written by the administrator.
 admin_check_db <<'SQL'
-INSERT INTO companies (id, name, slug) VALUES
-    ('01KC0000000000000000000ACM', 'Acme', 'acme'),
-    ('01KC0000000000000000000BRV', 'Bravo', 'bravo');
 INSERT INTO users (name, email, password, created_at, updated_at)
     VALUES ('Alice', 'alice@acme.test', 'x', now(), now()), ('Bob', 'bob@bravo.test', 'x', now(), now());
-SELECT add_preset_roles(id) FROM companies;
 INSERT INTO memberships (company_id, user_id, role_id)
     SELECT c.id, u.id, r.id FROM companies c JOIN roles r ON r.company_id = c.id AND r.name = 'Admin', users u
         WHERE c.slug = 'acme' AND u.email = 'alice@acme.test'
@@ -104,6 +108,24 @@ BEGIN
         WHERE p.proname = 'user_company_ids') <> 'recordant_lookup' THEN
         RAISE EXCEPTION 'user_company_ids() is not owned by recordant_lookup';
     END IF;
+    IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
+               WHERE p.proname LIKE 'console\_%' AND r.rolname <> 'recordant_console')
+       OR (SELECT count(*) FROM pg_proc WHERE proname LIKE 'console\_%') <> 3 THEN
+        RAISE EXCEPTION 'the three console functions are not all owned by recordant_console';
+    END IF;
+    IF (SELECT count(*) FROM roles) <> 6 THEN
+        RAISE EXCEPTION 'the console did not give both companies their three preset roles';
+    END IF;
+
+    -- The console's role reads no document content (D-095).
+    SET LOCAL ROLE recordant_console;
+    BEGIN
+        PERFORM title FROM documents;
+        RAISE EXCEPTION 'the console role read document titles';
+    EXCEPTION WHEN insufficient_privilege THEN
+        NULL;
+    END;
+    RESET ROLE;
 
     -- The owner itself is bound by row-level security (it is forced).
     SET LOCAL ROLE $OWNER;
@@ -164,6 +186,7 @@ refused_as_app() {
 }
 refused_as_app "no company is set" "SELECT count(*) FROM memberships"
 refused_as_app "permission denied to set role" "SET ROLE $OWNER"
+refused_as_app "permission denied to set role" "SET ROLE recordant_console"
 refused_as_app "must be owner of table" "ALTER TABLE memberships NO FORCE ROW LEVEL SECURITY"
 refused_as_app "permission denied for table companies" "INSERT INTO companies (id, name, slug) VALUES ('01KC0000000000000000000XYZ', 'x', 'x')"
 seen=$(as_app -At -c "BEGIN" -c "SELECT set_config('app.company_id', '01KC0000000000000000000ACM', true)" -c "SELECT count(*) FROM memberships" -c "COMMIT" | sed -n 2p)
