@@ -58,6 +58,57 @@ impl User {
         Ok(removed == 1)
     }
 
+    /// Reset the two-step sign-in of the person with `email`, for the
+    /// operator command `mfa:reset` only (W1.6, D-144): remove their app,
+    /// passkeys and recovery codes, and sign them out everywhere (their
+    /// sessions and remember-me token). One statement, so all of it happens
+    /// or none. Returns the person's id and what was removed, as JSON for
+    /// the log, or `None` when no account has that address.
+    ///
+    /// A company admin's reset is `factors::reset_member`, inside the
+    /// company guard.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn reset_two_step_by_operator(
+        email: &str,
+    ) -> laravel::Result<Option<(i64, serde_json::Value)>> {
+        let row = db::query!(
+            "WITH person AS (
+                 SELECT id, mfa_confirmed_at IS NOT NULL AS had_app
+                 FROM users WHERE email = {email} FOR UPDATE
+             ), cleared_app AS (
+                 UPDATE users
+                 SET mfa_secret = NULL, mfa_confirmed_at = NULL, mfa_last_step = NULL, remember_token = NULL
+                 WHERE id IN (SELECT id FROM person) RETURNING id
+             ), gone_passkeys AS (
+                 DELETE FROM passkeys WHERE user_id IN (SELECT id FROM person) RETURNING id
+             ), gone_codes AS (
+                 DELETE FROM recovery_codes WHERE user_id IN (SELECT id FROM person) RETURNING used_at
+             ), gone_sessions AS (
+                 DELETE FROM sessions WHERE user_id IN (SELECT id FROM person) RETURNING id
+             )
+             SELECT p.id,
+                    jsonb_build_object(
+                        'user_id', p.id,
+                        'by', 'operator',
+                        'app', p.had_app,
+                        'passkeys', (SELECT count(*) FROM gone_passkeys),
+                        'recovery_codes_left', (SELECT count(*) FROM gone_codes WHERE used_at IS NULL),
+                        'sessions', (SELECT count(*) FROM gone_sessions)
+                    )::text AS removed
+             FROM person p JOIN cleared_app c ON c.id = p.id"
+        )
+        .select()
+        .await?;
+        let Some(row) = row.first() else {
+            return Ok(None);
+        };
+        let removed: String = row.try_get("removed")?;
+        Ok(Some((row.try_get("id")?, serde_json::from_str(&removed)?)))
+    }
+
     /// Put a new authenticator app in place of the person's old one (W1.6,
     /// D-144). `encrypted_secret` is the new secret as `mfa::encrypt` gives
     /// it, and `step` the step of the code that proved it, so that code
