@@ -348,3 +348,57 @@ async fn a_device_is_not_asked_for_a_second_passkey(_app: Application) -> larave
 
     Ok(())
 }
+
+/// The site on a subdomain, with passkeys made for the main domain, as
+/// production sets `PASSKEY_DOMAIN` (D-144).
+fn app_on_a_subdomain() -> Application {
+    app::testing::configure()
+        .with_envs([
+            ("APP_URL", "https://app.recordant.test"),
+            ("PASSKEY_DOMAIN", "recordant.test"),
+        ])
+        .create()
+}
+
+/// A passkey domain that is not the site's own.
+fn app_with_a_foreign_passkey_domain() -> Application {
+    app::testing::configure()
+        .with_envs([("PASSKEY_DOMAIN", "example.test")])
+        .create()
+}
+
+#[laravel::test(app = app_on_a_subdomain)]
+async fn passkeys_belong_to_the_main_domain_when_it_is_set(
+    _app: Application,
+) -> laravel::Result<()> {
+    let ana = fixtures::user("Ana", "ana@example.test").await?;
+    let (options, _) = passkeys::start_registration(&ana, &[])?;
+    assert_eq!(
+        serde_json::to_value(&options)?["publicKey"]["rp"]["id"],
+        "recordant.test"
+    );
+
+    // A device on the subdomain makes one, and signs in with it there.
+    let mut phone = Device::new();
+    let passkey = make(&mut phone, &ana).await?;
+    sign_in(&mut phone, std::slice::from_ref(&passkey))
+        .await?
+        .map_err(|error| laravel::Error::msg(error.to_string()))?;
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_a_foreign_passkey_domain)]
+async fn a_passkey_domain_that_is_not_the_sites_is_refused(
+    _app: Application,
+) -> laravel::Result<()> {
+    let ana = fixtures::user("Ana", "ana@example.test").await?;
+    let refused =
+        passkeys::start_registration(&ana, &[]).expect_err("no passkeys for example.test");
+    assert!(
+        format!("{refused:#}").contains("passkeys cannot be set up"),
+        "{refused:#}"
+    );
+
+    Ok(())
+}
