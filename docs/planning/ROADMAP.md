@@ -98,7 +98,7 @@ These come from decisions and are not repeated on each item.
 | Stage | Theme | Work items | Ends with | Status |
 |---|---|---|---|---|
 | 0 | Framework spike and skeleton | W0.1–W0.8 | **Gate 0:** spike passed or fallback chosen | **Gate 0 passed** (D-133); W0.3 partly done; W0.8 done except staging (CT-08) |
-| 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Pending: W1.1, W1.2, W1.3, W1.8, W1.11, W1.12 done; next W1.7 (order in §7, Stage 1); W1.10 waits for W2.4 |
+| 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Pending: W1.1, W1.2, W1.3, W1.8, W1.11, W1.12 done; W1.7 in progress (order in §7, Stage 1); W1.10 waits for W2.4 |
 | 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | Pending |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
@@ -230,7 +230,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W1.4](#w14--invitations) | Invitations | F1.2 | W1.1, W1.3 | Pending |
 | [W1.5](#w15--several-companies-per-user-and-the-company-switcher) | Several companies per user and the company switcher | F1.3 | W1.4, W1.6 | Pending |
 | [W1.6](#w16--mfa-authenticator-app-passkeys-recovery) | MFA: authenticator app, passkeys, recovery | F1.5 | W1.3 | Pending |
-| [W1.7](#w17--sessions) | Sessions | F1.6 | W1.3 | Pending |
+| [W1.7](#w17--sessions) | Sessions | F1.6 | W1.3 | In progress |
 | [W1.8](#w18--roles-and-abilities) | Roles and abilities | F1.7 | W1.2 | Done |
 | [W1.9](#w19--password-re-entry) | Password re-entry | F1.11 | W1.3 | Pending |
 | [W1.10](#w110--security-log) | Security log | F1.12 | W1.3, W2.4 | Pending |
@@ -775,7 +775,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 
 #### W1.7 — Sessions
 
-**Status:** Pending · **Features:** F1.6 · **Decisions:** D-058 · **Depends on:** W1.3
+**Status:** In progress · **Features:** F1.6 · **Decisions:** D-058 · **Depends on:** W1.3
 
 **Objective:** Sessions end after 60 idle minutes or 12 hours in total.
 
@@ -784,7 +784,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 - A user sees and ends their other sessions; a password change ends them all.
 
 **Acceptance criteria**
-- [ ] Idle and absolute limits enforced (time-travel tests).
+- [x] Idle and absolute limits enforced (time-travel tests): 60 idle minutes in `tests/auth.rs` and `tests/time.rs`, 12 hours from sign-in in `tests/sessions.rs`.
 - [ ] A company's shorter idle time applies to its users.
 - [ ] Changing a password ends every other session.
 
