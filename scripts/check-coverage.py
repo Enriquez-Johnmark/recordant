@@ -38,6 +38,10 @@ CRITICAL = {
     # The uncovered lines are the success message, reached only with a real
     # recordant_app login: scripts/check-managed-postgres.sh runs that path.
     "src/console/database_login.rs": 92.0,
+    # Our staff and the staff console (W1.1), measured 2026-12-11.
+    "src/console/staff.rs": 97.0,
+    "src/http/handlers/console.rs": 97.0,
+    "src/http/middleware/staff.rs": 100.0,
 }
 
 

@@ -227,6 +227,9 @@ Coverage floors are the coverage measured when each was set, rounded down. They 
 | `src/jobs/scan_upload.rs` | Decides whether a file is safe | 95% |
 | `src/mfa.rs` | Authenticator codes and secrets | 93% (the rest maps library errors that cannot be triggered) |
 | `src/console/database_login.rs` | Refuses a database login that could escape isolation | 92% (the rest is the success message, reached only by a real `recordant_app` login in `scripts/check-managed-postgres.sh`) |
+| `src/console/staff.rs` | Makes staff accounts, never from a company member | 97% |
+| `src/http/handlers/console.rs` | The staff console: companies, suspension | 97% |
+| `src/http/middleware/staff.rs` | Hides the console from anyone who is not staff | 100% |
 | All code | | 94% |
 
 Review this list at each stage. Every new module that guards access, data or files joins it.
