@@ -305,6 +305,50 @@ async fn wrong_current_passwords_lock_sign_in(app: Application) -> laravel::Resu
 }
 
 #[laravel::test]
+async fn a_password_change_with_wrong_current_passwords_locks_too(
+    app: Application,
+) -> laravel::Result<()> {
+    let alice = fixtures::user("Alice", "alice@acme.test").await?;
+    let device = fixtures::sign_in(&app, &alice, PASSWORD).await?;
+    let wrong = || {
+        [
+            ("current_password", "not my password at all"),
+            ("password", NEW_PASSWORD),
+            ("password_confirmation", NEW_PASSWORD),
+        ]
+    };
+
+    for tries in [5, 4] {
+        for _ in 0..tries {
+            app.post("/account/password")
+                .with_cookies_from(&device)
+                .from("/account")
+                .form(wrong())
+                .await
+                .assert_invalid_messages(&[("current_password", WRONG_PASSWORD)]);
+        }
+        app.travel(61.seconds());
+    }
+
+    // The tenth signs this device out, and the password stays as it was.
+    app.post("/account/password")
+        .with_cookies_from(&device)
+        .from("/account")
+        .form(wrong())
+        .await
+        .assert_redirect_to("/login")
+        .assert_guest();
+    app.get("/account")
+        .with_cookies_from(&device)
+        .await
+        .assert_redirect_to("/login");
+    lockout::unlock(&alice.email).await?;
+    assert!(password_works(&app, &alice, PASSWORD).await);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn staff_have_the_same_page(app: Application) -> laravel::Result<()> {
     let sam = fixtures::staff("Sam", "sam@recordant.test").await?;
     let device = fixtures::sign_in(&app, &sam, PASSWORD).await?;
