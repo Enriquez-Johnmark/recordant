@@ -15,6 +15,7 @@ use crate::http::handlers::auth;
 use crate::lockout;
 use crate::models::User;
 use crate::passwords::GoodPassword;
+use crate::security::{self, Event};
 
 /// Shown after every request for a link, whether or not anyone has that address.
 pub const LINK_SENT: &str = "If that address has an account, we've emailed it a link to reset the password. The link works once, for 60 minutes.";
@@ -54,6 +55,12 @@ pub async fn send_reset_link(
     Valid(form): Valid<ForgotPassword>,
 ) -> laravel::Result<Redirect> {
     passwords.send_reset_link(&form.email).await?;
+    // The answer is the same for every address, logged or not; the row
+    // names the person, never the address typed (D-148).
+    security::record_or_report(Event::PasswordResetRequested {
+        user: User::with_email(&form.email).await?.map(|user| user.id),
+    })
+    .await;
     inertia::flash("status", LINK_SENT)?;
 
     Ok(Redirect::back())
@@ -84,6 +91,9 @@ pub async fn reset_password(
         .await?;
     // Whoever holds the mailbox may sign in again at once (W1.3).
     lockout::unlock(&form.email).await?;
+    if let Some(user) = User::with_email(&form.email).await? {
+        security::record(Event::PasswordReset { user: user.id }).await?;
+    }
     inertia::flash(
         "status",
         "Your password has been changed. Sign in with the new one.",

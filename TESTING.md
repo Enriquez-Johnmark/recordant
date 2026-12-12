@@ -163,7 +163,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks
 
 ## 5. The current suite
 
-262 Rust tests, 20 front-end unit tests and 2 doc examples (`cargo test --doc`, which coverage does not run):
+265 Rust tests, 20 front-end unit tests and 2 doc examples (`cargo test --doc`, which coverage does not run):
 
 | File | Tests | What they prove |
 |---|---|---|
@@ -209,6 +209,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks
 | `tests/sign_in_log.rs` | 6 | **Sign-in in our Security log (W1.10, D-148).** A wrong password for a known and an unknown address, the right one, a wrong and a right app code, recovery code and passkey, sign-in itself and sign-out are each a row with the person (none for an unknown address, whose typed text is nowhere in the log), the reason, the IP address and the device; ten wrong passwords lock the address with a row, and a password while locked is refused with one; a suspended company's person is refused with the reason, while another company's person signs in; and when the sign-in's row cannot be written the person is not signed in |
 | `tests/session_log.rs` | 6 | **How sessions end, in our Security log (W1.10, D-148).** Twelve hours and a company's idle time each end a session with a row and its reason (the other company's person, idle as long, stays in), as do "sign out other devices" and a re-entry lock with its sign-out; a sign-out whose row cannot be written still signs out, and signing out other devices without its row answers an error, though they are signed out. The standard 60 idle minutes end a session by forgetting it, so the app sees no request to log |
 | `tests/two_step_log.rs` | 4 | **Two-step changes in our Security log (W1.10, D-148).** On the Account page new recovery codes, an app replaced, removed and set up again, and passkeys added and removed each write a row naming the person; so do an app or a first passkey set up at a first sign-in, a reset by a company admin (naming the admin, the member and the company) and one by `mfa:reset` (naming no one who did it). New recovery codes without their row answer an error |
+| `tests/password_log.rs` | 3 | **Passwords in our Security log (W1.10, D-148).** A change on the Account page, a reset link asked for (with no person for an address without an account, whose typed text is nowhere in the log) and a reset done each write a row; a change without its row answers an error |
 | `src/reentry.rs` (doc example) | 1 | **`compile_fail`:** a password re-entry proof cannot be made by hand outside `src/reentry.rs`, so role changes cannot be called without a re-entry (W1.9) |
 | `src/activity.rs` (doc example) | 1 | **`compile_fail`:** a `Logged` receipt cannot be made by hand outside `src/activity.rs`, so nothing can be served without its committed log entry (W2.4, D-060, D-147) |
 | `resources/js/lib/format.test.ts` | 7 | Times show in Manila time whatever the machine's zone; the year turns at Manila midnight; the same instant reads the same in any offset; microseconds from the server are accepted; a time without an offset is refused; a date is the Manila calendar date; a TIN is grouped as on the BIR certificate (`npm test`) |

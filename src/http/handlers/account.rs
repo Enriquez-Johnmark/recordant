@@ -146,6 +146,7 @@ pub async fn update_password(
 
     // Signs out every other device and keeps this one (D-141).
     auth.update_password(&form.password).await?;
+    security::record(Event::PasswordChanged { user: user.id }).await?;
     inertia::flash(
         "status",
         "Your password has been changed, and your other devices are signed out.",
