@@ -185,7 +185,7 @@ async fn switched(
 ) -> laravel::Result<Response> {
     // The company may have been suspended, or the membership removed, while
     // the person was on the page.
-    if !tenancy::switch_to(session, user.id, to.id).await? {
+    if tenancy::switch_to(session, user.id, to.id).await?.is_none() {
         laravel::abort!(404);
     }
     reentry::forget(session);

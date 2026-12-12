@@ -769,3 +769,91 @@ async fn a_switch_from_the_browser_reloads_the_app_in_the_new_company(
     );
     Ok(())
 }
+
+/// Someone removed from the company they work in moves to their next one;
+/// the message does not call it suspended.
+#[laravel::test]
+async fn someone_removed_from_the_company_they_work_in_moves_to_their_next_one(
+    app: Application,
+) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let (device, _) = signed_in(&app, &pair.both).await?;
+    working_in(&app, &device, pair.a.name).await;
+
+    db::query!(
+        "DELETE FROM memberships WHERE company_id = {pair.a.company} AND user_id = {pair.both.id}"
+    )
+    .update()
+    .await?;
+
+    let a = pair.a.company.to_string();
+    visit_from(&app, &device, Some(&a), "/inbox")
+        .await
+        .assert_status(409);
+    app.get("/inbox")
+        .with_cookies_from(&device)
+        .await
+        .assert_inertia()
+        .equals("company", pair.b.name)
+        .flash("toast", format!("You're now in {}.", pair.b.name));
+    Ok(())
+}
+
+/// Someone with only a passkey is told to use it, not that the code is
+/// wrong, and nothing counts against them.
+#[laravel::test]
+async fn someone_with_only_a_passkey_is_sent_to_it(app: Application) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let mut phone = Device::new();
+    with_passkey(&pair.both, &mut phone).await?;
+    let (device, secret) = signed_in(&app, &pair.both).await?;
+    db::query!(
+        "UPDATE users SET mfa_confirmed_at = NULL, mfa_secret = NULL WHERE id = {pair.both.id}"
+    )
+    .update()
+    .await?;
+
+    app.get(switch(pair.b.company))
+        .with_cookies_from(&device)
+        .await
+        .assert_inertia()
+        .equals("app", false)
+        .equals("passkey", true);
+    with_code(&app, &device, pair.b.company, &right(&secret))
+        .await
+        .assert_invalid_messages(&[(
+            "code",
+            "There's no authenticator app on your account. Use your passkey instead.",
+        )]);
+    working_in(&app, &device, pair.a.name).await;
+    Ok(())
+}
+
+/// Refused passkeys count toward the lockout like wrong codes, and the one
+/// that locks the address signs the session out.
+#[laravel::test]
+async fn refused_passkeys_count_toward_the_lockout_too(app: Application) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let b = pair.b.company;
+    let mut phone = Device::new();
+    with_passkey(&pair.both, &mut phone).await?;
+    let (device, secret) = signed_in(&app, &pair.both).await?;
+
+    for tries in [5, 4] {
+        for _ in 0..tries {
+            with_code(&app, &device, b, &wrong(&secret))
+                .await
+                .assert_invalid_messages(&[("code", WRONG_CODE)]);
+        }
+        app.travel(61.seconds());
+    }
+
+    // The tenth failure is a passkey answer with no ceremony behind it.
+    let locked = with_passkey_answer(&app, &device, b, &serde_json::json!({})).await;
+    locked.assert_redirect_to("/login").assert_guest();
+    app.get("/inbox")
+        .with_cookies_from(&device)
+        .await
+        .assert_redirect_to("/login");
+    Ok(())
+}

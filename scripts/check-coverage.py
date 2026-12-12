@@ -66,6 +66,12 @@ CRITICAL = {
     "src/invitations.rs": 98.0,
     "src/http/handlers/people.rs": 100.0,
     "src/http/handlers/invitations.rs": 97.0,
+    # Switching company and old tabs (W1.5, D-146), measured 2026-12-12. The
+    # rest of switching.rs is the security log's fields, read only when a
+    # log subscriber listens, and the 404 for a company suspended between
+    # the page and the answer.
+    "src/http/handlers/switching.rs": 91.0,
+    "src/http/middleware/company_tabs.rs": 100.0,
 }
 
 

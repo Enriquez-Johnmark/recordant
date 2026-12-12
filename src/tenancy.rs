@@ -220,8 +220,9 @@ pub async fn working(
 
 /// Make `company` the user's working company (W1.5, D-146): kept in the
 /// session, and remembered on the membership so that the next sign-in lands
-/// there. `false`, changing nothing, when the user does not belong to it or
-/// it is suspended. Callers have checked the second step first.
+/// there, and named back. `None`, changing nothing, when the user does not
+/// belong to it or it is suspended. Callers have checked the second step
+/// first.
 ///
 /// # Errors
 ///
@@ -230,10 +231,14 @@ pub async fn switch_to(
     session: &laravel::prelude::Session,
     user_id: i64,
     company: Ulid,
-) -> laravel::Result<bool> {
-    if !company_ids_for(user_id).await?.contains(&company) {
-        return Ok(false);
-    }
+) -> laravel::Result<Option<Named>> {
+    let Some(to) = companies_of(user_id)
+        .await?
+        .into_iter()
+        .find(|named| named.id == company)
+    else {
+        return Ok(None);
+    };
     let at = i64::try_from(crate::mfa::now()).unwrap_or(i64::MAX);
     within(company, async |tx| {
         db::query!(
@@ -245,7 +250,7 @@ pub async fn switch_to(
     })
     .await?;
     session.put(CURRENT_COMPANY, company);
-    Ok(true)
+    Ok(Some(to))
 }
 
 /// The person was moved off a company they can no longer work in (W1.5,
@@ -291,16 +296,9 @@ pub async fn move_off_unavailable(
         .await
     })
     .await?;
-    let Some(to) = companies_of(user_id)
-        .await?
-        .into_iter()
-        .find(|company| company.id == next)
-    else {
+    let Some(to) = switch_to(session, user_id, next).await? else {
         return Ok(None);
     };
-    if !switch_to(session, user_id, to.id).await? {
-        return Ok(None);
-    }
     tracing::info!(
         target: "recordant::security",
         user_id,
