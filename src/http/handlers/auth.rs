@@ -25,6 +25,7 @@ use webauthn_rs::prelude::{
 use crate::http::handlers::inbox;
 use crate::mail::RecoveryCodeUsed;
 use crate::models::User;
+use crate::security::{self, Event, Factor, Reason};
 use crate::{lockout, mfa, passkeys, recovery, reentry, sessions, tenancy};
 
 const PENDING_USER: &str = "mfa.pending_user";
@@ -98,12 +99,27 @@ pub async fn login(
 ) -> laravel::Result<Redirect> {
     let ip = login.request().ip().to_string();
 
+    // A request refused by the rate limit writes no Security log row: a
+    // flood would write one per request, unbounded. The failures that led
+    // to the limit are logged (W1.10, D-148).
     lockout::check(&login.email, &ip).await??;
     if lockout::locked(&login.email).await? {
+        security::record_or_report(Event::PasswordRefused {
+            user: account_id(&login.email).await?,
+            reason: Reason::Locked,
+        })
+        .await;
         invalid!(email => lockout::LOCKED);
     }
 
     let Some(user) = auth.validate(&login.email, &login.password).await? else {
+        // The typed address is never logged, only whose account it is
+        // (D-148).
+        security::record_or_report(Event::PasswordRefused {
+            user: account_id(&login.email).await?,
+            reason: Reason::WrongPassword,
+        })
+        .await;
         count_failure(&login.email, &ip).await?;
         invalid!(email => "These credentials do not match our records.");
     };
@@ -113,8 +129,14 @@ pub async fn login(
     // Only after the right password, so it says nothing about who has an
     // account (W1.3). A suspended company's people stop here (W1.1).
     if tenancy::is_suspended(user.id).await? {
+        security::record_or_report(Event::PasswordRefused {
+            user: Some(user.id),
+            reason: Reason::CompanySuspended,
+        })
+        .await;
         invalid!(email => tenancy::SUSPENDED);
     }
+    security::record(Event::PasswordAccepted { user: user.id }).await?;
 
     session.regenerate()?;
     // Nothing from an earlier, unfinished sign-in in this browser carries
@@ -174,20 +196,34 @@ async fn pending_user(session: &Session) -> laravel::Result<Option<User>> {
 }
 
 /// Count a wrong password or code (W1.3), and say whether it locked the
-/// address. The lock is logged; the Security log (W1.10) will take this
-/// event.
+/// address. The lock goes to the Security log (W1.10).
 pub(crate) async fn count_failure(email: &str, ip: &str) -> laravel::Result<bool> {
     if !lockout::failed(email, ip).await? {
         return Ok(false);
     }
-    let user = User::query().filter(User::email.eq(email)).first().await?;
-    tracing::warn!(
-        target: "recordant::security",
-        user_id = user.map(|user| user.id),
-        ip,
-        "sign-in locked after repeated failures"
-    );
+    security::record_or_report(Event::SignInLocked {
+        user: account_id(email).await?,
+    })
+    .await;
     Ok(true)
+}
+
+/// Whose account an address is, if anyone's: the Security log keeps the
+/// person, never the address typed (D-148).
+async fn account_id(email: &str) -> laravel::Result<Option<i64>> {
+    Ok(User::with_email(email).await?.map(|user| user.id))
+}
+
+/// A second step was refused: logged, then counted toward the lockout.
+async fn second_step_refused(user: &User, factor: Factor, ip: &str) -> laravel::Result<()> {
+    security::record_or_report(Event::SecondStepRefused {
+        user: user.id,
+        factor,
+        reason: Reason::WrongCode,
+    })
+    .await;
+    count_failure(&user.email, ip).await?;
+    Ok(())
 }
 
 /// At a code step: a locked address goes back to the start.
@@ -263,6 +299,8 @@ async fn finish(
     user: &User,
 ) -> laravel::Result<Redirect> {
     forget_pending(session);
+    // No session starts without its row (D-148).
+    security::record(Event::SignedIn { user: user.id }).await?;
     auth.login(user).await?;
     sessions::start(session);
     // The password was just checked: the ten minutes of a re-entry start
@@ -402,11 +440,16 @@ pub async fn verify_challenge(
 
     if !app_code_accepted(&user, stored, &form.code).await? {
         rate_limit::hit(&key, limit).await?;
-        count_failure(&user.email, &form.request().ip().to_string()).await?;
+        second_step_refused(&user, Factor::App, &form.request().ip().to_string()).await?;
         invalid!(code => "That code isn't valid. Check your authenticator app and try again.");
     }
 
     rate_limit::clear(&key).await?;
+    security::record(Event::SecondStepPassed {
+        user: user.id,
+        factor: Factor::App,
+    })
+    .await?;
     second_step_passed(&auth, &verification, &session, &user).await
 }
 
@@ -438,12 +481,16 @@ pub async fn verify_passkey(
 
     if !passkey_accepted(&session, &user, PASSKEY_SIGN_IN, &form.credential).await? {
         rate_limit::hit(&key, limit).await?;
-        count_failure(&user.email, &form.request().ip().to_string()).await?;
+        second_step_refused(&user, Factor::Passkey, &form.request().ip().to_string()).await?;
         invalid!(credential => "Your passkey wasn't accepted. Try again, or use another way to sign in.");
     }
 
     rate_limit::clear(&key).await?;
-    tracing::info!(target: "recordant::security", user_id = user.id, "signed in with a passkey");
+    security::record(Event::SecondStepPassed {
+        user: user.id,
+        factor: Factor::Passkey,
+    })
+    .await?;
     second_step_passed(&auth, &verification, &session, &user).await
 }
 
@@ -464,18 +511,22 @@ pub async fn verify_recovery(
 
     if !recovery::consume(user.id, &form.code).await? {
         rate_limit::hit(&key, limit).await?;
-        count_failure(&user.email, &form.request().ip().to_string()).await?;
+        second_step_refused(
+            &user,
+            Factor::RecoveryCode,
+            &form.request().ip().to_string(),
+        )
+        .await?;
         invalid!(code => "That recovery code isn't valid, or it was used already.");
     }
 
     rate_limit::clear(&key).await?;
+    security::record(Event::SecondStepPassed {
+        user: user.id,
+        factor: Factor::RecoveryCode,
+    })
+    .await?;
     let remaining = recovery::remaining(user.id).await?;
-    tracing::info!(
-        target: "recordant::security",
-        user_id = user.id,
-        remaining,
-        "signed in with a recovery code"
-    );
     mail::to(&user)
         .queue(RecoveryCodeUsed::new(&user.name, remaining))
         .await?;
@@ -558,7 +609,7 @@ pub async fn confirm_setup(
 
     let Some(step) = mfa::verify(&secret, &form.code, None, mfa::now())? else {
         rate_limit::hit(&key, limit).await?;
-        count_failure(&user.email, &form.request().ip().to_string()).await?;
+        second_step_refused(&user, Factor::App, &form.request().ip().to_string()).await?;
         invalid!(code => "That code isn't valid. Check the code in your authenticator app and try again.");
     };
 
@@ -571,6 +622,12 @@ pub async fn confirm_setup(
     .await?;
 
     rate_limit::clear(&key).await?;
+    security::record(Event::AppSetUp { user: user.id }).await?;
+    security::record(Event::SecondStepPassed {
+        user: user.id,
+        factor: Factor::App,
+    })
+    .await?;
     second_step_passed(&auth, &verification, &session, &user).await
 }
 
@@ -625,11 +682,23 @@ pub async fn confirm_passkey_setup(
     }
 
     rate_limit::clear(&key).await?;
-    tracing::info!(target: "recordant::security", user_id = user.id, "added a first passkey");
+    security::record(Event::PasskeyAdded { user: user.id }).await?;
+    security::record(Event::SecondStepPassed {
+        user: user.id,
+        factor: Factor::Passkey,
+    })
+    .await?;
     second_step_passed(&auth, &verification, &session, &user).await
 }
 
 pub async fn logout(auth: Auth<User>, inertia: Inertia) -> laravel::Result<Redirect> {
+    if let Some(user) = auth.user().await? {
+        security::record_or_report(Event::SignedOut {
+            user: user.id,
+            reason: Reason::SignedOut,
+        })
+        .await;
+    }
     auth.logout().await?;
     inertia.clear_history();
 

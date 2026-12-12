@@ -2,6 +2,8 @@
 //! with or without a company, but cannot read, change or delete them; the
 //! owner cannot change or delete them either. Rows hold ids only.
 
+mod support;
+
 use std::net::{IpAddr, Ipv4Addr};
 
 use app::abilities::Ability;
@@ -12,49 +14,7 @@ use app::testing::fixtures;
 use laravel::db;
 use laravel::str::{self, Ulid};
 use laravel::testing::prelude::*;
-
-const CHROME_ON_WINDOWS: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
-     (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-
-/// A row as stored, without its id and time.
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct Stored {
-    event: String,
-    actor: Option<i64>,
-    subject_user: Option<i64>,
-    company: Option<Ulid>,
-    other_company: Option<Ulid>,
-    reason: Option<String>,
-    ip: Option<String>,
-    device: Option<String>,
-}
-
-async fn rows() -> laravel::Result<Vec<Stored>> {
-    let rows = db::query!(
-        "SELECT event, actor_id, subject_user_id, company_id, other_company_id, reason,
-                host(ip) AS ip, device
-         FROM security_log"
-    )
-    .select()
-    .await?;
-    let mut stored = rows
-        .iter()
-        .map(|row| {
-            Ok(Stored {
-                event: row.try_get("event")?,
-                actor: row.try_get("actor_id")?,
-                subject_user: row.try_get("subject_user_id")?,
-                company: row.try_get("company_id")?,
-                other_company: row.try_get("other_company_id")?,
-                reason: row.try_get("reason")?,
-                ip: row.try_get("ip")?,
-                device: row.try_get("device")?,
-            })
-        })
-        .collect::<laravel::Result<Vec<_>>>()?;
-    stored.sort();
-    Ok(stored)
-}
+use support::security::{CHROME_ON_WINDOWS, Stored, rows};
 
 /// What one event should store: its name, who, about whom, the company,
 /// the other company and the reason.
@@ -99,20 +59,6 @@ async fn each_event_is_stored_with_its_name_ids_and_reason(
                 None,
                 None,
                 Some("wrong_password"),
-            ),
-        ),
-        (
-            Event::PasswordRefused {
-                user: r,
-                reason: Reason::RateLimited,
-            },
-            (
-                "sign_in.password_refused",
-                r,
-                None,
-                None,
-                None,
-                Some("rate_limited"),
             ),
         ),
         (

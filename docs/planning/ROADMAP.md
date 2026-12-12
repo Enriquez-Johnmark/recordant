@@ -841,7 +841,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 
 **Acceptance criteria**
 - [ ] Each listed event writes one row with time, user, company, IP address and device.
-- [ ] A sign-in lock (W1.3) writes a row; today it goes to the app log under `recordant::security` (moved from W1.3).
+- [x] A sign-in lock (W1.3) writes a row (moved from W1.3). `src/http/handlers/auth.rs` writes every password and second step, right or wrong, the lock, the sign-in and the sign-out (`tests/sign_in_log.rs`); each row failed its test when removed. No session starts without its row. A request refused by the rate limit writes none: a flood would write one per request, and the failures that led to the limit are logged.
 - [ ] Every staff console action (create, suspend, reactivate a company) writes a row; today each goes to the app log under `recordant::security` (moved from W1.1).
 - [ ] No row holds a document name, detail value or search term (scanned by a test).
 

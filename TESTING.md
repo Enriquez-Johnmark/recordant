@@ -163,7 +163,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks
 
 ## 5. The current suite
 
-246 Rust tests, 20 front-end unit tests and 2 doc examples (`cargo test --doc`, which coverage does not run):
+252 Rust tests, 20 front-end unit tests and 2 doc examples (`cargo test --doc`, which coverage does not run):
 
 | File | Tests | What they prove |
 |---|---|---|
@@ -206,6 +206,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks
 | `tests/home.rs` | 1 | The welcome page renders |
 | `tests/security_log.rs` | 3 | **Our Security log (W1.10, W2.4, D-147, D-148).** Every event is stored with its fixed name, the person, the person it was about, the companies and its reason from a fixed list; outside a request a row has no origin, and during one it records the IP address and device the middleware kept in the request's context; the app adds rows with no company set and inside a company's transaction, but reading, changing, deleting and truncating are refused by reason, as are typed text in an event name or a reason; the owner cannot change, delete or truncate them either |
 | `tests/log_markers.rs` | 1 | **Nothing typed reaches a log row (W2.4, D-147).** Every event that carries text is written with markers (a title, a filename, a detail value, a reason, a name, an email address, and a user agent) through the typed writer, a real invitation, a view, a download and a Security log event; no column of any Activity log entry or Security log row holds a marker, while the payloads do, proving they were planted. Fails if the writer copies a payload into the entry or stores the raw user agent |
+| `tests/sign_in_log.rs` | 6 | **Sign-in in our Security log (W1.10, D-148).** A wrong password for a known and an unknown address, the right one, a wrong and a right app code, recovery code and passkey, sign-in itself and sign-out are each a row with the person (none for an unknown address, whose typed text is nowhere in the log), the reason, the IP address and the device; ten wrong passwords lock the address with a row, and a password while locked is refused with one; a suspended company's person is refused with the reason, while another company's person signs in; and when the sign-in's row cannot be written the person is not signed in |
 | `src/reentry.rs` (doc example) | 1 | **`compile_fail`:** a password re-entry proof cannot be made by hand outside `src/reentry.rs`, so role changes cannot be called without a re-entry (W1.9) |
 | `src/activity.rs` (doc example) | 1 | **`compile_fail`:** a `Logged` receipt cannot be made by hand outside `src/activity.rs`, so nothing can be served without its committed log entry (W2.4, D-060, D-147) |
 | `resources/js/lib/format.test.ts` | 7 | Times show in Manila time whatever the machine's zone; the year turns at Manila midnight; the same instant reads the same in any offset; microseconds from the server are accepted; a time without an offset is refused; a date is the Manila calendar date; a TIN is grouped as on the BIR certificate (`npm test`) |

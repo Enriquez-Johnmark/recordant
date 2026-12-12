@@ -16,8 +16,9 @@
 //!
 //! What to do when a row cannot be written (D-148): an action that changes
 //! something, or starts a session, fails with the error ([`record`]); a
-//! refusal stays a refusal, and the failed write is reported
-//! ([`record_refusal`]). Named ops staff read the log with a database query.
+//! refusal stays a refusal and a sign-out still signs out, and the failed
+//! write is reported ([`record_or_report`]). Named ops staff read the log
+//! with a database query.
 
 use laravel::context;
 use laravel::db;
@@ -57,8 +58,6 @@ pub enum Reason {
     WrongCode,
     /// The address is locked after repeated failures (W1.3).
     Locked,
-    /// Too many tries from this client or address in a short time.
-    RateLimited,
     /// The person's companies are all suspended (W1.1).
     CompanySuspended,
     /// The person's role lacks this ability (W1.8).
@@ -83,7 +82,6 @@ impl Reason {
             Self::WrongPassword => "wrong_password".to_owned(),
             Self::WrongCode => "wrong_code".to_owned(),
             Self::Locked => "locked".to_owned(),
-            Self::RateLimited => "rate_limited".to_owned(),
             Self::CompanySuspended => "company_suspended".to_owned(),
             Self::Missing(ability) => format!("ability:{}", ability.name()),
             Self::NotStaff => "not_staff".to_owned(),
@@ -422,9 +420,10 @@ pub async fn record(event: Event) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Add a refusal or failure to the Security log. The refusal stands either
-/// way, so a row that cannot be written is reported, not returned (D-148).
-pub async fn record_refusal(event: Event) {
+/// Add an event whose outcome must stand whether or not it is logged: a
+/// refusal stays a refusal, and a sign-out still signs out. A row that
+/// cannot be written is reported, not returned (D-148).
+pub async fn record_or_report(event: Event) {
     if let Err(error) = record(event).await {
         laravel::report(error);
     }

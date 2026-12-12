@@ -5,4 +5,5 @@
 
 pub mod logs;
 pub mod passkey;
+pub mod security;
 pub mod switching;
