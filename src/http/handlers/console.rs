@@ -13,6 +13,7 @@ use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::models::User;
+use crate::security::{self, Event};
 use crate::{invitations, reentry};
 
 /// One company as the console lists it: its own record, counts and sizes.
@@ -97,8 +98,12 @@ pub async fn create_company(
         invalid!(name => "A company with this name already exists.");
     }
 
-    // The Security log (W1.10) takes these events; until then, the app log.
-    tracing::info!(target: "recordant::security", staff_id = staff.id, company_id = %id, "company created");
+    // Each console action answers an error without its row (W1.10, D-148).
+    security::record(Event::CompanyCreated {
+        staff: staff.id,
+        company: id,
+    })
+    .await?;
     inertia::flash("status", format!("{name} was created."))?;
     Ok(Redirect::to("/console"))
 }
@@ -129,7 +134,13 @@ async fn set_status(staff: &User, company: Ulid, status: &str) -> laravel::Resul
         laravel::abort!(404);
     }
 
-    tracing::info!(target: "recordant::security", staff_id = staff.id, company_id = %company, status, "company status changed");
+    let staff = staff.id;
+    security::record(if status == "active" {
+        Event::CompanyReactivated { staff, company }
+    } else {
+        Event::CompanySuspended { staff, company }
+    })
+    .await?;
     inertia::flash(
         "status",
         if status == "active" {
@@ -168,7 +179,11 @@ pub async fn invite_admin(
         invalid!(email => "This company already has members or an invitation waiting.");
     }
 
-    tracing::info!(target: "recordant::security", staff_id = staff.id, company_id = %company, "first admin invited");
+    security::record(Event::FirstAdminInvited {
+        staff: staff.id,
+        company,
+    })
+    .await?;
     inertia::flash("status", "Invitation sent.")?;
     Ok(Redirect::to("/console"))
 }
@@ -180,6 +195,11 @@ pub async fn resend_admin(
 ) -> laravel::Result<Redirect> {
     let reentered = reentry::require(&session)?;
     invitations::resend_first_admin(&reentered, company, staff.id).await?;
+    security::record(Event::FirstAdminInvitationResent {
+        staff: staff.id,
+        company,
+    })
+    .await?;
 
     inertia::flash(
         "status",
@@ -193,6 +213,11 @@ pub async fn cancel_admin(
     Params(company): Params<Ulid>,
 ) -> laravel::Result<Redirect> {
     invitations::cancel_first_admin(company, staff.id).await?;
+    security::record(Event::FirstAdminInvitationCancelled {
+        staff: staff.id,
+        company,
+    })
+    .await?;
 
     inertia::flash("status", "Invitation cancelled. Its link no longer works.")?;
     Ok(Redirect::to("/console"))
