@@ -172,7 +172,7 @@ async fn an_interrupted_upload_resumes_and_becomes_a_document(
     let bytes = clean.body.collect().await.expect("body").into_bytes();
     assert_eq!(hex::encode(Sha256::digest(&bytes)), sha256);
 
-    app.assert_database_has("audit_log", json!({ "action": "document.uploaded" }))
+    app.assert_database_has("activity_log", json!({ "action": "document.uploaded" }))
         .await;
 
     Ok(())

@@ -53,7 +53,7 @@ async fn role_of(company: Ulid, user: &User) -> laravel::Result<String> {
 /// The company's role-change log entries, oldest first.
 async fn log(company: Ulid) -> laravel::Result<Vec<(String, i64, Value)>> {
     let rows = db::query!(
-        "SELECT action, actor_id, detail::text AS detail FROM audit_log
+        "SELECT action, actor_id, detail::text AS detail FROM activity_log
          WHERE company_id = {company} AND action IN ('member.role_changed', 'role.abilities_changed')
          ORDER BY occurred_at, id"
     )

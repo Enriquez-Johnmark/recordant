@@ -10,7 +10,7 @@ Recordant keeps many client companies in one database. One company seeing anothe
 ## The guard
 
 - Every query on a company table runs inside `tenancy::within(company, async |tx| ...)` and uses that `tx`: `db::query!(tx, "...")`. `within` sets `app.company_id` for the transaction only and switches to the restricted `recordant_app` role, so PostgreSQL's row-level security applies.
-- Company tables are `companies` and every table with a `company_id` column: today `memberships`, `roles`, `documents`, `document_versions`, `audit_log`, `uploads` and `invitations`.
+- Company tables are `companies` and every table with a `company_id` column: today `memberships`, `roles`, `documents`, `document_versions`, `activity_log`, `uploads` and `invitations`.
 - Get the company from `abilities::require(&session, user.id, Ability::...)`, which also checks the person's role there (W1.8); it uses `tenancy::current_company` underneath, which handlers never call directly. Never take a company id from the request.
 - Only `src/tenancy.rs` opens transactions, sets `app.company_id` or switches roles. Semgrep enforces this (`recordant.company-tables-only-through-the-guard`, `recordant.transactions-only-in-the-guard`, `recordant.company-is-set-only-by-the-guard`).
 - Do not use `#[model]` queries (`Post::query()`), `create!`, `update!` or route model binding (`post: Post`) for company tables. They run on the default connection, outside the guard. In production they fail with "no company is set". In tests they bypass isolation silently, because tests connect as a superuser.
@@ -22,7 +22,7 @@ Recordant keeps many client companies in one database. One company seeing anothe
 
 - Company-table keys are ULIDs: `varchar(26)` with the check `^[0-9A-HJKMNP-TV-Z]{26}$`. In Rust they are `laravel::str::Ulid`, created with `laravel::str::ulid()`. Never use `i64` or a `String` for them. Users keep `bigint` keys (framework table).
 - Primary keys of company tables are `(company_id, id)`. A reference from one company table to another includes `company_id`: `FOREIGN KEY (company_id, document_id) REFERENCES documents (company_id, id)`. A row then cannot point at another company's row, whatever the code does.
-- Every `*_id` column in a company table has a foreign key, unless it is listed on purpose in `tests/schema.rs` (today only `audit_log.subject_id`).
+- Every `*_id` column in a company table has a foreign key, unless it is listed on purpose in `tests/schema.rs` (today only `activity_log.subject_id`).
 
 ## Routes
 

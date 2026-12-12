@@ -184,7 +184,7 @@ pub async fn file(
             let entry = str::ulid();
             db::query!(
                 tx,
-                "INSERT INTO audit_log (company_id, id, actor_id, action, subject_type, subject_id, detail)
+                "INSERT INTO activity_log (company_id, id, actor_id, action, subject_type, subject_id, detail)
                  VALUES ({company}, {entry}, {user.id}, 'document.filed', 'document', {document}, {detail}::jsonb)"
             )
             .insert()

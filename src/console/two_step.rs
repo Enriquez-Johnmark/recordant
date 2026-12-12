@@ -37,7 +37,7 @@ pub async fn reset(
         tenancy::within(company, async |tx| {
             db::query!(
                 tx,
-                "INSERT INTO audit_log (company_id, id, actor_id, action, subject_type, detail)
+                "INSERT INTO activity_log (company_id, id, actor_id, action, subject_type, detail)
                  VALUES ({company}, {entry}, NULL, 'member.two_step_reset', 'user', {detail}::jsonb)"
             )
             .insert()

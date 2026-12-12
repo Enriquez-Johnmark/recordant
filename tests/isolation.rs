@@ -613,7 +613,7 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'documents', (SELECT json_agg(d ORDER BY d.id) FROM documents d WHERE d.company_id = {company}),
             'versions', (SELECT json_agg(v ORDER BY v.document_id) FROM document_versions v WHERE v.company_id = {company}),
             'uploads', (SELECT json_agg(u ORDER BY u.id) FROM uploads u WHERE u.company_id = {company}),
-            'log', (SELECT json_agg(l ORDER BY l.id) FROM audit_log l WHERE l.company_id = {company}),
+            'log', (SELECT json_agg(l ORDER BY l.id) FROM activity_log l WHERE l.company_id = {company}),
             'members', (SELECT json_agg(m ORDER BY m.user_id) FROM memberships m WHERE m.company_id = {company}),
             'invitations', (SELECT json_agg(i ORDER BY i.id) FROM invitations i WHERE i.company_id = {company}),
             'company', (SELECT row_to_json(c) FROM companies c WHERE c.id = {company}),

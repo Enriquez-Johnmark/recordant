@@ -50,4 +50,4 @@ Adapted from the Laravel for Rust starter template's skill (see `../README.md`).
 
 ## Write-once data
 
-`document_versions` and `audit_log` are write-once: triggers block `UPDATE`, `DELETE` and `TRUNCATE` for everyone but `recordant_purge` (D-061, D-101). Never add a grant or code path that changes them.
+`document_versions` and `activity_log` are write-once: triggers block `UPDATE`, `DELETE` and `TRUNCATE` for everyone but `recordant_purge` (D-061, D-101). Never add a grant or code path that changes them.

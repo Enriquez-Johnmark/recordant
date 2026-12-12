@@ -123,7 +123,7 @@ async fn company_references_include_the_company(_app: Application) -> laravel::R
     assert_eq!(
         unreferenced,
         // The log names any kind of subject and must outlive it (D-061, D-101).
-        ["audit_log.subject_id"],
+        ["activity_log.subject_id"],
         "id columns in company tables without a foreign key"
     );
 
@@ -202,7 +202,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
 
     let rw = "DELETE,INSERT,SELECT,UPDATE";
     let expected: Vec<String> = [
-        ("audit_log", "INSERT,SELECT"),
+        ("activity_log", "INSERT,SELECT"),
         ("cache", rw),
         ("cache_locks", rw),
         ("companies", "SELECT"),
@@ -225,7 +225,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     .iter()
     .map(|(table, rights)| format!("recordant_app {table}: {rights}"))
     .chain([
-        "recordant_purge audit_log: DELETE,SELECT".to_owned(),
+        "recordant_purge activity_log: DELETE,SELECT".to_owned(),
         "recordant_purge document_versions: DELETE,SELECT".to_owned(),
     ])
     .collect();
@@ -274,13 +274,13 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     assert_eq!(
         console_columns,
         [
-            "audit_log.action: INSERT",
-            "audit_log.actor_id: INSERT",
-            "audit_log.company_id: INSERT",
-            "audit_log.detail: INSERT",
-            "audit_log.id: INSERT",
-            "audit_log.subject_id: INSERT",
-            "audit_log.subject_type: INSERT",
+            "activity_log.action: INSERT",
+            "activity_log.actor_id: INSERT",
+            "activity_log.company_id: INSERT",
+            "activity_log.detail: INSERT",
+            "activity_log.id: INSERT",
+            "activity_log.subject_id: INSERT",
+            "activity_log.subject_type: INSERT",
             "companies.created_at: SELECT",
             "companies.id: INSERT,SELECT",
             "companies.legal_name: INSERT,SELECT",

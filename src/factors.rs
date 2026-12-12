@@ -78,7 +78,7 @@ pub async fn reset_member(
         let entry = str::ulid();
         db::query!(
             tx,
-            "INSERT INTO audit_log (company_id, id, actor_id, action, subject_type, detail)
+            "INSERT INTO activity_log (company_id, id, actor_id, action, subject_type, detail)
              VALUES ({company}, {entry}, {actor}, 'member.two_step_reset', 'user', {removed}::jsonb)"
         )
         .insert()

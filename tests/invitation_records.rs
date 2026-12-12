@@ -301,7 +301,7 @@ async fn the_console_invites_a_first_admin_only_where_nobody_is_a_member(
     assert_eq!(row.try_get::<i64>("invited_by")?, sam);
 
     let logged = db::query!(
-        "SELECT action, actor_id, detail::text AS detail FROM audit_log WHERE company_id = {empty}"
+        "SELECT action, actor_id, detail::text AS detail FROM activity_log WHERE company_id = {empty}"
     )
     .select()
     .await?;
@@ -410,7 +410,7 @@ async fn the_console_resends_and_cancels_only_a_first_admin_invitation(
     );
 
     let actions: Vec<String> = db::query!(
-        "SELECT action FROM audit_log WHERE company_id = {empty} ORDER BY occurred_at, id"
+        "SELECT action FROM activity_log WHERE company_id = {empty} ORDER BY occurred_at, id"
     )
     .select()
     .await?
@@ -427,7 +427,7 @@ async fn the_console_resends_and_cancels_only_a_first_admin_invitation(
     );
     let acme = two.acme;
     let acme_log: Option<i64> =
-        db::query!("SELECT count(*) FROM audit_log WHERE company_id = {acme}")
+        db::query!("SELECT count(*) FROM activity_log WHERE company_id = {acme}")
             .scalar()
             .await?;
     let acme_log = acme_log.unwrap_or_default();

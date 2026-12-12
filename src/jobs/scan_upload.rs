@@ -127,7 +127,7 @@ impl ScanUpload {
                     let entry = str::ulid();
                     db::query!(
                         tx,
-                        "INSERT INTO audit_log (company_id, id, actor_id, action, subject_type, subject_id, detail)
+                        "INSERT INTO activity_log (company_id, id, actor_id, action, subject_type, subject_id, detail)
                          VALUES ({company}, {entry}, {upload.user_id}, 'upload.rejected', 'upload', {upload.id}, {detail}::jsonb)"
                     )
                     .insert()
@@ -178,7 +178,7 @@ impl ScanUpload {
             let entry = str::ulid();
             db::query!(
                 tx,
-                "INSERT INTO audit_log (company_id, id, actor_id, action, subject_type, subject_id, detail)
+                "INSERT INTO activity_log (company_id, id, actor_id, action, subject_type, subject_id, detail)
                  VALUES ({company}, {entry}, {upload.user_id}, 'document.uploaded', 'document', {document}, {detail}::jsonb)"
             )
             .insert()

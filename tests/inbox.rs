@@ -86,7 +86,7 @@ async fn filing_moves_on_to_the_next_item(app: Application) -> laravel::Result<(
     )
     .await;
     app.assert_database_has(
-        "audit_log",
+        "activity_log",
         json!({ "action": "document.filed", "subject_id": first_doc }),
     )
     .await;
@@ -250,7 +250,7 @@ async fn only_the_capturer_and_inbox_reviewers_see_an_item(
     )
     .await;
     app.assert_database_has(
-        "audit_log",
+        "activity_log",
         json!({ "action": "document.filed", "subject_id": ben_doc, "actor_id": rosa.id }),
     )
     .await;

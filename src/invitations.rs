@@ -206,7 +206,7 @@ async fn log(
     let detail = json!({ "email": email, "role": role, "by": "admin" }).to_string();
     db::query!(
         tx,
-        "INSERT INTO audit_log (company_id, id, actor_id, action, subject_type, subject_id, detail)
+        "INSERT INTO activity_log (company_id, id, actor_id, action, subject_type, subject_id, detail)
          VALUES ({company}, {entry}, {actor}, {action}, 'invitation', {invitation}, {detail}::jsonb)"
     )
     .insert()
@@ -654,7 +654,7 @@ async fn take(
     .to_string();
     db::query!(
         tx,
-        "INSERT INTO audit_log (company_id, id, actor_id, action, subject_type, subject_id, detail)
+        "INSERT INTO activity_log (company_id, id, actor_id, action, subject_type, subject_id, detail)
          VALUES ({company}, {entry}, {user}, 'invitation.accepted', 'invitation', {id}, {detail}::jsonb)"
     )
     .insert()

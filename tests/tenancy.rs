@@ -145,7 +145,7 @@ async fn without_a_company_every_query_fails(_app: Application) -> laravel::Resu
     );
     refused(
         as_app_without_a_company(
-            "INSERT INTO audit_log (company_id, id, action) VALUES ('01KC0000000000000000000ACM', '01KC0000000000000000000LOG', 'x')",
+            "INSERT INTO activity_log (company_id, id, action) VALUES ('01KC0000000000000000000ACM', '01KC0000000000000000000LOG', 'x')",
         )
         .await,
         reason,
@@ -186,7 +186,7 @@ async fn the_schema_owner_sees_no_company_rows(_app: Application) -> laravel::Re
             "companies",
             "memberships",
             "documents",
-            "audit_log",
+            "activity_log",
             "uploads",
         ] {
             let n: i64 = tx
@@ -420,7 +420,7 @@ async fn the_log_is_insert_only_for_the_app(_app: Application) -> laravel::Resul
     let entry = laravel::str::ulid();
 
     tenancy::within(f.acme, async |tx| {
-        db::query!(tx, "INSERT INTO audit_log (company_id, id, actor_id, action) VALUES ({f.acme}, {entry}, {f.alice}, 'document.viewed')")
+        db::query!(tx, "INSERT INTO activity_log (company_id, id, actor_id, action) VALUES ({f.acme}, {entry}, {f.alice}, 'document.viewed')")
             .insert()
             .await?;
         Ok(())
@@ -428,28 +428,28 @@ async fn the_log_is_insert_only_for_the_app(_app: Application) -> laravel::Resul
     .await?;
 
     let update = tenancy::within(f.acme, async |tx| {
-        db::query!(tx, "UPDATE audit_log SET action = 'x'")
+        db::query!(tx, "UPDATE activity_log SET action = 'x'")
             .update()
             .await
     })
     .await;
     let delete = tenancy::within(f.acme, async |tx| {
-        db::query!(tx, "DELETE FROM audit_log").delete().await
+        db::query!(tx, "DELETE FROM activity_log").delete().await
     })
     .await;
-    refused(update, "permission denied for table audit_log");
-    refused(delete, "permission denied for table audit_log");
+    refused(update, "permission denied for table activity_log");
+    refused(delete, "permission denied for table activity_log");
 
     // Not even the migration owner can change, delete or empty the log.
     for (sql, op) in [
-        ("UPDATE audit_log SET action = 'x'", "UPDATE"),
-        ("DELETE FROM audit_log", "DELETE"),
-        ("TRUNCATE audit_log", "TRUNCATE"),
+        ("UPDATE activity_log SET action = 'x'", "UPDATE"),
+        ("DELETE FROM activity_log", "DELETE"),
+        ("TRUNCATE activity_log", "TRUNCATE"),
     ] {
         let result = db::transaction(async |tx| tx.query(sql).unprepared().await).await;
         refused(
             result,
-            &format!("audit_log is write-once: {op} is not allowed"),
+            &format!("activity_log is write-once: {op} is not allowed"),
         );
     }
 
@@ -465,7 +465,7 @@ async fn the_log_is_insert_only_for_the_app(_app: Application) -> laravel::Resul
         )
         .select()
         .await?;
-        let n = db::query!(tx, "DELETE FROM audit_log").delete().await?;
+        let n = db::query!(tx, "DELETE FROM activity_log").delete().await?;
         db::query!(tx, "SET LOCAL ROLE NONE").statement().await?;
         Ok(n)
     })

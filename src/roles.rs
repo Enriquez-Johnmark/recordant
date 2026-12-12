@@ -61,7 +61,7 @@ pub async fn change_member_role(
         let entry = str::ulid();
         db::query!(
             tx,
-            "INSERT INTO audit_log (company_id, id, actor_id, action, subject_type, subject_id, detail)
+            "INSERT INTO activity_log (company_id, id, actor_id, action, subject_type, subject_id, detail)
              SELECT {company}, {entry}, {actor}, 'member.role_changed', 'role', {role},
                     jsonb_build_object(
                         'user_id', {member}::bigint,
@@ -127,7 +127,7 @@ pub async fn change_abilities(
         let entry = str::ulid();
         db::query!(
             tx,
-            "INSERT INTO audit_log (company_id, id, actor_id, action, subject_type, subject_id, detail)
+            "INSERT INTO activity_log (company_id, id, actor_id, action, subject_type, subject_id, detail)
              SELECT {company}, {entry}, {actor}, 'role.abilities_changed', 'role', id,
                     jsonb_build_object('name', name, 'old', to_jsonb(abilities), 'new', {new}::jsonb)
              FROM roles WHERE id = {role}"
