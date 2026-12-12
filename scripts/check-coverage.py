@@ -17,9 +17,9 @@ TARGET_CRITICAL = 95.0
 
 # Security-critical modules and their floors (measured 2026-12-10).
 CRITICAL = {
-    "src/tenancy.rs": 97.0,
+    "src/tenancy.rs": 98.0,
     # The ability check and role changes (W1.8), measured 2026-12-11.
-    "src/abilities.rs": 95.0,
+    "src/abilities.rs": 97.0,
     "src/roles.rs": 96.0,
     # Sign-in safety (W1.3), measured 2026-12-11.
     "src/passwords.rs": 98.0,
@@ -66,11 +66,11 @@ CRITICAL = {
     "src/invitations.rs": 98.0,
     "src/http/handlers/people.rs": 100.0,
     "src/http/handlers/invitations.rs": 97.0,
-    # Switching company and old tabs (W1.5, D-146), measured 2026-12-12. The
-    # rest of switching.rs is the security log's fields, read only when a
-    # log subscriber listens, and the 404 for a company suspended between
-    # the page and the answer.
-    "src/http/handlers/switching.rs": 91.0,
+    # Switching company and old tabs (W1.5, D-146), measured 2026-12-12 and
+    # raised when its app-log lines became Security log rows (W1.10). The
+    # rest of switching.rs is the 404 for a company suspended between the
+    # page and the answer.
+    "src/http/handlers/switching.rs": 98.0,
     "src/http/middleware/company_tabs.rs": 100.0,
     # The log writers and "no log, no access" (W2.4, D-147), measured
     # 2026-12-12.
