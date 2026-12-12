@@ -72,6 +72,10 @@ CRITICAL = {
     # the page and the answer.
     "src/http/handlers/switching.rs": 91.0,
     "src/http/middleware/company_tabs.rs": 100.0,
+    # The log writers and "no log, no access" (W2.4, D-147), measured
+    # 2026-12-12.
+    "src/activity.rs": 99.0,
+    "src/security.rs": 100.0,
 }
 
 

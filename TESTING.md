@@ -269,6 +269,8 @@ Coverage floors are the coverage measured when each was set, rounded down. They 
 | `src/http/handlers/invitations.rs` | What an invitation link offers, and to whom | 97% |
 | `src/http/handlers/switching.rs` | The switch step: a fresh second step before working in another company | 91% (the rest is the security log's fields and a 404 reached only when a membership ends during the step) |
 | `src/http/middleware/company_tabs.rs` | Refuses requests from a tab still on another company | 100% |
+| `src/activity.rs` | The Activity log's writer, the receipt that serving a file needs, view grouping, and who reads what | 99% |
+| `src/security.rs` | Our Security log's writer | 100% |
 | All code | | 94% |
 
 Review this list at each stage. Every new module that guards access, data or files joins it.
