@@ -72,7 +72,8 @@ async fn the_console_role_cannot_read_document_content(_app: Application) -> lar
         "SELECT sha256 FROM document_versions",
         "SELECT mime_type FROM document_versions",
         "SELECT filename FROM uploads",
-        "SELECT detail FROM activity_log",
+        "SELECT action FROM activity_log",
+        "SELECT payload FROM activity_payloads",
         "SELECT email FROM users",
         // Invitation links (W1.4): the console sends its own, but never reads
         // a stored token or who sent a company admin's invitation.
@@ -361,6 +362,7 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'versions', (SELECT json_agg(v ORDER BY v.document_id, v.version) FROM document_versions v WHERE v.company_id = {company}),
             'uploads', (SELECT json_agg(u ORDER BY u.id) FROM uploads u WHERE u.company_id = {company}),
             'log', (SELECT json_agg(l ORDER BY l.id) FROM activity_log l WHERE l.company_id = {company}),
+            'payloads', (SELECT json_agg(p ORDER BY p.entry_id) FROM activity_payloads p WHERE p.company_id = {company}),
             'members', (SELECT json_agg(m ORDER BY m.user_id) FROM memberships m WHERE m.company_id = {company}),
             'roles', (SELECT json_agg(r ORDER BY r.id) FROM roles r WHERE r.company_id = {company})
          )::text"

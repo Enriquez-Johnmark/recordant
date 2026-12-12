@@ -203,6 +203,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     let rw = "DELETE,INSERT,SELECT,UPDATE";
     let expected: Vec<String> = [
         ("activity_log", "INSERT,SELECT"),
+        ("activity_payloads", "INSERT,SELECT"),
         ("cache", rw),
         ("cache_locks", rw),
         ("companies", "SELECT"),
@@ -226,6 +227,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     .map(|(table, rights)| format!("recordant_app {table}: {rights}"))
     .chain([
         "recordant_purge activity_log: DELETE,SELECT".to_owned(),
+        // Blanks a payload on a client's instruction (D-061, D-147).
+        "recordant_purge activity_payloads: DELETE,SELECT,UPDATE".to_owned(),
         "recordant_purge document_versions: DELETE,SELECT".to_owned(),
     ])
     .collect();
@@ -277,10 +280,12 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "activity_log.action: INSERT",
             "activity_log.actor_id: INSERT",
             "activity_log.company_id: INSERT",
-            "activity_log.detail: INSERT",
             "activity_log.id: INSERT",
             "activity_log.subject_id: INSERT",
             "activity_log.subject_type: INSERT",
+            "activity_payloads.company_id: INSERT",
+            "activity_payloads.entry_id: INSERT",
+            "activity_payloads.payload: INSERT",
             "companies.created_at: SELECT",
             "companies.id: INSERT,SELECT",
             "companies.legal_name: INSERT,SELECT",
@@ -334,7 +339,7 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
     assert_eq!(
         runnable,
         [
-            "activity_add(character varying,character varying,bigint,text,text,character varying,jsonb)",
+            "activity_add(character varying,character varying,bigint,text,text,character varying,jsonb,inet,text,timestamp with time zone)",
             "app_company_id()",
             "app_user_visible(bigint)",
             "block_changes()",
@@ -355,8 +360,8 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
     Ok(())
 }
 
-/// One database function adds to the Activity log, `activity_add()` (W2.4,
-/// D-147): the app's typed writer and the console's functions all call it,
+/// One database function adds to the Activity log and its payloads,
+/// `activity_add()` (W2.4, D-147): the app's typed writer and the console's functions all call it,
 /// so a change to what an entry holds (the payload split, view grouping) is
 /// made in one place. A new function that inserts into the log on its own
 /// fails here.
@@ -366,14 +371,14 @@ async fn only_one_function_adds_to_the_activity_log(_app: Application) -> larave
         "SELECT p.oid::regprocedure::text AS v
          FROM pg_proc p
          JOIN pg_namespace n ON n.oid = p.pronamespace
-         WHERE n.nspname = 'public' AND p.prosrc ~* 'insert\\s+into\\s+(public\\.)?activity_log\\M'
+         WHERE n.nspname = 'public' AND p.prosrc ~* 'insert\\s+into\\s+(public\\.)?activity_(log|payloads)\\M'
          ORDER BY 1",
     )
     .await?;
     assert_eq!(
         writers,
         [
-            "activity_add(character varying,character varying,bigint,text,text,character varying,jsonb)"
+            "activity_add(character varying,character varying,bigint,text,text,character varying,jsonb,inet,text,timestamp with time zone)"
         ]
     );
 

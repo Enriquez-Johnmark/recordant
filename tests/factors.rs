@@ -76,9 +76,10 @@ const RESET: (bool, i64, i64, i64, bool) = (false, 0, 0, 0, false);
 /// The company's two-step reset log entries: (actor, detail).
 async fn log(company: Ulid) -> laravel::Result<Vec<(Option<i64>, Value)>> {
     let rows = db::query!(
-        "SELECT actor_id, detail::text AS detail FROM activity_log
-         WHERE company_id = {company} AND action = 'member.two_step_reset'
-         ORDER BY occurred_at, id"
+        "SELECT l.actor_id, p.payload::text AS detail
+         FROM activity_log l LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
+         WHERE l.company_id = {company} AND l.action = 'member.two_step_reset'
+         ORDER BY l.occurred_at, l.id"
     )
     .select()
     .await?;

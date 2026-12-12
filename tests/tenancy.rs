@@ -187,6 +187,7 @@ async fn the_schema_owner_sees_no_company_rows(_app: Application) -> laravel::Re
             "memberships",
             "documents",
             "activity_log",
+            "activity_payloads",
             "uploads",
         ] {
             let n: i64 = tx
@@ -444,7 +445,8 @@ async fn the_log_is_insert_only_for_the_app(_app: Application) -> laravel::Resul
     for (sql, op) in [
         ("UPDATE activity_log SET action = 'x'", "UPDATE"),
         ("DELETE FROM activity_log", "DELETE"),
-        ("TRUNCATE activity_log", "TRUNCATE"),
+        // With its payloads: the foreign key would refuse the log alone.
+        ("TRUNCATE activity_log, activity_payloads", "TRUNCATE"),
     ] {
         let result = db::transaction(async |tx| tx.query(sql).unprepared().await).await;
         refused(
@@ -471,6 +473,112 @@ async fn the_log_is_insert_only_for_the_app(_app: Application) -> laravel::Resul
     })
     .await?;
     assert_eq!(purged, 1);
+
+    Ok(())
+}
+
+/// A log entry's payload (D-061, D-147) can only be added to, except that
+/// the purge role may blank it on a client's instruction, or delete it with
+/// its entry when a company leaves (D-101). Blanking leaves the entry as it
+/// was.
+#[laravel::test]
+async fn a_payload_can_only_be_blanked_and_only_by_the_purge_role(
+    _app: Application,
+) -> laravel::Result<()> {
+    let f = two_companies().await?;
+    let entry = laravel::str::ulid();
+    tenancy::within(f.acme, async |tx| {
+        db::query!(
+            tx,
+            "INSERT INTO activity_log (company_id, id, actor_id, action) VALUES ({f.acme}, {entry}, {f.alice}, 'member.role_changed')"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            tx,
+            "INSERT INTO activity_payloads (company_id, entry_id, payload) VALUES ({f.acme}, {entry}, '{{\"name\": \"Alice\"}}')"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    })
+    .await?;
+
+    // The app may not change or delete it.
+    let update = tenancy::within(f.acme, async |tx| {
+        db::query!(tx, "UPDATE activity_payloads SET payload = '{{}}'")
+            .update()
+            .await
+    })
+    .await;
+    let delete = tenancy::within(f.acme, async |tx| {
+        db::query!(tx, "DELETE FROM activity_payloads")
+            .delete()
+            .await
+    })
+    .await;
+    refused(update, "permission denied for table activity_payloads");
+    refused(delete, "permission denied for table activity_payloads");
+
+    // Nor may the migration owner.
+    for (sql, op) in [
+        (
+            "UPDATE activity_payloads SET payload = '{}', redacted_at = now()",
+            "UPDATE",
+        ),
+        ("DELETE FROM activity_payloads", "DELETE"),
+    ] {
+        let result = db::transaction(async |tx| tx.query(sql).unprepared().await).await;
+        refused(
+            result,
+            &format!("activity_payloads is write-once: {op} is not allowed"),
+        );
+    }
+
+    // The purge role may not rewrite it, only blank it.
+    let as_purge = |sql: &'static str| async move {
+        let company = f.acme.to_string();
+        db::transaction(async |tx| {
+            tx.query("SET LOCAL ROLE recordant_purge")
+                .statement()
+                .await?;
+            db::query!(
+                tx,
+                "SELECT set_config('app.company_id', {company}::text, true)"
+            )
+            .select()
+            .await?;
+            tx.query(sql).update().await
+        })
+        .await
+    };
+    refused(
+        as_purge(
+            "UPDATE activity_payloads SET payload = '{\"name\": \"Bob\"}', redacted_at = now()",
+        )
+        .await,
+        "a payload can only be blanked",
+    );
+    refused(
+        as_purge("UPDATE activity_payloads SET payload = '{}'").await,
+        "a payload can only be blanked",
+    );
+    assert_eq!(
+        as_purge("UPDATE activity_payloads SET payload = '{}', redacted_at = now()").await?,
+        1
+    );
+
+    let row = db::query!(
+        "SELECT p.payload::text AS payload, p.redacted_at IS NOT NULL AS redacted, l.action
+         FROM activity_payloads p JOIN activity_log l ON l.company_id = p.company_id AND l.id = p.entry_id
+         WHERE p.entry_id = {entry}"
+    )
+    .select_one()
+    .await?
+    .expect("the entry and its payload");
+    assert_eq!(row.try_get::<String>("payload")?, "{}");
+    assert!(row.try_get::<bool>("redacted")?);
+    assert_eq!(row.try_get::<String>("action")?, "member.role_changed");
 
     Ok(())
 }

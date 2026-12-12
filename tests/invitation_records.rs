@@ -301,7 +301,9 @@ async fn the_console_invites_a_first_admin_only_where_nobody_is_a_member(
     assert_eq!(row.try_get::<i64>("invited_by")?, sam);
 
     let logged = db::query!(
-        "SELECT action, actor_id, detail::text AS detail FROM activity_log WHERE company_id = {empty}"
+        "SELECT l.action, l.actor_id, p.payload::text AS detail
+         FROM activity_log l LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
+         WHERE l.company_id = {empty}"
     )
     .select()
     .await?;

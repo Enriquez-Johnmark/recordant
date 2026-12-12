@@ -57,9 +57,10 @@ fn last_token(mail: &mail::MailFake) -> String {
 
 async fn log(company: Ulid) -> laravel::Result<Vec<(String, Option<i64>, String)>> {
     let rows = db::query!(
-        "SELECT action, actor_id, detail::text AS detail FROM activity_log
-         WHERE company_id = {company} AND action LIKE 'invitation.%'
-         ORDER BY occurred_at, id"
+        "SELECT l.action, l.actor_id, p.payload::text AS detail
+         FROM activity_log l LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
+         WHERE l.company_id = {company} AND l.action LIKE 'invitation.%'
+         ORDER BY l.occurred_at, l.id"
     )
     .select()
     .await?;
