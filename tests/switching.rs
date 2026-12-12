@@ -725,3 +725,47 @@ async fn someone_working_in_a_company_that_is_suspended_moves_to_their_next_one(
         .assert_see(tenancy::SUSPENDED);
     Ok(())
 }
+
+/// The browser sends the switch from the switch page, which was drawn for
+/// the old company. The switch reloads the whole app on the new company's
+/// Inbox, rather than redirecting (which the browser would follow with the
+/// old company's mark, and be refused as an old tab), and clears the
+/// browser's history of the old company's pages.
+#[laravel::test]
+async fn a_switch_from_the_browser_reloads_the_app_in_the_new_company(
+    app: Application,
+) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let (device, secret) = signed_in(&app, &pair.both).await?;
+    let version = app
+        .get("/login")
+        .await
+        .assert_inertia()
+        .page()
+        .version
+        .clone();
+    let a = pair.a.company.to_string();
+
+    let switched = app
+        .post(switch(pair.b.company))
+        .with_cookies_from(&device)
+        .header("X-Inertia", "true")
+        .header("X-Inertia-Version", &version)
+        .header("X-Recordant-Company", &a)
+        .form([("code", right(&secret).as_str())])
+        .await;
+    switched.assert_status(409);
+    switched.assert_header("x-inertia-location", "/inbox");
+
+    // The reload is a plain page load, so it carries no company mark.
+    let page = app.get("/inbox").with_cookies_from(&device).await;
+    let inbox = page.assert_inertia();
+    inbox
+        .equals("company", pair.b.name)
+        .flash("toast", format!("You're now working in {}.", pair.b.name));
+    assert!(
+        inbox.page().clear_history,
+        "the old company's pages stay in the history"
+    );
+    Ok(())
+}

@@ -88,7 +88,7 @@ pub async fn verify_code(
     Authenticated(user): Authenticated<User>,
     Params(company): Params<Ulid>,
     form: ValidRequest<SwitchCode>,
-) -> laravel::Result<Redirect> {
+) -> laravel::Result<Response> {
     let (from, to) = target(&session, &user, company).await?;
     // A locked address is refused before anything is checked.
     if lockout::locked(&user.email).await? {
@@ -107,7 +107,7 @@ pub async fn verify_code(
         rate_limit::hit(&key, limit).await?;
         let ip = form.request().ip().to_string();
         if refused(&user, &from, &to, &ip).await? {
-            return reentry::sign_out_locked(&auth).await;
+            return Ok(reentry::sign_out_locked(&auth).await?.into_response());
         }
         invalid!(code => WRONG_CODE);
     }
@@ -138,7 +138,7 @@ pub async fn verify_passkey(
     Authenticated(user): Authenticated<User>,
     Params(company): Params<Ulid>,
     form: ValidRequest<SwitchPasskey>,
-) -> laravel::Result<Redirect> {
+) -> laravel::Result<Response> {
     let (from, to) = target(&session, &user, company).await?;
     if lockout::locked(&user.email).await? {
         invalid!(credential => lockout::LOCKED);
@@ -149,7 +149,7 @@ pub async fn verify_passkey(
         rate_limit::hit(&key, limit).await?;
         let ip = form.request().ip().to_string();
         if refused(&user, &from, &to, &ip).await? {
-            return reentry::sign_out_locked(&auth).await;
+            return Ok(reentry::sign_out_locked(&auth).await?.into_response());
         }
         invalid!(credential => WRONG_PASSKEY);
     }
@@ -172,13 +172,17 @@ async fn refused(user: &User, from: &Named, to: &Named, ip: &str) -> laravel::Re
     auth::count_failure(&user.email, ip).await
 }
 
-/// The second step passed: the person works in `to` from now on.
+/// The second step passed: the person works in `to` from now on. The whole
+/// app reloads on the new company's Inbox, and the browser's history of the
+/// old company's pages is cleared, so the back button shows none of them.
+/// A redirect would not do: the browser would follow it with the old
+/// company's mark, and be refused as an old tab.
 async fn switched(
     session: &Session,
     user: &User,
     from: &Named,
     to: &Named,
-) -> laravel::Result<Redirect> {
+) -> laravel::Result<Response> {
     // The company may have been suspended, or the membership removed, while
     // the person was on the page.
     if !tenancy::switch_to(session, user.id, to.id).await? {
@@ -194,5 +198,6 @@ async fn switched(
     );
     // The Inbox shows its messages as a toast.
     inertia::flash("toast", format!("You're now working in {}.", to.name))?;
-    Ok(Redirect::to("/inbox"))
+    inertia::clear_history()?;
+    Ok(inertia::location("/inbox")?.into_response())
 }
