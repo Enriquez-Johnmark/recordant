@@ -2,16 +2,26 @@ import { Link, usePage } from '@inertiajs/react';
 import { LogOut, Menu, X } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { type ReactNode, useState } from 'react';
+import { CompanySwitcher } from '@/components/company-switcher';
 import { type Section, SideNav } from '@/components/side-nav';
-import type { SharedProps } from '@/types';
+import type { SharedProps, Working } from '@/types';
 
 // The shell (D-139, D-142): a sidebar in the shell colour holds navigation,
 // the person's name (their Account page) and Sign out. Below 1024px it folds
 // into a strip with a Menu button that opens it as a panel.
 
-type Props = { subtitle?: string | null | undefined; label: string; sections: Section[]; bleed?: boolean; children: ReactNode };
+// Under the product name: the company being worked in, which is also the
+// company switcher (W1.5, D-146), or a plain subtitle such as the console's.
+type Props = {
+    subtitle?: string | null | undefined;
+    company?: Working | null | undefined;
+    label: string;
+    sections: Section[];
+    bleed?: boolean;
+    children: ReactNode;
+};
 
-function SidebarBody({ subtitle, label, sections, floating = false }: Omit<Props, 'children' | 'bleed'> & { floating?: boolean }) {
+function SidebarBody({ subtitle, company, label, sections, floating = false }: Omit<Props, 'children' | 'bleed'> & { floating?: boolean }) {
     const page = usePage<SharedProps>();
     const { auth } = page.props;
 
@@ -19,7 +29,7 @@ function SidebarBody({ subtitle, label, sections, floating = false }: Omit<Props
         <div className="flex h-full flex-col">
             <div className="px-5 pt-5 pb-6 leading-tight">
                 <div className="text-[15px] font-semibold tracking-tight text-white">Recordant</div>
-                {subtitle && <div className="mt-0.5 truncate text-xs">{subtitle}</div>}
+                {company ? <CompanySwitcher company={company} /> : subtitle && <div className="mt-0.5 truncate text-xs">{subtitle}</div>}
             </div>
             <SideNav label={label} sections={sections} current={page.url} floating={floating} />
             <div className="mt-auto border-t border-white/10 px-5 py-4 text-sm">
@@ -34,7 +44,7 @@ function SidebarBody({ subtitle, label, sections, floating = false }: Omit<Props
     );
 }
 
-export default function ShellLayout({ subtitle, label, sections, bleed = false, children }: Props) {
+export default function ShellLayout({ subtitle, company, label, sections, bleed = false, children }: Props) {
     const [open, setOpen] = useState(false);
 
     return (
@@ -52,7 +62,7 @@ export default function ShellLayout({ subtitle, label, sections, bleed = false, 
                             <DialogPrimitive.Close className="shell-button absolute top-3 right-3 size-9" aria-label="Close menu">
                                 <X className="size-5" aria-hidden />
                             </DialogPrimitive.Close>
-                            <SidebarBody subtitle={subtitle} label={label} sections={sections} floating />
+                            <SidebarBody subtitle={subtitle} company={company} label={label} sections={sections} floating />
                         </DialogPrimitive.Content>
                     </DialogPrimitive.Portal>
                 </DialogPrimitive.Root>
@@ -60,7 +70,7 @@ export default function ShellLayout({ subtitle, label, sections, bleed = false, 
             </div>
 
             <aside className="sticky top-0 hidden h-screen w-60 shrink-0 bg-shell text-shell-foreground lg:block">
-                <SidebarBody subtitle={subtitle} label={label} sections={sections} />
+                <SidebarBody subtitle={subtitle} company={company} label={label} sections={sections} />
             </aside>
 
             <main className="min-w-0 flex-1">

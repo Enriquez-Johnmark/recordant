@@ -6,7 +6,8 @@ import type { SharedProps } from '@/types';
 
 // A company user's pages (D-142): only sections that exist, and that the
 // person may use, are listed; People is for company admins (W1.4, D-145).
-// The company being worked in is named under the product (D-124).
+// The company being worked in is named under the product (D-124), and
+// switches company for someone in several (W1.5, D-146).
 const inbox = { label: 'Inbox', href: '/inbox', icon: Inbox };
 const people = { label: 'People', href: '/people', icon: Users };
 const account = { label: 'Account', href: '/account', icon: CircleUserRound };
@@ -15,7 +16,7 @@ export default function CompanyLayout({ bleed = false, children }: { bleed?: boo
     const { auth } = usePage<SharedProps>().props;
     const sections = auth.can.admin ? [inbox, people, account] : [inbox, account];
     return (
-        <ShellLayout subtitle={auth.company?.name} label="Recordant" sections={sections} bleed={bleed}>
+        <ShellLayout company={auth.company} label="Recordant" sections={sections} bleed={bleed}>
             {children}
         </ShellLayout>
     );
