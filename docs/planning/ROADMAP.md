@@ -962,7 +962,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 - [x] With the log table made unwritable in a test, no receipt is given, so nothing can be served; the download itself is checked in W3.6 (D-147).
 - [x] Ten views by one person of one Version in 10 minutes make one log entry.
 - [ ] `UPDATE` and `DELETE` on log tables fail for the app role.
-- [ ] A View-only user does not see IP addresses or views in the log (the log's read function; the page in W5.4, D-147).
+- [x] A View-only user does not see IP addresses or views in the log (the log's read function; the page in W5.4, D-147).
 - [ ] No log row contains a search term (test).
 
 **Tests:** feature tests; database tests. **Follow-up:** hash chain and digest in W5.1–W5.2.

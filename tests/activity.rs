@@ -7,8 +7,9 @@
 use std::net::{IpAddr, Ipv4Addr};
 
 use app::activity::{
-    self, Access, DOWNLOAD_NOT_LOGGED, Origin, VIEW_BUCKET_SECONDS, VIEW_NOT_LOGGED,
+    self, Access, DOWNLOAD_NOT_LOGGED, Event, Origin, VIEW_BUCKET_SECONDS, VIEW_NOT_LOGGED,
 };
+use app::tenancy;
 use app::testing::fixtures;
 use laravel::db;
 use laravel::str::{self, Ulid};
@@ -235,6 +236,200 @@ async fn the_database_keeps_one_view_per_bucket_and_where_from_only_on_access(
     refused(
         access_without_ip,
         "activity_log_only_access_records_where_from",
+    );
+    Ok(())
+}
+
+/// What each person sees of the log (D-147): an admin everything, with IP
+/// addresses and devices; Staff changes only; a Viewer nothing; nobody an
+/// entry about a Document they cannot open (D-056); and never another
+/// company's entries.
+#[laravel::test]
+async fn each_person_sees_only_what_their_role_and_documents_allow(
+    _app: Application,
+) -> laravel::Result<()> {
+    let luzon = fixtures::company("Luzon Freight", "luzon").await?;
+    let visayas = fixtures::company("Luzon Freight Visayas", "luzon-visayas").await?;
+    let mut people = Vec::new();
+    for (name, role) in [
+        ("Rosa", "Admin"),
+        ("Sam", "Staff"),
+        ("Vic", "Viewer"),
+        ("Ada", "Auditor"),
+    ] {
+        if role == "Auditor" {
+            // An admin who does not review Inbox items (D-092).
+            fixtures::role(luzon, "Auditor", &["use", "download", "admin"]).await?;
+        }
+        let user = fixtures::user(name, &format!("{}@luzon.test", name.to_lowercase())).await?;
+        fixtures::member(luzon, user.id, role).await?;
+        people.push(user);
+    }
+    let [rosa, sam, vic, ada] = [&people[0], &people[1], &people[2], &people[3]];
+    let outsider = fixtures::user("Olga", "olga@visayas.test").await?;
+    fixtures::member(visayas, outsider.id, "Admin").await?;
+
+    let filed = fixtures::document(luzon, "Lease, Unit 3B", rosa.id).await?;
+    db::query!("UPDATE documents SET status = 'filed' WHERE id = {filed}")
+        .update()
+        .await?;
+    let sams_item = fixtures::document(luzon, "Sam's scan", sam.id).await?;
+    let rosas_item = fixtures::document(luzon, "Rosa's scan", rosa.id).await?;
+    let sams_upload = str::ulid();
+    db::query!(
+        "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status)
+         VALUES ({luzon}, {sams_upload}, {sam.id}, 'scan.exe', 'application/octet-stream', 1, 'k', 'u', 'rejected')"
+    )
+    .insert()
+    .await?;
+    let role: Option<Ulid> =
+        db::query!("SELECT id FROM roles WHERE company_id = {luzon} AND name = 'Viewer'")
+            .scalar()
+            .await?;
+    let role = role.expect("the Viewer role");
+
+    tenancy::within(luzon, async |tx| {
+        let filing = Event::DocumentFiled {
+            document: filed,
+            doc_type: "Lease",
+            file_as: "Lease, Unit 3B",
+            folder: "Leases",
+        };
+        activity::record(tx, luzon, Some(rosa.id), &filing).await?;
+        for (document, by) in [(sams_item, sam.id), (rosas_item, rosa.id)] {
+            let uploaded = Event::DocumentUploaded {
+                document,
+                upload: str::ulid(),
+                filename: "scan.pdf",
+                sha256: "ab",
+                size: 1,
+            };
+            activity::record(tx, luzon, Some(by), &uploaded).await?;
+        }
+        let rejected = Event::UploadRejected {
+            upload: sams_upload,
+            filename: "scan.exe",
+            reason: "not a document",
+        };
+        activity::record(tx, luzon, Some(sam.id), &rejected).await?;
+        let abilities = Event::RoleAbilitiesChanged {
+            role,
+            name: "Viewer",
+            old: vec!["use".to_owned()],
+            new: vec!["use".to_owned(), "download".to_owned()],
+        };
+        activity::record(tx, luzon, Some(rosa.id), &abilities).await
+    })
+    .await?;
+    let _receipt =
+        activity::record_access(luzon, sam.id, Access::Viewed, filed, 1, &origin()).await?;
+    // The other company's entries, about a look-alike Document.
+    let theirs = fixtures::document(visayas, "Lease, Unit 3B", outsider.id).await?;
+    let _receipt = activity::record_access(
+        visayas,
+        outsider.id,
+        Access::Downloaded,
+        theirs,
+        1,
+        &origin(),
+    )
+    .await?;
+
+    let seen = async |user: &app::models::User| -> laravel::Result<Vec<(String, Option<Ulid>)>> {
+        let abilities = app::abilities::of(luzon, user.id).await?;
+        let entries = activity::entries(luzon, user.id, abilities, 100).await?;
+        let mut seen: Vec<_> = entries
+            .into_iter()
+            .map(|entry| (entry.action, entry.subject_id))
+            .collect();
+        seen.sort();
+        Ok(seen)
+    };
+    let expect = |mut entries: Vec<(&str, Ulid)>| {
+        entries.sort();
+        entries
+            .into_iter()
+            .map(|(action, subject)| (action.to_owned(), Some(subject)))
+            .collect::<Vec<_>>()
+    };
+
+    // Rosa, an admin and Inbox reviewer, sees everything.
+    assert_eq!(
+        seen(rosa).await?,
+        expect(vec![
+            ("document.filed", filed),
+            ("document.uploaded", sams_item),
+            ("document.uploaded", rosas_item),
+            ("upload.rejected", sams_upload),
+            ("role.abilities_changed", role),
+            ("document.viewed", filed),
+        ])
+    );
+    // Sam, Staff, sees changes only, and of the Inbox only his own.
+    assert_eq!(
+        seen(sam).await?,
+        expect(vec![
+            ("document.filed", filed),
+            ("document.uploaded", sams_item),
+            ("upload.rejected", sams_upload),
+            ("role.abilities_changed", role),
+        ])
+    );
+    // Vic, a Viewer, sees nothing.
+    assert_eq!(seen(vic).await?, vec![]);
+    // Ada, an admin who does not review the Inbox, sees views but not
+    // other people's Inbox items.
+    assert_eq!(
+        seen(ada).await?,
+        expect(vec![
+            ("document.filed", filed),
+            ("role.abilities_changed", role),
+            ("document.viewed", filed),
+        ])
+    );
+
+    // An admin's view entry says where it came from; the payload of a
+    // change is there to read.
+    let abilities = app::abilities::of(luzon, rosa.id).await?;
+    let entries = activity::entries(luzon, rosa.id, abilities, 100).await?;
+    let view = entries
+        .iter()
+        .find(|entry| entry.action == "document.viewed")
+        .expect("the view");
+    assert_eq!(
+        (
+            view.ip.as_deref(),
+            view.device.as_deref(),
+            view.version,
+            view.actor_id
+        ),
+        (
+            Some("203.0.113.7"),
+            Some("Chrome on Windows"),
+            Some(1),
+            Some(sam.id)
+        )
+    );
+    assert_eq!(view.payload, None);
+    let filing = entries
+        .iter()
+        .find(|entry| entry.action == "document.filed")
+        .expect("the filing");
+    assert_eq!(
+        filing
+            .payload
+            .as_ref()
+            .and_then(|payload| payload.get("folder")),
+        Some(&serde_json::json!("Leases"))
+    );
+    assert_eq!(
+        (filing.ip.as_deref(), filing.device.as_deref()),
+        (None, None)
+    );
+    // No more than asked for.
+    assert_eq!(
+        activity::entries(luzon, rosa.id, abilities, 2).await?.len(),
+        2
     );
     Ok(())
 }

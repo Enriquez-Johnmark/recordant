@@ -14,13 +14,19 @@
 //! it commits on its own, records where it came from, and gives the
 //! [`Logged`] receipt that serving a file or preview needs ("no log, no
 //! access", D-060, D-147).
+//!
+//! The log is read with [`entries`], which keeps to what the person may see
+//! ([`Sight`]) and leaves out entries about Documents they cannot open
+//! (D-056).
 
 use std::net::IpAddr;
 
 use laravel::db::{self, Transaction};
 use laravel::str::{self, Ulid};
+use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::abilities::{Abilities, Ability};
 use crate::{mfa, sessions, tenancy};
 
 /// Who sent or accepted an invitation, as its entry records it.
@@ -426,4 +432,138 @@ pub async fn record_access(
             Err(laravel::abort_with(503, access.refusal()))
         }
     }
+}
+
+/// What a person may see of the Activity log until folder levels exist
+/// (W2.7, D-147). Companies can change their roles, so this follows the
+/// abilities that tell the preset roles apart: `admin` (Admin) sees
+/// everything, `download` without it (Staff) sees changes only, and `use`
+/// alone (Viewer) sees nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sight {
+    /// Changes and access entries, with their IP addresses and devices.
+    Everything,
+    /// Changes only: no views or downloads, so no IP addresses or devices.
+    ChangesOnly,
+    /// Nothing.
+    Nothing,
+}
+
+impl Sight {
+    /// What someone with these abilities may see.
+    #[must_use]
+    pub const fn of(abilities: Abilities) -> Self {
+        if abilities.has(Ability::Admin) {
+            Self::Everything
+        } else if abilities.has(Ability::Download) {
+            Self::ChangesOnly
+        } else {
+            Self::Nothing
+        }
+    }
+}
+
+/// One entry, as the person reading it may see it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Entry {
+    pub id: Ulid,
+    /// When, in UTC (`2026-12-12T09:00:00Z`).
+    pub at: String,
+    pub actor_id: Option<i64>,
+    pub action: String,
+    pub subject_type: Option<String>,
+    pub subject_id: Option<Ulid>,
+    /// The Version an access entry opened.
+    pub version: Option<i32>,
+    /// Where an access came from.
+    pub ip: Option<String>,
+    pub device: Option<String>,
+    /// The old and new values and names; `None` when there are none or
+    /// they were blanked on the client's instruction (D-061).
+    pub payload: Option<Value>,
+}
+
+#[derive(db::FromRow)]
+struct Row {
+    id: Ulid,
+    at: String,
+    actor_id: Option<i64>,
+    action: String,
+    subject_type: Option<String>,
+    subject_id: Option<Ulid>,
+    version: Option<i32>,
+    ip: Option<String>,
+    device: Option<String>,
+    payload: Option<String>,
+}
+
+/// The newest `limit` entries of `company`'s Activity log that `user_id`,
+/// with these abilities there, may see.
+///
+/// - [`Sight`] decides between everything, changes only and nothing.
+/// - Nobody sees an entry about a Document they cannot open (D-056): an
+///   Inbox item opens only for the person who uploaded it and for Inbox
+///   reviewers (D-092), as does an upload, and a Document that no longer
+///   exists opens for no one.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn entries(
+    company: Ulid,
+    user_id: i64,
+    abilities: Abilities,
+    limit: i64,
+) -> laravel::Result<Vec<Entry>> {
+    let sight = Sight::of(abilities);
+    if sight == Sight::Nothing {
+        return Ok(Vec::new());
+    }
+    let everything = sight == Sight::Everything;
+    let reviewer = abilities.has(Ability::InboxReview);
+    let rows = tenancy::within(company, async |tx| {
+        db::query!(
+            tx,
+            "SELECT l.id,
+                    to_char(l.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at,
+                    l.actor_id, l.action, l.subject_type, l.subject_id, l.version,
+                    host(l.ip) AS ip, l.device, p.payload::text AS payload
+             FROM activity_log l
+             LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
+             LEFT JOIN documents d
+                    ON l.subject_type = 'document' AND d.company_id = l.company_id AND d.id = l.subject_id
+             LEFT JOIN uploads u
+                    ON l.subject_type = 'upload' AND u.company_id = l.company_id AND u.id = l.subject_id
+             WHERE ({everything} OR l.version IS NULL)
+               AND (l.subject_type IS DISTINCT FROM 'document'
+                    OR (d.id IS NOT NULL AND (d.status <> 'inbox' OR d.created_by = {user_id} OR {reviewer})))
+               AND (l.subject_type IS DISTINCT FROM 'upload'
+                    OR (u.id IS NOT NULL AND (u.user_id = {user_id} OR {reviewer})))
+             ORDER BY l.occurred_at DESC, l.id DESC
+             LIMIT {limit}"
+        )
+        .select_as::<Row>()
+        .await
+    })
+    .await?;
+    rows.into_iter()
+        .map(|row| {
+            let payload = row
+                .payload
+                .map(|text| serde_json::from_str(&text))
+                .transpose()?;
+            Ok(Entry {
+                id: row.id,
+                at: row.at,
+                actor_id: row.actor_id,
+                action: row.action,
+                subject_type: row.subject_type,
+                subject_id: row.subject_id,
+                version: row.version,
+                ip: row.ip,
+                device: row.device,
+                payload,
+            })
+        })
+        .collect()
 }
