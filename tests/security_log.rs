@@ -166,14 +166,7 @@ async fn each_event_is_stored_with_its_name_ids_and_reason(
         own("password.reset", Event::PasswordReset { user: rosa }),
         (
             Event::ReentryLocked { user: rosa },
-            (
-                "reentry.locked",
-                r,
-                None,
-                None,
-                None,
-                Some("reentry_locked"),
-            ),
+            ("reentry.locked", r, None, None, None, Some("locked")),
         ),
         (
             Event::AccessRefused {

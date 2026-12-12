@@ -9,6 +9,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::auth;
 use crate::models::User;
+use crate::security::{self, Event, Reason};
 use crate::{sessions, tenancy};
 
 #[middleware]
@@ -20,14 +21,20 @@ pub async fn end_long_sessions(
     next: Next,
 ) -> laravel::Result<Response> {
     let ended = if sessions::has_ended(&session) {
-        Some(sessions::ENDED.to_owned())
+        Some((sessions::ENDED.to_owned(), Reason::TwelveHours))
     } else {
         tenancy::idle_minutes(&session, user.id)
             .await?
             .filter(|&minutes| sessions::was_idle_for(&session, minutes))
-            .map(sessions::idle_message)
+            .map(|minutes| (sessions::idle_message(minutes), Reason::Idle))
     };
-    if let Some(message) = ended {
+    if let Some((message, reason)) = ended {
+        // The session ends whether or not its row is written (D-148).
+        security::record_or_report(Event::SignedOut {
+            user: user.id,
+            reason,
+        })
+        .await;
         auth.logout().await?;
         inertia::flash("status", message)?;
         return Ok(redirect!(auth::show_login).into_response());

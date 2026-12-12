@@ -24,6 +24,7 @@ use crate::http::handlers::authenticator;
 use crate::models::User;
 use crate::passwords::{self, GoodPassword};
 use crate::reentry::{self, Check};
+use crate::security::{self, Event};
 use crate::{mfa, recovery, sessions};
 
 /// New recovery codes, kept encrypted in the session for the one page view
@@ -172,6 +173,8 @@ pub async fn sign_out_other_devices(
     // Storing the same password again with a new salt signs out every other
     // device and keeps this one, the framework's way to do it.
     auth.update_password(&form.current_password).await?;
+    // Written after the change, which fails without its row (D-148).
+    security::record(Event::OtherDevicesSignedOut { user: user.id }).await?;
     inertia::flash("status", "Your other devices are signed out.")?;
     Ok(redirect!(show))
 }

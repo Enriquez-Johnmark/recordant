@@ -72,8 +72,6 @@ pub enum Reason {
     Idle,
     /// Twelve hours since sign-in (W1.7).
     TwelveHours,
-    /// Ten wrong passwords at re-entry (W1.9).
-    ReentryLocked,
 }
 
 impl Reason {
@@ -89,7 +87,6 @@ impl Reason {
             Self::SignedOut => "signed_out".to_owned(),
             Self::Idle => "idle".to_owned(),
             Self::TwelveHours => "twelve_hours".to_owned(),
-            Self::ReentryLocked => "reentry_locked".to_owned(),
         }
     }
 }
@@ -127,7 +124,8 @@ pub enum Event {
     SignedIn {
         user: i64,
     },
-    /// The session ended: signed out, idle, twelve hours, or a re-entry lock.
+    /// The session ended: signed out, idle, twelve hours, or a lock from a
+    /// wrong re-entry or switch step.
     SignedOut {
         user: i64,
         reason: Reason,
@@ -328,7 +326,7 @@ impl Event {
             Self::PasswordResetRequested { user } => Row::new("password.reset_requested", user),
             Self::PasswordReset { user } => Row::new("password.reset", Some(user)),
             Self::ReentryLocked { user } => {
-                Row::new("reentry.locked", Some(user)).reason(Reason::ReentryLocked)
+                Row::new("reentry.locked", Some(user)).reason(Reason::Locked)
             }
             Self::AccessRefused {
                 user,

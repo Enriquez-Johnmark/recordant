@@ -24,6 +24,7 @@ use laravel::validation::invalid;
 
 use crate::http::handlers::auth as sign_in;
 use crate::models::User;
+use crate::security::{self, Event, Reason};
 use crate::{lockout, mfa};
 
 /// When the person last proved they know their password, as Unix seconds
@@ -120,12 +121,7 @@ pub async fn check(
     }
     if auth.validate(&user.email, password).await?.is_none() {
         if lockout::failed(&user.email, ip).await? {
-            tracing::warn!(
-                target: "recordant::security",
-                user_id = user.id,
-                ip,
-                "password re-entry locked the address; the session is signed out"
-            );
+            security::record_or_report(Event::ReentryLocked { user: user.id }).await;
             return Ok(Check::Locked);
         }
         invalid!(current_password => WRONG_PASSWORD);
@@ -135,13 +131,20 @@ pub async fn check(
     Ok(Check::Passed(Reentered { _private: () }))
 }
 
-/// Sign this session out after its wrong password locked the address, and
-/// say why on the sign-in page.
+/// Sign this session out after its wrong password or code locked the
+/// address, log it (D-148), and say why on the sign-in page.
 ///
 /// # Errors
 ///
 /// When the session cannot be ended or the message cannot be flashed.
 pub async fn sign_out_locked(auth: &Auth<User>) -> laravel::Result<Redirect> {
+    if let Some(user) = auth.user().await? {
+        security::record_or_report(Event::SignedOut {
+            user: user.id,
+            reason: Reason::Locked,
+        })
+        .await;
+    }
     auth.logout().await?;
     inertia::flash("status", lockout::LOCKED)?;
     Ok(redirect!(sign_in::show_login))
