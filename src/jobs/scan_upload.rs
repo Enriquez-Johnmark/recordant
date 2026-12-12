@@ -16,6 +16,7 @@ use laravel::str::{self, Ulid};
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
+use crate::activity::{self, Event};
 use crate::http::handlers::uploads::Upload;
 use crate::storage::{Storage, s3_error};
 use crate::tenancy;
@@ -123,16 +124,17 @@ impl ScanUpload {
                     )
                     .update()
                     .await?;
-                    let detail = serde_json::json!({ "filename": upload.filename, "reason": reason }).to_string();
-                    let entry = str::ulid();
-                    db::query!(
+                    activity::record(
                         tx,
-                        "INSERT INTO activity_log (company_id, id, actor_id, action, subject_type, subject_id, detail)
-                         VALUES ({company}, {entry}, {upload.user_id}, 'upload.rejected', 'upload', {upload.id}, {detail}::jsonb)"
+                        company,
+                        Some(upload.user_id),
+                        &Event::UploadRejected {
+                            upload: upload.id,
+                            filename: &upload.filename,
+                            reason: &reason,
+                        },
                     )
-                    .insert()
-                    .await?;
-                    Ok(())
+                    .await
                 })
                 .await?;
                 return Ok(());
@@ -174,16 +176,19 @@ impl ScanUpload {
             )
             .update()
             .await?;
-            let detail = serde_json::json!({ "upload": upload.id, "filename": upload.filename, "sha256": sha256, "size": size }).to_string();
-            let entry = str::ulid();
-            db::query!(
+            activity::record(
                 tx,
-                "INSERT INTO activity_log (company_id, id, actor_id, action, subject_type, subject_id, detail)
-                 VALUES ({company}, {entry}, {upload.user_id}, 'document.uploaded', 'document', {document}, {detail}::jsonb)"
+                company,
+                Some(upload.user_id),
+                &Event::DocumentUploaded {
+                    document,
+                    upload: upload.id,
+                    filename: &upload.filename,
+                    sha256: &sha256,
+                    size,
+                },
             )
-            .insert()
-            .await?;
-            Ok(())
+            .await
         })
         .await?;
 

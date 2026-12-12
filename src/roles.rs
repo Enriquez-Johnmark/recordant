@@ -16,9 +16,10 @@
 //!   pages that call them come with W7.1.
 
 use laravel::db::{self, Transaction};
-use laravel::str::{self, Ulid};
+use laravel::str::Ulid;
 
 use crate::abilities::{self, Abilities, Ability};
+use crate::activity::{self, Event, RoleState};
 use crate::reentry::Reentered;
 use crate::tenancy;
 
@@ -58,20 +59,12 @@ pub async fn change_member_role(
             return Ok(());
         }
 
-        let entry = str::ulid();
-        db::query!(
-            tx,
-            "INSERT INTO activity_log (company_id, id, actor_id, action, subject_type, subject_id, detail)
-             SELECT {company}, {entry}, {actor}, 'member.role_changed', 'role', {role},
-                    jsonb_build_object(
-                        'user_id', {member}::bigint,
-                        'old', (SELECT jsonb_build_object('role_id', id, 'name', name, 'abilities', to_jsonb(abilities))
-                                FROM roles WHERE id = {old_role}),
-                        'new', (SELECT jsonb_build_object('role_id', id, 'name', name, 'abilities', to_jsonb(abilities))
-                                FROM roles WHERE id = {role}))"
-        )
-        .insert()
-        .await?;
+        let event = Event::MemberRoleChanged {
+            member,
+            old: role_state(tx, old_role).await?,
+            new: role_state(tx, role).await?,
+        };
+        activity::record(tx, company, Some(actor), &event).await?;
         db::query!(
             tx,
             "UPDATE memberships SET role_id = {role} WHERE user_id = {member}"
@@ -122,18 +115,16 @@ pub async fn change_abilities(
             return Ok(());
         }
 
+        let before = role_state(tx, role).await?;
+        let event = Event::RoleAbilitiesChanged {
+            role,
+            name: &before.name,
+            old: before.abilities.clone(),
+            new: abilities.names().iter().map(|&name| name.to_owned()).collect(),
+        };
+        activity::record(tx, company, Some(actor), &event).await?;
         let new = serde_json::to_string(&abilities.names())
             .map_err(|error| laravel::Error::msg(error.to_string()))?;
-        let entry = str::ulid();
-        db::query!(
-            tx,
-            "INSERT INTO activity_log (company_id, id, actor_id, action, subject_type, subject_id, detail)
-             SELECT {company}, {entry}, {actor}, 'role.abilities_changed', 'role', id,
-                    jsonb_build_object('name', name, 'old', to_jsonb(abilities), 'new', {new}::jsonb)
-             FROM roles WHERE id = {role}"
-        )
-        .insert()
-        .await?;
         db::query!(
             tx,
             "UPDATE roles
@@ -175,4 +166,33 @@ async fn keeps_an_admin(tx: &mut Transaction<'_>) -> laravel::Result<()> {
         laravel::abort!(422, "The company must keep at least one admin.");
     }
     Ok(())
+}
+
+/// A role as it stands, for the log: its name and its abilities in their
+/// stored order.
+async fn role_state(tx: &mut Transaction<'_>, role: Ulid) -> laravel::Result<RoleState> {
+    let name: Option<String> = db::query!(tx, "SELECT name FROM roles WHERE id = {role}")
+        .scalar()
+        .await?;
+    let Some(name) = name else {
+        laravel::abort!(404)
+    };
+    let rows = db::query!(
+        tx,
+        "SELECT a.ability
+         FROM roles r, unnest(r.abilities) WITH ORDINALITY AS a(ability, n)
+         WHERE r.id = {role}
+         ORDER BY a.n"
+    )
+    .select()
+    .await?;
+    let abilities = rows
+        .iter()
+        .map(|row| row.try_get::<String>("ability"))
+        .collect::<laravel::Result<_>>()?;
+    Ok(RoleState {
+        id: role,
+        name,
+        abilities,
+    })
 }

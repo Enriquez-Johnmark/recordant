@@ -91,6 +91,7 @@ seed_ability()   { append src/http/handlers/home.rs $'pub async fn planted_compa
 seed_timefmt()   { append resources/js/pages/Inbox.tsx 'export const plantedClock = (d: Date) => d.toLocaleString();'; }
 seed_doctest()   { sed -i 's/^    _private: (),$/    pub _private: (),/' src/reentry.rs; }
 seed_testhelp()  { append src/http/handlers/console.rs $'pub fn planted_proof() -> crate::reentry::Reentered {\n    crate::testing::reentered()\n}'; }
+seed_logwrite()  { append src/http/handlers/home.rs $'pub async fn planted_entry(tx: &mut laravel::db::Transaction<\'_>) -> laravel::Result<()> {\n    laravel::db::query!(tx, "INSERT INTO activity_log (company_id, id, action) VALUES (\'x\', \'y\', \'z\')").insert().await?;\n    Ok(())\n}'; }
 seed_guard()     { append src/http/handlers/home.rs $'pub async fn planted_unguarded() -> laravel::Result<()> {\n    laravel::db::query!("SELECT title FROM documents").select().await?;\n    Ok(())\n}'; }
 
 coverage_run() {
@@ -116,6 +117,7 @@ check "Licence check (AGPL)"       "AGPL-3.0-only"                          seed
 check "Semgrep project rules"      "recordant.time-from-the-app-clock"      seed_semgrep   semgrep_run
 check "Company guard rule"         "recordant.company-tables-only-through-the-guard" seed_guard semgrep_run
 check "Users guard rule"           "recordant.users-outside-the-guard-only-for-sign-in" seed_users semgrep_run
+check "Log writer rule"           "recordant.activity-log-only-through-its-writer" seed_logwrite semgrep_run
 check "Staff flag rule"           "recordant.staff-flag-only-from-the-staff-command" seed_staff semgrep_run
 check "Ability check rule"         "recordant.company-only-through-abilities" seed_ability semgrep_run
 check "Test helpers rule"          "recordant.test-helpers-stay-in-tests"   seed_testhelp  semgrep_run

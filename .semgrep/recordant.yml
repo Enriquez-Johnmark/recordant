@@ -47,6 +47,20 @@ rules:
       exclude: ["/src/testing.rs"]
     pattern-regex: 'db::query!\(\s*"(?:[^"\\]|\\.)*\b(companies|memberships|documents|document_versions|activity_log|uploads|invitations)\b'
 
+  - id: recordant.activity-log-only-through-its-writer
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      Entries are added to the Activity log only by activity::record
+      (src/activity.rs), with a typed Event, so every entry has a known shape
+      and the database's one writing function, activity_add(), adds it (W2.4,
+      D-147). Never insert into activity_log, or call activity_add, anywhere
+      else.
+    paths:
+      include: ["/src/"]
+      exclude: ["/src/activity.rs"]
+    pattern-regex: '(?i)\binsert\s+into\s+activity_log\b|\bactivity_add\s*\('
+
   - id: recordant.users-outside-the-guard-only-for-sign-in
     languages: [rust]
     severity: ERROR

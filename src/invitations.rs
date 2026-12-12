@@ -30,10 +30,10 @@ use laravel::str::{self, Ulid};
 use laravel::validation::invalid;
 use laravel::view::{data, view};
 use serde::Serialize;
-use serde_json::json;
 use sha2::{Digest, Sha256};
 
 use crate::abilities::{self, Ability};
+use crate::activity::{self, By, Event};
 use crate::models::User;
 use crate::reentry::Reentered;
 use crate::{mfa, tenancy};
@@ -191,29 +191,6 @@ async fn send_email(email: &str, invitation: InvitationEmail) -> laravel::Result
     Ok(())
 }
 
-/// Log an invitation event in the company's log, in the caller's
-/// transaction.
-async fn log(
-    tx: &mut Transaction<'_>,
-    company: Ulid,
-    actor: i64,
-    action: &str,
-    invitation: Ulid,
-    email: &str,
-    role: &str,
-) -> laravel::Result<()> {
-    let entry = str::ulid();
-    let detail = json!({ "email": email, "role": role, "by": "admin" }).to_string();
-    db::query!(
-        tx,
-        "INSERT INTO activity_log (company_id, id, actor_id, action, subject_type, subject_id, detail)
-         VALUES ({company}, {entry}, {actor}, {action}, 'invitation', {invitation}, {detail}::jsonb)"
-    )
-    .insert()
-    .await?;
-    Ok(())
-}
-
 /// The company's name, in an open company transaction.
 async fn company_name(tx: &mut Transaction<'_>, company: Ulid) -> laravel::Result<String> {
     db::query!(tx, "SELECT name FROM companies WHERE id = {company}")
@@ -289,7 +266,13 @@ pub async fn send(
         if added.rows_affected() == 0 {
             invalid!(email => ALREADY_INVITED);
         }
-        log(tx, company, admin_id, "invitation.sent", id, email, &role_name).await?;
+        let sent = Event::InvitationSent {
+            invitation: id,
+            email,
+            role: &role_name,
+            by: By::Admin,
+        };
+        activity::record(tx, company, Some(admin_id), &sent).await?;
         Ok((company_name(tx, company).await?, role_name))
     })
     .await?;
@@ -350,7 +333,13 @@ pub async fn resend(
         let email: String = row.try_get("email")?;
         let name: String = row.try_get("name")?;
         let role: String = row.try_get("role")?;
-        log(tx, company, admin_id, "invitation.resent", invitation, &email, &role).await?;
+        let resent = Event::InvitationResent {
+            invitation,
+            email: &email,
+            role: &role,
+            by: By::Admin,
+        };
+        activity::record(tx, company, Some(admin_id), &resent).await?;
         Ok((email, name, company_name(tx, company).await?, role))
     })
     .await?;
@@ -399,16 +388,13 @@ pub async fn cancel(company: Ulid, admin: i64, invitation: Ulid) -> laravel::Res
         };
         let email: String = row.try_get("email")?;
         let role: String = row.try_get("role")?;
-        log(
-            tx,
-            company,
-            admin,
-            "invitation.cancelled",
+        let cancelled = Event::InvitationCancelled {
             invitation,
-            &email,
-            &role,
-        )
-        .await
+            email: &email,
+            role: &role,
+            by: By::Admin,
+        };
+        activity::record(tx, company, Some(admin), &cancelled).await
     })
     .await
 }
@@ -645,20 +631,13 @@ async fn take(
     )
     .insert()
     .await?;
-    let entry = str::ulid();
-    let detail = json!({
-        "email": email,
-        "role": role,
-        "by": if by_staff { "staff" } else { "admin" },
-    })
-    .to_string();
-    db::query!(
-        tx,
-        "INSERT INTO activity_log (company_id, id, actor_id, action, subject_type, subject_id, detail)
-         VALUES ({company}, {entry}, {user}, 'invitation.accepted', 'invitation', {id}, {detail}::jsonb)"
-    )
-    .insert()
-    .await?;
+    let accepted = Event::InvitationAccepted {
+        invitation: id,
+        email: &email,
+        role: &role,
+        by: if by_staff { By::Staff } else { By::Admin },
+    };
+    activity::record(tx, company, Some(user), &accepted).await?;
     Ok(Some(()))
 }
 

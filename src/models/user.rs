@@ -7,6 +7,8 @@ use laravel::model::model;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
+use crate::activity::TwoStepRemoved;
+
 #[model]
 #[derive(Authenticatable, MustVerifyEmail)]
 pub struct User {
@@ -101,8 +103,8 @@ impl User {
     /// operator command `mfa:reset` only (W1.6, D-144): remove their app,
     /// passkeys and recovery codes, and sign them out everywhere (their
     /// sessions and remember-me token). One statement, so all of it happens
-    /// or none. Returns the person's id and what was removed, as JSON for
-    /// the log, or `None` when no account has that address.
+    /// or none. Returns the person's id and what was removed, for the
+    /// log, or `None` when no account has that address.
     ///
     /// A company admin's reset is `factors::reset_member`, inside the
     /// company guard.
@@ -112,7 +114,7 @@ impl User {
     /// Returns the query's error.
     pub async fn reset_two_step_by_operator(
         email: &str,
-    ) -> laravel::Result<Option<(i64, serde_json::Value)>> {
+    ) -> laravel::Result<Option<TwoStepRemoved>> {
         let row = db::query!(
             "WITH person AS (
                  SELECT id, mfa_confirmed_at IS NOT NULL AS had_app
@@ -128,15 +130,10 @@ impl User {
              ), gone_sessions AS (
                  DELETE FROM sessions WHERE user_id IN (SELECT id FROM person) RETURNING id
              )
-             SELECT p.id,
-                    jsonb_build_object(
-                        'user_id', p.id,
-                        'by', 'operator',
-                        'app', p.had_app,
-                        'passkeys', (SELECT count(*) FROM gone_passkeys),
-                        'recovery_codes_left', (SELECT count(*) FROM gone_codes WHERE used_at IS NULL),
-                        'sessions', (SELECT count(*) FROM gone_sessions)
-                    )::text AS removed
+             SELECT p.id, p.had_app,
+                    (SELECT count(*) FROM gone_passkeys) AS passkeys,
+                    (SELECT count(*) FROM gone_codes WHERE used_at IS NULL) AS recovery_codes_left,
+                    (SELECT count(*) FROM gone_sessions) AS sessions
              FROM person p JOIN cleared_app c ON c.id = p.id"
         )
         .select()
@@ -144,8 +141,13 @@ impl User {
         let Some(row) = row.first() else {
             return Ok(None);
         };
-        let removed: String = row.try_get("removed")?;
-        Ok(Some((row.try_get("id")?, serde_json::from_str(&removed)?)))
+        Ok(Some(TwoStepRemoved {
+            user_id: row.try_get("id")?,
+            app: row.try_get("had_app")?,
+            passkeys: row.try_get("passkeys")?,
+            recovery_codes_left: row.try_get("recovery_codes_left")?,
+            sessions: row.try_get("sessions")?,
+        }))
     }
 
     /// Put a new authenticator app in place of the person's old one (W1.6,

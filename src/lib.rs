@@ -1,4 +1,5 @@
 pub mod abilities;
+pub mod activity;
 mod app;
 pub mod console;
 pub mod factors;

@@ -14,6 +14,7 @@ use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::abilities::{self, Ability};
+use crate::activity::{self, Event};
 use crate::models::User;
 use crate::tenancy;
 
@@ -180,14 +181,17 @@ pub async fn file(
         .update()
         .await?;
         if filed == 1 {
-            let detail = serde_json::json!({ "doc_type": form.doc_type, "file_as": form.file_as, "folder": form.folder }).to_string();
-            let entry = str::ulid();
-            db::query!(
+            activity::record(
                 tx,
-                "INSERT INTO activity_log (company_id, id, actor_id, action, subject_type, subject_id, detail)
-                 VALUES ({company}, {entry}, {user.id}, 'document.filed', 'document', {document}, {detail}::jsonb)"
+                company,
+                Some(user.id),
+                &Event::DocumentFiled {
+                    document,
+                    doc_type: &form.doc_type,
+                    file_as: &form.file_as,
+                    folder: &form.folder,
+                },
             )
-            .insert()
             .await?;
         }
         Ok(filed)

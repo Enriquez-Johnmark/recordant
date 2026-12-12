@@ -334,6 +334,7 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
     assert_eq!(
         runnable,
         [
+            "activity_add(character varying,character varying,bigint,text,text,character varying,jsonb)",
             "app_company_id()",
             "app_user_visible(bigint)",
             "block_changes()",
@@ -348,6 +349,31 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "user_companies(bigint)",
             "user_company_ids(bigint)",
             "user_is_suspended(bigint)"
+        ]
+    );
+
+    Ok(())
+}
+
+/// One database function adds to the Activity log, `activity_add()` (W2.4,
+/// D-147): the app's typed writer and the console's functions all call it,
+/// so a change to what an entry holds (the payload split, view grouping) is
+/// made in one place. A new function that inserts into the log on its own
+/// fails here.
+#[laravel::test]
+async fn only_one_function_adds_to_the_activity_log(_app: Application) -> laravel::Result<()> {
+    let writers = strings(
+        "SELECT p.oid::regprocedure::text AS v
+         FROM pg_proc p
+         JOIN pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = 'public' AND p.prosrc ~* 'insert\\s+into\\s+(public\\.)?activity_log\\M'
+         ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(
+        writers,
+        [
+            "activity_add(character varying,character varying,bigint,text,text,character varying,jsonb)"
         ]
     );
 

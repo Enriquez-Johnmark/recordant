@@ -20,9 +20,9 @@
 
 use laravel::db::{self, Transaction};
 use laravel::str::{self, Ulid};
-use serde_json::{Value, json};
 
 use crate::abilities::{self, Ability};
+use crate::activity::{self, Event, TwoStepRemoved};
 use crate::reentry::Reentered;
 use crate::tenancy;
 
@@ -75,15 +75,7 @@ pub async fn reset_member(
         }
 
         let removed = clear(tx, member).await?;
-        let entry = str::ulid();
-        db::query!(
-            tx,
-            "INSERT INTO activity_log (company_id, id, actor_id, action, subject_type, detail)
-             VALUES ({company}, {entry}, {actor}, 'member.two_step_reset', 'user', {removed}::jsonb)"
-        )
-        .insert()
-        .await?;
-        Ok(())
+        activity::record(tx, company, Some(actor), &Event::TwoStepReset { removed }).await
     })
     .await?;
 
@@ -93,7 +85,7 @@ pub async fn reset_member(
 
 /// Remove `member`'s app, passkeys and recovery codes, and sign them out
 /// everywhere. Returns what was removed, for the log.
-async fn clear(tx: &mut Transaction<'_>, member: i64) -> laravel::Result<String> {
+async fn clear(tx: &mut Transaction<'_>, member: i64) -> laravel::Result<TwoStepRemoved> {
     let had_app: Option<bool> = db::query!(
         tx,
         "SELECT mfa_confirmed_at IS NOT NULL FROM users WHERE id = {member} FOR UPDATE"
@@ -124,12 +116,11 @@ async fn clear(tx: &mut Transaction<'_>, member: i64) -> laravel::Result<String>
         .delete()
         .await?;
 
-    let removed: Value = json!({
-        "user_id": member,
-        "app": had_app.unwrap_or(false),
-        "passkeys": passkeys,
-        "recovery_codes_left": codes.unwrap_or(0),
-        "sessions": sessions,
-    });
-    Ok(removed.to_string())
+    Ok(TwoStepRemoved {
+        user_id: member,
+        app: had_app.unwrap_or(false),
+        passkeys: i64::try_from(passkeys)?,
+        recovery_codes_left: codes.unwrap_or(0),
+        sessions: i64::try_from(sessions)?,
+    })
 }

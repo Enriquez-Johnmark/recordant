@@ -11,9 +11,8 @@
 //! see it, and in the security log.
 
 use laravel::console::{Console, command};
-use laravel::db;
-use laravel::str;
 
+use crate::activity::{self, Event};
 use crate::models::User;
 use crate::tenancy;
 
@@ -25,24 +24,16 @@ pub async fn reset(
     console: &mut Console,
 ) -> laravel::Result<u8> {
     let email = email.trim().to_lowercase();
-    let Some((user_id, removed)) = User::reset_two_step_by_operator(&email).await? else {
+    let Some(removed) = User::reset_two_step_by_operator(&email).await? else {
         console.error(format!("No account has the email address {email}."));
         return Ok(1);
     };
 
-    let detail = removed.to_string();
+    let user_id = removed.user_id;
+    let event = Event::TwoStepResetByOperator { removed };
     for company in tenancy::company_ids_for(user_id).await? {
-        let entry = str::ulid();
-        let detail = detail.as_str();
         tenancy::within(company, async |tx| {
-            db::query!(
-                tx,
-                "INSERT INTO activity_log (company_id, id, actor_id, action, subject_type, detail)
-                 VALUES ({company}, {entry}, NULL, 'member.two_step_reset', 'user', {detail}::jsonb)"
-            )
-            .insert()
-            .await?;
-            Ok(())
+            activity::record(tx, company, None, &event).await
         })
         .await?;
     }
