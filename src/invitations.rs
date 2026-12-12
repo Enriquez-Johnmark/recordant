@@ -666,14 +666,10 @@ pub async fn accept_as_new_person(
         },
     )
     .await;
-    let user = match joined {
-        Ok(Some(user)) => user,
-        Ok(None) => return Ok(None),
-        Err(error) if error.status().as_u16() == 409 => return Ok(None),
-        Err(error) => return Err(error),
-    };
-    tracing::info!(target: "recordant::security", user_id = user, company_id = %opened.company_id, "invitation accepted by a new person");
-    Ok(Some(user))
+    match joined {
+        Err(error) if error.status().as_u16() == 409 => Ok(None),
+        joined => joined,
+    }
 }
 
 /// What happened when someone signed in followed a link.
@@ -712,7 +708,7 @@ pub async fn join(token: &str, user: &User) -> laravel::Result<Joining> {
     }
     let hash = hash(token);
     let user_id = user.id;
-    let joining = tenancy::within(opened.company_id, async |tx| {
+    tenancy::within(opened.company_id, async |tx| {
         let member: Option<i64> = db::query!(
             tx,
             "SELECT user_id FROM memberships WHERE user_id = {user_id}"
@@ -737,9 +733,5 @@ pub async fn join(token: &str, user: &User) -> laravel::Result<Joining> {
             company: opened.company.clone(),
         })
     })
-    .await?;
-    if matches!(joining, Joining::Joined { .. }) {
-        tracing::info!(target: "recordant::security", user_id, company_id = %opened.company_id, "invitation accepted");
-    }
-    Ok(joining)
+    .await
 }

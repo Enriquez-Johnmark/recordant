@@ -74,6 +74,19 @@ rules:
       exclude: ["/src/security.rs"]
     pattern-regex: '(?i)\binsert\s+into\s+security_log\b|\bsecurity_add\s*\('
 
+  - id: recordant.security-events-not-in-the-app-log
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      Security events are rows in our Security log, written by
+      security::record (W1.10, D-148). The app log keeps no
+      recordant::security lines: the rows replaced them, so a line there
+      would be an event nobody reads. Record a typed Event instead, or, for
+      an event the Activity log holds (an invitation accepted), nothing.
+    paths:
+      include: ["/src/"]
+    pattern-regex: 'target:\s*"recordant::security"'
+
   - id: recordant.security-log-not-inside-a-transaction
     languages: [rust]
     severity: ERROR
