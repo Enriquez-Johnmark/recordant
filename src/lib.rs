@@ -3,6 +3,7 @@ mod app;
 pub mod console;
 pub mod factors;
 pub mod http;
+pub mod invitations;
 pub mod jobs;
 pub mod lockout;
 pub mod mail;

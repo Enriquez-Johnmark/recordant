@@ -44,6 +44,28 @@ pub async fn within<T>(
     .await
 }
 
+/// Run `first` with no company set, then `then` inside [`within`] `company`,
+/// all in one transaction. For a new person accepting an invitation (W1.4,
+/// D-145): their account must exist before they can join, and inside the
+/// company only its members are visible, so it is created first; if joining
+/// fails, the account is rolled back with it.
+///
+/// # Errors
+///
+/// Returns either callback's error after rolling everything back.
+pub async fn before_joining<A, T>(
+    company_id: Ulid,
+    first: impl AsyncFnOnce(&mut Transaction<'_>) -> laravel::Result<A>,
+    then: impl AsyncFnOnce(&mut Transaction<'_>, A) -> laravel::Result<T>,
+) -> laravel::Result<T> {
+    db::transaction(async move |tx| {
+        let made = first(tx).await?;
+        // A savepoint inside this transaction (see `within`).
+        within(company_id, async move |tx| then(tx, made).await).await
+    })
+    .await
+}
+
 /// The companies a user belongs to, read without a company set. Memberships
 /// are company-scoped, so this goes through a security-definer lookup.
 ///

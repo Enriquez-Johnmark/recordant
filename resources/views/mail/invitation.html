@@ -1,0 +1,16 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>You're invited to {{ email.company }}</h1>
+    <p>Hello {{ email.name }},</p>
+    <p>
+        {{ email.inviter }} invited you to join {{ email.company }} on Recordant as {{ email.role }}.
+        Recordant is where {{ email.company }} keeps its documents.
+    </p>
+
+    {{ mail.button("Accept the invitation", email.url) }}
+
+    <p>The link works once, until {{ email.expires }} (Philippine time).</p>
+    <p>If you didn't expect this, you can ignore this email.</p>
+{% endblock %}

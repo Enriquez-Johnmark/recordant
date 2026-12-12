@@ -1,5 +1,6 @@
 use laravel::auth::{Authenticatable, MustVerifyEmail, RememberToken};
 use laravel::db;
+use laravel::db::Transaction;
 use laravel::hash::PasswordHash;
 use laravel::mail::Address;
 use laravel::model::model;
@@ -36,6 +37,44 @@ pub struct User {
 }
 
 impl User {
+    /// The account with this address, if any. An invitation link (W1.4,
+    /// D-145) offers a new person a password and someone with an account a
+    /// sign-in; only the person holding the link learns which.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn with_email(email: &str) -> laravel::Result<Option<Self>> {
+        Self::query().filter(Self::email.eq(email)).first().await
+    }
+
+    /// Create the account of a new person accepting an invitation (W1.4,
+    /// D-145), with their address verified: the link came to it. Runs on the
+    /// caller's transaction before a company is set, because inside a company
+    /// only its members are visible and the person is not one yet
+    /// (`tenancy::before_joining`). `None` when the address already has an
+    /// account.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn create_invited(
+        tx: &mut Transaction<'_>,
+        name: &str,
+        email: &str,
+        password: &PasswordHash,
+    ) -> laravel::Result<Option<i64>> {
+        db::query!(
+            tx,
+            "INSERT INTO users (name, email, password, email_verified_at, created_at, updated_at)
+             VALUES ({name}, {email}, {password}, now(), now(), now())
+             ON CONFLICT (email) DO NOTHING
+             RETURNING id"
+        )
+        .insert_returning_id()
+        .await
+    }
+
     /// Remove the person's authenticator app (W1.6, D-144), unless it is
     /// their last way to pass the second step: only someone with a passkey
     /// can. False when nothing was removed. A dangerous action: it takes a
