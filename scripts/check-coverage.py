@@ -76,6 +76,11 @@ CRITICAL = {
     # 2026-12-12.
     "src/activity.rs": 99.0,
     "src/security.rs": 100.0,
+    # The core Document model (W2.1, D-149), measured 2026-12-12. The rest
+    # of versions.rs is the error for a Version the database gave no number,
+    # which its trigger never allows.
+    "src/versions.rs": 97.0,
+    "src/storage.rs": 98.0,
 }
 
 
