@@ -4,6 +4,8 @@
 // network drops, picking the same file again resumes from the parts storage
 // already holds.
 
+import { companyHeaders } from './company.ts';
+
 export type UploadProgress = { loaded: number; total: number; resumed: boolean };
 
 type UploadState = { id: string; status: string; part_size: number; part_count: number; uploaded?: number[] };
@@ -24,6 +26,7 @@ async function api<T>(method: string, url: string, body?: unknown): Promise<T> {
             Accept: 'application/json',
             'Content-Type': 'application/json',
             'X-XSRF-TOKEN': xsrfToken(),
+            ...companyHeaders(),
         },
         body: body === undefined ? null : JSON.stringify(body),
     });

@@ -6,7 +6,7 @@ use crate::http::handlers::{
     account, auth, authenticator, console, home, inbox, invitations, passkeys, passwords, people,
     reentry, switching, uploads, verification,
 };
-use crate::http::middleware::{end_long_sessions, require_staff};
+use crate::http::middleware::{end_long_sessions, refuse_other_companies_tabs, require_staff};
 
 pub fn routes(route: &mut Router) {
     route.get("/", home::show);
@@ -54,9 +54,10 @@ pub fn routes(route: &mut Router) {
             .middleware(Throttle::per_minute(10).bucket("password-reset"));
     });
 
-    // Signed-in pages; a session ends 12 hours after sign-in (W1.7).
+    // Signed-in pages; a session ends 12 hours after sign-in (W1.7). A
+    // request from a tab of another company is refused (W1.5, D-146).
     route
-        .middleware((Authenticate, end_long_sessions))
+        .middleware((Authenticate, end_long_sessions, refuse_other_companies_tabs))
         .group(|route| {
             route.post("/logout", auth::logout);
 

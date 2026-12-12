@@ -1,0 +1,70 @@
+//! Old tabs (W1.5, D-146). Every page sends back the id of the company it was
+//! drawn for, in the `X-Recordant-Company` header. A request from a page of
+//! another company, such as a tab left open before switching in another tab,
+//! is refused before its handler runs, so it never acts in the wrong company:
+//!
+//! - a page visit or form (Inertia) reloads into the current company's Inbox
+//!   with "You switched to … in another tab";
+//! - an upload or other request from the page gets a 409 that says to reload.
+//!
+//! A request without the header (a typed address or a bookmark) opens in the
+//! current company. Someone working in a company that has since been
+//! suspended is first moved to their next active company, and the request
+//! is refused the same way, with a message that says so.
+
+use laravel::auth::Authenticated;
+use laravel::http::{Method, Next, Request, Response, middleware};
+use laravel::inertia;
+use laravel::prelude::*;
+use laravel::str::Ulid;
+use serde_json::json;
+
+use crate::models::User;
+use crate::tenancy::{self, Moved};
+
+/// The header that names the company a page was drawn for.
+pub const HEADER: &str = "x-recordant-company";
+
+#[middleware]
+pub async fn refuse_other_companies_tabs(
+    Authenticated(user): Authenticated<User>,
+    session: Session,
+    request: Request,
+    next: Next,
+) -> laravel::Result<Response> {
+    // Signing out works from any tab.
+    if request.uri().path() == "/logout" {
+        return Ok(next.run(request).await);
+    }
+
+    let sent = request.header(HEADER).map(str::to_owned);
+    let message = match tenancy::move_off_unavailable(&session, user.id).await? {
+        Some(Moved { suspended, to }) => Some(match suspended {
+            Some(old) => format!("{old} is suspended; you're now in {}.", to.name),
+            None => format!("You're now in {}.", to.name),
+        }),
+        None => match (sent, tenancy::working(&session, user.id).await?) {
+            (Some(sent), Some((current, _))) if sent.parse::<Ulid>().ok() != Some(current.id) => {
+                Some(format!("You switched to {} in another tab.", current.name))
+            }
+            _ => None,
+        },
+    };
+    let Some(message) = message else {
+        return Ok(next.run(request).await);
+    };
+
+    if request.header("x-inertia").is_some() {
+        inertia::flash("toast", &message)?;
+        return Ok(inertia::location("/inbox")?.into_response());
+    }
+    if *request.method() == Method::GET && !request.wants_json() {
+        inertia::flash("toast", &message)?;
+        return Ok(Redirect::to("/inbox").into_response());
+    }
+    Ok((
+        StatusCode::CONFLICT,
+        Json(json!({ "message": format!("{message} Reload the page to continue.") })),
+    )
+        .into_response())
+}

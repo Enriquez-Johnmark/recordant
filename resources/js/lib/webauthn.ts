@@ -3,6 +3,8 @@
 // ArrayBuffers, and answers with them. These helpers convert both ways, so
 // the server reads the same JSON a software passkey sends in the tests.
 
+import { companyHeaders } from './company.ts';
+
 type Json = Record<string, unknown>;
 
 export function toBase64Url(bytes: ArrayBuffer | ArrayBufferView): string {
@@ -146,13 +148,17 @@ export async function fetchOptions(url: string): Promise<Json> {
     const response = await fetch(url, {
         method: 'POST',
         credentials: 'same-origin',
-        headers: { Accept: 'application/json', 'X-XSRF-TOKEN': xsrfToken() },
+        headers: { Accept: 'application/json', 'X-XSRF-TOKEN': xsrfToken(), ...companyHeaders() },
     });
     if (response.ok) return response.json() as Promise<Json>;
 
-    const errors = firstErrors(await response.json().catch(() => null));
+    const detail: unknown = await response.json().catch(() => null);
+    const errors = firstErrors(detail);
     const message = Object.values(errors).join(' ');
     if (message) throw new OptionsRefused(message, false, errors);
+    // A tab of another company (W1.5): the server says to reload.
+    const said = (detail as { message?: unknown } | null)?.message;
+    if (response.status === 409 && typeof said === 'string') throw new OptionsRefused(said, false);
     if (response.status === 429) throw new OptionsRefused('Too many tries. Wait a minute, then try again.', false);
     throw new OptionsRefused('This sign-in has ended. Start again with your password.', true);
 }

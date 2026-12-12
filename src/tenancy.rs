@@ -247,3 +247,66 @@ pub async fn switch_to(
     session.put(CURRENT_COMPANY, company);
     Ok(true)
 }
+
+/// The person was moved off a company they can no longer work in (W1.5,
+/// D-146).
+#[derive(Debug)]
+pub struct Moved {
+    /// The company left, named only when it was suspended.
+    pub suspended: Option<String>,
+    /// Where they work now.
+    pub to: Named,
+}
+
+/// When the company in the session is no longer one of the person's active
+/// companies (it was suspended) and they have another, move them to the one
+/// they used last, without a second step: nothing new is reached that the
+/// person could not already switch to (D-146).
+///
+/// # Errors
+///
+/// Returns an error when a query fails.
+pub async fn move_off_unavailable(
+    session: &laravel::prelude::Session,
+    user_id: i64,
+) -> laravel::Result<Option<Moved>> {
+    let Some(stored) = session.get::<Ulid>(CURRENT_COMPANY) else {
+        return Ok(None);
+    };
+    let companies = company_ids_for(user_id).await?;
+    let Some(&next) = companies.first() else {
+        // No active company left: pages say why (`current_company`).
+        return Ok(None);
+    };
+    if companies.contains(&stored) {
+        return Ok(None);
+    }
+
+    let suspended: Option<String> = within(stored, async |tx| {
+        db::query!(
+            tx,
+            "SELECT name FROM companies WHERE id = {stored} AND status = 'suspended'"
+        )
+        .scalar()
+        .await
+    })
+    .await?;
+    let Some(to) = companies_of(user_id)
+        .await?
+        .into_iter()
+        .find(|company| company.id == next)
+    else {
+        return Ok(None);
+    };
+    if !switch_to(session, user_id, to.id).await? {
+        return Ok(None);
+    }
+    tracing::info!(
+        target: "recordant::security",
+        user_id,
+        from = %stored,
+        to = %to.id,
+        "moved off a company that is no longer available"
+    );
+    Ok(Some(Moved { suspended, to }))
+}

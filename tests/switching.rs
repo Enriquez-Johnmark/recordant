@@ -530,3 +530,198 @@ async fn someone_without_a_passkey_gets_no_passkey_options(
         .assert_status(403);
     Ok(())
 }
+
+/// An Inertia visit (`X-Inertia`) from a page drawn for `company`, with the
+/// page's asset version, as the browser sends it.
+async fn visit_from(
+    app: &Application,
+    device: &TestResponse,
+    company: Option<&str>,
+    uri: &str,
+) -> TestResponse {
+    // The asset version, from a page outside the guard.
+    let version = app
+        .get("/login")
+        .await
+        .assert_inertia()
+        .page()
+        .version
+        .clone();
+    let mut request = app
+        .get(uri)
+        .with_cookies_from(device)
+        .header("X-Inertia", "true")
+        .header("X-Inertia-Version", version)
+        .header("X-Requested-With", "XMLHttpRequest");
+    if let Some(company) = company {
+        request = request.header("X-Recordant-Company", company);
+    }
+    request.await
+}
+
+async fn invitations(company: Ulid) -> laravel::Result<i64> {
+    let count: Option<i64> =
+        db::query!("SELECT count(*) FROM invitations WHERE company_id = {company}")
+            .scalar()
+            .await?;
+    Ok(count.unwrap_or_default())
+}
+
+#[laravel::test]
+async fn a_tab_still_on_the_old_company_is_refused_and_reloads_into_the_current_one(
+    app: Application,
+) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let (a, b) = (pair.a.company.to_string(), pair.b.company.to_string());
+    let (device, secret) = signed_in(&app, &pair.both).await?;
+
+    // Before the switch, a page of A is A's.
+    visit_from(&app, &device, Some(&a), "/people")
+        .await
+        .assert_ok();
+
+    // Another tab switches to B.
+    with_code(&app, &device, pair.b.company, &right(&secret))
+        .await
+        .assert_redirect_to("/inbox");
+    app.get("/inbox").with_cookies_from(&device).await;
+
+    // A page visit from the old tab reloads into B's Inbox, and says why.
+    let refused = visit_from(&app, &device, Some(&a), "/people").await;
+    refused.assert_status(409);
+    refused.assert_header("x-inertia-location", "/inbox");
+    app.get("/inbox")
+        .with_cookies_from(&device)
+        .await
+        .assert_inertia()
+        .equals("company", pair.b.name)
+        .flash(
+            "toast",
+            format!("You switched to {} in another tab.", pair.b.name),
+        );
+
+    // A form from the old tab does nothing in B: an invitation is not sent.
+    let before = invitations(pair.b.company).await?;
+    let form = app
+        .post("/people/invitations")
+        .with_cookies_from(&device)
+        .header("X-Inertia", "true")
+        .header("X-Recordant-Company", &a)
+        .form([
+            ("name", "Ana Reyes"),
+            ("email", "ana.reyes@example.test"),
+            ("role", b.as_str()),
+        ])
+        .await;
+    form.assert_status(409);
+    assert_eq!(invitations(pair.b.company).await?, before);
+
+    // An upload from the old tab is told to reload.
+    let upload = app
+        .post("/uploads")
+        .with_cookies_from(&device)
+        .header("Accept", "application/json")
+        .header("X-Recordant-Company", &a)
+        .json(serde_json::json!({ "filename": "scan.pdf", "mime_type": "application/pdf", "size": 1 }))
+        .await;
+    upload.assert_status(409);
+    assert_eq!(
+        upload.json()["message"],
+        format!(
+            "You switched to {} in another tab. Reload the page to continue.",
+            pair.b.name
+        )
+    );
+
+    // Something that is not a company id at all is refused the same way.
+    visit_from(&app, &device, Some("not-a-company"), "/people")
+        .await
+        .assert_status(409);
+
+    // A page of B, and a typed address with no marker, are B's.
+    visit_from(&app, &device, Some(&b), "/people")
+        .await
+        .assert_ok();
+    visit_from(&app, &device, None, "/people").await.assert_ok();
+    working_in(&app, &device, pair.b.name).await;
+
+    // Signing out works from any tab.
+    app.post("/logout")
+        .with_cookies_from(&device)
+        .header("X-Inertia", "true")
+        .header("X-Recordant-Company", &a)
+        .await
+        .assert_redirect_to("/")
+        .assert_guest();
+    Ok(())
+}
+
+#[laravel::test]
+async fn someone_working_in_a_company_that_is_suspended_moves_to_their_next_one(
+    app: Application,
+) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let c = fixtures::company("Bago Hardware", "bago").await?;
+    fixtures::member(c, pair.both.id, "Viewer").await?;
+    let (device, secret) = signed_in(&app, &pair.both).await?;
+
+    // Maria worked in C before A, so C is her next company after A.
+    with_code(&app, &device, c, &right(&secret))
+        .await
+        .assert_redirect_to("/inbox");
+    app.travel(30.seconds());
+    with_code(&app, &device, pair.a.company, &right(&secret))
+        .await
+        .assert_redirect_to("/inbox");
+
+    db::query!("SELECT console_set_company_status({pair.a.company}, 'suspended')")
+        .select()
+        .await?;
+
+    // Her open tab of A reloads into C, without a second step, and says why.
+    let a = pair.a.company.to_string();
+    let moved = visit_from(&app, &device, Some(&a), "/inbox").await;
+    moved.assert_status(409);
+    app.get("/inbox")
+        .with_cookies_from(&device)
+        .await
+        .assert_inertia()
+        .equals("company", "Bago Hardware")
+        .flash(
+            "toast",
+            format!("{} is suspended; you're now in Bago Hardware.", pair.a.name),
+        );
+    // The next sign-in starts in C too.
+    assert_eq!(tenancy::company_ids_for(pair.both.id).await?[0], c);
+
+    // A typed address after a suspension is moved the same way.
+    app.travel(30.seconds());
+    with_code(&app, &device, pair.b.company, &right(&secret))
+        .await
+        .assert_redirect_to("/inbox");
+    db::query!("SELECT console_set_company_status({pair.b.company}, 'suspended')")
+        .select()
+        .await?;
+    let typed = app.get("/people").with_cookies_from(&device).await;
+    typed.assert_redirect_to("/inbox");
+    app.get("/inbox")
+        .with_cookies_from(&device)
+        .await
+        .assert_inertia()
+        .equals("company", "Bago Hardware")
+        .flash(
+            "toast",
+            format!("{} is suspended; you're now in Bago Hardware.", pair.b.name),
+        );
+
+    // With no active company left, pages say the account is suspended.
+    db::query!("SELECT console_set_company_status({c}, 'suspended')")
+        .select()
+        .await?;
+    app.get("/inbox")
+        .with_cookies_from(&device)
+        .await
+        .assert_status(403)
+        .assert_see(tenancy::SUSPENDED);
+    Ok(())
+}
