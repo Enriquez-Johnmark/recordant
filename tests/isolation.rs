@@ -611,7 +611,9 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
     let state: Option<String> = db::query!(
         "SELECT json_build_object(
             'documents', (SELECT json_agg(d ORDER BY d.id) FROM documents d WHERE d.company_id = {company}),
-            'versions', (SELECT json_agg(v ORDER BY v.document_id) FROM document_versions v WHERE v.company_id = {company}),
+            'versions', (SELECT json_agg(v ORDER BY v.id) FROM versions v WHERE v.company_id = {company}),
+            'originals', (SELECT json_agg(o ORDER BY o.version_id) FROM original_files o WHERE o.company_id = {company}),
+            'derived', (SELECT json_agg(f ORDER BY f.id) FROM derived_files f WHERE f.company_id = {company}),
             'uploads', (SELECT json_agg(u ORDER BY u.id) FROM uploads u WHERE u.company_id = {company}),
             'log', (SELECT json_agg(l ORDER BY l.id) FROM activity_log l WHERE l.company_id = {company}),
             'payloads', (SELECT json_agg(p ORDER BY p.entry_id) FROM activity_payloads p WHERE p.company_id = {company}),

@@ -207,7 +207,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("cache", rw),
         ("cache_locks", rw),
         ("companies", "SELECT"),
-        ("document_versions", "INSERT,SELECT"),
+        // Made again when a better one can be made, never changed (D-149).
+        ("derived_files", "DELETE,INSERT,SELECT"),
         ("documents", "INSERT,SELECT,UPDATE"),
         ("failed_jobs", rw),
         // Ended (accepted or cancelled), never deleted: the log names them (W1.4).
@@ -216,6 +217,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("job_batches", rw),
         ("jobs", rw),
         ("memberships", rw),
+        // Write-once: the file as received and its Version (W2.1, D-149).
+        ("original_files", "INSERT,SELECT"),
         ("passkeys", rw),
         ("recovery_codes", rw),
         ("roles", rw),
@@ -224,6 +227,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("sessions", rw),
         ("uploads", rw),
         ("users", rw),
+        ("versions", "INSERT,SELECT"),
     ]
     .iter()
     .map(|(table, rights)| format!("recordant_app {table}: {rights}"))
@@ -231,7 +235,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge activity_log: DELETE,SELECT".to_owned(),
         // Blanks a payload on a client's instruction (D-061, D-147).
         "recordant_purge activity_payloads: DELETE,SELECT,UPDATE".to_owned(),
-        "recordant_purge document_versions: DELETE,SELECT".to_owned(),
+        "recordant_purge derived_files: DELETE,SELECT".to_owned(),
+        "recordant_purge original_files: DELETE,SELECT".to_owned(),
+        "recordant_purge versions: DELETE,SELECT".to_owned(),
     ])
     .collect();
     assert_eq!(grants, expected);
@@ -297,8 +303,6 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "companies.suspended_at: SELECT,UPDATE",
             "companies.tin: INSERT,SELECT",
             "companies.updated_at: UPDATE",
-            "document_versions.company_id: SELECT",
-            "document_versions.size_bytes: SELECT",
             "invitations.accepted_at: SELECT",
             "invitations.by_staff: INSERT,SELECT",
             "invitations.cancelled_at: SELECT,UPDATE",
@@ -312,6 +316,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "invitations.sent_at: INSERT,UPDATE",
             "invitations.token_hash: INSERT,UPDATE",
             "memberships.company_id: SELECT",
+            "original_files.company_id: SELECT",
+            "original_files.size_bytes: SELECT",
             "roles.abilities: INSERT,SELECT",
             "roles.company_id: INSERT,SELECT",
             "roles.created_at: SELECT",

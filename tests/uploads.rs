@@ -140,9 +140,11 @@ async fn an_interrupted_upload_resumes_and_becomes_a_document(
 
     // QUEUE_CONNECTION=sync in tests, so the scan has run by now.
     let row = db::query!(
-        "SELECT u.status, u.sha256, v.storage_key, v.size_bytes, v.mime_type, d.title
+        "SELECT u.status, u.sha256, v.number, d.versions_made, o.storage_key, o.sha256 AS stored_sha256,
+                o.size_bytes, o.media_type, o.filename, d.title
          FROM uploads u JOIN documents d ON d.company_id = u.company_id AND d.id = u.document_id
-         JOIN document_versions v ON v.company_id = d.company_id AND v.document_id = d.id
+         JOIN versions v ON v.company_id = d.company_id AND v.document_id = d.id
+         JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
          WHERE u.id = {id}"
     )
     .select_one()
@@ -154,7 +156,12 @@ async fn an_interrupted_upload_resumes_and_becomes_a_document(
         row.try_get::<i64>("size_bytes")?,
         i64::try_from(file.len()).unwrap()
     );
-    assert_eq!(row.try_get::<String>("mime_type")?, "application/pdf");
+    assert_eq!(row.try_get::<String>("media_type")?, "application/pdf");
+    // Version 1 of its Document, with the file as received (W2.1, D-149).
+    assert_eq!(row.try_get::<i32>("number")?, 1);
+    assert_eq!(row.try_get::<i32>("versions_made")?, 1);
+    assert_eq!(row.try_get::<String>("stored_sha256")?, sha256);
+    assert_eq!(row.try_get::<String>("filename")?, "retainer.pdf");
     assert_eq!(row.try_get::<String>("title")?, "retainer.pdf");
 
     // The clean copy is in the documents bucket, byte for byte.
@@ -206,6 +213,59 @@ async fn a_disguised_program_is_rejected(app: Application) -> laravel::Result<()
         .await?;
     assert_eq!(status.as_deref(), Some("rejected"));
     app.assert_database_count("documents", 0).await;
+
+    Ok(())
+}
+
+/// The same storage, but a documents bucket that does not exist: every
+/// write of a clean file fails.
+fn app_without_a_documents_bucket() -> Application {
+    app::testing::configure()
+        .with_envs([
+            ("STORAGE_ENDPOINT", ENDPOINT),
+            ("QUARANTINE_ACCESS_KEY_ID", "test"),
+            ("QUARANTINE_SECRET_ACCESS_KEY", "test"),
+            ("DOCUMENTS_ACCESS_KEY_ID", "test"),
+            ("DOCUMENTS_SECRET_ACCESS_KEY", "test"),
+            ("DOCUMENTS_BUCKET", "recordant-no-such-bucket"),
+            ("UPLOAD_PART_MIB", "5"),
+        ])
+        .create()
+}
+
+/// Object before row (D-075, D-149): when storage refuses the clean file,
+/// no Version, Original file or Document is recorded, and the upload stays
+/// in quarantine for the job to try again.
+#[laravel::test(app = app_without_a_documents_bucket)]
+async fn a_file_storage_refuses_is_never_recorded(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let alice = member().await?;
+    let file = pdf(4096);
+
+    let started = app
+        .post("/uploads")
+        .acting_as(&alice)
+        .json(json!({ "filename": "deed.pdf", "mime_type": "application/pdf", "size": file.len() }))
+        .await;
+    let id = started.json()["id"].as_str().expect("id").to_owned();
+    let urls = sign(&app, &alice, &id, &[1]).await;
+    put_part(&urls[0], file).await?;
+    // The scan runs now (QUEUE_CONNECTION=sync) and fails at the clean copy.
+    let _ = app
+        .post(format!("/uploads/{id}/complete"))
+        .acting_as(&alice)
+        .json(json!({}))
+        .await;
+
+    let status: Option<String> = db::query!("SELECT status FROM uploads WHERE id = {id}")
+        .scalar()
+        .await?;
+    assert_eq!(status.as_deref(), Some("quarantined"));
+    for table in ["documents", "versions", "original_files"] {
+        app.assert_database_count(table, 0).await;
+    }
 
     Ok(())
 }

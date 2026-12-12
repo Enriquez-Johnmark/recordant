@@ -39,7 +39,8 @@ async fn a_scan_job_for_the_wrong_company_touches_nothing(app: Application) -> l
     )
     .await;
     app.assert_database_empty("documents").await;
-    app.assert_database_empty("document_versions").await;
+    app.assert_database_empty("versions").await;
+    app.assert_database_empty("original_files").await;
     app.assert_database_empty("activity_log").await;
 
     Ok(())

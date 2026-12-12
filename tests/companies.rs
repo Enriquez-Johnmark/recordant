@@ -68,9 +68,12 @@ async fn the_console_role_cannot_read_document_content(_app: Application) -> lar
         "SELECT title FROM documents",
         "SELECT doc_type, filed_to FROM documents",
         "SELECT count(*) FROM documents",
-        "SELECT storage_key FROM document_versions",
-        "SELECT sha256 FROM document_versions",
-        "SELECT mime_type FROM document_versions",
+        "SELECT storage_key FROM original_files",
+        "SELECT sha256 FROM original_files",
+        "SELECT media_type FROM original_files",
+        "SELECT filename FROM original_files",
+        "SELECT number FROM versions",
+        "SELECT kind FROM derived_files",
         "SELECT filename FROM uploads",
         "SELECT action FROM activity_log",
         "SELECT payload FROM activity_payloads",
@@ -89,7 +92,7 @@ async fn the_console_role_cannot_read_document_content(_app: Application) -> lar
 
     // What it may read is its own business: names, counts and sizes.
     as_console("SELECT id, name, status FROM companies").await?;
-    as_console("SELECT company_id, size_bytes FROM document_versions").await?;
+    as_console("SELECT company_id, size_bytes FROM original_files").await?;
 
     Ok(())
 }
@@ -98,16 +101,30 @@ async fn the_console_role_cannot_read_document_content(_app: Application) -> lar
 async fn the_console_lists_companies_with_members_and_storage(
     _app: Application,
 ) -> laravel::Result<()> {
-    // Each side has two members and two stored versions of 10 bytes; the
-    // first gets one more member and a 4,000-byte version.
+    // Each side has two members and two Original files of 10 bytes; the
+    // first gets one more member and a 4,000-byte Original file. Derived
+    // files are ours and do not count (D-149).
     let pair = look_alike::create().await?;
     let a = pair.a.company;
     let extra = fixtures::user("Ana", "ana@delacruz.test").await?;
     fixtures::member(a, extra.id, "Viewer").await?;
     let document = fixtures::document(a, "Lease", extra.id).await?;
+    let version = laravel::str::ulid();
     db::query!(
-        "INSERT INTO document_versions (company_id, document_id, version, storage_key, sha256, size_bytes, mime_type)
-         VALUES ({a}, {document}, 1, 'k1', repeat('a', 64), 4000, 'application/pdf')"
+        "INSERT INTO versions (company_id, id, document_id) VALUES ({a}, {version}, {document})"
+    )
+    .insert()
+    .await?;
+    db::query!(
+        "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
+         VALUES ({a}, {version}, 'k1', repeat('a', 64), 4000, 'application/pdf', 'lease.pdf')"
+    )
+    .insert()
+    .await?;
+    let preview = laravel::str::ulid();
+    db::query!(
+        "INSERT INTO derived_files (company_id, id, version_id, kind, storage_key, sha256, size_bytes, media_type)
+         VALUES ({a}, {preview}, {version}, 'preview', 'p1', repeat('b', 64), 900, 'image/png')"
     )
     .insert()
     .await?;
@@ -359,7 +376,9 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
     let state: Option<String> = db::query!(
         "SELECT json_build_object(
             'documents', (SELECT json_agg(d ORDER BY d.id) FROM documents d WHERE d.company_id = {company}),
-            'versions', (SELECT json_agg(v ORDER BY v.document_id, v.version) FROM document_versions v WHERE v.company_id = {company}),
+            'versions', (SELECT json_agg(v ORDER BY v.id) FROM versions v WHERE v.company_id = {company}),
+            'originals', (SELECT json_agg(o ORDER BY o.version_id) FROM original_files o WHERE o.company_id = {company}),
+            'derived', (SELECT json_agg(f ORDER BY f.id) FROM derived_files f WHERE f.company_id = {company}),
             'uploads', (SELECT json_agg(u ORDER BY u.id) FROM uploads u WHERE u.company_id = {company}),
             'log', (SELECT json_agg(l ORDER BY l.id) FROM activity_log l WHERE l.company_id = {company}),
             'payloads', (SELECT json_agg(p ORDER BY p.entry_id) FROM activity_payloads p WHERE p.company_id = {company}),

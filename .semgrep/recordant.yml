@@ -45,7 +45,7 @@ rules:
       # Test fixtures write as the test's connection on purpose, the way
       # provisioning would.
       exclude: ["/src/testing.rs"]
-    pattern-regex: 'db::query!\(\s*"(?:[^"\\]|\\.)*\b(companies|memberships|documents|document_versions|activity_log|uploads|invitations)\b'
+    pattern-regex: 'db::query!\(\s*"(?:[^"\\]|\\.)*\b(companies|memberships|documents|versions|original_files|derived_files|activity_log|uploads|invitations)\b'
 
   - id: recordant.activity-log-only-through-its-writer
     languages: [rust]
@@ -156,9 +156,10 @@ rules:
     severity: ERROR
     message: >-
       src/testing.rs is for tests only: its fixtures write outside the company
-      guard, and testing::reentered() makes a password re-entry proof without
-      a password (W1.9, D-143). In the app, get the proof from
-      reentry::require(session).
+      guard, testing::reentered() makes a password re-entry proof without a
+      password (W1.9, D-143), and testing::stored() a storage receipt without
+      a stored file (W2.1, D-149). In the app, get the proof from
+      reentry::require(session) and the receipt from Storage::put_original.
     paths:
       include: ["/src/"]
       exclude: ["/src/testing.rs"]

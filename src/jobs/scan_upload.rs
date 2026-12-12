@@ -2,13 +2,12 @@
 //!
 //! Reads the quarantined file, hashes it, checks what it really is, then
 //! copies it into the documents bucket (whose keys only the worker holds) and
-//! records the document, its first version and a log entry under the company
-//! guard. Rejected files stay in quarantine for review and expiry.
+//! records the document, its first Version with its Original file (W2.1) and a
+//! log entry under the company guard. Rejected files stay in quarantine for review and expiry.
 //!
 //! Not in the spike: the antivirus scan (ClamAV) and OCR. They slot in here,
 //! between hashing and the copy, in Stage 2 and Stage 4.
 
-use aws_sdk_s3::primitives::ByteStream;
 use laravel::config::Section;
 use laravel::db;
 use laravel::queue::{Queueable, job};
@@ -20,6 +19,7 @@ use crate::activity::{self, Event};
 use crate::http::handlers::uploads::Upload;
 use crate::storage::{Storage, s3_error};
 use crate::tenancy;
+use crate::versions;
 
 #[derive(Queueable)]
 pub struct ScanUpload {
@@ -142,17 +142,13 @@ impl ScanUpload {
         };
 
         // Content-addressed inside the company, so a retry writes the same key.
+        // The key's format changes with W3.1 (D-149).
         let clean_key = format!("{company}/{}/{sha256}", &sha256[..2]);
-        storage
-            .documents()?
-            .put_object()
-            .bucket(&storage.documents_bucket)
-            .key(&clean_key)
-            .content_type(mime_type)
-            .body(ByteStream::from_path(temp.path()).await.map_err(s3_error)?)
-            .send()
-            .await
-            .map_err(s3_error)?;
+        // Object before row (D-075): the receipt exists only once the file
+        // is stored, and the Version cannot be recorded without it.
+        let stored = storage
+            .put_original(clean_key, temp.path(), sha256.clone(), size, mime_type)
+            .await?;
 
         tenancy::within(company, async |tx| {
             let document = str::ulid();
@@ -162,12 +158,14 @@ impl ScanUpload {
             )
             .insert()
             .await?;
-            db::query!(
+            versions::add(
                 tx,
-                "INSERT INTO document_versions (company_id, document_id, version, storage_key, sha256, size_bytes, mime_type, created_by)
-                 VALUES ({company}, {document}, 1, {clean_key}, {sha256}, {size}, {mime_type}, {upload.user_id})"
+                company,
+                document,
+                &stored,
+                &upload.filename,
+                Some(upload.user_id),
             )
-            .insert()
             .await?;
             db::query!(
                 tx,

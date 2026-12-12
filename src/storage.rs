@@ -11,6 +11,7 @@ use aws_sdk_s3::Client;
 use aws_sdk_s3::config::{
     BehaviorVersion, Credentials, Region, RequestChecksumCalculation, ResponseChecksumValidation,
 };
+use aws_sdk_s3::primitives::ByteStream;
 use aws_smithy_http_client::tls::{Provider, rustls_provider::CryptoMode};
 use laravel::config::Section;
 
@@ -114,6 +115,86 @@ impl Storage {
         }
 
         Ok(Client::from_conf(config.build()))
+    }
+}
+
+/// Proof that a Version's Original file is in the documents bucket ("object
+/// before row", D-075, D-149). Only [`Storage::put_original`] makes one, after
+/// the bucket has taken the file, and [`crate::versions::add`] will not record
+/// a Version without it: a row can never name a file that was never stored.
+#[derive(Debug)]
+pub struct Stored {
+    key: String,
+    sha256: String,
+    size: i64,
+    media_type: &'static str,
+}
+
+impl Stored {
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+
+    pub fn sha256(&self) -> &str {
+        &self.sha256
+    }
+
+    pub const fn size(&self) -> i64 {
+        self.size
+    }
+
+    pub const fn media_type(&self) -> &'static str {
+        self.media_type
+    }
+
+    /// For the tests' `stored` helper, which records Versions without a
+    /// storage server; a Semgrep rule keeps it in tests.
+    #[doc(hidden)]
+    pub(crate) const fn minted_for_tests(
+        key: String,
+        sha256: String,
+        size: i64,
+        media_type: &'static str,
+    ) -> Self {
+        Self {
+            key,
+            sha256,
+            size,
+            media_type,
+        }
+    }
+}
+
+impl Storage {
+    /// Put a Version's Original file in the documents bucket. The hash, size
+    /// and media type are the worker's own, read from the file itself.
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error: no receipt, so no Version.
+    pub async fn put_original(
+        &self,
+        key: String,
+        file: &std::path::Path,
+        sha256: String,
+        size: i64,
+        media_type: &'static str,
+    ) -> laravel::Result<Stored> {
+        self.documents()?
+            .put_object()
+            .bucket(&self.documents_bucket)
+            .key(&key)
+            .content_type(media_type)
+            .body(ByteStream::from_path(file).await.map_err(s3_error)?)
+            .send()
+            .await
+            .map_err(s3_error)?;
+        Ok(Stored {
+            key,
+            sha256,
+            size,
+            media_type,
+        })
     }
 }
 

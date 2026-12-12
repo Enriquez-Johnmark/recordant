@@ -76,13 +76,14 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
         db::query!(
             tx,
             "SELECT u.id, u.document_id, u.filename, u.status, u.size_bytes,
-                    coalesce(v.mime_type, u.mime_type) AS mime_type,
+                    coalesce(o.media_type, u.mime_type) AS mime_type,
                     to_char(u.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
                     u.reject_reason, usr.name AS uploader, u.sha256
              FROM uploads u
              JOIN users usr ON usr.id = u.user_id
              LEFT JOIN documents d ON d.company_id = u.company_id AND d.id = u.document_id
-             LEFT JOIN document_versions v ON v.company_id = d.company_id AND v.document_id = d.id AND v.version = 1
+             LEFT JOIN versions v ON v.company_id = d.company_id AND v.document_id = d.id AND v.number = 1
+             LEFT JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
              WHERE (u.user_id = {user_id} OR {reviewer}) AND (u.document_id IS NULL OR d.status = 'inbox')
              ORDER BY u.created_at, u.id"
         )

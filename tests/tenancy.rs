@@ -245,20 +245,22 @@ async fn a_version_cannot_point_at_another_companys_document(
 ) -> laravel::Result<()> {
     let f = two_companies().await?;
     let bravo_doc = f.bravo_doc;
-    let hash = "0".repeat(64);
+    let version = laravel::str::ulid();
 
+    // The Document gives the number, and Acme's company sees no Document of
+    // Bravo's: the Version is refused before its reference is checked, and
+    // the reference includes the company anyway (tests/schema.rs).
     let result = tenancy::within(f.acme, async |tx| {
         db::query!(
             tx,
-            "INSERT INTO document_versions (company_id, document_id, version, storage_key, sha256, size_bytes, mime_type)
-             VALUES ({f.acme}, {bravo_doc}, 1, 'k', {hash}, 1, 'application/pdf')"
+            "INSERT INTO versions (company_id, id, document_id) VALUES ({f.acme}, {version}, {bravo_doc})"
         )
         .insert()
         .await
     })
     .await;
 
-    refused(result, "foreign key");
+    refused(result, "no Document");
 
     Ok(())
 }
@@ -359,17 +361,27 @@ async fn an_upload_cannot_point_at_another_companys_document(
     Ok(())
 }
 
+/// Versions and their Original files never change (W2.1, D-149): the app
+/// role has no right to, and the trigger stops even the schema owner. Only
+/// the purge role may remove them (D-101).
 #[laravel::test]
-async fn file_versions_are_write_once(_app: Application) -> laravel::Result<()> {
+async fn versions_and_original_files_are_write_once(_app: Application) -> laravel::Result<()> {
     let f = two_companies().await?;
     let hash = "a".repeat(64);
+    let version = laravel::str::ulid();
 
     tenancy::within(f.acme, async |tx| {
         let doc = f.acme_doc;
         db::query!(
             tx,
-            "INSERT INTO document_versions (company_id, document_id, version, storage_key, sha256, size_bytes, mime_type)
-             VALUES ({f.acme}, {doc}, 1, 'k', {hash}, 1, 'application/pdf')"
+            "INSERT INTO versions (company_id, id, document_id) VALUES ({f.acme}, {version}, {doc})"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            tx,
+            "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
+             VALUES ({f.acme}, {version}, 'k', {hash}, 1, 'application/pdf', 'permit.pdf')"
         )
         .insert()
         .await?;
@@ -377,40 +389,71 @@ async fn file_versions_are_write_once(_app: Application) -> laravel::Result<()> 
     })
     .await?;
 
-    let update = tenancy::within(f.acme, async |tx| {
-        db::query!(tx, "UPDATE document_versions SET size_bytes = 2")
-            .update()
-            .await
-    })
-    .await;
-    let delete = tenancy::within(f.acme, async |tx| {
-        db::query!(tx, "DELETE FROM document_versions")
-            .delete()
-            .await
-    })
-    .await;
+    for (table, update, delete) in [
+        (
+            "versions",
+            tenancy::within(f.acme, async |tx| {
+                db::query!(tx, "UPDATE versions SET created_by = NULL")
+                    .update()
+                    .await
+            })
+            .await,
+            tenancy::within(f.acme, async |tx| {
+                db::query!(tx, "DELETE FROM versions").delete().await
+            })
+            .await,
+        ),
+        (
+            "original_files",
+            tenancy::within(f.acme, async |tx| {
+                db::query!(tx, "UPDATE original_files SET size_bytes = 2")
+                    .update()
+                    .await
+            })
+            .await,
+            tenancy::within(f.acme, async |tx| {
+                db::query!(tx, "DELETE FROM original_files").delete().await
+            })
+            .await,
+        ),
+    ] {
+        // The app role has no UPDATE or DELETE grant on either.
+        refused(update, &format!("permission denied for table {table}"));
+        refused(delete, &format!("permission denied for table {table}"));
+    }
 
-    // The app role has no UPDATE or DELETE grant on versions.
-    refused(update, "permission denied for table document_versions");
-    refused(delete, "permission denied for table document_versions");
-
-    // Not even the migration owner can change them: the trigger blocks everyone but purge.
+    // Not even the migration owner can change them: the trigger blocks
+    // everyone but purge.
     let owner_update = db::transaction(async |tx| {
-        db::query!(tx, "UPDATE document_versions SET size_bytes = 3")
+        db::query!(tx, "UPDATE versions SET created_by = NULL")
             .update()
             .await
     })
     .await;
     refused(
         owner_update,
-        "document_versions is write-once: UPDATE is not allowed",
+        "versions is write-once: UPDATE is not allowed",
     );
-    let owner_truncate =
-        db::transaction(async |tx| tx.query("TRUNCATE document_versions").unprepared().await).await;
+    let owner_delete =
+        db::transaction(async |tx| db::query!(tx, "DELETE FROM original_files").delete().await)
+            .await;
     refused(
-        owner_truncate,
-        "document_versions is write-once: TRUNCATE is not allowed",
+        owner_delete,
+        "original_files is write-once: DELETE is not allowed",
     );
+    // The test's transaction never commits, so the commit-time check for an
+    // Original file is still pending; run it first, as a commit would.
+    for truncate in [
+        db::transaction(async |tx| {
+            tx.query("SET CONSTRAINTS ALL IMMEDIATE; TRUNCATE versions CASCADE")
+                .unprepared()
+                .await
+        })
+        .await,
+        db::transaction(async |tx| tx.query("TRUNCATE original_files").unprepared().await).await,
+    ] {
+        refused(truncate, "is write-once: TRUNCATE is not allowed");
+    }
 
     Ok(())
 }

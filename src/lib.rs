@@ -21,5 +21,6 @@ pub mod sessions;
 pub mod storage;
 pub mod tenancy;
 pub mod testing;
+pub mod versions;
 
 pub use app::configure;

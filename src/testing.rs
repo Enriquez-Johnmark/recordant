@@ -36,6 +36,17 @@ pub fn reentered() -> crate::reentry::Reentered {
     crate::reentry::Reentered::minted_for_tests()
 }
 
+/// A storage receipt for tests that record Versions without a storage
+/// server (W2.1). The key and hash are made up; only tests may use it.
+pub fn stored(sha256: &str, size: i64) -> crate::storage::Stored {
+    crate::storage::Stored::minted_for_tests(
+        format!("test/{}", laravel::str::ulid()),
+        sha256.to_owned(),
+        size,
+        "application/pdf",
+    )
+}
+
 /// Test fixtures. They write as the test's database connection, outside the
 /// company guard, the way provisioning would.
 pub mod fixtures {
@@ -235,6 +246,30 @@ pub mod fixtures {
         .await?;
         Ok(id)
     }
+
+    /// Add the next Version of a document, with its Original file, and
+    /// return the Version's id. Written as the test's own connection, like
+    /// every fixture; the app records Versions through `versions::add`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn version(company: Ulid, document: Ulid, created_by: i64) -> laravel::Result<Ulid> {
+        let id = str::ulid();
+        db::query!(
+            "INSERT INTO versions (company_id, id, document_id, created_by)
+             VALUES ({company}, {id}, {document}, {created_by})"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
+             VALUES ({company}, {id}, 'k', repeat('a', 64), 10, 'application/pdf', 'permit-2026.pdf')"
+        )
+        .insert()
+        .await?;
+        Ok(id)
+    }
 }
 
 /// Two companies with look-alike names and the same shape of data, and one
@@ -335,12 +370,7 @@ pub mod look_alike {
             let upload = str::ulid();
             let document = if status == "clean" {
                 let document = fixtures::document(company, "Mayor's permit 2026", user).await?;
-                db::query!(
-                    "INSERT INTO document_versions (company_id, document_id, version, storage_key, sha256, size_bytes, mime_type, created_by)
-                     VALUES ({company}, {document}, 1, 'k', repeat('a', 64), 10, 'application/pdf', {user})"
-                )
-                .insert()
-                .await?;
+                fixtures::version(company, document, user).await?;
                 documents.push(document);
                 Some(document)
             } else {
