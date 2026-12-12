@@ -92,7 +92,7 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             document,
             doc_type: DETAIL,
             file_as: TITLE,
-            folder: DETAIL,
+            folder: document,
         },
         Event::MemberRoleChanged {
             member: rosa.id,

@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Separator } from '@/components/ui/separator';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { formatSize } from '@/lib/format';
-import type { DocumentType, InboxItem } from '@/types';
+import type { DocumentType, FolderChoice, InboxItem } from '@/types';
 
 function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
     return (
@@ -25,7 +25,7 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 }
 
 // Rendered with key={item.id}, so each item starts with a fresh form.
-export function FilingPanel({ item, types }: { item: InboxItem; types: DocumentType[] }) {
+export function FilingPanel({ item, types, folders }: { item: InboxItem; types: DocumentType[]; folders: FolderChoice[] }) {
     const titleFromName = item.filename.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
     const form = useForm({
         doc_type: '',
@@ -102,7 +102,18 @@ export function FilingPanel({ item, types }: { item: InboxItem; types: DocumentT
                 <Step n={3} title="Where it goes">
                     <div className="space-y-2">
                         <Label htmlFor="folder">Folder</Label>
-                        <Input id="folder" placeholder="e.g. Finance › Payables" value={form.data.folder} onChange={(e) => form.setData('folder', e.target.value)} />
+                        {folders.length > 0 ? (
+                            <Select value={form.data.folder} onValueChange={(v) => form.setData('folder', v)}>
+                                <SelectTrigger id="folder" className="w-full"><SelectValue placeholder="Choose a Folder" /></SelectTrigger>
+                                <SelectContent>
+                                    {folders.map((f) => <SelectItem key={f.id} value={f.id}>{f.path}</SelectItem>)}
+                                </SelectContent>
+                            </Select>
+                        ) : (
+                            <p id="folder" className="text-xs text-muted-foreground">
+                                There is no Folder you can file into yet. Ask someone who manages a Folder to let you contribute to it.
+                            </p>
+                        )}
                         <FieldError message={form.errors.folder} />
                     </div>
                 </Step>

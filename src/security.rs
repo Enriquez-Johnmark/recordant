@@ -25,6 +25,7 @@ use laravel::db;
 use laravel::str::{self, Ulid};
 
 use crate::abilities::Ability;
+use crate::access::Level;
 use crate::activity::Origin;
 
 /// The context key for the request's origin; hidden, so log lines do not
@@ -62,6 +63,8 @@ pub enum Reason {
     CompanySuspended,
     /// The person's role lacks this ability (W1.8).
     Missing(Ability),
+    /// The person can View the Folder but does not hold this level (W2.7).
+    FolderLevel(Level),
     /// Someone who is not our staff asked for the staff console.
     NotStaff,
     /// A tab still on another company (W1.5).
@@ -82,6 +85,7 @@ impl Reason {
             Self::Locked => "locked".to_owned(),
             Self::CompanySuspended => "company_suspended".to_owned(),
             Self::Missing(ability) => format!("ability:{}", ability.name()),
+            Self::FolderLevel(level) => format!("folder:{}", level.name()),
             Self::NotStaff => "not_staff".to_owned(),
             Self::OtherCompanyTab => "other_company_tab".to_owned(),
             Self::SignedOut => "signed_out".to_owned(),

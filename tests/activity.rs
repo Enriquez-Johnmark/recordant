@@ -270,9 +270,8 @@ async fn each_person_sees_only_what_their_role_and_documents_allow(
     fixtures::member(visayas, outsider.id, "Admin").await?;
 
     let filed = fixtures::document(luzon, "Lease, Unit 3B", rosa.id).await?;
-    db::query!("UPDATE documents SET status = 'filed' WHERE id = {filed}")
-        .update()
-        .await?;
+    let general = fixtures::general(luzon).await?;
+    fixtures::file(luzon, filed, general).await?;
     let sams_item = fixtures::document(luzon, "Sam's scan", sam.id).await?;
     let rosas_item = fixtures::document(luzon, "Rosa's scan", rosa.id).await?;
     let sams_upload = str::ulid();
@@ -293,7 +292,7 @@ async fn each_person_sees_only_what_their_role_and_documents_allow(
             document: filed,
             doc_type: "Lease",
             file_as: "Lease, Unit 3B",
-            folder: "Leases",
+            folder: general,
         };
         activity::record(tx, luzon, Some(rosa.id), &filing).await?;
         for (document, by) in [(sams_item, sam.id), (rosas_item, rosa.id)] {
@@ -419,8 +418,8 @@ async fn each_person_sees_only_what_their_role_and_documents_allow(
         filing
             .payload
             .as_ref()
-            .and_then(|payload| payload.get("folder")),
-        Some(&serde_json::json!("Leases"))
+            .and_then(|payload| payload.get("folder_id")),
+        Some(&serde_json::json!(general))
     );
     assert_eq!(
         (filing.ip.as_deref(), filing.device.as_deref()),

@@ -66,7 +66,7 @@ async fn the_console_role_cannot_read_document_content(_app: Application) -> lar
 
     for sql in [
         "SELECT title FROM documents",
-        "SELECT doc_type, filed_to FROM documents",
+        "SELECT doc_type, folder_id FROM documents",
         "SELECT count(*) FROM documents",
         "SELECT storage_key FROM original_files",
         "SELECT sha256 FROM original_files",
@@ -74,6 +74,10 @@ async fn the_console_role_cannot_read_document_content(_app: Application) -> lar
         "SELECT filename FROM original_files",
         "SELECT number FROM versions",
         "SELECT kind FROM derived_files",
+        // Folders and who may open them (W2.7): the console adds a new
+        // company's General Folder and its grants, and reads neither.
+        "SELECT name FROM folders",
+        "SELECT level FROM folder_grants",
         "SELECT filename FROM uploads",
         "SELECT action FROM activity_log",
         "SELECT payload FROM activity_payloads",

@@ -9,7 +9,7 @@ import { UploadButton } from '@/components/upload-button';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { formatSize, formatTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { DocumentType, InboxItem } from '@/types';
+import type { DocumentType, FolderChoice, InboxItem } from '@/types';
 
 type Props = {
     company: string;
@@ -17,6 +17,7 @@ type Props = {
     waiting: number;
     selected: string | null;
     document_types: DocumentType[];
+    folders: FolderChoice[];
 };
 
 const STATE: Record<InboxItem['status'], { label: string; variant: 'default' | 'secondary' | 'outline' | 'destructive' }> = {
@@ -30,7 +31,7 @@ function extension(name: string) {
     return (name.split('.').pop() ?? '').slice(0, 4).toUpperCase();
 }
 
-export default function Inbox({ items, waiting, selected, document_types }: Props) {
+export default function Inbox({ items, waiting, selected, document_types, folders }: Props) {
     const flash = usePage().flash as { toast?: string } | undefined;
     const current = items.find((item) => item.id === selected) ?? null;
     const checking = items.some((item) => item.status === 'quarantined');
@@ -108,7 +109,7 @@ export default function Inbox({ items, waiting, selected, document_types }: Prop
                 </section>
                 <section className="hidden min-w-0 flex-1 bg-background lg:block">
                     {current ? (
-                        <FilingPanel key={current.id} item={current} types={document_types} />
+                        <FilingPanel key={current.id} item={current} types={document_types} folders={folders} />
                     ) : (
                         <div className="flex h-full items-center justify-center p-10 text-sm text-muted-foreground">
                             Select a ready item to file it.

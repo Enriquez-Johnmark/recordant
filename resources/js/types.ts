@@ -34,3 +34,6 @@ export type InboxItem = {
 };
 
 export type DocumentType = { name: string; file_as: 'official' | 'draft' };
+
+/** A Folder the person may file into, named by its path from the top (W2.7). */
+export type FolderChoice = { id: string; path: string };

@@ -12,7 +12,7 @@ async fn inbox_with(
     email: &str,
     slug: &str,
     n: usize,
-) -> laravel::Result<(User, Vec<(String, Ulid)>)> {
+) -> laravel::Result<(User, Vec<(String, Ulid)>, Ulid)> {
     let user = fixtures::user("Alice", email).await?;
     let company = fixtures::company(slug, slug).await?;
     fixtures::member(company, user.id, "Staff").await?;
@@ -30,24 +30,25 @@ async fn inbox_with(
         .await?;
         items.push((upload.to_string(), document));
     }
-    Ok((user, items))
+    Ok((user, items, company))
 }
 
-fn filing(folder: &str) -> Vec<(&'static str, String)> {
+/// A filing into `folder` (a Folder's id, or anything typed).
+fn filing(folder: impl ToString) -> Vec<(&'static str, String)> {
     vec![
         ("doc_type", "Invoice (purchase)".into()),
         ("file_as", "official".into()),
         ("title", "Meralco March 2026".into()),
         ("reference", "MER-2026-03".into()),
         ("document_date", "2026-03-15".into()),
-        ("folder", folder.into()),
+        ("folder", folder.to_string()),
         ("paper_location", "".into()),
     ]
 }
 
 #[laravel::test]
 async fn the_inbox_lists_ready_items_oldest_first(app: Application) -> laravel::Result<()> {
-    let (alice, items) = inbox_with("alice@acme.test", "acme", 2).await?;
+    let (alice, items, _) = inbox_with("alice@acme.test", "acme", 2).await?;
     // Another company with more ready items: none of them may reach Alice's page.
     inbox_with("bob@bravo.test", "bravo", 3).await?;
 
@@ -70,19 +71,20 @@ async fn the_inbox_lists_ready_items_oldest_first(app: Application) -> laravel::
 
 #[laravel::test]
 async fn filing_moves_on_to_the_next_item(app: Application) -> laravel::Result<()> {
-    let (alice, items) = inbox_with("alice@acme.test", "acme", 2).await?;
+    let (alice, items, acme) = inbox_with("alice@acme.test", "acme", 2).await?;
     let (_, first_doc) = &items[0];
     let (next_upload, _) = &items[1];
+    let general = fixtures::general(acme).await?;
 
     app.post(format!("/inbox/{first_doc}/file"))
         .acting_as(&alice)
-        .form(filing("Finance › Payables"))
+        .form(filing(general))
         .await
         .assert_redirect_to(format!("/inbox?item={next_upload}"));
 
     app.assert_database_has(
         "documents",
-        json!({ "id": first_doc, "status": "filed", "doc_type": "Invoice (purchase)", "filed_to": "Finance › Payables" }),
+        json!({ "id": first_doc, "status": "filed", "doc_type": "Invoice (purchase)", "folder_id": general }),
     )
     .await;
     app.assert_database_has(
@@ -96,7 +98,7 @@ async fn filing_moves_on_to_the_next_item(app: Application) -> laravel::Result<(
 
 #[laravel::test]
 async fn a_folder_and_a_known_type_are_required(app: Application) -> laravel::Result<()> {
-    let (alice, items) = inbox_with("alice@acme.test", "acme", 1).await?;
+    let (alice, items, acme) = inbox_with("alice@acme.test", "acme", 1).await?;
     let doc = items[0].1;
 
     app.post(format!("/inbox/{doc}/file"))
@@ -106,7 +108,7 @@ async fn a_folder_and_a_known_type_are_required(app: Application) -> laravel::Re
         .await
         .assert_invalid(&["folder"]);
 
-    let mut unknown = filing("Finance");
+    let mut unknown = filing(fixtures::general(acme).await?);
     unknown[0].1 = "Spaceship".into();
     app.post(format!("/inbox/{doc}/file"))
         .acting_as(&alice)
@@ -123,13 +125,13 @@ async fn a_folder_and_a_known_type_are_required(app: Application) -> laravel::Re
 
 #[laravel::test]
 async fn nobody_else_can_file_my_items(app: Application) -> laravel::Result<()> {
-    let (_alice, items) = inbox_with("alice@acme.test", "acme", 1).await?;
-    let (mallory, _) = inbox_with("mallory@bravo.test", "bravo", 0).await?;
+    let (_alice, items, _) = inbox_with("alice@acme.test", "acme", 1).await?;
+    let (mallory, _, bravo) = inbox_with("mallory@bravo.test", "bravo", 0).await?;
     let doc = items[0].1;
 
     app.post(format!("/inbox/{doc}/file"))
         .acting_as(&mallory)
-        .form(filing("Stolen"))
+        .form(filing(fixtures::general(bravo).await?))
         .await
         .assert_not_found();
     app.assert_database_has("documents", json!({ "id": doc, "status": "inbox" }))
@@ -145,9 +147,10 @@ async fn nobody_else_can_file_my_items(app: Application) -> laravel::Result<()> 
 async fn another_companys_document_is_not_found_like_a_missing_one(
     app: Application,
 ) -> laravel::Result<()> {
-    let (alice, _) = inbox_with("alice@acme.test", "acme", 1).await?;
-    let (_, bravo) = inbox_with("bob@bravo.test", "bravo", 1).await?;
+    let (alice, _, acme) = inbox_with("alice@acme.test", "acme", 1).await?;
+    let (_, bravo, _) = inbox_with("bob@bravo.test", "bravo", 1).await?;
     let bravo_doc = bravo[0].1;
+    let general = fixtures::general(acme).await?;
 
     let mut answers = Vec::new();
     for id in [
@@ -160,7 +163,7 @@ async fn another_companys_document_is_not_found_like_a_missing_one(
         let response = app
             .post(format!("/inbox/{id}/file"))
             .acting_as(&alice)
-            .form(filing("Finance"))
+            .form(filing(general))
             .await;
         response.assert_not_found();
         // The page echoes the URL it was asked for; everything else must match.
@@ -179,7 +182,7 @@ async fn another_companys_document_is_not_found_like_a_missing_one(
     }
     app.assert_database_has(
         "documents",
-        json!({ "id": bravo_doc.to_string(), "status": "inbox", "filed_to": null }),
+        json!({ "id": bravo_doc.to_string(), "status": "inbox", "folder_id": null }),
     )
     .await;
 
@@ -219,6 +222,7 @@ async fn only_the_capturer_and_inbox_reviewers_see_an_item(
     let rosa = colleague(company, "Rosa", "rosa@delacruz.test", "Admin").await?;
     let (ana_upload, _) = captured(company, &ana, "ana_receipt.pdf").await?;
     let (ben_upload, ben_doc) = captured(company, &ben, "ben_contract.pdf").await?;
+    let general = fixtures::general(company).await?;
 
     // Ana (Staff) sees her own item and nothing of Ben's.
     let page = app.get("/inbox").acting_as(&ana).await;
@@ -229,7 +233,7 @@ async fn only_the_capturer_and_inbox_reviewers_see_an_item(
     // Ben's item, named by id: not found, and not filed.
     app.post(format!("/inbox/{ben_doc}/file"))
         .acting_as(&ana)
-        .form(filing("Legal"))
+        .form(filing(general))
         .await
         .assert_not_found();
     app.assert_database_has("documents", json!({ "id": ben_doc, "status": "inbox" }))
@@ -241,7 +245,7 @@ async fn only_the_capturer_and_inbox_reviewers_see_an_item(
     page.assert_see(&ben_upload);
     app.post(format!("/inbox/{ben_doc}/file"))
         .acting_as(&rosa)
-        .form(filing("Legal"))
+        .form(filing(general))
         .await
         .assert_redirect();
     app.assert_database_has(
@@ -252,6 +256,63 @@ async fn only_the_capturer_and_inbox_reviewers_see_an_item(
     app.assert_database_has(
         "activity_log",
         json!({ "action": "document.filed", "subject_id": ben_doc, "actor_id": rosa.id }),
+    )
+    .await;
+
+    Ok(())
+}
+
+/// W2.7 (D-151): filing needs Contribute on the chosen Folder. The panel
+/// offers only those Folders, and any other choice is refused with the same
+/// message, whether the Folder is View-only, another company's, or does not
+/// exist; the item stays in the Inbox.
+#[laravel::test]
+async fn filing_needs_contribute_on_the_folder(app: Application) -> laravel::Result<()> {
+    let (alice, items, acme) = inbox_with("alice@acme.test", "acme", 1).await?;
+    let (_, _, bravo) = inbox_with("bob@bravo.test", "bravo", 0).await?;
+    let doc = items[0].1;
+    let general = fixtures::general(acme).await?;
+    // Staff may view Board minutes, not file there; Payroll they cannot see.
+    let minutes = fixtures::folder(acme, None, "Board minutes", false).await?;
+    fixtures::grant_role(acme, minutes, "Staff", "view").await?;
+    let payroll = fixtures::folder(acme, None, "Payroll", false).await?;
+
+    app.get("/inbox")
+        .acting_as(&alice)
+        .await
+        .assert_inertia()
+        .equals("folders", json!([{ "id": general, "path": "General" }]));
+
+    for folder in [
+        minutes.to_string(),
+        payroll.to_string(),
+        fixtures::general(bravo).await?.to_string(),
+        laravel::str::ulid().to_string(),
+        "Finance › Payables".to_owned(),
+    ] {
+        app.post(format!("/inbox/{doc}/file"))
+            .acting_as(&alice)
+            .from("/inbox")
+            .form(filing(&folder))
+            .await
+            .assert_invalid_messages(&[("folder", "Choose a Folder you can file into.")]);
+    }
+    app.assert_database_has(
+        "documents",
+        json!({ "id": doc, "status": "inbox", "folder_id": null }),
+    )
+    .await;
+
+    // Given Contribute, she files there.
+    fixtures::grant_person(acme, minutes, alice.id, "contribute").await?;
+    app.post(format!("/inbox/{doc}/file"))
+        .acting_as(&alice)
+        .form(filing(minutes))
+        .await
+        .assert_redirect();
+    app.assert_database_has(
+        "documents",
+        json!({ "id": doc, "status": "filed", "folder_id": minutes }),
     )
     .await;
 

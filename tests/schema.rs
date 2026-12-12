@@ -233,6 +233,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("derived_files", "DELETE,INSERT,SELECT"),
         ("documents", "INSERT,SELECT,UPDATE"),
         ("failed_jobs", rw),
+        // Folders and their grants (W2.7, D-151).
+        ("folder_grants", rw),
+        ("folders", rw),
         // Ended (accepted or cancelled), never deleted: the log names them (W1.4).
         ("invitations", "INSERT,SELECT,UPDATE"),
         ("job_batch_jobs", rw),
@@ -258,6 +261,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // Blanks a payload on a client's instruction (D-061, D-147).
         "recordant_purge activity_payloads: DELETE,SELECT,UPDATE".to_owned(),
         "recordant_purge derived_files: DELETE,SELECT".to_owned(),
+        "recordant_purge folder_grants: DELETE,SELECT".to_owned(),
+        "recordant_purge folders: DELETE,SELECT".to_owned(),
         "recordant_purge original_files: DELETE,SELECT".to_owned(),
         "recordant_purge versions: DELETE,SELECT".to_owned(),
     ])
@@ -291,9 +296,10 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     );
 
     // The staff console's role (W1.1, D-095): a company's own record, who
-    // belongs (counted), file sizes, the preset roles of a new company, and
-    // its first admin's invitation with the log entries for it (W1.4). It
-    // adds to the log but cannot read it, and has no column of documents,
+    // belongs (counted), file sizes, the preset roles and General Folder of a
+    // new company (W2.7, never read back), and its first admin's invitation
+    // with the log entries for it (W1.4). It adds to the log but cannot read
+    // it, and has no column of documents,
     // uploads or users: it cannot read document content even through a bug
     // in the console.
     let console_columns = strings(
@@ -325,6 +331,14 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "companies.suspended_at: SELECT,UPDATE",
             "companies.tin: INSERT,SELECT",
             "companies.updated_at: UPDATE",
+            "folder_grants.company_id: INSERT",
+            "folder_grants.folder_id: INSERT",
+            "folder_grants.id: INSERT",
+            "folder_grants.level: INSERT",
+            "folder_grants.role_id: INSERT",
+            "folders.company_id: INSERT",
+            "folders.id: INSERT",
+            "folders.name: INSERT",
             "invitations.accepted_at: SELECT",
             "invitations.by_staff: INSERT,SELECT",
             "invitations.cancelled_at: SELECT,UPDATE",
@@ -352,7 +366,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
 }
 
 /// The exact database functions the web app's role may run. Functions that
-/// write company rows on their own terms (`add_preset_roles`, W1.8) or make
+/// write company rows on their own terms (`add_presets`, W1.8, W2.7) or make
 /// ids (`new_ulid`) are for migrations and provisioning only, so PostgreSQL's
 /// default grant to PUBLIC is revoked from them.
 #[laravel::test]
@@ -380,6 +394,7 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "console_invite_first_admin(character varying,character varying,text,text,text,bigint,timestamp with time zone,timestamp with time zone)",
             "console_resend_first_admin(character varying,text,bigint,timestamp with time zone,timestamp with time zone)",
             "console_set_company_status(character varying,text)",
+            "folder_access(bigint)",
             "invitation_company(text)",
             "security_add(character varying,text,bigint,bigint,character varying,character varying,text,inet,text)",
             "user_companies(bigint)",

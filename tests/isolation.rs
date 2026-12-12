@@ -436,13 +436,15 @@ fn every_route_is_in_the_sweep(app: Application) {
     );
 }
 
-/// The form a valid filing sends, so a refusal is the route's, not validation's.
-fn filing() -> [(&'static str, &'static str); 4] {
+/// The form a valid filing sends, into `company`'s General Folder (W2.7), so
+/// a refusal is the route's, not validation's.
+async fn filing(company: Ulid) -> [(&'static str, String); 4] {
+    let general = fixtures::general(company).await.expect("a General Folder");
     [
-        ("doc_type", "Contract"),
-        ("file_as", "official"),
-        ("title", "Taken"),
-        ("folder", "Contracts"),
+        ("doc_type", "Contract".to_owned()),
+        ("file_as", "official".to_owned()),
+        ("title", "Taken".to_owned()),
+        ("folder", general.to_string()),
     ]
 }
 
@@ -479,7 +481,7 @@ async fn call_as(
             app.post(uri)
                 .acting_as(person)
                 .with_session(session)
-                .form(filing())
+                .form(filing(company).await)
                 .await
         }
         ("POST", "/uploads/{upload}/parts") => {
@@ -614,6 +616,8 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'versions', (SELECT json_agg(v ORDER BY v.id) FROM versions v WHERE v.company_id = {company}),
             'originals', (SELECT json_agg(o ORDER BY o.version_id) FROM original_files o WHERE o.company_id = {company}),
             'derived', (SELECT json_agg(f ORDER BY f.id) FROM derived_files f WHERE f.company_id = {company}),
+            'folders', (SELECT json_agg(f ORDER BY f.id) FROM folders f WHERE f.company_id = {company}),
+            'grants', (SELECT json_agg(g ORDER BY g.id) FROM folder_grants g WHERE g.company_id = {company}),
             'uploads', (SELECT json_agg(u ORDER BY u.id) FROM uploads u WHERE u.company_id = {company}),
             'log', (SELECT json_agg(l ORDER BY l.id) FROM activity_log l WHERE l.company_id = {company}),
             'payloads', (SELECT json_agg(p ORDER BY p.entry_id) FROM activity_payloads p WHERE p.company_id = {company}),

@@ -177,8 +177,8 @@ pub mod fixtures {
             .is_some_and(|to| to == path || to.ends_with(path))
     }
 
-    /// Create a company with the preset roles (Admin, Staff, Viewer) and
-    /// return its id.
+    /// Create a company with its presets (the roles Admin, Staff and Viewer,
+    /// and the General Folder, D-151) and return its id.
     ///
     /// # Errors
     ///
@@ -188,7 +188,7 @@ pub mod fixtures {
         db::query!("INSERT INTO companies (id, name, slug) VALUES ({id}, {name}, {slug})")
             .insert()
             .await?;
-        db::query!("SELECT add_preset_roles({id})").select().await?;
+        db::query!("SELECT add_presets({id})").select().await?;
         Ok(id)
     }
 
@@ -247,6 +247,105 @@ pub mod fixtures {
         Ok(id)
     }
 
+    /// The company's General Folder (every company starts with one).
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error, or an error when it has none.
+    pub async fn general(company: Ulid) -> laravel::Result<Ulid> {
+        let id: Option<Ulid> = db::query!(
+            "SELECT id FROM folders WHERE company_id = {company} AND parent_id IS NULL AND name = 'General'"
+        )
+        .scalar()
+        .await?;
+        id.ok_or_else(|| laravel::Error::msg("the company has no General Folder"))
+    }
+
+    /// Create a Folder (top-level when `parent` is `None`) and return its id.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn folder(
+        company: Ulid,
+        parent: Option<Ulid>,
+        name: &str,
+        restricted: bool,
+    ) -> laravel::Result<Ulid> {
+        let id = str::ulid();
+        db::query!(
+            "INSERT INTO folders (company_id, id, parent_id, name, restricted)
+             VALUES ({company}, {id}, {parent}, {name}, {restricted})"
+        )
+        .insert()
+        .await?;
+        Ok(id)
+    }
+
+    /// Grant the company role named `role` a level (`view`, `contribute` or
+    /// `manage`) on a Folder, and return the grant's id.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error, or an error when there is no such role.
+    pub async fn grant_role(
+        company: Ulid,
+        folder: Ulid,
+        role: &str,
+        level: &str,
+    ) -> laravel::Result<Ulid> {
+        let id = str::ulid();
+        let added = db::query!(
+            "INSERT INTO folder_grants (company_id, id, folder_id, role_id, level)
+             SELECT {company}, {id}, {folder}, r.id, {level} FROM roles r
+             WHERE r.company_id = {company} AND r.name = {role}"
+        )
+        .insert()
+        .await?;
+        if added.rows_affected() != 1 {
+            return Err(laravel::Error::msg(format!(
+                "the company has no role named {role}"
+            )));
+        }
+        Ok(id)
+    }
+
+    /// Grant one member a level on a Folder, and return the grant's id.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn grant_person(
+        company: Ulid,
+        folder: Ulid,
+        user_id: i64,
+        level: &str,
+    ) -> laravel::Result<Ulid> {
+        let id = str::ulid();
+        db::query!(
+            "INSERT INTO folder_grants (company_id, id, folder_id, user_id, level)
+             VALUES ({company}, {id}, {folder}, {user_id}, {level})"
+        )
+        .insert()
+        .await?;
+        Ok(id)
+    }
+
+    /// File an Inbox document in a Folder.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn file(company: Ulid, document: Ulid, folder: Ulid) -> laravel::Result<()> {
+        db::query!(
+            "UPDATE documents SET status = 'filed', folder_id = {folder}, filed_at = now()
+             WHERE company_id = {company} AND id = {document}"
+        )
+        .update()
+        .await?;
+        Ok(())
+    }
+
     /// Add the next Version of a document, with its Original file, and
     /// return the Version's id. Written as the test's own connection, like
     /// every fixture; the app records Versions through `versions::add`.
@@ -296,6 +395,11 @@ pub mod look_alike {
         pub documents: Vec<Ulid>,
         /// Every upload id in this company, one per status.
         pub uploads: Vec<Ulid>,
+        /// Every Folder: General, Contracts, and Payroll (Restricted, inside
+        /// Contracts).
+        pub folders: Vec<Ulid>,
+        /// Every Folder grant.
+        pub grants: Vec<Ulid>,
         /// The shared person's upload that is ready to file in this company.
         pub ready_upload: Ulid,
     }
@@ -307,6 +411,8 @@ pub mod look_alike {
             self.documents
                 .iter()
                 .chain(&self.uploads)
+                .chain(&self.folders)
+                .chain(&self.grants)
                 .copied()
                 .collect()
         }
@@ -388,12 +494,17 @@ pub mod look_alike {
             uploads.push(upload);
         }
 
+        // Folders and grants of every kind (W2.7), the same in both.
+        let general = fixtures::general(company).await?;
+        let contracts = fixtures::folder(company, None, "Contracts", false).await?;
+        let payroll = fixtures::folder(company, Some(contracts), "Payroll", true).await?;
+        let mut grants = Vec::new();
+        grants.push(fixtures::grant_role(company, contracts, "Staff", "contribute").await?);
+        grants.push(fixtures::grant_person(company, payroll, colleague.id, "manage").await?);
+        grants.push(fixtures::grant_person(company, contracts, both.id, "view").await?);
+
         let filed = fixtures::document(company, "Lease contract", both.id).await?;
-        db::query!(
-            "UPDATE documents SET status = 'filed', filed_by = {both.id}, filed_at = now() WHERE company_id = {company} AND id = {filed}"
-        )
-        .update()
-        .await?;
+        fixtures::file(company, filed, contracts).await?;
         documents.push(filed);
 
         Ok(Side {
@@ -402,6 +513,8 @@ pub mod look_alike {
             colleague_email,
             documents,
             uploads,
+            folders: vec![general, contracts, payroll],
+            grants,
             ready_upload: ready_upload.expect("a clean upload by the shared person"),
         })
     }

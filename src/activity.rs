@@ -7,8 +7,8 @@
 //! (database/sql/0015_one_log_writer.sql), which the console's functions use
 //! too. Semgrep refuses an insert into the log anywhere else in the code.
 //!
-//! Events for features not built yet (Versions, Links, Folders, Trash) are
-//! added by the work items that build them, from the list in Section 09.
+//! Events for features not built yet (Versions, Links, Trash) are added by
+//! the work items that build them, from the list in Section 09.
 //!
 //! Opening a Version is an access event, written with [`record_access`]:
 //! it commits on its own, records where it came from, and gives the
@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::abilities::{Abilities, Ability};
+use crate::access::Level;
 use crate::{mfa, sessions, tenancy};
 
 /// Who sent or accepted an invitation, as its entry records it.
@@ -68,6 +69,15 @@ pub struct TwoStepRemoved {
     pub sessions: i64,
 }
 
+/// Who a Folder grant is for, as its entry records it (W2.7).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Grantee<'a> {
+    /// Everyone with this company role.
+    Role { id: Ulid, name: &'a str },
+    /// One member.
+    Person { user_id: i64 },
+}
+
 /// One thing that happened in a company.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event<'a> {
@@ -85,12 +95,48 @@ pub enum Event<'a> {
         sha256: &'a str,
         size: i64,
     },
-    /// An Inbox item was filed.
+    /// An Inbox item was filed in a Folder.
     DocumentFiled {
         document: Ulid,
         doc_type: &'a str,
         file_as: &'a str,
-        folder: &'a str,
+        folder: Ulid,
+    },
+    /// A filed Document moved to another Folder (W2.7).
+    DocumentMoved {
+        document: Ulid,
+        from: Ulid,
+        to: Ulid,
+    },
+    /// A Folder was created (W2.7).
+    FolderCreated {
+        folder: Ulid,
+        parent: Option<Ulid>,
+        name: &'a str,
+    },
+    /// A Folder was renamed.
+    FolderRenamed {
+        folder: Ulid,
+        old: &'a str,
+        new: &'a str,
+    },
+    /// A Folder moved under another, or to the top.
+    FolderMoved {
+        folder: Ulid,
+        old_parent: Option<Ulid>,
+        new_parent: Option<Ulid>,
+    },
+    /// A Folder was marked Restricted, or no longer is.
+    FolderRestricted { folder: Ulid, restricted: bool },
+    /// An empty Folder was deleted.
+    FolderDeleted { folder: Ulid, name: &'a str },
+    /// A grant on a Folder was added (`old` none), changed, or removed
+    /// (`new` none).
+    FolderGrantChanged {
+        folder: Ulid,
+        grantee: Grantee<'a>,
+        old: Option<Level>,
+        new: Option<Level>,
     },
     /// A member moved from one role to another (W1.8).
     MemberRoleChanged {
@@ -181,7 +227,66 @@ impl Event<'_> {
                 "document.filed",
                 "document",
                 Some(*document),
-                json!({ "doc_type": doc_type, "file_as": file_as, "folder": folder }),
+                json!({ "doc_type": doc_type, "file_as": file_as, "folder_id": folder }),
+            ),
+            Self::DocumentMoved { document, from, to } => (
+                "document.moved",
+                "document",
+                Some(*document),
+                json!({ "old_folder_id": from, "new_folder_id": to }),
+            ),
+            Self::FolderCreated {
+                folder,
+                parent,
+                name,
+            } => (
+                "folder.created",
+                "folder",
+                Some(*folder),
+                json!({ "parent_id": parent, "name": name }),
+            ),
+            Self::FolderRenamed { folder, old, new } => (
+                "folder.renamed",
+                "folder",
+                Some(*folder),
+                json!({ "old": old, "new": new }),
+            ),
+            Self::FolderMoved {
+                folder,
+                old_parent,
+                new_parent,
+            } => (
+                "folder.moved",
+                "folder",
+                Some(*folder),
+                json!({ "old_parent_id": old_parent, "new_parent_id": new_parent }),
+            ),
+            Self::FolderRestricted { folder, restricted } => (
+                "folder.restricted_changed",
+                "folder",
+                Some(*folder),
+                json!({ "old": !restricted, "new": restricted }),
+            ),
+            Self::FolderDeleted { folder, name } => (
+                "folder.deleted",
+                "folder",
+                Some(*folder),
+                json!({ "name": name }),
+            ),
+            Self::FolderGrantChanged {
+                folder,
+                grantee,
+                old,
+                new,
+            } => (
+                "folder.grant_changed",
+                "folder",
+                Some(*folder),
+                json!({
+                    "grantee": grantee_json(grantee),
+                    "old": old.map(Level::name),
+                    "new": new.map(Level::name),
+                }),
             ),
             Self::MemberRoleChanged { member, old, new } => (
                 "member.role_changed",
@@ -243,6 +348,13 @@ impl Event<'_> {
             subject,
             payload,
         }
+    }
+}
+
+fn grantee_json(grantee: &Grantee<'_>) -> Value {
+    match grantee {
+        Grantee::Role { id, name } => json!({ "role_id": id, "name": name }),
+        Grantee::Person { user_id } => json!({ "user_id": user_id }),
     }
 }
 

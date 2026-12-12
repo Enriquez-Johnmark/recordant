@@ -4,6 +4,10 @@
 //! An item is visible to the person who captured it and to Inbox reviewers
 //! (D-092, W1.8), who can also file it. To anyone else in the company it
 //! does not exist (404), as for another company's items.
+//!
+//! Filing puts it in a Folder the person holds Contribute on (W2.7, D-151);
+//! the panel offers only those, and any other Folder is refused as an
+//! invalid choice, whether it exists or not.
 
 use laravel::auth::Authenticated;
 use laravel::db;
@@ -14,6 +18,7 @@ use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::abilities::{self, Ability};
+use crate::access::{self, Level};
 use crate::activity::{self, Event};
 use crate::models::User;
 use crate::tenancy;
@@ -29,6 +34,17 @@ pub const DOCUMENT_TYPES: &[(&str, &str)] = &[
     ("Letter", "draft"),
     ("Other", "draft"),
 ];
+
+/// What a Folder the person cannot file into is told: the same whether it
+/// exists or not.
+const FOLDER_REFUSED: &str = "Choose a Folder you can file into.";
+
+enum Filing {
+    Filed,
+    /// No such Inbox item for this person.
+    NotFound,
+    FolderRefused,
+}
 
 #[derive(Serialize, db::FromRow)]
 pub struct InboxItem {
@@ -63,7 +79,7 @@ pub struct FileDocument {
     reference: Option<String>,
     #[serde(default)]
     document_date: Option<String>,
-    #[validate(required, max_length(255))]
+    #[validate(required, max_length(26))]
     folder: String,
     #[serde(default)]
     #[validate(max_length(255))]
@@ -129,6 +145,16 @@ pub async fn show(
                 .map(|item| item.id)
         });
 
+    // Where the person may file (W2.7).
+    let folders = tenancy::within(company, async |tx| {
+        access::folders(tx, user.id, Level::Contribute).await
+    })
+    .await?;
+    let folders: Vec<_> = folders
+        .into_iter()
+        .map(|folder| serde_json::json!({ "id": folder.id, "path": folder.path }))
+        .collect();
+
     let types: Vec<_> = DOCUMENT_TYPES
         .iter()
         .map(|(name, file_as)| serde_json::json!({ "name": name, "file_as": file_as }))
@@ -142,6 +168,7 @@ pub async fn show(
             waiting => waiting,
             selected => selected,
             document_types => types,
+            folders => folders,
         },
     )
     .into_response())
@@ -169,13 +196,21 @@ pub async fn file(
         invalid!(document_date => "Enter the date as YYYY-MM-DD.");
     }
 
+    let Ok(folder) = form.folder.parse::<Ulid>() else {
+        invalid!(folder => FOLDER_REFUSED);
+    };
+
     let filed = tenancy::within(company, async |tx| {
+        let level = access::level(tx, user.id, folder).await?;
+        if level.is_none_or(|level| level < Level::Contribute) {
+            return Ok(Filing::FolderRefused);
+        }
         let filed = db::query!(
             tx,
             "UPDATE documents
              SET status = 'filed', doc_type = {form.doc_type}, file_as = {form.file_as}, title = {form.title},
                  reference = nullif({form.reference}::text, ''), document_date = {date}::date,
-                 filed_to = {form.folder}, paper_location = nullif({form.paper_location}::text, ''),
+                 folder_id = {folder}, paper_location = nullif({form.paper_location}::text, ''),
                  filed_by = {user.id}, filed_at = now(), updated_at = now()
              WHERE id = {document} AND status = 'inbox' AND (created_by = {user.id} OR {reviewer})"
         )
@@ -190,17 +225,23 @@ pub async fn file(
                     document,
                     doc_type: &form.doc_type,
                     file_as: &form.file_as,
-                    folder: &form.folder,
+                    folder,
                 },
             )
             .await?;
         }
-        Ok(filed)
+        Ok(if filed == 1 {
+            Filing::Filed
+        } else {
+            Filing::NotFound
+        })
     })
     .await?;
 
-    if filed == 0 {
-        laravel::abort!(404);
+    match filed {
+        Filing::Filed => {}
+        Filing::NotFound => laravel::abort!(404),
+        Filing::FolderRefused => invalid!(folder => FOLDER_REFUSED),
     }
 
     inertia::flash("toast", format!("Filed “{}”.", form.title))?;

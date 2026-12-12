@@ -45,7 +45,7 @@ rules:
       # Test fixtures write as the test's connection on purpose, the way
       # provisioning would.
       exclude: ["/src/testing.rs"]
-    pattern-regex: 'db::query!\(\s*"(?:[^"\\]|\\.)*\b(companies|memberships|documents|versions|original_files|derived_files|activity_log|uploads|invitations)\b'
+    pattern-regex: 'db::query!\(\s*"(?:[^"\\]|\\.)*\b(companies|memberships|documents|versions|original_files|derived_files|folders|folder_grants|activity_log|uploads|invitations)\b'
 
   - id: recordant.activity-log-only-through-its-writer
     languages: [rust]
@@ -75,6 +75,28 @@ rules:
       # Test fixtures write as the test's connection on purpose.
       exclude: ["/src/versions.rs", "/src/testing.rs"]
     pattern-regex: '(?i)\binsert\s+into\s+(versions|original_files)\b'
+
+  - id: recordant.documents-only-through-folder-access
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      Folders alone decide who may open a Document (W2.7, D-151, ADR 0006).
+      Read documents through access::Gate or access::folders (src/access.rs),
+      which join folder_access() inside the query, so lists and counts are
+      filtered rather than trimmed afterwards (D-056). Only the access check,
+      Folder changes, the Activity log's reader (filtered by Folder level),
+      the Inbox (D-092 decides who sees an item) and the jobs read documents
+      directly.
+    paths:
+      include: ["/src/"]
+      exclude:
+        - "/src/access.rs"
+        - "/src/folders.rs"
+        - "/src/activity.rs"
+        - "/src/http/handlers/inbox.rs"
+        - "/src/jobs/"
+        - "/src/testing.rs"
+    pattern-regex: '(?i)\b(from|join)\s+documents\b'
 
   - id: recordant.security-log-only-through-its-writer
     languages: [rust]
