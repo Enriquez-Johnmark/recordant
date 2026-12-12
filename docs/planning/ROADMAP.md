@@ -233,7 +233,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W1.7](#w17--sessions) | Sessions | F1.6 | W1.3 | Done |
 | [W1.8](#w18--roles-and-abilities) | Roles and abilities | F1.7 | W1.2 | Done |
 | [W1.9](#w19--password-re-entry) | Password re-entry | F1.11 | W1.3 | Done |
-| [W1.10](#w110--security-log) | Security log | F1.12 | W1.3, W2.4 | Pending |
+| [W1.10](#w110--security-log) | Security log | F1.12 | W1.3, W2.4 | In progress |
 | [W1.11](#w111--isolation-test-suite-and-route-sweep) | Isolation test suite and route sweep | F1.14 | W1.2 | Done |
 | [W1.12](#w112--time-handling) | Time handling | F1.15 | W0.8 | Done |
 
@@ -833,7 +833,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 
 #### W1.10 — Security log
 
-**Status:** Pending · **Features:** F1.12 · **Decisions:** D-060 · **Depends on:** W1.3, W2.4
+**Status:** In progress (D-148) · **Features:** F1.12 · **Decisions:** D-060, D-147, D-148 · **Depends on:** W1.3, W2.4
 
 **Objective:** Our own log of security events, separate from the client's Activity log.
 
@@ -1511,6 +1511,7 @@ Goal: a tamper-evident log and fixity checks. The log writer itself was built in
 **Scope**
 - Security log entries copied within about a minute to append-only storage outside the database, kept 2 years.
 - Retention: Activity log for the account's life; Security log 2 years; app logs 30 days; digests 10 years.
+- The Security log's write-once trigger lets the purge role delete rows older than 2 years and nothing newer (D-148); today it refuses every delete.
 
 **Acceptance criteria**
 - [ ] A Security log entry appears in the outside store within 2 minutes.
