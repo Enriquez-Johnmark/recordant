@@ -98,7 +98,7 @@ These come from decisions and are not repeated on each item.
 | Stage | Theme | Work items | Ends with | Status |
 |---|---|---|---|---|
 | 0 | Framework spike and skeleton | W0.1–W0.8 | **Gate 0:** spike passed or fallback chosen | **Gate 0 passed** (D-133); W0.3 partly done; W0.8 done except staging (CT-08) |
-| 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Pending: W1.1–W1.9, W1.11, W1.12 done; W1.10 waits for W2.4 (order in §7, Stage 1) |
+| 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Done: W1.1–W1.12 |
 | 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | Pending |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
@@ -233,7 +233,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W1.7](#w17--sessions) | Sessions | F1.6 | W1.3 | Done |
 | [W1.8](#w18--roles-and-abilities) | Roles and abilities | F1.7 | W1.2 | Done |
 | [W1.9](#w19--password-re-entry) | Password re-entry | F1.11 | W1.3 | Done |
-| [W1.10](#w110--security-log) | Security log | F1.12 | W1.3, W2.4 | In progress |
+| [W1.10](#w110--security-log) | Security log | F1.12 | W1.3, W2.4 | Done |
 | [W1.11](#w111--isolation-test-suite-and-route-sweep) | Isolation test suite and route sweep | F1.14 | W1.2 | Done |
 | [W1.12](#w112--time-handling) | Time handling | F1.15 | W0.8 | Done |
 
@@ -638,14 +638,13 @@ Goal: prove that Laravel for Rust can carry Recordant before anything else is bu
 
 Goal: two companies fully isolated, with tests. Build order starts with the company guard (D-104). **Ends with:** two companies fully isolated; the isolation suite blocks every release.
 
-**Order from here.** Done: W1.1–W1.9, W1.11, W1.12. Next:
-1. **W1.10** the Security log, once the Stage 2 log writer (W2.4) exists; it takes the staff console's actions and the company switches, now in the app log (W1.1, W1.5). Stage 1 closes then.
+**Order.** Done: W1.1–W1.12; Stage 1 closed with W1.10, the Security log, which took the staff console's actions and the company switches out of the app log (W1.1, W1.5).
 
 W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A, so it can start alongside the rest of Stage 1.
 
 #### W1.1 — Companies and our staff console
 
-**Status:** Done (the first admin invitation came with W1.4, and the Security log entries move to W1.10). The company record, staff accounts (`staff:create`), suspension, the console's routes and tests, and its design (D-139: `DESIGN.md`, `tests/browser/console-flow.cjs`) · **Features:** F1.1, F1.13 · **Decisions:** D-095, D-124, D-139, D-140 · **Depends on:** W1.2
+**Status:** Done (the first admin invitation came with W1.4, and the Security log rows with W1.10). The company record, staff accounts (`staff:create`), suspension, the console's routes and tests, and its design (D-139: `DESIGN.md`, `tests/browser/console-flow.cjs`) · **Features:** F1.1, F1.13 · **Decisions:** D-095, D-124, D-139, D-140 · **Depends on:** W1.2
 
 **Objective:** Each client organisation is a company, created by our staff, who can manage companies but never see their documents.
 
@@ -662,7 +661,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 - [x] Our staff create a company and its first admin invitation. The company comes with its three preset roles (`tests/console.rs`); the invitation came with W1.4 (`staff_invite_the_first_admin_of_a_new_company`).
 - [x] A suspended company's users cannot sign in; their data is untouched (`tests/suspension.rs`, `tests/companies.rs`).
 - [x] A test walks every console route and finds no document content in any response (`no_console_route_shows_document_content`; the route sweep answers 404 to anyone who is not staff).
-- [ ] Every console action is in the Security log (W1.10). Until then each action goes to the app log under `recordant::security`.
+- [x] Every console action is in the Security log (W1.10): creating, suspending and reactivating a company, inviting its first admin, re-sending and cancelling that invitation, and `staff:create` (`tests/console_log.rs`).
 - [x] Company creation works when the schema is owned by an ordinary role (managed PostgreSQL check). Companies are created by `console_create_company()`, owned by the `recordant_console` role, which reads no document content.
 
 **Tests:** feature tests; the console route sweep; the managed PostgreSQL check.
@@ -695,7 +694,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 
 #### W1.3 — Login, verification, reset and lockout
 
-**Status:** Done (the Security log row for a lock moves to W1.10) · **Features:** F1.4 · **Decisions:** D-058, D-138 · **Depends on:** W1.2
+**Status:** Done (the Security log row for a lock came with W1.10) · **Features:** F1.4 · **Decisions:** D-058, D-138 · **Depends on:** W1.2
 
 **Objective:** Safe sign-in with email and password.
 
@@ -708,7 +707,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 **Acceptance criteria**
 - [x] An unverified user cannot open company pages. Company routes sit behind `RequireVerifiedEmail`; the first link goes out when the person finishes signing in, and only it opens the pages (`tests/verification.rs`). A third route sweep signs in an unverified admin: every company route sends them to the notice (403 for JSON) and changes nothing; it failed with the middleware removed. A link works only for its own person, unchanged, for 60 minutes.
 - [x] A reset link works once and expires (`tests/passwords.rs`): the same link a second time is refused and the page says so first; after 60 minutes it is refused (time travel). A reset signs out every session and does not sign in, so the second factor is still needed. A new password must be 12 to 64 characters, not common, not the email name or the app's name, and not in a breach (D-138); the tests failed with the rules removed and with the breach check blind.
-- [x] Repeated failures lock the account for a set time (`src/lockout.rs`, `tests/lockout.rs`): 10 wrong passwords or codes within 15 minutes lock the address for 15 minutes from every IP address, even for the right password; one IP address gets 100 failures an hour; one client is slowed after 5 a minute; a reset lifts the lock. Each failed when its part was removed. The lock is written to the app log (`recordant::security`); the Security log row moves to W1.10, which builds that log.
+- [x] Repeated failures lock the account for a set time (`src/lockout.rs`, `tests/lockout.rs`): 10 wrong passwords or codes within 15 minutes lock the address for 15 minutes from every IP address, even for the right password; one IP address gets 100 failures an hour; one client is slowed after 5 a minute; a reset lifts the lock. Each failed when its part was removed. The lock is a Security log row (W1.10, `tests/sign_in_log.rs`).
 - [x] The sign-in and reset pages answer the same way for known and unknown addresses: the link request, a made-up token, a wrong password and a lock read the same (`known_and_unknown_addresses_get_the_same_answer`, `an_unknown_address_locks_and_reads_the_same`). A failed password check takes the same time either way (the framework checks a dummy hash).
 
 **Tests:** feature tests; time-travel tests for expiry; the unverified route sweep.
@@ -736,7 +735,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 
 #### W1.5 — Several companies per user and the company switcher
 
-**Status:** Done. The last-used company (migration `0013`, `src/tenancy.rs`), the switch step (`src/http/handlers/switching.rs`), the old-tab guard (`src/http/middleware/company_tabs.rs`, `resources/js/lib/company.ts`) and the switcher in the sidebar (`tests/switching.rs`, `tests/invitation_links.rs`, the route sweep in `tests/isolation.rs`; design in `DESIGN.md`, `tests/browser/switch-flow.cjs`). Switches go to the app log until the Security log (W1.10) · **Features:** F1.3 · **Decisions:** D-124, D-058, D-146 · **Depends on:** W1.4, W1.6
+**Status:** Done. The last-used company (migration `0013`, `src/tenancy.rs`), the switch step (`src/http/handlers/switching.rs`), the old-tab guard (`src/http/middleware/company_tabs.rs`, `resources/js/lib/company.ts`) and the switcher in the sidebar (`tests/switching.rs`, `tests/invitation_links.rs`, the route sweep in `tests/isolation.rs`; design in `DESIGN.md`, `tests/browser/switch-flow.cjs`). Switches are Security log rows (W1.10, `tests/switch_log.rs`) · **Features:** F1.3 · **Decisions:** D-124, D-058, D-146 · **Depends on:** W1.4, W1.6
 
 **Objective:** One login can belong to several companies, and every request works in exactly one of them.
 
@@ -833,17 +832,17 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 
 #### W1.10 — Security log
 
-**Status:** In progress (D-148) · **Features:** F1.12 · **Decisions:** D-060, D-147, D-148 · **Depends on:** W1.3, W2.4
+**Status:** Done (D-148) · **Features:** F1.12 · **Decisions:** D-060, D-147, D-148 · **Depends on:** W1.3, W2.4
 
 **Objective:** Our own log of security events, separate from the client's Activity log.
 
 **Scope:** sign-ins, failures, lockouts, MFA changes, refused access, company switches, staff console actions and (later) support access. No document content or search terms.
 
 **Acceptance criteria**
-- [ ] Each listed event writes one row with time, user, company, IP address and device.
+- [x] Each listed event writes one row with time, user, company, IP address and device (`src/security.rs`; the origin from the `remember_origin` middleware). Sign-in in `tests/sign_in_log.rs`; how sessions end (12 hours, idle, other devices, the re-entry lock) in `tests/session_log.rs`; two-step changes, an admin's reset and `mfa:reset` in `tests/two_step_log.rs`; password changes, reset links and resets in `tests/password_log.rs`; refused access (the ability check's 403 with its ability, the console's 404 to non-staff, a tab of another company) in `tests/access_log.rs`; switches in `tests/switch_log.rs`. Changes write their row after the change and answer an error without it; a refusal stays refused and a failed write is reported. A refusal found inside a company's transaction is logged after the rollback (`abilities::within_requiring`), since a row written inside would roll back with it; a Semgrep rule refuses a Security log write inside a transaction, and another any `recordant::security` app-log line. Each row failed its test when removed. Not logged: the framework's 60-minute idle expiry, which forgets the session before any code sees it, and a wrong password at a re-entry that does not lock (not in D-148's list).
 - [x] A sign-in lock (W1.3) writes a row (moved from W1.3). `src/http/handlers/auth.rs` writes every password and second step, right or wrong, the lock, the sign-in and the sign-out (`tests/sign_in_log.rs`); each row failed its test when removed. No session starts without its row. A request refused by the rate limit writes none: a flood would write one per request, and the failures that led to the limit are logged.
-- [ ] Every staff console action (create, suspend, reactivate a company) writes a row; today each goes to the app log under `recordant::security` (moved from W1.1).
-- [ ] No row holds a document name, detail value or search term (scanned by a test).
+- [x] Every staff console action writes a row naming the staff member and the company: create, suspend, reactivate, invite the first admin, re-send, cancel, and `staff:create` (`tests/console_log.rs`); an action without its row answers an error (moved from W1.1).
+- [x] No row holds a document name, detail value or search term (scanned by a test): `tests/log_markers.rs` scans every column of every row for markers in titles, filenames, details, reasons, names and addresses, and a failed sign-in's typed address and password. Rows hold ids and a reason from a fixed list only. Search terms join the scan when search is built.
 
 **Tests:** feature tests. **Follow-up:** copy outside the database and retention in W5.5.
 
