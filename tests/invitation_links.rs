@@ -327,3 +327,45 @@ async fn a_link_that_no_longer_works_says_so(app: Application) -> laravel::Resul
     offers(&app.get("/invitations/not-a-real-token").await, "gone");
     Ok(())
 }
+
+/// W1.5 (D-146): someone already working in another company joins, then
+/// confirms it's them before working in the new one, as for any switch;
+/// until then they stay where they were.
+#[laravel::test]
+async fn someone_in_another_company_joins_then_confirms_to_switch(
+    app: Application,
+) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    // Jose works only for B.
+    let jose = find(pair.b.colleague_email).await?.expect("Jose");
+    let token = invite(&pair, pair.b.colleague_email, "Jose Reyes").await?;
+    let device = fixtures::sign_in(&app, &jose, fixtures::PASSWORD).await?;
+
+    let joined = app
+        .post(format!("/invitations/{token}/join"))
+        .with_cookies_from(&device)
+        .await;
+    joined.assert_redirect_to(format!("/companies/{}/switch", pair.a.company));
+    assert_eq!(memberships(jose.id).await?.len(), 2);
+
+    app.get(format!("/companies/{}/switch", pair.a.company))
+        .with_cookies_from(&device)
+        .await
+        .assert_inertia()
+        .component("companies/Switch")
+        .equals("current", pair.b.name)
+        .flash(
+            "status",
+            format!(
+                "You've joined {}. Confirm it's you to start working there.",
+                pair.a.name
+            ),
+        );
+    // Until then, Jose still works in B.
+    app.get("/inbox")
+        .with_cookies_from(&device)
+        .await
+        .assert_inertia()
+        .equals("company", pair.b.name);
+    Ok(())
+}

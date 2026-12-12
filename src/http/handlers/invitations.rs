@@ -20,6 +20,7 @@ use crate::http::handlers::auth;
 use crate::invitations::{self, Joining};
 use crate::models::User;
 use crate::passwords::GoodPassword;
+use crate::tenancy;
 
 #[laravel::input]
 #[validate(anyone)]
@@ -114,9 +115,27 @@ pub async fn join(
     let opened = invitations::open(&token).await?;
     match invitations::join(&token, &user).await? {
         Joining::Joined => {
-            let company = opened.map(|opened| opened.company).unwrap_or_default();
+            let Some(opened) = opened else {
+                return Ok(Redirect::to("/inbox"));
+            };
+            // Someone already working in another company confirms it's them
+            // before working in the new one, as for any switch, or stays
+            // where they are (W1.5, D-146).
+            if tenancy::companies_of(user.id).await?.len() > 1 {
+                inertia::flash(
+                    "status",
+                    format!(
+                        "You've joined {}. Confirm it's you to start working there.",
+                        opened.company
+                    ),
+                )?;
+                return Ok(Redirect::to(format!(
+                    "/companies/{}/switch",
+                    opened.company_id
+                )));
+            }
             // The Inbox shows its messages as a toast.
-            inertia::flash("toast", format!("You've joined {company}."))?;
+            inertia::flash("toast", format!("You've joined {}.", opened.company))?;
             Ok(Redirect::to("/inbox"))
         }
         Joining::AlreadyMember => {

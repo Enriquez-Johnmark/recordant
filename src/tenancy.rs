@@ -121,8 +121,11 @@ pub async fn current_company(
     }
 }
 
-/// The company [`current_company`] would choose, without storing it or
-/// failing: `None` when the user belongs to no company.
+/// The company the user works in, without failing: `None` when they belong
+/// to no active company. A first choice is kept in the session, so a company
+/// the person joins later never takes its place without a switch (W1.5,
+/// D-146). A stored company that is no longer available is left for
+/// [`move_off_unavailable`], which says why the person moved.
 ///
 /// # Errors
 ///
@@ -132,10 +135,14 @@ pub async fn chosen_company(
     user_id: i64,
 ) -> laravel::Result<Option<Ulid>> {
     let companies = company_ids_for(user_id).await?;
-    Ok(session
-        .get::<Ulid>(CURRENT_COMPANY)
+    let stored = session.get::<Ulid>(CURRENT_COMPANY);
+    let chosen = stored
         .filter(|id| companies.contains(id))
-        .or_else(|| companies.first().copied()))
+        .or_else(|| companies.first().copied());
+    if let (None, Some(company)) = (stored, chosen) {
+        session.put(CURRENT_COMPANY, company);
+    }
+    Ok(chosen)
 }
 
 /// The shorter idle time, in minutes, of the company the user is working in

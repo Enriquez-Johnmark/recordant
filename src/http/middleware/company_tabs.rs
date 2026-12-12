@@ -38,6 +38,8 @@ pub async fn refuse_other_companies_tabs(
     }
 
     let sent = request.header(HEADER).map(str::to_owned);
+    // Working out the company also keeps it in the session, so a company the
+    // person joins on this request never takes its place without a switch.
     let message = match tenancy::move_off_unavailable(&session, user.id).await? {
         Some(Moved { suspended, to }) => Some(match suspended {
             Some(old) => format!("{old} is suspended; you're now in {}.", to.name),
