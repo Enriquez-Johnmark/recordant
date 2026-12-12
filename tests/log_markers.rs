@@ -176,3 +176,39 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
     }
     Ok(())
 }
+
+/// D-148 Q2: a sign-in with an address nobody has is a row with no person,
+/// and a wrong password a row naming the person; neither keeps what was
+/// typed. The rows are checked to exist, so the scan is not of an empty log.
+#[laravel::test]
+async fn a_failed_sign_in_keeps_nothing_typed(app: Application) -> laravel::Result<()> {
+    const TYPED: &str = "marker-typed-q2@nowhere.test";
+    const PASSWORD: &str = "MARKER-PASSWORD-Q2";
+    let rosa = fixtures::user("Rosa", "rosa@luzon.test").await?;
+    for email in [TYPED, "ROSA@luzon.test"] {
+        app.post("/login")
+            .from("/login")
+            .form([("email", email), ("password", PASSWORD)])
+            .await
+            .assert_redirect_to("/login");
+    }
+
+    let people: Vec<Option<i64>> = db::query!(
+        "SELECT actor_id FROM security_log
+         WHERE event = 'sign_in.password_refused' ORDER BY actor_id NULLS FIRST"
+    )
+    .select()
+    .await?
+    .iter()
+    .map(|row| row.try_get("actor_id"))
+    .collect::<Result<_, _>>()?;
+    assert_eq!(people, [None, Some(rosa.id)]);
+    for marker in [TYPED, PASSWORD, "rosa@luzon.test"] {
+        assert_eq!(
+            rows_holding("security_log", marker).await?,
+            0,
+            "a Security log row holds {marker}"
+        );
+    }
+    Ok(())
+}
