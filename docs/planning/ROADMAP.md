@@ -244,7 +244,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W2.1](#w21--core-document-model) | Core Document model | F2.1 | W1.2 | Pending |
 | [W2.2](#w22--version-states-official-marking-and-drafts) | Version states, Official marking and Drafts | F2.2, F2.3, F2.4 | W2.1, W2.4, W2.7 | Pending |
 | [W2.3](#w23--document-types-presets-and-custom-types) | Document types: presets and custom types | F2.5, F2.6 | W2.1 | Pending |
-| [W2.4](#w24--log-writer-and-no-log-no-access) | Log writer and "no log, no access" | F5.1–F5.6 | W2.1 | In progress |
+| [W2.4](#w24--log-writer-and-no-log-no-access) | Log writer and "no log, no access" | F5.1–F5.6 | W2.1 | Done |
 | [W2.5](#w25--details-and-details-history) | Details and details history | F2.7, F2.8 | W2.3, W2.4 | Pending |
 | [W2.6](#w26--paper-original-revision-label-expiry-and-sensitivity) | Paper original, revision label, expiry and sensitivity | F2.9–F2.12 | W2.5 | Pending |
 | [W2.7](#w27--folders-and-access-levels) | Folders and access levels | F2.15, F2.16 | W2.1, W1.8 | Pending |
@@ -946,7 +946,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 
 #### W2.4 — Log writer and "no log, no access"
 
-**Status:** In progress. Built as machinery before W2.1's Versions and any download, preview or log page; each part is tested directly, and the end-to-end checks move to the items that build those screens (D-147) · **Features:** F5.1–F5.6 · **Decisions:** D-060, D-061, D-063, D-101, D-147, R20 7.5 · **Depends on:** W2.1
+**Status:** Done. Built as machinery before W2.1's Versions and any download, preview or log page; each part is tested directly, and the end-to-end checks move to the items that build those screens: the refused download to W3.6, the log page to W5.4 (D-147). The Security log's events move into it with W1.10; who sees what follows folder levels with W2.7; exports are logged by the items that build them · **Features:** F5.1–F5.6 · **Decisions:** D-060, D-061, D-063, D-101, D-147, R20 7.5 · **Depends on:** W2.1
 
 **Objective:** Every event is logged by our own small log writer, and nothing is served if its log entry can't be written.
 
@@ -961,9 +961,9 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 **Acceptance criteria**
 - [x] With the log table made unwritable in a test, no receipt is given, so nothing can be served; the download itself is checked in W3.6 (D-147).
 - [x] Ten views by one person of one Version in 10 minutes make one log entry.
-- [ ] `UPDATE` and `DELETE` on log tables fail for the app role.
+- [x] `UPDATE` and `DELETE` on log tables fail for the app role (`tests/tenancy.rs` for the Activity log and its payloads, `tests/security_log.rs` for the Security log, which the app cannot read either).
 - [x] A View-only user does not see IP addresses or views in the log (the log's read function; the page in W5.4, D-147).
-- [ ] No log row contains a search term (test).
+- [x] No log row contains a search term (test): `tests/log_markers.rs` plants markers in every text an event carries and scans every column of both logs; search does not exist yet, so the item that builds it adds its events to that test with search terms as markers (D-147).
 
 **Tests:** feature tests; database tests. **Follow-up:** hash chain and digest in W5.1–W5.2.
 

@@ -1,0 +1,180 @@
+//! W2.4 (D-147): nothing a person typed or a file carried reaches a log row.
+//! Every event that carries text is written with a marker in each of its
+//! text fields (a title, a filename, a detail value, a reason, a name, an
+//! email address), then every column of every Activity log entry and every
+//! Security log row is scanned for the markers. The old and new values live
+//! only in the erasable payload, where the markers must be found, which
+//! proves they were planted. When search is built, its events join this test
+//! with the search terms as markers.
+
+use std::net::{IpAddr, Ipv4Addr};
+
+use app::activity::{self, Access, By, Event, Origin, RoleState, TwoStepRemoved};
+use app::security;
+use app::tenancy;
+use app::testing::{fixtures, reentered};
+use laravel::db;
+use laravel::mail;
+use laravel::str::{self, Ulid};
+use laravel::testing::prelude::*;
+
+const TITLE: &str = "MARKER-TITLE-Q7";
+const FILENAME: &str = "MARKER-FILENAME-Q7.pdf";
+const DETAIL: &str = "MARKER-DETAIL-Q7";
+const REASON: &str = "MARKER-REASON-Q7";
+const NAME: &str = "MARKER-NAME-Q7";
+const EMAIL: &str = "marker-email-q7@luzon.test";
+const MARKERS: [&str; 6] = [TITLE, FILENAME, DETAIL, REASON, NAME, EMAIL];
+
+/// How many rows of `table` hold `marker` in any column.
+async fn rows_holding(table: &'static str, marker: &str) -> laravel::Result<i64> {
+    let pattern = format!("%{marker}%");
+    let count: Option<i64> = match table {
+        "activity_log" => {
+            db::query!("SELECT count(*) FROM activity_log t WHERE t::text ILIKE {pattern}")
+                .scalar()
+                .await?
+        }
+        "security_log" => {
+            db::query!("SELECT count(*) FROM security_log t WHERE t::text ILIKE {pattern}")
+                .scalar()
+                .await?
+        }
+        _ => {
+            db::query!("SELECT count(*) FROM activity_payloads t WHERE t::text ILIKE {pattern}")
+                .scalar()
+                .await?
+        }
+    };
+    Ok(count.unwrap_or_default())
+}
+
+#[laravel::test]
+async fn no_log_row_holds_a_title_filename_detail_or_name(
+    _app: Application,
+) -> laravel::Result<()> {
+    let company = fixtures::company("Luzon Freight", "luzon").await?;
+    let rosa = fixtures::user("Rosa", "rosa@luzon.test").await?;
+    fixtures::member(company, rosa.id, "Admin").await?;
+    let document = fixtures::document(company, TITLE, rosa.id).await?;
+    let role: Option<Ulid> =
+        db::query!("SELECT id FROM roles WHERE company_id = {company} AND name = 'Staff'")
+            .scalar()
+            .await?;
+    let role = role.expect("the Staff role");
+    let state = |name: &str| RoleState {
+        id: role,
+        name: name.to_owned(),
+        abilities: vec![DETAIL.to_owned()],
+    };
+    let removed = TwoStepRemoved {
+        user_id: rosa.id,
+        app: true,
+        passkeys: 1,
+        recovery_codes_left: 2,
+        sessions: 3,
+    };
+    let invitation = str::ulid();
+    let events = [
+        Event::UploadRejected {
+            upload: str::ulid(),
+            filename: FILENAME,
+            reason: REASON,
+        },
+        Event::DocumentUploaded {
+            document,
+            upload: str::ulid(),
+            filename: FILENAME,
+            sha256: DETAIL,
+            size: 1,
+        },
+        Event::DocumentFiled {
+            document,
+            doc_type: DETAIL,
+            file_as: TITLE,
+            folder: DETAIL,
+        },
+        Event::MemberRoleChanged {
+            member: rosa.id,
+            old: state(NAME),
+            new: state(NAME),
+        },
+        Event::RoleAbilitiesChanged {
+            role,
+            name: NAME,
+            old: vec![DETAIL.to_owned()],
+            new: vec![DETAIL.to_owned()],
+        },
+        Event::TwoStepReset { removed },
+        Event::TwoStepResetByOperator { removed },
+        Event::InvitationSent {
+            invitation,
+            email: EMAIL,
+            role: NAME,
+            by: By::Admin,
+        },
+        Event::InvitationResent {
+            invitation,
+            email: EMAIL,
+            role: NAME,
+            by: By::Admin,
+        },
+        Event::InvitationCancelled {
+            invitation,
+            email: EMAIL,
+            role: NAME,
+            by: By::Staff,
+        },
+        Event::InvitationAccepted {
+            invitation,
+            email: EMAIL,
+            role: NAME,
+            by: By::Admin,
+        },
+    ];
+    tenancy::within(company, async |tx| {
+        for event in &events {
+            activity::record(tx, company, Some(rosa.id), event).await?;
+        }
+        Ok(())
+    })
+    .await?;
+    // A real invitation too, through the app's own path.
+    let _mail = mail::fake();
+    app::invitations::send(&reentered(), company, &rosa, EMAIL, NAME, role).await?;
+    // Access entries and the Security log, from a device whose user agent
+    // carries a marker of its own.
+    let origin = Origin::new(IpAddr::V4(Ipv4Addr::new(203, 0, 113, 7)), FILENAME);
+    for access in [Access::Viewed, Access::Downloaded] {
+        let _receipt =
+            activity::record_access(company, rosa.id, access, document, 1, &origin).await?;
+    }
+    security::record(
+        security::Event::SignInLocked {
+            user: Some(rosa.id),
+        },
+        Some(&origin),
+    )
+    .await?;
+
+    for marker in MARKERS {
+        assert_eq!(
+            rows_holding("activity_log", marker).await?,
+            0,
+            "an Activity log entry holds {marker}"
+        );
+        assert_eq!(
+            rows_holding("security_log", marker).await?,
+            0,
+            "a Security log row holds {marker}"
+        );
+    }
+    // The values are in the payloads, so the markers were planted.
+    for marker in [TITLE, FILENAME, DETAIL, REASON, NAME, EMAIL] {
+        assert!(
+            rows_holding("activity_payloads", marker).await? > 0,
+            "no payload holds {marker}: the marker was not planted"
+        );
+    }
+    Ok(())
+}
