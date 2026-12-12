@@ -241,7 +241,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
-| [W2.1](#w21--core-document-model) | Core Document model | F2.1 | W1.2 | Pending |
+| [W2.1](#w21--core-document-model) | Core Document model | F2.1 | W1.2 | In progress |
 | [W2.2](#w22--version-states-official-marking-and-drafts) | Version states, Official marking and Drafts | F2.2, F2.3, F2.4 | W2.1, W2.4, W2.7 | Pending |
 | [W2.3](#w23--document-types-presets-and-custom-types) | Document types: presets and custom types | F2.5, F2.6 | W2.1 | Pending |
 | [W2.4](#w24--log-writer-and-no-log-no-access) | Log writer and "no log, no access" | F5.1–F5.6 | W2.1 | Done |
@@ -889,14 +889,14 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 
 #### W2.1 — Core Document model
 
-**Status:** Pending · **Features:** F2.1 · **Decisions:** D-035, D-075; ADR 0004 · **Depends on:** W1.2
+**Status:** In progress (D-149) · **Features:** F2.1 · **Decisions:** D-035, D-075, D-149; ADR 0004 · **Depends on:** W1.2
 
 **Objective:** The tables everything else rests on: Document → Versions → Original file and Derived files.
 
 **Scope**
 - Tables for Documents, Versions, Original files and Derived files, all company-scoped with composite keys.
 - Versions and Original files are write-once: database triggers refuse updates and deletes, except by the purge role (D-101).
-- An Original file records its SHA-256, size, media type and storage key; the row is written only after the object exists in storage ("object before row", D-100).
+- An Original file records its SHA-256, size, media type and storage key; the row is written only after the object exists in storage ("object before row", D-075).
 
 **Acceptance criteria**
 - [ ] Updating or deleting a Version or Original-file row as the app role fails in the database.
