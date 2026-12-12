@@ -17,6 +17,7 @@ use laravel::prelude::Session;
 use laravel::str::Ulid;
 use serde::ser::{Serialize, SerializeMap, Serializer};
 
+use crate::security::{self, Event, Reason};
 use crate::tenancy;
 
 /// One thing a person may do in a company. The names are the ones stored in
@@ -120,17 +121,26 @@ impl Abilities {
         Ok(abilities)
     }
 
-    /// Refuse with 403 unless the abilities include `ability`.
+    /// Refuse with 403 unless the abilities, those of `user_id` in
+    /// `company`, include `ability`. A refusal goes to the Security log, and
+    /// stands whether or not its row is written (W1.10, D-148). Not inside a
+    /// transaction, whose rollback would take the row along: a check there
+    /// is [`within_requiring`]'s.
     ///
     /// # Errors
     ///
     /// Returns 403, with a message naming what is missing.
-    pub fn require(self, ability: Ability) -> laravel::Result<()> {
+    pub async fn require(
+        self,
+        ability: Ability,
+        user_id: i64,
+        company: Ulid,
+    ) -> laravel::Result<()> {
         if self.has(ability) {
-            Ok(())
-        } else {
-            laravel::abort!(403, ability.refusal())
+            return Ok(());
         }
+        log_refusal(user_id, company, ability).await;
+        laravel::abort!(403, ability.refusal())
     }
 }
 
@@ -170,6 +180,44 @@ pub async fn in_company(tx: &mut Transaction<'_>, user_id: i64) -> laravel::Resu
     Abilities::from_names(names)
 }
 
+async fn log_refusal(user_id: i64, company: Ulid, ability: Ability) {
+    security::record_or_report(Event::AccessRefused {
+        user: user_id,
+        company: Some(company),
+        reason: Reason::Missing(ability),
+    })
+    .await;
+}
+
+/// Run `callback` in `company`'s transaction once a check there, in the same
+/// snapshot as the change, finds `ability` in `user_id`'s role. A refusal
+/// answers 403 and goes to the Security log once the transaction has rolled
+/// back, so its row is kept (W1.10, D-148).
+///
+/// # Errors
+///
+/// Returns 403 when the role lacks `ability`, or the callback's error.
+pub async fn within_requiring<T>(
+    company: Ulid,
+    user_id: i64,
+    ability: Ability,
+    callback: impl AsyncFnOnce(&mut Transaction<'_>) -> laravel::Result<T>,
+) -> laravel::Result<T> {
+    let mut refused = false;
+    let result = tenancy::within(company, async |tx| {
+        if !in_company(tx, user_id).await?.has(ability) {
+            refused = true;
+            laravel::abort!(403, ability.refusal());
+        }
+        callback(tx).await
+    })
+    .await;
+    if refused {
+        log_refusal(user_id, company, ability).await;
+    }
+    result
+}
+
 /// The user's abilities in `company`.
 ///
 /// # Errors
@@ -196,7 +244,7 @@ pub struct Access {
 pub async fn require(session: &Session, user_id: i64, ability: Ability) -> laravel::Result<Access> {
     let company = tenancy::current_company(session, user_id).await?;
     let abilities = of(company, user_id).await?;
-    abilities.require(ability)?;
+    abilities.require(ability, user_id, company).await?;
     Ok(Access { company, abilities })
 }
 

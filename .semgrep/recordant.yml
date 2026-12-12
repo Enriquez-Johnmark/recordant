@@ -74,6 +74,30 @@ rules:
       exclude: ["/src/security.rs"]
     pattern-regex: '(?i)\binsert\s+into\s+security_log\b|\bsecurity_add\s*\('
 
+  - id: recordant.security-log-not-inside-a-transaction
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      A Security log row written inside a transaction joins it, and a
+      rollback (a refusal, say) takes the row along (W1.10, D-148). Write it
+      after the transaction; a check inside one logs its refusal once the
+      transaction has rolled back, as abilities::within_requiring does.
+    paths:
+      include: ["/src/"]
+    patterns:
+      - pattern-either:
+          - pattern: security::record(...)
+          - pattern: security::record_or_report(...)
+          - pattern: $P::security::record(...)
+          - pattern: $P::security::record_or_report(...)
+      - pattern-either:
+          - pattern-inside: tenancy::within(...)
+          - pattern-inside: $Q::tenancy::within(...)
+          - pattern-inside: abilities::within_requiring(...)
+          - pattern-inside: $Q::abilities::within_requiring(...)
+          - pattern-inside: db::transaction(...)
+          - pattern-inside: $Q::db::transaction(...)
+
   - id: recordant.users-outside-the-guard-only-for-sign-in
     languages: [rust]
     severity: ERROR

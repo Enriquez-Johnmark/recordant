@@ -21,7 +21,6 @@ use laravel::str::Ulid;
 use crate::abilities::{self, Abilities, Ability};
 use crate::activity::{self, Event, RoleState};
 use crate::reentry::Reentered;
-use crate::tenancy;
 
 /// Give `member` the company role `role`.
 ///
@@ -37,8 +36,8 @@ pub async fn change_member_role(
     member: i64,
     role: Ulid,
 ) -> laravel::Result<()> {
-    tenancy::within(company, async |tx| {
-        start_change(tx, actor).await?;
+    abilities::within_requiring(company, actor, Ability::Admin, async |tx| {
+        take_role_lock(tx).await?;
 
         let old_role: Option<Ulid> = db::query!(
             tx,
@@ -91,8 +90,8 @@ pub async fn change_abilities(
     role: Ulid,
     abilities: Abilities,
 ) -> laravel::Result<()> {
-    tenancy::within(company, async |tx| {
-        start_change(tx, actor).await?;
+    abilities::within_requiring(company, actor, Ability::Admin, async |tx| {
+        take_role_lock(tx).await?;
 
         // 404 when the role is not one of the company's.
         let before = role_state(tx, role).await?;
@@ -126,13 +125,9 @@ pub async fn change_abilities(
     .await
 }
 
-/// Refuse unless `actor` is a company admin, then take the company's role
-/// lock: concurrent changes in one company wait for each other, so the
-/// last-admin check below sees every other change.
-async fn start_change(tx: &mut Transaction<'_>, actor: i64) -> laravel::Result<()> {
-    abilities::in_company(tx, actor)
-        .await?
-        .require(Ability::Admin)?;
+/// Take the company's role lock: concurrent changes in one company wait for
+/// each other, so the last-admin check below sees every other change.
+async fn take_role_lock(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     db::query!(tx, "SELECT id FROM roles FOR NO KEY UPDATE")
         .select()
         .await?;

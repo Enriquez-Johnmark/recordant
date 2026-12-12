@@ -24,7 +24,7 @@ use laravel::str::{self, Ulid};
 use crate::abilities::{self, Ability};
 use crate::activity::{self, Event, TwoStepRemoved};
 use crate::reentry::Reentered;
-use crate::{security, tenancy};
+use crate::security;
 
 /// What the admin is told about someone who also works for another company.
 pub const ELSEWHERE: &str =
@@ -47,11 +47,7 @@ pub async fn reset_member(
     actor: i64,
     member: i64,
 ) -> laravel::Result<()> {
-    tenancy::within(company, async |tx| {
-        abilities::in_company(tx, actor)
-            .await?
-            .require(Ability::Admin)?;
-
+    abilities::within_requiring(company, actor, Ability::Admin, async |tx| {
         let found: Option<i64> = db::query!(
             tx,
             "SELECT user_id FROM memberships WHERE user_id = {member} FOR UPDATE"

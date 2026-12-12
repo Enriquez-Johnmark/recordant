@@ -20,6 +20,7 @@ use laravel::str::Ulid;
 use serde_json::json;
 
 use crate::models::User;
+use crate::security::{self, Event, Reason};
 use crate::tenancy::{self, Moved};
 
 /// The header that names the company a page was drawn for.
@@ -47,6 +48,14 @@ pub async fn refuse_other_companies_tabs(
         }),
         None => match (sent, tenancy::working(&session, user.id).await?) {
             (Some(sent), Some((current, _))) if sent.parse::<Ulid>().ok() != Some(current.id) => {
+                // Refused, and logged (W1.10, D-148). The row names the
+                // company being worked in, never the header's text.
+                security::record_or_report(Event::AccessRefused {
+                    user: user.id,
+                    company: Some(current.id),
+                    reason: Reason::OtherCompanyTab,
+                })
+                .await;
                 Some(format!("You switched to {} in another tab.", current.name))
             }
             _ => None,

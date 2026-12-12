@@ -221,10 +221,7 @@ pub async fn send(
     let (sent_at, expires_at) = sent_and_expiry();
     let admin_id = admin.id;
 
-    let (company_name, role_name) = tenancy::within(company, async |tx| {
-        abilities::in_company(tx, admin_id)
-            .await?
-            .require(Ability::Admin)?;
+    let (company_name, role_name) = abilities::within_requiring(company, admin_id, Ability::Admin, async |tx| {
 
         let Some(role_name) = db::query!(tx, "SELECT name FROM roles WHERE id = {role}")
             .scalar::<String>()
@@ -311,10 +308,7 @@ pub async fn resend(
     let (sent_at, expires_at) = sent_and_expiry();
     let admin_id = admin.id;
 
-    let (email, name, company_name, role_name) = tenancy::within(company, async |tx| {
-        abilities::in_company(tx, admin_id)
-            .await?
-            .require(Ability::Admin)?;
+    let (email, name, company_name, role_name) = abilities::within_requiring(company, admin_id, Ability::Admin, async |tx| {
 
         let Some(row) = db::query!(
             tx,
@@ -368,11 +362,7 @@ pub async fn resend(
 /// open invitation; or a query's error.
 pub async fn cancel(company: Ulid, admin: i64, invitation: Ulid) -> laravel::Result<()> {
     let at = now();
-    tenancy::within(company, async |tx| {
-        abilities::in_company(tx, admin)
-            .await?
-            .require(Ability::Admin)?;
-
+    abilities::within_requiring(company, admin, Ability::Admin, async |tx| {
         let Some(row) = db::query!(
             tx,
             "UPDATE invitations i SET cancelled_at = to_timestamp({at})

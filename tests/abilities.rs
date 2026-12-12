@@ -62,8 +62,8 @@ async fn abilities_belong_to_the_membership(_app: Application) -> laravel::Resul
     assert!(abilities::of(a, maria.id).await?.has(Ability::Admin));
     let in_b = abilities::of(b, maria.id).await?;
     assert_eq!(in_b.names(), ["use"]);
-    assert!(in_b.require(Ability::Download).is_err());
-    assert!(in_b.require(Ability::Use).is_ok());
+    assert!(in_b.require(Ability::Download, maria.id, b).await.is_err());
+    assert!(in_b.require(Ability::Use, maria.id, b).await.is_ok());
 
     Ok(())
 }

@@ -388,8 +388,10 @@ pub fn remember(origin: &Origin) {
     context::add_hidden(ORIGIN, origin);
 }
 
-/// Add `event` to the Security log. It commits on its own, outside any
-/// company transaction.
+/// Add `event` to the Security log. Call it outside any transaction: a
+/// query inside one joins it, so a rollback would take the row along. A
+/// check inside a company's transaction logs its refusal after the rollback,
+/// as `abilities::within_requiring` does.
 ///
 /// # Errors
 ///
