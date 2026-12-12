@@ -24,7 +24,7 @@ use laravel::str::{self, Ulid};
 use crate::abilities::{self, Ability};
 use crate::activity::{self, Event, TwoStepRemoved};
 use crate::reentry::Reentered;
-use crate::tenancy;
+use crate::{security, tenancy};
 
 /// What the admin is told about someone who also works for another company.
 pub const ELSEWHERE: &str =
@@ -79,7 +79,12 @@ pub async fn reset_member(
     })
     .await?;
 
-    tracing::info!(target: "recordant::security", actor, member, "two-step sign-in reset by an admin");
+    security::record(security::Event::TwoStepResetByAdmin {
+        admin: actor,
+        member,
+        company,
+    })
+    .await?;
     Ok(())
 }
 

@@ -15,6 +15,7 @@ use serde::Serialize;
 
 use crate::http::handlers::{account, passkeys};
 use crate::models::User;
+use crate::security::{self, Event};
 use crate::{mfa, reentry};
 
 const NEW_SECRET: &str = "account.new_authenticator";
@@ -78,7 +79,12 @@ pub async fn confirm(
     User::replace_authenticator(&reentered, user.id, &mfa::encrypt(&secret)?, step).await?;
     session.forget(NEW_SECRET);
     let replaced = user.mfa_confirmed_at.is_some();
-    tracing::info!(target: "recordant::security", user_id = user.id, replaced, "authenticator app set up");
+    security::record(if replaced {
+        Event::AppReplaced { user: user.id }
+    } else {
+        Event::AppSetUp { user: user.id }
+    })
+    .await?;
 
     inertia::flash(
         "status",
@@ -105,7 +111,7 @@ pub async fn destroy(
     }
     session.forget(NEW_SECRET);
 
-    tracing::info!(target: "recordant::security", user_id = user.id, "authenticator app removed");
+    security::record(Event::AppRemoved { user: user.id }).await?;
     inertia::flash(
         "status",
         "Your authenticator app was removed. Its codes no longer work.",

@@ -14,7 +14,7 @@ use laravel::console::{Console, command};
 
 use crate::activity::{self, Event};
 use crate::models::User;
-use crate::tenancy;
+use crate::{security, tenancy};
 
 /// Reset the two-step sign-in of the person with this email address.
 #[command("mfa:reset")]
@@ -37,7 +37,7 @@ pub async fn reset(
         })
         .await?;
     }
-    tracing::info!(target: "recordant::security", user_id, "two-step sign-in reset by an operator");
+    security::record(security::Event::TwoStepResetByOperator { user: user_id }).await?;
 
     console.success(format!(
         "The two-step sign-in of {email} is reset, and they are signed out everywhere."

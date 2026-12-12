@@ -16,6 +16,7 @@ use crate::http::handlers::account;
 use crate::models::User;
 use crate::passkeys::{self, Removal};
 use crate::reentry;
+use crate::security::{self, Event};
 
 const NEW_PASSKEY: &str = "account.new_passkey";
 
@@ -75,7 +76,7 @@ pub async fn store(
         invalid!(credential => "Your passkey couldn't be added. Try again.");
     }
 
-    tracing::info!(target: "recordant::security", user_id = user.id, "passkey added");
+    security::record(Event::PasskeyAdded { user: user.id }).await?;
     inertia::flash("status", "Your passkey was added.")?;
     Ok(redirect!(account::show))
 }
@@ -95,7 +96,7 @@ pub async fn destroy(
         Removal::NotFound => laravel::abort!(404),
     }
 
-    tracing::info!(target: "recordant::security", user_id = user.id, "passkey removed");
+    security::record(Event::PasskeyRemoved { user: user.id }).await?;
     inertia::flash(
         "status",
         "The passkey was removed. It no longer signs you in.",

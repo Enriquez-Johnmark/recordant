@@ -119,11 +119,7 @@ pub async fn replace_recovery_codes(
 
     let codes = recovery::replace(&reentered, user.id).await?;
     session.put(NEW_CODES, crypt::encrypt(&codes)?);
-    tracing::info!(
-        target: "recordant::security",
-        user_id = user.id,
-        "new recovery codes made; the old ones no longer work"
-    );
+    security::record(Event::RecoveryCodesReplaced { user: user.id }).await?;
 
     inertia::flash(
         "status",
