@@ -130,6 +130,28 @@ async fn company_references_include_the_company(_app: Application) -> laravel::R
     Ok(())
 }
 
+/// No check of our own waits for the commit (W2.1, D-149). The guard clears
+/// the company before it commits, so a constraint trigger that reads a
+/// company table then meets row-level security with no company set and
+/// refuses everything, as the app's own login only: tests never commit, and
+/// they run as a superuser. A check that must wait is a deferred reference,
+/// which PostgreSQL runs as the table's owner without row-level security.
+#[laravel::test]
+async fn no_check_of_ours_waits_for_the_commit(_app: Application) -> laravel::Result<()> {
+    let waiting = strings(
+        "SELECT t.tgrelid::regclass || '.' || t.tgname AS v
+         FROM pg_trigger t
+         JOIN pg_class c ON c.oid = t.tgrelid
+         WHERE c.relnamespace = 'public'::regnamespace
+           AND NOT t.tgisinternal AND t.tgconstraint <> 0
+         ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(waiting, Vec::<String>::new(), "constraint triggers");
+
+    Ok(())
+}
+
 /// Company tables are keyed by ULIDs, never by counting numbers (D-075): the
 /// keys appear in URLs, and counting numbers give away how many records exist
 /// and invite guessing. Every `id` and `company_id` column is a ULID column,
