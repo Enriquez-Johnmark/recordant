@@ -907,7 +907,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 
 #### W2.2 — Version states, Official marking and Drafts
 
-**Status:** Pending · **Features:** F2.2, F2.3, F2.4 · **Decisions:** D-036, D-037, D-038 · **Depends on:** W2.1, W2.4, W2.7
+**Status:** Pending: decided (D-150), built after W2.7 · **Features:** F2.2, F2.3, F2.4 · **Decisions:** D-036, D-037, D-038, D-150 · **Depends on:** W2.1, W2.4, W2.7
 
 **Objective:** It is always clear which Version is the official one.
 
