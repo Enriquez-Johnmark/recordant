@@ -6,8 +6,8 @@
 //! `recordant.versions-only-through-their-writer`): it needs the receipt that
 //! the file is already in storage ("object before row", D-075), and the
 //! database gives the number from the Document's counter, so a number is
-//! never used twice. The database also refuses, at commit, a Version without
-//! its Original file.
+//! never used twice. The database refuses a Version without its Original
+//! file, and at commit an Original file without its Version.
 
 use laravel::db::{self, Transaction};
 use laravel::str::{self, Ulid};
@@ -36,17 +36,10 @@ pub async fn add(
     filename: &str,
     created_by: Option<i64>,
 ) -> laravel::Result<Version> {
+    // The Original file first: the Version checks for it as it is written,
+    // while the company is set, and the file's reference to its Version is
+    // checked at commit (migration 0021).
     let id = str::ulid();
-    let number: Option<i32> = db::query!(
-        tx,
-        "INSERT INTO versions (company_id, id, document_id, created_by)
-         VALUES ({company}, {id}, {document}, {created_by})
-         RETURNING number"
-    )
-    .scalar()
-    .await?;
-    let number = number.ok_or_else(|| laravel::Error::msg("the new Version has no number"))?;
-
     let (key, sha256, size, media_type) = (
         original.key(),
         original.sha256(),
@@ -60,6 +53,15 @@ pub async fn add(
     )
     .insert()
     .await?;
+    let number: Option<i32> = db::query!(
+        tx,
+        "INSERT INTO versions (company_id, id, document_id, created_by)
+         VALUES ({company}, {id}, {document}, {created_by})
+         RETURNING number"
+    )
+    .scalar()
+    .await?;
+    let number = number.ok_or_else(|| laravel::Error::msg("the new Version has no number"))?;
 
     Ok(Version { id, number })
 }

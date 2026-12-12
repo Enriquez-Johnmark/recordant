@@ -172,40 +172,70 @@ async fn a_number_cannot_be_chosen_or_counted_back(_app: Application) -> laravel
     Ok(())
 }
 
-/// A Version is written with its Original file or not at all: the
-/// database checks at commit.
+/// A Version is written with its Original file or not at all: a Version
+/// alone is refused as it is written, and an Original file whose Version
+/// never comes is refused at commit.
 #[laravel::test]
-async fn a_version_without_its_original_file_is_refused_at_commit(
-    _app: Application,
-) -> laravel::Result<()> {
+async fn a_version_and_its_original_file_come_together(_app: Application) -> laravel::Result<()> {
     let t = two_companies().await?;
     let (company, document) = (t.acme, t.acme_doc);
 
-    let alone = tenancy::within(company, async |tx| {
+    let version_alone = tenancy::within(company, async |tx| {
         let id = str::ulid();
         db::query!(
             tx,
             "INSERT INTO versions (company_id, id, document_id) VALUES ({company}, {id}, {document})"
         )
         .insert()
+        .await
+    })
+    .await;
+    refused(version_alone, "has no Original file");
+
+    let original_alone = tenancy::within(company, async |tx| {
+        let id = str::ulid();
+        db::query!(
+            tx,
+            "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
+             VALUES ({company}, {id}, 'k', repeat('a', 64), 1, 'application/pdf', 'lease.pdf')"
+        )
+        .insert()
         .await?;
         commit_checks(tx).await
     })
     .await;
-    refused(alone, "has no Original file");
+    refused(original_alone, "original_files_company_id_version_id_fkey");
+    Ok(())
+}
 
-    // With its Original file, the same passes the same check.
-    tenancy::within(company, async |tx| {
-        versions::add(
-            tx,
-            company,
-            document,
-            &stored(&"c".repeat(64), 3),
-            "lease.pdf",
-            None,
-        )
-        .await?;
-        commit_checks(tx).await
+/// In production the app signs in to the database as `recordant_app`, and
+/// `tenancy::within` clears the company before the transaction commits. The
+/// checks a commit runs must pass then too: 0020's commit-time check queried
+/// the Original files with no company set and refused every Version, which
+/// tests that never commit as the app could not see (fixed in 0021).
+#[laravel::test]
+async fn a_new_version_passes_the_commit_checks_as_the_app(
+    _app: Application,
+) -> laravel::Result<()> {
+    let t = two_companies().await?;
+    add(t.acme, t.acme_doc, t.alice).await?;
+
+    db::transaction(async |tx| {
+        db::query!(tx, "SET LOCAL ROLE recordant_app")
+            .statement()
+            .await?;
+        let company: Option<String> =
+            db::query!(tx, "SELECT current_setting('app.company_id', true)")
+                .scalar()
+                .await?;
+        assert_eq!(
+            company.as_deref(),
+            Some(""),
+            "the guard has cleared the company"
+        );
+        let checked = commit_checks(tx).await;
+        db::query!(tx, "SET LOCAL ROLE NONE").statement().await?;
+        checked
     })
     .await?;
     Ok(())

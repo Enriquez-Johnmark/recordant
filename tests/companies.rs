@@ -111,13 +111,13 @@ async fn the_console_lists_companies_with_members_and_storage(
     let document = fixtures::document(a, "Lease", extra.id).await?;
     let version = laravel::str::ulid();
     db::query!(
-        "INSERT INTO versions (company_id, id, document_id) VALUES ({a}, {version}, {document})"
+        "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
+         VALUES ({a}, {version}, 'k1', repeat('a', 64), 4000, 'application/pdf', 'lease.pdf')"
     )
     .insert()
     .await?;
     db::query!(
-        "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
-         VALUES ({a}, {version}, 'k1', repeat('a', 64), 4000, 'application/pdf', 'lease.pdf')"
+        "INSERT INTO versions (company_id, id, document_id) VALUES ({a}, {version}, {document})"
     )
     .insert()
     .await?;

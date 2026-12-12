@@ -257,14 +257,14 @@ pub mod fixtures {
     pub async fn version(company: Ulid, document: Ulid, created_by: i64) -> laravel::Result<Ulid> {
         let id = str::ulid();
         db::query!(
-            "INSERT INTO versions (company_id, id, document_id, created_by)
-             VALUES ({company}, {id}, {document}, {created_by})"
+            "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
+             VALUES ({company}, {id}, 'k', repeat('a', 64), 10, 'application/pdf', 'permit-2026.pdf')"
         )
         .insert()
         .await?;
         db::query!(
-            "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
-             VALUES ({company}, {id}, 'k', repeat('a', 64), 10, 'application/pdf', 'permit-2026.pdf')"
+            "INSERT INTO versions (company_id, id, document_id, created_by)
+             VALUES ({company}, {id}, {document}, {created_by})"
         )
         .insert()
         .await?;

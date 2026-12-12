@@ -374,14 +374,14 @@ async fn versions_and_original_files_are_write_once(_app: Application) -> larave
         let doc = f.acme_doc;
         db::query!(
             tx,
-            "INSERT INTO versions (company_id, id, document_id) VALUES ({f.acme}, {version}, {doc})"
+            "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
+             VALUES ({f.acme}, {version}, 'k', {hash}, 1, 'application/pdf', 'permit.pdf')"
         )
         .insert()
         .await?;
         db::query!(
             tx,
-            "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
-             VALUES ({f.acme}, {version}, 'k', {hash}, 1, 'application/pdf', 'permit.pdf')"
+            "INSERT INTO versions (company_id, id, document_id) VALUES ({f.acme}, {version}, {doc})"
         )
         .insert()
         .await?;
@@ -441,8 +441,9 @@ async fn versions_and_original_files_are_write_once(_app: Application) -> larave
         owner_delete,
         "original_files is write-once: DELETE is not allowed",
     );
-    // The test's transaction never commits, so the commit-time check for an
-    // Original file is still pending; run it first, as a commit would.
+    // The test's transaction never commits, so the commit-time check of the
+    // Original file's Version is still pending; run it first, as a commit
+    // would.
     for truncate in [
         db::transaction(async |tx| {
             tx.query("SET CONSTRAINTS ALL IMMEDIATE; TRUNCATE versions CASCADE")
@@ -450,7 +451,12 @@ async fn versions_and_original_files_are_write_once(_app: Application) -> larave
                 .await
         })
         .await,
-        db::transaction(async |tx| tx.query("TRUNCATE original_files").unprepared().await).await,
+        db::transaction(async |tx| {
+            tx.query("SET CONSTRAINTS ALL IMMEDIATE; TRUNCATE original_files")
+                .unprepared()
+                .await
+        })
+        .await,
     ] {
         refused(truncate, "is write-once: TRUNCATE is not allowed");
     }
