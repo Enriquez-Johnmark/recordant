@@ -245,10 +245,12 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         lookup_columns,
         [
             "companies.id: SELECT",
+            "companies.name: SELECT",
             "companies.status: SELECT",
             "invitations.company_id: SELECT",
             "invitations.token_hash: SELECT",
             "memberships.company_id: SELECT",
+            "memberships.last_used_at: SELECT",
             "memberships.user_id: SELECT",
             "users.id: SELECT",
             "users.is_staff: SELECT"
@@ -343,6 +345,7 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "console_resend_first_admin(character varying,text,bigint,timestamp with time zone,timestamp with time zone)",
             "console_set_company_status(character varying,text)",
             "invitation_company(text)",
+            "user_companies(bigint)",
             "user_company_ids(bigint)",
             "user_is_suspended(bigint)"
         ]

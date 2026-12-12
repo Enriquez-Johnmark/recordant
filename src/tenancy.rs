@@ -168,24 +168,82 @@ pub async fn idle_minutes(
         .and_then(|minutes| u64::try_from(minutes).ok()))
 }
 
-/// The name of the company the user is working in, for the sidebar (D-142):
-/// `None` for someone with no company, such as our staff. Read here for the
-/// same reason as [`idle_minutes`].
+/// One of a person's companies, as the switcher names it (W1.5, D-146).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Named {
+    pub id: Ulid,
+    pub name: String,
+}
+
+/// The person's active companies, by name: the working company and those
+/// they may switch to (W1.5, D-146). Read through a narrow lookup, because
+/// each company's row is visible only inside that company.
 ///
 /// # Errors
 ///
 /// Returns the query's error.
-pub async fn company_name(
+pub async fn companies_of(user_id: i64) -> laravel::Result<Vec<Named>> {
+    let rows = db::query!("SELECT company_id, name FROM user_companies({user_id})")
+        .select()
+        .await?;
+    rows.iter()
+        .map(|row| {
+            Ok(Named {
+                id: row.try_get("company_id")?,
+                name: row.try_get("name")?,
+            })
+        })
+        .collect()
+}
+
+/// The company being worked in and the person's other active companies, for
+/// the sidebar and its switcher (D-142, D-146): `None` for someone with no
+/// company, such as our staff. Read here for the same reason as
+/// [`idle_minutes`].
+///
+/// # Errors
+///
+/// Returns the query's error.
+pub async fn working(
     session: &laravel::prelude::Session,
     user_id: i64,
-) -> laravel::Result<Option<String>> {
+) -> laravel::Result<Option<(Named, Vec<Named>)>> {
     let Some(company) = chosen_company(session, user_id).await? else {
         return Ok(None);
     };
+    let (current, others): (Vec<Named>, Vec<Named>) = companies_of(user_id)
+        .await?
+        .into_iter()
+        .partition(|named| named.id == company);
+    Ok(current.into_iter().next().map(|current| (current, others)))
+}
+
+/// Make `company` the user's working company (W1.5, D-146): kept in the
+/// session, and remembered on the membership so that the next sign-in lands
+/// there. `false`, changing nothing, when the user does not belong to it or
+/// it is suspended. Callers have checked the second step first.
+///
+/// # Errors
+///
+/// Returns the query's error.
+pub async fn switch_to(
+    session: &laravel::prelude::Session,
+    user_id: i64,
+    company: Ulid,
+) -> laravel::Result<bool> {
+    if !company_ids_for(user_id).await?.contains(&company) {
+        return Ok(false);
+    }
+    let at = i64::try_from(crate::mfa::now()).unwrap_or(i64::MAX);
     within(company, async |tx| {
-        db::query!(tx, "SELECT name FROM companies WHERE id = {company}")
-            .scalar()
-            .await
+        db::query!(
+            tx,
+            "UPDATE memberships SET last_used_at = to_timestamp({at}) WHERE user_id = {user_id}"
+        )
+        .update()
+        .await
     })
-    .await
+    .await?;
+    session.put(CURRENT_COMPANY, company);
+    Ok(true)
 }

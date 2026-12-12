@@ -32,8 +32,10 @@ impl inertia::Middleware for HandleInertiaRequests {
         // The company being worked in, named in the sidebar (D-142, D-124).
         let session_for_company = request.session()?.clone();
         let company = inertia::lazy(async move || match user_id {
-            Some(user_id) => tenancy::company_name(&session_for_company, user_id).await,
-            None => Ok(None),
+            Some(user_id) => Ok(tenancy::working(&session_for_company, user_id)
+                .await?
+                .map(|(company, _)| company.name)),
+            None => Ok::<_, laravel::Error>(None),
         });
         let user = user.map(|user| SharedUser {
             id: user.id,

@@ -109,6 +109,10 @@ BEGIN
         RAISE EXCEPTION 'user_company_ids() is not owned by recordant_lookup';
     END IF;
     IF (SELECT r.rolname FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
+        WHERE p.proname = 'user_companies') <> 'recordant_lookup' THEN
+        RAISE EXCEPTION 'user_companies() is not owned by recordant_lookup';
+    END IF;
+    IF (SELECT r.rolname FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
         WHERE p.proname = 'invitation_company') <> 'recordant_lookup' THEN
         RAISE EXCEPTION 'invitation_company() is not owned by recordant_lookup';
     END IF;
@@ -146,6 +150,11 @@ BEGIN
     SELECT array_agg(company_id::text) INTO found FROM user_company_ids(alice);
     IF found IS DISTINCT FROM ARRAY[acme] THEN
         RAISE EXCEPTION 'sign-in lookup returned % (expected {%})', found, acme;
+    END IF;
+    -- The switcher's names (W1.5), also as the app role in another company.
+    SELECT array_agg(company_id::text) INTO found FROM user_companies(alice);
+    IF found IS DISTINCT FROM ARRAY[acme] THEN
+        RAISE EXCEPTION 'switcher lookup returned % (expected {%})', found, acme;
     END IF;
     SELECT count(*) INTO seen FROM memberships WHERE company_id = acme;
     IF seen <> 0 THEN
