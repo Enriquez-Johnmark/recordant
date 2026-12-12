@@ -244,7 +244,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W2.1](#w21--core-document-model) | Core Document model | F2.1 | W1.2 | Pending |
 | [W2.2](#w22--version-states-official-marking-and-drafts) | Version states, Official marking and Drafts | F2.2, F2.3, F2.4 | W2.1, W2.4, W2.7 | Pending |
 | [W2.3](#w23--document-types-presets-and-custom-types) | Document types: presets and custom types | F2.5, F2.6 | W2.1 | Pending |
-| [W2.4](#w24--log-writer-and-no-log-no-access) | Log writer and "no log, no access" | F5.1–F5.6 | W2.1 | Pending |
+| [W2.4](#w24--log-writer-and-no-log-no-access) | Log writer and "no log, no access" | F5.1–F5.6 | W2.1 | In progress |
 | [W2.5](#w25--details-and-details-history) | Details and details history | F2.7, F2.8 | W2.3, W2.4 | Pending |
 | [W2.6](#w26--paper-original-revision-label-expiry-and-sensitivity) | Paper original, revision label, expiry and sensitivity | F2.9–F2.12 | W2.5 | Pending |
 | [W2.7](#w27--folders-and-access-levels) | Folders and access levels | F2.15, F2.16 | W2.1, W1.8 | Pending |
@@ -946,7 +946,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 
 #### W2.4 — Log writer and "no log, no access"
 
-**Status:** Pending · **Features:** F5.1–F5.6 · **Decisions:** D-060, D-061, D-063, D-101, R20 7.5 · **Depends on:** W2.1
+**Status:** In progress. Built as machinery before W2.1's Versions and any download, preview or log page; each part is tested directly, and the end-to-end checks move to the items that build those screens (D-147) · **Features:** F5.1–F5.6 · **Decisions:** D-060, D-061, D-063, D-101, D-147, R20 7.5 · **Depends on:** W2.1
 
 **Objective:** Every event is logged by our own small log writer, and nothing is served if its log entry can't be written.
 
@@ -959,10 +959,10 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 - Insert-and-read-only database user for log tables, blocking triggers, and a separate purge user for exit and erasure.
 
 **Acceptance criteria**
-- [ ] With the log table made unwritable in a test, a download returns an error and no file.
+- [ ] With the log table made unwritable in a test, no receipt is given, so nothing can be served; the download itself is checked in W3.6 (D-147).
 - [ ] Ten views by one person of one Version in 10 minutes make one log entry.
 - [ ] `UPDATE` and `DELETE` on log tables fail for the app role.
-- [ ] A View-only user does not see IP addresses or views in the log.
+- [ ] A View-only user does not see IP addresses or views in the log (the log's read function; the page in W5.4, D-147).
 - [ ] No log row contains a search term (test).
 
 **Tests:** feature tests; database tests. **Follow-up:** hash chain and digest in W5.1–W5.2.
@@ -1229,6 +1229,7 @@ Goal: upload → scan → Inbox → filed → preview, with nothing visible befo
 - [ ] A user who loses access can't use a link issued before.
 - [ ] Downloaded files come with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`.
 - [ ] Each download writes a log entry first (W2.4).
+- [ ] With the log table made unwritable in a test, a download returns an error and no file (moved from W2.4, D-147).
 - [ ] A user without `download` gets no download button (`auth.can.download`) and a 403 on the download route, through `abilities::require` (moved from W1.8).
 
 **Tests:** feature tests; header checks.
@@ -1493,6 +1494,7 @@ Goal: a tamper-evident log and fixity checks. The log writer itself was built in
 
 **Acceptance criteria**
 - [ ] An admin sees no entries for Confidential folders they aren't granted.
+- [ ] A View-only user sees no IP addresses or views on the page (moved from W2.4, D-147).
 - [ ] The CSV export matches the filtered list and is itself logged.
 - [ ] Times in the CSV state their zone (Asia/Manila, with the offset) (W1.12).
 - [ ] An admin without `export` sees no export button and gets a 403 from the export route (moved from W1.8).
