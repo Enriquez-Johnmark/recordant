@@ -74,7 +74,10 @@ async fn the_console_role_cannot_read_document_content(_app: Application) -> lar
         "SELECT filename FROM uploads",
         "SELECT detail FROM audit_log",
         "SELECT email FROM users",
-        "SELECT name FROM roles",
+        // Invitation links (W1.4): the console sends its own, but never reads
+        // a stored token or who sent a company admin's invitation.
+        "SELECT token_hash FROM invitations",
+        "SELECT invited_by FROM invitations",
     ] {
         let table = sql.rsplit(' ').next().unwrap_or_default();
         refused(

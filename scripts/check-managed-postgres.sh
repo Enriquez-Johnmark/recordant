@@ -108,10 +108,14 @@ BEGIN
         WHERE p.proname = 'user_company_ids') <> 'recordant_lookup' THEN
         RAISE EXCEPTION 'user_company_ids() is not owned by recordant_lookup';
     END IF;
+    IF (SELECT r.rolname FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
+        WHERE p.proname = 'invitation_company') <> 'recordant_lookup' THEN
+        RAISE EXCEPTION 'invitation_company() is not owned by recordant_lookup';
+    END IF;
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
                WHERE p.proname LIKE 'console\_%' AND r.rolname <> 'recordant_console')
-       OR (SELECT count(*) FROM pg_proc WHERE proname LIKE 'console\_%') <> 3 THEN
-        RAISE EXCEPTION 'the three console functions are not all owned by recordant_console';
+       OR (SELECT count(*) FROM pg_proc WHERE proname LIKE 'console\_%') <> 7 THEN
+        RAISE EXCEPTION 'the seven console functions are not all owned by recordant_console';
     END IF;
     IF (SELECT count(*) FROM roles) <> 6 THEN
         RAISE EXCEPTION 'the console did not give both companies their three preset roles';
@@ -199,4 +203,20 @@ found=$(as_app -At -c "SELECT email FROM users WHERE email = 'bob@bravo.test'")
 seen=$(as_app -At -c "BEGIN" -c "SELECT set_config('app.company_id', '01KC0000000000000000000ACM', true)" -c "SELECT string_agg(email, ',' ORDER BY email) FROM users" -c "COMMIT" | sed -n 2p)
 [[ "$seen" == alice@acme.test ]] || { echo "As the app's login in Acme, expected only Acme's users, saw '$seen'" >&2; exit 1; }
 
-echo "Managed PostgreSQL check passed: provisioned roles, migrations as an ordinary user, isolation and sign-in lookup hold, users are scoped to their company, no company means an error, and the app's login cannot escape."
+# Invitations (W1.4): our staff invite a new company's first admin through
+# the console, as the app's login; a company with members is refused; the
+# link's token then names the company through the sign-in lookup.
+admin_check_db <<'SQL'
+INSERT INTO users (name, email, password, is_staff, created_at, updated_at)
+    VALUES ('Sam', 'sam@recordant.test', 'x', true, now(), now());
+SQL
+invited=$(as_app -At \
+  -c "SELECT console_create_company('01KC0000000000000000000CRM', 'Carmen', NULL, NULL, 'carmen')" \
+  -c "SELECT console_invite_first_admin('01KC0000000000000000000CRM', '01KC0000000000000000000NVT', 'maria@example.test', 'Maria', repeat('a', 64), (SELECT id FROM users WHERE email = 'sam@recordant.test'), now(), now() + interval '7 days')" \
+  -c "SELECT console_invite_first_admin('01KC0000000000000000000ACM', '01KC0000000000000000000NV2', 'joe@example.test', 'Joe', repeat('b', 64), (SELECT id FROM users WHERE email = 'sam@recordant.test'), now(), now() + interval '7 days')" \
+  -c "SELECT invitation_company(repeat('a', 64))" \
+  -c "SELECT count(*) FROM console_admin_invitations()")
+[[ "$invited" == $'t\nsent\nhas_members\n01KC0000000000000000000CRM\n1' ]] || { echo "The console's first-admin invitation did not work as the app's login (got: $invited)" >&2; exit 1; }
+refused_as_app "no company is set" "SELECT count(*) FROM invitations"
+
+echo "Managed PostgreSQL check passed: provisioned roles, migrations as an ordinary user, isolation and sign-in lookup hold, users are scoped to their company, the console invites first admins, no company means an error, and the app's login cannot escape."

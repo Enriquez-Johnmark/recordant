@@ -209,6 +209,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("document_versions", "INSERT,SELECT"),
         ("documents", "INSERT,SELECT,UPDATE"),
         ("failed_jobs", rw),
+        // Ended (accepted or cancelled), never deleted: the log names them (W1.4).
+        ("invitations", "INSERT,SELECT,UPDATE"),
         ("job_batch_jobs", rw),
         ("job_batches", rw),
         ("jobs", rw),
@@ -229,8 +231,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     .collect();
     assert_eq!(grants, expected);
 
-    // The lookup role reads who belongs where, whether a company is active
-    // and whether a person is staff (W1.1), and nothing else.
+    // The lookup role reads who belongs where, whether a company is active,
+    // whether a person is staff (W1.1) and which company an invitation link
+    // is for (W1.4), and nothing else.
     let lookup_columns = strings(
         "SELECT table_name || '.' || column_name || ': ' || privilege_type AS v
          FROM information_schema.column_privileges
@@ -243,6 +246,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         [
             "companies.id: SELECT",
             "companies.status: SELECT",
+            "invitations.company_id: SELECT",
+            "invitations.token_hash: SELECT",
             "memberships.company_id: SELECT",
             "memberships.user_id: SELECT",
             "users.id: SELECT",
@@ -251,9 +256,11 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     );
 
     // The staff console's role (W1.1, D-095): a company's own record, who
-    // belongs (counted), file sizes, and the preset roles of a new company.
-    // No column of documents, uploads, the log or users: it cannot read
-    // document content even through a bug in the console.
+    // belongs (counted), file sizes, the preset roles of a new company, and
+    // its first admin's invitation with the log entries for it (W1.4). It
+    // adds to the log but cannot read it, and has no column of documents,
+    // uploads or users: it cannot read document content even through a bug
+    // in the console.
     let console_columns = strings(
         "SELECT table_name || '.' || column_name || ': ' || string_agg(privilege_type, ',' ORDER BY privilege_type) AS v
          FROM information_schema.column_privileges
@@ -265,6 +272,13 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     assert_eq!(
         console_columns,
         [
+            "audit_log.action: INSERT",
+            "audit_log.actor_id: INSERT",
+            "audit_log.company_id: INSERT",
+            "audit_log.detail: INSERT",
+            "audit_log.id: INSERT",
+            "audit_log.subject_id: INSERT",
+            "audit_log.subject_type: INSERT",
             "companies.created_at: SELECT",
             "companies.id: INSERT,SELECT",
             "companies.legal_name: INSERT,SELECT",
@@ -276,11 +290,24 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "companies.updated_at: UPDATE",
             "document_versions.company_id: SELECT",
             "document_versions.size_bytes: SELECT",
+            "invitations.accepted_at: SELECT",
+            "invitations.by_staff: INSERT,SELECT",
+            "invitations.cancelled_at: SELECT,UPDATE",
+            "invitations.company_id: INSERT,SELECT",
+            "invitations.email: INSERT,SELECT",
+            "invitations.expires_at: INSERT,SELECT,UPDATE",
+            "invitations.id: INSERT,SELECT",
+            "invitations.invited_by: INSERT",
+            "invitations.name: INSERT,SELECT",
+            "invitations.role_id: INSERT,SELECT",
+            "invitations.sent_at: INSERT,UPDATE",
+            "invitations.token_hash: INSERT,UPDATE",
             "memberships.company_id: SELECT",
-            "roles.abilities: INSERT",
-            "roles.company_id: INSERT",
-            "roles.id: INSERT",
-            "roles.name: INSERT"
+            "roles.abilities: INSERT,SELECT",
+            "roles.company_id: INSERT,SELECT",
+            "roles.created_at: SELECT",
+            "roles.id: INSERT,SELECT",
+            "roles.name: INSERT,SELECT"
         ]
     );
 
@@ -308,9 +335,14 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "app_company_id()",
             "app_user_visible(bigint)",
             "block_changes()",
+            "console_admin_invitations()",
+            "console_cancel_first_admin(character varying,bigint,timestamp with time zone)",
             "console_companies()",
             "console_create_company(character varying,text,text,text,text)",
+            "console_invite_first_admin(character varying,character varying,text,text,text,bigint,timestamp with time zone,timestamp with time zone)",
+            "console_resend_first_admin(character varying,text,bigint,timestamp with time zone,timestamp with time zone)",
             "console_set_company_status(character varying,text)",
+            "invitation_company(text)",
             "user_company_ids(bigint)",
             "user_is_suspended(bigint)"
         ]
