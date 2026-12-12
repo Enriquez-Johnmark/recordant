@@ -99,7 +99,7 @@ These come from decisions and are not repeated on each item.
 |---|---|---|---|---|
 | 0 | Framework spike and skeleton | W0.1–W0.8 | **Gate 0:** spike passed or fallback chosen | **Gate 0 passed** (D-133); W0.3 partly done; W0.8 done except staging (CT-08) |
 | 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Done: W1.1–W1.12 |
-| 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | Pending |
+| 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | In progress: W2.1 and W2.4 done |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
 | 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | Pending |
@@ -241,7 +241,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
-| [W2.1](#w21--core-document-model) | Core Document model | F2.1 | W1.2 | In progress |
+| [W2.1](#w21--core-document-model) | Core Document model | F2.1 | W1.2 | Done |
 | [W2.2](#w22--version-states-official-marking-and-drafts) | Version states, Official marking and Drafts | F2.2, F2.3, F2.4 | W2.1, W2.4, W2.7 | Pending |
 | [W2.3](#w23--document-types-presets-and-custom-types) | Document types: presets and custom types | F2.5, F2.6 | W2.1 | Pending |
 | [W2.4](#w24--log-writer-and-no-log-no-access) | Log writer and "no log, no access" | F5.1–F5.6 | W2.1 | Done |
@@ -889,7 +889,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 
 #### W2.1 — Core Document model
 
-**Status:** In progress (D-149) · **Features:** F2.1 · **Decisions:** D-035, D-075, D-149; ADR 0004 · **Depends on:** W1.2
+**Status:** Done (D-149). Migration `0020`, `src/versions.rs`, the storage receipt in `src/storage.rs`; storage keys keep their format until W3.1 · **Features:** F2.1 · **Decisions:** D-035, D-075, D-149; ADR 0004 · **Depends on:** W1.2
 
 **Objective:** The tables everything else rests on: Document → Versions → Original file and Derived files.
 
@@ -899,9 +899,9 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 - An Original file records its SHA-256, size, media type and storage key; the row is written only after the object exists in storage ("object before row", D-075).
 
 **Acceptance criteria**
-- [ ] Updating or deleting a Version or Original-file row as the app role fails in the database.
-- [ ] A Version cannot point at another company's Document (database test).
-- [ ] A Derived file always names the Version it came from.
+- [x] Updating or deleting a Version or Original-file row as the app role fails in the database: no grant for it, and a trigger stops even the schema owner; only the purge role may remove them (`tests/tenancy.rs`). A Version without its Original file is refused at commit, and a Version's number comes from its Document's counter, so no number is used twice (`tests/versions.rs`).
+- [x] A Version cannot point at another company's Document (database test): the Document that gives the number must be the company's own, and the reference includes the company (`tests/tenancy.rs`, `tests/schema.rs`).
+- [x] A Derived file always names the Version it came from, of its own company, one of each kind, made again but never changed (`tests/versions.rs`). Object before row: the scan job records a Version only with the receipt `Storage::put_original` gives once the file is stored, and a file storage refuses is never recorded (`tests/uploads.rs`); a Semgrep rule keeps Version writes in `versions::add`. Each check failed when its rule was removed.
 
 **Tests:** database tests; isolation tests.
 
