@@ -353,7 +353,7 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "console_resend_first_admin(character varying,text,bigint,timestamp with time zone,timestamp with time zone)",
             "console_set_company_status(character varying,text)",
             "invitation_company(text)",
-            "security_add(character varying,text,bigint,character varying,character varying,inet,text)",
+            "security_add(character varying,text,bigint,bigint,character varying,character varying,text,inet,text)",
             "user_companies(bigint)",
             "user_company_ids(bigint)",
             "user_is_suspended(bigint)"
@@ -383,7 +383,7 @@ async fn only_one_function_adds_to_each_log(_app: Application) -> laravel::Resul
         writers,
         [
             "activity_add(character varying,character varying,bigint,text,text,character varying,jsonb,integer,inet,text,timestamp with time zone)",
-            "security_add(character varying,text,bigint,character varying,character varying,inet,text)"
+            "security_add(character varying,text,bigint,bigint,character varying,character varying,text,inet,text)"
         ]
     );
 

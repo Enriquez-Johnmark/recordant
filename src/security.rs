@@ -1,100 +1,431 @@
-//! Our Security log's writer (W2.4, D-147).
+//! Our Security log's writer (W1.10, W2.4, D-147, D-148).
 //!
-//! Sign-ins, lockouts, company switches and our staff's console actions go
-//! to a log of our own, apart from any company's Activity log: the app may
-//! add to it but never read, change or delete it
+//! Sign-ins, two-step changes, passwords, refused access, company switches
+//! and our staff's actions go to a log of our own, apart from any company's
+//! Activity log: the app may add to it but never read, change or delete it
 //! (database/sql/0018_security_log.sql). Each row is one of the [`Event`]s
-//! below and holds ids only, never an email address, a name or a search
-//! term. Semgrep refuses any other insert into it.
+//! below and holds ids, a fixed event name and a fixed [`Reason`] only,
+//! never an email address, a name or anything typed. Semgrep refuses any
+//! other insert into it.
 //!
-//! The events still go to the application log today; W1.10 moves them here
-//! and builds our staff's view of it.
+//! During a request each row also records where the request came from: the
+//! `remember_origin` middleware keeps the IP address and device in the
+//! request's context, out of log lines, and [`record`] reads them from
+//! there, so code without the request (the ability check) needs nothing
+//! passed down. A console command has no origin.
+//!
+//! What to do when a row cannot be written (D-148): an action that changes
+//! something, or starts a session, fails with the error ([`record`]); a
+//! refusal stays a refusal, and the failed write is reported
+//! ([`record_refusal`]). Named ops staff read the log with a database query.
 
+use laravel::context;
 use laravel::db;
 use laravel::str::{self, Ulid};
 
+use crate::abilities::Ability;
 use crate::activity::Origin;
 
-/// One security event.
+/// The context key for the request's origin; hidden, so log lines do not
+/// carry the IP address.
+const ORIGIN: &str = "security.origin";
+
+/// How a second step was passed or tried.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Event {
-    /// Sign-in was locked after repeated failures; `user` when the address
-    /// has an account.
-    SignInLocked { user: Option<i64> },
-    /// Someone signed in with a passkey.
-    SignedInWithPasskey { user: i64 },
-    /// A wrong password at re-entry locked the address (W1.9).
-    ReentryLocked { user: i64 },
-    /// Someone switched from one company to another (W1.5).
-    Switched { user: i64, from: Ulid, to: Ulid },
-    /// A switch's confirmation step was refused (W1.5).
-    SwitchRefused { user: i64, from: Ulid, to: Ulid },
-    /// Our staff created a company (W1.1).
-    CompanyCreated { staff: i64, company: Ulid },
-    /// Our staff suspended a company.
-    CompanySuspended { staff: i64, company: Ulid },
-    /// Our staff reactivated a company.
-    CompanyReactivated { staff: i64, company: Ulid },
-    /// Our staff invited a company's first admin (W1.4).
-    FirstAdminInvited { staff: i64, company: Ulid },
+pub enum Factor {
+    App,
+    Passkey,
+    RecoveryCode,
 }
 
-/// An event as the log stores it: its name, who, the company and the other
-/// company of a switch.
-type Parts = (&'static str, Option<i64>, Option<Ulid>, Option<Ulid>);
-
-impl Event {
-    const fn parts(self) -> Parts {
+impl Factor {
+    const fn name(self) -> &'static str {
         match self {
-            Self::SignInLocked { user } => ("sign_in.locked", user, None, None),
-            Self::SignedInWithPasskey { user } => ("sign_in.passkey", Some(user), None, None),
-            Self::ReentryLocked { user } => ("reentry.locked", Some(user), None, None),
-            Self::Switched { user, from, to } => {
-                ("company.switched", Some(user), Some(to), Some(from))
-            }
-            Self::SwitchRefused { user, from, to } => {
-                ("company.switch_refused", Some(user), Some(to), Some(from))
-            }
-            Self::CompanyCreated { staff, company } => {
-                ("console.company_created", Some(staff), Some(company), None)
-            }
-            Self::CompanySuspended { staff, company } => (
-                "console.company_suspended",
-                Some(staff),
-                Some(company),
-                None,
-            ),
-            Self::CompanyReactivated { staff, company } => (
-                "console.company_reactivated",
-                Some(staff),
-                Some(company),
-                None,
-            ),
-            Self::FirstAdminInvited { staff, company } => (
-                "console.first_admin_invited",
-                Some(staff),
-                Some(company),
-                None,
-            ),
+            Self::App => "app",
+            Self::Passkey => "passkey",
+            Self::RecoveryCode => "recovery_code",
         }
     }
 }
 
-/// Add `event` to the Security log, with where it came from when there was
-/// a request. It commits on its own, outside any company transaction.
+/// Why a step failed, was refused or ended: a fixed list, never typed text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reason {
+    /// The password was wrong, or the address has no account.
+    WrongPassword,
+    /// The code, passkey or recovery code was wrong.
+    WrongCode,
+    /// The address is locked after repeated failures (W1.3).
+    Locked,
+    /// Too many tries from this client or address in a short time.
+    RateLimited,
+    /// The person's companies are all suspended (W1.1).
+    CompanySuspended,
+    /// The person's role lacks this ability (W1.8).
+    Missing(Ability),
+    /// Someone who is not our staff asked for the staff console.
+    NotStaff,
+    /// A tab still on another company (W1.5).
+    OtherCompanyTab,
+    /// The person signed out.
+    SignedOut,
+    /// The company's idle time passed (W1.7).
+    Idle,
+    /// Twelve hours since sign-in (W1.7).
+    TwelveHours,
+    /// Ten wrong passwords at re-entry (W1.9).
+    ReentryLocked,
+}
+
+impl Reason {
+    fn name(self) -> String {
+        match self {
+            Self::WrongPassword => "wrong_password".to_owned(),
+            Self::WrongCode => "wrong_code".to_owned(),
+            Self::Locked => "locked".to_owned(),
+            Self::RateLimited => "rate_limited".to_owned(),
+            Self::CompanySuspended => "company_suspended".to_owned(),
+            Self::Missing(ability) => format!("ability:{}", ability.name()),
+            Self::NotStaff => "not_staff".to_owned(),
+            Self::OtherCompanyTab => "other_company_tab".to_owned(),
+            Self::SignedOut => "signed_out".to_owned(),
+            Self::Idle => "idle".to_owned(),
+            Self::TwelveHours => "twelve_hours".to_owned(),
+            Self::ReentryLocked => "reentry_locked".to_owned(),
+        }
+    }
+}
+
+/// One security event (D-148).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event {
+    // Sign-in.
+    /// The password step passed.
+    PasswordAccepted {
+        user: i64,
+    },
+    /// The password step was refused; `user` when the address has an
+    /// account. The typed address is never kept.
+    PasswordRefused {
+        user: Option<i64>,
+        reason: Reason,
+    },
+    /// Repeated failures locked the address; `user` when it has an account.
+    SignInLocked {
+        user: Option<i64>,
+    },
+    /// A second step passed.
+    SecondStepPassed {
+        user: i64,
+        factor: Factor,
+    },
+    /// A second step was refused.
+    SecondStepRefused {
+        user: i64,
+        factor: Factor,
+        reason: Reason,
+    },
+    /// The session started: written before it does.
+    SignedIn {
+        user: i64,
+    },
+    /// The session ended: signed out, idle, twelve hours, or a re-entry lock.
+    SignedOut {
+        user: i64,
+        reason: Reason,
+    },
+    /// The person signed out their other devices (W1.7).
+    OtherDevicesSignedOut {
+        user: i64,
+    },
+
+    // Two-step sign-in (W1.6).
+    AppSetUp {
+        user: i64,
+    },
+    AppReplaced {
+        user: i64,
+    },
+    AppRemoved {
+        user: i64,
+    },
+    PasskeyAdded {
+        user: i64,
+    },
+    PasskeyRemoved {
+        user: i64,
+    },
+    RecoveryCodesReplaced {
+        user: i64,
+    },
+    /// A company admin reset a member's two-step sign-in.
+    TwoStepResetByAdmin {
+        admin: i64,
+        member: i64,
+        company: Ulid,
+    },
+    /// Our operator reset someone's two-step sign-in (`mfa:reset`).
+    TwoStepResetByOperator {
+        user: i64,
+    },
+
+    // Passwords (W1.3, W1.9).
+    PasswordChanged {
+        user: i64,
+    },
+    /// A reset link was asked for; `user` when the address has an account.
+    PasswordResetRequested {
+        user: Option<i64>,
+    },
+    PasswordReset {
+        user: i64,
+    },
+    /// Ten wrong passwords at re-entry locked the address.
+    ReentryLocked {
+        user: i64,
+    },
+
+    // Refused access.
+    /// A request was refused: a missing ability (with the company), the
+    /// staff console for someone else, or a tab on another company.
+    AccessRefused {
+        user: i64,
+        company: Option<Ulid>,
+        reason: Reason,
+    },
+
+    // Companies (W1.5).
+    Switched {
+        user: i64,
+        from: Ulid,
+        to: Ulid,
+    },
+    SwitchRefused {
+        user: i64,
+        from: Ulid,
+        to: Ulid,
+        reason: Reason,
+    },
+    /// The company the person was working in became unavailable, and they
+    /// were moved to another.
+    MovedOffUnavailable {
+        user: i64,
+        from: Ulid,
+        to: Ulid,
+    },
+
+    // Our staff (W1.1, W1.4).
+    CompanyCreated {
+        staff: i64,
+        company: Ulid,
+    },
+    CompanySuspended {
+        staff: i64,
+        company: Ulid,
+    },
+    CompanyReactivated {
+        staff: i64,
+        company: Ulid,
+    },
+    FirstAdminInvited {
+        staff: i64,
+        company: Ulid,
+    },
+    FirstAdminInvitationResent {
+        staff: i64,
+        company: Ulid,
+    },
+    FirstAdminInvitationCancelled {
+        staff: i64,
+        company: Ulid,
+    },
+    /// `staff:create` made a staff account.
+    StaffCreated {
+        staff: i64,
+    },
+}
+
+/// An event as the log stores it.
+struct Row {
+    event: String,
+    actor: Option<i64>,
+    subject_user: Option<i64>,
+    company: Option<Ulid>,
+    other_company: Option<Ulid>,
+    reason: Option<Reason>,
+}
+
+impl Row {
+    fn new(event: impl Into<String>, actor: Option<i64>) -> Self {
+        Self {
+            event: event.into(),
+            actor,
+            subject_user: None,
+            company: None,
+            other_company: None,
+            reason: None,
+        }
+    }
+
+    const fn company(mut self, company: Option<Ulid>) -> Self {
+        self.company = company;
+        self
+    }
+
+    const fn reason(mut self, reason: Reason) -> Self {
+        self.reason = Some(reason);
+        self
+    }
+}
+
+impl Event {
+    fn row(self) -> Row {
+        match self {
+            Self::PasswordAccepted { user } => Row::new("sign_in.password_accepted", Some(user)),
+            Self::PasswordRefused { user, reason } => {
+                Row::new("sign_in.password_refused", user).reason(reason)
+            }
+            Self::SignInLocked { user } => Row::new("sign_in.locked", user).reason(Reason::Locked),
+            Self::SecondStepPassed { user, factor } => Row::new(
+                format!("sign_in.second_step_passed.{}", factor.name()),
+                Some(user),
+            ),
+            Self::SecondStepRefused {
+                user,
+                factor,
+                reason,
+            } => Row::new(
+                format!("sign_in.second_step_refused.{}", factor.name()),
+                Some(user),
+            )
+            .reason(reason),
+            Self::SignedIn { user } => Row::new("sign_in.completed", Some(user)),
+            Self::SignedOut { user, reason } => {
+                Row::new("session.ended", Some(user)).reason(reason)
+            }
+            Self::OtherDevicesSignedOut { user } => {
+                Row::new("session.others_signed_out", Some(user))
+            }
+            Self::AppSetUp { user } => Row::new("two_step.app_set_up", Some(user)),
+            Self::AppReplaced { user } => Row::new("two_step.app_replaced", Some(user)),
+            Self::AppRemoved { user } => Row::new("two_step.app_removed", Some(user)),
+            Self::PasskeyAdded { user } => Row::new("two_step.passkey_added", Some(user)),
+            Self::PasskeyRemoved { user } => Row::new("two_step.passkey_removed", Some(user)),
+            Self::RecoveryCodesReplaced { user } => {
+                Row::new("two_step.recovery_codes_replaced", Some(user))
+            }
+            Self::TwoStepResetByAdmin {
+                admin,
+                member,
+                company,
+            } => Row {
+                subject_user: Some(member),
+                ..Row::new("two_step.reset_by_admin", Some(admin)).company(Some(company))
+            },
+            Self::TwoStepResetByOperator { user } => Row {
+                subject_user: Some(user),
+                ..Row::new("two_step.reset_by_operator", None)
+            },
+            Self::PasswordChanged { user } => Row::new("password.changed", Some(user)),
+            Self::PasswordResetRequested { user } => Row::new("password.reset_requested", user),
+            Self::PasswordReset { user } => Row::new("password.reset", Some(user)),
+            Self::ReentryLocked { user } => {
+                Row::new("reentry.locked", Some(user)).reason(Reason::ReentryLocked)
+            }
+            Self::AccessRefused {
+                user,
+                company,
+                reason,
+            } => Row::new("access.refused", Some(user))
+                .company(company)
+                .reason(reason),
+            Self::Switched { user, from, to } => Row {
+                other_company: Some(from),
+                ..Row::new("company.switched", Some(user)).company(Some(to))
+            },
+            Self::SwitchRefused {
+                user,
+                from,
+                to,
+                reason,
+            } => Row {
+                other_company: Some(from),
+                ..Row::new("company.switch_refused", Some(user))
+                    .company(Some(to))
+                    .reason(reason)
+            },
+            Self::MovedOffUnavailable { user, from, to } => Row {
+                other_company: Some(from),
+                ..Row::new("company.moved_off_unavailable", Some(user)).company(Some(to))
+            },
+            Self::CompanyCreated { staff, company } => {
+                Row::new("console.company_created", Some(staff)).company(Some(company))
+            }
+            Self::CompanySuspended { staff, company } => {
+                Row::new("console.company_suspended", Some(staff)).company(Some(company))
+            }
+            Self::CompanyReactivated { staff, company } => {
+                Row::new("console.company_reactivated", Some(staff)).company(Some(company))
+            }
+            Self::FirstAdminInvited { staff, company } => {
+                Row::new("console.first_admin_invited", Some(staff)).company(Some(company))
+            }
+            Self::FirstAdminInvitationResent { staff, company } => {
+                Row::new("console.first_admin_invitation_resent", Some(staff))
+                    .company(Some(company))
+            }
+            Self::FirstAdminInvitationCancelled { staff, company } => {
+                Row::new("console.first_admin_invitation_cancelled", Some(staff))
+                    .company(Some(company))
+            }
+            Self::StaffCreated { staff } => Row {
+                subject_user: Some(staff),
+                ..Row::new("console.staff_created", None)
+            },
+        }
+    }
+}
+
+/// Keep where the current request came from, for every row written while
+/// it runs. Called by the `remember_origin` middleware, and by tests.
+pub fn remember(origin: &Origin) {
+    context::add_hidden(ORIGIN, origin);
+}
+
+/// Add `event` to the Security log. It commits on its own, outside any
+/// company transaction.
 ///
 /// # Errors
 ///
-/// Returns the database's error.
-pub async fn record(event: Event, origin: Option<&Origin>) -> laravel::Result<()> {
-    let (name, actor, company, other) = event.parts();
+/// Returns the database's error: an action that changes something, or
+/// starts a session, must not go ahead without its row (D-148).
+pub async fn record(event: Event) -> laravel::Result<()> {
+    let Row {
+        event,
+        actor,
+        subject_user,
+        company,
+        other_company,
+        reason,
+    } = event.row();
     let id = str::ulid();
-    let ip = origin.map(|origin| origin.ip().to_string());
-    let device = origin.map(Origin::device);
+    let origin = context::get_hidden::<Origin>(ORIGIN);
+    let ip = origin.as_ref().map(|origin| origin.ip().to_string());
+    let device = origin.as_ref().map(Origin::device);
+    let reason = reason.map(Reason::name);
     db::query!(
-        "SELECT security_add({id}, {name}, {actor}, {company}, {other}, {ip}::inet, {device})"
+        "SELECT security_add({id}, {event}, {actor}, {subject_user}, {company}, {other_company},
+                             {reason}, {ip}::inet, {device})"
     )
     .statement()
     .await?;
     Ok(())
+}
+
+/// Add a refusal or failure to the Security log. The refusal stands either
+/// way, so a row that cannot be written is reported, not returned (D-148).
+pub async fn record_refusal(event: Event) {
+    if let Err(error) = record(event).await {
+        laravel::report(error);
+    }
 }

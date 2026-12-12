@@ -163,7 +163,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks
 
 ## 5. The current suite
 
-245 Rust tests, 20 front-end unit tests and 2 doc examples (`cargo test --doc`, which coverage does not run):
+246 Rust tests, 20 front-end unit tests and 2 doc examples (`cargo test --doc`, which coverage does not run):
 
 | File | Tests | What they prove |
 |---|---|---|
@@ -204,7 +204,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks
 | `tests/switch_log.rs` | 1 | **Switches in the app log (W1.5, D-146).** A switch and a refused switch step are each logged once, with the person and both companies, read with `tests/support/logs.rs`. A binary of its own: `tracing` remembers per log line whether anyone listens, and a test running at the same time in the same process can make a line forget a listener on another thread |
 | `tests/people.rs` | 5 | **The People page (W1.4, D-145).** Only admins reach it; it lists members with their roles, the company's roles and the invitations waiting, with whether each has expired; a bad invitation is refused with its reason; sending and re-sending need a re-entry, cancelling does not; the admin sees the same answer whether or not the address has an account |
 | `tests/home.rs` | 1 | The welcome page renders |
-| `tests/security_log.rs` | 2 | **Our Security log (W2.4, D-147).** Each event is stored with its name and ids only (the person, the company, the company a switch left) and, with a request, the IP address and device; the app adds rows with no company set and inside a company's transaction, but reading, changing, deleting and truncating are refused by reason; the owner cannot change, delete or truncate them either |
+| `tests/security_log.rs` | 3 | **Our Security log (W1.10, W2.4, D-147, D-148).** Every event is stored with its fixed name, the person, the person it was about, the companies and its reason from a fixed list; outside a request a row has no origin, and during one it records the IP address and device the middleware kept in the request's context; the app adds rows with no company set and inside a company's transaction, but reading, changing, deleting and truncating are refused by reason, as are typed text in an event name or a reason; the owner cannot change, delete or truncate them either |
 | `tests/log_markers.rs` | 1 | **Nothing typed reaches a log row (W2.4, D-147).** Every event that carries text is written with markers (a title, a filename, a detail value, a reason, a name, an email address, and a user agent) through the typed writer, a real invitation, a view, a download and a Security log event; no column of any Activity log entry or Security log row holds a marker, while the payloads do, proving they were planted. Fails if the writer copies a payload into the entry or stores the raw user agent |
 | `src/reentry.rs` (doc example) | 1 | **`compile_fail`:** a password re-entry proof cannot be made by hand outside `src/reentry.rs`, so role changes cannot be called without a re-entry (W1.9) |
 | `src/activity.rs` (doc example) | 1 | **`compile_fail`:** a `Logged` receipt cannot be made by hand outside `src/activity.rs`, so nothing can be served without its committed log entry (W2.4, D-060, D-147) |

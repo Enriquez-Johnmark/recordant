@@ -149,12 +149,10 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
         let _receipt =
             activity::record_access(company, rosa.id, access, document, 1, &origin).await?;
     }
-    security::record(
-        security::Event::SignInLocked {
-            user: Some(rosa.id),
-        },
-        Some(&origin),
-    )
+    security::remember(&origin);
+    security::record(security::Event::SignInLocked {
+        user: Some(rosa.id),
+    })
     .await?;
 
     for marker in MARKERS {

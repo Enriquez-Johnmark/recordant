@@ -4,7 +4,7 @@ use laravel::inertia;
 use laravel::model;
 use laravel::validation::PasswordRule;
 
-use crate::http::middleware::HandleInertiaRequests;
+use crate::http::middleware::{HandleInertiaRequests, remember_origin};
 use crate::models::User;
 use crate::{passwords, routes};
 
@@ -26,6 +26,9 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_middleware(|middleware, _| {
             middleware.web(|web| {
+                // First, so every Security log row written later in the
+                // request knows where it came from (W1.10, D-148).
+                web.prepend(remember_origin);
                 web.append(inertia::middleware(HandleInertiaRequests));
             });
         })

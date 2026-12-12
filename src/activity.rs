@@ -22,8 +22,9 @@
 use std::net::IpAddr;
 
 use laravel::db::{self, Transaction};
+use laravel::http::Request;
 use laravel::str::{self, Ulid};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::abilities::{Abilities, Ability};
@@ -349,8 +350,9 @@ impl Access {
 
 /// Where an access came from: its IP address, and its device described as
 /// the Account page describes it ("Chrome on Windows"). Only access entries
-/// record these (D-147); the database refuses them on any other entry.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// record these (D-147); the database refuses them on any other entry. The
+/// Security log records them for every row written during a request (D-148).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Origin {
     ip: IpAddr,
     device: String,
@@ -364,6 +366,15 @@ impl Origin {
             ip,
             device: sessions::describe_device(user_agent),
         }
+    }
+
+    /// Where `request` came from.
+    #[must_use]
+    pub fn of(request: &Request) -> Self {
+        Self::new(
+            request.ip(),
+            request.header("user-agent").unwrap_or_default(),
+        )
     }
 
     /// The IP address, for the Security log's writer.
