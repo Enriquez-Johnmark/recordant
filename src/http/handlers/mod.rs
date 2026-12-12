@@ -6,6 +6,7 @@ pub mod home;
 pub mod inbox;
 pub mod passkeys;
 pub mod passwords;
+pub mod people;
 pub mod reentry;
 pub mod uploads;
 pub mod verification;

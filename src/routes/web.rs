@@ -3,8 +3,8 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    account, auth, authenticator, console, home, inbox, passkeys, passwords, reentry, uploads,
-    verification,
+    account, auth, authenticator, console, home, inbox, passkeys, passwords, people, reentry,
+    uploads, verification,
 };
 use crate::http::middleware::{end_long_sessions, require_staff};
 
@@ -109,6 +109,14 @@ pub fn routes(route: &mut Router) {
                 route.post("/uploads/{upload}/parts", uploads::sign_parts);
                 route.post("/uploads/{upload}/complete", uploads::complete);
                 route.delete("/uploads/{upload}", uploads::abort);
+
+                // People (W1.4, D-145): admins invite. Sending counts toward
+                // 20 an hour per person in the handler, not in a throttle,
+                // so a refused form does not count.
+                route.get("/people", people::show);
+                route.post("/people/invitations", people::invite);
+                route.post("/people/invitations/{invitation}/resend", people::resend);
+                route.delete("/people/invitations/{invitation}", people::cancel);
             });
 
             // Our staff console (W1.1). Staff accounts are verified when they are

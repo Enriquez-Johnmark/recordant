@@ -167,6 +167,27 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         None,
     ),
     ("GET", "/inbox", Sweep::OnlyOwn, Some(Ability::Use)),
+    ("GET", "/people", Sweep::OnlyOwn, Some(Ability::Admin)),
+    (
+        "POST",
+        "/people/invitations",
+        Sweep::NoCompanyData(
+            "invites someone into the signed-in company; takes no id (tests/invitations.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/people/invitations/{invitation}/resend",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "DELETE",
+        "/people/invitations/{invitation}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
     (
         "POST",
         "/inbox/{document}/file",
@@ -365,7 +386,12 @@ async fn call_as(
     route: &str,
     uri: &str,
 ) -> TestResponse {
-    let session = json!({ "company_id": company.to_string() });
+    // A recent password re-entry (W1.9), so routes that need one reach
+    // their company check.
+    let session = json!({
+        "company_id": company.to_string(),
+        "reentry.confirmed_at": laravel::now().timestamp().as_second(),
+    });
     match (method, route) {
         ("GET", _) => app.get(uri).acting_as(person).with_session(session).await,
         ("POST", "/inbox/{document}/file") => {
@@ -409,9 +435,23 @@ async fn call_as(
                 .form([("name", "Taken Over"), ("legal_name", "Taken Over Inc.")])
                 .await
         }
+        ("POST", "/people/invitations") => {
+            // Any well-formed role id: the ability check comes first.
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([
+                    ("name", "Ana Reyes"),
+                    ("email", "ana.reyes@example.test"),
+                    ("role", company.to_string().as_str()),
+                ])
+                .await
+        }
         (
             "POST",
-            "/console/companies/{company}/suspend" | "/console/companies/{company}/reactivate",
+            "/console/companies/{company}/suspend"
+            | "/console/companies/{company}/reactivate"
+            | "/people/invitations/{invitation}/resend",
         ) => app.post(uri).acting_as(person).with_session(session).await,
         _ => panic!("the sweep does not know how to call {method} {route}: add it to `call`"),
     }
@@ -431,6 +471,43 @@ fn with_id(route: &str, id: Ulid) -> String {
     uri
 }
 
+/// One open invitation in each company (W1.4), to the same address, so only
+/// the company filter tells them apart. Returns each company's ids with its
+/// invitation's.
+async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> {
+    let mut ids = Vec::new();
+    for side in [&pair.a, &pair.b] {
+        let company = side.company;
+        let id = laravel::str::ulid();
+        let token = app::invitations::hash(&laravel::str::random(40));
+        let admin = pair.both.id;
+        db::query!(
+            "INSERT INTO invitations (company_id, id, email, name, role_id, token_hash, invited_by, sent_at, expires_at)
+             SELECT {company}, {id}, 'ana.reyes@example.test', 'Ana Reyes', r.id, {token}, {admin},
+                    now(), now() + interval '7 days'
+             FROM roles r WHERE r.company_id = {company} AND r.name = 'Staff'"
+        )
+        .insert()
+        .await?;
+        let mut side_ids = side.ids();
+        side_ids.push(id);
+        ids.push(side_ids);
+    }
+    let b = ids.pop().expect("B's ids");
+    let a = ids.pop().expect("A's ids");
+    Ok((a, b))
+}
+
+/// Something only company A's page shows, so "nothing of B" means something.
+fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
+    match route {
+        "/inbox" => pair.a.ready_upload.to_string(),
+        // The People page lists A's open invitation (the last id).
+        "/people" => a_ids.last().expect("A's invitation").to_string(),
+        _ => panic!("no marker of company A's data for {route}: add one to `own_marker`"),
+    }
+}
+
 /// Everything company B holds, as text, to show the sweep changed nothing.
 async fn snapshot(company: Ulid) -> laravel::Result<String> {
     let state: Option<String> = db::query!(
@@ -440,6 +517,7 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'uploads', (SELECT json_agg(u ORDER BY u.id) FROM uploads u WHERE u.company_id = {company}),
             'log', (SELECT json_agg(l ORDER BY l.id) FROM audit_log l WHERE l.company_id = {company}),
             'members', (SELECT json_agg(m ORDER BY m.user_id) FROM memberships m WHERE m.company_id = {company}),
+            'invitations', (SELECT json_agg(i ORDER BY i.id) FROM invitations i WHERE i.company_id = {company}),
             'company', (SELECT row_to_json(c) FROM companies c WHERE c.id = {company}),
             'companies', (SELECT count(*) FROM companies)
          )::text"
@@ -453,10 +531,10 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
 /// in A. The page echoes the requested URI (Inertia's `url`), which may carry
 /// a foreign id the person typed; that echo is removed first, and nothing else.
 #[track_caller]
-fn shows_nothing_of_b(response: &TestResponse, pair: &Pair, uri: &str) {
+fn shows_nothing_of_b(response: &TestResponse, pair: &Pair, foreign: &[Ulid], uri: &str) {
     let echo = format!("\"url\":\"{}\"", uri.replace('/', "\\/"));
     let body = response.text().replace(&echo, "");
-    let mut markers: Vec<String> = pair.b.ids().iter().map(ToString::to_string).collect();
+    let mut markers: Vec<String> = foreign.iter().map(ToString::to_string).collect();
     markers.push(pair.b.name.to_owned());
     markers.push(pair.b.colleague_email.to_owned());
     for marker in markers {
@@ -470,8 +548,8 @@ fn shows_nothing_of_b(response: &TestResponse, pair: &Pair, uri: &str) {
 #[laravel::test]
 async fn company_a_never_reaches_company_b(app: Application) -> laravel::Result<()> {
     let pair = look_alike::create().await?;
+    let (a_ids, foreign) = invite_in_both(&pair).await?;
     let before = snapshot(pair.b.company).await?;
-    let foreign = pair.b.ids();
 
     for (method, route, sweep, _) in ROUTES {
         match sweep {
@@ -491,13 +569,13 @@ async fn company_a_never_reaches_company_b(app: Application) -> laravel::Result<
                 let page = call(&app, &pair, method, route, route).await;
                 page.assert_ok();
                 // The page really shows A's data, so "nothing of B" means something.
-                page.assert_see(&pair.a.ready_upload.to_string());
-                shows_nothing_of_b(&page, &pair, route);
+                page.assert_see(&own_marker(route, &pair, &a_ids));
+                shows_nothing_of_b(&page, &pair, &foreign, route);
                 for id in &foreign {
                     let uri = format!("{route}?item={id}");
                     let page = call(&app, &pair, method, route, &uri).await;
                     page.assert_ok();
-                    shows_nothing_of_b(&page, &pair, &uri);
+                    shows_nothing_of_b(&page, &pair, &foreign, &uri);
                 }
             }
             Sweep::StaffOnly => {
@@ -526,7 +604,7 @@ async fn company_a_never_reaches_company_b(app: Application) -> laravel::Result<
                 );
                 if method.split('|').any(|m| m == "GET") && !route.contains('{') {
                     let page = call(&app, &pair, "GET", route, route).await;
-                    shows_nothing_of_b(&page, &pair, route);
+                    shows_nothing_of_b(&page, &pair, &foreign, route);
                 }
             }
         }
@@ -563,6 +641,7 @@ async fn a_role_without_the_ability_reaches_nothing(app: Application) -> laravel
     fixtures::role(pair.a.company, "No abilities", &[]).await?;
     let ana = fixtures::user("Ana Lim", "ana@delacruz.test").await?;
     fixtures::member(pair.a.company, ana.id, "No abilities").await?;
+    let (a_ids, _) = invite_in_both(&pair).await?;
     let before = snapshot(pair.a.company).await?;
 
     for (method, route, sweep, needs) in ROUTES {
@@ -574,11 +653,7 @@ async fn a_role_without_the_ability_reaches_nothing(app: Application) -> laravel
         }
         let Some(ability) = needs else { continue };
         let uris: Vec<String> = if route.contains('{') {
-            pair.a
-                .ids()
-                .into_iter()
-                .map(|id| with_id(route, id))
-                .collect()
+            a_ids.iter().map(|id| with_id(route, *id)).collect()
         } else {
             vec![(*route).to_owned()]
         };
@@ -617,6 +692,7 @@ async fn an_unverified_person_reaches_no_company_route(app: Application) -> lara
     let pair = look_alike::create().await?;
     let new = fixtures::unverified_user("Nora Cruz", "nora@delacruz.test").await?;
     fixtures::member(pair.a.company, new.id, "Admin").await?;
+    let (a_ids, _) = invite_in_both(&pair).await?;
     let before = snapshot(pair.a.company).await?;
 
     for (method, route, _, ability) in ROUTES {
@@ -624,11 +700,7 @@ async fn an_unverified_person_reaches_no_company_route(app: Application) -> lara
             continue;
         }
         let uris: Vec<String> = if route.contains('{') {
-            pair.a
-                .ids()
-                .into_iter()
-                .map(|id| with_id(route, id))
-                .collect()
+            a_ids.iter().map(|id| with_id(route, *id)).collect()
         } else {
             vec![(*route).to_owned()]
         };
