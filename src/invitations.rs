@@ -708,9 +708,13 @@ pub async fn accept_as_new_person(
 }
 
 /// What happened when someone signed in followed a link.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Joining {
-    Joined,
+    /// Joined this company, named so the page can say which (W1.5).
+    Joined {
+        company_id: Ulid,
+        company: String,
+    },
     /// The link no longer works.
     Gone,
     /// The invitation is for another address.
@@ -759,10 +763,13 @@ pub async fn join(token: &str, user: &User) -> laravel::Result<Joining> {
         )
         .update()
         .await?;
-        Ok(Joining::Joined)
+        Ok(Joining::Joined {
+            company_id: opened.company_id,
+            company: opened.company.clone(),
+        })
     })
     .await?;
-    if joining == Joining::Joined {
+    if matches!(joining, Joining::Joined { .. }) {
         tracing::info!(target: "recordant::security", user_id, company_id = %opened.company_id, "invitation accepted");
     }
     Ok(joining)

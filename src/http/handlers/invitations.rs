@@ -112,30 +112,23 @@ pub async fn join(
     user: Authenticated<User>,
     Params(token): Params<String>,
 ) -> laravel::Result<Redirect> {
-    let opened = invitations::open(&token).await?;
     match invitations::join(&token, &user).await? {
-        Joining::Joined => {
-            let Some(opened) = opened else {
-                return Ok(Redirect::to("/inbox"));
-            };
+        Joining::Joined {
+            company_id,
+            company,
+        } => {
             // Someone already working in another company confirms it's them
             // before working in the new one, as for any switch, or stays
             // where they are (W1.5, D-146).
             if tenancy::companies_of(user.id).await?.len() > 1 {
                 inertia::flash(
                     "status",
-                    format!(
-                        "You've joined {}. Confirm it's you to start working there.",
-                        opened.company
-                    ),
+                    format!("You've joined {company}. Confirm it's you to start working there."),
                 )?;
-                return Ok(Redirect::to(format!(
-                    "/companies/{}/switch",
-                    opened.company_id
-                )));
+                return Ok(Redirect::to(format!("/companies/{company_id}/switch")));
             }
             // The Inbox shows its messages as a toast.
-            inertia::flash("toast", format!("You've joined {}.", opened.company))?;
+            inertia::flash("toast", format!("You've joined {company}."))?;
             Ok(Redirect::to("/inbox"))
         }
         Joining::AlreadyMember => {

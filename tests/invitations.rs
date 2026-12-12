@@ -604,7 +604,13 @@ async fn an_address_with_an_account_signs_in_to_join(_app: Application) -> larav
     );
 
     // The person it is for joins, once.
-    assert_eq!(invitations::join(&token, &jose_b).await?, Joining::Joined);
+    assert_eq!(
+        invitations::join(&token, &jose_b).await?,
+        Joining::Joined {
+            company_id: pair.a.company,
+            company: pair.a.name.to_owned(),
+        }
+    );
     let companies = app::tenancy::company_ids_for(jose_b.id).await?;
     assert!(companies.contains(&pair.a.company));
     assert!(companies.contains(&pair.b.company));
@@ -650,7 +656,10 @@ async fn joining_verifies_the_address_and_refuses_members_and_staff(
 
     assert_eq!(
         invitations::join(&lea_token, &unverified).await?,
-        Joining::Joined
+        Joining::Joined {
+            company_id: pair.a.company,
+            company: pair.a.name.to_owned(),
+        }
     );
     let lea = User::find(unverified.id).await?.expect("Lea");
     assert!(
