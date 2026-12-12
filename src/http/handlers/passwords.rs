@@ -86,14 +86,12 @@ pub async fn reset_password(
     passwords: Passwords<User>,
     Valid(form): Valid<ResetPassword>,
 ) -> laravel::Result<Redirect> {
-    passwords
+    let user = passwords
         .reset(&form.email, &form.token, &form.password)
         .await?;
     // Whoever holds the mailbox may sign in again at once (W1.3).
     lockout::unlock(&form.email).await?;
-    if let Some(user) = User::with_email(&form.email).await? {
-        security::record(Event::PasswordReset { user: user.id }).await?;
-    }
+    security::record(Event::PasswordReset { user: user.id }).await?;
     inertia::flash(
         "status",
         "Your password has been changed. Sign in with the new one.",
