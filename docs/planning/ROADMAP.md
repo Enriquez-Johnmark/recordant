@@ -227,7 +227,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W1.1](#w11--companies-and-our-staff-console) | Companies and our staff console | F1.1, F1.13 | W1.2 | Done |
 | [W1.2](#w12--fail-closed-company-guard-and-row-level-security) | Fail-closed company guard and row-level security | F1.8, F1.9, F1.10 | W0.8 | Done |
 | [W1.3](#w13--login-verification-reset-and-lockout) | Login, verification, reset and lockout | F1.4 | W1.2 | Done |
-| [W1.4](#w14--invitations) | Invitations | F1.2 | W1.1, W1.3 | Pending |
+| [W1.4](#w14--invitations) | Invitations | F1.2 | W1.1, W1.3 | In progress |
 | [W1.5](#w15--several-companies-per-user-and-the-company-switcher) | Several companies per user and the company switcher | F1.3 | W1.4, W1.6 | Pending |
 | [W1.6](#w16--mfa-authenticator-app-passkeys-recovery) | MFA: authenticator app, passkeys, recovery | F1.5 | W1.3 | Done |
 | [W1.7](#w17--sessions) | Sessions | F1.6 | W1.3 | Done |
@@ -716,13 +716,15 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 
 #### W1.4 — Invitations
 
-**Status:** Pending · **Features:** F1.2 · **Decisions:** D-124 · **Depends on:** W1.1, W1.3
+**Status:** In progress · **Features:** F1.2 · **Decisions:** D-124, D-145 · **Depends on:** W1.1, W1.3
 
 **Objective:** Company admins bring users in by email.
 
 **Scope**
-- Invite by email with a role; the invitation expires; it can be re-sent or cancelled.
-- The invited person sets a password (or joins with an existing account, see W1.5).
+- A minimal People page for admins: members and their roles, pending invitations, Invite, Re-send and Cancel (D-145). Role changes and deactivation stay with W7.1.
+- Invite by email with a name and a role, with a password re-entry; the link works once, for 7 days; re-sending replaces it; one pending invitation per address per company; at most 50 pending per company and 20 sends an hour per admin.
+- The invited person checks their name and sets a password, then sets up two-step sign-in; someone who already has an account signs in to join, and the admin is never told which.
+- Our staff invite a new company's first admin from the console.
 
 **Acceptance criteria**
 - [ ] An expired or cancelled invitation can't be used.
@@ -1609,7 +1611,7 @@ Goal: everything needed to run our own company on Recordant. **Ends with:** Gate
 **Scope**
 - Settings: Cebuano OCR, link types, idle time, default Folders per Document type. (Two-step sign-in is required for everyone, so there is no switch for it: D-144.)
 - A member's two-step sign-in can be reset here, through `factors::reset_member` (W1.6): admins only, logged, password re-entry, and only for someone in no other company.
-- Users: invite, deactivate, roles, abilities, Inbox reviewers.
+- Users: deactivate, roles, abilities, Inbox reviewers, on the People page that W1.4 starts with members and invitations (D-145).
 
 **Acceptance criteria**
 - [ ] Each setting takes effect and is logged with old and new values.

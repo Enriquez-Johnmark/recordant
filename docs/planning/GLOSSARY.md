@@ -14,6 +14,10 @@ _Avoid_: Tenant, account, organisation, workspace
 A user's place in a Company, with that Company's roles and Folder access. One user may belong to several Companies and switches between them; each request works in one Company only (D-124).
 _Avoid_: Account, seat, tenant user
 
+**Invitation**:
+An emailed link that brings a person into one Company with one role, sent by that Company's admin, or by Recordant staff for a new Company's first admin. It works once, for 7 days; re-sending replaces the link. A person who already has an account signs in to accept it (D-145).
+_Avoid_: Sign-up, registration, invite code
+
 **Suspended company**:
 A Company whose people cannot sign in, set by Recordant staff. Every record is kept, and reactivating it restores access unchanged.
 _Avoid_: Deleted company, disabled company, closed account
