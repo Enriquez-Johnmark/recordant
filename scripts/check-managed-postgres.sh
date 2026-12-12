@@ -124,6 +124,14 @@ BEGIN
     IF (SELECT count(*) FROM roles) <> 6 THEN
         RAISE EXCEPTION 'the console did not give both companies their three preset roles';
     END IF;
+    -- And each its General Folder, with Staff on Contribute and Viewer on
+    -- View (W2.7, D-151).
+    IF (SELECT count(*) FROM folders WHERE name = 'General' AND parent_id IS NULL AND acl_folder_id = id) <> 2
+       OR (SELECT string_agg(r.name || ':' || g.level, ',' ORDER BY r.name)
+           FROM folder_grants g JOIN roles r ON r.company_id = g.company_id AND r.id = g.role_id
+           WHERE g.company_id = acme) IS DISTINCT FROM 'Staff:contribute,Viewer:view' THEN
+        RAISE EXCEPTION 'the console did not give each company its General Folder and grants';
+    END IF;
 
     -- The console's role reads no document content (D-095).
     SET LOCAL ROLE recordant_console;
@@ -228,4 +236,24 @@ invited=$(as_app -At \
 [[ "$invited" == $'t\nsent\nhas_members\n01KC0000000000000000000CRM\n1' ]] || { echo "The console's first-admin invitation did not work as the app's login (got: $invited)" >&2; exit 1; }
 refused_as_app "no company is set" "SELECT count(*) FROM invitations"
 
-echo "Managed PostgreSQL check passed: provisioned roles, migrations as an ordinary user, isolation and sign-in lookup hold, users are scoped to their company, the console invites first admins, no company means an error, and the app's login cannot escape."
+# Folders (W2.7, D-151): two moves at the same moment, each putting one
+# Folder inside the other, cannot both succeed. Moves in a company take
+# turns, so the second sees the first and refuses; without that, each would
+# check the tree as it was and together they would make a loop.
+ACME=01KC0000000000000000000ACM
+in_acme() { as_app -At -c "BEGIN" -c "SELECT set_config('app.company_id', '$ACME', true)" "$@" -c "COMMIT"; }
+in_acme -c "INSERT INTO folders (company_id, id, name) VALUES ('$ACME', '01KC000000000000000000FDRA', 'Leases'), ('$ACME', '01KC000000000000000000FDRB', 'Permits')" >/dev/null
+in_acme -c "UPDATE folders SET parent_id = '01KC000000000000000000FDRB' WHERE id = '01KC000000000000000000FDRA'" -c "SELECT pg_sleep(2)" >/dev/null &
+first=$!
+sleep 0.5
+if out=$(in_acme -c "UPDATE folders SET parent_id = '01KC000000000000000000FDRA' WHERE id = '01KC000000000000000000FDRB'" 2>&1); then
+  wait "$first" || true
+  echo "Two moves at the same moment put two Folders inside each other." >&2
+  exit 1
+fi
+wait "$first"
+grep -q "a Folder cannot go inside itself" <<<"$out" || { echo "The second move was refused for the wrong reason: $out" >&2; exit 1; }
+placed=$(admin_check_db -At -c "SELECT string_agg(name || ':' || coalesce(parent_id, '-'), ',' ORDER BY name) FROM folders WHERE company_id = '$ACME' AND name IN ('Leases', 'Permits')")
+[[ "$placed" == "Leases:01KC000000000000000000FDRB,Permits:-" ]] || { echo "After the two moves the Folders stand as $placed" >&2; exit 1; }
+
+echo "Managed PostgreSQL check passed: provisioned roles, migrations as an ordinary user, isolation and sign-in lookup hold, users are scoped to their company, the console invites first admins, no company means an error, the app's login cannot escape, and two Folder moves at once cannot make a loop."
