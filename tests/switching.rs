@@ -3,11 +3,21 @@
 //! active companies; every switch asks for the second step again, and tabs
 //! still on the old company are refused.
 
+mod support;
+
+use app::http::handlers::switching::{WRONG_CODE, WRONG_PASSKEY};
+use app::lockout::LOCKED;
+use app::models::User;
 use app::tenancy::{self, Named};
-use app::testing::{fixtures, look_alike};
+use app::testing::{fixtures, look_alike, reentered};
+use app::{mfa, passkeys, recovery};
 use laravel::db;
 use laravel::str::Ulid;
+use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use serde_json::Value;
+use support::passkey::Device;
+use webauthn_rs::prelude::RegisterPublicKeyCredential;
 
 /// Mark `user`'s membership of `company` as used `minutes_ago`, as the app
 /// role does inside that company.
@@ -110,5 +120,413 @@ async fn the_switcher_names_only_the_persons_active_companies(
         .select()
         .await?;
     assert_eq!(tenancy::companies_of(pair.both.id).await?, expected[1..]);
+    Ok(())
+}
+
+/// Sign `user` in, then give them an authenticator app whose secret the test
+/// knows, with no code used yet. Returns the session and the secret.
+async fn signed_in(app: &Application, user: &User) -> laravel::Result<(TestResponse, String)> {
+    let device = fixtures::sign_in(app, user, fixtures::PASSWORD).await?;
+    let secret = mfa::new_secret();
+    let encrypted = mfa::encrypt(&secret)?;
+    db::query!(
+        "UPDATE users SET mfa_secret = {encrypted}, mfa_last_step = NULL WHERE id = {user.id}"
+    )
+    .update()
+    .await?;
+    Ok((device, secret))
+}
+
+/// The right code now.
+fn right(secret: &str) -> String {
+    mfa::code_at(secret, mfa::now()).expect("a code")
+}
+
+/// A well-formed code from ten minutes ahead: never valid now.
+fn wrong(secret: &str) -> String {
+    mfa::code_at(secret, mfa::now() + 600).expect("a code")
+}
+
+fn switch(company: Ulid) -> String {
+    format!("/companies/{company}/switch")
+}
+
+async fn with_code(
+    app: &Application,
+    device: &TestResponse,
+    company: Ulid,
+    code: &str,
+) -> TestResponse {
+    app.post(switch(company))
+        .with_cookies_from(device)
+        .from(&switch(company))
+        .form([("code", code)])
+        .await
+}
+
+/// The company the Inbox is drawn for.
+async fn working_in(app: &Application, device: &TestResponse, name: &str) {
+    app.get("/inbox")
+        .with_cookies_from(device)
+        .await
+        .assert_inertia()
+        .component("Inbox")
+        .equals("company", name);
+}
+
+/// Give `user` a passkey on `device`, as someone who added one before.
+async fn with_passkey(user: &User, device: &mut Device) -> laravel::Result<()> {
+    let (options, state) = passkeys::start_registration(user, &[])?;
+    let answer = device.register(&serde_json::to_value(&options)?).await;
+    let answer: RegisterPublicKeyCredential = serde_json::from_value(answer)?;
+    let passkey = passkeys::finish_registration(&answer, &state)
+        .map_err(|error| laravel::Error::msg(error.to_string()))?;
+    passkeys::store(user.id, "Phone", &passkey).await?;
+    Ok(())
+}
+
+async fn passkey_options(app: &Application, device: &TestResponse, company: Ulid) -> TestResponse {
+    app.post(format!("{}/passkey/options", switch(company)))
+        .with_cookies_from(device)
+        .header("Accept", "application/json")
+        .await
+}
+
+async fn with_passkey_answer(
+    app: &Application,
+    device: &TestResponse,
+    company: Ulid,
+    credential: &Value,
+) -> TestResponse {
+    app.post(format!("{}/passkey", switch(company)))
+        .with_cookies_from(device)
+        .from(&switch(company))
+        .form([("credential", credential.to_string())])
+        .await
+}
+
+#[laravel::test]
+async fn a_switch_asks_for_a_fresh_code_and_moves_every_page_to_the_other_company(
+    app: Application,
+) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let (a, b) = (pair.a.company, pair.b.company);
+    let (device, secret) = signed_in(&app, &pair.both).await?;
+    working_in(&app, &device, pair.a.name).await;
+
+    app.get(switch(b))
+        .with_cookies_from(&device)
+        .await
+        .assert_inertia()
+        .component("companies/Switch")
+        .equals("company.id", b.to_string())
+        .equals("company.name", pair.b.name)
+        .equals("current", pair.a.name)
+        .equals("app", true)
+        .equals("passkey", false);
+
+    // A wrong code changes nothing.
+    with_code(&app, &device, b, &wrong(&secret))
+        .await
+        .assert_invalid_messages(&[("code", WRONG_CODE)]);
+    working_in(&app, &device, pair.a.name).await;
+
+    // The right one lands on B's Inbox, and says so.
+    let code = right(&secret);
+    let switched = with_code(&app, &device, b, &code).await;
+    switched.assert_redirect_to("/inbox");
+    app.get("/inbox")
+        .with_cookies_from(&switched)
+        .await
+        .assert_inertia()
+        .equals("company", pair.b.name)
+        .flash("toast", format!("You're now working in {}.", pair.b.name));
+
+    // Every page is B's now: B's records answer, A's are not found.
+    let inbox = app.get("/inbox").with_cookies_from(&device).await;
+    assert!(inbox.text().contains(&pair.b.ready_upload.to_string()));
+    assert!(!inbox.text().contains(&pair.a.ready_upload.to_string()));
+    app.get(format!("/uploads/{}", pair.b.ready_upload))
+        .with_cookies_from(&device)
+        .await
+        .assert_ok();
+    app.get(format!("/uploads/{}", pair.a.ready_upload))
+        .with_cookies_from(&device)
+        .await
+        .assert_status(404);
+
+    // Switching back asks again: the code just used does not work twice.
+    with_code(&app, &device, a, &code)
+        .await
+        .assert_invalid_messages(&[("code", WRONG_CODE)]);
+    working_in(&app, &device, pair.b.name).await;
+    app.travel(30.seconds());
+    with_code(&app, &device, a, &right(&secret))
+        .await
+        .assert_redirect_to("/inbox");
+    working_in(&app, &device, pair.a.name).await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn signing_in_lands_in_the_company_worked_in_last(app: Application) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let (device, secret) = signed_in(&app, &pair.both).await?;
+    // A first sign-in: the oldest company.
+    working_in(&app, &device, pair.a.name).await;
+
+    with_code(&app, &device, pair.b.company, &right(&secret))
+        .await
+        .assert_redirect_to("/inbox");
+    app.post("/logout").with_cookies_from(&device).await;
+
+    app.travel(1.minutes());
+    let again = fixtures::sign_in(&app, &pair.both, fixtures::PASSWORD).await?;
+    working_in(&app, &again, pair.b.name).await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_recovery_code_does_not_switch(app: Application) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let (device, _) = signed_in(&app, &pair.both).await?;
+    let codes = recovery::replace(&reentered(), pair.both.id).await?;
+
+    with_code(&app, &device, pair.b.company, &codes[0])
+        .await
+        .assert_invalid_messages(&[("code", WRONG_CODE)]);
+    working_in(&app, &device, pair.a.name).await;
+    // Nor was it used up.
+    assert_eq!(recovery::remaining(pair.both.id).await?, 10);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_switch_ends_the_password_reentry(app: Application) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let (device, secret) = signed_in(&app, &pair.both).await?;
+
+    // Signing in started the ten minutes of a re-entry (D-143)...
+    app.post("/account/recovery-codes")
+        .with_cookies_from(&device)
+        .from("/account")
+        .await
+        .assert_redirect_to("/account");
+
+    // ...and switching ends them.
+    with_code(&app, &device, pair.b.company, &right(&secret))
+        .await
+        .assert_redirect_to("/inbox");
+    app.post("/account/recovery-codes")
+        .with_cookies_from(&device)
+        .from("/account")
+        .await
+        .assert_invalid_messages(&[("reentry", app::reentry::NEEDED)]);
+    Ok(())
+}
+
+#[laravel::test]
+async fn wrong_switch_steps_are_slowed_count_toward_the_lockout_and_the_tenth_signs_out(
+    app: Application,
+) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let b = pair.b.company;
+    let (device, secret) = signed_in(&app, &pair.both).await?;
+
+    for _ in 0..5 {
+        with_code(&app, &device, b, &wrong(&secret))
+            .await
+            .assert_invalid_messages(&[("code", WRONG_CODE)]);
+    }
+    // Five a minute: the sixth is slowed down, even when right.
+    let slowed = with_code(&app, &device, b, &right(&secret)).await;
+    assert_eq!(slowed.status().as_u16(), 429);
+    app.travel(61.seconds());
+
+    for _ in 0..4 {
+        with_code(&app, &device, b, &wrong(&secret))
+            .await
+            .assert_invalid_messages(&[("code", WRONG_CODE)]);
+    }
+    app.travel(61.seconds());
+
+    // The tenth locks the address and ends this session, and says why.
+    let locked = with_code(&app, &device, b, &wrong(&secret)).await;
+    locked.assert_redirect_to("/login").assert_guest();
+    app.get("/login")
+        .with_cookies_from(&locked)
+        .await
+        .assert_inertia()
+        .flash("status", LOCKED);
+    app.get("/inbox")
+        .with_cookies_from(&device)
+        .await
+        .assert_redirect_to("/login");
+    app.post("/login")
+        .form([
+            ("email", pair.both.email.as_str()),
+            ("password", fixtures::PASSWORD),
+        ])
+        .await
+        .assert_invalid_messages(&[("email", LOCKED)]);
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_address_locked_elsewhere_cannot_switch_but_stays_signed_in(
+    app: Application,
+) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let b = pair.b.company;
+    let (device, secret) = signed_in(&app, &pair.both).await?;
+
+    // Someone else locks Maria's address from the sign-in page.
+    for host in 1..=10 {
+        app.post("/login")
+            .from("/login")
+            .with_ip([203, 0, 113, host])
+            .form([("email", pair.both.email.as_str()), ("password", "wrong")])
+            .await
+            .assert_invalid(&["email"]);
+    }
+
+    with_code(&app, &device, b, &right(&secret))
+        .await
+        .assert_invalid_messages(&[("code", LOCKED)]);
+    passkey_options(&app, &device, b).await.assert_status(422);
+    with_passkey_answer(&app, &device, b, &serde_json::json!({}))
+        .await
+        .assert_invalid_messages(&[("credential", LOCKED)]);
+    working_in(&app, &device, pair.a.name).await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_the_persons_other_active_companies_can_be_switched_to(
+    app: Application,
+) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let suspended = fixtures::company("Bago Hardware", "bago").await?;
+    fixtures::member(suspended, pair.both.id, "Viewer").await?;
+    db::query!("SELECT console_set_company_status({suspended}, 'suspended')")
+        .select()
+        .await?;
+    let strangers = fixtures::company("Aklan Rice Mill", "aklan").await?;
+    let (device, secret) = signed_in(&app, &pair.both).await?;
+
+    // The company she is in, one she is not in, a suspended one of hers and
+    // one that does not exist: all alike, and nothing is checked or spent.
+    for company in [pair.a.company, strangers, suspended, laravel::str::ulid()] {
+        app.get(switch(company))
+            .with_cookies_from(&device)
+            .await
+            .assert_status(404);
+        with_code(&app, &device, company, &right(&secret))
+            .await
+            .assert_status(404);
+        passkey_options(&app, &device, company)
+            .await
+            .assert_status(404);
+        with_passkey_answer(&app, &device, company, &serde_json::json!({}))
+            .await
+            .assert_status(404);
+    }
+    app.get("/companies/not-a-ulid/switch")
+        .with_cookies_from(&device)
+        .await
+        .assert_status(404);
+    working_in(&app, &device, pair.a.name).await;
+    // The code was never spent: it still switches.
+    with_code(&app, &device, pair.b.company, &right(&secret))
+        .await
+        .assert_redirect_to("/inbox");
+
+    // Jose works only for A; our staff work in no company.
+    let jose = User::query()
+        .filter(User::email.eq(pair.a.colleague_email))
+        .first()
+        .await?
+        .expect("Jose");
+    let ops = fixtures::staff("Ops", "ops@recordant.test").await?;
+    for person in [&jose, &ops] {
+        app.get(switch(pair.b.company))
+            .acting_as(person)
+            .await
+            .assert_status(404);
+    }
+
+    // A guest signs in first.
+    app.get(switch(pair.b.company))
+        .await
+        .assert_redirect_to("/login");
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_passkey_switches_and_only_the_persons_own_answer_counts(
+    app: Application,
+) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let (a, b) = (pair.a.company, pair.b.company);
+    let mut phone = Device::new();
+    with_passkey(&pair.both, &mut phone).await?;
+    let (device, _) = signed_in(&app, &pair.both).await?;
+
+    app.get(switch(b))
+        .with_cookies_from(&device)
+        .await
+        .assert_inertia()
+        .equals("passkey", true);
+
+    let options = passkey_options(&app, &device, b).await.assert_ok().json();
+    let answer = phone.authenticate(&options).await;
+    let switched = with_passkey_answer(&app, &device, b, &answer).await;
+    switched.assert_redirect_to("/inbox");
+    working_in(&app, &device, pair.b.name).await;
+
+    // The same answer again does not switch back: its ceremony is used up.
+    with_passkey_answer(&app, &device, a, &answer)
+        .await
+        .assert_invalid_messages(&[("credential", WRONG_PASSKEY)]);
+
+    // Nor does another person's passkey answer Maria's ceremony.
+    let jose = User::query()
+        .filter(User::email.eq(pair.b.colleague_email))
+        .first()
+        .await?
+        .expect("Jose");
+    let mut joses_phone = Device::new();
+    with_passkey(&jose, &mut joses_phone).await?;
+    // Someone at Maria's screen points her options at Jose's passkey.
+    let mut options = passkey_options(&app, &device, a).await.assert_ok().json();
+    let joses = &passkeys::of(jose.id).await?[0].passkey;
+    options["publicKey"]["allowCredentials"] =
+        serde_json::json!([{ "type": "public-key", "id": serde_json::to_value(joses.cred_id())? }]);
+    let foreign = joses_phone.authenticate(&options).await;
+    with_passkey_answer(&app, &device, a, &foreign)
+        .await
+        .assert_invalid_messages(&[("credential", WRONG_PASSKEY)]);
+    working_in(&app, &device, pair.b.name).await;
+    assert!(passkeys::of(jose.id).await?[0].last_used_at.is_none());
+
+    // Her own does.
+    let options = passkey_options(&app, &device, a).await.assert_ok().json();
+    let answer = phone.authenticate(&options).await;
+    with_passkey_answer(&app, &device, a, &answer)
+        .await
+        .assert_redirect_to("/inbox");
+    working_in(&app, &device, pair.a.name).await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn someone_without_a_passkey_gets_no_passkey_options(
+    app: Application,
+) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let (device, _) = signed_in(&app, &pair.both).await?;
+    passkey_options(&app, &device, pair.b.company)
+        .await
+        .assert_status(403);
     Ok(())
 }

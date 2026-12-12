@@ -147,7 +147,7 @@ pub fn continue_to_second_step(session: &Session, user_id: i64) -> laravel::Resu
 
 /// Whether the person has a second step: a passkey or an authenticator app.
 /// Recovery codes only stand in for one.
-async fn has_second_step(user: &User) -> laravel::Result<bool> {
+pub(crate) async fn has_second_step(user: &User) -> laravel::Result<bool> {
     Ok(user.mfa_confirmed_at.is_some() || passkeys::count(user.id).await? > 0)
 }
 
@@ -173,19 +173,21 @@ async fn pending_user(session: &Session) -> laravel::Result<Option<User>> {
     User::query().filter(User::id.eq(id)).first().await
 }
 
-/// Count a wrong password or code (W1.3). When it locks the address, the
-/// lock is logged; the Security log (W1.10) will take this event.
-async fn count_failure(email: &str, ip: &str) -> laravel::Result<()> {
-    if lockout::failed(email, ip).await? {
-        let user = User::query().filter(User::email.eq(email)).first().await?;
-        tracing::warn!(
-            target: "recordant::security",
-            user_id = user.map(|user| user.id),
-            ip,
-            "sign-in locked after repeated failures"
-        );
+/// Count a wrong password or code (W1.3), and say whether it locked the
+/// address. The lock is logged; the Security log (W1.10) will take this
+/// event.
+pub(crate) async fn count_failure(email: &str, ip: &str) -> laravel::Result<bool> {
+    if !lockout::failed(email, ip).await? {
+        return Ok(false);
     }
-    Ok(())
+    let user = User::query().filter(User::email.eq(email)).first().await?;
+    tracing::warn!(
+        target: "recordant::security",
+        user_id = user.map(|user| user.id),
+        ip,
+        "sign-in locked after repeated failures"
+    );
+    Ok(true)
 }
 
 /// At a code step: a locked address goes back to the start.
@@ -294,12 +296,69 @@ async fn claim_step(user_id: i64, step: i64) -> laravel::Result<bool> {
     Ok(claimed == 1)
 }
 
-async fn throttle(user_id: i64) -> laravel::Result<(String, Limit)> {
+/// Five tries a minute at a person's second step, at sign-in and when
+/// switching company (W1.5) alike.
+pub(crate) async fn throttle(user_id: i64) -> laravel::Result<(String, Limit)> {
     let limit = Limit::per_minute(5);
     let key = format!("mfa:{user_id}");
     rate_limit::check(&key, limit).await??;
 
     Ok((key, limit))
+}
+
+/// Whether `code` is a right, unused code from the person's authenticator
+/// app; a right one is claimed, so it cannot be used again (W1.6). `stored`
+/// is the person's encrypted secret.
+pub(crate) async fn app_code_accepted(
+    user: &User,
+    stored: &str,
+    code: &str,
+) -> laravel::Result<bool> {
+    let secret = mfa::decrypt(stored)?;
+    match mfa::verify(&secret, code, user.mfa_last_step, mfa::now())? {
+        Some(step) => claim_step(user.id, step).await,
+        None => Ok(false),
+    }
+}
+
+/// Start a passkey ceremony with the person's passkeys, sealed in the
+/// session under `key`, and give the browser its options.
+pub(crate) async fn start_passkey(
+    session: &Session,
+    user: &User,
+    key: &str,
+) -> laravel::Result<Json<Value>> {
+    let stored = passkeys::of(user.id).await?;
+    if stored.is_empty() {
+        laravel::abort!(403, "There is no passkey on this account.");
+    }
+    let keys: Vec<_> = stored.into_iter().map(|key| key.passkey).collect();
+    let (options, state) = passkeys::start_authentication(&keys)?;
+    session.put(key, passkeys::seal(&state)?);
+
+    Ok(Json(serde_json::to_value(options)?))
+}
+
+/// Whether the browser's `credential` answers the ceremony waiting under
+/// `key` with one of the person's own passkeys. The ceremony is used up
+/// either way.
+pub(crate) async fn passkey_accepted(
+    session: &Session,
+    user: &User,
+    key: &str,
+    credential: &str,
+) -> laravel::Result<bool> {
+    let state: Option<PasskeyAuthentication> = take_ceremony(session, key);
+    let answer = serde_json::from_str::<PublicKeyCredential>(credential).ok();
+    let checked = match (state, answer) {
+        (Some(state), Some(answer)) => passkeys::finish_authentication(&answer, &state).ok(),
+        _ => None,
+    };
+    // Recorded only against the person's own passkeys.
+    match checked {
+        Some(result) => passkeys::record_use(user.id, &result).await,
+        None => Ok(false),
+    }
 }
 
 pub async fn show_challenge(session: Session) -> laravel::Result<Response> {
@@ -340,15 +399,8 @@ pub async fn verify_challenge(
     };
 
     let (key, limit) = throttle(user.id).await?;
-    let secret = mfa::decrypt(stored)?;
 
-    let step = mfa::verify(&secret, &form.code, user.mfa_last_step, mfa::now())?;
-    let accepted = match step {
-        Some(step) => claim_step(user.id, step).await?,
-        None => false,
-    };
-
-    if !accepted {
+    if !app_code_accepted(&user, stored, &form.code).await? {
         rate_limit::hit(&key, limit).await?;
         count_failure(&user.email, &form.request().ip().to_string()).await?;
         invalid!(code => "That code isn't valid. Check your authenticator app and try again.");
@@ -367,15 +419,7 @@ pub async fn passkey_options(session: Session) -> laravel::Result<Json<Value>> {
     refuse_if_locked(&session, &user).await?;
     throttle(user.id).await?;
 
-    let stored = passkeys::of(user.id).await?;
-    if stored.is_empty() {
-        laravel::abort!(403, "There is no passkey on this account.");
-    }
-    let keys: Vec<_> = stored.into_iter().map(|key| key.passkey).collect();
-    let (options, state) = passkeys::start_authentication(&keys)?;
-    session.put(PASSKEY_SIGN_IN, passkeys::seal(&state)?);
-
-    Ok(Json(serde_json::to_value(options)?))
+    start_passkey(&session, &user, PASSKEY_SIGN_IN).await
 }
 
 /// The second step with a passkey (D-144). A refused passkey counts like a
@@ -392,19 +436,7 @@ pub async fn verify_passkey(
     refuse_if_locked(&session, &user).await?;
     let (key, limit) = throttle(user.id).await?;
 
-    let state: Option<PasskeyAuthentication> = take_ceremony(&session, PASSKEY_SIGN_IN);
-    let answer = serde_json::from_str::<PublicKeyCredential>(&form.credential).ok();
-    let checked = match (state, answer) {
-        (Some(state), Some(answer)) => passkeys::finish_authentication(&answer, &state).ok(),
-        _ => None,
-    };
-    // Recorded only against the pending person's own passkeys.
-    let used = match checked {
-        Some(result) => passkeys::record_use(user.id, &result).await?,
-        None => false,
-    };
-
-    if !used {
+    if !passkey_accepted(&session, &user, PASSKEY_SIGN_IN, &form.credential).await? {
         rate_limit::hit(&key, limit).await?;
         count_failure(&user.email, &form.request().ip().to_string()).await?;
         invalid!(credential => "Your passkey wasn't accepted. Try again, or use another way to sign in.");

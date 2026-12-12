@@ -76,6 +76,12 @@ pub fn record(session: &Session) {
     session.put(CONFIRMED_AT, mfa::now());
 }
 
+/// End any re-entry: switching company asks for the password again before
+/// the next dangerous action (W1.5, D-146).
+pub fn forget(session: &Session) {
+    session.forget(CONFIRMED_AT);
+}
+
 /// The proof of a re-entry within the last ten minutes.
 ///
 /// # Errors

@@ -9,5 +9,6 @@ pub mod passkeys;
 pub mod passwords;
 pub mod people;
 pub mod reentry;
+pub mod switching;
 pub mod uploads;
 pub mod verification;

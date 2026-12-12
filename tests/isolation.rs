@@ -31,6 +31,11 @@ enum Sweep {
     OnlyOwn,
     /// Reads and writes no company data. The reason says why.
     NoCompanyData(&'static str),
+    /// Takes one of the person's own company ids, whatever their role there,
+    /// so it names no ability: switching company (W1.5, D-146). Swept like
+    /// `ForeignIds`: any of the other company's record ids answers 404. The
+    /// reason says where the rest is tested.
+    OwnCompanies(&'static str),
     /// Our staff console (W1.1): to anyone who is not staff it does not
     /// exist. With either company's id it answers 404 and changes nothing.
     StaffOnly,
@@ -217,6 +222,34 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         "/people/invitations/{invitation}",
         Sweep::ForeignIds,
         Some(Ability::Admin),
+    ),
+    (
+        "GET",
+        "/companies/{company}/switch",
+        Sweep::OwnCompanies("the switch page; other companies are 404 (tests/switching.rs)"),
+        None,
+    ),
+    (
+        "POST",
+        "/companies/{company}/switch",
+        Sweep::OwnCompanies("switches with a code; other companies are 404 (tests/switching.rs)"),
+        None,
+    ),
+    (
+        "POST",
+        "/companies/{company}/switch/passkey/options",
+        Sweep::OwnCompanies(
+            "passkey options for a switch; other companies are 404 (tests/switching.rs)",
+        ),
+        None,
+    ),
+    (
+        "POST",
+        "/companies/{company}/switch/passkey",
+        Sweep::OwnCompanies(
+            "switches with a passkey; other companies are 404 (tests/switching.rs)",
+        ),
+        None,
     ),
     (
         "POST",
@@ -483,6 +516,20 @@ async fn call_as(
                 .form([("name", "Taken Over"), ("legal_name", "Taken Over Inc.")])
                 .await
         }
+        ("POST", "/companies/{company}/switch") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("code", "123456")])
+                .await
+        }
+        ("POST", "/companies/{company}/switch/passkey") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("credential", "{}")])
+                .await
+        }
         ("POST", "/people/invitations") => {
             // Any well-formed role id: the ability check comes first.
             app.post(uri)
@@ -501,7 +548,8 @@ async fn call_as(
             | "/console/companies/{company}/reactivate"
             | "/console/companies/{company}/admin-invitation"
             | "/console/companies/{company}/admin-invitation/resend"
-            | "/people/invitations/{invitation}/resend",
+            | "/people/invitations/{invitation}/resend"
+            | "/companies/{company}/switch/passkey/options",
         ) => app.post(uri).acting_as(person).with_session(session).await,
         _ => panic!("the sweep does not know how to call {method} {route}: add it to `call`"),
     }
@@ -603,7 +651,13 @@ async fn company_a_never_reaches_company_b(app: Application) -> laravel::Result<
 
     for (method, route, sweep, _) in ROUTES {
         match sweep {
-            Sweep::ForeignIds => {
+            Sweep::ForeignIds | Sweep::OwnCompanies(_) => {
+                if let Sweep::OwnCompanies(reason) = sweep {
+                    assert!(
+                        reason.split_whitespace().count() >= 3,
+                        "{method} {route} names no ability without a written reason"
+                    );
+                }
                 for id in &foreign {
                     let uri = with_id(route, *id);
                     let response = call(&app, &pair, method, route, &uri).await;

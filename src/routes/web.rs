@@ -4,7 +4,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     account, auth, authenticator, console, home, inbox, invitations, passkeys, passwords, people,
-    reentry, uploads, verification,
+    reentry, switching, uploads, verification,
 };
 use crate::http::middleware::{end_long_sessions, require_staff};
 
@@ -135,6 +135,22 @@ pub fn routes(route: &mut Router) {
                 route.post("/people/invitations", people::invite);
                 route.post("/people/invitations/{invitation}/resend", people::resend);
                 route.delete("/people/invitations/{invitation}", people::cancel);
+
+                // Switching company (W1.5, D-146): a fresh second step each
+                // time. Wrong answers share sign-in's five a minute and count
+                // toward its lockout.
+                route.get("/companies/{company}/switch", switching::show);
+                route.post("/companies/{company}/switch", switching::verify_code);
+                route
+                    .post(
+                        "/companies/{company}/switch/passkey/options",
+                        switching::passkey_options,
+                    )
+                    .middleware(Throttle::per_minute(20).bucket("passkey-options"));
+                route.post(
+                    "/companies/{company}/switch/passkey",
+                    switching::verify_passkey,
+                );
             });
 
             // Our staff console (W1.1). Staff accounts are verified when they are
