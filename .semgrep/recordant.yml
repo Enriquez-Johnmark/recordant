@@ -61,6 +61,21 @@ rules:
       exclude: ["/src/activity.rs"]
     pattern-regex: '(?i)\binsert\s+into\s+activity_log\b|\bactivity_add\s*\('
 
+  - id: recordant.versions-only-through-their-writer
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      A Version and its Original file are recorded only by versions::add
+      (src/versions.rs), which needs the Stored receipt that
+      Storage::put_original gives once the file is in storage: object before
+      row (W2.1, D-075, D-149). Never insert into versions or original_files
+      anywhere else.
+    paths:
+      include: ["/src/"]
+      # Test fixtures write as the test's connection on purpose.
+      exclude: ["/src/versions.rs", "/src/testing.rs"]
+    pattern-regex: '(?i)\binsert\s+into\s+(versions|original_files)\b'
+
   - id: recordant.security-log-only-through-its-writer
     languages: [rust]
     severity: ERROR
