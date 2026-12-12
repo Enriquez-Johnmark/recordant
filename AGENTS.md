@@ -8,7 +8,7 @@ Commands below run from the repository root.
 
 - `src/app.rs`: application setup (migrations, auth, routing, middleware).
 - `src/routes/web.rs`: routes.
-- `src/http/handlers/`: handlers by resource; `console.rs` is our staff console, `account.rs` the Account page, `people.rs` the People page and `invitations.rs` the page an invitation link opens. `src/http/middleware/`: middleware, including shared Inertia props and `require_staff` (404 to anyone who is not staff).
+- `src/http/handlers/`: handlers by resource; `console.rs` is our staff console, `account.rs` the Account page, `people.rs` the People page, `invitations.rs` the page an invitation link opens and `switching.rs` the switch to another company (W1.5). `src/http/middleware/`: middleware, including shared Inertia props, `require_staff` (404 to anyone who is not staff) and `company_tabs` (refuses a request from a tab still on another company).
 - `src/tenancy.rs`: **the company guard**. Every company query runs in `tenancy::within`.
 - `src/abilities.rs`: **the ability check**. Handlers get their company from `abilities::require(session, user, Ability::...)`, which answers 403 when the person's role lacks the ability. `src/roles.rs`: role changes (admins only, logged).
 - `src/models/`: models (only for tables without `company_id`).

@@ -106,7 +106,7 @@ Run `migrate` with `DATABASE_URL` set to the owner, then set the web server's an
 REQUIRE_STORAGE=1 cargo test --locked
 ```
 
-217 tests: the route sweeps across two companies, across roles and for unverified people (4), company isolation and database guards (14), the schema read from PostgreSQL's catalog (8), roles and abilities (5), role changes (5), sign-in and MFA (21), recovery codes (14), passkeys (13), the passkey step (10), replacing the app (3), resetting two-step sign-in (7), session length (5), the Account page (11) and its passkeys and app (7), password re-entry (5), password reset (6), email verification (3), lockout (6), the password rules (3), companies (6), the staff console (6), suspended companies (2), invitations in the database (7), invitations (13), the invitation link page (4), the People page (5), staff accounts (4), uploads (6), the Inbox (6), the scan job (1), the database login check (4), time zones (2) and the home page (1), plus 17 front-end unit tests (`npm test`) and a `compile_fail` doc example (`cargo test --doc`); [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
+235 tests: the route sweeps across two companies, across roles and for unverified people (4), company isolation and database guards (14), the schema read from PostgreSQL's catalog (8), roles and abilities (5), role changes (5), sign-in and MFA (21), recovery codes (14), passkeys (13), the passkey step (10), replacing the app (3), resetting two-step sign-in (7), session length (5), the Account page (11) and its passkeys and app (7), password re-entry (5), password reset (6), email verification (3), lockout (6), the password rules (3), companies (6), the staff console (6), suspended companies (2), invitations in the database (7), invitations (13), the invitation link page (5), the People page (5), several companies and the switch (17), staff accounts (4), uploads (6), the Inbox (6), the scan job (1), the database login check (4), time zones (2) and the home page (1), plus 20 front-end unit tests (`npm test`) and a `compile_fail` doc example (`cargo test --doc`); [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -162,6 +162,12 @@ The invitations check (W1.4) has staff invite a new company's first admin from t
 node tests/browser/invitation-flow.cjs /tmp/recordant-invitations
 ```
 
+The switcher check (W1.5) adds a second company for the demo user with `psql`, then opens the switcher by mouse and by keyboard, confirms a switch with a wrong and then a right code, finds a tab left on the old company reloaded into the new one, and checks the switcher in the phone menu and Stay. It needs the demo seed on a fresh database:
+
+```bash
+node tests/browser/switch-flow.cjs /tmp/recordant-switch
+```
+
 ## Where things are in the code
 
 | Path | What |
@@ -177,6 +183,7 @@ node tests/browser/invitation-flow.cjs /tmp/recordant-invitations
 | `src/http/handlers/account.rs` | The Account page at `/account` (W1.7, D-141): the person's signed-in devices, signing out the others, and changing the password; both ask for the current password |
 | `src/console/staff.rs`, `src/http/handlers/console.rs` | Our staff: `staff:create <email> <name>` makes a staff account, and the staff console at `/console` lists, creates, suspends and reactivates companies through the console's database functions, without reading document content (W1.1), and invites a new company's first admin (W1.4). Anyone who is not staff gets a 404 there |
 | `src/invitations.rs`, `src/http/handlers/people.rs`, `src/http/handlers/invitations.rs` | Invitations (W1.4, D-145): admins invite people by email from the People page (`/people`); the link (`/invitations/{token}`) works once, for 7 days, and lets a new person set a password and go on to two-step setup, or someone with an account sign in and join |
+| `src/http/handlers/switching.rs`, `src/http/middleware/company_tabs.rs` | Several companies (W1.5, D-146): the switch step at `/companies/{company}/switch` asks for a fresh passkey or app code before working in another company; every page sends the company it was drawn for, and a request from a tab still on another company is refused |
 | `src/mfa.rs`, `src/http/handlers/auth.rs` | Two-step sign-in with an authenticator app |
 | `src/storage.rs`, `src/http/handlers/uploads.rs` | Two buckets with separate keys; resumable multipart upload |
 | `src/jobs/scan_upload.rs` | The worker's job: hash, check the real file type, move to the documents bucket, record |
