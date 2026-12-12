@@ -365,6 +365,16 @@ impl Origin {
             device: sessions::describe_device(user_agent),
         }
     }
+
+    /// The IP address, for the Security log's writer.
+    pub(crate) const fn ip(&self) -> IpAddr {
+        self.ip
+    }
+
+    /// The device, for the Security log's writer.
+    pub(crate) fn device(&self) -> &str {
+        &self.device
+    }
 }
 
 /// Proof that an access is in the Activity log, committed. Serving a file

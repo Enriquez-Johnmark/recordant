@@ -14,6 +14,7 @@ Commands below run from the repository root.
 - `src/models/`: models (only for tables without `company_id`).
 - `src/jobs/`: queued jobs. The scan job runs on the separate worker.
 - `src/passwords.rs`: the rules for a new password (`GoodPassword`). `src/lockout.rs`: sign-in slow-down and lockout. `src/sessions.rs`: the 12-hour limit and a company's shorter idle time (W1.7). `src/reentry.rs`: password re-entry before dangerous actions (W1.9): take the proof from `reentry::require(&session)?` and pass it on; never mint one.
+- `src/activity.rs`: **the Activity log's one writer** (W2.4): add entries with `activity::record` and a typed `Event`; log a view or download with `activity::record_access`, and serve nothing without its `Logged` receipt; read with `activity::entries`. `src/security.rs`: our Security log's writer. Never insert into either log any other way.
 - `src/invitations.rs`: invitations (W1.4): sending, re-sending, cancelling and accepting; only a hash of each link's token is stored.
 - `src/mfa.rs`: authenticator-app codes. `src/passkeys.rs`: passkeys (webauthn-rs). `src/recovery.rs`: recovery codes. `src/factors.rs`: an admin's reset of a member's two-step sign-in (W1.6). `src/mail.rs`: mail. `src/storage.rs`: S3 clients.
 - `src/testing.rs`: test application and fixtures.

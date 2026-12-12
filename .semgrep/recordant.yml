@@ -61,6 +61,19 @@ rules:
       exclude: ["/src/activity.rs"]
     pattern-regex: '(?i)\binsert\s+into\s+activity_log\b|\bactivity_add\s*\('
 
+  - id: recordant.security-log-only-through-its-writer
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      Rows are added to our Security log only by security::record
+      (src/security.rs), with a typed Event holding ids only, through the
+      database's one writing function, security_add() (W2.4, D-147). Never
+      insert into security_log, or call security_add, anywhere else.
+    paths:
+      include: ["/src/"]
+      exclude: ["/src/security.rs"]
+    pattern-regex: '(?i)\binsert\s+into\s+security_log\b|\bsecurity_add\s*\('
+
   - id: recordant.users-outside-the-guard-only-for-sign-in
     languages: [rust]
     severity: ERROR

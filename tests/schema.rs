@@ -219,6 +219,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("passkeys", rw),
         ("recovery_codes", rw),
         ("roles", rw),
+        // Our Security log: the app adds rows and never reads them (D-147).
+        ("security_log", "INSERT"),
         ("sessions", rw),
         ("uploads", rw),
         ("users", rw),
@@ -351,6 +353,7 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "console_resend_first_admin(character varying,text,bigint,timestamp with time zone,timestamp with time zone)",
             "console_set_company_status(character varying,text)",
             "invitation_company(text)",
+            "security_add(character varying,text,bigint,character varying,character varying,inet,text)",
             "user_companies(bigint)",
             "user_company_ids(bigint)",
             "user_is_suspended(bigint)"
@@ -360,25 +363,27 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
     Ok(())
 }
 
-/// One database function adds to the Activity log and its payloads,
-/// `activity_add()` (W2.4, D-147): the app's typed writer and the console's functions all call it,
-/// so a change to what an entry holds (the payload split, view grouping) is
-/// made in one place. A new function that inserts into the log on its own
-/// fails here.
+/// One database function adds to each log (W2.4, D-147): `activity_add()`
+/// to the Activity log and its payloads, called by the app's typed writer
+/// and the console's functions, and `security_add()` to our Security log.
+/// A change to what an entry holds is made in one place; a new function
+/// that inserts into a log on its own fails here.
 #[laravel::test]
-async fn only_one_function_adds_to_the_activity_log(_app: Application) -> laravel::Result<()> {
+async fn only_one_function_adds_to_each_log(_app: Application) -> laravel::Result<()> {
     let writers = strings(
         "SELECT p.oid::regprocedure::text AS v
          FROM pg_proc p
          JOIN pg_namespace n ON n.oid = p.pronamespace
-         WHERE n.nspname = 'public' AND p.prosrc ~* 'insert\\s+into\\s+(public\\.)?activity_(log|payloads)\\M'
+         WHERE n.nspname = 'public'
+           AND p.prosrc ~* 'insert\\s+into\\s+(public\\.)?(activity_(log|payloads)|security_log)\\M'
          ORDER BY 1",
     )
     .await?;
     assert_eq!(
         writers,
         [
-            "activity_add(character varying,character varying,bigint,text,text,character varying,jsonb,integer,inet,text,timestamp with time zone)"
+            "activity_add(character varying,character varying,bigint,text,text,character varying,jsonb,integer,inet,text,timestamp with time zone)",
+            "security_add(character varying,text,bigint,character varying,character varying,inet,text)"
         ]
     );
 
