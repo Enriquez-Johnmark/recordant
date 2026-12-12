@@ -14,6 +14,14 @@ _Avoid_: Tenant, account, organisation, workspace
 A user's place in a Company, with that Company's roles and Folder access. One user may belong to several Companies and switches between them; each request works in one Company only (D-124).
 _Avoid_: Account, seat, tenant user
 
+**Working company**:
+The one Company a signed-in person is working in. Every page and request is in it; after signing in it is the Company they worked in last (D-146).
+_Avoid_: Current tenant, active account, context
+
+**Switch**:
+Moving from one working company to another with the company switcher at the top of the sidebar. Every switch asks for the second step again, and tabs still open on the old Company stop working (D-146).
+_Avoid_: Log in to another company, impersonate, change account
+
 **Invitation**:
 An emailed link that brings a person into one Company with one role, sent by that Company's admin, or by Recordant staff for a new Company's first admin. It works once, for 7 days; re-sending replaces the link. A person who already has an account signs in to accept it (D-145).
 _Avoid_: Sign-up, registration, invite code

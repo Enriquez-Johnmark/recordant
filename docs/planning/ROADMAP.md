@@ -98,7 +98,7 @@ These come from decisions and are not repeated on each item.
 | Stage | Theme | Work items | Ends with | Status |
 |---|---|---|---|---|
 | 0 | Framework spike and skeleton | W0.1–W0.8 | **Gate 0:** spike passed or fallback chosen | **Gate 0 passed** (D-133); W0.3 partly done; W0.8 done except staging (CT-08) |
-| 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Pending: W1.1, W1.2, W1.3, W1.4, W1.6, W1.7, W1.8, W1.9, W1.11, W1.12 done; next W1.5 (order in §7, Stage 1); W1.10 waits for W2.4 |
+| 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Pending: W1.1, W1.2, W1.3, W1.4, W1.6, W1.7, W1.8, W1.9, W1.11, W1.12 done; W1.5 in progress (order in §7, Stage 1); W1.10 waits for W2.4 |
 | 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | Pending |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
@@ -228,7 +228,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W1.2](#w12--fail-closed-company-guard-and-row-level-security) | Fail-closed company guard and row-level security | F1.8, F1.9, F1.10 | W0.8 | Done |
 | [W1.3](#w13--login-verification-reset-and-lockout) | Login, verification, reset and lockout | F1.4 | W1.2 | Done |
 | [W1.4](#w14--invitations) | Invitations | F1.2 | W1.1, W1.3 | Done |
-| [W1.5](#w15--several-companies-per-user-and-the-company-switcher) | Several companies per user and the company switcher | F1.3 | W1.4, W1.6 | Pending |
+| [W1.5](#w15--several-companies-per-user-and-the-company-switcher) | Several companies per user and the company switcher | F1.3 | W1.4, W1.6 | In progress |
 | [W1.6](#w16--mfa-authenticator-app-passkeys-recovery) | MFA: authenticator app, passkeys, recovery | F1.5 | W1.3 | Done |
 | [W1.7](#w17--sessions) | Sessions | F1.6 | W1.3 | Done |
 | [W1.8](#w18--roles-and-abilities) | Roles and abilities | F1.7 | W1.2 | Done |
@@ -737,19 +737,22 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 
 #### W1.5 — Several companies per user and the company switcher
 
-**Status:** Pending · **Features:** F1.3 · **Decisions:** D-124, D-058 · **Depends on:** W1.4, W1.6
+**Status:** In progress · **Features:** F1.3 · **Decisions:** D-124, D-058, D-146 · **Depends on:** W1.4, W1.6
 
 **Objective:** One login can belong to several companies, and every request works in exactly one of them.
 
 **Scope**
-- Membership table (user, company, roles); a company switcher in the header.
-- Switching companies asks for MFA again for everyone (D-058).
-- Open tabs from the old company stop working after a switch rather than showing mixed data.
+- After signing in, a person lands in the company they worked in last (a last-used time on each membership, D-146).
+- A company switcher: the company name at the top of the sidebar, for people in two or more companies, listing their other active companies (D-142, D-146).
+- Every switch asks for a fresh second step (passkey or authenticator code, not a recovery code); wrong answers count toward the lockout; a switch lands on the new company's Inbox and ends any password re-entry (D-058, D-143).
+- Open tabs from the old company stop working after a switch rather than showing mixed data: every page names its company, and a request from another company's page is refused and reloads into the current one.
+- A suspended company leaves the switcher; someone working in it moves to their next company with a message. Joining from an invitation while in another company leads to the switch step.
 
 **Acceptance criteria**
 - [ ] A user in companies A and B sees only A's data while in A, on every page and API response.
-- [ ] Switching needs a fresh MFA code.
+- [ ] Switching needs a fresh second step, and wrong answers count toward the lockout.
 - [ ] A request from a tab still set to the old company is refused.
+- [ ] After signing in, a person lands in the company they worked in last.
 
 **Tests:** isolation tests with a shared user.
 

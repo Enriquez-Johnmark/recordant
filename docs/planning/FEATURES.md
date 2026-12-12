@@ -58,7 +58,7 @@ Everything Recordant will do, from the first line of code to the final product, 
 |---|---|---|---|
 | F1.1 | Companies | Each client organisation is a company. Our staff create companies; there is no public sign-up yet | D-124 |
 | F1.2 | Invitations | Company admins invite users by email; invitations expire; users set their password | D-124 |
-| F1.3 | Several companies per user | One login can belong to several companies, with a company switcher; every request is scoped to one company | D-124 |
+| F1.3 | Several companies per user | One login can belong to several companies, with a company switcher; every request is scoped to one company; every switch asks for the second step again, and tabs still on the old company stop working | D-124, D-146 |
 | F1.4 | Login | Email and password, email verification, password reset, lockout after repeated failures | D-058 |
 | F1.5 | MFA | Authenticator app or passkey, and recovery codes; never SMS. Required for everyone (D-144) | D-058, D-144 |
 | F1.6 | Sessions | 60 minutes idle, 12 hours total; companies may shorten the idle time | D-058 |
