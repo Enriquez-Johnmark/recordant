@@ -15,7 +15,7 @@ export default function CompanyLayout({ bleed = false, children }: { bleed?: boo
     const { auth } = usePage<SharedProps>().props;
     const sections = auth.can.admin ? [inbox, people, account] : [inbox, account];
     return (
-        <ShellLayout subtitle={auth.company} label="Recordant" sections={sections} bleed={bleed}>
+        <ShellLayout subtitle={auth.company?.name} label="Recordant" sections={sections} bleed={bleed}>
             {children}
         </ShellLayout>
     );

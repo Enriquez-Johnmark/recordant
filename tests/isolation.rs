@@ -626,12 +626,21 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
 }
 
 /// Nothing of company B appears in the response to `uri` for someone working
-/// in A. The page echoes the requested URI (Inertia's `url`), which may carry
-/// a foreign id the person typed; that echo is removed first, and nothing else.
+/// in A. Two things are removed first, and nothing else:
+///
+/// - the page echoes the requested URI (Inertia's `url`), which may carry a
+///   foreign id the person typed;
+/// - the shared person works for B too, so the switcher names it among her
+///   other companies (W1.5, D-146): B's id and name, exactly as that list
+///   holds them.
 #[track_caller]
 fn shows_nothing_of_b(response: &TestResponse, pair: &Pair, foreign: &[Ulid], uri: &str) {
     let echo = format!("\"url\":\"{}\"", uri.replace('/', "\\/"));
-    let body = response.text().replace(&echo, "");
+    let switcher = format!(
+        "\"others\":[{{\"id\":\"{}\",\"name\":\"{}\"}}]",
+        pair.b.company, pair.b.name
+    );
+    let body = response.text().replace(&echo, "").replace(&switcher, "");
     let mut markers: Vec<String> = foreign.iter().map(ToString::to_string).collect();
     markers.push(pair.b.name.to_owned());
     markers.push(pair.b.colleague_email.to_owned());

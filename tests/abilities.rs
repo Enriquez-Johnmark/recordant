@@ -128,8 +128,8 @@ async fn pages_are_told_what_the_person_may_do(app: Application) -> laravel::Res
 }
 
 /// Every page names the company being worked in, for the sidebar (D-142):
-/// the one chosen, never the person's other company, and none for staff or
-/// guests.
+/// the one chosen, with the person's other companies for the switcher
+/// (W1.5, D-146), and none for staff or guests.
 #[laravel::test]
 async fn pages_name_the_company_being_worked_in(app: Application) -> laravel::Result<()> {
     let a = fixtures::company("Dela Cruz Trading", "dela-cruz").await?;
@@ -139,14 +139,34 @@ async fn pages_name_the_company_being_worked_in(app: Application) -> laravel::Re
     fixtures::member(b, maria.id, "Viewer").await?;
     let sam = fixtures::staff("Sam Cruz", "sam@recordant.test").await?;
 
-    for (company, name) in [(a, "Dela Cruz Trading"), (b, "Dela Cruz Trading Corp")] {
+    for (company, name, other, other_name) in [
+        (a, "Dela Cruz Trading", b, "Dela Cruz Trading Corp"),
+        (b, "Dela Cruz Trading Corp", a, "Dela Cruz Trading"),
+    ] {
         app.get("/account")
             .acting_as(&maria)
             .with_session(json!({ "company_id": company.to_string() }))
             .await
             .assert_inertia()
-            .equals("auth.company", name);
+            .equals(
+                "auth.company",
+                json!({
+                    "id": company.to_string(),
+                    "name": name,
+                    "others": [{ "id": other.to_string(), "name": other_name }],
+                }),
+            );
     }
+
+    // Someone in one company has no others to switch to.
+    let jose = person("Jose Reyes", "jose@delacruz.test").await?;
+    fixtures::member(a, jose.id, "Staff").await?;
+    app.get("/account")
+        .acting_as(&jose)
+        .await
+        .assert_inertia()
+        .equals("auth.company.id", a.to_string())
+        .has_count("auth.company.others", 0);
     app.get("/account")
         .acting_as(&sam)
         .await

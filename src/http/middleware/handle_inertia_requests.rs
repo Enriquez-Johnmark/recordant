@@ -4,7 +4,7 @@ use serde::Serialize;
 
 use crate::abilities::{self, Abilities};
 use crate::models::User;
-use crate::tenancy;
+use crate::tenancy::{self, Named};
 
 pub struct HandleInertiaRequests;
 
@@ -15,6 +15,16 @@ struct SharedUser {
     email: String,
     /// Our staff (W1.1): the page shows the console in place of company pages.
     is_staff: bool,
+}
+
+/// The company being worked in and the person's other active companies, for
+/// the switcher (W1.5, D-146). Its id goes back with every request from the
+/// page, so a tab drawn for another company is refused.
+#[derive(Serialize)]
+struct Working {
+    id: laravel::str::Ulid,
+    name: String,
+    others: Vec<Named>,
 }
 
 impl inertia::Middleware for HandleInertiaRequests {
@@ -29,12 +39,17 @@ impl inertia::Middleware for HandleInertiaRequests {
             Some(user_id) => abilities::for_session(&session, user_id).await,
             None => Ok(Abilities::NONE),
         });
-        // The company being worked in, named in the sidebar (D-142, D-124).
+        // The company being worked in, named in the sidebar (D-142, D-124),
+        // with the others the person can switch to (W1.5, D-146).
         let session_for_company = request.session()?.clone();
         let company = inertia::lazy(async move || match user_id {
-            Some(user_id) => Ok(tenancy::working(&session_for_company, user_id)
-                .await?
-                .map(|(company, _)| company.name)),
+            Some(user_id) => Ok(tenancy::working(&session_for_company, user_id).await?.map(
+                |(company, others)| Working {
+                    id: company.id,
+                    name: company.name,
+                    others,
+                },
+            )),
             None => Ok::<_, laravel::Error>(None),
         });
         let user = user.map(|user| SharedUser {

@@ -9,9 +9,15 @@ export type Abilities = {
     inbox_review: boolean;
 };
 
+/** A company the person works for (W1.5). */
+export type Company = { id: string; name: string };
+
+/** The company being worked in and the others the person can switch to (D-146). */
+export type Working = Company & { others: Company[] };
+
 export type SharedProps = {
     name: string;
-    auth: { user: User | null; can: Abilities; company: string | null };
+    auth: { user: User | null; can: Abilities; company: Working | null };
 };
 
 export type InboxItem = {
