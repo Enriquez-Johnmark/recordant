@@ -94,28 +94,16 @@ pub async fn change_abilities(
     tenancy::within(company, async |tx| {
         start_change(tx, actor).await?;
 
-        let known: Option<Ulid> = db::query!(tx, "SELECT id FROM roles WHERE id = {role}")
-            .scalar()
-            .await?;
-        if known.is_none() {
-            laravel::abort!(404);
-        }
-        let rows = db::query!(
-            tx,
-            "SELECT unnest(abilities) AS ability FROM roles WHERE id = {role}"
-        )
-        .select()
-        .await?;
-        let old = Abilities::from_names(
-            rows.iter()
-                .map(|row| row.try_get::<String>("ability"))
-                .collect::<laravel::Result<Vec<_>>>()?,
-        )?;
-        if old == abilities {
+        // 404 when the role is not one of the company's.
+        let before = role_state(tx, role).await?;
+        let mut old: Vec<&str> = before.abilities.iter().map(String::as_str).collect();
+        old.sort_unstable();
+        let mut wanted = abilities.names();
+        wanted.sort_unstable();
+        if old == wanted {
             return Ok(());
         }
 
-        let before = role_state(tx, role).await?;
         let event = Event::RoleAbilitiesChanged {
             role,
             name: &before.name,
@@ -123,8 +111,7 @@ pub async fn change_abilities(
             new: abilities.names().iter().map(|&name| name.to_owned()).collect(),
         };
         activity::record(tx, company, Some(actor), &event).await?;
-        let new = serde_json::to_string(&abilities.names())
-            .map_err(|error| laravel::Error::msg(error.to_string()))?;
+        let new = serde_json::json!(abilities.names()).to_string();
         db::query!(
             tx,
             "UPDATE roles
@@ -168,6 +155,11 @@ async fn keeps_an_admin(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     Ok(())
 }
 
+#[derive(db::FromRow)]
+struct StoredAbility {
+    ability: String,
+}
+
 /// A role as it stands, for the log: its name and its abilities in their
 /// stored order.
 async fn role_state(tx: &mut Transaction<'_>, role: Ulid) -> laravel::Result<RoleState> {
@@ -177,19 +169,18 @@ async fn role_state(tx: &mut Transaction<'_>, role: Ulid) -> laravel::Result<Rol
     let Some(name) = name else {
         laravel::abort!(404)
     };
-    let rows = db::query!(
+    let abilities = db::query!(
         tx,
         "SELECT a.ability
          FROM roles r, unnest(r.abilities) WITH ORDINALITY AS a(ability, n)
          WHERE r.id = {role}
          ORDER BY a.n"
     )
-    .select()
-    .await?;
-    let abilities = rows
-        .iter()
-        .map(|row| row.try_get::<String>("ability"))
-        .collect::<laravel::Result<_>>()?;
+    .select_as::<StoredAbility>()
+    .await?
+    .into_iter()
+    .map(|row| row.ability)
+    .collect();
     Ok(RoleState {
         id: role,
         name,

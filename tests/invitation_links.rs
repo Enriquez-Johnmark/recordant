@@ -248,6 +248,30 @@ async fn someone_with_an_account_signs_in_to_join(app: Application) -> laravel::
         .assert_redirect_to(&link);
     offers(&app.get(&link).with_cookies_from(&joined).await, "gone");
     assert_eq!(memberships(lea.id).await?, vec![pair.a.company]);
+
+    // An invitation that slipped through to her again says she is already
+    // a member, and changes nothing.
+    let company = pair.a.company;
+    let id = laravel::str::ulid();
+    let again = invitations::hash("lea-again");
+    let viewer = role(company, "Viewer").await?;
+    db::query!(
+        "INSERT INTO invitations (company_id, id, email, name, role_id, token_hash, invited_by, sent_at, expires_at)
+         VALUES ({company}, {id}, 'lea@example.test', 'Lea Tan', {viewer}, {again}, {pair.both.id}, now(), now() + interval '1 day')"
+    )
+    .insert()
+    .await?;
+    let member = app
+        .post("/invitations/lea-again/join")
+        .with_cookies_from(&joined)
+        .await;
+    member.assert_redirect_to("/inbox");
+    app.get("/inbox")
+        .with_cookies_from(&member)
+        .await
+        .assert_inertia()
+        .flash("toast", "You're already a member of this company.");
+    assert_eq!(memberships(lea.id).await?, vec![company]);
     Ok(())
 }
 
