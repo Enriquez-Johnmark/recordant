@@ -9,10 +9,19 @@
 //!
 //! Events for features not built yet (Versions, Links, Folders, Trash) are
 //! added by the work items that build them, from the list in Section 09.
+//!
+//! Opening a Version is an access event, written with [`record_access`]:
+//! it commits on its own, records where it came from, and gives the
+//! [`Logged`] receipt that serving a file or preview needs ("no log, no
+//! access", D-060, D-147).
+
+use std::net::IpAddr;
 
 use laravel::db::{self, Transaction};
 use laravel::str::{self, Ulid};
 use serde_json::{Value, json};
+
+use crate::{mfa, sessions, tenancy};
 
 /// Who sent or accepted an invitation, as its entry records it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -290,4 +299,131 @@ pub async fn record(
     .statement()
     .await?;
     Ok(())
+}
+
+/// How long a group of views lasts: views fall in fixed 10-minute buckets
+/// on the clock (D-147).
+pub const VIEW_BUCKET_SECONDS: u64 = 10 * 60;
+
+/// What a person is told when their download could not be logged (D-147).
+pub const DOWNLOAD_NOT_LOGGED: &str =
+    "We couldn't record this download, so it didn't start. Please try again.";
+
+/// What a person is told when their view could not be logged.
+pub const VIEW_NOT_LOGGED: &str =
+    "We couldn't record this view, so it didn't open. Please try again.";
+
+/// How someone opened a Version.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Access {
+    /// Seen in the app (a preview or the viewer). Grouped: one entry per
+    /// person, per Version, per 10-minute bucket.
+    Viewed,
+    /// Downloaded. Every download is an entry of its own.
+    Downloaded,
+}
+
+impl Access {
+    const fn action(self) -> &'static str {
+        match self {
+            Self::Viewed => "document.viewed",
+            Self::Downloaded => "document.downloaded",
+        }
+    }
+
+    /// What the person is told when this access could not be logged.
+    #[must_use]
+    pub const fn refusal(self) -> &'static str {
+        match self {
+            Self::Viewed => VIEW_NOT_LOGGED,
+            Self::Downloaded => DOWNLOAD_NOT_LOGGED,
+        }
+    }
+}
+
+/// Where an access came from: its IP address, and its device described as
+/// the Account page describes it ("Chrome on Windows"). Only access entries
+/// record these (D-147); the database refuses them on any other entry.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Origin {
+    ip: IpAddr,
+    device: String,
+}
+
+impl Origin {
+    /// From the request's IP address and its `User-Agent` header.
+    #[must_use]
+    pub fn new(ip: IpAddr, user_agent: &str) -> Self {
+        Self {
+            ip,
+            device: sessions::describe_device(user_agent),
+        }
+    }
+}
+
+/// Proof that an access is in the Activity log, committed. Serving a file
+/// or preview takes one, and only [`record_access`] makes one, so nothing
+/// can be served without its entry ("no log, no access", D-060).
+///
+/// ```compile_fail
+/// // Outside this module the receipt cannot be made by hand.
+/// let receipt = app::activity::Logged { _private: () };
+/// ```
+#[derive(Debug)]
+#[must_use = "serve the file only with the receipt in hand"]
+pub struct Logged {
+    _private: (),
+}
+
+/// The start of the 10-minute bucket that `seconds` (Unix time) falls in.
+const fn bucket_start(seconds: u64) -> u64 {
+    seconds - seconds % VIEW_BUCKET_SECONDS
+}
+
+/// Log that `actor` opened `version` of `document` in `company`, and give
+/// the receipt that serving it needs.
+///
+/// The entry is written and committed in a transaction of its own, before
+/// anything is sent, so call this outside any other transaction. A view
+/// already logged in its bucket writes nothing and still gives a receipt.
+///
+/// # Errors
+///
+/// When the entry cannot be written, reports the cause and returns a 503
+/// with the message for the person ([`Access::refusal`]): nothing may be
+/// served.
+pub async fn record_access(
+    company: Ulid,
+    actor: i64,
+    access: Access,
+    document: Ulid,
+    version: i32,
+    origin: &Origin,
+) -> laravel::Result<Logged> {
+    let id = str::ulid();
+    let action = access.action();
+    let ip = origin.ip.to_string();
+    let device = origin.device.as_str();
+    // The application clock, so tests can travel across a bucket.
+    let bucket = match access {
+        Access::Viewed => i64::try_from(bucket_start(mfa::now())).ok(),
+        Access::Downloaded => None,
+    };
+    let written = tenancy::within(company, async |tx| {
+        db::query!(
+            tx,
+            "SELECT activity_add({company}, {id}, {actor}, {action}, 'document', {document}, NULL,
+                                 {version}, {ip}::inet, {device}, to_timestamp({bucket}))"
+        )
+        .statement()
+        .await
+    })
+    .await;
+    match written {
+        Ok(_) => Ok(Logged { _private: () }),
+        Err(error) => {
+            laravel::report(error);
+            Err(laravel::abort_with(503, access.refusal()))
+        }
+    }
 }

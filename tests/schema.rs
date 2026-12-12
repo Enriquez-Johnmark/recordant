@@ -339,7 +339,7 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
     assert_eq!(
         runnable,
         [
-            "activity_add(character varying,character varying,bigint,text,text,character varying,jsonb,inet,text,timestamp with time zone)",
+            "activity_add(character varying,character varying,bigint,text,text,character varying,jsonb,integer,inet,text,timestamp with time zone)",
             "app_company_id()",
             "app_user_visible(bigint)",
             "block_changes()",
@@ -378,7 +378,7 @@ async fn only_one_function_adds_to_the_activity_log(_app: Application) -> larave
     assert_eq!(
         writers,
         [
-            "activity_add(character varying,character varying,bigint,text,text,character varying,jsonb,inet,text,timestamp with time zone)"
+            "activity_add(character varying,character varying,bigint,text,text,character varying,jsonb,integer,inet,text,timestamp with time zone)"
         ]
     );
 
