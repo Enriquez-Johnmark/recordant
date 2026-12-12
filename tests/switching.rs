@@ -10,13 +10,14 @@ use app::lockout::LOCKED;
 use app::models::User;
 use app::tenancy::{self, Named};
 use app::testing::{fixtures, look_alike, reentered};
-use app::{mfa, passkeys, recovery};
+use app::{passkeys, recovery};
 use laravel::db;
 use laravel::str::Ulid;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::Value;
 use support::passkey::Device;
+use support::switching::{right, signed_in, switch, with_code, working_in, wrong};
 use webauthn_rs::prelude::RegisterPublicKeyCredential;
 
 /// Mark `user`'s membership of `company` as used `minutes_ago`, as the app
@@ -121,57 +122,6 @@ async fn the_switcher_names_only_the_persons_active_companies(
         .await?;
     assert_eq!(tenancy::companies_of(pair.both.id).await?, expected[1..]);
     Ok(())
-}
-
-/// Sign `user` in, then give them an authenticator app whose secret the test
-/// knows, with no code used yet. Returns the session and the secret.
-async fn signed_in(app: &Application, user: &User) -> laravel::Result<(TestResponse, String)> {
-    let device = fixtures::sign_in(app, user, fixtures::PASSWORD).await?;
-    let secret = mfa::new_secret();
-    let encrypted = mfa::encrypt(&secret)?;
-    db::query!(
-        "UPDATE users SET mfa_secret = {encrypted}, mfa_last_step = NULL WHERE id = {user.id}"
-    )
-    .update()
-    .await?;
-    Ok((device, secret))
-}
-
-/// The right code now.
-fn right(secret: &str) -> String {
-    mfa::code_at(secret, mfa::now()).expect("a code")
-}
-
-/// A well-formed code from ten minutes ahead: never valid now.
-fn wrong(secret: &str) -> String {
-    mfa::code_at(secret, mfa::now() + 600).expect("a code")
-}
-
-fn switch(company: Ulid) -> String {
-    format!("/companies/{company}/switch")
-}
-
-async fn with_code(
-    app: &Application,
-    device: &TestResponse,
-    company: Ulid,
-    code: &str,
-) -> TestResponse {
-    app.post(switch(company))
-        .with_cookies_from(device)
-        .from(&switch(company))
-        .form([("code", code)])
-        .await
-}
-
-/// The company the Inbox is drawn for.
-async fn working_in(app: &Application, device: &TestResponse, name: &str) {
-    app.get("/inbox")
-        .with_cookies_from(device)
-        .await
-        .assert_inertia()
-        .component("Inbox")
-        .equals("company", name);
 }
 
 /// Give `user` a passkey on `device`, as someone who added one before.
@@ -855,44 +805,5 @@ async fn refused_passkeys_count_toward_the_lockout_too(app: Application) -> lara
         .with_cookies_from(&device)
         .await
         .assert_redirect_to("/login");
-    Ok(())
-}
-
-/// Switches and refused switch steps go to the app log with the person and
-/// both companies, until the Security log takes them (W1.10, D-146).
-#[laravel::test]
-async fn switches_and_refused_steps_are_logged_with_the_person_and_both_companies(
-    app: Application,
-) -> laravel::Result<()> {
-    let pair = look_alike::create().await?;
-    let (a, b) = (pair.a.company, pair.b.company);
-    let maria = pair.both.id;
-    let (device, secret) = signed_in(&app, &pair.both).await?;
-    working_in(&app, &device, pair.a.name).await;
-    let (logs, _listening) = support::logs::capture();
-
-    with_code(&app, &device, b, &wrong(&secret))
-        .await
-        .assert_invalid_messages(&[("code", WRONG_CODE)]);
-    let refused = logs.with_message("switch step refused");
-    assert_eq!(refused.len(), 1, "{:?}", logs.lines());
-    assert!(
-        refused[0].starts_with(&format!(
-            "WARN switch step refused user_id={maria} from={a} to={b} ip="
-        )),
-        "{refused:?}"
-    );
-    assert!(logs.with_message("switched company").is_empty());
-
-    with_code(&app, &device, b, &right(&secret))
-        .await
-        .assert_redirect_to("/inbox");
-    assert_eq!(
-        logs.with_message("switched company"),
-        [format!(
-            "INFO switched company user_id={maria} from={a} to={b}"
-        )]
-    );
-
     Ok(())
 }
