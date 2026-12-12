@@ -3,13 +3,23 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    account, auth, authenticator, console, home, inbox, passkeys, passwords, people, reentry,
-    uploads, verification,
+    account, auth, authenticator, console, home, inbox, invitations, passkeys, passwords, people,
+    reentry, uploads, verification,
 };
 use crate::http::middleware::{end_long_sessions, require_staff};
 
 pub fn routes(route: &mut Router) {
     route.get("/", home::show);
+
+    // An invitation link (W1.4, D-145), for a guest or someone signed in.
+    // The token is long and random; the throttles stop one client trying
+    // many.
+    route
+        .get("/invitations/{token}", invitations::show)
+        .middleware(Throttle::per_minute(30).bucket("invitation-link"));
+    route
+        .post("/invitations/{token}", invitations::accept)
+        .middleware(Throttle::per_minute(10).bucket("invitation-accept"));
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", auth::show_login);
@@ -49,6 +59,14 @@ pub fn routes(route: &mut Router) {
         .middleware((Authenticate, end_long_sessions))
         .group(|route| {
             route.post("/logout", auth::logout);
+
+            // "Sign in to join": a guest signs in and comes back (W1.4).
+            route
+                .get("/invitations/{token}/join", invitations::sign_in_to_join)
+                .middleware(Throttle::per_minute(30).bucket("invitation-link"));
+            route
+                .post("/invitations/{token}/join", invitations::join)
+                .middleware(Throttle::per_minute(10).bucket("invitation-accept"));
 
             // The Account page (W1.7, D-141), for company users and staff
             // alike. Wrong passwords also count toward the sign-in lockout.

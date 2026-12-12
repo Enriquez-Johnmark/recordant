@@ -42,6 +42,36 @@ enum Sweep {
 const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     (
         "GET",
+        "/invitations/{token}",
+        Sweep::NoCompanyData(
+            "an invitation link: the token names one company's invitation (tests/invitations.rs)",
+        ),
+        None,
+    ),
+    (
+        "POST",
+        "/invitations/{token}",
+        Sweep::NoCompanyData(
+            "a new person accepts a link; only its own company is joined (tests/invitations.rs)",
+        ),
+        None,
+    ),
+    (
+        "GET",
+        "/invitations/{token}/join",
+        Sweep::NoCompanyData("sends a guest to sign in, then back to the link (W1.4)"),
+        None,
+    ),
+    (
+        "POST",
+        "/invitations/{token}/join",
+        Sweep::NoCompanyData(
+            "someone signed in joins with a link for their own address (tests/invitations.rs)",
+        ),
+        None,
+    ),
+    (
+        "GET",
         "/",
         Sweep::NoCompanyData("the public welcome page"),
         None,

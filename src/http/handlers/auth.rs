@@ -130,6 +130,21 @@ pub async fn login(
     }
 }
 
+/// A new person who just accepted an invitation and chose a password goes
+/// straight on to set up their second step, as after a password step
+/// (W1.4, D-145): they are not signed in until they have one.
+///
+/// # Errors
+///
+/// Returns the session's error.
+pub fn continue_to_second_step(session: &Session, user_id: i64) -> laravel::Result<Redirect> {
+    session.regenerate()?;
+    forget_pending(session);
+    session.put(PENDING_USER, user_id);
+    session.put(PENDING_SINCE, mfa::now());
+    Ok(Redirect::to("/mfa/setup"))
+}
+
 /// Whether the person has a second step: a passkey or an authenticator app.
 /// Recovery codes only stand in for one.
 async fn has_second_step(user: &User) -> laravel::Result<bool> {

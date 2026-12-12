@@ -4,6 +4,7 @@ pub mod authenticator;
 pub mod console;
 pub mod home;
 pub mod inbox;
+pub mod invitations;
 pub mod passkeys;
 pub mod passwords;
 pub mod people;
