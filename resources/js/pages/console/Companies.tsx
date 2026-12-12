@@ -1,9 +1,11 @@
 // The staff console's Companies page (W1.1, D-139, D-140): every company with
 // its people and storage, a New company form that opens in place, and
-// suspension behind a confirmation, because it locks people out.
+// suspension behind a confirmation, because it locks people out. A company
+// with no members gets its first admin invited from its row (W1.4, D-145);
+// the row then says until when the link works, never to whom it went.
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { ArrowDown, ArrowUp, ArrowUpDown, Building2, CircleCheck, Plus } from 'lucide-react';
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Building2, CircleCheck, Plus, Send } from 'lucide-react';
+import { type FormEvent, Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { FieldError } from '@/components/field-error';
 import { useReentry } from '@/components/reentry-dialog';
 import { Button } from '@/components/ui/button';
@@ -32,6 +34,8 @@ type Company = {
     created_at: string;
     members: number;
     stored_bytes: number;
+    admin_invited_until: string | null;
+    admin_invitation_expired: boolean;
 };
 
 type SortKey = 'name' | 'members' | 'stored_bytes' | 'status' | 'created_at';
@@ -79,6 +83,7 @@ export default function Companies({ companies }: { companies: Company[] }) {
     }, [companies, sort]);
 
     const [suspending, setSuspending] = useState<Company | null>(null);
+    const [inviting, setInviting] = useState<string | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
 
     useEffect(() => {
@@ -115,6 +120,18 @@ export default function Companies({ companies }: { companies: Company[] }) {
                 setSuspending(null);
             },
         });
+    }
+
+    function invitation(company: Company, action: 'resend' | 'cancel') {
+        setBusy(company.id);
+        const url = `/console/companies/${company.id}/admin-invitation`;
+        const options = {
+            preserveScroll: true,
+            onError: (errors: Record<string, string>) => reentry.askIfNeeded(errors, () => invitation(company, action)),
+            onFinish: () => setBusy(null),
+        };
+        if (action === 'resend') router.post(`${url}/resend`, {}, options);
+        else router.delete(url, options);
     }
 
     function sortBy(key: SortKey) {
@@ -230,12 +247,14 @@ export default function Companies({ companies }: { companies: Company[] }) {
                         </thead>
                         <tbody>
                             {sorted.map((company) => (
-                                <tr key={company.id} className="border-b transition-colors last:border-0 hover:bg-muted/50">
+                                <Fragment key={company.id}>
+                                <tr className={cn('transition-colors hover:bg-muted/50', inviting !== company.id && 'border-b last:border-0')}>
                                     <td className="min-w-52 px-4 py-3">
                                         <div className="font-medium">{company.name}</div>
                                         {company.legal_name && company.legal_name !== company.name && (
                                             <div className="mt-0.5 text-xs text-muted-foreground">{company.legal_name}</div>
                                         )}
+                                        {company.admin_invited_until && <AdminInvited until={company.admin_invited_until} expired={company.admin_invitation_expired} />}
                                     </td>
                                     <td className="px-4 py-3 font-mono text-[13px] whitespace-nowrap">
                                         {company.tin ? formatTin(company.tin) : <span className="font-sans text-muted-foreground">Not given</span>}
@@ -247,6 +266,24 @@ export default function Companies({ companies }: { companies: Company[] }) {
                                     </td>
                                     <td className="hidden px-4 py-3 whitespace-nowrap tabular-nums md:table-cell">{formatDate(company.created_at)}</td>
                                     <td className="px-4 py-3 text-right">
+                                        <div className="flex flex-wrap justify-end gap-2">
+                                        {company.status === 'active' && company.members === 0 && (
+                                            company.admin_invited_until ? (
+                                                <>
+                                                    <Button variant="outline" size="sm" disabled={busy === company.id} onClick={() => invitation(company, 'resend')}>
+                                                        Re-send<span className="sr-only"> the admin invitation for {company.name}</span>
+                                                    </Button>
+                                                    <Button variant="ghost" size="sm" disabled={busy === company.id} onClick={() => invitation(company, 'cancel')}>
+                                                        Cancel<span className="sr-only"> the admin invitation for {company.name}</span>
+                                                    </Button>
+                                                </>
+                                            ) : inviting !== company.id && (
+                                                <Button variant="outline" size="sm" disabled={busy === company.id} onClick={() => setInviting(company.id)}
+                                                    aria-expanded={false} aria-controls={`invite-${company.id}`}>
+                                                    Invite first admin<span className="sr-only"> of {company.name}</span>
+                                                </Button>
+                                            )
+                                        )}
                                         {company.status === 'active' ? (
                                             <Button variant="outline" size="sm" disabled={busy === company.id} onClick={() => setSuspending(company)}>
                                                 Suspend<span className="sr-only"> {company.name}</span>
@@ -257,8 +294,17 @@ export default function Companies({ companies }: { companies: Company[] }) {
                                                 <span className="sr-only"> {company.name}</span>
                                             </Button>
                                         )}
+                                        </div>
                                     </td>
                                 </tr>
+                                {inviting === company.id && (
+                                    <tr className="border-b last:border-0">
+                                        <td colSpan={columns.length + 1} className="px-4 pt-1 pb-4">
+                                            <InviteAdmin company={company} onClose={() => setInviting(null)} onReentry={reentry.askIfNeeded} />
+                                        </td>
+                                    </tr>
+                                )}
+                                </Fragment>
                             ))}
                         </tbody>
                     </table>
@@ -285,6 +331,71 @@ export default function Companies({ companies }: { companies: Company[] }) {
             </Dialog>
             {reentry.dialog}
         </ConsoleLayout>
+    );
+}
+
+/** "Admin invited · works until Dec 19", or that the link expired. */
+function AdminInvited({ until, expired }: { until: string; expired: boolean }) {
+    return (
+        <div className={cn('mt-0.5 text-xs', expired ? 'text-warn' : 'text-muted-foreground')}>
+            {expired ? `Admin invitation expired ${formatDate(until)}` : `Admin invited · works until ${formatDate(until)}`}
+        </div>
+    );
+}
+
+/** The first admin's name and address, in place under the company's row. */
+function InviteAdmin({ company, onClose, onReentry }: {
+    company: Company;
+    onClose: () => void;
+    onReentry: (errors: Record<string, string>, again: () => void) => boolean;
+}) {
+    const form = useForm({ name: '', email: '' });
+    const nameInput = useRef<HTMLInputElement>(null);
+
+    useEffect(() => {
+        nameInput.current?.focus();
+    }, []);
+
+    function send() {
+        form.post(`/console/companies/${company.id}/admin-invitation`, {
+            preserveScroll: true,
+            onSuccess: onClose,
+            onError: (errors) => onReentry(errors, send),
+        });
+    }
+
+    function submit(event: FormEvent) {
+        event.preventDefault();
+        send();
+    }
+
+    return (
+        <form id={`invite-${company.id}`} onSubmit={submit} noValidate aria-label={`Invite the first admin of ${company.name}`}
+            className="grid gap-x-4 gap-y-4 rounded-md bg-muted/60 p-4 text-left sm:grid-cols-2">
+            <p className="text-sm sm:col-span-2">
+                They get an email with a link to join {company.name} as its Admin. It works once, for 7 days.
+            </p>
+            <div className="grid content-start gap-1.5">
+                <Label htmlFor={`admin-name-${company.id}`}>Name</Label>
+                <Input id={`admin-name-${company.id}`} ref={nameInput} autoComplete="off" value={form.data.name}
+                    aria-invalid={form.errors.name ? true : undefined}
+                    onChange={(e) => form.setData('name', e.target.value)} />
+                <FieldError message={form.errors.name} />
+            </div>
+            <div className="grid content-start gap-1.5">
+                <Label htmlFor={`admin-email-${company.id}`}>Email</Label>
+                <Input id={`admin-email-${company.id}`} type="email" autoComplete="off" spellCheck={false} value={form.data.email}
+                    aria-invalid={form.errors.email ? true : undefined}
+                    onChange={(e) => form.setData('email', e.target.value)} />
+                <FieldError message={form.errors.email} />
+            </div>
+            <div className="flex gap-2 sm:col-span-2">
+                <Button type="submit" disabled={form.processing}>
+                    <Send aria-hidden /> {form.processing ? 'Sending…' : 'Send invitation'}
+                </Button>
+                <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+            </div>
+        </form>
     );
 }
 

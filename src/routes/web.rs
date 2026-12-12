@@ -147,6 +147,19 @@ pub fn routes(route: &mut Router) {
                     "/console/companies/{company}/reactivate",
                     console::reactivate,
                 );
+                // A new company's first admin (W1.4, D-145).
+                route.post(
+                    "/console/companies/{company}/admin-invitation",
+                    console::invite_admin,
+                );
+                route.post(
+                    "/console/companies/{company}/admin-invitation/resend",
+                    console::resend_admin,
+                );
+                route.delete(
+                    "/console/companies/{company}/admin-invitation",
+                    console::cancel_admin,
+                );
             });
         });
 }

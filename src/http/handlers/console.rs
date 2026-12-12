@@ -13,7 +13,7 @@ use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::models::User;
-use crate::reentry;
+use crate::{invitations, reentry};
 
 /// One company as the console lists it: its own record, counts and sizes.
 #[derive(Serialize, db::FromRow)]
@@ -27,6 +27,11 @@ pub struct CompanyRow {
     created_at: String,
     members: i64,
     stored_bytes: i64,
+    /// Until when the open invitation of the company's first admin works
+    /// (W1.4, D-145); never the address.
+    admin_invited_until: Option<String>,
+    /// Whether that link has passed its 7 days, by the app's clock.
+    admin_invitation_expired: bool,
 }
 
 #[laravel::input]
@@ -43,12 +48,17 @@ pub struct NewCompany {
 }
 
 pub async fn companies(_staff: Authenticated<User>) -> laravel::Result<Page> {
+    let now = i64::try_from(crate::mfa::now()).unwrap_or(i64::MAX);
     let companies = db::query!(
         "SELECT id, name, legal_name, tin, status,
                 to_char(suspended_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS suspended_at,
                 to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
-                members, stored_bytes
-         FROM console_companies()"
+                members, stored_bytes,
+                to_char(a.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS admin_invited_until,
+                coalesce(a.expires_at <= to_timestamp({now}), false) AS admin_invitation_expired
+         FROM console_companies() c
+         LEFT JOIN console_admin_invitations() a ON a.company_id = c.id
+         ORDER BY lower(c.name), c.id"
     )
     .select_as::<CompanyRow>()
     .await?;
@@ -128,6 +138,63 @@ async fn set_status(staff: &User, company: Ulid, status: &str) -> laravel::Resul
             "The company is suspended. Its people cannot sign in; its records are kept."
         },
     )?;
+    Ok(Redirect::to("/console"))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct FirstAdmin {
+    #[validate(required, max_length(255))]
+    name: String,
+    #[transform(lowercase)]
+    #[validate(required, email, max_length(255))]
+    email: String,
+}
+
+/// Invite a new company's first admin (W1.4, D-145). It gives a stranger
+/// the keys to a company, so it needs a password re-entry.
+pub async fn invite_admin(
+    staff: Authenticated<User>,
+    session: Session,
+    Params(company): Params<Ulid>,
+    Valid(form): Valid<FirstAdmin>,
+) -> laravel::Result<Redirect> {
+    let reentered = reentry::require(&session)?;
+    let email = form.email.trim();
+    let sent =
+        invitations::invite_first_admin(&reentered, company, staff.id, email, form.name.trim())
+            .await?;
+    if !sent {
+        invalid!(email => "This company already has members or an invitation waiting.");
+    }
+
+    tracing::info!(target: "recordant::security", staff_id = staff.id, company_id = %company, "first admin invited");
+    inertia::flash("status", "Invitation sent.")?;
+    Ok(Redirect::to("/console"))
+}
+
+pub async fn resend_admin(
+    staff: Authenticated<User>,
+    session: Session,
+    Params(company): Params<Ulid>,
+) -> laravel::Result<Redirect> {
+    let reentered = reentry::require(&session)?;
+    invitations::resend_first_admin(&reentered, company, staff.id).await?;
+
+    inertia::flash(
+        "status",
+        "Invitation sent again. The earlier link no longer works.",
+    )?;
+    Ok(Redirect::to("/console"))
+}
+
+pub async fn cancel_admin(
+    staff: Authenticated<User>,
+    Params(company): Params<Ulid>,
+) -> laravel::Result<Redirect> {
+    invitations::cancel_first_admin(company, staff.id).await?;
+
+    inertia::flash("status", "Invitation cancelled. Its link no longer works.")?;
     Ok(Redirect::to("/console"))
 }
 

@@ -349,6 +349,24 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         None,
     ),
     (
+        "POST",
+        "/console/companies/{company}/admin-invitation",
+        Sweep::StaffOnly,
+        None,
+    ),
+    (
+        "DELETE",
+        "/console/companies/{company}/admin-invitation",
+        Sweep::StaffOnly,
+        None,
+    ),
+    (
+        "POST",
+        "/console/companies/{company}/admin-invitation/resend",
+        Sweep::StaffOnly,
+        None,
+    ),
+    (
         "GET|POST",
         "/_workflow/resume",
         Sweep::NoCompanyData("the framework's signed link that resumes a workflow; we have none"),
@@ -481,6 +499,8 @@ async fn call_as(
             "POST",
             "/console/companies/{company}/suspend"
             | "/console/companies/{company}/reactivate"
+            | "/console/companies/{company}/admin-invitation"
+            | "/console/companies/{company}/admin-invitation/resend"
             | "/people/invitations/{invitation}/resend",
         ) => app.post(uri).acting_as(person).with_session(session).await,
         _ => panic!("the sweep does not know how to call {method} {route}: add it to `call`"),

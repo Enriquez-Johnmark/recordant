@@ -212,6 +212,10 @@ fn private_markers() -> Vec<String> {
         "maria@bookkeeping.test",
         "Jose Reyes",
         "jose@delacruz",
+        // The first admin a walk invites: staff see until when the link
+        // works, never to whom it went (D-145).
+        "Ana Lim",
+        "ana@carmen.test",
     ]
     .iter()
     .map(|marker| (*marker).to_owned())
@@ -240,6 +244,10 @@ async fn no_console_route_shows_document_content(app: Application) -> laravel::R
     let pair = look_alike::create().await?;
     let sam = staff().await?;
     let a = pair.a.company;
+    // A company with no members yet, for the first-admin routes (W1.4), and
+    // the re-entry they need (W1.9).
+    let carmen = fixtures::company("Carmen Foods", "carmen-foods").await?;
+    let signed_in = fixtures::sign_in(&app, &sam, fixtures::PASSWORD).await?;
 
     let routes: Vec<(String, String)> = app
         .routes()
@@ -255,7 +263,7 @@ async fn no_console_route_shows_document_content(app: Application) -> laravel::R
             (methods.join("|"), route.uri.clone())
         })
         .collect();
-    assert_eq!(routes.len(), 4, "console routes changed: {routes:?}");
+    assert_eq!(routes.len(), 7, "console routes changed: {routes:?}");
 
     for (method, uri) in &routes {
         let response = match (method.as_str(), uri.as_str()) {
@@ -283,6 +291,31 @@ async fn no_console_route_shows_document_content(app: Application) -> laravel::R
                     .acting_as(&sam)
                     .await
             }
+            ("POST", "/console/companies/{company}/admin-invitation") => {
+                let sent = app
+                    .post(uri.replace("{company}", &carmen.to_string()))
+                    .with_cookies_from(&signed_in)
+                    .form([("name", "Ana Lim"), ("email", "ana@carmen.test")])
+                    .await;
+                sent.assert_redirect_to("/console");
+                sent
+            }
+            ("POST", "/console/companies/{company}/admin-invitation/resend") => {
+                let resent = app
+                    .post(uri.replace("{company}", &carmen.to_string()))
+                    .with_cookies_from(&signed_in)
+                    .await;
+                resent.assert_redirect_to("/console");
+                resent
+            }
+            ("DELETE", "/console/companies/{company}/admin-invitation") => {
+                let cancelled = app
+                    .delete(uri.replace("{company}", &carmen.to_string()))
+                    .acting_as(&sam)
+                    .await;
+                cancelled.assert_redirect_to("/console");
+                cancelled
+            }
             _ => panic!("add {method} {uri} to the console walk"),
         };
         shows_no_content(&response, &format!("{method} {uri}"));
@@ -291,5 +324,117 @@ async fn no_console_route_shows_document_content(app: Application) -> laravel::R
         shows_no_content(&after, &format!("the console after {method} {uri}"));
     }
 
+    Ok(())
+}
+
+/// W1.4 (D-145): staff invite the first admin of a company with no members.
+/// The row then says until when the link works, never to whom it went; it
+/// needs a password re-entry, and a company with members has no such action.
+#[laravel::test]
+async fn staff_invite_the_first_admin_of_a_new_company(app: Application) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let sam = staff().await?;
+    let carmen = fixtures::company("Carmen Foods", "carmen-foods").await?;
+    let mail = laravel::mail::fake();
+    // Carmen's row on a console page.
+    let row = |page: &TestResponse| -> serde_json::Value {
+        let page = page.assert_inertia();
+        let companies = page.prop("companies").and_then(serde_json::Value::as_array);
+        companies
+            .and_then(|rows| rows.iter().find(|row| row["id"] == carmen.to_string()))
+            .cloned()
+            .unwrap_or_default()
+    };
+
+    // Without a recent re-entry, nothing is sent (W1.9).
+    app.post(format!("/console/companies/{carmen}/admin-invitation"))
+        .acting_as(&sam)
+        .form([("name", "Ana Lim"), ("email", "ana@carmen.test")])
+        .await
+        .assert_invalid_messages(&[("reentry", app::reentry::NEEDED)]);
+    mail.assert_nothing_sent();
+
+    let signed_in = fixtures::sign_in(&app, &sam, fixtures::PASSWORD).await?;
+    let sent = app
+        .post(format!("/console/companies/{carmen}/admin-invitation"))
+        .with_cookies_from(&signed_in)
+        .form([("name", " Ana Lim "), ("email", "ANA@carmen.test")])
+        .await;
+    let page = console_after(&app, &sam, &sent).await;
+    page.assert_inertia().flash("status", "Invitation sent.");
+    assert!(row(&page)["admin_invited_until"].is_string());
+    assert_eq!(row(&page)["admin_invitation_expired"], false);
+    assert!(!page.text().contains("ana@carmen.test"));
+    assert!(!page.text().contains("Ana Lim"));
+    mail.assert_queued_times::<app::invitations::InvitationEmail>(1);
+
+    // A second invitation waits for the first to end.
+    app.post(format!("/console/companies/{carmen}/admin-invitation"))
+        .with_cookies_from(&signed_in)
+        .form([("name", "Ben Uy"), ("email", "ben@carmen.test")])
+        .await
+        .assert_invalid_messages(&[(
+            "email",
+            "This company already has members or an invitation waiting.",
+        )]);
+    // A company with members has no first admin to invite.
+    app.post(format!(
+        "/console/companies/{}/admin-invitation",
+        pair.a.company
+    ))
+    .with_cookies_from(&signed_in)
+    .form([("name", "Ben Uy"), ("email", "ben@carmen.test")])
+    .await
+    .assert_invalid_messages(&[(
+        "email",
+        "This company already has members or an invitation waiting.",
+    )]);
+    // Name and address are checked.
+    app.post(format!("/console/companies/{carmen}/admin-invitation"))
+        .with_cookies_from(&signed_in)
+        .form([("name", ""), ("email", "not-an-address")])
+        .await
+        .assert_invalid(&["name", "email"]);
+
+    // After 7 days the row says the link expired; re-sending restarts it.
+    app.travel((8 * 24 * 60).minutes());
+    let page = app.get("/console").acting_as(&sam).await;
+    assert_eq!(row(&page)["admin_invitation_expired"], true);
+    let resend = app
+        .post(format!(
+            "/console/companies/{carmen}/admin-invitation/resend"
+        ))
+        .acting_as(&sam)
+        .await;
+    resend.assert_invalid_messages(&[("reentry", app::reentry::NEEDED)]);
+    let signed_in = fixtures::sign_in(&app, &sam, fixtures::PASSWORD).await?;
+    let resent = app
+        .post(format!(
+            "/console/companies/{carmen}/admin-invitation/resend"
+        ))
+        .with_cookies_from(&signed_in)
+        .await;
+    let page = console_after(&app, &sam, &resent).await;
+    assert_eq!(row(&page)["admin_invitation_expired"], false);
+    mail.assert_queued_times::<app::invitations::InvitationEmail>(2);
+
+    // Cancelling needs no re-entry, and the row goes back to "no members".
+    let cancelled = app
+        .delete(format!("/console/companies/{carmen}/admin-invitation"))
+        .acting_as(&sam)
+        .await;
+    let page = console_after(&app, &sam, &cancelled).await;
+    assert!(row(&page)["admin_invited_until"].is_null());
+    assert_eq!(row(&page)["members"], 0);
+    app.delete(format!("/console/companies/{carmen}/admin-invitation"))
+        .acting_as(&sam)
+        .await
+        .assert_not_found();
+    app.post(format!(
+        "/console/companies/{carmen}/admin-invitation/resend"
+    ))
+    .with_cookies_from(&signed_in)
+    .await
+    .assert_not_found();
     Ok(())
 }
