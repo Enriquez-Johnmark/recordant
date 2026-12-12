@@ -98,7 +98,7 @@ These come from decisions and are not repeated on each item.
 | Stage | Theme | Work items | Ends with | Status |
 |---|---|---|---|---|
 | 0 | Framework spike and skeleton | W0.1–W0.8 | **Gate 0:** spike passed or fallback chosen | **Gate 0 passed** (D-133); W0.3 partly done; W0.8 done except staging (CT-08) |
-| 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Pending: W1.1, W1.2, W1.3, W1.6, W1.7, W1.8, W1.9, W1.11, W1.12 done; next W1.4 (order in §7, Stage 1); W1.10 waits for W2.4 |
+| 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Pending: W1.1, W1.2, W1.3, W1.4, W1.6, W1.7, W1.8, W1.9, W1.11, W1.12 done; next W1.5 (order in §7, Stage 1); W1.10 waits for W2.4 |
 | 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | Pending |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
@@ -227,7 +227,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W1.1](#w11--companies-and-our-staff-console) | Companies and our staff console | F1.1, F1.13 | W1.2 | Done |
 | [W1.2](#w12--fail-closed-company-guard-and-row-level-security) | Fail-closed company guard and row-level security | F1.8, F1.9, F1.10 | W0.8 | Done |
 | [W1.3](#w13--login-verification-reset-and-lockout) | Login, verification, reset and lockout | F1.4 | W1.2 | Done |
-| [W1.4](#w14--invitations) | Invitations | F1.2 | W1.1, W1.3 | In progress |
+| [W1.4](#w14--invitations) | Invitations | F1.2 | W1.1, W1.3 | Done |
 | [W1.5](#w15--several-companies-per-user-and-the-company-switcher) | Several companies per user and the company switcher | F1.3 | W1.4, W1.6 | Pending |
 | [W1.6](#w16--mfa-authenticator-app-passkeys-recovery) | MFA: authenticator app, passkeys, recovery | F1.5 | W1.3 | Done |
 | [W1.7](#w17--sessions) | Sessions | F1.6 | W1.3 | Done |
@@ -638,15 +638,15 @@ Goal: prove that Laravel for Rust can carry Recordant before anything else is bu
 
 Goal: two companies fully isolated, with tests. Build order starts with the company guard (D-104). **Ends with:** two companies fully isolated; the isolation suite blocks every release.
 
-**Order from here.** Done: W1.1, W1.2, W1.3, W1.6, W1.7, W1.8, W1.9, W1.11, W1.12. Next, in this order:
-1. **W1.4** invitations, including a new company's first admin invitation from the staff console (W1.1), then **W1.5** the company switcher (needs W1.4 and W1.6).
+**Order from here.** Done: W1.1, W1.2, W1.3, W1.4, W1.6, W1.7, W1.8, W1.9, W1.11, W1.12. Next, in this order:
+1. **W1.5** the company switcher (needs W1.4 and W1.6).
 2. **W1.10** the Security log, once the Stage 2 log writer (W2.4) exists; it takes the staff console's actions, now in the app log (W1.1). Stage 1 closes then.
 
 W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A, so it can start alongside the rest of Stage 1.
 
 #### W1.1 — Companies and our staff console
 
-**Status:** Done (the first admin invitation moves to W1.4, and the Security log entries to W1.10). The company record, staff accounts (`staff:create`), suspension, the console's routes and tests, and its design (D-139: `DESIGN.md`, `tests/browser/console-flow.cjs`) · **Features:** F1.1, F1.13 · **Decisions:** D-095, D-124, D-139, D-140 · **Depends on:** W1.2
+**Status:** Done (the first admin invitation came with W1.4, and the Security log entries move to W1.10). The company record, staff accounts (`staff:create`), suspension, the console's routes and tests, and its design (D-139: `DESIGN.md`, `tests/browser/console-flow.cjs`) · **Features:** F1.1, F1.13 · **Decisions:** D-095, D-124, D-139, D-140 · **Depends on:** W1.2
 
 **Objective:** Each client organisation is a company, created by our staff, who can manage companies but never see their documents.
 
@@ -660,7 +660,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 **Not in scope:** public sign-up (W15.6); support access to content (W9.1).
 
 **Acceptance criteria**
-- [ ] Our staff create a company and its first admin invitation. The company, with its three preset roles, is done (`tests/console.rs`); the invitation comes with W1.4.
+- [x] Our staff create a company and its first admin invitation. The company comes with its three preset roles (`tests/console.rs`); the invitation came with W1.4 (`staff_invite_the_first_admin_of_a_new_company`).
 - [x] A suspended company's users cannot sign in; their data is untouched (`tests/suspension.rs`, `tests/companies.rs`).
 - [x] A test walks every console route and finds no document content in any response (`no_console_route_shows_document_content`; the route sweep answers 404 to anyone who is not staff).
 - [ ] Every console action is in the Security log (W1.10). Until then each action goes to the app log under `recordant::security`.
@@ -716,7 +716,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 
 #### W1.4 — Invitations
 
-**Status:** In progress · **Features:** F1.2 · **Decisions:** D-124, D-145 · **Depends on:** W1.1, W1.3
+**Status:** Done. `src/invitations.rs`, the People page, the link page and the console's first-admin row (migration `0012`; `tests/invitation_records.rs`, `tests/invitations.rs`, `tests/invitation_links.rs`, `tests/people.rs`; design in `DESIGN.md`, `tests/browser/invitation-flow.cjs`). Until W1.5, someone in two companies works in the first · **Features:** F1.2 · **Decisions:** D-124, D-145 · **Depends on:** W1.1, W1.3
 
 **Objective:** Company admins bring users in by email.
 
@@ -727,11 +727,11 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 - Our staff invite a new company's first admin from the console.
 
 **Acceptance criteria**
-- [ ] An expired or cancelled invitation can't be used.
-- [ ] Accepting an emailed invitation marks the address verified, as opening the link proves the mailbox (W1.3); the new password passes `GoodPassword` (D-138).
-- [ ] Recordant staff send a new company's first admin invitation from the staff console (moved from W1.1).
-- [ ] An invitation joins the person to the inviting company only.
-- [ ] Invitations sent, accepted and cancelled are logged.
+- [x] An expired or cancelled invitation can't be used (`a_link_works_for_seven_days`, `cancelling_ends_the_link`, `a_link_that_no_longer_works_says_so`).
+- [x] Accepting an emailed invitation marks the address verified, as opening the link proves the mailbox (W1.3); the new password passes `GoodPassword` (D-138) (`a_new_person_accepts_and_sets_up_two_step_sign_in`, `joining_verifies_the_address_and_refuses_members_and_staff`).
+- [x] Recordant staff send a new company's first admin invitation from the staff console (moved from W1.1; `staff_invite_the_first_admin_of_a_new_company`).
+- [x] An invitation joins the person to the inviting company only (`a_new_person_accepts_once_and_joins_only_the_inviting_company`, and the route sweep in `tests/isolation.rs`).
+- [x] Invitations sent, re-sent, accepted and cancelled are logged in the company's log, with who and what (`tests/invitations.rs`).
 
 **Tests:** feature tests; isolation test (an invitation link for company A never grants company B).
 

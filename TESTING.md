@@ -163,7 +163,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks
 
 ## 5. The current suite
 
-187 Rust tests, 17 front-end unit tests and 1 doc example (`cargo test --doc`, which coverage does not run):
+217 Rust tests, 17 front-end unit tests and 1 doc example (`cargo test --doc`, which coverage does not run):
 
 | File | Tests | What they prove |
 |---|---|---|
@@ -195,7 +195,11 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks
 | `tests/companies.rs` | 6 | **Companies (W1.1).** The console's database role reads no document content; it lists companies with their member count and stored size, and creates a company with its three preset roles; a company holds only valid names, TINs, statuses and idle times (15 to 60 minutes, W1.7); a staff account never belongs to a company, nor a member becomes staff; a suspended company is hidden from sign-in and keeps its data |
 | `tests/suspension.rs` | 2 | A suspended company's people cannot sign in, and are told why; a suspension ends access on the next request of anyone signed in |
 | `tests/staff.rs` | 4 | `staff:create` makes a staff account with no company and no known password, or marks an existing person without a company; a company member never becomes staff; it needs an address and a name |
-| `tests/console.rs` | 5 | **The staff console (W1.1).** Staff land on the console; they create a company with its preset roles, and a new company needs valid details; they suspend and reactivate a company; no console route shows document titles, file names, hashes or people's details |
+| `tests/console.rs` | 6 | **The staff console (W1.1).** Staff land on the console; they create a company with its preset roles, and a new company needs valid details; they suspend and reactivate a company; no console route shows document titles, file names, hashes or people's details, the invited first admin's name and address included; staff invite a company's first admin (W1.4, D-145): it needs a re-entry, only for a company with no members and no invitation waiting, the row says until when the link works and when it has expired, re-sending needs a re-entry and restarts the days, cancelling does not, and a second cancel is a 404 |
+| `tests/invitation_records.rs` | 7 | **Invitations in the database (W1.4, D-145).** Each company sees only its own invitations, and an invitation's role is one of its company's roles; one open invitation per address per company, and addresses are stored trimmed and lower-cased; a link's company is found by its token's hash only while the company is active, and without a company every read fails; the console's functions invite a first admin only into an active company with no members and no invitation waiting, log it, and re-send, cancel and list only the invitations staff sent, even when the console's role updates the table directly |
+| `tests/invitations.rs` | 13 | **Invitations (W1.4, D-145).** An admin's invitation sends one email whose link works, and only a hash of the token is stored; only admins invite; members, addresses already invited and another company's roles are refused; at most 50 waiting per company (cancelled and expired ones do not count) and 20 sends an hour per person, across companies; a link works for 7 days and once; re-sending ends the old link and restarts the days; cancelling ends it; another company's invitations are not found; a new person joins only the inviting company, verified, with the role and password chosen; someone with an account signs in to join and is verified; staff and members cannot join; our staff's first-admin invitation says "Recordant" and makes an Admin; every step is logged with who and what |
+| `tests/invitation_links.rs` | 4 | **The invitation link page (W1.4, D-145).** It names the company, the inviter and the role, never the token's hash; a new person is refused a weak or mismatched password or a blank name, then accepts and goes through two-step setup and recovery codes to the Inbox without the password again; the link then works no more; someone with an account is offered "Sign in to join", the new-person form does not touch their account, and signing in (both steps) brings them back to join; another signed-in account is told whose link it is and cannot join or make an account; a staff address cannot use a link; an expired or unknown link says so and shows nothing of the invitation |
+| `tests/people.rs` | 5 | **The People page (W1.4, D-145).** Only admins reach it; it lists members with their roles, the company's roles and the invitations waiting, with whether each has expired; a bad invitation is refused with its reason; sending and re-sending need a re-entry, cancelling does not; the admin sees the same answer whether or not the address has an account |
 | `tests/home.rs` | 1 | The welcome page renders |
 | `src/reentry.rs` (doc example) | 1 | **`compile_fail`:** a password re-entry proof cannot be made by hand outside `src/reentry.rs`, so role changes cannot be called without a re-entry (W1.9) |
 | `resources/js/lib/format.test.ts` | 7 | Times show in Manila time whatever the machine's zone; the year turns at Manila midnight; the same instant reads the same in any offset; microseconds from the server are accepted; a time without an offset is refused; a date is the Manila calendar date; a TIN is grouped as on the BIR certificate (`npm test`) |
@@ -240,7 +244,7 @@ Coverage floors are the coverage measured when each was set, rounded down. They 
 | `src/mfa.rs` | Authenticator codes and secrets | 93% (the rest maps library errors that cannot be triggered) |
 | `src/console/database_login.rs` | Refuses a database login that could escape isolation | 92% (the rest is the success message, reached only by a real `recordant_app` login in `scripts/check-managed-postgres.sh`) |
 | `src/console/staff.rs` | Makes staff accounts, never from a company member | 97% |
-| `src/http/handlers/console.rs` | The staff console: companies, suspension | 97% |
+| `src/http/handlers/console.rs` | The staff console: companies, suspension, first admins | 98% |
 | `src/http/middleware/staff.rs` | Hides the console from anyone who is not staff | 100% |
 | `src/sessions.rs` | When a session passes its 12 hours or its company's idle time | 100% |
 | `src/http/handlers/account.rs` | Signed-in devices and password changes | 98% (the rest is the security log's fields, read only when a log subscriber listens) |
@@ -253,6 +257,9 @@ Coverage floors are the coverage measured when each was set, rounded down. They 
 | `src/console/two_step.rs` | `mfa:reset`, the operator's reset | 100% |
 | `src/http/handlers/passkeys.rs` | Adds and removes passkeys on the Account page | 100% |
 | `src/http/handlers/authenticator.rs` | Sets up, replaces and removes the app on the Account page | 98% |
+| `src/invitations.rs` | Who may invite, how long a link works, and that it joins only its own company | 98% (the rest is reached only when two people use one link at once) |
+| `src/http/handlers/people.rs` | The People page: admins invite, re-send and cancel | 100% |
+| `src/http/handlers/invitations.rs` | What an invitation link offers, and to whom | 97% |
 | All code | | 94% |
 
 Review this list at each stage. Every new module that guards access, data or files joins it.

@@ -106,7 +106,7 @@ Run `migrate` with `DATABASE_URL` set to the owner, then set the web server's an
 REQUIRE_STORAGE=1 cargo test --locked
 ```
 
-187 tests: the route sweeps across two companies, across roles and for unverified people (4), company isolation and database guards (14), the schema read from PostgreSQL's catalog (8), roles and abilities (5), role changes (5), sign-in and MFA (21), recovery codes (14), passkeys (13), the passkey step (10), replacing the app (3), resetting two-step sign-in (7), session length (5), the Account page (11) and its passkeys and app (7), password re-entry (5), password reset (6), email verification (3), lockout (6), the password rules (3), companies (6), the staff console (5), suspended companies (2), staff accounts (4), uploads (6), the Inbox (6), the scan job (1), the database login check (4), time zones (2) and the home page (1), plus 17 front-end unit tests (`npm test`) and a `compile_fail` doc example (`cargo test --doc`); [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
+217 tests: the route sweeps across two companies, across roles and for unverified people (4), company isolation and database guards (14), the schema read from PostgreSQL's catalog (8), roles and abilities (5), role changes (5), sign-in and MFA (21), recovery codes (14), passkeys (13), the passkey step (10), replacing the app (3), resetting two-step sign-in (7), session length (5), the Account page (11) and its passkeys and app (7), password re-entry (5), password reset (6), email verification (3), lockout (6), the password rules (3), companies (6), the staff console (6), suspended companies (2), invitations in the database (7), invitations (13), the invitation link page (4), the People page (5), staff accounts (4), uploads (6), the Inbox (6), the scan job (1), the database login check (4), time zones (2) and the home page (1), plus 17 front-end unit tests (`npm test`) and a `compile_fail` doc example (`cargo test --doc`); [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -156,6 +156,12 @@ The passkey check (W1.6) uses Chrome's virtual authenticator in place of a phone
 node tests/browser/passkey-flow.cjs /tmp/recordant-passkey
 ```
 
+The invitations check (W1.4) has staff invite a new company's first admin from the console; she opens the link, chooses a password and sets up two-step sign-in, then invites, re-sends and cancels on the People page; the demo user signs in to join; a used link and a staff address are explained. Only a hash of each link's token is stored, so the check gives each invitation a known token with `psql`, as opening the email would. It needs the staff account of the console check and the demo seed, on a fresh database:
+
+```bash
+node tests/browser/invitation-flow.cjs /tmp/recordant-invitations
+```
+
 ## Where things are in the code
 
 | Path | What |
@@ -169,7 +175,8 @@ node tests/browser/passkey-flow.cjs /tmp/recordant-passkey
 | `database/provision.sql` | Roles and database an administrator creates once per environment |
 | `src/console/database_login.rs` | `db:check-login`: refuses a database login that could escape isolation |
 | `src/http/handlers/account.rs` | The Account page at `/account` (W1.7, D-141): the person's signed-in devices, signing out the others, and changing the password; both ask for the current password |
-| `src/console/staff.rs`, `src/http/handlers/console.rs` | Our staff: `staff:create <email> <name>` makes a staff account, and the staff console at `/console` lists, creates, suspends and reactivates companies through the console's database functions, without reading document content (W1.1). Anyone who is not staff gets a 404 there |
+| `src/console/staff.rs`, `src/http/handlers/console.rs` | Our staff: `staff:create <email> <name>` makes a staff account, and the staff console at `/console` lists, creates, suspends and reactivates companies through the console's database functions, without reading document content (W1.1), and invites a new company's first admin (W1.4). Anyone who is not staff gets a 404 there |
+| `src/invitations.rs`, `src/http/handlers/people.rs`, `src/http/handlers/invitations.rs` | Invitations (W1.4, D-145): admins invite people by email from the People page (`/people`); the link (`/invitations/{token}`) works once, for 7 days, and lets a new person set a password and go on to two-step setup, or someone with an account sign in and join |
 | `src/mfa.rs`, `src/http/handlers/auth.rs` | Two-step sign-in with an authenticator app |
 | `src/storage.rs`, `src/http/handlers/uploads.rs` | Two buckets with separate keys; resumable multipart upload |
 | `src/jobs/scan_upload.rs` | The worker's job: hash, check the real file type, move to the documents bucket, record |

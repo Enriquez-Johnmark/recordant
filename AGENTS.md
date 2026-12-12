@@ -8,12 +8,13 @@ Commands below run from the repository root.
 
 - `src/app.rs`: application setup (migrations, auth, routing, middleware).
 - `src/routes/web.rs`: routes.
-- `src/http/handlers/`: handlers by resource; `console.rs` is our staff console, `account.rs` the Account page. `src/http/middleware/`: middleware, including shared Inertia props and `require_staff` (404 to anyone who is not staff).
+- `src/http/handlers/`: handlers by resource; `console.rs` is our staff console, `account.rs` the Account page, `people.rs` the People page and `invitations.rs` the page an invitation link opens. `src/http/middleware/`: middleware, including shared Inertia props and `require_staff` (404 to anyone who is not staff).
 - `src/tenancy.rs`: **the company guard**. Every company query runs in `tenancy::within`.
 - `src/abilities.rs`: **the ability check**. Handlers get their company from `abilities::require(session, user, Ability::...)`, which answers 403 when the person's role lacks the ability. `src/roles.rs`: role changes (admins only, logged).
 - `src/models/`: models (only for tables without `company_id`).
 - `src/jobs/`: queued jobs. The scan job runs on the separate worker.
 - `src/passwords.rs`: the rules for a new password (`GoodPassword`). `src/lockout.rs`: sign-in slow-down and lockout. `src/sessions.rs`: the 12-hour limit and a company's shorter idle time (W1.7). `src/reentry.rs`: password re-entry before dangerous actions (W1.9): take the proof from `reentry::require(&session)?` and pass it on; never mint one.
+- `src/invitations.rs`: invitations (W1.4): sending, re-sending, cancelling and accepting; only a hash of each link's token is stored.
 - `src/mfa.rs`: authenticator-app codes. `src/passkeys.rs`: passkeys (webauthn-rs). `src/recovery.rs`: recovery codes. `src/factors.rs`: an admin's reset of a member's two-step sign-in (W1.6). `src/mail.rs`: mail. `src/storage.rs`: S3 clients.
 - `src/testing.rs`: test application and fixtures.
 - `database/migrations/` and `database/sql/`: forward-only migrations; our tables are created in SQL.

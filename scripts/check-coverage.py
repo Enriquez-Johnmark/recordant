@@ -40,7 +40,7 @@ CRITICAL = {
     "src/console/database_login.rs": 92.0,
     # Our staff and the staff console (W1.1), measured 2026-12-11.
     "src/console/staff.rs": 97.0,
-    "src/http/handlers/console.rs": 97.0,
+    "src/http/handlers/console.rs": 98.0,
     "src/http/middleware/staff.rs": 100.0,
     # The session limits (W1.7), measured 2026-12-11.
     "src/sessions.rs": 100.0,
@@ -61,6 +61,11 @@ CRITICAL = {
     "src/console/two_step.rs": 100.0,
     "src/http/handlers/passkeys.rs": 100.0,
     "src/http/handlers/authenticator.rs": 98.0,
+    # Invitations (W1.4, D-145), measured 2026-12-12. The rest of
+    # invitations.rs is reached only when two people use one link at once.
+    "src/invitations.rs": 98.0,
+    "src/http/handlers/people.rs": 100.0,
+    "src/http/handlers/invitations.rs": 97.0,
 }
 
 
