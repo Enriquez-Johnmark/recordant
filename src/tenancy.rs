@@ -10,6 +10,8 @@
 use laravel::db::{self, Transaction};
 use laravel::str::Ulid;
 
+use crate::security;
+
 /// Run `callback` with row-level security bound to `company_id`.
 ///
 /// # Errors
@@ -306,12 +308,12 @@ pub async fn move_off_unavailable(
     let Some(to) = switch_to(session, user_id, next).await? else {
         return Ok(None);
     };
-    tracing::info!(
-        target: "recordant::security",
-        user_id,
-        from = %stored,
-        to = %to.id,
-        "moved off a company that is no longer available"
-    );
+    // The move stands whether or not its row is written (D-148).
+    security::record_or_report(security::Event::MovedOffUnavailable {
+        user: user_id,
+        from: stored,
+        to: to.id,
+    })
+    .await;
     Ok(Some(Moved { suspended, to }))
 }

@@ -23,6 +23,7 @@ use serde_json::Value;
 
 use crate::http::handlers::auth;
 use crate::models::User;
+use crate::security::{self, Event, Reason};
 use crate::tenancy::{self, Named};
 use crate::{lockout, passkeys, reentry};
 
@@ -161,14 +162,13 @@ pub async fn verify_passkey(
 /// A refused switch step: logged, and counted toward the sign-in lockout.
 /// True when it locked the address.
 async fn refused(user: &User, from: &Named, to: &Named, ip: &str) -> laravel::Result<bool> {
-    tracing::warn!(
-        target: "recordant::security",
-        user_id = user.id,
-        from = %from.id,
-        to = %to.id,
-        ip,
-        "switch step refused"
-    );
+    security::record_or_report(Event::SwitchRefused {
+        user: user.id,
+        from: from.id,
+        to: to.id,
+        reason: Reason::WrongCode,
+    })
+    .await;
     auth::count_failure(&user.email, ip).await
 }
 
@@ -189,13 +189,14 @@ async fn switched(
         laravel::abort!(404);
     }
     reentry::forget(session);
-    tracing::info!(
-        target: "recordant::security",
-        user_id = user.id,
-        from = %from.id,
-        to = %to.id,
-        "switched company"
-    );
+    // Written after the switch, which answers an error without its row
+    // (D-148).
+    security::record(Event::Switched {
+        user: user.id,
+        from: from.id,
+        to: to.id,
+    })
+    .await?;
     // The Inbox shows its messages as a toast.
     inertia::flash("toast", format!("You're now working in {}.", to.name))?;
     inertia::clear_history()?;
