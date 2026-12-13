@@ -257,6 +257,63 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::ForeignIds,
         Some(Ability::Use),
     ),
+    ("GET", "/folders", Sweep::OnlyOwn, Some(Ability::Use)),
+    (
+        "POST",
+        "/folders",
+        Sweep::NoCompanyData(
+            "creates a top-level Folder in the signed-in company; takes no id (tests/folder_changes.rs)",
+        ),
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/folders/{folder}/folders",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/folders/{folder}/rename",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/folders/{folder}/move",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/folders/{folder}/restricted",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "DELETE",
+        "/folders/{folder}",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/folders/{folder}/grants",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "DELETE",
+        "/folders/{folder}/grants/{grant}",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/documents/{document}/move",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
     (
         "POST",
         "/logout",
@@ -484,6 +541,50 @@ async fn call_as(
                 .form(filing(company).await)
                 .await
         }
+        ("POST", "/folders" | "/folders/{folder}/folders" | "/folders/{folder}/rename") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("name", "Taken over")])
+                .await
+        }
+        ("POST", "/folders/{folder}/move") => {
+            // To the top: the shared person is an admin, so only the
+            // Folder's own check can refuse.
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("parent", "")])
+                .await
+        }
+        ("POST", "/folders/{folder}/restricted") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("restricted", "yes")])
+                .await
+        }
+        ("POST", "/folders/{folder}/grants") => {
+            let role: Option<Ulid> =
+                db::query!("SELECT id FROM roles WHERE company_id = {company} AND name = 'Staff'")
+                    .scalar()
+                    .await
+                    .expect("the Staff role");
+            let grantee = format!("role:{}", role.expect("the Staff role"));
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("grantee", grantee.as_str()), ("level", "manage")])
+                .await
+        }
+        ("POST", "/documents/{document}/move") => {
+            let general = fixtures::general(company).await.expect("a General Folder");
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("folder", general.to_string())])
+                .await
+        }
         ("POST", "/uploads/{upload}/parts") => {
             app.post(uri)
                 .acting_as(person)
@@ -604,7 +705,17 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         "/inbox" => pair.a.ready_upload.to_string(),
         // The People page lists A's open invitation (the last id).
         "/people" => a_ids.last().expect("A's invitation").to_string(),
+        // The Folders page lists A's Contracts Folder.
+        "/folders" => pair.a.folders[1].to_string(),
         _ => panic!("no marker of company A's data for {route}: add one to `own_marker`"),
+    }
+}
+
+/// The query parameter a page selects a record with.
+fn selection_key(route: &str) -> &'static str {
+    match route {
+        "/folders" => "folder",
+        _ => "item",
     }
 }
 
@@ -692,7 +803,7 @@ async fn company_a_never_reaches_company_b(app: Application) -> laravel::Result<
                 page.assert_see(&own_marker(route, &pair, &a_ids));
                 shows_nothing_of_b(&page, &pair, &foreign, route);
                 for id in &foreign {
-                    let uri = format!("{route}?item={id}");
+                    let uri = format!("{route}?{}={id}", selection_key(route));
                     let page = call(&app, &pair, method, route, &uri).await;
                     page.assert_ok();
                     shows_nothing_of_b(&page, &pair, &foreign, &uri);

@@ -168,6 +168,12 @@ The switcher check (W1.5) adds a second company for the demo user with `psql`, t
 node tests/browser/switch-flow.cjs /tmp/recordant-switch
 ```
 
+The Folders check (W2.7) adds Folders, a Staff colleague and two filed Documents with `psql`, then has the demo admin open the Folders page, create a Folder, give a role access, mark a Folder Restricted after typing the password again (it ages the session's re-entry as the console check does), move a Folder, meet a taken name and a Folder that is not empty, and delete an empty one. The colleague then sees only the Folders he can open, at his level, and the page is checked on a phone. It needs the demo seed on a fresh database:
+
+```bash
+node tests/browser/folder-flow.cjs /tmp/recordant-folders
+```
+
 ## Where things are in the code
 
 | Path | What |

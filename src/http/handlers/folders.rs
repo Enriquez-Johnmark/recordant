@@ -1,0 +1,338 @@
+//! The Folders page (W2.7, D-151): the Folder tree as the person may see
+//! it, and for a Folder they manage, who may open it. Every company route
+//! needs `use`; what each person may do then follows their level on the
+//! Folder (`access`), checked again by every change (`folders`).
+//!
+//! - Anyone sees the Folders they can open, and nothing hints at the others:
+//!   a Folder whose parent they cannot open is shown at the top.
+//! - Creating a top-level Folder is for company admins; a subfolder, a
+//!   rename and deleting an empty Folder need Manage.
+//! - Grants, the Restricted switch and moving a Folder need Manage and a
+//!   password re-entry (W1.9).
+//! - Another company's Folder, or one the person cannot open, is a 404.
+
+use laravel::auth::Authenticated;
+use laravel::db;
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use laravel::str::Ulid;
+use laravel::validation::invalid;
+use serde::Serialize;
+
+use crate::abilities::{self, Ability};
+use crate::access::{self, Level};
+use crate::folders::{self, GranteeId};
+use crate::models::User;
+use crate::{reentry, tenancy};
+
+#[laravel::query]
+pub struct Selection {
+    folder: Option<Ulid>,
+}
+
+/// One grant on the list that applies to the selected Folder.
+#[derive(Serialize, db::FromRow)]
+pub struct GrantRow {
+    id: Ulid,
+    /// `role:<id>` or `person:<id>`, as the grant form sends it.
+    grantee: String,
+    kind: String,
+    name: String,
+    /// A person's email address; none for a role.
+    email: Option<String>,
+    level: String,
+}
+
+#[derive(Serialize, db::FromRow)]
+pub struct RoleChoice {
+    id: Ulid,
+    name: String,
+}
+
+#[derive(Serialize, db::FromRow)]
+pub struct PersonChoice {
+    id: i64,
+    name: String,
+    email: String,
+}
+
+/// Who may open the selected Folder, for someone who manages it.
+#[derive(Serialize)]
+pub struct AccessPanel {
+    /// The Folder whose list applies: the selected one when it has its own.
+    list_id: Ulid,
+    list_name: String,
+    grants: Vec<GrantRow>,
+    roles: Vec<RoleChoice>,
+    people: Vec<PersonChoice>,
+}
+
+pub async fn show(
+    user: Authenticated<User>,
+    session: Session,
+    Query(selection): Query<Selection>,
+) -> laravel::Result<Page> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let company = access.company;
+
+    let (seen, panel) = tenancy::within(company, async |tx| {
+        let seen = access::folders(tx, user.id, Level::View).await?;
+        // A Folder the person cannot open is passed over, as if not asked for.
+        let selected = selection
+            .folder
+            .and_then(|id| seen.iter().find(|folder| folder.id == id))
+            .or_else(|| seen.first());
+        let panel = match selected {
+            Some(folder) if folder.level == Level::Manage => {
+                Some(access_panel(tx, folder.id).await?)
+            }
+            _ => None,
+        };
+        let selected = selected.map(|folder| folder.id);
+        Ok(((seen, selected), panel))
+    })
+    .await?;
+    let (folders, selected) = seen;
+
+    Ok(inertia::render(
+        "folders/Index",
+        props! {
+            folders => folders,
+            selected => selected,
+            access => panel,
+            can_create_top_level => access.abilities.has(Ability::Admin),
+        },
+    ))
+}
+
+async fn access_panel(
+    tx: &mut laravel::db::Transaction<'_>,
+    folder: Ulid,
+) -> laravel::Result<AccessPanel> {
+    let list: Option<(Ulid, String)> = db::query!(
+        tx,
+        "SELECT l.id, l.name FROM folders f JOIN folders l ON l.company_id = f.company_id AND l.id = f.acl_folder_id
+         WHERE f.id = {folder}"
+    )
+    .select()
+    .await?
+    .first()
+    .map(|row| Ok::<_, laravel::Error>((row.try_get("id")?, row.try_get("name")?)))
+    .transpose()?;
+    let Some((list_id, list_name)) = list else {
+        laravel::abort!(404)
+    };
+    let grants = db::query!(
+        tx,
+        "SELECT g.id,
+                CASE WHEN g.role_id IS NOT NULL THEN 'role:' || g.role_id ELSE 'person:' || g.user_id END AS grantee,
+                CASE WHEN g.role_id IS NOT NULL THEN 'role' ELSE 'person' END AS kind,
+                coalesce(r.name, u.name) AS name,
+                u.email,
+                g.level
+         FROM folder_grants g
+         LEFT JOIN roles r ON r.company_id = g.company_id AND r.id = g.role_id
+         LEFT JOIN users u ON u.id = g.user_id
+         WHERE g.folder_id = {list_id}
+         ORDER BY g.role_id IS NULL, lower(coalesce(r.name, u.name)), g.id"
+    )
+    .select_as::<GrantRow>()
+    .await?;
+    let roles = db::query!(tx, "SELECT id, name FROM roles ORDER BY lower(name), id")
+        .select_as::<RoleChoice>()
+        .await?;
+    let people = db::query!(
+        tx,
+        "SELECT u.id, u.name, u.email FROM memberships m JOIN users u ON u.id = m.user_id
+         ORDER BY lower(u.name), u.id"
+    )
+    .select_as::<PersonChoice>()
+    .await?;
+    Ok(AccessPanel {
+        list_id,
+        list_name,
+        grants,
+        roles,
+        people,
+    })
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct FolderName {
+    #[validate(required, max_length(120))]
+    name: String,
+}
+
+impl FolderName {
+    /// The name as stored: the framework trims input already (TrimStrings);
+    /// trimming again keeps the database's check from ever seeing spaces.
+    fn name(&self) -> &str {
+        self.name.trim()
+    }
+}
+
+/// Create a top-level Folder (company admins).
+pub async fn store(
+    user: Authenticated<User>,
+    session: Session,
+    Valid(form): Valid<FolderName>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let id = folders::create(access.company, user.id, access.abilities, None, form.name()).await?;
+    inertia::flash("status", format!("Folder “{}” created.", form.name()))?;
+    Ok(Redirect::to(format!("/folders?folder={id}")))
+}
+
+/// Create a Folder inside `parent` (Manage there).
+pub async fn store_inside(
+    user: Authenticated<User>,
+    session: Session,
+    Params(parent): Params<Ulid>,
+    Valid(form): Valid<FolderName>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let id = folders::create(
+        access.company,
+        user.id,
+        access.abilities,
+        Some(parent),
+        form.name(),
+    )
+    .await?;
+    inertia::flash("status", format!("Folder “{}” created.", form.name()))?;
+    Ok(Redirect::to(format!("/folders?folder={id}")))
+}
+
+pub async fn rename(
+    user: Authenticated<User>,
+    session: Session,
+    Params(folder): Params<Ulid>,
+    Valid(form): Valid<FolderName>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    folders::rename(access.company, user.id, folder, form.name()).await?;
+    inertia::flash("status", format!("Folder renamed to “{}”.", form.name()))?;
+    Ok(Redirect::to(format!("/folders?folder={folder}")))
+}
+
+pub async fn destroy(
+    user: Authenticated<User>,
+    session: Session,
+    Params(folder): Params<Ulid>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    folders::delete(access.company, user.id, folder).await?;
+    inertia::flash("status", "Folder deleted.")?;
+    Ok(Redirect::to("/folders"))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewPlace {
+    /// The Folder to move into, or empty for the top.
+    #[serde(default)]
+    #[validate(max_length(26))]
+    parent: Option<String>,
+}
+
+pub async fn move_folder(
+    user: Authenticated<User>,
+    session: Session,
+    Params(folder): Params<Ulid>,
+    Valid(form): Valid<NewPlace>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let reentered = reentry::require(&session)?;
+    let parent = match form
+        .parent
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+    {
+        None => None,
+        Some(text) => match text.parse::<Ulid>() {
+            Ok(id) => Some(id),
+            Err(_) => invalid!(parent => "Choose a Folder from the list."),
+        },
+    };
+    folders::move_folder(
+        &reentered,
+        access.company,
+        user.id,
+        access.abilities,
+        folder,
+        parent,
+    )
+    .await?;
+    inertia::flash("status", "Folder moved. Who can open it may have changed.")?;
+    Ok(Redirect::to(format!("/folders?folder={folder}")))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct Restriction {
+    #[validate(required, one_of("yes", "no"))]
+    restricted: String,
+}
+
+pub async fn restrict(
+    user: Authenticated<User>,
+    session: Session,
+    Params(folder): Params<Ulid>,
+    Valid(form): Valid<Restriction>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let reentered = reentry::require(&session)?;
+    let restricted = form.restricted == "yes";
+    folders::set_restricted(&reentered, access.company, user.id, folder, restricted).await?;
+    inertia::flash(
+        "status",
+        if restricted {
+            "Folder marked Restricted. It now has its own list, copied from the one it followed."
+        } else {
+            "Folder no longer Restricted. It follows the Folder above it."
+        },
+    )?;
+    Ok(Redirect::to(format!("/folders?folder={folder}")))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewGrant {
+    #[validate(required, max_length(40))]
+    grantee: String,
+    #[validate(required, one_of("view", "contribute", "manage"))]
+    level: String,
+}
+
+pub async fn grant(
+    user: Authenticated<User>,
+    session: Session,
+    Params(folder): Params<Ulid>,
+    Valid(form): Valid<NewGrant>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let reentered = reentry::require(&session)?;
+    let Some(grantee) = GranteeId::parse(&form.grantee) else {
+        invalid!(grantee => folders::UNKNOWN_GRANTEE);
+    };
+    let Some(level) = Level::from_name(&form.level) else {
+        invalid!(level => "Choose View, Contribute or Manage.");
+    };
+    folders::set_grant(&reentered, access.company, user.id, folder, grantee, level).await?;
+    inertia::flash("status", "Access saved.")?;
+    Ok(Redirect::to(format!("/folders?folder={folder}")))
+}
+
+pub async fn revoke(
+    user: Authenticated<User>,
+    session: Session,
+    Params((folder, grant)): Params<(Ulid, Ulid)>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let reentered = reentry::require(&session)?;
+    folders::remove_grant(&reentered, access.company, user.id, folder, grant).await?;
+    inertia::flash("status", "Access removed.")?;
+    Ok(Redirect::to(format!("/folders?folder={folder}")))
+}

@@ -3,6 +3,7 @@
 
 #![allow(dead_code)]
 
+pub mod folders;
 pub mod passkey;
 pub mod security;
 pub mod switching;

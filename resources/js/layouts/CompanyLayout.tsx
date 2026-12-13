@@ -1,20 +1,22 @@
 import { usePage } from '@inertiajs/react';
-import { CircleUserRound, Inbox, Users } from 'lucide-react';
+import { CircleUserRound, FolderTree, Inbox, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 import ShellLayout from '@/layouts/ShellLayout';
 import type { SharedProps } from '@/types';
 
 // A company user's pages (D-142): only sections that exist, and that the
 // person may use, are listed; People is for company admins (W1.4, D-145).
+// Folders is for everyone: each sees the Folders they can open (W2.7).
 // The company being worked in is named under the product (D-124), and
 // switches company for someone in several (W1.5, D-146).
 const inbox = { label: 'Inbox', href: '/inbox', icon: Inbox };
+const folders = { label: 'Folders', href: '/folders', icon: FolderTree };
 const people = { label: 'People', href: '/people', icon: Users };
 const account = { label: 'Account', href: '/account', icon: CircleUserRound };
 
 export default function CompanyLayout({ bleed = false, children }: { bleed?: boolean; children: ReactNode }) {
     const { auth } = usePage<SharedProps>().props;
-    const sections = auth.can.admin ? [inbox, people, account] : [inbox, account];
+    const sections = auth.can.admin ? [inbox, folders, people, account] : [inbox, folders, account];
     return (
         <ShellLayout company={auth.company} label="Recordant" sections={sections} bleed={bleed}>
             {children}

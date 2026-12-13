@@ -4,6 +4,7 @@ pub mod activity;
 mod app;
 pub mod console;
 pub mod factors;
+pub mod folders;
 pub mod http;
 pub mod invitations;
 pub mod jobs;
