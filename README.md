@@ -7,7 +7,7 @@ This repository is the application, in the Laravel for Rust layout (D-136), with
 | | |
 |---|---|
 | **Stack** | Laravel for Rust (`laravel-rust =0.3.0`), Inertia with React 19 and TypeScript, Tailwind CSS 4, shadcn/ui, PostgreSQL 16 (D-116, D-121, D-129) |
-| **Where we are** | **Gate 0 passed:** the framework spike passes all six criteria and the owner chose to go on with Laravel for Rust (D-133). The spike code is now the production app. W0.8 is done except staging, which waits for a host (CT-08). Every Stage 1 item (W1.1 to W1.12) is done. Stage 2 has started: W2.1 (the core Document model), W2.4 (the Activity log writer) and W2.7 (Folders and access levels) and W2.2 (Version states) are done. Every push runs CI: 319 Rust tests and 24 front-end unit tests, schema and privilege checks, coverage floors, linting, CodeQL, Semgrep and dependency checks, and each check is proven able to fail ([ROADMAP.md §13](docs/planning/ROADMAP.md#13-quality-and-verification-track), [TESTING.md](TESTING.md)) |
+| **Where we are** | **Gate 0 passed:** the framework spike passes all six criteria and the owner chose to go on with Laravel for Rust (D-133). The spike code is now the production app. W0.8 is done except staging, which waits for a host (CT-08). Every Stage 1 item (W1.1 to W1.12) is done. Stage 2 has started: W2.1 (the core Document model), W2.4 (the Activity log writer) W2.7 (Folders and access levels), W2.2 (Version states) and W2.8 (Confidential folders) are done. Every push runs CI: 327 Rust tests and 25 front-end unit tests, schema and privilege checks, coverage floors, linting, CodeQL, Semgrep and dependency checks, and each check is proven able to fail ([ROADMAP.md §13](docs/planning/ROADMAP.md#13-quality-and-verification-track), [TESTING.md](TESTING.md)) |
 | **Scope** | 221 features in 17 stages, from zero to final ([FEATURES.md](docs/planning/FEATURES.md), D-126) |
 | **Work plan** | 159 work items with acceptance criteria, gates and dependencies ([ROADMAP.md](docs/planning/ROADMAP.md)) |
 | **Dates** | None. Progress is tracked by stage and gate (D-123) |
@@ -172,6 +172,12 @@ The Folders check (W2.7) adds Folders, a Staff colleague and two filed Documents
 
 ```bash
 node tests/browser/folder-flow.cjs /tmp/recordant-folders
+```
+
+The Confidential folders check (W2.8) adds a Staff colleague who alone manages a Personnel Folder, with a Folder and a filed Document inside, with `psql`. He marks it Confidential, confirming in place; the demo admin then finds it only among "Confidential folders you can't open", by name and list with nothing from inside, also on a phone, and adds herself with View, which is logged and queues his email. It needs the demo seed on a fresh database:
+
+```bash
+node tests/browser/confidential-flow.cjs /tmp/recordant-confidential
 ```
 
 ## Where things are in the code
