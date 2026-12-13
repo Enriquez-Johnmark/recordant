@@ -654,26 +654,20 @@ pub async fn add_admin(
             .select_as::<Recipient>()
             .await?;
         }
-        let names: Option<(String, String, String)> = db::query!(
-            tx,
-            "SELECT u.name AS admin, c.name AS company, f.name AS folder
-             FROM folders f JOIN companies c ON c.id = f.company_id, users u
-             WHERE f.id = {folder} AND u.id = {actor}"
-        )
-        .select()
-        .await?
-        .first()
-        .map(|row| {
-            Ok::<_, laravel::Error>((
-                row.try_get("admin")?,
-                row.try_get("company")?,
-                row.try_get("folder")?,
-            ))
-        })
-        .transpose()?;
-        let Some((admin, company, folder)) = names else {
-            return Err(laravel::Error::msg("the Folder or the admin is gone"));
-        };
+        // The names the email gives. The guard's row-level security shows
+        // only this company's rows, and the Folder is locked above.
+        let admin: String = db::query!(tx, "SELECT name FROM users WHERE id = {actor}")
+            .scalar()
+            .await?
+            .unwrap_or_default();
+        let company: String = db::query!(tx, "SELECT name FROM companies WHERE id = {company}")
+            .scalar()
+            .await?
+            .unwrap_or_default();
+        let folder: String = db::query!(tx, "SELECT name FROM folders WHERE id = {folder}")
+            .scalar()
+            .await?
+            .unwrap_or_default();
         Ok(Notice {
             recipients,
             admin,

@@ -148,6 +148,17 @@ async fn marking_needs_manage_a_reentry_and_a_manager(app: Application) -> larav
         json!({ "id": office.payroll, "marked_confidential": true, "confidential": true }),
     )
     .await;
+    // Marking it again changes nothing and logs nothing.
+    post(
+        &app,
+        &office,
+        &office.jose,
+        format!("/folders/{}/confidential", office.payroll),
+        &[("confidential", "yes")],
+    )
+    .await
+    .assert_redirect_to(format!("/folders?folder={}", office.payroll));
+    assert_eq!(logged(a, "folder.confidential_changed").await?.len(), 1);
     // The admin now gets a 404 there, like anyone without View.
     post(
         &app,
@@ -579,7 +590,7 @@ async fn a_closed_folder_inside_shows_once_the_one_above_opens(
         &office,
         both,
         format!("/folders/{cases}/admins"),
-        &[("level", "view")],
+        &[("level", "contribute")],
     )
     .await
     .assert_redirect_to(format!("/folders?folder={cases}"));
