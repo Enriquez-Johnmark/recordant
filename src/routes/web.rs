@@ -4,7 +4,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     account, auth, authenticator, console, documents, folders, home, inbox, invitations, passkeys,
-    passwords, people, reentry, switching, uploads, verification,
+    passwords, people, reentry, switching, uploads, verification, versions,
 };
 use crate::http::middleware::{end_long_sessions, refuse_other_companies_tabs, require_staff};
 
@@ -141,6 +141,11 @@ pub fn routes(route: &mut Router) {
                 route.post("/folders/{folder}/grants", folders::grant);
                 route.delete("/folders/{folder}/grants/{grant}", folders::revoke);
                 route.post("/documents/{document}/move", documents::move_to);
+
+                // Version states (W2.2, D-150): Manage on the Document's
+                // Folder marks a Version Official or withdraws the Official.
+                route.post("/versions/{version}/official", versions::mark_official);
+                route.post("/versions/{version}/withdraw", versions::withdraw);
 
                 // People (W1.4, D-145): admins invite. Sending counts toward
                 // 20 an hour per person in the handler, not in a throttle,

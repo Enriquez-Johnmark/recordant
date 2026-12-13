@@ -316,6 +316,18 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     (
         "POST",
+        "/versions/{version}/official",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/versions/{version}/withdraw",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
         "/logout",
         Sweep::NoCompanyData("ends the session"),
         None,
@@ -583,6 +595,20 @@ async fn call_as(
                 .acting_as(person)
                 .with_session(session)
                 .form([("folder", general.to_string())])
+                .await
+        }
+        ("POST", "/versions/{version}/official") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("note", "Signed copy received")])
+                .await
+        }
+        ("POST", "/versions/{version}/withdraw") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("reason", "Signed in error"), ("note", "See the new one")])
                 .await
         }
         ("POST", "/uploads/{upload}/parts") => {
