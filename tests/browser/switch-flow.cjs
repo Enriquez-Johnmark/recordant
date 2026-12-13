@@ -43,7 +43,7 @@ function sql(query) { return execFileSync('psql', [db, '-At', '-c', query]).toSt
 (async () => {
   // A second company for the demo person, as an invitation would make it.
   sql(`INSERT INTO companies (id, name, slug) VALUES ('01KC0000000000000000DEM002', 'Luzon Freight Services', 'luzon-freight') ON CONFLICT DO NOTHING`);
-  sql(`SELECT add_preset_roles('01KC0000000000000000DEM002') WHERE NOT EXISTS (SELECT 1 FROM roles WHERE company_id = '01KC0000000000000000DEM002')`);
+  sql(`SELECT add_presets('01KC0000000000000000DEM002') WHERE NOT EXISTS (SELECT 1 FROM roles WHERE company_id = '01KC0000000000000000DEM002')`);
   sql(`INSERT INTO memberships (company_id, user_id, role_id)
        SELECT '01KC0000000000000000DEM002', u.id, r.id FROM users u JOIN roles r ON r.company_id = '01KC0000000000000000DEM002' AND r.name = 'Staff'
        WHERE u.email = 'demo@acme.test' ON CONFLICT DO NOTHING`);

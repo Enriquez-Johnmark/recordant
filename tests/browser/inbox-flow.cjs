@@ -84,7 +84,7 @@ function totp(secret, t = Date.now()) {
   const first = await p.locator('form[aria-label^="File "] h2').textContent();
   await p.click('#doc_type'); await p.getByRole('option', { name: 'Invoice (purchase)' }).click();
   await p.fill('#reference', 'MER-2026-03'); await p.fill('#document_date', '2026-03-15');
-  await p.fill('#folder', 'Finance › Payables'); await p.fill('#paper_location', 'Cabinet B, drawer 2');
+  await p.click('#folder'); await p.getByRole('option', { name: 'General' }).click(); await p.fill('#paper_location', 'Cabinet B, drawer 2');
   await p.waitForTimeout(400); await shot('filing-panel');
   await p.click('button:has-text("File document")');
   await p.waitForFunction(f => !document.querySelector('form[aria-label^="File "] h2') || document.querySelector('form[aria-label^="File "] h2').textContent !== f, first);
