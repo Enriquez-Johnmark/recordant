@@ -9,7 +9,8 @@
 
 use std::net::{IpAddr, Ipv4Addr};
 
-use app::activity::{self, Access, By, Event, Origin, RoleState, TwoStepRemoved};
+use app::access::Level;
+use app::activity::{self, Access, By, Event, Grantee, Origin, RoleState, TwoStepRemoved};
 use app::security;
 use app::tenancy;
 use app::testing::{fixtures, reentered};
@@ -93,6 +94,30 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             doc_type: DETAIL,
             file_as: TITLE,
             folder: document,
+        },
+        // Folders (W2.7): a Folder's and a role's names are typed.
+        Event::FolderCreated {
+            folder: document,
+            parent: None,
+            name: NAME,
+        },
+        Event::FolderRenamed {
+            folder: document,
+            old: NAME,
+            new: TITLE,
+        },
+        Event::FolderDeleted {
+            folder: document,
+            name: NAME,
+        },
+        Event::FolderGrantChanged {
+            folder: document,
+            grantee: Grantee::Role {
+                id: role,
+                name: NAME,
+            },
+            old: None,
+            new: Some(Level::View),
         },
         Event::MemberRoleChanged {
             member: rosa.id,
