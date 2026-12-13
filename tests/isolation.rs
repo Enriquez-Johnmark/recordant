@@ -813,6 +813,12 @@ async fn company_a_never_reaches_company_b(app: Application) -> laravel::Result<
                     );
                 }
                 for id in &foreign {
+                    // Passkey options allow 20 a minute per person (W1.5), and
+                    // the sweep sends one per id of company B: let a minute
+                    // pass between them, so the 404 is the route's own.
+                    if *route == "/companies/{company}/switch/passkey/options" {
+                        app.travel(61.seconds());
+                    }
                     let uri = with_id(route, *id);
                     let response = call(&app, &pair, method, route, &uri).await;
                     assert_eq!(

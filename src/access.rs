@@ -3,7 +3,9 @@
 //!
 //! - A person holds View, Contribute or Manage on a Folder, each level
 //!   including the one before it: the highest of their own grant and their
-//!   role's on the Folder's list. A role with `admin` manages every Folder.
+//!   role's on the Folder's list. A role with `admin` manages every Folder
+//!   except a Confidential one, where it holds only what a grant gives
+//!   (W2.8, D-152).
 //! - The database works it out (`folder_access()`, database/sql/0022), so a
 //!   list or count joins it and is filtered inside the query, never trimmed
 //!   afterwards (D-056).
@@ -220,6 +222,10 @@ pub struct Seen {
     /// Whether the Folder has its own list of who may see it (a top-level
     /// or Restricted folder).
     pub own_list: bool,
+    /// Whether it is Confidential, marked or inside a marked Folder (W2.8).
+    pub confidential: bool,
+    /// Whether it carries the Confidential mark itself.
+    pub marked_confidential: bool,
     pub level: Level,
     /// Filed Documents in it.
     pub documents: i64,
@@ -232,6 +238,8 @@ struct SeenRow {
     name: String,
     restricted: bool,
     own_list: bool,
+    confidential: bool,
+    marked_confidential: bool,
     level_rank: i16,
     documents: i64,
 }
@@ -250,7 +258,7 @@ pub async fn folders(
     let rows = db::query!(
         tx,
         "SELECT f.id, f.parent_id, f.name, f.restricted, f.acl_folder_id = f.id AS own_list,
-                a.level_rank,
+                f.confidential, f.marked_confidential, a.level_rank,
                 (SELECT count(*) FROM documents d
                  WHERE d.company_id = f.company_id AND d.folder_id = f.id) AS documents
          FROM folders f
@@ -277,6 +285,8 @@ pub async fn folders(
             name: row.name,
             restricted: row.restricted,
             own_list: row.own_list,
+            confidential: row.confidential,
+            marked_confidential: row.marked_confidential,
             level,
             documents: row.documents,
         });

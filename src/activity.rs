@@ -148,8 +148,15 @@ pub enum Event<'a> {
     },
     /// A Folder was marked Restricted, or no longer is.
     FolderRestricted { folder: Ulid, restricted: bool },
-    /// An empty Folder was deleted.
-    FolderDeleted { folder: Ulid, name: &'a str },
+    /// A Folder was marked Confidential, or no longer is (W2.8, D-152).
+    FolderConfidential { folder: Ulid, confidential: bool },
+    /// An empty Folder was deleted. `confidential` says whether it was
+    /// Confidential then, so its entries stay hidden from admins (D-152).
+    FolderDeleted {
+        folder: Ulid,
+        name: &'a str,
+        confidential: bool,
+    },
     /// A grant on a Folder was added (`old` none), changed, or removed
     /// (`new` none).
     FolderGrantChanged {
@@ -157,6 +164,13 @@ pub enum Event<'a> {
         grantee: Grantee<'a>,
         old: Option<Level>,
         new: Option<Level>,
+    },
+    /// A company admin gave themselves `level` on a Confidential folder they
+    /// could not open (`old`: their own grant before, if any; W2.8, D-152).
+    FolderAdminAddedThemselves {
+        folder: Ulid,
+        level: Level,
+        old: Option<Level>,
     },
     /// A member moved from one role to another (W1.8).
     MemberRoleChanged {
@@ -325,11 +339,24 @@ impl Event<'_> {
                 Some(*folder),
                 json!({ "old": !restricted, "new": restricted }),
             ),
-            Self::FolderDeleted { folder, name } => (
+            Self::FolderConfidential {
+                folder,
+                confidential,
+            } => (
+                "folder.confidential_changed",
+                "folder",
+                Some(*folder),
+                json!({ "old": !confidential, "new": confidential }),
+            ),
+            Self::FolderDeleted {
+                folder,
+                name,
+                confidential,
+            } => (
                 "folder.deleted",
                 "folder",
                 Some(*folder),
-                json!({ "name": name }),
+                json!({ "name": name, "confidential": confidential }),
             ),
             Self::FolderGrantChanged {
                 folder,
@@ -345,6 +372,12 @@ impl Event<'_> {
                     "old": old.map(Level::name),
                     "new": new.map(Level::name),
                 }),
+            ),
+            Self::FolderAdminAddedThemselves { folder, level, old } => (
+                "folder.admin_added_themselves",
+                "folder",
+                Some(*folder),
+                json!({ "old": old.map(Level::name), "new": level.name() }),
             ),
             Self::MemberRoleChanged { member, old, new } => (
                 "member.role_changed",
@@ -664,14 +697,18 @@ struct Row {
 ///
 /// - A filed Document's entries, and its Versions' (W2.2), follow the
 ///   person's level on its Folder: Contribute sees the changes, Manage also
-///   the views and downloads, with their IP addresses and devices. Company
-///   admins manage every Folder.
+///   the views and downloads, with their IP addresses and devices.
 /// - An Inbox item's entries are for the person who uploaded it and for
 ///   Inbox reviewers (D-092), changes only unless they are an admin; an
 ///   upload's too.
-/// - A Folder's entries are for those who manage it; those of a deleted
-///   Folder, and every company-wide entry (roles, people, invitations), for
-///   admins only.
+/// - A Folder's entries are for those who manage it, and for admins unless
+///   it is a Confidential folder they cannot see (W2.8, D-152): one inside
+///   a Confidential folder they cannot open, or one deleted while
+///   Confidential. Every company-wide entry (roles, people, invitations) is
+///   for admins only.
+/// - Admins manage every Folder except Confidential ones, where they hold
+///   only what a grant gives, so a Confidential folder's Documents and
+///   Versions are hidden from them too.
 /// - Nobody sees an entry about a Document that no longer exists (D-056).
 ///
 /// # Errors
@@ -701,6 +738,9 @@ pub async fn entries(
                    AND d.id = CASE l.subject_type WHEN 'version' THEN sv.document_id ELSE l.subject_id END
              LEFT JOIN uploads u
                     ON l.subject_type = 'upload' AND u.company_id = l.company_id AND u.id = l.subject_id
+             LEFT JOIN folders sf
+                    ON l.subject_type = 'folder' AND sf.company_id = l.company_id AND sf.id = l.subject_id
+             LEFT JOIN folder_access({user_id}) seen_above ON seen_above.folder_id = sf.parent_id
              LEFT JOIN folder_access({user_id}) seen
                     ON seen.folder_id = CASE l.subject_type
                                             WHEN 'document' THEN d.folder_id
@@ -714,7 +754,15 @@ pub async fn entries(
                            ELSE seen.level_rank = 3 OR (seen.level_rank = 2 AND l.version IS NULL)
                        END
                        WHEN l.subject_type = 'upload' THEN u.id IS NOT NULL AND (u.user_id = {user_id} OR {reviewer})
-                       WHEN l.subject_type = 'folder' THEN {admin} OR seen.level_rank = 3
+                       WHEN l.subject_type = 'folder' THEN seen.level_rank = 3 OR ({admin} AND CASE
+                           WHEN sf.id IS NOT NULL
+                               THEN NOT sf.confidential OR sf.parent_id IS NULL OR seen_above.level_rank IS NOT NULL
+                           ELSE NOT EXISTS (
+                               SELECT 1 FROM activity_log dl
+                               JOIN activity_payloads dp ON dp.company_id = dl.company_id AND dp.entry_id = dl.id
+                               WHERE dl.subject_type = 'folder' AND dl.subject_id = l.subject_id
+                                 AND dl.action = 'folder.deleted' AND dp.payload ->> 'confidential' = 'true')
+                       END)
                        ELSE {admin}
                    END
              ORDER BY l.occurred_at DESC, l.id DESC

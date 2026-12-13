@@ -23,3 +23,31 @@ impl RecoveryCodeUsed {
         }
     }
 }
+
+/// Sent to the people who manage a Confidential folder when a company admin
+/// adds themselves to it (W2.8, D-152), or to the company's other admins
+/// when nobody else manages it, so a look inside is never silent.
+#[derive(Mailable)]
+#[mail(subject = "An admin added themselves to a Confidential folder")]
+pub struct ConfidentialFolderJoined {
+    pub name: String,
+    pub admin: String,
+    pub company: String,
+    pub folder: String,
+    /// View, Contribute or Manage.
+    pub level: String,
+    /// When, as people in the Philippines read it.
+    pub at: String,
+    pub folder_url: String,
+}
+
+/// A moment in seconds as a date and time in Manila (D-063), for an email.
+#[must_use]
+pub fn manila(seconds: i64) -> String {
+    laravel::time::Timestamp::from_second(seconds)
+        .ok()
+        .and_then(|moment| moment.in_tz("Asia/Manila").ok())
+        .map_or_else(String::new, |moment| {
+            moment.strftime("%B %-d, %Y, %-I:%M %p").to_string()
+        })
+}

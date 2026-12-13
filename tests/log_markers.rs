@@ -123,6 +123,7 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
         Event::FolderDeleted {
             folder: document,
             name: NAME,
+            confidential: true,
         },
         Event::FolderGrantChanged {
             folder: document,

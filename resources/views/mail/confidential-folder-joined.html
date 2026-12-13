@@ -1,0 +1,19 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>An admin added themselves to a Confidential folder</h1>
+    <p>Hello {{ name }},</p>
+    <p>
+        {{ admin }}, a company admin of {{ company }}, gave themselves {{ level }} on the
+        Confidential folder “{{ folder }}” on {{ at }} (Philippine time).
+        They can now open what that level allows there.
+    </p>
+    <p>
+        Admins don't see a Confidential folder's contents unless they add themselves,
+        and every time they do, the people who manage it are told.
+        If you didn't expect this, check who can open the folder and talk to {{ admin }}.
+    </p>
+
+    {{ mail.button("Open the folder", folder_url) }}
+{% endblock %}

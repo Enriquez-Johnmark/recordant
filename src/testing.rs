@@ -282,6 +282,22 @@ pub mod fixtures {
         Ok(id)
     }
 
+    /// Mark a Folder with its own list Confidential (W2.8). The database
+    /// still wants a person, or a role without `admin`, managing it first.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn confidential(company: Ulid, folder: Ulid) -> laravel::Result<()> {
+        db::query!(
+            "UPDATE folders SET marked_confidential = true
+             WHERE company_id = {company} AND id = {folder}"
+        )
+        .update()
+        .await?;
+        Ok(())
+    }
+
     /// Grant the company role named `role` a level (`view`, `contribute` or
     /// `manage`) on a Folder, and return the grant's id.
     ///
@@ -414,8 +430,8 @@ pub mod look_alike {
         pub documents: Vec<Ulid>,
         /// Every upload id in this company, one per status.
         pub uploads: Vec<Ulid>,
-        /// Every Folder: General, Contracts, and Payroll (Restricted, inside
-        /// Contracts).
+        /// Every Folder: General, Contracts, Payroll (Restricted, inside
+        /// Contracts), and Personnel (Confidential, managed by the colleague).
         pub folders: Vec<Ulid>,
         /// Every Folder grant.
         pub grants: Vec<Ulid>,
@@ -526,6 +542,10 @@ pub mod look_alike {
         grants.push(fixtures::grant_role(company, contracts, "Staff", "contribute").await?);
         grants.push(fixtures::grant_person(company, payroll, colleague.id, "manage").await?);
         grants.push(fixtures::grant_person(company, contracts, both.id, "view").await?);
+        // A Confidential folder (W2.8) the shared person, an admin, cannot open.
+        let personnel = fixtures::folder(company, None, "Personnel", false).await?;
+        grants.push(fixtures::grant_person(company, personnel, colleague.id, "manage").await?);
+        fixtures::confidential(company, personnel).await?;
 
         let filed = fixtures::document(company, "Lease contract", both.id).await?;
         fixtures::file(company, filed, contracts).await?;
@@ -541,7 +561,7 @@ pub mod look_alike {
             colleague_email,
             documents,
             uploads,
-            folders: vec![general, contracts, payroll],
+            folders: vec![general, contracts, payroll, personnel],
             grants,
             versions,
             ready_upload: ready_upload.expect("a clean upload by the shared person"),

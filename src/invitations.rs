@@ -145,7 +145,7 @@ impl InvitationEmail {
             inviter: inviter.to_owned(),
             company: company.to_owned(),
             role: role.to_owned(),
-            expires: manila(expires_at),
+            expires: crate::mail::manila(expires_at),
             url: link(token),
         }
     }
@@ -172,16 +172,6 @@ impl Mailable for InvitationEmail {
             .subject(self.subject())
             .view(view("mail.invitation", data! { email => self })))
     }
-}
-
-/// A moment in seconds as a date and time in Manila (D-063), for an email.
-fn manila(seconds: i64) -> String {
-    laravel::time::Timestamp::from_second(seconds)
-        .ok()
-        .and_then(|moment| moment.in_tz("Asia/Manila").ok())
-        .map_or_else(String::new, |moment| {
-            moment.strftime("%B %-d, %Y, %-I:%M %p").to_string()
-        })
 }
 
 async fn send_email(email: &str, invitation: InvitationEmail) -> laravel::Result<()> {

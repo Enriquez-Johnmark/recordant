@@ -91,6 +91,7 @@ async fn each_person_sees_the_folders_they_can_open(app: Application) -> laravel
             row("Contracts", "contribute", 1),
             row("Contracts › Payroll", "manage", 0),
             row("General", "contribute", 0),
+            row("Personnel", "manage", 0),
         ]
     );
     assert_eq!(jose["access"]["list_id"], json!(office.payroll));
@@ -368,7 +369,7 @@ async fn renaming_and_deleting_need_manage(app: Application) -> laravel::Result<
         vec![(
             office.payroll,
             office.jose.id,
-            json!({ "name": "Payroll 2026" })
+            json!({ "name": "Payroll 2026", "confidential": false })
         )]
     );
     Ok(())
