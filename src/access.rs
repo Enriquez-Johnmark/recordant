@@ -94,12 +94,6 @@ pub struct Gate {
 }
 
 impl Gate {
-    /// The person checked.
-    #[must_use]
-    pub const fn user(&self) -> i64 {
-        self.user
-    }
-
     /// The person's level on `folder`, if they can View it.
     ///
     /// # Errors

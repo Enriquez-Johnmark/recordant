@@ -16,8 +16,8 @@
 //! access", D-060, D-147).
 //!
 //! The log is read with [`entries`], which keeps to what the person may see
-//! ([`Sight`]) and leaves out entries about Documents they cannot open
-//! (D-056).
+//! by their level on each Folder (W2.7, D-151) and leaves out entries about
+//! Documents they cannot open (D-056).
 
 use std::net::IpAddr;
 
@@ -567,35 +567,6 @@ pub async fn record_access(
     }
 }
 
-/// What a person may see of the Activity log until folder levels exist
-/// (W2.7, D-147). Companies can change their roles, so this follows the
-/// abilities that tell the preset roles apart: `admin` (Admin) sees
-/// everything, `download` without it (Staff) sees changes only, and `use`
-/// alone (Viewer) sees nothing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Sight {
-    /// Changes and access entries, with their IP addresses and devices.
-    Everything,
-    /// Changes only: no views or downloads, so no IP addresses or devices.
-    ChangesOnly,
-    /// Nothing.
-    Nothing,
-}
-
-impl Sight {
-    /// What someone with these abilities may see.
-    #[must_use]
-    pub const fn of(abilities: Abilities) -> Self {
-        if abilities.has(Ability::Admin) {
-            Self::Everything
-        } else if abilities.has(Ability::Download) {
-            Self::ChangesOnly
-        } else {
-            Self::Nothing
-        }
-    }
-}
-
 /// One entry, as the person reading it may see it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Entry {
@@ -631,13 +602,18 @@ struct Row {
 }
 
 /// The newest `limit` entries of `company`'s Activity log that `user_id`,
-/// with these abilities there, may see.
+/// with these abilities there, may see (W2.7, D-151):
 ///
-/// - [`Sight`] decides between everything, changes only and nothing.
-/// - Nobody sees an entry about a Document they cannot open (D-056): an
-///   Inbox item opens only for the person who uploaded it and for Inbox
-///   reviewers (D-092), as does an upload, and a Document that no longer
-///   exists opens for no one.
+/// - A filed Document's entries follow the person's level on its Folder:
+///   Contribute sees the changes, Manage also the views and downloads, with
+///   their IP addresses and devices. Company admins manage every Folder.
+/// - An Inbox item's entries are for the person who uploaded it and for
+///   Inbox reviewers (D-092), changes only unless they are an admin; an
+///   upload's too.
+/// - A Folder's entries are for those who manage it; those of a deleted
+///   Folder, and every company-wide entry (roles, people, invitations), for
+///   admins only.
+/// - Nobody sees an entry about a Document that no longer exists (D-056).
 ///
 /// # Errors
 ///
@@ -648,11 +624,7 @@ pub async fn entries(
     abilities: Abilities,
     limit: i64,
 ) -> laravel::Result<Vec<Entry>> {
-    let sight = Sight::of(abilities);
-    if sight == Sight::Nothing {
-        return Ok(Vec::new());
-    }
-    let everything = sight == Sight::Everything;
+    let admin = abilities.has(Ability::Admin);
     let reviewer = abilities.has(Ability::InboxReview);
     let rows = tenancy::within(company, async |tx| {
         db::query!(
@@ -667,11 +639,21 @@ pub async fn entries(
                     ON l.subject_type = 'document' AND d.company_id = l.company_id AND d.id = l.subject_id
              LEFT JOIN uploads u
                     ON l.subject_type = 'upload' AND u.company_id = l.company_id AND u.id = l.subject_id
-             WHERE ({everything} OR l.version IS NULL)
-               AND (l.subject_type IS DISTINCT FROM 'document'
-                    OR (d.id IS NOT NULL AND (d.status <> 'inbox' OR d.created_by = {user_id} OR {reviewer})))
-               AND (l.subject_type IS DISTINCT FROM 'upload'
-                    OR (u.id IS NOT NULL AND (u.user_id = {user_id} OR {reviewer})))
+             LEFT JOIN folder_access({user_id}) seen
+                    ON seen.folder_id = CASE l.subject_type
+                                            WHEN 'document' THEN d.folder_id
+                                            WHEN 'folder' THEN l.subject_id
+                                        END
+             WHERE CASE l.subject_type
+                       WHEN 'document' THEN d.id IS NOT NULL AND CASE
+                           WHEN d.status = 'inbox'
+                               THEN (d.created_by = {user_id} OR {reviewer}) AND ({admin} OR l.version IS NULL)
+                           ELSE seen.level_rank = 3 OR (seen.level_rank = 2 AND l.version IS NULL)
+                       END
+                       WHEN 'upload' THEN u.id IS NOT NULL AND (u.user_id = {user_id} OR {reviewer})
+                       WHEN 'folder' THEN {admin} OR seen.level_rank = 3
+                       ELSE {admin}
+                   END
              ORDER BY l.occurred_at DESC, l.id DESC
              LIMIT {limit}"
         )

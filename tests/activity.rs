@@ -240,10 +240,12 @@ async fn the_database_keeps_one_view_per_bucket_and_where_from_only_on_access(
     Ok(())
 }
 
-/// What each person sees of the log (D-147): an admin everything, with IP
-/// addresses and devices; Staff changes only; a Viewer nothing; nobody an
-/// entry about a Document they cannot open (D-056); and never another
-/// company's entries.
+/// What each person sees of the log, by their level on each Folder (W2.7,
+/// D-151): Contribute the changes to its Documents, Manage also the views
+/// and the Folder's own entries, an admin everything, with IP addresses and
+/// devices; company-wide entries are for admins; an Inbox item's entries
+/// for who captured it and the Inbox reviewers (D-092); nobody an entry
+/// about a Document they cannot open (D-056); and never another company's.
 #[laravel::test]
 async fn each_person_sees_only_what_their_role_and_documents_allow(
     _app: Application,
@@ -256,6 +258,7 @@ async fn each_person_sees_only_what_their_role_and_documents_allow(
         ("Sam", "Staff"),
         ("Vic", "Viewer"),
         ("Ada", "Auditor"),
+        ("Tess", "Staff"),
     ] {
         if role == "Auditor" {
             // An admin who does not review Inbox items (D-092).
@@ -265,13 +268,18 @@ async fn each_person_sees_only_what_their_role_and_documents_allow(
         fixtures::member(luzon, user.id, role).await?;
         people.push(user);
     }
-    let [rosa, sam, vic, ada] = [&people[0], &people[1], &people[2], &people[3]];
+    let [rosa, sam, vic, ada, tess] = [&people[0], &people[1], &people[2], &people[3], &people[4]];
     let outsider = fixtures::user("Olga", "olga@visayas.test").await?;
     fixtures::member(visayas, outsider.id, "Admin").await?;
 
     let filed = fixtures::document(luzon, "Lease, Unit 3B", rosa.id).await?;
     let general = fixtures::general(luzon).await?;
     fixtures::file(luzon, filed, general).await?;
+    // Tess manages General; Payroll has no grants, so only admins open it.
+    fixtures::grant_person(luzon, general, tess.id, "manage").await?;
+    let payroll = fixtures::folder(luzon, None, "Payroll", false).await?;
+    let payslip = fixtures::document(luzon, "Payslip", rosa.id).await?;
+    fixtures::file(luzon, payslip, payroll).await?;
     let sams_item = fixtures::document(luzon, "Sam's scan", sam.id).await?;
     let rosas_item = fixtures::document(luzon, "Rosa's scan", rosa.id).await?;
     let sams_upload = str::ulid();
@@ -317,11 +325,33 @@ async fn each_person_sees_only_what_their_role_and_documents_allow(
             old: vec!["use".to_owned()],
             new: vec!["use".to_owned(), "download".to_owned()],
         };
-        activity::record(tx, luzon, Some(rosa.id), &abilities).await
+        activity::record(tx, luzon, Some(rosa.id), &abilities).await?;
+        let payroll_made = Event::FolderCreated {
+            folder: payroll,
+            parent: None,
+            name: "Payroll",
+        };
+        activity::record(tx, luzon, Some(rosa.id), &payroll_made).await?;
+        let payslip_filed = Event::DocumentFiled {
+            document: payslip,
+            doc_type: "Payslip",
+            file_as: "official",
+            folder: payroll,
+        };
+        activity::record(tx, luzon, Some(rosa.id), &payslip_filed).await?;
+        let renamed = Event::FolderRenamed {
+            folder: general,
+            old: "General",
+            new: "General files",
+        };
+        activity::record(tx, luzon, Some(rosa.id), &renamed).await
     })
     .await?;
     let _receipt =
         activity::record_access(luzon, sam.id, Access::Viewed, filed, 1, &origin()).await?;
+    // Sam opens his own Inbox item: an access entry admins see, he does not.
+    let _receipt =
+        activity::record_access(luzon, sam.id, Access::Viewed, sams_item, 1, &origin()).await?;
     // The other company's entries, about a look-alike Document.
     let theirs = fixtures::document(visayas, "Lease, Unit 3B", outsider.id).await?;
     let _receipt = activity::record_access(
@@ -362,28 +392,44 @@ async fn each_person_sees_only_what_their_role_and_documents_allow(
             ("upload.rejected", sams_upload),
             ("role.abilities_changed", role),
             ("document.viewed", filed),
+            ("document.viewed", sams_item),
+            ("folder.created", payroll),
+            ("document.filed", payslip),
+            ("folder.renamed", general),
         ])
     );
-    // Sam, Staff, sees changes only, and of the Inbox only his own.
+    // Sam, Staff, contributes to General: its changes, not its views or its
+    // own entries; of the Inbox only his own; nothing of Payroll or roles.
     assert_eq!(
         seen(sam).await?,
         expect(vec![
             ("document.filed", filed),
             ("document.uploaded", sams_item),
             ("upload.rejected", sams_upload),
-            ("role.abilities_changed", role),
         ])
     );
-    // Vic, a Viewer, sees nothing.
+    // Tess, Staff who manages General, also sees its views and its entries.
+    assert_eq!(
+        seen(tess).await?,
+        expect(vec![
+            ("document.filed", filed),
+            ("document.viewed", filed),
+            ("folder.renamed", general),
+        ])
+    );
+    // Vic, a Viewer, may open General but sees nothing of its log.
     assert_eq!(seen(vic).await?, vec![]);
-    // Ada, an admin who does not review the Inbox, sees views but not
-    // other people's Inbox items.
+    // Ada, an admin who does not review the Inbox, sees views and every
+    // Folder but not other people's Inbox items.
     assert_eq!(
         seen(ada).await?,
         expect(vec![
             ("document.filed", filed),
             ("role.abilities_changed", role),
             ("document.viewed", filed),
+            ("folder.created", payroll),
+            ("document.filed", payslip),
+            ("folder.renamed", general),
         ])
     );
 
@@ -412,7 +458,7 @@ async fn each_person_sees_only_what_their_role_and_documents_allow(
     assert_eq!(view.payload, None);
     let filing = entries
         .iter()
-        .find(|entry| entry.action == "document.filed")
+        .find(|entry| entry.action == "document.filed" && entry.subject_id == Some(filed))
         .expect("the filing");
     assert_eq!(
         filing
