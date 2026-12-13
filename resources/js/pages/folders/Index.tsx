@@ -3,8 +3,11 @@
 // place (a Folder inside it, rename, move, delete) and chooses who can open
 // it. Changes to who can open what ask for the password again when it was
 // not typed in the last 10 minutes (W1.9): grants, Restricted, and moves.
+// A Folder with its own list can be marked Confidential (W2.8, D-152); a
+// company admin then sees it only in its own section, by name and list, and
+// may add themselves there, which its managers are told about by email.
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { CircleCheck, Folder, FolderLock, FolderPlus, Lock, UserRound, Users } from 'lucide-react';
+import { CircleCheck, Folder, FolderKey, FolderLock, FolderPlus, KeyRound, Lock, UserRound, Users } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { FieldError } from '@/components/field-error';
 import { useReentry } from '@/components/reentry-dialog';
@@ -13,17 +16,20 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import CompanyLayout from '@/layouts/CompanyLayout';
-import { type Level, LEVELS, levelLine, moveTargets, type SeenFolder, tree, type TreeRow } from '@/lib/folders';
+import { confidentiality, type Level, LEVELS, levelLine, moveTargets, type SeenFolder, tree, type TreeRow } from '@/lib/folders';
 
 type Grant = { id: string; grantee: string; kind: 'role' | 'person'; name: string; email: string | null; level: Level };
 type Role = { id: string; name: string };
 type Person = { id: number; name: string; email: string };
 type AccessPanel = { list_id: string; list_name: string; grants: Grant[]; roles: Role[]; people: Person[] };
+/** A Confidential folder a company admin cannot open: its name and list only. */
+type ClosedFolder = { id: string; name: string; grants: Grant[] };
 
 type Props = {
     folders: SeenFolder[];
     selected: string | null;
     access: AccessPanel | null;
+    closed: ClosedFolder[];
     can_create_top_level: boolean;
 };
 
@@ -40,7 +46,7 @@ function above(folder: SeenFolder) {
     return cut === -1 ? null : folder.path.slice(0, cut);
 }
 
-export default function Index({ folders, selected, access, can_create_top_level }: Props) {
+export default function Index({ folders, selected, access, closed, can_create_top_level }: Props) {
     const flash = usePage().flash as { status?: unknown } | undefined;
     const status = typeof flash?.status === 'string' ? flash.status : null;
     const rows = tree(folders);
@@ -93,6 +99,8 @@ export default function Index({ folders, selected, access, can_create_top_level 
                     {current && <FolderDetail key={current.id} folder={current} folders={folders} access={access} isAdmin={can_create_top_level} />}
                 </div>
             )}
+
+            {closed.length > 0 && <ClosedFolders closed={closed} />}
         </CompanyLayout>
     );
 }
@@ -102,7 +110,7 @@ function FolderTree({ rows, selected }: { rows: TreeRow[]; selected: string | nu
         <nav aria-label="Folders" className="rounded-lg border bg-card py-2">
             <ul>
                 {rows.map((row) => {
-                    const Icon = row.restricted ? FolderLock : Folder;
+                    const Icon = row.confidential ? FolderKey : row.restricted ? FolderLock : Folder;
                     const isCurrent = row.id === selected;
                     return (
                         <li key={row.id}>
@@ -118,6 +126,7 @@ function FolderTree({ rows, selected }: { rows: TreeRow[]; selected: string | nu
                                     {row.name}
                                     {row.depth > 0 && <span className="sr-only">, in {above(row)}</span>}
                                     {row.restricted && <span className="sr-only">, Restricted</span>}
+                                    {row.confidential && <span className="sr-only">, Confidential</span>}
                                 </span>
                                 <span className="text-xs text-muted-foreground tabular-nums">
                                     {row.documents}
@@ -148,6 +157,11 @@ function FolderDetail({ folder, folders, access, isAdmin }: { folder: TreeRow; f
                     {folder.restricted && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium">
                             <Lock className="size-3" aria-hidden /> Restricted
+                        </span>
+                    )}
+                    {folder.confidential && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-medium">
+                            <KeyRound className="size-3" aria-hidden /> Confidential
                         </span>
                     )}
                 </div>
@@ -331,7 +345,9 @@ function WhoCanOpen({ folder, folders, access }: { folder: TreeRow; folders: See
                     {!folder.restricted
                         ? 'This Folder has its own list. Folders inside it follow it unless they are Restricted.'
                         : 'This Folder is Restricted: it has its own list, and changes to the Folder above it do not reach it.'}{' '}
-                    Company admins can open every Folder.
+                    {folder.confidential
+                        ? 'It is Confidential: company admins can open it only if they are on this list.'
+                        : 'Company admins can open every Folder.'}
                 </p>
             ) : (
                 <p className="mt-1 max-w-prose text-sm text-muted-foreground">
@@ -342,7 +358,9 @@ function WhoCanOpen({ folder, folders, access }: { folder: TreeRow; folders: See
 
             {access.grants.length === 0 ? (
                 <p className="mt-4 rounded-md border border-dashed px-4 py-3 text-sm text-muted-foreground">
-                    No one is on the list yet, so only company admins can open it.
+                    {folder.confidential
+                        ? 'No one is on the list, so no one can open it until a company admin adds themselves.'
+                        : 'No one is on the list yet, so only company admins can open it.'}
                 </p>
             ) : (
                 <ul className="mt-4 divide-y rounded-lg border">
@@ -352,6 +370,7 @@ function WhoCanOpen({ folder, folders, access }: { folder: TreeRow; folders: See
 
             {ownList && <AddGrant folder={folder} access={access} />}
             <RestrictedSwitch folder={folder} folders={folders} access={access} />
+            <ConfidentialSwitch folder={folder} />
         </section>
     );
 }
@@ -508,7 +527,7 @@ function RestrictedSwitch({ folder, folders, access }: { folder: TreeRow; folder
     const next = !folder.restricted;
     // Lifting a restriction hands the Folder to the list above: that takes
     // Manage there too (the server checks again).
-    const canChange = next || parent.level === 'manage';
+    const canChange = (next || parent.level === 'manage') && !folder.marked_confidential;
     const parentName = parent.name;
 
     function send() {
@@ -548,10 +567,175 @@ function RestrictedSwitch({ folder, folders, access }: { folder: TreeRow; folder
                 <Button className="mt-3" variant="outline" size="sm" onClick={() => setConfirming(true)}>
                     {folder.restricted ? 'Stop restricting' : 'Mark Restricted'}
                 </Button>
+            ) : folder.marked_confidential ? (
+                <p className="mt-2 text-xs text-muted-foreground">A Confidential folder keeps its own list. Turn off Confidential first to stop restricting it.</p>
             ) : (
                 <p className="mt-2 text-xs text-muted-foreground">Only someone who manages {parentName} can stop restricting it.</p>
             )}
             {reentry.dialog}
         </div>
+    );
+}
+
+function ConfidentialSwitch({ folder }: { folder: TreeRow }) {
+    const [confirming, setConfirming] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [problem, setProblem] = useState<string | null>(null);
+    const reentry = useReentry();
+    const state = confidentiality(folder);
+    const next = state !== 'marked';
+
+    function send() {
+        setBusy(true);
+        setProblem(null);
+        router.post(`/folders/${folder.id}/confidential`, { confidential: next ? 'yes' : 'no' }, {
+            preserveScroll: true,
+            onSuccess: () => setConfirming(false),
+            onError: (errors) => reentry.askIfNeeded(errors, send) || setProblem(errors.confidential ?? null),
+            onFinish: () => setBusy(false),
+        });
+    }
+
+    return (
+        <div className="mt-6 border-t pt-5">
+            <h4 className="text-sm font-semibold">Confidential</h4>
+            <p className="mt-1 max-w-prose text-sm text-muted-foreground">
+                {state === 'marked' && 'Company admins without a grant on its list cannot see what is in it: not its Documents, its count or the Folders inside it.'}
+                {state === 'inside' && 'It is Confidential because a Folder above it is. Company admins without a grant on its list cannot see what is in it.'}
+                {state === 'can-mark' && 'Mark it Confidential to keep it closed even to company admins, unless they are on its list.'}
+                {state === 'follows' && 'Only a top-level or Restricted folder can be Confidential. It follows the list of the Folder above it.'}
+            </p>
+            {(state === 'marked' || state === 'can-mark') && (confirming ? (
+                <fieldset className="mt-3 grid gap-2">
+                    <legend className="sr-only">{next ? `Mark ${folder.name} Confidential?` : `Stop marking ${folder.name} Confidential?`}</legend>
+                    <p className="max-w-prose text-sm">
+                        {next
+                            ? 'Company admins who are not on its list lose sight of what is in it at once. An admin can still add themselves, and the people who manage it are told by email. Someone besides the admins must already manage it.'
+                            : 'Company admins manage it again, as they do every other Folder, unless a Folder above it is Confidential.'}
+                    </p>
+                    <FieldError message={problem ?? undefined} />
+                    <div className="flex gap-2">
+                        <Button variant="outline" size="sm" disabled={busy} onClick={send}>
+                            {busy ? 'Saving…' : next ? 'Mark Confidential' : 'Stop marking Confidential'}
+                        </Button>
+                        <Button variant="ghost" size="sm" disabled={busy} onClick={() => { setConfirming(false); setProblem(null); }}>Cancel</Button>
+                    </div>
+                </fieldset>
+            ) : (
+                <Button className="mt-3" variant="outline" size="sm" onClick={() => setConfirming(true)}>
+                    {next ? 'Mark Confidential' : 'Stop marking Confidential'}
+                </Button>
+            ))}
+            {reentry.dialog}
+        </div>
+    );
+}
+
+/** Confidential folders a company admin cannot open (D-152, D-055). */
+function ClosedFolders({ closed }: { closed: ClosedFolder[] }) {
+    return (
+        <section aria-labelledby="closed-title" className="mt-10">
+            <h2 id="closed-title" className="text-base font-semibold">Confidential folders you can’t open</h2>
+            <p className="mt-1 max-w-prose text-sm text-muted-foreground">
+                As a company admin you see that these exist and who can open them, never what is in them. If you need to, add
+                yourself: it is recorded, and the people who manage the folder are told by email.
+            </p>
+            <ul className="mt-4 divide-y rounded-lg border bg-card">
+                {closed.map((folder) => <ClosedRow key={folder.id} folder={folder} />)}
+            </ul>
+        </section>
+    );
+}
+
+function ClosedRow({ folder }: { folder: ClosedFolder }) {
+    const [joining, setJoining] = useState(false);
+    const managers = folder.grants.filter((grant) => grant.level === 'manage');
+
+    return (
+        <li className="p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex min-w-0 items-start gap-3">
+                    <FolderKey className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    <div className="min-w-0">
+                        <h3 className="text-sm font-medium break-words">{folder.name}</h3>
+                        <p className="text-xs text-muted-foreground">Confidential</p>
+                    </div>
+                </div>
+                {!joining && (
+                    <Button variant="outline" size="sm" aria-expanded={false} onClick={() => setJoining(true)}>
+                        Add myself<span className="sr-only"> to {folder.name}</span>
+                    </Button>
+                )}
+            </div>
+
+            <h4 className="mt-4 text-xs font-medium text-muted-foreground">Who can open it</h4>
+            {folder.grants.length === 0 ? (
+                <p className="mt-1 text-sm text-muted-foreground">No one is on its list.</p>
+            ) : (
+                <ul className="mt-1 grid gap-1">
+                    {folder.grants.map((grant) => {
+                        const Icon = grant.kind === 'role' ? Users : UserRound;
+                        const label = LEVELS.find((level) => level.value === grant.level)?.label ?? grant.level;
+                        return (
+                            <li key={grant.id} className="flex flex-wrap items-center gap-x-2 text-sm">
+                                <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                                <span className="font-medium">{grant.name}</span>
+                                <span className="text-xs break-all text-muted-foreground">{grant.kind === 'role' ? 'Everyone with this role' : grant.email}</span>
+                                <span className="text-muted-foreground">·</span>
+                                <span>{label}</span>
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
+
+            {joining && <AddMyself folder={folder} managers={managers} onDone={() => setJoining(false)} />}
+        </li>
+    );
+}
+
+function AddMyself({ folder, managers, onDone }: { folder: ClosedFolder; managers: Grant[]; onDone: () => void }) {
+    const form = useForm({ level: 'view' });
+    const reentry = useReentry();
+    const told = managers.length > 0
+        ? `${managers.map((grant) => grant.name).join(', ')} will be told by email.`
+        : 'No one else manages it, so the other company admins will be told by email.';
+
+    function send() {
+        form.post(`/folders/${folder.id}/admins`, {
+            preserveScroll: true,
+            onSuccess: onDone,
+            onError: (errors) => reentry.askIfNeeded(errors, send),
+        });
+    }
+
+    function submit(event: FormEvent) {
+        event.preventDefault();
+        send();
+    }
+
+    return (
+        <InPlace title={`Add yourself to ${folder.name}`} hint={`You get a grant of your own on its list. This is recorded in the Activity log. ${told}`}>
+            <form onSubmit={submit} noValidate className="grid gap-4 sm:max-w-md">
+                <div className="grid gap-1.5">
+                    <Label htmlFor={`join-level-${folder.id}`}>Level</Label>
+                    <Select value={form.data.level} onValueChange={(level) => form.setData('level', level)}>
+                        <SelectTrigger id={`join-level-${folder.id}`} className="w-full" aria-invalid={form.errors.level ? true : undefined}>
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {LEVELS.map((level) => <SelectItem key={level.value} value={level.value}>{level.label}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">{LEVELS.find((level) => level.value === form.data.level)?.hint}</p>
+                    <FieldError message={form.errors.level} />
+                </div>
+                <div className="flex gap-2">
+                    <Button type="submit" disabled={form.processing}>{form.processing ? 'Adding…' : 'Add myself'}</Button>
+                    <Button type="button" variant="ghost" onClick={onDone}>Cancel</Button>
+                </div>
+                {reentry.dialog}
+            </form>
+        </InPlace>
     );
 }

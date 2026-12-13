@@ -13,6 +13,9 @@ export type SeenFolder = {
     path: string;
     restricted: boolean;
     own_list: boolean;
+    /** Confidential (W2.8, D-152): marked, or inside a marked Folder. */
+    confidential: boolean;
+    marked_confidential: boolean;
     level: Level;
     documents: number;
 };
@@ -85,3 +88,16 @@ export const LEVELS: { value: Level; label: string; hint: string }[] = [
     { value: 'contribute', label: 'Contribute', hint: 'Also file Documents into it' },
     { value: 'manage', label: 'Manage', hint: 'Also change it and who can open it' },
 ];
+
+/**
+ * Where a Folder stands on Confidential (W2.8, D-152): marked itself;
+ * Confidential because a Folder above it is; able to be marked (it has its
+ * own list); or following another Folder's list, so it cannot be.
+ */
+export type Confidentiality = 'marked' | 'inside' | 'can-mark' | 'follows';
+
+export function confidentiality(folder: SeenFolder): Confidentiality {
+    if (folder.marked_confidential) return 'marked';
+    if (folder.confidential) return 'inside';
+    return folder.own_list ? 'can-mark' : 'follows';
+}

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { moveTargets, type SeenFolder, tree, within } from './folders.ts';
+import { confidentiality, moveTargets, type SeenFolder, tree, within } from './folders.ts';
 
 const folder = (id: string, parent: string | null, name: string, level: SeenFolder['level'] = 'manage'): SeenFolder => ({
     id,
@@ -11,6 +11,8 @@ const folder = (id: string, parent: string | null, name: string, level: SeenFold
     path: name,
     restricted: false,
     own_list: parent === null,
+    confidential: false,
+    marked_confidential: false,
     level,
     documents: 0,
 });
@@ -63,4 +65,18 @@ test('a Folder moves only into one the person manages, never into itself', () =>
         // Archive the person only views.
         ['L', 'G'],
     );
+});
+
+// W2.8 (D-152): what the Confidential switch offers for each kind of Folder.
+test('a Folder with its own list can be marked; one inside a marked Folder is Confidential already', () => {
+    const top = folder('T', null, 'Personnel');
+    assert.equal(confidentiality(top), 'can-mark');
+    assert.equal(confidentiality({ ...top, confidential: true, marked_confidential: true }), 'marked');
+    const inside = folder('I', 'T', 'Cases');
+    assert.equal(confidentiality(inside), 'follows');
+    assert.equal(confidentiality({ ...inside, confidential: true }), 'inside');
+    // Restricted inside a marked Folder: its own list, Confidential from above.
+    const sealed = { ...inside, restricted: true, own_list: true, confidential: true };
+    assert.equal(confidentiality(sealed), 'inside');
+    assert.equal(confidentiality({ ...sealed, marked_confidential: true }), 'marked');
 });
