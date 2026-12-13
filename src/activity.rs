@@ -7,7 +7,7 @@
 //! (database/sql/0015_one_log_writer.sql), which the console's functions use
 //! too. Semgrep refuses an insert into the log anywhere else in the code.
 //!
-//! Events for features not built yet (Versions, Links, Trash) are added by
+//! Events for features not built yet (Links, Trash) are added by
 //! the work items that build them, from the list in Section 09.
 //!
 //! Opening a Version is an access event, written with [`record_access`]:
@@ -29,6 +29,7 @@ use serde_json::{Value, json};
 
 use crate::abilities::{Abilities, Ability};
 use crate::access::Level;
+use crate::versions::State;
 use crate::{mfa, sessions, tenancy};
 
 /// Who sent or accepted an invitation, as its entry records it.
@@ -107,6 +108,25 @@ pub enum Event<'a> {
         document: Ulid,
         from: Ulid,
         to: Ulid,
+    },
+    /// A Version was marked Official (W2.2, D-150): from Draft, or again
+    /// from Superseded or Withdrawn (a restore), with an optional note.
+    VersionMarkedOfficial {
+        version: Ulid,
+        number: i32,
+        old: State,
+        note: Option<&'a str>,
+    },
+    /// The Official Version became Superseded when Version `by` was marked
+    /// Official.
+    VersionSuperseded { version: Ulid, number: i32, by: i32 },
+    /// The Official Version was withdrawn, with a reason and an optional
+    /// note; the Document has no Official until one is marked.
+    VersionWithdrawn {
+        version: Ulid,
+        number: i32,
+        reason: &'a str,
+        note: Option<&'a str>,
     },
     /// A Folder was created (W2.7).
     FolderCreated {
@@ -234,6 +254,44 @@ impl Event<'_> {
                 "document",
                 Some(*document),
                 json!({ "old_folder_id": from, "new_folder_id": to }),
+            ),
+            Self::VersionMarkedOfficial {
+                version,
+                number,
+                old,
+                note,
+            } => (
+                "version.marked_official",
+                "version",
+                Some(*version),
+                json!({ "number": number, "old": old.name(), "new": "official", "note": note }),
+            ),
+            Self::VersionSuperseded {
+                version,
+                number,
+                by,
+            } => (
+                "version.superseded",
+                "version",
+                Some(*version),
+                json!({ "number": number, "old": "official", "new": "superseded", "by": by }),
+            ),
+            Self::VersionWithdrawn {
+                version,
+                number,
+                reason,
+                note,
+            } => (
+                "version.withdrawn",
+                "version",
+                Some(*version),
+                json!({
+                    "number": number,
+                    "old": "official",
+                    "new": "withdrawn",
+                    "reason": reason,
+                    "note": note,
+                }),
             ),
             Self::FolderCreated {
                 folder,
@@ -604,9 +662,10 @@ struct Row {
 /// The newest `limit` entries of `company`'s Activity log that `user_id`,
 /// with these abilities there, may see (W2.7, D-151):
 ///
-/// - A filed Document's entries follow the person's level on its Folder:
-///   Contribute sees the changes, Manage also the views and downloads, with
-///   their IP addresses and devices. Company admins manage every Folder.
+/// - A filed Document's entries, and its Versions' (W2.2), follow the
+///   person's level on its Folder: Contribute sees the changes, Manage also
+///   the views and downloads, with their IP addresses and devices. Company
+///   admins manage every Folder.
 /// - An Inbox item's entries are for the person who uploaded it and for
 ///   Inbox reviewers (D-092), changes only unless they are an admin; an
 ///   upload's too.
@@ -635,23 +694,27 @@ pub async fn entries(
                     host(l.ip) AS ip, l.device, p.payload::text AS payload
              FROM activity_log l
              LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
+             LEFT JOIN versions sv
+                    ON l.subject_type = 'version' AND sv.company_id = l.company_id AND sv.id = l.subject_id
              LEFT JOIN documents d
-                    ON l.subject_type = 'document' AND d.company_id = l.company_id AND d.id = l.subject_id
+                    ON l.subject_type IN ('document', 'version') AND d.company_id = l.company_id
+                   AND d.id = CASE l.subject_type WHEN 'version' THEN sv.document_id ELSE l.subject_id END
              LEFT JOIN uploads u
                     ON l.subject_type = 'upload' AND u.company_id = l.company_id AND u.id = l.subject_id
              LEFT JOIN folder_access({user_id}) seen
                     ON seen.folder_id = CASE l.subject_type
                                             WHEN 'document' THEN d.folder_id
+                                            WHEN 'version' THEN d.folder_id
                                             WHEN 'folder' THEN l.subject_id
                                         END
-             WHERE CASE l.subject_type
-                       WHEN 'document' THEN d.id IS NOT NULL AND CASE
+             WHERE CASE
+                       WHEN l.subject_type IN ('document', 'version') THEN d.id IS NOT NULL AND CASE
                            WHEN d.status = 'inbox'
                                THEN (d.created_by = {user_id} OR {reviewer}) AND ({admin} OR l.version IS NULL)
                            ELSE seen.level_rank = 3 OR (seen.level_rank = 2 AND l.version IS NULL)
                        END
-                       WHEN 'upload' THEN u.id IS NOT NULL AND (u.user_id = {user_id} OR {reviewer})
-                       WHEN 'folder' THEN {admin} OR seen.level_rank = 3
+                       WHEN l.subject_type = 'upload' THEN u.id IS NOT NULL AND (u.user_id = {user_id} OR {reviewer})
+                       WHEN l.subject_type = 'folder' THEN {admin} OR seen.level_rank = 3
                        ELSE {admin}
                    END
              ORDER BY l.occurred_at DESC, l.id DESC

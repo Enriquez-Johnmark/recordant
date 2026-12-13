@@ -21,6 +21,7 @@ async fn inbox_with(
     for i in 0..n {
         let name = format!("scan_{i}.pdf");
         let document = fixtures::document(company, &name, user.id).await?;
+        fixtures::version(company, document, user.id).await?;
         let upload = laravel::str::ulid();
         db::query!(
             "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, document_id, created_at)
@@ -192,6 +193,7 @@ async fn another_companys_document_is_not_found_like_a_missing_one(
 /// A ready item captured by `user` in `company`: (upload id, document id).
 async fn captured(company: Ulid, user: &User, name: &str) -> laravel::Result<(String, Ulid)> {
     let document = fixtures::document(company, name, user.id).await?;
+    fixtures::version(company, document, user.id).await?;
     let upload = laravel::str::ulid();
     db::query!(
         "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, document_id)
@@ -316,5 +318,73 @@ async fn filing_needs_contribute_on_the_folder(app: Application) -> laravel::Res
     )
     .await;
 
+    Ok(())
+}
+
+/// The state of Version 1 of `document`, and how many entries say it was
+/// marked Official.
+async fn first_version(document: Ulid) -> laravel::Result<(String, i64)> {
+    let state: Option<String> = db::query!(
+        "SELECT s.state FROM version_states s JOIN versions v ON v.company_id = s.company_id AND v.id = s.version_id
+         WHERE s.document_id = {document} AND v.number = 1"
+    )
+    .scalar()
+    .await?;
+    let marked: Option<i64> = db::query!(
+        "SELECT count(*) FROM activity_log l JOIN versions v ON v.company_id = l.company_id AND v.id = l.subject_id
+         WHERE l.action = 'version.marked_official' AND v.document_id = {document}"
+    )
+    .scalar()
+    .await?;
+    Ok((state.unwrap_or_default(), marked.unwrap_or_default()))
+}
+
+#[laravel::test]
+async fn filing_as_official_or_draft_sets_version_one(app: Application) -> laravel::Result<()> {
+    // W2.2 (D-036, D-150): the choice at filing is Version 1's state, and
+    // marking it Official is logged; an unfiled item stays a Draft.
+    let (alice, items, acme) = inbox_with("alice@acme.test", "acme", 3).await?;
+    let general = fixtures::general(acme).await?;
+    let (_, official) = &items[0];
+    let (_, draft) = &items[1];
+    let (_, waiting) = &items[2];
+
+    app.post(format!("/inbox/{official}/file"))
+        .acting_as(&alice)
+        .form(filing(general))
+        .await
+        .assert_redirect();
+    let mut as_draft = filing(general);
+    as_draft[1] = ("file_as", "draft".into());
+    app.post(format!("/inbox/{draft}/file"))
+        .acting_as(&alice)
+        .form(as_draft)
+        .await
+        .assert_redirect();
+
+    assert_eq!(first_version(*official).await?, ("official".to_owned(), 1));
+    assert_eq!(first_version(*draft).await?, ("draft".to_owned(), 0));
+    assert_eq!(first_version(*waiting).await?, ("draft".to_owned(), 0));
+
+    // A Document with no Version 1 to mark is not filed as Official at all:
+    // the filing and its entry roll back with the refusal.
+    let empty = fixtures::document(acme, "scan_9.pdf", alice.id).await?;
+    let response = app
+        .post(format!("/inbox/{empty}/file"))
+        .acting_as(&alice)
+        .form(filing(general))
+        .await;
+    assert_eq!(response.status().as_u16(), 500);
+    app.assert_database_has(
+        "documents",
+        json!({ "id": empty, "status": "inbox", "folder_id": null }),
+    )
+    .await;
+    let filed: Option<i64> = db::query!(
+        "SELECT count(*) FROM activity_log WHERE action = 'document.filed' AND subject_id = {empty}"
+    )
+    .scalar()
+    .await?;
+    assert_eq!(filed, Some(0));
     Ok(())
 }

@@ -14,6 +14,7 @@ use app::activity::{self, Access, By, Event, Grantee, Origin, RoleState, TwoStep
 use app::security;
 use app::tenancy;
 use app::testing::{fixtures, reentered};
+use app::versions::State;
 use laravel::db;
 use laravel::mail;
 use laravel::str::{self, Ulid};
@@ -94,6 +95,19 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             doc_type: DETAIL,
             file_as: TITLE,
             folder: document,
+        },
+        // Version states (W2.2): the note and the reason are typed.
+        Event::VersionMarkedOfficial {
+            version: document,
+            number: 2,
+            old: State::Withdrawn,
+            note: Some(DETAIL),
+        },
+        Event::VersionWithdrawn {
+            version: document,
+            number: 2,
+            reason: REASON,
+            note: Some(DETAIL),
         },
         // Folders (W2.7): a Folder's and a role's names are typed.
         Event::FolderCreated {

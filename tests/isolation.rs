@@ -725,6 +725,7 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
         "SELECT json_build_object(
             'documents', (SELECT json_agg(d ORDER BY d.id) FROM documents d WHERE d.company_id = {company}),
             'versions', (SELECT json_agg(v ORDER BY v.id) FROM versions v WHERE v.company_id = {company}),
+            'states', (SELECT json_agg(s ORDER BY s.version_id) FROM version_states s WHERE s.company_id = {company}),
             'originals', (SELECT json_agg(o ORDER BY o.version_id) FROM original_files o WHERE o.company_id = {company}),
             'derived', (SELECT json_agg(f ORDER BY f.id) FROM derived_files f WHERE f.company_id = {company}),
             'folders', (SELECT json_agg(f ORDER BY f.id) FROM folders f WHERE f.company_id = {company}),

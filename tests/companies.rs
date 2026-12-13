@@ -105,7 +105,7 @@ async fn the_console_role_cannot_read_document_content(_app: Application) -> lar
 async fn the_console_lists_companies_with_members_and_storage(
     _app: Application,
 ) -> laravel::Result<()> {
-    // Each side has two members and two Original files of 10 bytes; the
+    // Each side has two members and four Original files of 10 bytes; the
     // first gets one more member and a 4,000-byte Original file. Derived
     // files are ours and do not count (D-149).
     let pair = look_alike::create().await?;
@@ -145,7 +145,7 @@ async fn the_console_lists_companies_with_members_and_storage(
         })
         .collect::<laravel::Result<_>>()?;
     found.sort();
-    let mut expected = vec![(a, 3, 4020), (pair.b.company, 2, 20)];
+    let mut expected = vec![(a, 3, 4040), (pair.b.company, 2, 40)];
     expected.sort();
     assert_eq!(found, expected);
 

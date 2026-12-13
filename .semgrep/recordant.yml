@@ -76,6 +76,21 @@ rules:
       exclude: ["/src/versions.rs", "/src/testing.rs"]
     pattern-regex: '(?i)\binsert\s+into\s+(versions|original_files)\b'
 
+  - id: recordant.version-states-only-through-their-writer
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      A Version's state changes only through versions::mark_official,
+      versions::withdraw and versions::file_as_official (src/versions.rs),
+      which check Manage on the Document's Folder, lock the Document's
+      states and write each change's Activity log entry in the same
+      transaction (W2.2, D-150). Never write version_states anywhere else.
+    paths:
+      include: ["/src/"]
+      # Test fixtures write as the test's connection on purpose.
+      exclude: ["/src/versions.rs", "/src/testing.rs"]
+    pattern-regex: '(?i)\b(update|insert\s+into|delete\s+from)\s+version_states\b'
+
   - id: recordant.documents-only-through-folder-access
     languages: [rust]
     severity: ERROR

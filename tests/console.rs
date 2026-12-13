@@ -54,7 +54,7 @@ async fn staff_sign_in_to_the_console(app: Application) -> laravel::Result<()> {
         .has_count("companies", 2)
         .equals("companies.0.name", pair.a.name)
         .equals("companies.0.members", 2)
-        .equals("companies.0.stored_bytes", 20)
+        .equals("companies.0.stored_bytes", 40)
         .equals("companies.0.status", "active")
         .equals("auth.user.is_staff", true);
 

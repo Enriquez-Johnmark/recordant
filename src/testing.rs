@@ -369,6 +369,25 @@ pub mod fixtures {
         .await?;
         Ok(id)
     }
+
+    /// Move a Version to `state` (`official`, `superseded` through marking
+    /// another, `withdrawn` with a reason), through the database's own moves
+    /// (W2.2): marking one Official supersedes the Document's current one.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error, which is the database's refusal of a move
+    /// it does not allow.
+    pub async fn state(company: Ulid, version: Ulid, state: &str) -> laravel::Result<()> {
+        let reason = (state == "withdrawn").then_some("Replaced by a signed copy");
+        db::query!(
+            "UPDATE version_states SET state = {state}, reason = {reason}
+             WHERE company_id = {company} AND version_id = {version}"
+        )
+        .update()
+        .await?;
+        Ok(())
+    }
 }
 
 /// Two companies with look-alike names and the same shape of data, and one
@@ -400,6 +419,9 @@ pub mod look_alike {
         pub folders: Vec<Ulid>,
         /// Every Folder grant.
         pub grants: Vec<Ulid>,
+        /// Every Version: the Inbox items' first ones, and the filed
+        /// Document's two (Version 1 Official, Version 2 a Draft).
+        pub versions: Vec<Ulid>,
         /// The shared person's upload that is ready to file in this company.
         pub ready_upload: Ulid,
     }
@@ -413,6 +435,7 @@ pub mod look_alike {
                 .chain(&self.uploads)
                 .chain(&self.folders)
                 .chain(&self.grants)
+                .chain(&self.versions)
                 .copied()
                 .collect()
         }
@@ -466,6 +489,7 @@ pub mod look_alike {
         let mut documents = Vec::new();
         let mut uploads = Vec::new();
         let mut ready_upload = None;
+        let mut versions = Vec::new();
         for (user, status) in [
             (both.id, "uploading"),
             (both.id, "quarantined"),
@@ -476,7 +500,7 @@ pub mod look_alike {
             let upload = str::ulid();
             let document = if status == "clean" {
                 let document = fixtures::document(company, "Mayor's permit 2026", user).await?;
-                fixtures::version(company, document, user).await?;
+                versions.push(fixtures::version(company, document, user).await?);
                 documents.push(document);
                 Some(document)
             } else {
@@ -506,6 +530,10 @@ pub mod look_alike {
         let filed = fixtures::document(company, "Lease contract", both.id).await?;
         fixtures::file(company, filed, contracts).await?;
         documents.push(filed);
+        let first = fixtures::version(company, filed, both.id).await?;
+        fixtures::state(company, first, "official").await?;
+        versions.push(first);
+        versions.push(fixtures::version(company, filed, both.id).await?);
 
         Ok(Side {
             company,
@@ -515,6 +543,7 @@ pub mod look_alike {
             uploads,
             folders: vec![general, contracts, payroll],
             grants,
+            versions,
             ready_upload: ready_upload.expect("a clean upload by the shared person"),
         })
     }

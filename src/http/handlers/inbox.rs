@@ -21,7 +21,7 @@ use crate::abilities::{self, Ability};
 use crate::access::{self, Level};
 use crate::activity::{self, Event};
 use crate::models::User;
-use crate::tenancy;
+use crate::{tenancy, versions};
 
 /// Document types offered while filing, with the default "file as" choice.
 pub const DOCUMENT_TYPES: &[(&str, &str)] = &[
@@ -208,7 +208,7 @@ pub async fn file(
         let filed = db::query!(
             tx,
             "UPDATE documents
-             SET status = 'filed', doc_type = {form.doc_type}, file_as = {form.file_as}, title = {form.title},
+             SET status = 'filed', doc_type = {form.doc_type}, title = {form.title},
                  reference = nullif({form.reference}::text, ''), document_date = {date}::date,
                  folder_id = {folder}, paper_location = nullif({form.paper_location}::text, ''),
                  filed_by = {user.id}, filed_at = now(), updated_at = now()
@@ -229,6 +229,11 @@ pub async fn file(
                 },
             )
             .await?;
+            // Filed as Official, Version 1 is the Official one (D-036,
+            // D-150); filed as a Draft it stays one.
+            if form.file_as == "official" {
+                versions::file_as_official(tx, company, user.id, document).await?;
+            }
         }
         Ok(if filed == 1 {
             Filing::Filed

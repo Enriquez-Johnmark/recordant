@@ -252,6 +252,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("sessions", rw),
         ("uploads", rw),
         ("users", rw),
+        // A Version's state: added as a Draft with each Version, then moved
+        // only through its state columns, never deleted (W2.2, D-150).
+        ("version_states", "INSERT,SELECT"),
         ("versions", "INSERT,SELECT"),
     ]
     .iter()
@@ -264,10 +267,21 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge folder_grants: DELETE,SELECT".to_owned(),
         "recordant_purge folders: DELETE,SELECT".to_owned(),
         "recordant_purge original_files: DELETE,SELECT".to_owned(),
+        "recordant_purge version_states: DELETE,SELECT".to_owned(),
         "recordant_purge versions: DELETE,SELECT".to_owned(),
     ])
     .collect();
     assert_eq!(grants, expected);
+
+    // The app moves a Version's state, never which Version or Document a
+    // state row is for (W2.2).
+    let state_columns = strings(
+        "SELECT column_name AS v FROM information_schema.column_privileges
+         WHERE grantee = 'recordant_app' AND table_name = 'version_states' AND privilege_type = 'UPDATE'
+         ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(state_columns, ["changed_at", "reason", "state"]);
 
     // The lookup role reads who belongs where, whether a company is active,
     // whether a person is staff (W1.1) and which company an invitation link

@@ -256,4 +256,29 @@ grep -q "a Folder cannot go inside itself" <<<"$out" || { echo "The second move 
 placed=$(admin_check_db -At -c "SELECT string_agg(name || ':' || coalesce(parent_id, '-'), ',' ORDER BY name) FROM folders WHERE company_id = '$ACME' AND name IN ('Leases', 'Permits')")
 [[ "$placed" == "Leases:01KC000000000000000000FDRB,Permits:-" ]] || { echo "After the two moves the Folders stand as $placed" >&2; exit 1; }
 
-echo "Managed PostgreSQL check passed: provisioned roles, migrations as an ordinary user, isolation and sign-in lookup hold, users are scoped to their company, the console invites first admins, no company means an error, the app's login cannot escape, and two Folder moves at once cannot make a loop."
+# Version states (W2.2, D-150): two people marking different Versions of
+# one Document Official at the same moment. Markings on a Document take
+# turns, so both succeed and the later wins: exactly one Official, the other
+# two Superseded. Without the turns, the second would check the states as
+# they were and the database would refuse it.
+DOC=01KC000000000000000000DCA1
+admin_check_db -c "INSERT INTO documents (company_id, id, title, status, folder_id) VALUES ('$ACME', '$DOC', 'Lease', 'filed', '01KC000000000000000000FDRA')" >/dev/null
+for n in 1 2 3; do
+  in_acme -c "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename) VALUES ('$ACME', '01KC0000000000000000000VR$n', 'k', repeat('a', 64), 1, 'application/pdf', 'lease.pdf')" \
+    -c "INSERT INTO versions (company_id, id, document_id) VALUES ('$ACME', '01KC0000000000000000000VR$n', '$DOC')" >/dev/null
+done
+mark() { in_acme -c "UPDATE version_states SET state = 'official' WHERE version_id = '01KC0000000000000000000VR$1'" "${@:2}"; }
+mark 1 >/dev/null
+mark 2 -c "SELECT pg_sleep(2)" >/dev/null &
+first=$!
+sleep 0.5
+if ! out=$(mark 3 2>&1); then
+  wait "$first" || true
+  echo "Two markings at the same moment did not both succeed: $out" >&2
+  exit 1
+fi
+wait "$first"
+states=$(admin_check_db -At -c "SELECT string_agg(right(version_id, 1) || ':' || state, ',' ORDER BY version_id) FROM version_states WHERE document_id = '$DOC'")
+[[ "$states" == "1:superseded,2:superseded,3:official" ]] || { echo "After two markings at once the Versions stand as $states" >&2; exit 1; }
+
+echo "Managed PostgreSQL check passed: provisioned roles, migrations as an ordinary user, isolation and sign-in lookup hold, users are scoped to their company, the console invites first admins, no company means an error, the app's login cannot escape, two Folder moves at once cannot make a loop, and two markings at once leave one Official Version."
