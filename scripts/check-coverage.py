@@ -81,6 +81,14 @@ CRITICAL = {
     # which its trigger never allows.
     "src/versions.rs": 97.0,
     "src/storage.rs": 98.0,
+    # Folders and access levels (W2.7, D-151), measured 2026-12-13. The
+    # rest of access.rs and folders.rs is the error for a level or grant the
+    # database's checks never allow; of the Folders page's handlers, a
+    # Folder that vanishes between the check and the access list.
+    "src/access.rs": 95.0,
+    "src/folders.rs": 97.0,
+    "src/http/handlers/folders.rs": 97.0,
+    "src/http/handlers/documents.rs": 100.0,
 }
 
 
