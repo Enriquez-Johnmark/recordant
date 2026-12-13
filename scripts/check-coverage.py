@@ -76,10 +76,11 @@ CRITICAL = {
     # 2026-12-12.
     "src/activity.rs": 99.0,
     "src/security.rs": 100.0,
-    # The core Document model (W2.1, D-149), measured 2026-12-12. The rest
-    # of versions.rs is the error for a Version the database gave no number,
-    # which its trigger never allows.
-    "src/versions.rs": 97.0,
+    # The core Document model (W2.1, D-149), measured 2026-12-12, and
+    # Version states (W2.2), 2026-12-13. The rest of versions.rs is the error
+    # for a Version the database gave no number or no known state, which its
+    # triggers and checks never allow.
+    "src/versions.rs": 98.0,
     "src/storage.rs": 98.0,
     # Folders and access levels (W2.7, D-151), measured 2026-12-13. The
     # rest of access.rs and folders.rs is the error for a level or grant the
@@ -89,6 +90,8 @@ CRITICAL = {
     "src/folders.rs": 98.0,
     "src/http/handlers/folders.rs": 97.0,
     "src/http/handlers/documents.rs": 100.0,
+    # Version states (W2.2, D-150), measured 2026-12-13.
+    "src/http/handlers/versions.rs": 100.0,
 }
 
 
