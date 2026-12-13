@@ -248,7 +248,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W2.5](#w25--details-and-details-history) | Details and details history | F2.7, F2.8 | W2.3, W2.4 | Pending |
 | [W2.6](#w26--paper-original-revision-label-expiry-and-sensitivity) | Paper original, revision label, expiry and sensitivity | F2.9–F2.12 | W2.5 | Pending |
 | [W2.7](#w27--folders-and-access-levels) | Folders and access levels | F2.15, F2.16 | W2.1, W1.8 | Done |
-| [W2.8](#w28--confidential-folders) | Confidential folders | F2.17 | W2.7, W2.4 | Pending |
+| [W2.8](#w28--confidential-folders) | Confidential folders | F2.17 | W2.7, W2.4 | In progress |
 | [W2.9](#w29--why-can-i-see-this-who-can-see-this-and-no-hints) | "Why can I see this?", "Who can see this?" and no hints | F2.18, F2.19 | W2.7, W2.8 | Pending |
 | [W2.10](#w210--trash-and-permanent-delete) | Trash and permanent delete | F2.13 | W2.2, W1.9 | Pending |
 | [W2.11](#w211--signed-pdfs-left-untouched) | Signed PDFs left untouched | F2.14 | W2.1 | Pending |
@@ -1025,7 +1025,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 
 #### W2.8 — Confidential folders
 
-**Status:** Pending · **Features:** F2.17 · **Decisions:** D-055 · **Depends on:** W2.7, W2.4
+**Status:** In progress (D-152) · **Features:** F2.17 · **Decisions:** D-055, D-152 · **Depends on:** W2.7, W2.4
 
 **Objective:** Some Folders are closed even to company admins.
 

@@ -161,8 +161,12 @@ A Folder that ignores the access of the Folder above it and has its own list of 
 _Avoid_: Private folder, locked folder
 
 **Confidential folder**:
-A Restricted folder whose contents even company admins cannot see unless they add themselves, which is recorded and announced.
-_Avoid_: Secret folder, hidden folder
+A Restricted folder whose contents even company admins cannot see unless they add themselves, which is recorded and announced. Everything inside it is Confidential too (D-152).
+_Avoid_: Secret folder, hidden folder, Confidential (label)
+
+**Confidential (label)**:
+One of the sensitivity labels on a Document (W2.6, D-098). It suggests a Folder when filing and never grants or removes access; it is not a Confidential folder.
+_Avoid_: Confidential folder
 
 **Support access**:
 Time-limited, read-only access to a company's Documents by Recordant staff, approved by that company's admin.
