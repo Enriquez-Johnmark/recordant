@@ -242,7 +242,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
 | [W2.1](#w21--core-document-model) | Core Document model | F2.1 | W1.2 | Done |
-| [W2.2](#w22--version-states-official-marking-and-drafts) | Version states, Official marking and Drafts | F2.2, F2.3, F2.4 | W2.1, W2.4, W2.7 | Pending |
+| [W2.2](#w22--version-states-official-marking-and-drafts) | Version states, Official marking and Drafts | F2.2, F2.3, F2.4 | W2.1, W2.4, W2.7 | Done |
 | [W2.3](#w23--document-types-presets-and-custom-types) | Document types: presets and custom types | F2.5, F2.6 | W2.1 | Pending |
 | [W2.4](#w24--log-writer-and-no-log-no-access) | Log writer and "no log, no access" | F5.1–F5.6 | W2.1 | Done |
 | [W2.5](#w25--details-and-details-history) | Details and details history | F2.7, F2.8 | W2.3, W2.4 | Pending |
@@ -907,7 +907,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 
 #### W2.2 — Version states, Official marking and Drafts
 
-**Status:** Pending: decided (D-150), built after W2.7 · **Features:** F2.2, F2.3, F2.4 · **Decisions:** D-036, D-037, D-038, D-150 · **Depends on:** W2.1, W2.4, W2.7
+**Status:** Done (D-150) · **Features:** F2.2, F2.3, F2.4 · **Decisions:** D-036, D-037, D-038, D-150 · **Depends on:** W2.1, W2.4, W2.7
 
 **Objective:** It is always clear which Version is the official one.
 
@@ -918,12 +918,12 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 - A Superseded Version can be restored to Official.
 
 **Acceptance criteria**
-- [ ] Two Official Versions of one Document cannot exist (database test).
-- [ ] Withdrawing without a reason is refused.
-- [ ] A Contribute holder cannot mark Official (403).
-- [ ] Each state change writes a log entry with old and new state.
+- [x] Two Official Versions of one Document cannot exist (database test).
+- [x] Withdrawing without a reason is refused.
+- [x] A Contribute holder cannot mark Official (403).
+- [x] Each state change writes a log entry with old and new state.
 
-**Tests:** feature tests; database tests.
+**Tests:** feature tests; database tests. Built as `tests/version_states.rs` (the database's moves, checked by reason as the app's role), `tests/version_marking.rs` (the routes, with look-alike companies) and a filing test in `tests/inbox.rs`, with the concurrency check in `scripts/check-managed-postgres.sh`. The buttons, and "based on vN" on screen, come with the Document page (W2.13).
 
 #### W2.3 — Document types: presets and custom types
 
