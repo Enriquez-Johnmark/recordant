@@ -24,6 +24,8 @@ pub struct Office {
     pub contracts: Ulid,
     /// Restricted, inside Contracts.
     pub payroll: Ulid,
+    /// Confidential (W2.8), managed by Jose alone.
+    pub personnel: Ulid,
 }
 
 pub async fn office() -> laravel::Result<Office> {
@@ -36,7 +38,12 @@ pub async fn office() -> laravel::Result<Office> {
     fixtures::member(a, pia.id, "Staff").await?;
     let vera = fixtures::user("Vera Cruz", "vera@delacruz.test").await?;
     fixtures::member(a, vera.id, "Viewer").await?;
-    let [general, contracts, payroll] = [pair.a.folders[0], pair.a.folders[1], pair.a.folders[2]];
+    let [general, contracts, payroll, personnel] = [
+        pair.a.folders[0],
+        pair.a.folders[1],
+        pair.a.folders[2],
+        pair.a.folders[3],
+    ];
     Ok(Office {
         pair,
         jose,
@@ -45,6 +52,7 @@ pub async fn office() -> laravel::Result<Office> {
         general,
         contracts,
         payroll,
+        personnel,
     })
 }
 

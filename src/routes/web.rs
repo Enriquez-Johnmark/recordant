@@ -137,6 +137,8 @@ pub fn routes(route: &mut Router) {
                 route.post("/folders/{folder}/rename", folders::rename);
                 route.post("/folders/{folder}/move", folders::move_folder);
                 route.post("/folders/{folder}/restricted", folders::restrict);
+                route.post("/folders/{folder}/confidential", folders::confidential);
+                route.post("/folders/{folder}/admins", folders::add_myself);
                 route.delete("/folders/{folder}", folders::destroy);
                 route.post("/folders/{folder}/grants", folders::grant);
                 route.delete("/folders/{folder}/grants/{grant}", folders::revoke);

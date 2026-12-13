@@ -3,10 +3,13 @@
 //! - An access matrix: each level a person holds against each level an
 //!   action needs, as a 404 (cannot View), a 403 (holds less) or allowed,
 //!   and another company's Folder a 404 whatever the person is there.
-//! - A model-based test: random Folder trees, grants, moves and Restricted
-//!   changes, made through the app's own functions, compared after every
-//!   step with a small model of the rules: whose list each Folder follows,
-//!   which grants exist, and every person's level on every Folder. The cases
+//! - A model-based test: random Folder trees, grants, moves, Restricted and
+//!   Confidential changes (W2.8, D-152), made through the app's own
+//!   functions by a company admin, compared after every step with a small
+//!   model of the rules: whose list each Folder follows, which grants exist,
+//!   which Folders are Confidential, and every person's level on every
+//!   Folder. Where the admin cannot manage a Folder involved, because it is
+//!   Confidential, the change must be refused and change nothing. The cases
 //!   come from a seeded generator, with no new dependency, so a failure
 //!   names the seed and step that replay it.
 
@@ -141,6 +144,8 @@ struct Folder {
     id: Ulid,
     parent: Option<usize>,
     restricted: bool,
+    /// Marked Confidential (W2.8).
+    marked: bool,
 }
 
 /// The rules, written out plainly.
@@ -167,9 +172,25 @@ impl Model {
         }
     }
 
+    /// Confidential: marked, or inside a marked Folder.
+    fn confidential(&self, mut folder: usize) -> bool {
+        loop {
+            if self.folders[folder].marked {
+                return true;
+            }
+            match self.folders[folder].parent {
+                Some(parent) => folder = parent,
+                None => return false,
+            }
+        }
+    }
+
+    /// An admin manages every Folder that is not Confidential; elsewhere,
+    /// and for everyone else, the highest of their own and their role's
+    /// grant on the Folder's list.
     fn level(&self, person: usize, folder: usize) -> Option<Level> {
         let (_, role) = self.people[person];
-        if self.roles[role].1 {
+        if self.roles[role].1 && !self.confidential(folder) {
             return Some(Level::Manage);
         }
         let list = self.list(folder);
@@ -189,6 +210,24 @@ impl Model {
                 None => return false,
             }
         }
+    }
+
+    /// Whether the admin who makes every change (person 0) manages it.
+    fn managed(&self, folder: usize) -> bool {
+        self.level(0, folder) == Some(Level::Manage)
+    }
+
+    /// Whether someone besides the admins manages `list`: a person, or a
+    /// role without `admin`.
+    fn has_manager(&self, list: usize) -> bool {
+        self.grants.iter().any(|((at, who), level)| {
+            *at == list
+                && *level == Level::Manage
+                && match who {
+                    Who::Person(_) => true,
+                    Who::Role(role) => !self.roles[*role].1,
+                }
+        })
     }
 
     fn copy_list(&mut self, from: usize, to: usize) {
@@ -224,6 +263,15 @@ async fn agree(company: Ulid, model: &Model, case: &str) -> laravel::Result<()> 
             list,
             Some(model.folders[model.list(i)].id),
             "{case}: the list of Folder {i}"
+        );
+        let confidential: Option<bool> =
+            db::query!("SELECT confidential FROM folders WHERE id = {folder.id}")
+                .scalar()
+                .await?;
+        assert_eq!(
+            confidential,
+            Some(model.confidential(i)),
+            "{case}: whether Folder {i} is Confidential"
         );
     }
 
@@ -332,6 +380,7 @@ async fn random_folders_and_grants_follow_the_rules(_app: Application) -> larave
             id: fixtures::general(company).await?,
             parent: None,
             restricted: false,
+            marked: false,
         });
         model.grants.insert((0, Who::Role(1)), Level::Contribute);
         model.grants.insert((0, Who::Role(2)), Level::View);
@@ -356,6 +405,7 @@ async fn random_folders_and_grants_follow_the_rules(_app: Application) -> larave
                 id,
                 parent,
                 restricted: false,
+                marked: false,
             });
             let index = model.folders.len() - 1;
             if parent.is_some() && cases.chance(30) {
@@ -371,7 +421,7 @@ async fn random_folders_and_grants_follow_the_rules(_app: Application) -> larave
             let case = format!("seed {seed}, step {step}");
             let folder = cases.below(model.folders.len());
             let id = model.folders[folder].id;
-            match cases.below(4) {
+            match cases.below(5) {
                 // Give or change a grant: only a Folder with its own list takes one.
                 0 => {
                     let who = if cases.chance(50) {
@@ -389,7 +439,13 @@ async fn random_folders_and_grants_follow_the_rules(_app: Application) -> larave
                         level,
                     )
                     .await;
-                    if model.list(folder) == folder {
+                    if !model.managed(folder) {
+                        assert!(
+                            result.is_err(),
+                            "{case}: a grant where the admin cannot manage"
+                        );
+                        *ran.entry("refused to the admin").or_default() += 1;
+                    } else if model.list(folder) == folder {
                         result?;
                         model.grants.insert((folder, who), level);
                         *ran.entry("grant given").or_default() += 1;
@@ -427,7 +483,17 @@ async fn random_folders_and_grants_follow_the_rules(_app: Application) -> larave
                     .await?;
                     let grant =
                         grant.ok_or_else(|| laravel::Error::msg(format!("{case}: no grant")))?;
-                    folders::remove_grant(&reentered, company, actor, list_id, grant).await?;
+                    let result =
+                        folders::remove_grant(&reentered, company, actor, list_id, grant).await;
+                    if !model.managed(list) {
+                        assert!(
+                            result.is_err(),
+                            "{case}: a removal where the admin cannot manage"
+                        );
+                        *ran.entry("refused to the admin").or_default() += 1;
+                        continue;
+                    }
+                    result?;
                     model.grants.remove(&(list, who));
                     *ran.entry("grant removed").or_default() += 1;
                 }
@@ -442,6 +508,33 @@ async fn random_folders_and_grants_follow_the_rules(_app: Application) -> larave
                     let result =
                         folders::move_folder(&reentered, company, actor, abilities, id, parent_id)
                             .await;
+                    let old_parent = model.folders[folder].parent;
+                    let unmanaged = !model.managed(folder)
+                        || (old_parent != parent
+                            && [old_parent, parent]
+                                .into_iter()
+                                .flatten()
+                                .any(|p| !model.managed(p)));
+                    if unmanaged {
+                        assert!(
+                            result.is_err(),
+                            "{case}: a move where the admin cannot manage"
+                        );
+                        *ran.entry("refused to the admin").or_default() += 1;
+                        continue;
+                    }
+                    if old_parent != parent
+                        && model.folders[folder].marked
+                        && parent.is_some()
+                        && !model.folders[folder].restricted
+                    {
+                        assert!(
+                            result.is_err(),
+                            "{case}: a Confidential folder losing its list"
+                        );
+                        *ran.entry("confidential keeps its list").or_default() += 1;
+                        continue;
+                    }
                     if parent.is_some_and(|p| model.within(p, folder)) {
                         assert!(result.is_err(), "{case}: a Folder moved inside itself");
                         *ran.entry("move refused").or_default() += 1;
@@ -466,9 +559,30 @@ async fn random_folders_and_grants_follow_the_rules(_app: Application) -> larave
                     }
                 }
                 // Mark Restricted, or no longer.
-                _ => {
+                3 => {
                     let restricted = !model.folders[folder].restricted;
-                    folders::set_restricted(&reentered, company, actor, id, restricted).await?;
+                    let result =
+                        folders::set_restricted(&reentered, company, actor, id, restricted).await;
+                    let parent = model.folders[folder].parent;
+                    if !model.managed(folder)
+                        || (!restricted && parent.is_some_and(|p| !model.managed(p)))
+                    {
+                        assert!(
+                            result.is_err(),
+                            "{case}: Restricted where the admin cannot manage"
+                        );
+                        *ran.entry("refused to the admin").or_default() += 1;
+                        continue;
+                    }
+                    if !restricted && parent.is_some() && model.folders[folder].marked {
+                        assert!(
+                            result.is_err(),
+                            "{case}: a Confidential folder losing its list"
+                        );
+                        *ran.entry("confidential keeps its list").or_default() += 1;
+                        continue;
+                    }
+                    result?;
                     if model.folders[folder].parent.is_some() {
                         if restricted {
                             let followed = model.list(folder);
@@ -480,6 +594,57 @@ async fn random_folders_and_grants_follow_the_rules(_app: Application) -> larave
                         }
                     }
                     model.folders[folder].restricted = restricted;
+                }
+                // Mark Confidential, or no longer. Before marking, most of the
+                // time someone (sometimes the admin herself) is given Manage, so
+                // the mark is allowed.
+                _ => {
+                    let marked = !model.folders[folder].marked;
+                    let own = model.list(folder) == folder;
+                    if marked && own && model.managed(folder) && cases.chance(70) {
+                        let person = if cases.chance(40) {
+                            0
+                        } else {
+                            1 + cases.below(model.people.len() - 1)
+                        };
+                        let who = Who::Person(person);
+                        folders::set_grant(
+                            &reentered,
+                            company,
+                            actor,
+                            id,
+                            model.grantee(who),
+                            Level::Manage,
+                        )
+                        .await?;
+                        model.grants.insert((folder, who), Level::Manage);
+                    }
+                    let result =
+                        folders::set_confidential(&reentered, company, actor, id, marked).await;
+                    if !model.managed(folder) {
+                        assert!(
+                            result.is_err(),
+                            "{case}: Confidential where the admin cannot manage"
+                        );
+                        *ran.entry("refused to the admin").or_default() += 1;
+                        continue;
+                    }
+                    if marked && !(own && model.has_manager(folder)) {
+                        assert!(
+                            result.is_err(),
+                            "{case}: a mark without a list or a manager"
+                        );
+                        *ran.entry("confidential refused").or_default() += 1;
+                        continue;
+                    }
+                    result?;
+                    model.folders[folder].marked = marked;
+                    *ran.entry(if marked {
+                        "confidential marked"
+                    } else {
+                        "confidential unmarked"
+                    })
+                    .or_default() += 1;
                 }
             }
             agree(company, &model, &case).await?;
@@ -495,6 +660,11 @@ async fn random_folders_and_grants_follow_the_rules(_app: Application) -> larave
         "move copying a list",
         "restricted",
         "restriction lifted",
+        "confidential marked",
+        "confidential unmarked",
+        "confidential refused",
+        "confidential keeps its list",
+        "refused to the admin",
     ] {
         assert!(
             ran.get(kind).copied().unwrap_or(0) >= 3,

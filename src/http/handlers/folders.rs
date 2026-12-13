@@ -9,6 +9,10 @@
 //!   rename and deleting an empty Folder need Manage.
 //! - Grants, the Restricted switch and moving a Folder need Manage and a
 //!   password re-entry (W1.9).
+//! - A company admin also sees the Confidential folders they cannot open
+//!   (W2.8, D-152): each one's name and who may open it, never what is
+//!   inside, and may add themselves, with a re-entry, which is logged and
+//!   emailed to those who manage it.
 //! - Another company's Folder, or one the person cannot open, is a 404.
 
 use laravel::auth::Authenticated;
@@ -56,6 +60,14 @@ pub struct PersonChoice {
     email: String,
 }
 
+/// A Confidential folder a company admin cannot open (D-152).
+#[derive(Serialize)]
+pub struct ClosedFolder {
+    id: Ulid,
+    name: String,
+    grants: Vec<GrantRow>,
+}
+
 /// Who may open the selected Folder, for someone who manages it.
 #[derive(Serialize)]
 pub struct AccessPanel {
@@ -75,8 +87,19 @@ pub async fn show(
     let access = abilities::require(&session, user.id, Ability::Use).await?;
     let company = access.company;
 
-    let (seen, panel) = tenancy::within(company, async |tx| {
+    let admin = access.abilities.has(Ability::Admin);
+    let (seen, (panel, closed)) = tenancy::within(company, async |tx| {
         let seen = access::folders(tx, user.id, Level::View).await?;
+        let mut closed = Vec::new();
+        if admin {
+            for folder in folders::closed(tx, user.id).await? {
+                closed.push(ClosedFolder {
+                    grants: grants_of(tx, folder.id).await?,
+                    id: folder.id,
+                    name: folder.name,
+                });
+            }
+        }
         // A Folder the person cannot open is passed over, as if not asked for.
         let selected = selection
             .folder
@@ -89,7 +112,7 @@ pub async fn show(
             _ => None,
         };
         let selected = selected.map(|folder| folder.id);
-        Ok(((seen, selected), panel))
+        Ok(((seen, selected), (panel, closed)))
     })
     .await?;
     let (folders, selected) = seen;
@@ -100,7 +123,8 @@ pub async fn show(
             folders => folders,
             selected => selected,
             access => panel,
-            can_create_top_level => access.abilities.has(Ability::Admin),
+            closed => closed,
+            can_create_top_level => admin,
         },
     ))
 }
@@ -122,22 +146,7 @@ async fn access_panel(
     let Some((list_id, list_name)) = list else {
         laravel::abort!(404)
     };
-    let grants = db::query!(
-        tx,
-        "SELECT g.id,
-                CASE WHEN g.role_id IS NOT NULL THEN 'role:' || g.role_id ELSE 'person:' || g.user_id END AS grantee,
-                CASE WHEN g.role_id IS NOT NULL THEN 'role' ELSE 'person' END AS kind,
-                coalesce(r.name, u.name) AS name,
-                u.email,
-                g.level
-         FROM folder_grants g
-         LEFT JOIN roles r ON r.company_id = g.company_id AND r.id = g.role_id
-         LEFT JOIN users u ON u.id = g.user_id
-         WHERE g.folder_id = {list_id}
-         ORDER BY g.role_id IS NULL, lower(coalesce(r.name, u.name)), g.id"
-    )
-    .select_as::<GrantRow>()
-    .await?;
+    let grants = grants_of(tx, list_id).await?;
     let roles = db::query!(tx, "SELECT id, name FROM roles ORDER BY lower(name), id")
         .select_as::<RoleChoice>()
         .await?;
@@ -155,6 +164,29 @@ async fn access_panel(
         roles,
         people,
     })
+}
+
+/// The grants on `list`, a Folder with its own list.
+async fn grants_of(
+    tx: &mut laravel::db::Transaction<'_>,
+    list_id: Ulid,
+) -> laravel::Result<Vec<GrantRow>> {
+    db::query!(
+        tx,
+        "SELECT g.id,
+                CASE WHEN g.role_id IS NOT NULL THEN 'role:' || g.role_id ELSE 'person:' || g.user_id END AS grantee,
+                CASE WHEN g.role_id IS NOT NULL THEN 'role' ELSE 'person' END AS kind,
+                coalesce(r.name, u.name) AS name,
+                u.email,
+                g.level
+         FROM folder_grants g
+         LEFT JOIN roles r ON r.company_id = g.company_id AND r.id = g.role_id
+         LEFT JOIN users u ON u.id = g.user_id
+         WHERE g.folder_id = {list_id}
+         ORDER BY g.role_id IS NULL, lower(coalesce(r.name, u.name)), g.id"
+    )
+    .select_as::<GrantRow>()
+    .await
 }
 
 #[laravel::input]
@@ -334,5 +366,71 @@ pub async fn revoke(
     let reentered = reentry::require(&session)?;
     folders::remove_grant(&reentered, access.company, user.id, folder, grant).await?;
     inertia::flash("status", "Access removed.")?;
+    Ok(Redirect::to(format!("/folders?folder={folder}")))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct Confidentiality {
+    #[validate(required, one_of("yes", "no"))]
+    confidential: String,
+}
+
+/// Mark a Folder Confidential, or no longer (W2.8, D-152): Manage and a
+/// re-entry.
+pub async fn confidential(
+    user: Authenticated<User>,
+    session: Session,
+    Params(folder): Params<Ulid>,
+    Valid(form): Valid<Confidentiality>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let reentered = reentry::require(&session)?;
+    let confidential = form.confidential == "yes";
+    folders::set_confidential(&reentered, access.company, user.id, folder, confidential).await?;
+    inertia::flash(
+        "status",
+        if confidential {
+            "Folder marked Confidential. Admins without a grant no longer see what is in it."
+        } else {
+            "Folder no longer marked Confidential."
+        },
+    )?;
+    Ok(Redirect::to(format!("/folders?folder={folder}")))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct Joining {
+    #[validate(required, one_of("view", "contribute", "manage"))]
+    level: String,
+}
+
+/// A company admin adds themselves to a Confidential folder (D-152): a
+/// re-entry, a log entry and an email to those who manage it.
+pub async fn add_myself(
+    user: Authenticated<User>,
+    session: Session,
+    Params(folder): Params<Ulid>,
+    Valid(form): Valid<Joining>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let reentered = reentry::require(&session)?;
+    let Some(level) = Level::from_name(&form.level) else {
+        invalid!(level => "Choose View, Contribute or Manage.");
+    };
+    folders::add_admin(
+        &reentered,
+        access.company,
+        user.id,
+        access.abilities,
+        folder,
+        level,
+    )
+    .await?;
+    inertia::flash(
+        "status",
+        "You were added to the Confidential folder. The people who manage it have been told.",
+    )?;
     Ok(Redirect::to(format!("/folders?folder={folder}")))
 }

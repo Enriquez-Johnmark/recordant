@@ -291,6 +291,18 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Some(Ability::Use),
     ),
     (
+        "POST",
+        "/folders/{folder}/confidential",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/folders/{folder}/admins",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
         "DELETE",
         "/folders/{folder}",
         Sweep::ForeignIds,
@@ -574,6 +586,20 @@ async fn call_as(
                 .acting_as(person)
                 .with_session(session)
                 .form([("restricted", "yes")])
+                .await
+        }
+        ("POST", "/folders/{folder}/confidential") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("confidential", "yes")])
+                .await
+        }
+        ("POST", "/folders/{folder}/admins") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("level", "view")])
                 .await
         }
         ("POST", "/folders/{folder}/grants") => {
