@@ -283,8 +283,8 @@ Coverage floors are the coverage measured when each was set, rounded down. They 
 | `src/http/middleware/company_tabs.rs` | Refuses requests from a tab still on another company | 100% |
 | `src/activity.rs` | The Activity log's writer, the receipt that serving a file needs, view grouping, and who reads what | 99% |
 | `src/security.rs` | Our Security log's writer | 100% |
-| `src/access.rs` | The Folder check: who may open, change or manage what | 95% |
-| `src/folders.rs` | Every change to Folders and to who can open them | 97% |
+| `src/access.rs` | The Folder check: who may open, change or manage what | 98% |
+| `src/folders.rs` | Every change to Folders and to who can open them | 98% |
 | `src/http/handlers/folders.rs` | The Folders page: what each person sees and may change | 97% |
 | `src/http/handlers/documents.rs` | Moving a filed Document between Folders | 100% |
 | All code | | 94% |

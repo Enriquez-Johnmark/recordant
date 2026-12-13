@@ -85,8 +85,8 @@ CRITICAL = {
     # rest of access.rs and folders.rs is the error for a level or grant the
     # database's checks never allow; of the Folders page's handlers, a
     # Folder that vanishes between the check and the access list.
-    "src/access.rs": 95.0,
-    "src/folders.rs": 97.0,
+    "src/access.rs": 98.0,
+    "src/folders.rs": 98.0,
     "src/http/handlers/folders.rs": 97.0,
     "src/http/handlers/documents.rs": 100.0,
 }
