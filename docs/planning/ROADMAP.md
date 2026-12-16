@@ -99,7 +99,7 @@ These come from decisions and are not repeated on each item.
 |---|---|---|---|---|
 | 0 | Framework spike and skeleton | W0.1–W0.8 | **Gate 0:** spike passed or fallback chosen | **Gate 0 passed** (D-133); W0.3 partly done; W0.8 done except staging (CT-08) |
 | 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Done: W1.1–W1.12 |
-| 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | In progress: W2.1, W2.2, W2.4, W2.7 and W2.8 done |
+| 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | In progress: W2.1, W2.2, W2.3, W2.4, W2.7 and W2.8 done |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
 | 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | Pending |
@@ -243,7 +243,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 |---|---|---|---|---|
 | [W2.1](#w21--core-document-model) | Core Document model | F2.1 | W1.2 | Done |
 | [W2.2](#w22--version-states-official-marking-and-drafts) | Version states, Official marking and Drafts | F2.2, F2.3, F2.4 | W2.1, W2.4, W2.7 | Done |
-| [W2.3](#w23--document-types-presets-and-custom-types) | Document types: presets and custom types | F2.5, F2.6 | W2.1 | In progress |
+| [W2.3](#w23--document-types-presets-and-custom-types) | Document types: presets and custom types | F2.5, F2.6 | W2.1 | Done |
 | [W2.4](#w24--log-writer-and-no-log-no-access) | Log writer and "no log, no access" | F5.1–F5.6 | W2.1 | Done |
 | [W2.5](#w25--details-and-details-history) | Details and details history | F2.7, F2.8 | W2.3, W2.4 | Pending |
 | [W2.6](#w26--paper-original-revision-label-expiry-and-sensitivity) | Paper original, revision label, expiry and sensitivity | F2.9–F2.12 | W2.5 | Pending |
@@ -927,7 +927,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 
 #### W2.3 — Document types: presets and custom types
 
-**Status:** In progress (D-153) · **Features:** F2.5, F2.6 · **Decisions:** D-023, D-024, D-071, D-153 · **Depends on:** W2.1
+**Status:** Done (D-153) · **Features:** F2.5, F2.6 · **Decisions:** D-023, D-024, D-071, D-153 · **Depends on:** W2.1
 
 **Objective:** Documents have types that fit Philippine paperwork, and companies can add their own.
 
@@ -937,11 +937,11 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 - Aliases per type (used by search in W4.5).
 
 **Acceptance criteria**
-- [ ] A new company starts with the 22 presets.
-- [ ] Renaming a preset in company A doesn't change it in company B.
-- [ ] A custom field appears on Documents of that type only.
+- [x] A new company starts with the 22 presets (and every existing company got them).
+- [x] Renaming a preset in company A doesn't change it in company B.
+- [x] A custom field appears on Documents of that type only: filing offers and stores only the chosen type's fields, and a Document of another type, or with no type, holds none.
 
-**Tests:** feature tests; isolation tests.
+**Tests:** feature tests; isolation tests. Built as `tests/document_types.rs` (the presets, aliases and fields in the database, checked by reason as the app's role), `tests/document_type_changes.rs` (the Document types page's routes: admins only, limits, retiring instead of deleting what is used, and the Activity log entries, with look-alike companies), filing tests in `tests/inbox.rs`, a line in the route sweep for every route, the concurrency check in `scripts/check-managed-postgres.sh` (two types named alike at once) and the browser check `tests/browser/document-types-flow.cjs`.
 
 #### W2.4 — Log writer and "no log, no access"
 
