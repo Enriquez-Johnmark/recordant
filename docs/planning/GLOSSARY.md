@@ -75,8 +75,24 @@ A company's business record, such as "Lease with ABC Realty, Unit 3B". It holds 
 _Avoid_: File, attachment, record
 
 **Document type**:
-The kind of Document, such as Invoice (purchase), BIR 2307 or Contract. It decides which details are asked for.
+The kind of Document, such as Invoice (purchase), BIR 2307 or Contract. It decides which details are asked for. Each Company has its own types: its copies of the presets and any it adds (D-153).
 _Avoid_: Category, doc class
+
+**Preset**:
+One of the 22 general Document types every Company starts with (D-024, D-153). A Company may rename or retire its copy; the preset key behind it never changes, so search aliases and reports still find it.
+_Avoid_: Default type, template, built-in type
+
+**Type field**:
+A detail asked for on Documents of one Document type only, such as Buyer TIN on a Sales Invoice. It is text, a number, an amount, a date, a choice or yes/no (D-071, D-153).
+_Avoid_: Custom field, attribute, metadata, property
+
+**Alias**:
+Another name a Document type is found by, such as "OR" for Payment Receipt. Within a Company it points to one type only (D-153).
+_Avoid_: Synonym, tag, keyword
+
+**Retired**:
+Said of a Document type or Type field that is no longer offered when filing. Documents that already have it keep and show it, and it can be restored (D-153).
+_Avoid_: Deleted, archived, disabled, hidden
 
 **Industry pack**:
 A set of Document types and fields, a Folder template, the industry's word for a Project, reminder rules and retention suggestions for one kind of organisation, such as law firms or construction (D-117, FEATURES Stage 13). The general pack is always on.

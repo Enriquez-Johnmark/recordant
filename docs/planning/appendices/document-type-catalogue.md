@@ -46,6 +46,37 @@ Each preset is configuration data that clients can extend. It is not a separate 
 | 21 | Bond / Guarantee / Insurance Policy | Project, supplier, company | Issuer, policy/bond no., amount, beneficiary | Confidential | Yes | **Yes** |
 | 22 | Supporting Document (PO, DR, SOA, quotation, photo, other) | Any | Subtype, reference no. | Internal | — | — |
 
+## The presets as built (W2.3, D-153)
+
+Every company gets its own copy of these 22 types. The preset key never changes, even when a company renames its copy; aliases and reports follow the key. Type fields leave out what the standard details hold (W2.5: reference number, amount, document date, expiry date, event date), so "invoice no." is the reference and "gross" the amount. Every field is optional. Kinds: text, number, amount (exact, with currency), date, choice, yes/no.
+
+| # | Preset key | Name | Aliases | Type fields |
+|---|---|---|---|---|
+| 1 | `sales_invoice` | Sales Invoice (issued) | | Invoice type (choice: Cash, Charge, Service, Billing), Buyer TIN, VAT (amount), VAT class (choice: VATable, VAT-exempt, Zero-rated), Branch code |
+| 2 | `purchase_invoice` | Invoice (purchase) | | Supplier TIN, VAT (amount), VAT class (choice), E-invoice (yes/no), Converted from an OR (yes/no) |
+| 3 | `payment_receipt` | Payment Receipt (OR / CR / AR) | Official Receipt, OR, Collection Receipt, Acknowledgement Receipt | Receipt kind (choice: OR, CR, AR, Other), Linked invoice no., Not valid for input tax (yes/no), Legacy OR before 27 Apr 2024 (yes/no) |
+| 4 | `bir_2307` | BIR 2307 | 2307 | Direction (choice: Received, Issued), Payor TIN, Payee TIN, Period from (date), Period to (date), ATC, Income payment (amount), Tax withheld (amount) |
+| 5 | `tax_return` | Tax Return / BIR Filing | | Form no. (choice: 1601-C, 0619-E, 1601-EQ, 1604-C, 1604-E, 2550Q, 2551Q, 1701Q, 1701, 1702Q, 1702, Other), Period, Filing reference, Date filed (date) |
+| 6 | `tax_payment` | Tax Payment Proof | | Form, Period, Channel |
+| 7 | `financial_statements` | Financial Statements (AFS) | AFS | FY end (date), Audited (yes/no), Auditor, eAFS reference, SEC eFAST reference |
+| 8 | `books_of_accounts` | Books of Accounts | | Book type (choice: Journal, Ledger, Subsidiary), Format (choice: Manual, Loose-leaf, CAS), Fiscal year |
+| 9 | `bir_notice` | BIR Notice / Assessment | | Notice type, Date received (date), Tax type, Period, Response deadline (date) |
+| 10 | `bank_statement` | Bank Statement | | Bank, Account (last 4 digits), Period from (date), Period to (date) |
+| 11 | `bir_registration` | BIR Certificate of Registration (2303) | COR, 2303 | TIN, Branch code, RDO, Tax types |
+| 12 | `dti_business_name` | DTI Business Name Certificate | | Business name, Territorial scope (choice: Barangay, City or Municipality, Regional, National) |
+| 13 | `sec_registration` | SEC Registration Documents | | Subtype (choice: Certificate of Incorporation, Articles, By-laws, Amendment, Other), SEC registration no. |
+| 14 | `sec_gis` | SEC General Information Sheet | GIS | Year (number), Annual meeting date (date), Date filed (date) |
+| 15 | `permit_licence` | Permit / Licence | Mayor's Permit, Business Permit | Subtype (choice: Mayor's or Business Permit, Barangay Clearance, FSIC, Sanitary Permit, PCAB Licence, Professional Licence, Other), Issuer |
+| 16 | `government_employer` | Government Employer Records | | Agency (choice: SSS, PhilHealth, Pag-IBIG, DOLE), Subtype (choice: Registration, Contribution or Remittance, Annual register, Other), Period |
+| 17 | `employee_document` | Employee Document | | Employee (text until Contacts, W6), Subtype (choice: Contract, Government ID, Clearance, Medical, 201 file item, Payslip, BIR 2316, Other) |
+| 18 | `contract` | Contract / Agreement | | Parties, Contract type (choice: Sales, Supply, Lease, Employment, Service, Other), Start date (date), End date (date), Notarized (yes/no) |
+| 19 | `notarized_document` | Notarized Document (other) | | Instrument type, Doc no., Page no., Book no., Series of |
+| 20 | `correspondence` | Correspondence | | From, To, Direction (choice: Received, Sent), Channel (choice: Letter, Email, Courier, Hand-delivered, Other) |
+| 21 | `bond_insurance` | Bond / Guarantee / Insurance Policy | | Issuer, Beneficiary |
+| 22 | `supporting_document` | Supporting Document | | Subtype (choice: Purchase order, Delivery receipt, Statement of account, Quotation, Photo, Other) |
+
+Fields without a kind in brackets are text. Sensitivity, paper-original and expiry defaults per preset come with W2.6, set by the preset key.
+
 ## Optional pack: accounting and bookkeeping firms (8, configuration only)
 
 Now industry pack F13.1 in [FEATURES.md](../FEATURES.md) Stage 13 (D-117, D-126).

@@ -243,7 +243,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 |---|---|---|---|---|
 | [W2.1](#w21--core-document-model) | Core Document model | F2.1 | W1.2 | Done |
 | [W2.2](#w22--version-states-official-marking-and-drafts) | Version states, Official marking and Drafts | F2.2, F2.3, F2.4 | W2.1, W2.4, W2.7 | Done |
-| [W2.3](#w23--document-types-presets-and-custom-types) | Document types: presets and custom types | F2.5, F2.6 | W2.1 | Pending |
+| [W2.3](#w23--document-types-presets-and-custom-types) | Document types: presets and custom types | F2.5, F2.6 | W2.1 | In progress |
 | [W2.4](#w24--log-writer-and-no-log-no-access) | Log writer and "no log, no access" | F5.1–F5.6 | W2.1 | Done |
 | [W2.5](#w25--details-and-details-history) | Details and details history | F2.7, F2.8 | W2.3, W2.4 | Pending |
 | [W2.6](#w26--paper-original-revision-label-expiry-and-sensitivity) | Paper original, revision label, expiry and sensitivity | F2.9–F2.12 | W2.5 | Pending |
@@ -927,7 +927,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 
 #### W2.3 — Document types: presets and custom types
 
-**Status:** Pending · **Features:** F2.5, F2.6 · **Decisions:** D-023, D-024, D-071 · **Depends on:** W2.1
+**Status:** In progress (D-153) · **Features:** F2.5, F2.6 · **Decisions:** D-023, D-024, D-071, D-153 · **Depends on:** W2.1
 
 **Objective:** Documents have types that fit Philippine paperwork, and companies can add their own.
 
