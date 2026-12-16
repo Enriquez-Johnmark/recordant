@@ -25,3 +25,38 @@ export function resolveType(types: DocumentType[], text: string): DocumentType |
 export function aliasLabel(type: DocumentType): string {
     return type.aliases.length > 0 ? `Also: ${type.aliases.join(', ')}` : '';
 }
+
+/** Each field kind in words, in the order the Add field form offers them. */
+export const KINDS = [
+    { value: 'text', label: 'Text' },
+    { value: 'number', label: 'Number' },
+    { value: 'amount', label: 'Amount' },
+    { value: 'date', label: 'Date' },
+    { value: 'choice', label: 'Choice' },
+    { value: 'yes_no', label: 'Yes or no' },
+] as const;
+
+export function kindLabel(kind: string): string {
+    return KINDS.find((k) => k.value === kind)?.label ?? kind;
+}
+
+/** Aliases typed as one line, "OR, Official Receipt": split on commas, trimmed, blanks left out. */
+export function splitAliases(text: string): string[] {
+    return text.split(',').map((a) => a.trim()).filter((a) => a !== '');
+}
+
+/** A choice's options typed one per line, trimmed, blanks left out. */
+export function splitOptions(text: string): string[] {
+    return text.split('\n').map((o) => o.trim()).filter((o) => o !== '');
+}
+
+/** The ids of `ids` with the one at `index` moved by `step` (-1 up, 1 down); unchanged at either end. */
+export function moved<T>(ids: T[], index: number, step: -1 | 1): T[] {
+    const to = index + step;
+    if (index < 0 || to < 0 || to >= ids.length) {
+        return ids;
+    }
+    const next = [...ids];
+    [next[index], next[to]] = [next[to] as T, next[index] as T];
+    return next;
+}

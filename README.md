@@ -180,6 +180,12 @@ The Confidential folders check (W2.8) adds a Staff colleague who alone manages a
 node tests/browser/confidential-flow.cjs /tmp/recordant-confidential
 ```
 
+The Document types check (W2.3) adds a Staff colleague with `psql`, then has the demo admin open the Document types page from the sidebar, meet a name another type uses as an alias, add a type with aliases, add a text field and a choice, move a field and change a choice's options, retire a field, retire and restore the type, and delete it once nothing uses it, with every change in the Activity log. The page is checked on a phone, and the colleague has no link and gets a 403. It needs the demo seed on a fresh database:
+
+```bash
+node tests/browser/document-types-flow.cjs /tmp/recordant-types
+```
+
 ## Where things are in the code
 
 | Path | What |

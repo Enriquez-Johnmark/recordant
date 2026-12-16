@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { DocumentType } from '../types.ts';
-import { aliasLabel, resolveType } from './document-types.ts';
+import { aliasLabel, kindLabel, moved, resolveType, splitAliases, splitOptions } from './document-types.ts';
 
 const type = (id: string, name: string, aliases: string[] = []): DocumentType => ({
     id,
@@ -40,4 +40,25 @@ test('part of a name, or nothing, finds nothing', () => {
 test('the list shows a type\'s aliases', () => {
     assert.equal(aliasLabel(receipt), 'Also: Official Receipt, OR');
     assert.equal(aliasLabel(contract), '');
+});
+
+test('aliases are typed on one line, separated by commas', () => {
+    assert.deepEqual(splitAliases(' OR, Official Receipt ,, '), ['OR', 'Official Receipt']);
+    assert.deepEqual(splitAliases(''), []);
+});
+
+test('options are typed one per line', () => {
+    assert.deepEqual(splitOptions('VATable\n  VAT-exempt \n\nZero-rated\n'), ['VATable', 'VAT-exempt', 'Zero-rated']);
+});
+
+test('a field moves one place up or down, and not past either end', () => {
+    assert.deepEqual(moved(['a', 'b', 'c'], 1, -1), ['b', 'a', 'c']);
+    assert.deepEqual(moved(['a', 'b', 'c'], 1, 1), ['a', 'c', 'b']);
+    assert.deepEqual(moved(['a', 'b', 'c'], 0, -1), ['a', 'b', 'c']);
+    assert.deepEqual(moved(['a', 'b', 'c'], 2, 1), ['a', 'b', 'c']);
+});
+
+test('each kind is named in words', () => {
+    assert.equal(kindLabel('yes_no'), 'Yes or no');
+    assert.equal(kindLabel('amount'), 'Amount');
 });
