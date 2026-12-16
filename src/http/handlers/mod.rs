@@ -2,6 +2,7 @@ pub mod account;
 pub mod auth;
 pub mod authenticator;
 pub mod console;
+pub mod document_types;
 pub mod documents;
 pub mod folders;
 pub mod home;

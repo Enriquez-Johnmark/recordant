@@ -1,0 +1,254 @@
+//! The Document types page (W2.3, D-153): a company admin sees every type,
+//! retired ones too, and adds, renames, retires, restores and deletes types
+//! and their fields. Admins only (403 for anyone else); another company's
+//! type or field is not found (404). No password re-entry: a type changes
+//! nobody's access.
+
+use laravel::auth::Authenticated;
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use laravel::str::Ulid;
+use laravel::validation::invalid;
+
+use crate::abilities::{self, Ability};
+use crate::document_types::{self, Kind};
+use crate::models::User;
+use crate::tenancy;
+
+#[laravel::query]
+pub struct Selection {
+    #[serde(rename = "type")]
+    selected: Option<Ulid>,
+}
+
+pub async fn index(
+    user: Authenticated<User>,
+    session: Session,
+    Query(selection): Query<Selection>,
+) -> laravel::Result<Page> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    let types = tenancy::within(access.company, async |tx| document_types::all(tx).await).await?;
+    // A type the company does not have is passed over, as if not asked for.
+    let selected = selection
+        .selected
+        .filter(|id| types.iter().any(|t| t.id == *id));
+    Ok(inertia::render(
+        "document-types/Index",
+        props! {
+            document_types => types,
+            selected => selected,
+            currencies => document_types::CURRENCIES,
+        },
+    ))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct TypeForm {
+    #[validate(required, max_length(100))]
+    name: String,
+    #[serde(default)]
+    #[validate(each(max_length(1000)))]
+    aliases: Vec<String>,
+    #[validate(required, one_of("official", "draft"))]
+    default_file_as: String,
+}
+
+impl TypeForm {
+    fn settings(&self) -> laravel::Result<document_types::Settings> {
+        Ok(document_types::settings(
+            &self.name,
+            &self.aliases,
+            &self.default_file_as,
+        )?)
+    }
+}
+
+fn to_type(id: Ulid) -> Redirect {
+    Redirect::to(format!("/document-types?type={id}"))
+}
+
+pub async fn store(
+    user: Authenticated<User>,
+    session: Session,
+    Valid(form): Valid<TypeForm>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    let settings = form.settings()?;
+    let id = document_types::create(access.company, user.id, &settings).await?;
+    inertia::flash(
+        "status",
+        format!("Document type “{}” added.", settings.name),
+    )?;
+    Ok(to_type(id))
+}
+
+pub async fn update(
+    user: Authenticated<User>,
+    session: Session,
+    Params(id): Params<Ulid>,
+    Valid(form): Valid<TypeForm>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    let settings = form.settings()?;
+    document_types::update(access.company, user.id, id, &settings).await?;
+    inertia::flash("status", "Document type saved.")?;
+    Ok(to_type(id))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct Retirement {
+    #[validate(required, one_of("yes", "no"))]
+    retired: String,
+}
+
+pub async fn retire(
+    user: Authenticated<User>,
+    session: Session,
+    Params(id): Params<Ulid>,
+    Valid(form): Valid<Retirement>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    let retired = form.retired == "yes";
+    document_types::set_retired(access.company, user.id, id, retired).await?;
+    inertia::flash(
+        "status",
+        if retired {
+            "Document type retired. It is no longer offered for filing."
+        } else {
+            "Document type restored. It is offered for filing again."
+        },
+    )?;
+    Ok(to_type(id))
+}
+
+pub async fn destroy(
+    user: Authenticated<User>,
+    session: Session,
+    Params(id): Params<Ulid>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    document_types::delete(access.company, user.id, id).await?;
+    inertia::flash("status", "Document type deleted.")?;
+    Ok(Redirect::to("/document-types"))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewField {
+    #[validate(required, max_length(100))]
+    label: String,
+    #[validate(
+        required,
+        one_of("text", "number", "amount", "date", "choice", "yes_no")
+    )]
+    kind: String,
+    #[serde(default)]
+    #[validate(each(max_length(1000)))]
+    options: Vec<String>,
+}
+
+pub async fn store_field(
+    user: Authenticated<User>,
+    session: Session,
+    Params(id): Params<Ulid>,
+    Valid(form): Valid<NewField>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    let Some(kind) = Kind::from_name(&form.kind) else {
+        invalid!(kind => "Choose a kind from the list.");
+    };
+    let settings = document_types::field_settings(&form.label, kind, &form.options)?;
+    document_types::add_field(access.company, user.id, id, kind, &settings).await?;
+    inertia::flash("status", format!("Field “{}” added.", settings.label))?;
+    Ok(to_type(id))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct FieldEdit {
+    #[validate(required, max_length(100))]
+    label: String,
+    #[serde(default)]
+    #[validate(each(max_length(1000)))]
+    options: Vec<String>,
+}
+
+pub async fn update_field(
+    user: Authenticated<User>,
+    session: Session,
+    Params((id, field)): Params<(Ulid, Ulid)>,
+    Valid(form): Valid<FieldEdit>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    document_types::update_field(
+        access.company,
+        user.id,
+        id,
+        field,
+        &form.label,
+        &form.options,
+    )
+    .await?;
+    inertia::flash("status", "Field saved.")?;
+    Ok(to_type(id))
+}
+
+pub async fn retire_field(
+    user: Authenticated<User>,
+    session: Session,
+    Params((id, field)): Params<(Ulid, Ulid)>,
+    Valid(form): Valid<Retirement>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    let retired = form.retired == "yes";
+    document_types::set_field_retired(access.company, user.id, id, field, retired).await?;
+    inertia::flash(
+        "status",
+        if retired {
+            "Field retired. Filing no longer asks for it."
+        } else {
+            "Field restored. Filing asks for it again."
+        },
+    )?;
+    Ok(to_type(id))
+}
+
+pub async fn destroy_field(
+    user: Authenticated<User>,
+    session: Session,
+    Params((id, field)): Params<(Ulid, Ulid)>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    document_types::delete_field(access.company, user.id, id, field).await?;
+    inertia::flash("status", "Field deleted.")?;
+    Ok(to_type(id))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct FieldOrder {
+    #[validate(required, each(max_length(26)))]
+    fields: Vec<String>,
+}
+
+pub async fn reorder_fields(
+    user: Authenticated<User>,
+    session: Session,
+    Params(id): Params<Ulid>,
+    Valid(form): Valid<FieldOrder>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    let Ok(order) = form
+        .fields
+        .iter()
+        .map(|field| field.parse::<Ulid>())
+        .collect::<Result<Vec<_>, _>>()
+    else {
+        invalid!(fields => "The fields changed meanwhile. Reload the page and try again.");
+    };
+    document_types::reorder_fields(access.company, user.id, id, &order).await?;
+    inertia::flash("status", "Fields reordered.")?;
+    Ok(to_type(id))
+}

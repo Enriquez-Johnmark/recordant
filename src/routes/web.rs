@@ -3,8 +3,8 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    account, auth, authenticator, console, documents, folders, home, inbox, invitations, passkeys,
-    passwords, people, reentry, switching, uploads, verification, versions,
+    account, auth, authenticator, console, document_types, documents, folders, home, inbox,
+    invitations, passkeys, passwords, people, reentry, switching, uploads, verification, versions,
 };
 use crate::http::middleware::{end_long_sessions, refuse_other_companies_tabs, require_staff};
 
@@ -131,6 +131,28 @@ pub fn routes(route: &mut Router) {
 
                 // Folders (W2.7, D-151): changes to who may open a Folder
                 // (grants, Restricted, moves) need a password re-entry.
+                route.get("/document-types", document_types::index);
+                route.post("/document-types", document_types::store);
+                route.post("/document-types/{type}", document_types::update);
+                route.post("/document-types/{type}/retired", document_types::retire);
+                route.delete("/document-types/{type}", document_types::destroy);
+                route.post("/document-types/{type}/fields", document_types::store_field);
+                route.post(
+                    "/document-types/{type}/field-order",
+                    document_types::reorder_fields,
+                );
+                route.post(
+                    "/document-types/{type}/fields/{field}",
+                    document_types::update_field,
+                );
+                route.post(
+                    "/document-types/{type}/fields/{field}/retired",
+                    document_types::retire_field,
+                );
+                route.delete(
+                    "/document-types/{type}/fields/{field}",
+                    document_types::destroy_field,
+                );
                 route.get("/folders", folders::show);
                 route.post("/folders", folders::store);
                 route.post("/folders/{folder}/folders", folders::store_inside);

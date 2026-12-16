@@ -6,12 +6,14 @@
 //! its kind. Refusals are checked as the app's role (inside the company
 //! guard), by reason, with look-alike companies.
 
+use app::document_types::{self, DocumentType, Field, Kind};
 use app::tenancy;
 use app::testing::{fixtures, look_alike};
 use laravel::db;
 use laravel::str::{self, Ulid};
 use laravel::testing::prelude::*;
-use serde_json::Value;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 fn refused<T: std::fmt::Debug>(result: laravel::Result<T>, reason: &str) {
     match result {
@@ -127,14 +129,15 @@ async fn every_company_has_its_own_presets(_app: Application) -> laravel::Result
         Some("Payment Receipt (OR / CR / AR)")
     );
 
-    // The app reads only its own company's types.
+    // The app reads only its own company's types: the 22 presets and
+    // the look-alike pair's Waybill, never company B's.
     let seen: Option<i64> = tenancy::within(a, async |tx| {
         db::query!(tx, "SELECT count(*) FROM document_types")
             .scalar()
             .await
     })
     .await?;
-    assert_eq!(seen, Some(22));
+    assert_eq!(seen, Some(23));
 
     // It never sets a preset key, nor changes one.
     refused(
@@ -592,4 +595,34 @@ async fn retired_and_in_use_types_and_fields_stay(_app: Application) -> laravel:
         "the Document type is retired",
     );
     Ok(())
+}
+
+#[test]
+fn yes_and_no_are_kept_as_true_and_false() {
+    let field = Field {
+        id: str::ulid(),
+        label: "E-invoice".to_owned(),
+        kind: Kind::YesNo,
+        options: vec![],
+        retired: false,
+        preset_key: None,
+    };
+    let key = field.id.to_string();
+    let invoice = DocumentType {
+        id: str::ulid(),
+        name: "Invoice".to_owned(),
+        aliases: vec![],
+        default_file_as: "official".to_owned(),
+        preset_key: None,
+        retired: false,
+        fields: vec![field],
+    };
+    for (answer, kept) in [("yes", true), ("no", false)] {
+        let details = BTreeMap::from([(key.clone(), Some(answer.to_owned()))]);
+        assert_eq!(
+            document_types::values(&invoice, &details, &BTreeMap::new()).ok(),
+            Some(json!({ key.clone(): kept })),
+            "{answer}"
+        );
+    }
 }

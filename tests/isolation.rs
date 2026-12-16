@@ -257,6 +257,68 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::ForeignIds,
         Some(Ability::Use),
     ),
+    (
+        "GET",
+        "/document-types",
+        Sweep::OnlyOwn,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/document-types",
+        Sweep::NoCompanyData(
+            "adds a type to the signed-in company; takes no id (tests/document_type_changes.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/document-types/{type}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/document-types/{type}/retired",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "DELETE",
+        "/document-types/{type}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/document-types/{type}/fields",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/document-types/{type}/field-order",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/document-types/{type}/fields/{field}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/document-types/{type}/fields/{field}/retired",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "DELETE",
+        "/document-types/{type}/fields/{field}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
     ("GET", "/folders", Sweep::OnlyOwn, Some(Ability::Use)),
     (
         "POST",
@@ -568,6 +630,45 @@ async fn call_as(
                 .form(filing(company).await)
                 .await
         }
+        ("POST", "/document-types" | "/document-types/{type}") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("name", "Taken over"), ("default_file_as", "official")])
+                .await
+        }
+        (
+            "POST",
+            "/document-types/{type}/retired" | "/document-types/{type}/fields/{field}/retired",
+        ) => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("retired", "yes")])
+                .await
+        }
+        ("POST", "/document-types/{type}/fields") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("label", "Taken over"), ("kind", "text")])
+                .await
+        }
+        ("POST", "/document-types/{type}/fields/{field}") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("label", "Taken over")])
+                .await
+        }
+        ("POST", "/document-types/{type}/field-order") => {
+            // Any well-formed field id: the type's own check comes first.
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("fields[]", company.to_string())])
+                .await
+        }
         ("POST", "/folders" | "/folders/{folder}/folders" | "/folders/{folder}/rename") => {
             app.post(uri)
                 .acting_as(person)
@@ -762,6 +863,8 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         "/people" => a_ids.last().expect("A's invitation").to_string(),
         // The Folders page lists A's Contracts Folder.
         "/folders" => pair.a.folders[1].to_string(),
+        // The Document types page lists A's own Waybill type.
+        "/document-types" => pair.a.document_types[0].to_string(),
         _ => panic!("no marker of company A's data for {route}: add one to `own_marker`"),
     }
 }
@@ -770,6 +873,7 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
 fn selection_key(route: &str) -> &'static str {
     match route {
         "/folders" => "folder",
+        "/document-types" => "type",
         _ => "item",
     }
 }
@@ -784,6 +888,8 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'originals', (SELECT json_agg(o ORDER BY o.version_id) FROM original_files o WHERE o.company_id = {company}),
             'derived', (SELECT json_agg(f ORDER BY f.id) FROM derived_files f WHERE f.company_id = {company}),
             'folders', (SELECT json_agg(f ORDER BY f.id) FROM folders f WHERE f.company_id = {company}),
+            'types', (SELECT json_agg(t ORDER BY t.id) FROM document_types t WHERE t.company_id = {company}),
+            'fields', (SELECT json_agg(f ORDER BY f.id) FROM document_type_fields f WHERE f.company_id = {company}),
             'grants', (SELECT json_agg(g ORDER BY g.id) FROM folder_grants g WHERE g.company_id = {company}),
             'uploads', (SELECT json_agg(u ORDER BY u.id) FROM uploads u WHERE u.company_id = {company}),
             'log', (SELECT json_agg(l ORDER BY l.id) FROM activity_log l WHERE l.company_id = {company}),

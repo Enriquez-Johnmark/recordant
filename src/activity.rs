@@ -30,7 +30,7 @@ use serde_json::{Value, json};
 use crate::abilities::{Abilities, Ability};
 use crate::access::Level;
 use crate::versions::State;
-use crate::{mfa, sessions, tenancy};
+use crate::{document_types, mfa, sessions, tenancy};
 
 /// Who sent or accepted an invitation, as its entry records it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -131,6 +131,58 @@ pub enum Event<'a> {
         number: i32,
         reason: &'a str,
         note: Option<&'a str>,
+    },
+    /// A company admin added a Document type (W2.3, D-153).
+    DocumentTypeCreated {
+        document_type: Ulid,
+        settings: &'a document_types::Settings,
+    },
+    /// A Document type's name, aliases or default file-as changed.
+    DocumentTypeChanged {
+        document_type: Ulid,
+        old: &'a document_types::Settings,
+        new: &'a document_types::Settings,
+    },
+    /// A Document type was retired, or restored.
+    DocumentTypeRetired {
+        document_type: Ulid,
+        name: &'a str,
+        retired: bool,
+    },
+    /// A Document type no Document had was deleted.
+    DocumentTypeDeleted { document_type: Ulid, name: &'a str },
+    /// A field was added to a Document type.
+    TypeFieldAdded {
+        document_type: Ulid,
+        field: Ulid,
+        kind: document_types::Kind,
+        settings: &'a document_types::FieldSettings,
+    },
+    /// A field's label, or a choice's options, changed.
+    TypeFieldChanged {
+        document_type: Ulid,
+        field: Ulid,
+        old: &'a document_types::FieldSettings,
+        new: &'a document_types::FieldSettings,
+    },
+    /// A field was retired, or restored.
+    TypeFieldRetired {
+        document_type: Ulid,
+        field: Ulid,
+        label: &'a str,
+        retired: bool,
+    },
+    /// A field no Document had a value for was deleted.
+    TypeFieldDeleted {
+        document_type: Ulid,
+        field: Ulid,
+        label: &'a str,
+    },
+    /// A type's fields were put in another order (by label).
+    TypeFieldsReordered {
+        document_type: Ulid,
+        old: Vec<String>,
+        new: Vec<String>,
     },
     /// A Folder was created (W2.7).
     FolderCreated {
@@ -318,6 +370,110 @@ impl Event<'_> {
                     "reason": reason,
                     "note": note,
                 }),
+            ),
+            Self::DocumentTypeCreated {
+                document_type,
+                settings,
+            } => (
+                "document_type.created",
+                "document_type",
+                Some(*document_type),
+                json!(settings),
+            ),
+            Self::DocumentTypeChanged {
+                document_type,
+                old,
+                new,
+            } => (
+                "document_type.changed",
+                "document_type",
+                Some(*document_type),
+                json!({ "old": old, "new": new }),
+            ),
+            Self::DocumentTypeRetired {
+                document_type,
+                name,
+                retired,
+            } => (
+                if *retired {
+                    "document_type.retired"
+                } else {
+                    "document_type.restored"
+                },
+                "document_type",
+                Some(*document_type),
+                json!({ "name": name }),
+            ),
+            Self::DocumentTypeDeleted {
+                document_type,
+                name,
+            } => (
+                "document_type.deleted",
+                "document_type",
+                Some(*document_type),
+                json!({ "name": name }),
+            ),
+            Self::TypeFieldAdded {
+                document_type,
+                field,
+                kind,
+                settings,
+            } => (
+                "document_type.field_added",
+                "document_type",
+                Some(*document_type),
+                json!({
+                    "field_id": field,
+                    "label": settings.label,
+                    "kind": kind.name(),
+                    "options": settings.options,
+                }),
+            ),
+            Self::TypeFieldChanged {
+                document_type,
+                field,
+                old,
+                new,
+            } => (
+                "document_type.field_changed",
+                "document_type",
+                Some(*document_type),
+                json!({ "field_id": field, "old": old, "new": new }),
+            ),
+            Self::TypeFieldRetired {
+                document_type,
+                field,
+                label,
+                retired,
+            } => (
+                if *retired {
+                    "document_type.field_retired"
+                } else {
+                    "document_type.field_restored"
+                },
+                "document_type",
+                Some(*document_type),
+                json!({ "field_id": field, "label": label }),
+            ),
+            Self::TypeFieldDeleted {
+                document_type,
+                field,
+                label,
+            } => (
+                "document_type.field_deleted",
+                "document_type",
+                Some(*document_type),
+                json!({ "field_id": field, "label": label }),
+            ),
+            Self::TypeFieldsReordered {
+                document_type,
+                old,
+                new,
+            } => (
+                "document_type.fields_reordered",
+                "document_type",
+                Some(*document_type),
+                json!({ "old": old, "new": new }),
             ),
             Self::FolderCreated {
                 folder,

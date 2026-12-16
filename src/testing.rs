@@ -291,6 +291,32 @@ pub mod fixtures {
         id.ok_or_else(|| laravel::Error::msg(format!("the type has no field {key}")))
     }
 
+    /// Add a Document type of the company's own, named `name`, with one text
+    /// field labelled `label`; returns the type's id and the field's.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn custom_type(
+        company: Ulid,
+        name: &str,
+        label: &str,
+    ) -> laravel::Result<(Ulid, Ulid)> {
+        let (id, field) = (str::ulid(), str::ulid());
+        db::query!(
+            "INSERT INTO document_types (company_id, id, name) VALUES ({company}, {id}, {name})"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "INSERT INTO document_type_fields (company_id, id, type_id, label, kind)
+             VALUES ({company}, {field}, {id}, {label}, 'text')"
+        )
+        .insert()
+        .await?;
+        Ok((id, field))
+    }
+
     /// Create a Folder (top-level when `parent` is `None`) and return its id.
     ///
     /// # Errors
@@ -475,6 +501,9 @@ pub mod look_alike {
         pub versions: Vec<Ulid>,
         /// The shared person's upload that is ready to file in this company.
         pub ready_upload: Ulid,
+        /// A Document type of the company's own, Waybill, and its one field,
+        /// Driver (W2.3).
+        pub document_types: Vec<Ulid>,
     }
 
     impl Side {
@@ -487,6 +516,7 @@ pub mod look_alike {
                 .chain(&self.folders)
                 .chain(&self.grants)
                 .chain(&self.versions)
+                .chain(&self.document_types)
                 .copied()
                 .collect()
         }
@@ -589,6 +619,7 @@ pub mod look_alike {
         fixtures::state(company, first, "official").await?;
         versions.push(first);
         versions.push(fixtures::version(company, filed, both.id).await?);
+        let (waybill, driver) = fixtures::custom_type(company, "Waybill", "Driver").await?;
 
         Ok(Side {
             company,
@@ -600,6 +631,7 @@ pub mod look_alike {
             grants,
             versions,
             ready_upload: ready_upload.expect("a clean upload by the shared person"),
+            document_types: vec![waybill, driver],
         })
     }
 }

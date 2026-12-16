@@ -10,10 +10,13 @@
 use std::collections::BTreeMap;
 
 use laravel::db::{self, Transaction};
-use laravel::str::Ulid;
-use laravel::validation::InvalidInput;
+use laravel::str::{self, Ulid};
+use laravel::validation::{InvalidInput, invalid};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
+
+use crate::activity::{self, Event};
+use crate::tenancy;
 
 /// The kinds of a type field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -122,11 +125,17 @@ struct FieldRow {
 /// Returns the query's error, or an error for a kind this code does not
 /// know.
 pub async fn all(tx: &mut Transaction<'_>) -> laravel::Result<Vec<DocumentType>> {
+    load(tx, None).await
+}
+
+/// The types of the company of `tx`, or only the one named `only`.
+async fn load(tx: &mut Transaction<'_>, only: Option<Ulid>) -> laravel::Result<Vec<DocumentType>> {
     let types = db::query!(
         tx,
         "SELECT t.id, t.name, to_jsonb(t.aliases) AS aliases, t.default_file_as, t.preset_key,
                 t.retired_at IS NOT NULL AS retired
          FROM document_types t
+         WHERE t.id = coalesce({only}, t.id)
          ORDER BY lower(t.name), t.id"
     )
     .select_as::<TypeRow>()
@@ -136,6 +145,7 @@ pub async fn all(tx: &mut Transaction<'_>) -> laravel::Result<Vec<DocumentType>>
         "SELECT f.id, f.type_id, f.label, f.kind, to_jsonb(f.options) AS options,
                 f.retired_at IS NOT NULL AS retired, f.preset_key
          FROM document_type_fields f
+         WHERE f.type_id = coalesce({only}, f.type_id)
          ORDER BY f.type_id, f.position, f.id"
     )
     .select_as::<FieldRow>()
@@ -306,4 +316,604 @@ fn decimal(value: &str, places: usize) -> Option<String> {
 #[must_use]
 pub fn find(types: &[DocumentType], id: Ulid) -> Option<&DocumentType> {
     types.iter().find(|document_type| document_type.id == id)
+}
+
+// Changes by company admins (D-153). No password re-entry: a type changes
+// nobody's access. Each change is one Activity log entry with the old and
+// new values, read by admins only (the log's reader shows a subject it does
+// not know to admins alone).
+
+/// What a company admin sets on a type.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Settings {
+    pub name: String,
+    pub aliases: Vec<String>,
+    pub default_file_as: String,
+}
+
+/// What a company admin sets on a field: its label, and a choice's options
+/// in order (none for any other kind).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct FieldSettings {
+    pub label: String,
+    pub options: Vec<String>,
+}
+
+const MOST_ALIASES: usize = 10;
+const MOST_OPTIONS: usize = 50;
+const LONGEST_NAME: usize = 100;
+
+pub const NAME_TAKEN: &str = "Another Document type already uses one of these names.";
+pub const TYPE_LIMIT: &str =
+    "A company can have at most 200 Document types. Delete one that is not used first.";
+pub const LABEL_TAKEN: &str = "This type already has a field with that label.";
+pub const FIELD_LIMIT: &str = "A Document type can have at most 40 fields.";
+pub const PRESET_KEPT: &str = "A preset is never deleted. Retire it instead.";
+pub const TYPE_IN_USE: &str = "Documents have this type, so it can only be retired.";
+pub const PRESET_FIELD_KEPT: &str = "A preset's field is never deleted. Retire it instead.";
+pub const FIELD_IN_USE: &str = "Documents have a value for this field, so it can only be retired.";
+pub const ORDER_STALE: &str = "The fields changed meanwhile. Reload the page and try again.";
+
+impl DocumentType {
+    fn settings(&self) -> Settings {
+        Settings {
+            name: self.name.clone(),
+            aliases: self.aliases.clone(),
+            default_file_as: self.default_file_as.clone(),
+        }
+    }
+}
+
+impl Field {
+    fn settings(&self) -> FieldSettings {
+        FieldSettings {
+            label: self.label.clone(),
+            options: self.options.clone(),
+        }
+    }
+}
+
+/// A list typed into a form, tidied: each item trimmed, blanks left out.
+fn tidy(items: &[String]) -> Vec<String> {
+    items
+        .iter()
+        .map(|item| item.trim().to_owned())
+        .filter(|item| !item.is_empty())
+        .collect()
+}
+
+/// The first item that appears twice, whatever the capitals.
+fn repeated(items: &[String]) -> Option<&String> {
+    items.iter().enumerate().find_map(|(i, item)| {
+        items[..i]
+            .iter()
+            .any(|earlier| earlier.to_lowercase() == item.to_lowercase())
+            .then_some(item)
+    })
+}
+
+/// A type's settings from the form, or what to tell the admin. The name is
+/// required and at most 100 characters already (the form's rules).
+///
+/// # Errors
+///
+/// Returns a message under `aliases` for too many, too long or repeated
+/// aliases, or one that repeats the name.
+pub fn settings(
+    name: &str,
+    aliases: &[String],
+    default_file_as: &str,
+) -> Result<Settings, InvalidInput> {
+    let name = name.trim().to_owned();
+    let aliases = tidy(aliases);
+    let mut errors = InvalidInput::new();
+    if aliases.len() > MOST_ALIASES {
+        errors.add("aliases", format!("Give at most {MOST_ALIASES} aliases."));
+    } else if aliases.iter().any(|a| a.chars().count() > LONGEST_NAME) {
+        errors.add(
+            "aliases",
+            format!("Keep each alias to {LONGEST_NAME} characters."),
+        );
+    } else if let Some(alias) = repeated(&aliases) {
+        errors.add("aliases", format!("“{alias}” is listed twice."));
+    } else if let Some(alias) = aliases
+        .iter()
+        .find(|a| a.to_lowercase() == name.to_lowercase())
+    {
+        errors.add("aliases", format!("“{alias}” is already this type's name."));
+    }
+    if errors.is_empty() {
+        Ok(Settings {
+            name,
+            aliases,
+            default_file_as: default_file_as.to_owned(),
+        })
+    } else {
+        Err(errors)
+    }
+}
+
+/// A field's settings from the form, or what to tell the admin. A choice
+/// needs its options; any other kind has none, whatever was sent.
+///
+/// # Errors
+///
+/// Returns a message under `options` for a choice without options, or with
+/// too many, too long or repeated ones.
+pub fn field_settings(
+    label: &str,
+    kind: Kind,
+    options: &[String],
+) -> Result<FieldSettings, InvalidInput> {
+    let label = label.trim().to_owned();
+    if kind != Kind::Choice {
+        return Ok(FieldSettings {
+            label,
+            options: Vec::new(),
+        });
+    }
+    let options = tidy(options);
+    let mut errors = InvalidInput::new();
+    if options.is_empty() {
+        errors.add("options", "Give the choices, one per line.");
+    } else if options.len() > MOST_OPTIONS {
+        errors.add("options", format!("Give at most {MOST_OPTIONS} choices."));
+    } else if options.iter().any(|o| o.chars().count() > LONGEST_NAME) {
+        errors.add(
+            "options",
+            format!("Keep each choice to {LONGEST_NAME} characters."),
+        );
+    } else if let Some(option) = repeated(&options) {
+        errors.add("options", format!("“{option}” is listed twice."));
+    }
+    if errors.is_empty() {
+        Ok(FieldSettings { label, options })
+    } else {
+        Err(errors)
+    }
+}
+
+/// The type `id` of the company of `tx`, with all its fields; 404 when the
+/// company has no such type.
+async fn one(tx: &mut Transaction<'_>, id: Ulid) -> laravel::Result<DocumentType> {
+    match load(tx, Some(id)).await?.pop() {
+        Some(document_type) => Ok(document_type),
+        None => laravel::abort!(404),
+    }
+}
+
+/// The field `field` of `document_type`; 404 when it has no such field.
+fn field_of(document_type: &DocumentType, field: Ulid) -> laravel::Result<&Field> {
+    match document_type.fields.iter().find(|f| f.id == field) {
+        Some(found) => Ok(found),
+        None => laravel::abort!(404),
+    }
+}
+
+/// Refuses a name or alias that another type of the company already has,
+/// naming it. The database refuses it as well (under a lock), for two
+/// admins saving at once.
+async fn refuse_clashes(
+    tx: &mut Transaction<'_>,
+    id: Option<Ulid>,
+    settings: &Settings,
+) -> laravel::Result<()> {
+    let mut names = vec![settings.name.clone()];
+    names.extend(settings.aliases.iter().cloned());
+    let names = json!(names);
+    let taken: Vec<String> = db::query!(
+        tx,
+        "SELECT DISTINCT lower(n) AS taken
+         FROM document_types t, unnest(t.name || t.aliases) n
+         WHERE t.id IS DISTINCT FROM {id}
+           AND lower(n) IN (SELECT lower(x) FROM jsonb_array_elements_text({names}::jsonb) x)"
+    )
+    .select()
+    .await?
+    .iter()
+    .map(|row| row.try_get("taken"))
+    .collect::<Result<_, _>>()?;
+    let is_taken = |text: &str| taken.contains(&text.to_lowercase());
+    let mut errors = InvalidInput::new();
+    if is_taken(&settings.name) {
+        errors.add(
+            "name",
+            format!(
+                "Another Document type is already called “{}”.",
+                settings.name
+            ),
+        );
+    }
+    if let Some(alias) = settings.aliases.iter().find(|a| is_taken(a)) {
+        errors.add(
+            "aliases",
+            format!("“{alias}” is already a name or alias of another Document type."),
+        );
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.into())
+    }
+}
+
+/// The database's refusals that a person can act on, as form errors.
+fn translate(error: laravel::Error) -> laravel::Error {
+    let text = format!("{error:#}");
+    let (field, message) = if text.contains("another Document type is already called") {
+        ("name", NAME_TAKEN)
+    } else if text.contains("a company has at most 200 Document types") {
+        ("name", TYPE_LIMIT)
+    } else if text.contains("document_type_fields_one_label") {
+        ("label", LABEL_TAKEN)
+    } else if text.contains("a Document type has at most 40 fields") {
+        ("label", FIELD_LIMIT)
+    } else if text.contains("a Document type in use is never deleted") {
+        ("document_type", TYPE_IN_USE)
+    } else if text.contains("a field in use is never deleted") {
+        ("field", FIELD_IN_USE)
+    } else {
+        return error;
+    };
+    let mut errors = InvalidInput::new();
+    errors.add(field, message);
+    errors.into()
+}
+
+/// Add a Document type.
+///
+/// # Errors
+///
+/// A form error for a name or alias already taken, or past the limit of
+/// 200 types; or the database's error.
+pub async fn create(company: Ulid, actor: i64, settings: &Settings) -> laravel::Result<Ulid> {
+    let id = str::ulid();
+    let Settings {
+        name,
+        aliases,
+        default_file_as,
+    } = settings;
+    let aliases = json!(aliases);
+    tenancy::within(company, async |tx| {
+        refuse_clashes(tx, None, settings).await?;
+        db::query!(
+            tx,
+            "INSERT INTO document_types (company_id, id, name, aliases, default_file_as, created_by)
+             VALUES ({company}, {id}, {name},
+                     ARRAY(SELECT jsonb_array_elements_text({aliases}::jsonb)),
+                     {default_file_as}, {actor})"
+        )
+        .insert()
+        .await?;
+        let event = Event::DocumentTypeCreated {
+            document_type: id,
+            settings,
+        };
+        activity::record(tx, company, Some(actor), &event).await
+    })
+    .await
+    .map_err(translate)?;
+    Ok(id)
+}
+
+/// Change a type's name, aliases or default file-as.
+///
+/// # Errors
+///
+/// 404 for a type the company does not have; a form error for a name or
+/// alias already taken; or the database's error.
+pub async fn update(
+    company: Ulid,
+    actor: i64,
+    id: Ulid,
+    settings: &Settings,
+) -> laravel::Result<()> {
+    let Settings {
+        name,
+        aliases,
+        default_file_as,
+    } = settings;
+    let aliases = json!(aliases);
+    tenancy::within(company, async |tx| {
+        let old = one(tx, id).await?.settings();
+        if old == *settings {
+            return Ok(());
+        }
+        refuse_clashes(tx, Some(id), settings).await?;
+        db::query!(
+            tx,
+            "UPDATE document_types
+             SET name = {name}, aliases = ARRAY(SELECT jsonb_array_elements_text({aliases}::jsonb)),
+                 default_file_as = {default_file_as}, updated_at = now()
+             WHERE id = {id}"
+        )
+        .update()
+        .await?;
+        let event = Event::DocumentTypeChanged {
+            document_type: id,
+            old: &old,
+            new: settings,
+        };
+        activity::record(tx, company, Some(actor), &event).await
+    })
+    .await
+    .map_err(translate)
+}
+
+/// Retire a type, so it is no longer offered for filing, or restore it.
+/// Documents that have it keep it.
+///
+/// # Errors
+///
+/// 404 for a type the company does not have; or the database's error.
+pub async fn set_retired(
+    company: Ulid,
+    actor: i64,
+    id: Ulid,
+    retired: bool,
+) -> laravel::Result<()> {
+    tenancy::within(company, async |tx| {
+        let document_type = one(tx, id).await?;
+        if document_type.retired == retired {
+            return Ok(());
+        }
+        db::query!(
+            tx,
+            "UPDATE document_types
+             SET retired_at = CASE WHEN {retired} THEN now() END, updated_at = now()
+             WHERE id = {id}"
+        )
+        .update()
+        .await?;
+        let event = Event::DocumentTypeRetired {
+            document_type: id,
+            name: &document_type.name,
+            retired,
+        };
+        activity::record(tx, company, Some(actor), &event).await
+    })
+    .await
+}
+
+/// Delete a type no Document has, with its fields. A preset is never
+/// deleted.
+///
+/// # Errors
+///
+/// 404 for a type the company does not have; a form error under
+/// `document_type` for a preset or a type in use; or the database's error.
+pub async fn delete(company: Ulid, actor: i64, id: Ulid) -> laravel::Result<()> {
+    tenancy::within(company, async |tx| {
+        let document_type = one(tx, id).await?;
+        if document_type.preset_key.is_some() {
+            invalid!(document_type => PRESET_KEPT);
+        }
+        let event = Event::DocumentTypeDeleted {
+            document_type: id,
+            name: &document_type.name,
+        };
+        activity::record(tx, company, Some(actor), &event).await?;
+        db::query!(tx, "DELETE FROM document_types WHERE id = {id}")
+            .delete()
+            .await?;
+        Ok(())
+    })
+    .await
+    .map_err(translate)
+}
+
+/// Add a field to a type, after its other fields.
+///
+/// # Errors
+///
+/// 404 for a type the company does not have; a form error for a label the
+/// type already has, or past the limit of 40 fields; or the database's
+/// error.
+pub async fn add_field(
+    company: Ulid,
+    actor: i64,
+    document_type: Ulid,
+    kind: Kind,
+    settings: &FieldSettings,
+) -> laravel::Result<Ulid> {
+    let id = str::ulid();
+    let FieldSettings { label, options } = settings;
+    let (kind_name, options) = (kind.name(), json!(options));
+    tenancy::within(company, async |tx| {
+        one(tx, document_type).await?;
+        db::query!(
+            tx,
+            "INSERT INTO document_type_fields (company_id, id, type_id, label, kind, options, position)
+             VALUES ({company}, {id}, {document_type}, {label}, {kind_name},
+                     ARRAY(SELECT jsonb_array_elements_text({options}::jsonb)),
+                     (SELECT coalesce(max(position) + 1, 0) FROM document_type_fields
+                      WHERE type_id = {document_type}))"
+        )
+        .insert()
+        .await?;
+        let event = Event::TypeFieldAdded {
+            document_type,
+            field: id,
+            kind,
+            settings,
+        };
+        activity::record(tx, company, Some(actor), &event).await
+    })
+    .await
+    .map_err(translate)?;
+    Ok(id)
+}
+
+/// Change a field's label, or a choice's options. Its kind never changes;
+/// an option taken out stays on the Documents that have it.
+///
+/// # Errors
+///
+/// 404 for a type or field the company does not have; a form error for a
+/// label the type already has; or the database's error.
+pub async fn update_field(
+    company: Ulid,
+    actor: i64,
+    document_type: Ulid,
+    field: Ulid,
+    label: &str,
+    options: &[String],
+) -> laravel::Result<()> {
+    tenancy::within(company, async |tx| {
+        let found = one(tx, document_type).await?;
+        let found = field_of(&found, field)?;
+        let new = field_settings(label, found.kind, options)?;
+        let old = found.settings();
+        if old == new {
+            return Ok(());
+        }
+        let (label, options) = (&new.label, json!(new.options));
+        db::query!(
+            tx,
+            "UPDATE document_type_fields
+             SET label = {label}, options = ARRAY(SELECT jsonb_array_elements_text({options}::jsonb)),
+                 updated_at = now()
+             WHERE id = {field} AND type_id = {document_type}"
+        )
+        .update()
+        .await?;
+        let event = Event::TypeFieldChanged {
+            document_type,
+            field,
+            old: &old,
+            new: &new,
+        };
+        activity::record(tx, company, Some(actor), &event).await
+    })
+    .await
+    .map_err(translate)
+}
+
+/// Retire a field, so filing no longer asks for it, or restore it.
+/// Documents keep the values they have.
+///
+/// # Errors
+///
+/// 404 for a type or field the company does not have; or the database's
+/// error.
+pub async fn set_field_retired(
+    company: Ulid,
+    actor: i64,
+    document_type: Ulid,
+    field: Ulid,
+    retired: bool,
+) -> laravel::Result<()> {
+    tenancy::within(company, async |tx| {
+        let found = one(tx, document_type).await?;
+        let found = field_of(&found, field)?;
+        if found.retired == retired {
+            return Ok(());
+        }
+        db::query!(
+            tx,
+            "UPDATE document_type_fields
+             SET retired_at = CASE WHEN {retired} THEN now() END, updated_at = now()
+             WHERE id = {field} AND type_id = {document_type}"
+        )
+        .update()
+        .await?;
+        let event = Event::TypeFieldRetired {
+            document_type,
+            field,
+            label: &found.label,
+            retired,
+        };
+        activity::record(tx, company, Some(actor), &event).await
+    })
+    .await
+}
+
+/// Delete a field no Document has a value for. A preset's field is never
+/// deleted.
+///
+/// # Errors
+///
+/// 404 for a type or field the company does not have; a form error under
+/// `field` for a preset's field or one in use; or the database's error.
+pub async fn delete_field(
+    company: Ulid,
+    actor: i64,
+    document_type: Ulid,
+    field: Ulid,
+) -> laravel::Result<()> {
+    tenancy::within(company, async |tx| {
+        let found = one(tx, document_type).await?;
+        let found = field_of(&found, field)?;
+        if found.preset_key.is_some() {
+            invalid!(field => PRESET_FIELD_KEPT);
+        }
+        let event = Event::TypeFieldDeleted {
+            document_type,
+            field,
+            label: &found.label,
+        };
+        activity::record(tx, company, Some(actor), &event).await?;
+        db::query!(
+            tx,
+            "DELETE FROM document_type_fields WHERE id = {field} AND type_id = {document_type}"
+        )
+        .delete()
+        .await?;
+        Ok(())
+    })
+    .await
+    .map_err(translate)
+}
+
+/// Put a type's fields in `order`, which names each of its fields once,
+/// retired ones included.
+///
+/// # Errors
+///
+/// 404 for a type the company does not have; a form error under `fields`
+/// when `order` is not exactly its fields; or the database's error.
+pub async fn reorder_fields(
+    company: Ulid,
+    actor: i64,
+    document_type: Ulid,
+    order: &[Ulid],
+) -> laravel::Result<()> {
+    tenancy::within(company, async |tx| {
+        let found = one(tx, document_type).await?;
+        let old: Vec<Ulid> = found.fields.iter().map(|f| f.id).collect();
+        if old == order {
+            return Ok(());
+        }
+        let (mut sorted_old, mut sorted_new) = (old.clone(), order.to_vec());
+        sorted_old.sort_unstable();
+        sorted_new.sort_unstable();
+        if sorted_old != sorted_new {
+            invalid!(fields => ORDER_STALE);
+        }
+        let ids = json!(order);
+        db::query!(
+            tx,
+            "UPDATE document_type_fields f
+             SET position = o.place - 1, updated_at = now()
+             FROM jsonb_array_elements_text({ids}::jsonb) WITH ORDINALITY AS o(id, place)
+             WHERE f.id = o.id AND f.type_id = {document_type}"
+        )
+        .update()
+        .await?;
+        let label = |id: &Ulid| {
+            found
+                .fields
+                .iter()
+                .find(|f| f.id == *id)
+                .map(|f| f.label.clone())
+                .unwrap_or_default()
+        };
+        let event = Event::TypeFieldsReordered {
+            document_type,
+            old: old.iter().map(label).collect(),
+            new: order.iter().map(label).collect(),
+        };
+        activity::record(tx, company, Some(actor), &event).await
+    })
+    .await
 }
