@@ -163,8 +163,16 @@ _Avoid_: Linked document, child document
 ### Housekeeping
 
 **Trash**:
-Where deleted Documents and Drafts wait, restorable, until a company admin deletes them permanently.
+Where Documents and single Versions moved to Trash wait, restorable, until a company admin deletes them permanently. Nothing leaves it on its own (D-041, D-155).
 _Avoid_: Recycle bin, archive
+
+**Permanent delete**:
+Removing a Document or Version in Trash for good, by a company admin, with a Delete category and a reason, after a Password re-entry. It is recorded in the Activity log (D-155).
+_Avoid_: Purge, empty trash, hard delete
+
+**Delete category**:
+Why something was deleted permanently: clean-up/mistake, disposal or data-subject erasure. Only a clean-up/mistake deletion may be recovered from backup, for up to 120 days (D-082).
+_Avoid_: Delete reason, deletion type
 
 ### Access
 

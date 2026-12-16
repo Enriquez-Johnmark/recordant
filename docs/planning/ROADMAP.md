@@ -250,7 +250,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W2.7](#w27--folders-and-access-levels) | Folders and access levels | F2.15, F2.16 | W2.1, W1.8 | Done |
 | [W2.8](#w28--confidential-folders) | Confidential folders | F2.17 | W2.7, W2.4 | Done |
 | [W2.9](#w29--why-can-i-see-this-who-can-see-this-and-no-hints) | "Why can I see this?", "Who can see this?" and no hints | F2.18, F2.19 | W2.7, W2.8 | In progress |
-| [W2.10](#w210--trash-and-permanent-delete) | Trash and permanent delete | F2.13 | W2.2, W1.9 | Pending |
+| [W2.10](#w210--trash-and-permanent-delete) | Trash and permanent delete | F2.13 | W2.2, W1.9 | In progress |
 | [W2.11](#w211--signed-pdfs-left-untouched) | Signed PDFs left untouched | F2.14 | W2.1 | Pending |
 | [W2.12](#w212--saved-filters) | Saved filters | F2.20 | W2.5 | Pending |
 | [W2.13](#w213--document-page-and-folder-list-screens) | Document page and Folder list screens | F2.21 | W2.2, W2.5, W2.9 | Pending |
@@ -1056,7 +1056,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 
 #### W2.10 — Trash and permanent delete
 
-**Status:** Pending · **Features:** F2.13 · **Decisions:** D-041, D-082 · **Depends on:** W2.2, W1.9
+**Status:** In progress (D-155) · **Features:** F2.13 · **Decisions:** D-041, D-082, D-155 · **Depends on:** W2.2, W1.9
 
 **Objective:** Mistakes can be undone, and permanent deletion is rare and on record.
 
