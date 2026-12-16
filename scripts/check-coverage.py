@@ -92,6 +92,10 @@ CRITICAL = {
     "src/http/handlers/documents.rs": 100.0,
     # Version states (W2.2, D-150), measured 2026-12-13.
     "src/http/handlers/versions.rs": 100.0,
+    # Document types and filing with their fields (W2.3, D-153), measured
+    # 2026-12-16. The rest of document_types.rs is the error for a field kind
+    # the database's check never allows.
+    "src/document_types.rs": 98.0,
 }
 
 

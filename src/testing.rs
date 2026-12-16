@@ -261,6 +261,36 @@ pub mod fixtures {
         id.ok_or_else(|| laravel::Error::msg("the company has no General Folder"))
     }
 
+    /// The id of `company`'s copy of the preset with `key` (W2.3), such as
+    /// `contract` or `payment_receipt`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error, or an error when it has none.
+    pub async fn preset_type(company: Ulid, key: &str) -> laravel::Result<Ulid> {
+        let id: Option<Ulid> = db::query!(
+            "SELECT id FROM document_types WHERE company_id = {company} AND preset_key = {key}"
+        )
+        .scalar()
+        .await?;
+        id.ok_or_else(|| laravel::Error::msg(format!("the company has no preset {key}")))
+    }
+
+    /// The id of the field with preset `key` on Document type `type_id`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error, or an error when it has none.
+    pub async fn preset_field(company: Ulid, type_id: Ulid, key: &str) -> laravel::Result<Ulid> {
+        let id: Option<Ulid> = db::query!(
+            "SELECT id FROM document_type_fields
+             WHERE company_id = {company} AND type_id = {type_id} AND preset_key = {key}"
+        )
+        .scalar()
+        .await?;
+        id.ok_or_else(|| laravel::Error::msg(format!("the type has no field {key}")))
+    }
+
     /// Create a Folder (top-level when `parent` is `None`) and return its id.
     ///
     /// # Errors
@@ -347,14 +377,19 @@ pub mod fixtures {
         Ok(id)
     }
 
-    /// File an Inbox document in a Folder.
+    /// File an Inbox document in a Folder, as a Supporting Document unless
+    /// it already has a type (W2.3).
     ///
     /// # Errors
     ///
     /// Returns the query's error.
     pub async fn file(company: Ulid, document: Ulid, folder: Ulid) -> laravel::Result<()> {
         db::query!(
-            "UPDATE documents SET status = 'filed', folder_id = {folder}, filed_at = now()
+            "UPDATE documents
+             SET status = 'filed', folder_id = {folder}, filed_at = now(),
+                 document_type_id = coalesce(document_type_id, (
+                     SELECT t.id FROM document_types t
+                     WHERE t.company_id = {company} AND t.preset_key = 'supporting_document'))
              WHERE company_id = {company} AND id = {document}"
         )
         .update()

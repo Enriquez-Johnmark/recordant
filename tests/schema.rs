@@ -231,6 +231,10 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("companies", "SELECT"),
         // Made again when a better one can be made, never changed (D-149).
         ("derived_files", "DELETE,INSERT,SELECT"),
+        // Document types and their fields (W2.3, D-153): written through
+        // the columns below, so a preset key is never set by the app.
+        ("document_type_fields", "DELETE,SELECT"),
+        ("document_types", "DELETE,SELECT"),
         ("documents", "INSERT,SELECT,UPDATE"),
         ("failed_jobs", rw),
         // Folders and their grants (W2.7, D-151).
@@ -264,6 +268,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // Blanks a payload on a client's instruction (D-061, D-147).
         "recordant_purge activity_payloads: DELETE,SELECT,UPDATE".to_owned(),
         "recordant_purge derived_files: DELETE,SELECT".to_owned(),
+        "recordant_purge document_type_fields: DELETE,SELECT".to_owned(),
+        "recordant_purge document_types: DELETE,SELECT".to_owned(),
         "recordant_purge folder_grants: DELETE,SELECT".to_owned(),
         "recordant_purge folders: DELETE,SELECT".to_owned(),
         "recordant_purge original_files: DELETE,SELECT".to_owned(),
@@ -282,6 +288,40 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     )
     .await?;
     assert_eq!(state_columns, ["changed_at", "reason", "state"]);
+
+    // The app adds and changes Document types and fields through these
+    // columns only: never a preset key, a field's type or its kind (W2.3).
+    let type_columns = strings(
+        "SELECT table_name || '.' || column_name || ': ' || string_agg(privilege_type, ',' ORDER BY privilege_type) AS v
+         FROM information_schema.column_privileges
+         WHERE grantee = 'recordant_app' AND table_name IN ('document_types', 'document_type_fields')
+           AND privilege_type IN ('INSERT', 'UPDATE')
+         GROUP BY table_name, column_name
+         ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(
+        type_columns,
+        [
+            "document_type_fields.company_id: INSERT",
+            "document_type_fields.id: INSERT",
+            "document_type_fields.kind: INSERT",
+            "document_type_fields.label: INSERT,UPDATE",
+            "document_type_fields.options: INSERT,UPDATE",
+            "document_type_fields.position: INSERT,UPDATE",
+            "document_type_fields.retired_at: UPDATE",
+            "document_type_fields.type_id: INSERT",
+            "document_type_fields.updated_at: UPDATE",
+            "document_types.aliases: INSERT,UPDATE",
+            "document_types.company_id: INSERT",
+            "document_types.created_by: INSERT",
+            "document_types.default_file_as: INSERT,UPDATE",
+            "document_types.id: INSERT",
+            "document_types.name: INSERT,UPDATE",
+            "document_types.retired_at: UPDATE",
+            "document_types.updated_at: UPDATE"
+        ]
+    );
 
     // The lookup role reads who belongs where, whether a company is active,
     // whether a person is staff (W1.1) and which company an invitation link
@@ -345,6 +385,19 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "companies.suspended_at: SELECT,UPDATE",
             "companies.tin: INSERT,SELECT",
             "companies.updated_at: UPDATE",
+            "document_type_fields.company_id: INSERT",
+            "document_type_fields.id: INSERT",
+            "document_type_fields.kind: INSERT",
+            "document_type_fields.label: INSERT",
+            "document_type_fields.options: INSERT",
+            "document_type_fields.position: INSERT",
+            "document_type_fields.preset_key: INSERT",
+            "document_type_fields.type_id: INSERT",
+            "document_types.aliases: INSERT",
+            "document_types.company_id: INSERT",
+            "document_types.id: INSERT",
+            "document_types.name: INSERT",
+            "document_types.preset_key: INSERT",
             "folder_grants.company_id: INSERT",
             "folder_grants.folder_id: INSERT",
             "folder_grants.id: INSERT",
@@ -410,7 +463,10 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "console_set_company_status(character varying,text)",
             "folder_access(bigint)",
             "invitation_company(text)",
+            // Pure checks a CHECK and a trigger call as the app (W2.3).
+            "names_are_tidy(text[],integer)",
             "security_add(character varying,text,bigint,bigint,character varying,character varying,text,inet,text)",
+            "type_detail_fits(text,text[],jsonb)",
             "user_companies(bigint)",
             "user_company_ids(bigint)",
             "user_is_suspended(bigint)"

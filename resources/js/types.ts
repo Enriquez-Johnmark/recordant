@@ -33,7 +33,29 @@ export type InboxItem = {
     sha256: string | null;
 };
 
-export type DocumentType = { name: string; file_as: 'official' | 'draft' };
+/** The kinds of a Document type's fields (W2.3, D-153). */
+export type FieldKind = 'text' | 'number' | 'amount' | 'date' | 'choice' | 'yes_no';
+
+/** A field of a Document type; a choice's options in order. */
+export type TypeField = {
+    id: string;
+    label: string;
+    kind: FieldKind;
+    options: string[];
+    retired: boolean;
+    preset_key: string | null;
+};
+
+/** One of the company's Document types, with its fields (W2.3, D-153). */
+export type DocumentType = {
+    id: string;
+    name: string;
+    aliases: string[];
+    default_file_as: 'official' | 'draft';
+    preset_key: string | null;
+    retired: boolean;
+    fields: TypeField[];
+};
 
 /** A Folder the person may file into, named by its path from the top (W2.7). */
 export type FolderChoice = { id: string; path: string };

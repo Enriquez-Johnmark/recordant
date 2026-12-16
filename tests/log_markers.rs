@@ -77,6 +77,8 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
         sessions: 3,
     };
     let invitation = str::ulid();
+    // A value typed into a type field (W2.3).
+    let details = json!({ str::ulid().to_string(): DETAIL });
     let events = [
         Event::UploadRejected {
             upload: str::ulid(),
@@ -92,9 +94,11 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
         },
         Event::DocumentFiled {
             document,
-            doc_type: DETAIL,
+            document_type: document,
+            type_name: NAME,
             file_as: TITLE,
             folder: document,
+            details: &details,
         },
         // Version states (W2.2): the note and the reason are typed.
         Event::VersionMarkedOfficial {

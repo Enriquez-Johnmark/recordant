@@ -13,6 +13,8 @@ use laravel::auth::Authenticated;
 use laravel::db;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
+use std::collections::BTreeMap;
+
 use laravel::str::{self, Ulid};
 use laravel::validation::invalid;
 use serde::Serialize;
@@ -21,29 +23,25 @@ use crate::abilities::{self, Ability};
 use crate::access::{self, Level};
 use crate::activity::{self, Event};
 use crate::models::User;
-use crate::{tenancy, versions};
-
-/// Document types offered while filing, with the default "file as" choice.
-pub const DOCUMENT_TYPES: &[(&str, &str)] = &[
-    ("Invoice (purchase)", "official"),
-    ("Official receipt", "official"),
-    ("Bank statement", "official"),
-    ("Contract", "official"),
-    ("Permit or licence", "official"),
-    ("Court filing", "official"),
-    ("Letter", "draft"),
-    ("Other", "draft"),
-];
+use crate::{document_types, tenancy, versions};
 
 /// What a Folder the person cannot file into is told: the same whether it
 /// exists or not.
 const FOLDER_REFUSED: &str = "Choose a Folder you can file into.";
+
+/// What a type that is not offered is told: the same for another company's,
+/// a retired one or nonsense.
+const TYPE_REFUSED: &str = "Choose a document type from the list.";
 
 enum Filing {
     Filed,
     /// No such Inbox item for this person.
     NotFound,
     FolderRefused,
+    /// Not one of the company's types offered for filing.
+    TypeRefused,
+    /// A value of the type's fields does not fit.
+    DetailsRefused(laravel::validation::InvalidInput),
 }
 
 #[derive(Serialize, db::FromRow)]
@@ -68,8 +66,8 @@ pub struct Selection {
 #[laravel::input]
 #[validate(authenticated)]
 pub struct FileDocument {
-    #[validate(required, max_length(100))]
-    doc_type: String,
+    #[validate(required, max_length(26))]
+    document_type: String,
     #[validate(required, one_of("official", "draft"))]
     file_as: String,
     #[validate(required, max_length(255))]
@@ -84,6 +82,14 @@ pub struct FileDocument {
     #[serde(default)]
     #[validate(max_length(255))]
     paper_location: Option<String>,
+    /// The values of the type's fields, by field id, as typed (D-153).
+    #[serde(default)]
+    #[validate(each(max_length(1000)))]
+    details: BTreeMap<String, Option<String>>,
+    /// An amount field's currency, by field id.
+    #[serde(default)]
+    #[validate(each(max_length(3)))]
+    currencies: BTreeMap<String, Option<String>>,
 }
 
 /// The Inbox items `user_id` may see: their own, or everyone's for a reviewer.
@@ -155,10 +161,8 @@ pub async fn show(
         .map(|folder| serde_json::json!({ "id": folder.id, "path": folder.path }))
         .collect();
 
-    let types: Vec<_> = DOCUMENT_TYPES
-        .iter()
-        .map(|(name, file_as)| serde_json::json!({ "name": name, "file_as": file_as }))
-        .collect();
+    // The types offered for filing, with their fields (W2.3).
+    let types = tenancy::within(company, async |tx| document_types::offered(tx).await).await?;
 
     Ok(inertia::render(
         "Inbox",
@@ -183,12 +187,6 @@ pub async fn file(
     let access = abilities::require(&session, user.id, Ability::Use).await?;
     let company = access.company;
     let reviewer = access.abilities.has(Ability::InboxReview);
-    if !DOCUMENT_TYPES
-        .iter()
-        .any(|(name, _)| *name == form.doc_type)
-    {
-        invalid!(doc_type => "Choose a document type from the list.");
-    }
     let date = form.document_date.as_deref().filter(|d| !d.is_empty());
     if let Some(date) = date
         && date.parse::<laravel::time::civil::Date>().is_err()
@@ -201,6 +199,20 @@ pub async fn file(
     };
 
     let filed = tenancy::within(company, async |tx| {
+        // Another company's type, a retired one or none is not on the list.
+        let offered = document_types::offered(tx).await?;
+        let Some(document_type) = form
+            .document_type
+            .parse::<Ulid>()
+            .ok()
+            .and_then(|id| document_types::find(&offered, id))
+        else {
+            return Ok(Filing::TypeRefused);
+        };
+        let details = match document_types::values(document_type, &form.details, &form.currencies) {
+            Ok(details) => details,
+            Err(errors) => return Ok(Filing::DetailsRefused(errors)),
+        };
         let level = access::level(tx, user.id, folder).await?;
         if level.is_none_or(|level| level < Level::Contribute) {
             return Ok(Filing::FolderRefused);
@@ -208,7 +220,8 @@ pub async fn file(
         let filed = db::query!(
             tx,
             "UPDATE documents
-             SET status = 'filed', doc_type = {form.doc_type}, title = {form.title},
+             SET status = 'filed', document_type_id = {document_type.id},
+                 type_details = {details}::jsonb, title = {form.title},
                  reference = nullif({form.reference}::text, ''), document_date = {date}::date,
                  folder_id = {folder}, paper_location = nullif({form.paper_location}::text, ''),
                  filed_by = {user.id}, filed_at = now(), updated_at = now()
@@ -223,9 +236,11 @@ pub async fn file(
                 Some(user.id),
                 &Event::DocumentFiled {
                     document,
-                    doc_type: &form.doc_type,
+                    document_type: document_type.id,
+                    type_name: &document_type.name,
                     file_as: &form.file_as,
                     folder,
+                    details: &details,
                 },
             )
             .await?;
@@ -247,6 +262,8 @@ pub async fn file(
         Filing::Filed => {}
         Filing::NotFound => laravel::abort!(404),
         Filing::FolderRefused => invalid!(folder => FOLDER_REFUSED),
+        Filing::TypeRefused => invalid!(document_type => TYPE_REFUSED),
+        Filing::DetailsRefused(errors) => return Err(errors.into()),
     }
 
     inertia::flash("toast", format!("Filed “{}”.", form.title))?;

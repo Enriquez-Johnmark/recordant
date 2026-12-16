@@ -262,7 +262,7 @@ placed=$(admin_check_db -At -c "SELECT string_agg(name || ':' || coalesce(parent
 # two Superseded. Without the turns, the second would check the states as
 # they were and the database would refuse it.
 DOC=01KC000000000000000000DCA1
-admin_check_db -c "INSERT INTO documents (company_id, id, title, status, folder_id) VALUES ('$ACME', '$DOC', 'Lease', 'filed', '01KC000000000000000000FDRA')" >/dev/null
+admin_check_db -c "INSERT INTO documents (company_id, id, title, status, folder_id, document_type_id) SELECT '$ACME', '$DOC', 'Lease', 'filed', '01KC000000000000000000FDRA', t.id FROM document_types t WHERE t.company_id = '$ACME' AND t.preset_key = 'contract'" >/dev/null
 for n in 1 2 3; do
   in_acme -c "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename) VALUES ('$ACME', '01KC0000000000000000000VR$n', 'k', repeat('a', 64), 1, 'application/pdf', 'lease.pdf')" \
     -c "INSERT INTO versions (company_id, id, document_id) VALUES ('$ACME', '01KC0000000000000000000VR$n', '$DOC')" >/dev/null
@@ -281,4 +281,19 @@ wait "$first"
 states=$(admin_check_db -At -c "SELECT string_agg(right(version_id, 1) || ':' || state, ',' ORDER BY version_id) FROM version_states WHERE document_id = '$DOC'")
 [[ "$states" == "1:superseded,2:superseded,3:official" ]] || { echo "After two markings at once the Versions stand as $states" >&2; exit 1; }
 
-echo "Managed PostgreSQL check passed: provisioned roles, migrations as an ordinary user, isolation and sign-in lookup hold, users are scoped to their company, the console invites first admins, no company means an error, the app's login cannot escape, two Folder moves at once cannot make a loop, and two markings at once leave one Official Version."
+# Document types (W2.3, D-153): two admins naming types alike at the same
+# moment. Name checks in a company take turns, so the second sees the first
+# and is refused; without the turns, both would be saved.
+add_type() { in_acme -c "INSERT INTO document_types (company_id, id, name, aliases) VALUES ('$ACME', '01KC0000000000000000000DT$1', '$2', '{$3}')" "${@:4}"; }
+add_type 1 'Waybill' '' -c "SELECT pg_sleep(2)" >/dev/null &
+first=$!
+sleep 0.5
+if out=$(add_type 2 'Delivery note' 'WAYBILL' 2>&1); then
+  wait "$first" || true
+  echo "Two types named alike at the same moment were both saved" >&2
+  exit 1
+fi
+wait "$first"
+grep -q "another Document type is already called Waybill" <<<"$out" || { echo "The second type was refused for the wrong reason: $out" >&2; exit 1; }
+
+echo "Managed PostgreSQL check passed: provisioned roles, migrations as an ordinary user, isolation and sign-in lookup hold, users are scoped to their company, the console invites first admins, no company means an error, the app's login cannot escape, two Folder moves at once cannot make a loop, two markings at once leave one Official Version, and two types named alike at once are refused."

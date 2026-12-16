@@ -9,6 +9,8 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { TypeFields } from '@/components/type-fields';
+import { TypePicker } from '@/components/type-picker';
 import { formatSize } from '@/lib/format';
 import type { DocumentType, FolderChoice, InboxItem } from '@/types';
 
@@ -28,18 +30,30 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 export function FilingPanel({ item, types, folders }: { item: InboxItem; types: DocumentType[]; folders: FolderChoice[] }) {
     const titleFromName = item.filename.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
     const form = useForm({
-        doc_type: '',
+        document_type: '',
         file_as: 'official' as 'official' | 'draft',
         title: titleFromName,
         reference: '',
         document_date: '',
         folder: '',
         paper_location: '',
+        details: {} as Record<string, string>,
+        currencies: {} as Record<string, string>,
     });
+    const chosen = types.find((t) => t.id === form.data.document_type) ?? null;
+    // Errors on a type field come back as "details.<field id>".
+    const errors = form.errors as Record<string, string | undefined>;
 
-    function chooseType(name: string) {
-        const type = types.find((t) => t.name === name);
-        form.setData((data) => ({ ...data, doc_type: name, file_as: type?.file_as ?? data.file_as }));
+    // A new type starts its fields afresh and brings its default (D-153).
+    function chooseType(id: string) {
+        const type = types.find((t) => t.id === id);
+        form.setData((data) => ({
+            ...data,
+            document_type: id,
+            file_as: type?.default_file_as ?? data.file_as,
+            details: {},
+            currencies: {},
+        }));
     }
 
     function submit(event: FormEvent) {
@@ -61,14 +75,9 @@ export function FilingPanel({ item, types, folders }: { item: InboxItem; types: 
             <div className="flex-1 space-y-6 overflow-y-auto p-5">
                 <Step n={1} title="What is it?">
                     <div className="space-y-2">
-                        <Label htmlFor="doc_type">Document type</Label>
-                        <Select value={form.data.doc_type} onValueChange={chooseType}>
-                            <SelectTrigger id="doc_type" className="w-full"><SelectValue placeholder="Choose a type" /></SelectTrigger>
-                            <SelectContent>
-                                {types.map((t) => <SelectItem key={t.name} value={t.name}>{t.name}</SelectItem>)}
-                            </SelectContent>
-                        </Select>
-                        <FieldError message={form.errors.doc_type} />
+                        <Label htmlFor="document_type">Document type</Label>
+                        <TypePicker id="document_type" types={types} value={form.data.document_type} onChange={chooseType} invalid={!!form.errors.document_type} />
+                        <FieldError message={form.errors.document_type} />
                     </div>
                     <div className="space-y-2">
                         <Label>File as</Label>
@@ -97,6 +106,20 @@ export function FilingPanel({ item, types, folders }: { item: InboxItem; types: 
                             <FieldError message={form.errors.document_date} />
                         </div>
                     </div>
+                    {chosen && chosen.fields.length > 0 && (
+                        <fieldset className="space-y-3 rounded-md border p-3">
+                            <legend className="px-1 text-xs font-medium text-muted-foreground">{chosen.name}, all optional</legend>
+                            <TypeFields
+                                fields={chosen.fields}
+                                details={form.data.details}
+                                currencies={form.data.currencies}
+                                errors={errors}
+                                onDetail={(id, value) => form.setData('details', { ...form.data.details, [id]: value })}
+                                onCurrency={(id, value) => form.setData('currencies', { ...form.data.currencies, [id]: value })}
+                            />
+                            <FieldError message={errors.details} />
+                        </fieldset>
+                    )}
                 </Step>
                 <Separator />
                 <Step n={3} title="Where it goes">

@@ -99,9 +99,13 @@ pub enum Event<'a> {
     /// An Inbox item was filed in a Folder.
     DocumentFiled {
         document: Ulid,
-        doc_type: &'a str,
+        /// Its Document type (W2.3), by id and by its name at the time.
+        document_type: Ulid,
+        type_name: &'a str,
         file_as: &'a str,
         folder: Ulid,
+        /// The values of the type's fields given at filing (D-153).
+        details: &'a Value,
     },
     /// A filed Document moved to another Folder (W2.7).
     DocumentMoved {
@@ -254,14 +258,22 @@ impl Event<'_> {
             ),
             Self::DocumentFiled {
                 document,
-                doc_type,
+                document_type,
+                type_name,
                 file_as,
                 folder,
+                details,
             } => (
                 "document.filed",
                 "document",
                 Some(*document),
-                json!({ "doc_type": doc_type, "file_as": file_as, "folder_id": folder }),
+                json!({
+                    "type_id": document_type,
+                    "type": type_name,
+                    "file_as": file_as,
+                    "folder_id": folder,
+                    "details": details,
+                }),
             ),
             Self::DocumentMoved { document, from, to } => (
                 "document.moved",

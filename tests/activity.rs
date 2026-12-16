@@ -298,9 +298,11 @@ async fn each_person_sees_only_what_their_role_and_documents_allow(
     tenancy::within(luzon, async |tx| {
         let filing = Event::DocumentFiled {
             document: filed,
-            doc_type: "Lease",
+            document_type: str::ulid(),
+            type_name: "Lease",
             file_as: "Lease, Unit 3B",
             folder: general,
+            details: &json!({}),
         };
         activity::record(tx, luzon, Some(rosa.id), &filing).await?;
         for (document, by) in [(sams_item, sam.id), (rosas_item, rosa.id)] {
@@ -334,9 +336,11 @@ async fn each_person_sees_only_what_their_role_and_documents_allow(
         activity::record(tx, luzon, Some(rosa.id), &payroll_made).await?;
         let payslip_filed = Event::DocumentFiled {
             document: payslip,
-            doc_type: "Payslip",
+            document_type: str::ulid(),
+            type_name: "Payslip",
             file_as: "official",
             folder: payroll,
+            details: &json!({}),
         };
         activity::record(tx, luzon, Some(rosa.id), &payslip_filed).await?;
         let renamed = Event::FolderRenamed {

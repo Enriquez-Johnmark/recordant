@@ -521,8 +521,11 @@ fn every_route_is_in_the_sweep(app: Application) {
 /// a refusal is the route's, not validation's.
 async fn filing(company: Ulid) -> [(&'static str, String); 4] {
     let general = fixtures::general(company).await.expect("a General Folder");
+    let contract = fixtures::preset_type(company, "contract")
+        .await
+        .expect("a Contract type");
     [
-        ("doc_type", "Contract".to_owned()),
+        ("document_type", contract.to_string()),
         ("file_as", "official".to_owned()),
         ("title", "Taken".to_owned()),
         ("folder", general.to_string()),

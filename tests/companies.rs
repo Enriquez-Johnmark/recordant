@@ -66,7 +66,8 @@ async fn the_console_role_cannot_read_document_content(_app: Application) -> lar
 
     for sql in [
         "SELECT title FROM documents",
-        "SELECT doc_type, folder_id FROM documents",
+        "SELECT document_type_id, folder_id FROM documents",
+        "SELECT type_details FROM documents",
         "SELECT count(*) FROM documents",
         "SELECT storage_key FROM original_files",
         "SELECT sha256 FROM original_files",
@@ -78,6 +79,10 @@ async fn the_console_role_cannot_read_document_content(_app: Application) -> lar
         // company's General Folder and its grants, and reads neither.
         "SELECT name FROM folders",
         "SELECT level FROM folder_grants",
+        // Document types (W2.3): it adds a new company's presets and reads
+        // none of them back.
+        "SELECT name FROM document_types",
+        "SELECT options FROM document_type_fields",
         "SELECT filename FROM uploads",
         "SELECT action FROM activity_log",
         "SELECT payload FROM activity_payloads",
@@ -185,6 +190,32 @@ async fn the_console_creates_a_company_with_its_preset_roles(
     })
     .await?;
     assert_eq!(roles, ["Admin", "Staff", "Viewer"]);
+
+    // And its own copy of the 22 presets with their fields (W2.3, D-153),
+    // written by the console's role, which reads none of them back.
+    let (types, fields, aliases) = tenancy::within(id, async |tx| {
+        let types: Option<i64> =
+            db::query!(tx, "SELECT count(*) FROM document_types WHERE preset_key IS NOT NULL")
+                .scalar()
+                .await?;
+        let fields: Option<i64> = db::query!(tx, "SELECT count(*) FROM document_type_fields")
+            .scalar()
+            .await?;
+        let aliases: Option<String> = db::query!(
+            tx,
+            "SELECT array_to_string(aliases, ', ') FROM document_types WHERE preset_key = 'payment_receipt'"
+        )
+        .scalar()
+        .await?;
+        Ok((types, fields, aliases))
+    })
+    .await?;
+    assert_eq!(types, Some(22));
+    assert_eq!(fields, Some(81));
+    assert_eq!(
+        aliases.as_deref(),
+        Some("Official Receipt, OR, Collection Receipt, Acknowledgement Receipt")
+    );
 
     // The same short name again is refused, and nothing is written.
     let again = as_app(&format!(

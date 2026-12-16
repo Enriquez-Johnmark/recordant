@@ -421,12 +421,14 @@ async fn a_filed_document_is_always_in_a_folder_of_its_company(
     let bravo_general = fixtures::general(bravo).await?;
     let leases = fixtures::folder(acme, None, "Leases", false).await?;
     fixtures::folder(acme, Some(leases), "2026", false).await?;
+    // Typed, so only the Folder is missing (W2.3).
+    let contract = fixtures::preset_type(acme, "contract").await?;
 
     refused(
         tenancy::within(acme, async |tx| {
             db::query!(
                 tx,
-                "UPDATE documents SET status = 'filed' WHERE id = {document}"
+                "UPDATE documents SET status = 'filed', document_type_id = {contract} WHERE id = {document}"
             )
             .update()
             .await
@@ -438,7 +440,8 @@ async fn a_filed_document_is_always_in_a_folder_of_its_company(
         tenancy::within(acme, async |tx| {
             db::query!(
                 tx,
-                "UPDATE documents SET status = 'filed', folder_id = {bravo_general} WHERE id = {document}"
+                "UPDATE documents SET status = 'filed', document_type_id = {contract}, folder_id = {bravo_general}
+                 WHERE id = {document}"
             )
             .update()
             .await

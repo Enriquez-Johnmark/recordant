@@ -6,6 +6,7 @@ use app::testing::fixtures;
 use laravel::db;
 use laravel::str::Ulid;
 use laravel::testing::prelude::*;
+use serde_json::Value;
 
 /// A user in a company, with `n` scanned, ready files in their Inbox.
 async fn inbox_with(
@@ -34,10 +35,14 @@ async fn inbox_with(
     Ok((user, items, company))
 }
 
-/// A filing into `folder` (a Folder's id, or anything typed).
-fn filing(folder: impl ToString) -> Vec<(&'static str, String)> {
+/// A filing as a purchase invoice into `folder` (a Folder's id, or
+/// anything typed).
+async fn filing(company: Ulid, folder: impl ToString) -> Vec<(&'static str, String)> {
+    let invoice = fixtures::preset_type(company, "purchase_invoice")
+        .await
+        .expect("the purchase invoice preset");
     vec![
-        ("doc_type", "Invoice (purchase)".into()),
+        ("document_type", invoice.to_string()),
         ("file_as", "official".into()),
         ("title", "Meralco March 2026".into()),
         ("reference", "MER-2026-03".into()),
@@ -79,13 +84,13 @@ async fn filing_moves_on_to_the_next_item(app: Application) -> laravel::Result<(
 
     app.post(format!("/inbox/{first_doc}/file"))
         .acting_as(&alice)
-        .form(filing(general))
+        .form(filing(acme, general).await)
         .await
         .assert_redirect_to(format!("/inbox?item={next_upload}"));
 
     app.assert_database_has(
         "documents",
-        json!({ "id": first_doc, "status": "filed", "doc_type": "Invoice (purchase)", "folder_id": general }),
+        json!({ "id": first_doc, "status": "filed", "document_type_id": fixtures::preset_type(acme, "purchase_invoice").await?, "folder_id": general }),
     )
     .await;
     app.assert_database_has(
@@ -105,18 +110,18 @@ async fn a_folder_and_a_known_type_are_required(app: Application) -> laravel::Re
     app.post(format!("/inbox/{doc}/file"))
         .acting_as(&alice)
         .from("/inbox")
-        .form(filing(""))
+        .form(filing(acme, "").await)
         .await
         .assert_invalid(&["folder"]);
 
-    let mut unknown = filing(fixtures::general(acme).await?);
+    let mut unknown = filing(acme, fixtures::general(acme).await?).await;
     unknown[0].1 = "Spaceship".into();
     app.post(format!("/inbox/{doc}/file"))
         .acting_as(&alice)
         .from("/inbox")
         .form(unknown)
         .await
-        .assert_invalid(&["doc_type"]);
+        .assert_invalid(&["document_type"]);
 
     app.assert_database_has("documents", json!({ "id": doc, "status": "inbox" }))
         .await;
@@ -132,7 +137,7 @@ async fn nobody_else_can_file_my_items(app: Application) -> laravel::Result<()> 
 
     app.post(format!("/inbox/{doc}/file"))
         .acting_as(&mallory)
-        .form(filing(fixtures::general(bravo).await?))
+        .form(filing(bravo, fixtures::general(bravo).await?).await)
         .await
         .assert_not_found();
     app.assert_database_has("documents", json!({ "id": doc, "status": "inbox" }))
@@ -164,7 +169,7 @@ async fn another_companys_document_is_not_found_like_a_missing_one(
         let response = app
             .post(format!("/inbox/{id}/file"))
             .acting_as(&alice)
-            .form(filing(general))
+            .form(filing(acme, general).await)
             .await;
         response.assert_not_found();
         // The page echoes the URL it was asked for; everything else must match.
@@ -235,7 +240,7 @@ async fn only_the_capturer_and_inbox_reviewers_see_an_item(
     // Ben's item, named by id: not found, and not filed.
     app.post(format!("/inbox/{ben_doc}/file"))
         .acting_as(&ana)
-        .form(filing(general))
+        .form(filing(company, general).await)
         .await
         .assert_not_found();
     app.assert_database_has("documents", json!({ "id": ben_doc, "status": "inbox" }))
@@ -247,7 +252,7 @@ async fn only_the_capturer_and_inbox_reviewers_see_an_item(
     page.assert_see(&ben_upload);
     app.post(format!("/inbox/{ben_doc}/file"))
         .acting_as(&rosa)
-        .form(filing(general))
+        .form(filing(company, general).await)
         .await
         .assert_redirect();
     app.assert_database_has(
@@ -295,7 +300,7 @@ async fn filing_needs_contribute_on_the_folder(app: Application) -> laravel::Res
         app.post(format!("/inbox/{doc}/file"))
             .acting_as(&alice)
             .from("/inbox")
-            .form(filing(&folder))
+            .form(filing(acme, &folder).await)
             .await
             .assert_invalid_messages(&[("folder", "Choose a Folder you can file into.")]);
     }
@@ -309,7 +314,7 @@ async fn filing_needs_contribute_on_the_folder(app: Application) -> laravel::Res
     fixtures::grant_person(acme, minutes, alice.id, "contribute").await?;
     app.post(format!("/inbox/{doc}/file"))
         .acting_as(&alice)
-        .form(filing(minutes))
+        .form(filing(acme, minutes).await)
         .await
         .assert_redirect();
     app.assert_database_has(
@@ -351,10 +356,10 @@ async fn filing_as_official_or_draft_sets_version_one(app: Application) -> larav
 
     app.post(format!("/inbox/{official}/file"))
         .acting_as(&alice)
-        .form(filing(general))
+        .form(filing(acme, general).await)
         .await
         .assert_redirect();
-    let mut as_draft = filing(general);
+    let mut as_draft = filing(acme, general).await;
     as_draft[1] = ("file_as", "draft".into());
     app.post(format!("/inbox/{draft}/file"))
         .acting_as(&alice)
@@ -372,7 +377,7 @@ async fn filing_as_official_or_draft_sets_version_one(app: Application) -> larav
     let response = app
         .post(format!("/inbox/{empty}/file"))
         .acting_as(&alice)
-        .form(filing(general))
+        .form(filing(acme, general).await)
         .await;
     assert_eq!(response.status().as_u16(), 500);
     app.assert_database_has(
@@ -386,5 +391,299 @@ async fn filing_as_official_or_draft_sets_version_one(app: Application) -> larav
     .scalar()
     .await?;
     assert_eq!(filed, Some(0));
+    Ok(())
+}
+
+/// W2.3 (D-153): filing asks for the chosen type's fields and keeps their
+/// values, typed by kind; a value that does not fit is a form error on its
+/// field, and nothing is filed.
+#[laravel::test]
+async fn filing_keeps_the_values_of_the_types_fields(app: Application) -> laravel::Result<()> {
+    let (alice, items, acme) = inbox_with("alice@acme.test", "acme", 2).await?;
+    let (_, bravo_items, bravo) = inbox_with("bob@bravo.test", "bravo", 0).await?;
+    assert!(bravo_items.is_empty());
+    let doc = items[0].1;
+    let general = fixtures::general(acme).await?;
+    let invoice = fixtures::preset_type(acme, "purchase_invoice").await?;
+    let field = async |key: &str| fixtures::preset_field(acme, invoice, key).await;
+    let (tin, vat, class, e_invoice) = (
+        field("supplier_tin").await?,
+        field("vat").await?,
+        field("vat_class").await?,
+        field("e_invoice").await?,
+    );
+    let contract = fixtures::preset_type(acme, "contract").await?;
+    let start = fixtures::preset_field(acme, contract, "start_date").await?;
+
+    // The page offers each type with its own fields only.
+    app.get("/inbox")
+        .acting_as(&alice)
+        .await
+        .assert_inertia()
+        .satisfies("document_types", |types: Value| {
+            let types = types.as_array().expect("a list");
+            let of = |id: Ulid| {
+                types
+                    .iter()
+                    .find(|t| t["id"] == id.to_string())
+                    .map(|t| t["fields"].as_array().expect("fields").len())
+            };
+            types.len() == 22 && of(invoice) == Some(5) && of(contract) == Some(5)
+        });
+
+    let with = |details: Vec<(String, &str)>, currencies: Vec<(String, &str)>| {
+        let mut form = vec![
+            ("document_type".to_owned(), invoice.to_string()),
+            ("file_as".to_owned(), "official".to_owned()),
+            ("title".to_owned(), "Meralco March 2026".to_owned()),
+            ("folder".to_owned(), general.to_string()),
+        ];
+        form.extend(
+            details
+                .into_iter()
+                .map(|(k, v)| (format!("details[{k}]"), v.to_owned())),
+        );
+        form.extend(
+            currencies
+                .into_iter()
+                .map(|(k, v)| (format!("currencies[{k}]"), v.to_owned())),
+        );
+        form
+    };
+
+    // Values that do not fit, each named on its field.
+    app.post(format!("/inbox/{doc}/file"))
+        .acting_as(&alice)
+        .from("/inbox")
+        .form(with(
+            vec![
+                (vat.to_string(), "12.345"),
+                (class.to_string(), "Taxable"),
+                (e_invoice.to_string(), "maybe"),
+            ],
+            vec![],
+        ))
+        .await
+        .assert_invalid_messages(&[
+            (
+                format!("details.{vat}").as_str(),
+                "Enter VAT as an amount, such as 1,234.50.",
+            ),
+            (
+                format!("details.{class}").as_str(),
+                "Choose VAT class from the list.",
+            ),
+            (
+                format!("details.{e_invoice}").as_str(),
+                "Choose yes or no for E-invoice.",
+            ),
+        ]);
+    // A field of another type, and a currency not on the list.
+    app.post(format!("/inbox/{doc}/file"))
+        .acting_as(&alice)
+        .from("/inbox")
+        .form(with(vec![(start.to_string(), "2026-03-01")], vec![]))
+        .await
+        .assert_invalid_messages(&[("details", "Fill in the details of the chosen type again.")]);
+    app.post(format!("/inbox/{doc}/file"))
+        .acting_as(&alice)
+        .from("/inbox")
+        .form(with(
+            vec![(vat.to_string(), "120")],
+            vec![(vat.to_string(), "XAU")],
+        ))
+        .await
+        .assert_invalid_messages(&[(
+            format!("details.{vat}").as_str(),
+            "Choose the currency of VAT from the list.",
+        )]);
+    // Another company's type is not on the list, like nonsense.
+    let mut theirs = with(vec![], vec![]);
+    theirs[0].1 = fixtures::preset_type(bravo, "purchase_invoice")
+        .await?
+        .to_string();
+    app.post(format!("/inbox/{doc}/file"))
+        .acting_as(&alice)
+        .from("/inbox")
+        .form(theirs)
+        .await
+        .assert_invalid_messages(&[("document_type", "Choose a document type from the list.")]);
+    app.assert_database_has("documents", json!({ "id": doc, "status": "inbox" }))
+        .await;
+
+    // Fitting values are kept by kind; blank ones are left out.
+    app.post(format!("/inbox/{doc}/file"))
+        .acting_as(&alice)
+        .form(with(
+            vec![
+                (tin.to_string(), "123-456-789-000"),
+                (vat.to_string(), "1,234.5"),
+                (class.to_string(), "VATable"),
+                (e_invoice.to_string(), "no"),
+                (field("converted_or").await?.to_string(), ""),
+            ],
+            vec![(vat.to_string(), "USD")],
+        ))
+        .await
+        .assert_redirect();
+    let kept: Option<Value> = db::query!("SELECT type_details FROM documents WHERE id = {doc}")
+        .scalar()
+        .await?;
+    let expected = json!({
+        tin.to_string(): "123-456-789-000",
+        vat.to_string(): { "amount": "1234.5", "currency": "USD" },
+        class.to_string(): "VATable",
+        e_invoice.to_string(): false,
+    });
+    assert_eq!(kept, Some(expected.clone()));
+    app.assert_database_has(
+        "documents",
+        json!({ "id": doc, "status": "filed", "document_type_id": invoice }),
+    )
+    .await;
+    // The entry names the type and keeps the values, in its erasable payload.
+    let payload: Option<Value> = db::query!(
+        "SELECT p.payload FROM activity_log l JOIN activity_payloads p ON p.entry_id = l.id
+         WHERE l.action = 'document.filed' AND l.subject_id = {doc}"
+    )
+    .scalar()
+    .await?;
+    let payload = payload.expect("a payload");
+    assert_eq!(payload["type_id"], json!(invoice));
+    assert_eq!(payload["type"], json!("Invoice (purchase)"));
+    assert_eq!(payload["details"], expected);
+    Ok(())
+}
+
+/// W2.3 (D-153): a retired type is not offered, and filing as it is refused.
+#[laravel::test]
+async fn a_retired_type_is_not_offered(app: Application) -> laravel::Result<()> {
+    let (alice, items, acme) = inbox_with("alice@acme.test", "acme", 1).await?;
+    let doc = items[0].1;
+    let invoice = fixtures::preset_type(acme, "purchase_invoice").await?;
+    db::query!("UPDATE document_types SET retired_at = now() WHERE id = {invoice}")
+        .update()
+        .await?;
+    // A retired field of a type still offered is left out of it.
+    let contract = fixtures::preset_type(acme, "contract").await?;
+    let start = fixtures::preset_field(acme, contract, "start_date").await?;
+    db::query!("UPDATE document_type_fields SET retired_at = now() WHERE id = {start}")
+        .update()
+        .await?;
+
+    app.get("/inbox")
+        .acting_as(&alice)
+        .await
+        .assert_inertia()
+        .satisfies("document_types", |types: Value| {
+            let types = types.as_array().expect("a list");
+            let contract = types
+                .iter()
+                .find(|t| t["id"] == contract.to_string())
+                .expect("the contract type");
+            let fields = contract["fields"].as_array().expect("fields");
+            types.len() == 21
+                && types.iter().all(|t| t["id"] != invoice.to_string())
+                && fields.len() == 4
+                && fields.iter().all(|f| f["id"] != start.to_string())
+        });
+    app.post(format!("/inbox/{doc}/file"))
+        .acting_as(&alice)
+        .from("/inbox")
+        .form(filing(acme, fixtures::general(acme).await?).await)
+        .await
+        .assert_invalid_messages(&[("document_type", "Choose a document type from the list.")]);
+    Ok(())
+}
+
+/// W2.3 (D-153): numbers, dates and text are checked by kind, each refusal
+/// named on its field, and a retired field takes no value.
+#[laravel::test]
+async fn numbers_dates_and_text_are_checked_by_kind(app: Application) -> laravel::Result<()> {
+    let (alice, items, acme) = inbox_with("alice@acme.test", "acme", 1).await?;
+    let doc = items[0].1;
+    let general = fixtures::general(acme).await?;
+    let gis = fixtures::preset_type(acme, "sec_gis").await?;
+    let (year, meeting, filed) = (
+        fixtures::preset_field(acme, gis, "year").await?,
+        fixtures::preset_field(acme, gis, "annual_meeting_date").await?,
+        fixtures::preset_field(acme, gis, "date_filed").await?,
+    );
+    let invoice = fixtures::preset_type(acme, "purchase_invoice").await?;
+    let tin = fixtures::preset_field(acme, invoice, "supplier_tin").await?;
+    let post = async |document_type: Ulid, details: Vec<(Ulid, String)>| {
+        let mut form = vec![
+            ("document_type".to_owned(), document_type.to_string()),
+            ("file_as".to_owned(), "official".to_owned()),
+            ("title".to_owned(), "GIS 2026".to_owned()),
+            ("folder".to_owned(), general.to_string()),
+        ];
+        form.extend(
+            details
+                .into_iter()
+                .map(|(k, v)| (format!("details[{k}]"), v)),
+        );
+        app.post(format!("/inbox/{doc}/file"))
+            .acting_as(&alice)
+            .from("/inbox")
+            .form(form)
+            .await
+    };
+
+    post(
+        gis,
+        vec![
+            (year, "1e5".to_owned()),
+            (meeting, "2026-02-30".to_owned()),
+            (filed, "20260501".to_owned()),
+        ],
+    )
+    .await
+    .assert_invalid_messages(&[
+        (
+            format!("details.{year}").as_str(),
+            "Enter Year as a number, such as 1234.5.",
+        ),
+        (
+            format!("details.{meeting}").as_str(),
+            "Enter Annual meeting date as a date, YYYY-MM-DD.",
+        ),
+        (
+            format!("details.{filed}").as_str(),
+            "Enter Date filed as a date, YYYY-MM-DD.",
+        ),
+    ]);
+    post(invoice, vec![(tin, "9".repeat(501))])
+        .await
+        .assert_invalid_messages(&[(
+            format!("details.{tin}").as_str(),
+            "Keep Supplier TIN to 500 characters.",
+        )]);
+    // A retired field is no longer asked for, so a value for it is refused.
+    db::query!("UPDATE document_type_fields SET retired_at = now() WHERE id = {filed}")
+        .update()
+        .await?;
+    post(gis, vec![(filed, "2026-05-01".to_owned())])
+        .await
+        .assert_invalid_messages(&[("details", "Fill in the details of the chosen type again.")]);
+    app.assert_database_has("documents", json!({ "id": doc, "status": "inbox" }))
+        .await;
+
+    post(
+        gis,
+        vec![
+            (year, "2,026".to_owned()),
+            (meeting, " 2026-04-15 ".to_owned()),
+        ],
+    )
+    .await
+    .assert_redirect();
+    let kept: Option<Value> = db::query!("SELECT type_details FROM documents WHERE id = {doc}")
+        .scalar()
+        .await?;
+    assert_eq!(
+        kept,
+        Some(json!({ year.to_string(): "2026", meeting.to_string(): "2026-04-15" }))
+    );
     Ok(())
 }

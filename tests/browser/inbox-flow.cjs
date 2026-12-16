@@ -82,7 +82,10 @@ function totp(secret, t = Date.now()) {
 
   // File the selected item; the next ready item is selected afterwards (D-112).
   const first = await p.locator('form[aria-label^="File "] h2').textContent();
-  await p.click('#doc_type'); await p.getByRole('option', { name: 'Invoice (purchase)' }).click();
+  // The type is typed or picked from the list; its fields follow (W2.3, D-153).
+  await p.fill('#document_type', 'Invoice (purchase)');
+  await p.getByLabel('Supplier TIN').fill('123-456-789-000');
+  await p.getByLabel('VAT', { exact: true }).fill('1,234.50');
   await p.fill('#reference', 'MER-2026-03'); await p.fill('#document_date', '2026-03-15');
   await p.click('#folder'); await p.getByRole('option', { name: 'General' }).click(); await p.fill('#paper_location', 'Cabinet B, drawer 2');
   await p.waitForTimeout(400); await shot('filing-panel');
@@ -94,7 +97,9 @@ function totp(secret, t = Date.now()) {
   await shot('after-filing');
 
   // Folder required: an empty folder is refused with a message.
-  await p.click('#doc_type'); await p.getByRole('option', { name: 'Official receipt' }).click();
+  // An alias finds its type, and the field then shows the type's name.
+  await p.fill('#document_type', 'or'); await p.locator('#document_type').blur();
+  console.log('alias "or" chose:', await p.inputValue('#document_type'));
   await p.click('button:has-text("File document")');
   await p.locator('[role=alert]').first().waitFor();
   console.log('validation message:', await p.locator('[role=alert]').first().textContent());
