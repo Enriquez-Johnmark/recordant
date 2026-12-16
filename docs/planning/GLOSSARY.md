@@ -172,6 +172,10 @@ _Avoid_: Recycle bin, archive
 What a person may do in a Folder: View, Contribute or Manage. Each level includes the one before it.
 _Avoid_: Permission level, role, share level
 
+**Grant**:
+A role or one person given an Access level on a Folder's list. A person holds the highest level of their own grant and their role's (D-151).
+_Avoid_: Permission, share, ACL entry
+
 **Restricted folder**:
 A Folder that ignores the access of the Folder above it and has its own list of who may see it.
 _Avoid_: Private folder, locked folder
