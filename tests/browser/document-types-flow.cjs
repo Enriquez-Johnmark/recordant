@@ -1,4 +1,4 @@
-const { launch, withTheApp } = require('./support/browser.cjs');
+const { launch, withTheApp, settle } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of Document types (W2.3, D-153): a company admin opens the
 // page from the sidebar, adds a type with aliases, is told a name another
@@ -71,7 +71,6 @@ async function signIn(p, email) {
     return p;
   }
   const shot = (p, name) => pictured(p, `${dir}/${name}.png`);
-  const settle = async p => { await p.waitForLoadState('networkidle'); await p.waitForTimeout(200); };
   const status = p => p.locator('output').textContent();
   const list = p => p.getByRole('navigation', { name: 'Document types', exact: true });
 

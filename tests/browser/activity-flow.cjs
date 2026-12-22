@@ -1,4 +1,4 @@
-const { launch, withTheApp } = require('./support/browser.cjs');
+const { launch, withTheApp, settle } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of the Activity page (W5.4, D-162): the demo user, an admin,
 // reads who did what, narrows it by kind, person, days and one Document,
@@ -105,7 +105,6 @@ function entry(by, action, kind, about, payload = {}, access = false) {
     return p;
   }
   const shot = (p, name) => p.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
-  const settle = p => p.waitForLoadState('networkidle');
   const rows = p => p.locator('tbody tr');
   const list = p => rows(p).allInnerTexts();
   const sideways = p => p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);

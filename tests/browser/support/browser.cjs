@@ -6,6 +6,9 @@ const playwright = require('playwright');
 
 const name = process.env.BROWSER || 'chromium';
 
+/** What each page has asked for and has no answer to yet. */
+const unanswered = new WeakMap();
+
 /** `expected` is what the console says of a fault the flow makes itself. */
 async function launch({ expected } = {}) {
   if (!['chromium', 'firefox', 'webkit'].includes(name)) throw new Error(`BROWSER is ${name}, not chromium, firefox or webkit`);
@@ -14,6 +17,11 @@ async function launch({ expected } = {}) {
   const errors = [];
 
   const watch = (page) => {
+    const asked = new Set();
+    unanswered.set(page, asked);
+    page.on('request', (request) => asked.add(request));
+    page.on('requestfinished', (request) => asked.delete(request));
+    page.on('requestfailed', (request) => asked.delete(request));
     page.on('pageerror', (error) => errors.push(`${page.url()}: ${error.message}`));
     // An answer such as 422 is part of what a check asks for, and the
     // browser reports each; what the page itself reports is a fault.
@@ -66,4 +74,20 @@ async function typeDay(page, day) {
   await field.fill(day);
 }
 
-module.exports = { launch, withTheApp, typeDay, browser: name };
+/**
+ * Wait until every request of the page has its answer, and a fifth of a
+ * second more for what it draws. Playwright's `networkidle` is said once for
+ * each page loaded: after a save in place it waits for nothing.
+ */
+async function settle(page) {
+  const asked = unanswered.get(page);
+  const latest = performance.now() + 30000;
+  let since = performance.now();
+  while (performance.now() - since < 200) {
+    if (performance.now() > latest) throw new Error(`failed: no answer to ${[...asked].map((request) => request.url()).join(', ')}`);
+    await page.waitForTimeout(20);
+    if (asked.size > 0) since = performance.now();
+  }
+}
+
+module.exports = { launch, withTheApp, typeDay, settle, browser: name };
