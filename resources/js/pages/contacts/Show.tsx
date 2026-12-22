@@ -5,7 +5,7 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
 import { type ReactNode, useCallback, useRef, useState } from 'react';
 import { ContactForm } from '@/components/contact-form';
-import { DocumentActivity } from '@/components/document-activity';
+import { EntryPanel } from '@/components/entry-panel';
 import { FlashStatus } from '@/components/flash-status';
 import { InPlace, useOneOpen } from '@/components/in-place';
 import { Badge } from '@/components/ui/badge';
@@ -65,7 +65,7 @@ export default function Show({ contact, can_change: canChange, activity }: Props
                 <People people={contact.people} />
                 <div className="min-w-0 lg:row-span-2"><Details contact={contact} /></div>
                 {/* Last, since it is the longest: on a phone the details come before it. */}
-                {activity && <DocumentActivity page={`/contacts/${contact.id}`} about={contact.id} empty="Nothing has happened to this Contact yet." panel={activity} />}
+                {activity && <EntryPanel page={`/contacts/${contact.id}`} about={contact.id} empty="Nothing has happened to this Contact yet." panel={activity} />}
             </div>
         </CompanyLayout>
     );

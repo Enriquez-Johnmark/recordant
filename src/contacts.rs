@@ -749,7 +749,7 @@ pub async fn change(
         }
         if !anyway {
             // Only what is new can surprise them.
-            let name = Some(card.name.as_str()).filter(|_| change.new.contains_key("name"));
+            let name = change.new.contains_key("name").then_some(card.name.as_str());
             let tin = card.tin.as_deref().filter(|_| change.new.contains_key("tin"));
             warn_of_similar(tx, (name, tin), Some(id)).await?;
         }

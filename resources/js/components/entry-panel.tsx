@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import type { ActivityPanel, DocumentEntry } from '@/lib/document-page';
 import type { SharedProps } from '@/types';
 
-export function DocumentActivity({ page, about, empty, panel }: {
+export function EntryPanel({ page, about, empty, panel }: {
     /** The address of the page the panel is on. */
     page: string;
     /** The Document or Contact it is about. */

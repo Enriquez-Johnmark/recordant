@@ -120,6 +120,14 @@ CRITICAL = {
     "src/activity_words.rs": 96.0,
     "src/http/handlers/activity.rs": 100.0,
     "src/http/handlers/saved_filters.rs": 98.0,
+    # Contacts and their import (W6.1, D-163), measured 2026-12-22. A gap here
+    # could give a person's TIN to someone who may not have it, or import half
+    # a file. The rest is a kind the database's check never allows, names of
+    # columns no test gets wrong, and Contacts that vanish between two reads.
+    "src/contacts.rs": 98.0,
+    "src/contact_import.rs": 98.0,
+    "src/tin.rs": 100.0,
+    "src/http/handlers/contacts.rs": 100.0,
     # Which Folder a sensitivity label suggests, and to whom (W2.6, D-157).
     # A gap here could name a Confidential Folder to someone. Measured 2026-12-22.
     "src/sensitivity.rs": 100.0,

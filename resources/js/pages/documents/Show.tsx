@@ -7,7 +7,7 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { ArrowLeft, ChevronRight, CircleCheck, Signature as SignatureIcon } from 'lucide-react';
 import { Fragment, type ReactNode, useCallback, useRef } from 'react';
-import { DocumentActivity } from '@/components/document-activity';
+import { EntryPanel } from '@/components/entry-panel';
 import { DetailsForm, MoveForm } from '@/components/document-forms';
 import { InPlace, useOneOpen } from '@/components/in-place';
 import { OnTheWay, useNewVersion, VersionInput } from '@/components/new-version';
@@ -153,7 +153,7 @@ export default function Show({ document, folder, versions, types, activity, targ
                     </Panel>
                 </div>
                 {/* Last, since it is the longest: on a phone the details come before it. */}
-                {activity && <DocumentActivity page={`/documents/${document.document}`} about={document.document} empty="Nothing has happened to this Document yet." panel={activity} />}
+                {activity && <EntryPanel page={`/documents/${document.document}`} about={document.document} empty="Nothing has happened to this Document yet." panel={activity} />}
             </div>
         </CompanyLayout>
     );

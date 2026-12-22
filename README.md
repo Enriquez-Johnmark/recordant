@@ -199,6 +199,12 @@ The Activity page check (W5.4) adds Finance, a Confidential folder the admin can
 node tests/browser/activity-flow.cjs /tmp/recordant-activity
 ```
 
+The Contacts check (W6.1) adds Finance, a Staff colleague who contributes there and a Viewer, with `psql`. The colleague adds a person with the keyboard alone, saves her shop though it has her TIN, and changes her after someone else did; the Viewer sees her without her TIN and cannot find her by it. The admin imports a CSV with mistakes, each told by its row and column, then the corrected one, skipping who is already there; then searches, filters, deletes a Contact and restores it. Every page is checked for accessibility with axe, and on a phone. It needs the demo seed on a fresh database:
+
+```bash
+node tests/browser/contacts-flow.cjs /tmp/recordant-contacts
+```
+
 The Confidential folders check (W2.8) adds a Staff colleague who alone manages a Personnel Folder, with a Folder and a filed Document inside, with `psql`. He marks it Confidential, confirming in place; the demo admin then finds it only among "Confidential folders you can't open", by name and list with nothing from inside, also on a phone, and adds herself with View, which is logged and queues his email. It needs the demo seed on a fresh database:
 
 ```bash
@@ -231,6 +237,7 @@ node tests/browser/document-types-flow.cjs /tmp/recordant-types
 | `src/sessions.rs` | How long a session lasts: 60 idle minutes (the session lifetime) or the company's shorter idle time, and 12 hours from sign-in (W1.7, D-141) |
 | `src/activity.rs` | The Activity log's one writer (W2.4, D-147): typed events (`activity::record`), access entries with the `Logged` receipt that serving a file needs (`activity::record_access`), and reading the log as each person may see it (`activity::read`) |
 | `src/activity_words.rs`, `src/activity_list.rs`, `src/http/handlers/activity.rs` | The Activity page (W5.4, D-162): what each entry says, in the same words on a Document's page, on this page and in the CSV; the filters and pages; and the export, which needs `export` and a recent password and is itself logged |
+| `src/contacts.rs`, `src/contact_import.rs`, `src/tin.rs`, `src/http/handlers/contacts.rs` | Contacts (W6.1, D-163): the list, each Contact and its history, deleting and restoring, the CSV import that adds everything or nothing, and how a TIN is read and kept; a person's TIN is given only to those who may change Contacts |
 | `src/security.rs` | Our Security log's writer (W2.4, D-147): typed events with ids only; the app adds rows but cannot read them |
 | `src/trash.rs`, `src/jobs/remove_files.rs` | Trash, permanent delete (W2.10, D-155) and the job that removes the files afterwards |
 | `src/details.rs`, `src/document_list.rs` | A Document's details and every change to them (W2.5, D-156), each one Activity log entry; and a Folder's list, filtered and sorted by details |
