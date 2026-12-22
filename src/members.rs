@@ -6,7 +6,7 @@
 //!   nothing: the person's name stays on what they did, and reactivating
 //!   gives back their role, Folder access and private filters.
 //! - A deactivated person is out at once. The database's lookups no longer
-//!   give them the company (0039), so the next request of an open session
+//!   give them the company (0040), so the next request of an open session
 //!   finds none, and someone with no other company is signed out everywhere.
 //!   Their other companies are untouched, and nothing here tells the admin
 //!   whether there are any.

@@ -1,11 +1,15 @@
 // The People page (W1.4, D-145): a company admin sees who belongs and who has
 // been invited, and invites someone into one of the company's roles. The form
 // opens in place; sending and re-sending ask for the password again when it
-// was not typed in the last 10 minutes (W1.9). Role changes come with W7.1.
-import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { CircleCheck, Send, UserPlus } from 'lucide-react';
+// was not typed in the last 10 minutes (W1.9). Each member's row opens what
+// an admin can do for them (W7.1, D-165).
+import { Head, router, useForm } from '@inertiajs/react';
+import { Send, UserPlus } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { FieldError } from '@/components/field-error';
+import { FlashStatus } from '@/components/flash-status';
+import { MemberRow } from '@/components/member-row';
+import { PeopleTabs } from '@/components/people-tabs';
 import { useReentry } from '@/components/reentry-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,8 +17,8 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { formatDate } from '@/lib/format';
+import { defaultRole, leavesUnmanaged, type Member, type OnlyManager, peopleSummary, type Role } from '@/lib/people';
 
-type Member = { id: number; name: string; email: string; role: string };
 type Invitation = {
     id: string;
     name: string;
@@ -24,32 +28,18 @@ type Invitation = {
     expires_at: string;
     expired: boolean;
 };
-type Role = { id: string; name: string };
 
 type Props = {
     members: Member[];
     invitations: Invitation[];
     roles: Role[];
+    me: number;
+    only_managers: OnlyManager[];
     open_limit: number;
     days: number;
 };
 
-function summary(members: Member[], invitations: Invitation[]) {
-    const people = `${members.length} ${members.length === 1 ? 'member' : 'members'}`;
-    if (invitations.length === 0) return `${people}. Invite someone to give them their own sign-in.`;
-    const waiting = `${invitations.length} ${invitations.length === 1 ? 'invitation' : 'invitations'} waiting`;
-    return `${people}, ${waiting}.`;
-}
-
-/** The role a new invitation starts with: Staff when the company has it. */
-function defaultRole(roles: Role[]) {
-    return (roles.find((role) => role.name === 'Staff') ?? roles[0])?.id ?? '';
-}
-
-export default function Index({ members, invitations, roles, days }: Props) {
-    const flash = usePage().flash as { status?: unknown } | undefined;
-    const status = typeof flash?.status === 'string' ? flash.status : null;
-
+export default function Index({ members, invitations, roles, me, only_managers, days }: Props) {
     const form = useForm({ name: '', email: '', role: defaultRole(roles) });
     const [inviting, setInviting] = useState(false);
     const nameInput = useRef<HTMLInputElement>(null);
@@ -90,7 +80,7 @@ export default function Index({ members, invitations, roles, days }: Props) {
             <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-semibold tracking-tight">People</h1>
-                    <p className="mt-1 text-sm text-muted-foreground">{summary(members, invitations)}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">{peopleSummary(members, invitations.length)}</p>
                 </div>
                 {!formOpen && (
                     <Button onClick={() => setInviting(true)} aria-expanded={false} aria-controls="invite">
@@ -99,14 +89,9 @@ export default function Index({ members, invitations, roles, days }: Props) {
                 )}
             </div>
 
-            <output aria-live="polite" className="block">
-                {status && (
-                    <p className="mt-6 flex items-start gap-2 rounded-md border border-ok/25 bg-ok-soft px-4 py-3 text-sm text-ok">
-                        <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
-                        {status}
-                    </p>
-                )}
-            </output>
+            <PeopleTabs current="/people" />
+
+            <FlashStatus />
 
             {formOpen && (
                 <section id="invite" aria-labelledby="invite-title" className="mt-6 rounded-lg border bg-card p-5 sm:p-6">
@@ -174,26 +159,11 @@ export default function Index({ members, invitations, roles, days }: Props) {
 
             <section aria-labelledby="members-title" className="mt-8">
                 <h2 id="members-title" className="text-base font-semibold">Members</h2>
-                <div className="relative mt-3 overflow-x-auto rounded-lg border bg-card">
-                    <table className="w-full min-w-[32rem] text-sm">
-                        <thead className="bg-muted text-left">
-                            <tr className="border-b">
-                                <th scope="col" className="h-10 px-4 font-medium text-muted-foreground">Name</th>
-                                <th scope="col" className="h-10 px-4 font-medium text-muted-foreground">Email</th>
-                                <th scope="col" className="h-10 px-4 font-medium text-muted-foreground">Role</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {members.map((member) => (
-                                <tr key={member.id} className="border-b last:border-0">
-                                    <td className="px-4 py-3 font-medium">{member.name}</td>
-                                    <td className="px-4 py-3 break-all">{member.email}</td>
-                                    <td className="px-4 py-3">{member.role}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
+                <ul className="mt-3 divide-y rounded-lg border bg-card">
+                    {members.map((member) => (
+                        <MemberRow key={member.id} member={member} roles={roles} isMe={member.id === me} warning={leavesUnmanaged(member, only_managers)} />
+                    ))}
+                </ul>
             </section>
 
             {reentry.dialog}

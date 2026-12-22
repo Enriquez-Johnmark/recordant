@@ -31,7 +31,7 @@ import {
     type TreeRow,
 } from '@/lib/folders';
 
-type Grant = { id: string; grantee: string; kind: 'role' | 'person'; name: string; email: string | null; level: Level };
+type Grant = { id: string; grantee: string; kind: 'role' | 'person'; name: string; email: string | null; deactivated: boolean; level: Level };
 type Role = { id: string; name: string };
 type Person = { id: number; name: string; email: string };
 export type AccessPanel = { list_id: string; list_name: string; grants: Grant[]; roles: Role[]; people: Person[]; everyone: Everyone };
@@ -287,7 +287,7 @@ function GrantRow({ folder, grant, editable }: { folder: TreeRow; grant: Grant; 
                 <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <div className="min-w-0">
                     <div className="text-sm font-medium">{grant.name}</div>
-                    <div className="text-xs break-all text-muted-foreground">{grant.kind === 'role' ? 'Everyone with this role' : grant.email}</div>
+                    <div className="text-xs break-all text-muted-foreground">{grant.kind === 'role' ? 'Everyone with this role' : grant.email}{grant.deactivated && ' · Deactivated, so this opens nothing'}</div>
                 </div>
             </div>
             {!editable ? (

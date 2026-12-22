@@ -7,7 +7,7 @@
 //! - Every change is logged with its old and new values, in the same
 //!   transaction as the change, so there is no change without its entry.
 //! - The Admin role never changes, and the three presets are never deleted;
-//!   the database refuses both too (0039). Every role has `use`: a person
+//!   the database refuses both too (0040). Every role has `use`: a person
 //!   who should not work in the company is deactivated (`src/members.rs`).
 //! - A company always keeps at least one member who holds `admin`, so nobody
 //!   locks the company out of its own settings.
