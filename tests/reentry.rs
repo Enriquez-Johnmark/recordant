@@ -89,6 +89,8 @@ async fn suspending_a_company_needs_the_password_typed_in_the_last_ten_minutes(
     suspend(&app, &device, a)
         .await
         .assert_redirect_to("/console");
+    // A refusal goes back to the same page: only the status tells them apart.
+    assert_eq!(status(a).await?.as_deref(), Some("suspended"));
     reactivate(&app, &device, a).await;
 
     // Ten minutes after the re-entry it is over, busy as the minute before was.

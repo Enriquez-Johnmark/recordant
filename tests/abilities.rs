@@ -83,6 +83,35 @@ fn ability_names_round_trip_and_unknown_names_fail(_app: Application) {
     );
 }
 
+/// The Roles page and the Activity log name each ability in these words, and
+/// someone refused is told what their role lacks.
+#[laravel::test]
+async fn people_read_what_an_ability_is_and_what_they_lack(
+    app: Application,
+) -> laravel::Result<()> {
+    assert_eq!(
+        Ability::ALL.map(Ability::label),
+        [
+            "Work here",
+            "Download originals",
+            "Export",
+            "Run the company",
+            "Review everyone’s Inbox",
+        ]
+    );
+    let company = fixtures::company("Dela Cruz Trading", "dela-cruz").await?;
+    let vera = person("Vera Cruz", "vera@dela-cruz.test").await?;
+    fixtures::member(company, vera.id, "Viewer").await?;
+    let refused = app
+        .get("/people")
+        .acting_as(&vera)
+        .with_session(json!({ "company_id": company.to_string() }))
+        .await;
+    refused.assert_forbidden();
+    assert!(refused.text().contains("Only company admins can do this."));
+    Ok(())
+}
+
 /// Pages receive `auth.can` for the current company, so they can leave out
 /// buttons the person may not use; it changes with the company.
 #[laravel::test]

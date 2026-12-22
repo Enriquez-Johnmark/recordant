@@ -6,6 +6,7 @@
 
 mod support;
 
+use app::access::Level;
 use app::folders::{NAME_TAKEN, NOT_EMPTY};
 use app::models::User;
 use app::testing::fixtures;
@@ -185,6 +186,15 @@ async fn a_folder_inside_follows_the_one_above_unless_restricted(
     Ok(())
 }
 
+/// The words people choose a level by, on every screen and in the log.
+#[laravel::test]
+fn each_level_has_its_word(_app: Application) {
+    assert_eq!(
+        Level::ALL.map(Level::label),
+        ["View", "Contribute", "Manage"]
+    );
+}
+
 #[laravel::test]
 async fn creating_a_folder_needs_admin_at_the_top_and_manage_inside(
     app: Application,
@@ -205,12 +215,17 @@ async fn creating_a_folder_needs_admin_at_the_top_and_manage_inside(
     );
 
     // Inside, it takes Manage: Contribute is refused, and logged.
-    app.post(format!("/folders/{}/folders", office.contracts))
+    let told = app
+        .post(format!("/folders/{}/folders", office.contracts))
         .acting_as(&office.jose)
         .with_session(in_a(&office))
         .form([("name", "Leases")])
-        .await
-        .assert_forbidden();
+        .await;
+    told.assert_forbidden();
+    assert!(
+        told.text()
+            .contains("Only people who manage this Folder can do this.")
+    );
     assert_eq!(
         refused("folder:manage").await?,
         vec![(Some(office.jose.id), Some(a))]

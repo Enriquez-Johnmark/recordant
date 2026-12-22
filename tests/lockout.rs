@@ -70,6 +70,24 @@ async fn ten_failures_lock_the_address_for_15_minutes_from_everywhere(
     Ok(())
 }
 
+/// Whoever fails is the one who waits: nine for Alice and nine for Bob lock
+/// neither.
+#[laravel::test]
+async fn each_address_has_a_count_of_its_own(app: Application) -> laravel::Result<()> {
+    fixtures::user("Alice", "alice@acme.test").await?;
+    fixtures::user("Bob", "bob@acme.test").await?;
+    for host in 1..=9 {
+        attempt(&app, "alice@acme.test", WRONG, host).await;
+        attempt(&app, "bob@acme.test", WRONG, host + 100).await;
+    }
+    for (host, email) in [(50, "alice@acme.test"), (51, "bob@acme.test")] {
+        attempt(&app, email, fixtures::PASSWORD, host)
+            .await
+            .assert_redirect_to("/mfa/setup");
+    }
+    Ok(())
+}
+
 #[laravel::test]
 async fn an_unknown_address_locks_and_reads_the_same(app: Application) -> laravel::Result<()> {
     fixtures::user("Alice", "alice@acme.test").await?;

@@ -448,6 +448,29 @@ async fn a_role_someone_has_or_is_invited_to_is_not_deleted(
     Ok(())
 }
 
+/// Two admins who each take the other's role away at the very same moment
+/// take turns, or the company would have none left. A test is one
+/// transaction, so it looks for the mark a lock leaves on a role, which stays
+/// though the change is refused.
+#[laravel::test]
+async fn changes_to_roles_take_turns(_app: Application) -> laravel::Result<()> {
+    let c = company("dela-cruz").await?;
+    let viewer = role(c.id, "Viewer").await?;
+    let mark = async || -> laravel::Result<Option<String>> {
+        db::query!("SELECT xmax::text FROM roles WHERE id = {viewer}")
+            .scalar()
+            .await
+    };
+    let unlocked = mark().await?;
+    let plain = Abilities::from_names(["use"])?;
+    says(
+        roles::create(&reentered(), c.id, c.rosa.id, "Staff", plain).await,
+        roles::NAME_TAKEN,
+    );
+    assert_ne!(mark().await?, unlocked, "no lock was taken");
+    Ok(())
+}
+
 #[laravel::test]
 async fn a_role_needs_a_usable_name_of_its_own(_app: Application) -> laravel::Result<()> {
     let c = company("dela-cruz").await?;
@@ -473,6 +496,8 @@ async fn a_role_needs_a_usable_name_of_its_own(_app: Application) -> laravel::Re
         roles::change(&proof, c.id, c.rosa.id, clerk, "VIEWER", plain).await,
         roles::NAME_TAKEN,
     );
+    let longest = "x".repeat(60);
+    roles::change(&proof, c.id, c.rosa.id, clerk, &longest, plain).await?;
     roles::change(&proof, c.id, c.rosa.id, clerk, "clerk", plain).await?;
 
     db::query!(

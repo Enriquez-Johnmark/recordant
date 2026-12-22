@@ -48,6 +48,14 @@ async fn stored(document: Ulid) -> laravel::Result<Value> {
     row.ok_or_else(|| laravel::Error::msg("no such Document"))
 }
 
+/// The mark PostgreSQL leaves on a row someone locks, here even after a
+/// refusal. A test is one transaction, so two saves cannot race in it.
+async fn locked_by(document: Ulid) -> laravel::Result<Option<String>> {
+    db::query!("SELECT xmax::text FROM documents WHERE id = {document}")
+        .scalar()
+        .await
+}
+
 /// Give the Lease contract the Contract type and details of its own.
 async fn with_details(office: &Office) -> laravel::Result<(Ulid, Ulid)> {
     let a = office.pair.a.company;
@@ -523,6 +531,20 @@ async fn a_save_from_an_older_page_is_refused(app: Application) -> laravel::Resu
     let office = office().await?;
     let (document, _) = with_details(&office).await?;
     let drawn = stored(document).await?["revision"].to_string();
+
+    // A save takes its turn before it looks: of two at the very same moment,
+    // the second waits and meets the first's revision.
+    let unlocked = locked_by(document).await?;
+    save(
+        &app,
+        &office,
+        &office.jose,
+        document,
+        &sent(&[("revision", "99"), ("reference", "LC-JOSE")]),
+    )
+    .await?
+    .assert_invalid_messages(&[("revision", STALE)]);
+    assert_ne!(locked_by(document).await?, unlocked, "no lock was taken");
 
     // Jose and Maria open the page at the same revision; Jose saves first.
     save(
