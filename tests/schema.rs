@@ -462,6 +462,9 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "console_resend_first_admin(character varying,text,bigint,timestamp with time zone,timestamp with time zone)",
             "console_set_company_status(character varying,text)",
             "folder_access(bigint)",
+            // Why someone can open a Folder, and who can (W2.9, D-154).
+            "folder_access_paths(bigint)",
+            "folder_role_paths()",
             "invitation_company(text)",
             // Pure checks a CHECK and a trigger call as the app (W2.3).
             "names_are_tidy(text[],integer)",

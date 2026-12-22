@@ -13,6 +13,8 @@
 //!   (W2.8, D-152): each one's name and who may open it, never what is
 //!   inside, and may add themselves, with a re-entry, which is logged and
 //!   emailed to those who manage it.
+//! - Everyone sees why they can open the chosen Folder, and those who manage
+//!   it, everyone who can (W2.9, D-154).
 //! - Another company's Folder, or one the person cannot open, is a 404.
 
 use laravel::auth::Authenticated;
@@ -24,7 +26,7 @@ use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::abilities::{self, Ability};
-use crate::access::{self, Level};
+use crate::access::{self, Everyone, Level};
 use crate::folders::{self, GranteeId};
 use crate::models::User;
 use crate::{reentry, tenancy};
@@ -77,6 +79,8 @@ pub struct AccessPanel {
     grants: Vec<GrantRow>,
     roles: Vec<RoleChoice>,
     people: Vec<PersonChoice>,
+    /// Everyone who can open it, and how (W2.9, D-154).
+    everyone: Everyone,
 }
 
 pub async fn show(
@@ -88,7 +92,7 @@ pub async fn show(
     let company = access.company;
 
     let admin = access.abilities.has(Ability::Admin);
-    let (seen, (panel, closed)) = tenancy::within(company, async |tx| {
+    let (seen, why, (panel, closed)) = tenancy::within(company, async |tx| {
         let seen = access::folders(tx, user.id, Level::View).await?;
         let mut closed = Vec::new();
         if admin {
@@ -112,7 +116,11 @@ pub async fn show(
             _ => None,
         };
         let selected = selected.map(|folder| folder.id);
-        Ok(((seen, selected), (panel, closed)))
+        let why = match selected {
+            Some(folder) => access::why(tx, user.id, folder).await?,
+            None => Vec::new(),
+        };
+        Ok(((seen, selected), why, (panel, closed)))
     })
     .await?;
     let (folders, selected) = seen;
@@ -122,6 +130,7 @@ pub async fn show(
         props! {
             folders => folders,
             selected => selected,
+            why => why,
             access => panel,
             closed => closed,
             can_create_top_level => admin,
@@ -163,6 +172,7 @@ async fn access_panel(
         grants,
         roles,
         people,
+        everyone: access::everyone(tx, folder).await?,
     })
 }
 

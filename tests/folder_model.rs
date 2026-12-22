@@ -8,15 +8,18 @@
 //!   functions by a company admin, compared after every step with a small
 //!   model of the rules: whose list each Folder follows, which grants exist,
 //!   which Folders are Confidential, and every person's level on every
-//!   Folder. Where the admin cannot manage a Folder involved, because it is
-//!   Confidential, the change must be refused and change nothing. The cases
-//!   come from a seeded generator, with no new dependency, so a failure
-//!   names the seed and step that replay it.
+//!   Folder, with every way each person gets in and everyone who can open
+//!   each Folder, as its panels show them (W2.9, D-154). Where the admin
+//!   cannot manage a Folder involved, because it is Confidential, the change
+//!   must be refused and change nothing. The cases come from a seeded
+//!   generator, with no new dependency, so a failure names the seed and step
+//!   that replay it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use app::access::{self, Level};
+use app::access::{self, Level, Via, Way};
 use app::folders::{self, GranteeId};
+use app::tenancy;
 use app::testing::{self, fixtures};
 use laravel::db;
 use laravel::str::Ulid;
@@ -158,6 +161,8 @@ struct Model {
     roles: Vec<(Ulid, bool)>,
     /// Each person's id and role.
     people: Vec<(i64, usize)>,
+    /// Each role's name.
+    names: Vec<String>,
 }
 
 impl Model {
@@ -197,6 +202,57 @@ impl Model {
         let own = self.grants.get(&(list, Who::Person(person)));
         let roles = self.grants.get(&(list, Who::Role(role)));
         own.max(roles).copied()
+    }
+
+    /// Every way the person gets into `folder`, highest level first and at
+    /// one level their own grant before their role's (W2.9).
+    fn ways(&self, person: usize, folder: usize) -> Vec<Way> {
+        let (_, role) = self.people[person];
+        let list = self.list(folder);
+        let name = || Some(self.names[role].clone());
+        let mut ways = Vec::new();
+        if let Some(level) = self.grants.get(&(list, Who::Person(person))) {
+            ways.push(Way {
+                via: Via::Person,
+                role: None,
+                level: *level,
+            });
+        }
+        if let Some(level) = self.grants.get(&(list, Who::Role(role))) {
+            ways.push(Way {
+                via: Via::Role,
+                role: name(),
+                level: *level,
+            });
+        }
+        if self.roles[role].1 && !self.confidential(folder) {
+            ways.push(Way {
+                via: Via::Admin,
+                role: name(),
+                level: Level::Manage,
+            });
+        }
+        // Stable, so one level keeps the order above.
+        ways.sort_by_key(|way| std::cmp::Reverse(way.level));
+        ways
+    }
+
+    /// Each role that gets into `folder`: its level and its members.
+    fn roles_in(&self, folder: usize) -> BTreeMap<Ulid, (Level, i64)> {
+        let list = self.list(folder);
+        let mut found = BTreeMap::new();
+        for (role, (id, admin)) in self.roles.iter().enumerate() {
+            let level = if *admin && !self.confidential(folder) {
+                Some(Level::Manage)
+            } else {
+                self.grants.get(&(list, Who::Role(role))).copied()
+            };
+            if let Some(level) = level {
+                let members = self.people.iter().filter(|(_, r)| *r == role).count();
+                found.insert(*id, (level, members as i64));
+            }
+        }
+        found
     }
 
     /// Whether `folder` is `ancestor` or inside it.
@@ -326,7 +382,58 @@ async fn agree(company: Ulid, model: &Model, case: &str) -> laravel::Result<()> 
             .collect();
         assert_eq!(seen, expected, "{case}: the levels of person {person}");
     }
-    Ok(())
+    panels_agree(company, model, case).await
+}
+
+/// Compare what the Folders page's two panels say of every Folder with the
+/// model (W2.9, D-154): each person's ways in, and everyone who can open it.
+async fn panels_agree(company: Ulid, model: &Model, case: &str) -> laravel::Result<()> {
+    tenancy::within(company, async |tx| {
+        for (i, folder) in model.folders.iter().enumerate() {
+            let everyone = access::everyone(tx, folder.id).await?;
+            let roles: BTreeMap<_, _> = everyone
+                .roles
+                .iter()
+                .map(|role| (role.id, (role.level, role.members)))
+                .collect();
+            assert_eq!(
+                roles,
+                model.roles_in(i),
+                "{case}: the roles that open Folder {i}"
+            );
+            let people: BTreeMap<_, _> = everyone
+                .people
+                .iter()
+                .map(|person| (person.id, (person.level, person.ways.clone())))
+                .collect();
+            let expected: BTreeMap<_, _> = (0..model.people.len())
+                .filter_map(|person| {
+                    model
+                        .level(person, i)
+                        .map(|level| (model.people[person].0, (level, model.ways(person, i))))
+                })
+                .collect();
+            assert_eq!(people, expected, "{case}: the people who open Folder {i}");
+            assert_eq!(
+                everyone.people.len(),
+                people.len(),
+                "{case}: each person once"
+            );
+
+            // One person per Folder, a different one each step: "Why can I
+            // open this?" gives the same ways, and none where they have none.
+            let person = (i + case.len() + model.grants.len()) % model.people.len();
+            let why = access::why(tx, model.people[person].0, folder.id).await?;
+            let ways: Vec<_> = why.iter().map(|reason| reason.way.clone()).collect();
+            assert_eq!(
+                ways,
+                model.ways(person, i),
+                "{case}: why person {person} opens Folder {i}"
+            );
+        }
+        Ok(())
+    })
+    .await
 }
 
 /// Seeds tried; each is one company with its own tree.
@@ -359,6 +466,7 @@ async fn random_folders_and_grants_follow_the_rules(_app: Application) -> larave
                 id.ok_or_else(|| laravel::Error::msg("a preset role"))?,
                 admin,
             ));
+            model.names.push(name.to_owned());
         }
         // The first person is the admin who makes every change.
         for person in 0..5 {

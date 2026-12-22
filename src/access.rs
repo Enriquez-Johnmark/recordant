@@ -9,6 +9,10 @@
 //! - The database works it out (`folder_access()`, database/sql/0022), so a
 //!   list or count joins it and is filtered inside the query, never trimmed
 //!   afterwards (D-056).
+//! - Why someone can open a Folder ([`why`]), and everyone who can
+//!   ([`everyone`]), are read from the very rows that level is worked out
+//!   from (`folder_access_paths()`, database/sql/0026; W2.9, D-154), so
+//!   neither can disagree with the check.
 //! - A Folder or Document the person cannot View is a 404, the same as one
 //!   that does not exist; one they can View but not act on is a 403 that
 //!   names the level missing. Refusals go to the Security log once the
@@ -425,23 +429,247 @@ pub async fn folders(
     Ok(seen)
 }
 
+/// How someone gets into a Folder (W2.9, D-154).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Via {
+    /// A grant of their own on the Folder's list.
+    Person,
+    /// Their role's grant on the Folder's list.
+    Role,
+    /// Their role has `admin`, which manages every Folder that is not
+    /// Confidential.
+    Admin,
+}
+
+impl Via {
+    /// The name `folder_access_paths()` gives.
+    fn from_name(name: &str) -> laravel::Result<Self> {
+        match name {
+            "person" => Ok(Self::Person),
+            "role" => Ok(Self::Role),
+            "admin" => Ok(Self::Admin),
+            _ => Err(laravel::Error::msg(format!("unknown way in {name:?}"))),
+        }
+    }
+}
+
+/// One way into a Folder, and the level it gives.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Way {
+    pub via: Via,
+    /// The role it comes from; none for a grant of their own.
+    pub role: Option<String>,
+    pub level: Level,
+}
+
+/// A way into a Folder, naming the Folder whose list gives it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct WayIn {
+    #[serde(flatten)]
+    pub way: Way,
+    /// The path of the Folder whose list has the grant, as the person sees
+    /// it; none for the admin role, which no list gives.
+    pub list: Option<String>,
+}
+
+/// A role that gets into a Folder.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct RoleIn {
+    pub id: Ulid,
+    pub name: String,
+    pub level: Level,
+    pub members: i64,
+}
+
+/// A person who can open a Folder, with every way they get in.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PersonIn {
+    pub id: i64,
+    pub name: String,
+    pub email: String,
+    pub level: Level,
+    pub ways: Vec<Way>,
+}
+
+/// Everyone who can open a Folder: the roles that get in, then each person.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Everyone {
+    pub roles: Vec<RoleIn>,
+    pub people: Vec<PersonIn>,
+}
+
+#[derive(db::FromRow)]
+struct WayRow {
+    via: String,
+    role: Option<String>,
+    list_id: Option<Ulid>,
+    level_rank: i16,
+}
+
+#[derive(db::FromRow)]
+struct NameRow {
+    id: Ulid,
+    parent_id: Option<Ulid>,
+    name: String,
+}
+
+/// "Why can I open this?" (W2.9, D-154): every way `user` gets into
+/// `folder`, highest level first, including those that give less than the
+/// level they hold. Empty when they cannot open it. For a Document, ask about
+/// the Folder [`Gate::document`] gives.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn why(tx: &mut Transaction<'_>, user: i64, folder: Ulid) -> laravel::Result<Vec<WayIn>> {
+    let rows = db::query!(
+        tx,
+        "SELECT p.via, r.name AS role, p.list_id, p.level_rank
+         FROM folder_access_paths({user}) p
+         LEFT JOIN roles r ON r.id = p.role_id
+         WHERE p.folder_id = {folder}"
+    )
+    .select_as::<WayRow>()
+    .await?;
+    if rows.is_empty() {
+        return Ok(Vec::new());
+    }
+    // Only the Folders they can open, so a path never names one they cannot.
+    let names: HashMap<Ulid, (Option<Ulid>, String)> = db::query!(
+        tx,
+        "SELECT f.id, f.parent_id, f.name FROM folders f
+         JOIN folder_access({user}) a ON a.folder_id = f.id"
+    )
+    .select_as::<NameRow>()
+    .await?
+    .into_iter()
+    .map(|row| (row.id, (row.parent_id, row.name)))
+    .collect();
+    let mut reasons = rows
+        .into_iter()
+        .map(|row| {
+            Ok(WayIn {
+                way: Way {
+                    via: Via::from_name(&row.via)?,
+                    role: row.role,
+                    level: Level::from_rank(row.level_rank)?,
+                },
+                list: row.list_id.map(|list| path(&names, list)),
+            })
+        })
+        .collect::<laravel::Result<Vec<_>>>()?;
+    reasons.sort_by(|a, b| highest_first(&a.way, &b.way));
+    Ok(reasons)
+}
+
+/// Ways in, highest level first; at one level, their own grant first.
+fn highest_first(a: &Way, b: &Way) -> std::cmp::Ordering {
+    b.level.cmp(&a.level).then(a.via.cmp(&b.via))
+}
+
+#[derive(db::FromRow)]
+struct RoleInRow {
+    id: Ulid,
+    name: String,
+    level_rank: i16,
+    members: i64,
+}
+
+#[derive(db::FromRow)]
+struct PersonWayRow {
+    id: i64,
+    name: String,
+    email: String,
+    via: String,
+    role: Option<String>,
+    level_rank: i16,
+}
+
+/// "Everyone who can open it" (W2.9, D-154): the roles that get into
+/// `folder` and every person who can open it, by level and then name. Only
+/// for someone who manages the Folder; the caller checks that first.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn everyone(tx: &mut Transaction<'_>, folder: Ulid) -> laravel::Result<Everyone> {
+    let roles = db::query!(
+        tx,
+        "SELECT r.id, r.name, max(p.level_rank)::smallint AS level_rank,
+                (SELECT count(*) FROM memberships m
+                 WHERE m.company_id = r.company_id AND m.role_id = r.id) AS members
+         FROM folder_role_paths() p
+         JOIN roles r ON r.company_id = p.company_id AND r.id = p.role_id
+         WHERE p.folder_id = {folder}
+         GROUP BY r.company_id, r.id, r.name
+         ORDER BY max(p.level_rank) DESC, lower(r.name), r.id"
+    )
+    .select_as::<RoleInRow>()
+    .await?
+    .into_iter()
+    .map(|row| {
+        Ok(RoleIn {
+            id: row.id,
+            name: row.name,
+            level: Level::from_rank(row.level_rank)?,
+            members: row.members,
+        })
+    })
+    .collect::<laravel::Result<Vec<_>>>()?;
+
+    let rows = db::query!(
+        tx,
+        "SELECT u.id, u.name, u.email, p.via, r.name AS role, p.level_rank
+         FROM memberships m
+         JOIN users u ON u.id = m.user_id
+         CROSS JOIN LATERAL folder_access_paths(m.user_id) p
+         LEFT JOIN roles r ON r.company_id = m.company_id AND r.id = p.role_id
+         WHERE p.folder_id = {folder}
+         ORDER BY lower(u.name), u.id"
+    )
+    .select_as::<PersonWayRow>()
+    .await?;
+    let mut people: Vec<PersonIn> = Vec::new();
+    for row in rows {
+        let way = Way {
+            via: Via::from_name(&row.via)?,
+            role: row.role,
+            level: Level::from_rank(row.level_rank)?,
+        };
+        match people.last_mut() {
+            Some(person) if person.id == row.id => {
+                person.level = person.level.max(way.level);
+                person.ways.push(way);
+            }
+            _ => people.push(PersonIn {
+                id: row.id,
+                name: row.name,
+                email: row.email,
+                level: way.level,
+                ways: vec![way],
+            }),
+        }
+    }
+    for person in &mut people {
+        person.ways.sort_by(highest_first);
+    }
+    // A stable sort, so people at one level stay in order of their names.
+    people.sort_by_key(|person| std::cmp::Reverse(person.level));
+    Ok(Everyone { roles, people })
+}
+
 /// The names from the top down to `folder`, as far up as `names` (the
 /// Folders the person can see) goes.
 fn path(names: &HashMap<Ulid, (Option<Ulid>, String)>, folder: Ulid) -> String {
-    let mut parts = Vec::new();
-    let mut next = Some(folder);
-    while let Some(id) = next {
-        let Some((parent, name)) = names.get(&id) else {
-            break;
-        };
-        parts.push(name.as_str());
-        // The database never lets a Folder be inside itself; this stops a
-        // walk in any case.
-        if parts.len() > names.len() {
-            break;
-        }
-        next = *parent;
-    }
+    // The database never lets a Folder be inside itself; `take` ends the
+    // walk in any case.
+    let mut parts: Vec<&str> = std::iter::successors(names.get(&folder), |(parent, _)| {
+        parent.and_then(|id| names.get(&id))
+    })
+    .take(names.len())
+    .map(|(_, name)| name.as_str())
+    .collect();
     parts.reverse();
     parts.join(" › ")
 }
