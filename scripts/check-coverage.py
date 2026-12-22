@@ -105,6 +105,9 @@ CRITICAL = {
     # between the Folder check and the read.
     "src/details.rs": 99.0,
     "src/document_list.rs": 100.0,
+    # Which Folder a sensitivity label suggests, and to whom (W2.6, D-157).
+    # A gap here could name a Confidential Folder to someone. Measured 2026-12-22.
+    "src/sensitivity.rs": 100.0,
     # Trash and permanent delete (W2.10, D-155), measured 2026-12-22. The
     # rest of trash.rs is the 404 for an item that vanishes between the
     # Folder check and the change; of the job, its derive line.

@@ -422,3 +422,31 @@ async fn a_trashed_version_is_not_there_to_label(app: Application) -> laravel::R
     }
     Ok(())
 }
+
+/// Filing labels Version 1 while it is a Draft of a filed Document. When
+/// there is none, the filing fails rather than lose what was typed.
+#[laravel::test]
+async fn filing_never_loses_the_labels(_app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (_, official, draft) = drawing(&office).await?;
+    let document = office.pair.a.documents[office.pair.a.documents.len() - 1];
+    let labels = app::versions::Labels {
+        revision_label: Some("Rev A".to_owned()),
+        issue_status: None,
+    };
+    // Version 1 is Official already, and Version 2 is not the one filed;
+    // company B's Document is out of reach.
+    let theirs = office.pair.b.documents[office.pair.b.documents.len() - 1];
+    for document in [document, theirs] {
+        refused(
+            tenancy::within(office.pair.a.company, async |tx| {
+                app::versions::file_with_labels(tx, document, &labels).await
+            })
+            .await,
+            "the Document has no Version 1 to label",
+        );
+    }
+    assert_eq!(stored(official).await?, json!([null, null, "official"]));
+    assert_eq!(stored(draft).await?, json!([null, null, "draft"]));
+    Ok(())
+}
