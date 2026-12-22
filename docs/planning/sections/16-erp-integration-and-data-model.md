@@ -100,7 +100,7 @@ The purge ledger is kept outside the database (D-084, D-100).
 | Contact | `contacts`, `contact_people` | Name, kind (client, supplier, person, agency), TIN, address, contact persons; "deleted" marker (F6.1) |
 | Project | `projects` | Name, code, optional Contact, status, dates; "deleted" marker. Industry packs rename it Matter, Case, Job or Loan (F6.2) |
 | Link | `document_links` | One Document and **exactly one** Contact or Project; link type; who and when |
-| — | `link_types` | Company-defined labels ("contract of", "receipt for"); for Contacts, Projects or both; "Grants view" off (D-093) |
+| — | `link_types` | Company-defined labels ("contract of", "receipt for"); for Contacts, Projects or both; a Link gives no access (D-184) |
 
 **Rules:**
 - **Real foreign keys.** A Link has one column for a Contact and one for a Project, and a check that exactly one is filled. Both use composite company keys. There are no "record type + record ID" columns. *(Recommendation)*

@@ -10,7 +10,7 @@ Decide **which files Recordant accepts, previews and makes searchable**, how lar
 
 ## 3. Executive Summary
 
-- **Most business formats are fully supported:** PDF, scans, Word, Excel, PowerPoint, images including iPhone HEIC, multi-page TIFF, and emails. **Store-only:** archives, CAD drawings, audio and video, macro-enabled Office files, password-protected PDFs. **Rejected:** programs, scripts, HTML and SVG. *(Recommendation)*
+- **Most business formats are fully supported:** PDF, scans, Word, Excel, PowerPoint, images including iPhone HEIC, multi-page TIFF, and emails. **Store-only:** archives, CAD drawings, audio and video, macro-enabled Office files, password-protected PDFs. **Rejected:** programs, scripts and HTML. SVG is shown only as a cleaned picture, and the text of Visio and draw.io files is read (D-186).
 - **Big uploads go straight from the browser to storage in resumable pieces** (Uppy multipart with signed URLs). They never pass through the web server, and a dropped mobile connection resumes instead of restarting. *(Verified fact for the technique; Recommendation)*
 - **Our server computes the fingerprint (SHA-256) after the upload completes.** Storage services can't check a whole-file SHA-256 on multipart uploads, and hashing in the browser loads the whole file into memory. *(Verified fact, R13 §1)*
 - **Proposed maximum: 1 GB per file**, above the agreed 100 MB floor and below the virus scanner's 2 GB hard limit. Email intake is capped at about 35–40 MB per message by the email services. *(Verified fact for the limits; Recommendation for 1 GB)*

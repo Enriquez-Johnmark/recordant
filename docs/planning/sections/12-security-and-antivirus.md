@@ -190,7 +190,7 @@ R13 (54 sources), R11 and R15 (85 sources), all accessed 2026-10-20.
 - No per-Document rules.
 - "Why can I see this?" and "Who can see this?" panels.
 
-**Layer 3: Links (D-020, D-053).** A switched-on link type gives **View** to anyone who may open the linked Contact or Project (D-120). In the MVP, folders alone grant access (D-093).
+**Layer 3: Links.** A Link never gives access: only Folders do (D-184, which replaces the link part of D-020 and D-053).
 
 **Search and previews (D-056).**
 - The app proxies every search, with the company and access filter **inside** the query.
@@ -244,13 +244,13 @@ The two-company test runs in the framework's parallel test suite; the spike prov
 | RK-43 | *Closed (D-115):* an existing ERP's tenancy couldn't fail closed | Companies and the guard are now our own (D-124), with row-level security as a backstop (D-121) |
 | RK-44 | **Confidential folders get orphaned** when their only manager leaves | Admin sees that the folder exists and can add themselves (logged, announced) |
 | RK-45 | **Support access is bypassed** by a "log in as" tool or direct database access | No "log in as" in our build (D-057, D-128); no-content interim policy for client 1 (D-095); database audit plugin next release |
-| RK-46 | **Link visibility surprises** a client (a receipt seen by anyone who can open its Project) | Folders alone grant access in the MVP (D-093); off by default; "Why can I see this?" panel |
+| RK-46 | **Link visibility surprises** a client (a receipt seen by anyone who can open its Project) | Only Folders give access, for good (D-184) |
 | RK-87 | **The framework lacks** MFA or passkeys, row-level security, triggers or restricted database users (Section 19) | Framework spike with written pass criteria; fallback to Laravel (PHP) with the same pages (D-122) |
 
 ### B6. Open questions
 
 - **Framework spike (D-122, OQ-034):** MFA and passkeys, idle sessions, row-level security, triggers and restricted database users in migrations, and the two-company test in the parallel suite. (The R15 §13 code checklist went into the retired [ERP technical questionnaire](../questionnaires/erp-technical-questionnaire.md), Q18–Q24, and no longer applies, D-115.)
-- **Who may open a Contact or Project.** The feature list proposes every company user with `use` (FEATURES F6.8, *Recommendation*, not yet decided). Link-granted View (F9.9) depends on it.
+- **Answered:** everyone with `use` may open every Contact and Project (D-163, D-164), and a Link gives no access to its Document (D-184).
 - **Answered (D-124):** one user may belong to several companies, with a company switcher.
 - **Lawyer:** should the support-access terms go into the data processing addendum, and does break-glass need advance consent in the contract? (A22)
 

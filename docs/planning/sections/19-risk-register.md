@@ -56,7 +56,7 @@ Categories: **Product/adoption**, **Security & privacy**, **Legal & compliance**
 | RK-10 | Scan-to-email abuse | Security & privacy | 01 | — | — | — | Channel moved to Should (D-094); approved senders, scanning and Inbox when built (D-015, D-047) | Developers | Closed (for the MVP) | Reopens when scan-to-email is scheduled |
 | RK-11 | Scanners can't send email after Microsoft 365 / Google drop password-only device mail | Technical/integration | 01 | — | — | — | Superseded by D-094: no own mail service; upload and phone capture | — | Closed | Reopens with the OQ-019 copier check |
 | RK-12 | Including Documents loses revenue | Commercial | 02 | — | — | — | Merged into RK-64 (same risk, more specific) | — | Closed (merged) | — |
-| RK-13 | Opt-in link visibility exposes sensitive Documents | Security & privacy | 02 | — | — | — | Folders alone grant access in the MVP (D-093) | — | Closed (for the MVP) | Reopens when link-granted View is scheduled (OQ-025 answered) |
+| RK-13 | Opt-in link visibility exposes sensitive Documents | Security & privacy | 02 | — | — | — | Only Folders give access (D-184) | — | Closed | Reopens only if D-184 is changed |
 | RK-14 | **OCR quality too low** on poor scans, phone photos, receipts | Technical/integration | 02, 07 | M | H | 6 | Benchmark before Gate B (D-050); PaddleOCR then opt-in Azure fallbacks (D-049). Weakened: the low-OCR flag moved to Should (D-090) | Developers | Open | Benchmark keyword-hit rate below the owner's bar on receipts or phone photos |
 | RK-15 | **Presets built on outdated rules** (OR change, PCAB cycle) | Legal & compliance | 03 | M | M | 4 | Labelled sources; presets are editable data (D-024); tax B1–B5, OQ-021 | Tax adviser | Open | A new BIR regulation on invoices; the tax adviser contradicts a preset |
 | RK-16 | Clients scan and discard originals | Legal & compliance | 03 | — | — | — | Merged into RK-09 (same risk) | — | Closed (merged) | — |
@@ -89,7 +89,7 @@ Categories: **Product/adoption**, **Security & privacy**, **Legal & compliance**
 | RK-43 | An existing ERP's tenancy can't fail closed | Technical/integration | 12 | — | — | — | Companies and the guard are our own (D-124), with row-level security as a backstop (D-121); isolation stays in RK-42 | — | Closed (D-115) | — |
 | RK-44 | Confidential folders orphaned | Operations | 12 | L | L | 1 | Admin can add themselves, logged and announced (D-055) | Owner | Mitigated by design | — |
 | RK-45 | **Support access bypassed** by a "log in as" tool or direct database access | Security & privacy | 12 | M | H | 6 | No "log in as" in our build (D-057, D-128); no-content interim policy for client 1 (D-095); database audit plugin next release | Developers | Open | An impersonation feature appears, or staff query production outside the Support-access workflow |
-| RK-46 | Link visibility surprises a client | Security & privacy | 12 | — | — | — | Folders alone grant access in the MVP (D-093) | — | Closed (for the MVP) | Reopens with RK-13 |
+| RK-46 | Link visibility surprises a client | Security & privacy | 12 | — | — | — | Only Folders give access (D-184) | — | Closed | Reopens with RK-13 |
 | RK-47 | **PostgreSQL full-text search slow** at scale | Technical/integration | 13 | L | M | 2 | Swappable search interface and switch triggers (D-064, amended by D-121); load test before 1M Documents | Developers | Mitigated by design | p95 search time above 1.5 s for two weeks (D-064) |
 | RK-48 | **Users expect typo tolerance** | Product/adoption | 13 | M | M | 4 | Zero-result counts (D-067); switch trigger (D-064). Weakened: Taglish synonyms moved to Should (D-090) | Owner | Open | Zero-result searches above 10% (D-064) |
 | RK-49 | A server-wide full-text setting change rebuilds other apps' indexes | Technical/integration | 13 | — | — | — | Our own PostgreSQL database, shared with no other app (D-115, D-121) | — | Closed (D-115) | — |
@@ -197,7 +197,7 @@ No section lists these. Each follows from a decision or a stated assumption. **R
 | RK-75, RK-81 | D-115 | No ERP questionnaire, repository access or ERP-wide changes in a standalone app | A new ERP integration |
 | RK-11 | D-094 | No own mail service; scan-to-email after the pilots; upload and phone capture always work | OQ-019 copier check at the pilot client |
 | RK-10 | D-094 (for the MVP) | The channel isn't built in the MVP | Scan-to-email is scheduled |
-| RK-13, RK-46 | D-093 (for the MVP) | Links don't grant access in the MVP | Link-granted View is scheduled after OQ-025 |
+| RK-13, RK-46 | D-184 | Links never give access | D-184 is changed |
 | RK-19 | D-028 | ISO is a future goal and not blocking | An ISO programme starts during the build |
 | RK-21 | D-030 | No Certified True Copy feature | "Copy issued from [Company] records" is scheduled |
 | RK-32 | D-076, requirement kept by D-125 | S3-compatible multipart storage is a hosting requirement; no PH hosting. The provider is chosen later (D-125) | Philippine hosting is required (RK-58) |

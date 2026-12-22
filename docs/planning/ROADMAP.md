@@ -164,7 +164,6 @@ flowchart TD
     T["CT-03/CT-04 lawyer and tax answers"] -.-> S11
     R1["RS-01..RS-06 pack research"] -.-> S13
     R7["RS-07 embedding benchmark"] -.-> S14
-    P["PD-02 reading plan"] -.-> S4
     PR["Pricing reopened (D-126)"] -.-> S15
 ```
 
@@ -196,9 +195,9 @@ The longest chain runs through the company guard, the core model, the log writer
 | ID | Decision | Blocks | Recommendation |
 |---|---|---|---|
 | **PD-01** | Go on with Laravel for Rust, or fall back to Laravel (PHP) with the same React pages (F0.9, D-122) | W0.7, then every stage | **Decided 2026-12-10: go on with Laravel for Rust (D-133).** The spike passed all six D-122 criteria on one machine; W0.3 is still repeated on separate servers (W3.5) |
-| **PD-02** | Approve the three-step reading plan: (1) Docling with PaddleOCR on our own servers for every file, with OCRmyPDF kept for the searchable PDF; (2) opt-in Claude picture and diagram descriptions; (3) an optional self-hosted vision model (PaddleOCR-VL) on a GPU server later | W4.1, W4.2, W14.6 | Approve. It reads text, tables, charts and pictures without sending files out, and keeps AI opt-in (D-049, D-131) |
+| **PD-02** | The three-step reading plan | W4.1, W4.2, W14.6 | **Decided 2026-12-22: approved (D-185).** |
 | **PD-03** | Who may use "what did our records say on a date" (F14.21, OQ-042) | W14.17 | Company admins and users with the `export` ability, because it shows later-corrected facts |
-| **PD-04** | Accept SVG files and index Visio and draw.io diagrams (today D-044 rejects SVG; CAD is store-only) | W3.4 | Accept SVG only after sanitising it into a PNG preview; index Visio and draw.io text |
+| **PD-04** | SVG files, and Visio and draw.io diagrams | W3.4 | **Decided 2026-12-22: accepted (D-186).** |
 | **PD-05** | Does anyone besides the owner sign off the gates (OQ-036) | All gate reviews | The owner signs until told otherwise |
 | **PD-06** | The model behind AI features and the per-company cost cap (D-131) | W14.1 | Start with the current Claude Opus model; measure cost per page in W14.1 before choosing a cheaper model |
 
@@ -262,7 +261,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W3.1](#w31--storage-layout-and-original-file-versioning) | Storage layout and Original-file versioning | F3.16, F3.17 | W2.1, CT-08 | Pending |
 | [W3.2](#w32--browser-and-phone-upload) | Browser and phone upload | F3.1, F3.2 | W3.1, W0.2 | Pending |
 | [W3.3](#w33--fail-closed-pipeline-and-failure-handling) | Fail-closed pipeline and failure handling | F3.3, F3.4, F3.5 | W3.2, W3.5 | Pending |
-| [W3.4](#w34--file-tools-in-isolation-and-file-formats) | File tools in isolation and file formats | F3.6, F3.8 | W3.5, PD-04 | Pending |
+| [W3.4](#w34--file-tools-in-isolation-and-file-formats) | File tools in isolation and file formats | F3.6, F3.8 | W3.5 | Pending |
 | [W3.5](#w35--processing-server) | Processing server | F3.7 | W0.3, CT-08 | Pending |
 | [W3.6](#w36--previews-and-downloads) | Previews and downloads | F3.9, F3.10 | W3.4, W2.4 | Pending |
 | [W3.7](#w37--inbox-filing-and-capture-record) | Inbox, filing and capture record | F3.11, F3.12, F3.13, F3.15 | W3.3, W2.2, W2.7 | Pending |
@@ -274,7 +273,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
-| [W4.1](#w41--ocr-pipeline) | OCR pipeline | F4.1, F4.2, F4.4, F4.5, F4.11 | W3.4, PD-02 | Blocked (PD-02) |
+| [W4.1](#w41--ocr-pipeline) | OCR pipeline | F4.1, F4.2, F4.4, F4.5, F4.11 | W3.4 | Pending |
 | [W4.2](#w42--page-clean-up-and-page-confidence) | Page clean-up and page confidence | F4.3, F4.8 | W4.1 | Pending |
 | [W4.3](#w43--ocr-queue-cap-re-run-and-page-meter) | OCR queue, cap, re-run and page meter | F4.6, F4.7, F4.9, F4.10 | W4.1 | Pending |
 | [W4.4](#w44--search-port-and-postgresql-adapter) | Search port and PostgreSQL adapter | F4.13, F4.14 | W4.1, W2.7 | Pending |
@@ -338,7 +337,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W9.4](#w94--taglish-synonyms-and-the-ocr-quality-flag) | Taglish synonyms and the OCR-quality flag | F9.5, F9.6 | W4.4, W4.2 | Pending |
 | [W9.5](#w95--searchable-pdfa-copy) | Searchable PDF/A copy | F9.7 | W4.1 | Pending |
 | [W9.6](#w96--self-service-export) | Self-service export | F9.8 | W7.3 | Pending |
-| [W9.7](#w97--link-granted-view-and-range-filters) | Link-granted View and range filters | F9.9, F9.10 | W6.3, W2.5 | Partly done |
+| [W9.7](#w97--range-filters) | Range filters | F9.9 (dropped, D-184), F9.10 | W6.3, W2.5 | Done |
 | [W9.8](#w98--quarterly-drill-and-second-client-gate-review) | Quarterly drill and second-client gate review | F9.11 | W9.1, W8.2 | Pending |
 
 ### Stage 10 — Workflow
@@ -403,7 +402,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W14.3](#w143--auto-suggest-filing) | Auto-suggest filing | F14.2 | W14.1, W6.3 | Pending |
 | [W14.4](#w144--auto-split-scans) | Auto-split scans | F14.3 | W3.7 | Pending |
 | [W14.5](#w145--barcodes-qr-codes-and-table-extraction) | Barcodes, QR codes and table extraction | F14.4, F14.5 | W4.1 | Pending |
-| [W14.6](#w146--more-reading-engines) | More reading engines | F14.6 | W4.8, PD-02 | Pending |
+| [W14.6](#w146--more-reading-engines) | More reading engines | F14.6 | W4.8 | Pending |
 | [W14.7](#w147--unlock-encrypted-files) | Unlock encrypted files | F14.7 | W3.3 | Pending |
 | [W14.8](#w148--per-user-search-suggestions) | Per-user search suggestions | F14.8 | W4.4 | Pending |
 | [W14.9](#w149--e-signatures-and-signature-status) | E-signatures and signature status | F14.9, F14.13 | W2.11, RS-08 | Pending |
@@ -1185,18 +1184,19 @@ Goal: upload → scan → Inbox → filed → preview, with nothing visible befo
 
 #### W3.4 — File tools in isolation and file formats
 
-**Status:** Pending · **Features:** F3.6, F3.8 · **Decisions:** D-044, D-051, D-110f · **Depends on:** W3.5, PD-04
+**Status:** Pending · **Features:** F3.6, F3.8 · **Decisions:** D-044, D-051, D-110f, D-186 · **Depends on:** W3.5
 
 **Objective:** Risky file tools can't reach anything if a file attacks them, and every format has a defined treatment.
 
 **Scope**
 - Each tool (ClamAV, Gotenberg/LibreOffice, Tika, Poppler, Tesseract, libvips) in its own unprivileged container, with no network, and with time, memory and process limits. A separate ClamAV updater.
-- Format matrix from D-044: full support for PDF, scans, Office, images (including HEIC and multi-page TIFF) and email; store-only for archives, CAD, audio/video and macro files; others rejected. SVG and diagram files per PD-04.
+- Format matrix from D-044: full support for PDF, scans, Office, images (including HEIC and multi-page TIFF) and email; store-only for archives, CAD, audio/video and macro files; others rejected. SVG is accepted and shown only as a cleaned PNG; the text of Visio and draw.io files is read (D-186).
 
 **Acceptance criteria**
 - [ ] A tool container has no network (connection attempt fails in a test).
 - [ ] A file that makes a tool hang is stopped at the time limit and marked failed.
 - [ ] Each format in the matrix has a test file with the expected result.
+- [ ] An SVG with a script in it is shown only as a picture, and the SVG itself never opens in the browser (D-186).
 
 **Tests:** container tests; format test set.
 
@@ -1300,16 +1300,16 @@ Goal: upload → scan → Inbox → filed → preview, with nothing visible befo
 
 Goal: search inside every scan, and only what you may see. **Ends with:** scans are read on our own servers and found by words, identifiers and filters, with no leaks across Folders.
 
-The reading engine follows D-049 (OCRmyPDF and Tesseract 5, `eng+fil`) until the owner decides PD-02. If PD-02 is approved, W4.1 uses Docling with PaddleOCR for text, tables, charts and pictures, and keeps OCRmyPDF to make the searchable PDF; the acceptance criteria below stay the same.
+The reading engine is Docling with PaddleOCR, for text, tables and charts (D-185). OCRmyPDF with Tesseract 5 stays, for the searchable PDF and for Cebuano, which PaddleOCR does not read.
 
 #### W4.1 — OCR pipeline
 
-**Status:** Blocked (PD-02) · **Features:** F4.1, F4.2, F4.4, F4.5, F4.11 · **Decisions:** D-026, D-031, D-044, D-049 · **Depends on:** W3.4, PD-02
+**Status:** Pending · **Features:** F4.1, F4.2, F4.4, F4.5, F4.11 · **Decisions:** D-026, D-031, D-044, D-049, D-185 · **Depends on:** W3.4
 
 **Objective:** Read the text of every scan and photo on our own servers, without changing the Original file.
 
 **Scope**
-- Self-hosted engine with English and Filipino; Cebuano as a per-company option.
+- Self-hosted engine (D-185) with English and Filipino; Cebuano, read by Tesseract, as a per-company option.
 - What is read: scanned PDFs, phone photos, JPEG/PNG/HEIC and multi-page TIFF. PDFs and Office files that already contain text use that text (Tika, Poppler), with no OCR.
 - Per-page text stored as a Derived file; the Original file is never changed.
 - Signed PDFs get a text sidecar only.
@@ -1919,18 +1919,16 @@ Goal: what the second client needs. **Ends with:** the second-client gate (see �
 
 **Tests:** feature tests.
 
-#### W9.7 — Link-granted View and range filters
+#### W9.7 — Range filters
 
-**Status:** Partly done (the range filters are built, before Stage 3; Link-granted View waits for a decision about who may open a Project) · **Features:** F9.9, F9.10 · **Decisions:** D-071, D-093, D-183 · **Depends on:** W6.3, W2.5
+**Status:** Done 2026-12-22 (D-183), built before Stage 3 · **Features:** F9.10; F9.9 is dropped (D-184) · **Decisions:** D-071, D-183, D-184 · **Depends on:** W6.3, W2.5
 
-**Scope:** an admin can let a link type grant View to people who can open the Contact or Project; number and date range filters on type-specific details.
+**Scope:** number, amount and date range filters on type-specific details. A Link type that gives View was the other half of this item; the owner decided that only Folders give access (D-184).
 
 **Acceptance criteria**
-- [ ] With link-granted View on, a Project member sees the linked Document; with it off, they don't.
-- [ ] "Why can I see this?" names the link as the reason.
 - [x] Range filters work on custom number and date fields, and on amounts. Tests: `a_list_is_filtered_by_type_and_the_values_of_its_field`, `the_address_sets_the_filters_the_order_and_the_page`.
 
-**Tests:** feature tests; access-matrix test.
+**Tests:** feature tests; the Folder list browser flow.
 
 #### W9.8 — Quarterly drill and second-client gate review
 
@@ -2293,9 +2291,9 @@ Goal: AI help that stays opt-in and reviewed, Recordant Memory, and signing. All
 
 #### W14.6 — More reading engines
 
-**Status:** Pending · **Features:** F14.6 · **Decisions:** D-049 · **Depends on:** W4.8, PD-02
+**Status:** Pending · **Features:** F14.6 · **Decisions:** D-049, D-131, D-185 · **Depends on:** W4.8
 
-**Scope:** adds the engines PD-02 decides: picture and diagram descriptions through Claude (opt-in), and an optional self-hosted vision model (PaddleOCR-VL) on a GPU server; handwriting only through an opt-in engine. Added only when the benchmark shows a need.
+**Scope:** adds the later steps of D-185: picture and diagram descriptions through Claude (opt-in), and an optional self-hosted vision model (PaddleOCR-VL) on a GPU server; handwriting only through an opt-in engine. Added only when the benchmark shows a need.
 
 **Acceptance criteria**
 - [ ] The benchmark (W4.8) improves by the margin that justified the engine.

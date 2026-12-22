@@ -22,6 +22,8 @@
 | DWG / DXF (CAD) | **Store-only** | — | — | Ask for the PDF plot too |
 | Audio / video | **Store-only** | — | — | No conversion |
 | Macro-enabled Office files | **Store-only** + warning | — | — | |
-| EXE, scripts, HTML, SVG | **Reject** | — | — | No business need; attack risk |
+| SVG | **Accept** (D-186) | A PNG made from it after cleaning, never the SVG itself | — | Can carry harmful code |
+| Visio, draw.io | **Accept** (D-186) | — | Text is read for search | |
+| EXE, scripts, HTML | **Reject** | — | — | No business need; attack risk |
 
 **Size limits** (proposed): up to **1 GB per file** by browser upload (agreed floor ≥ 100 MB, D-026). Email intake is limited to about **35–40 MB per message** by the email services (R13 §7).

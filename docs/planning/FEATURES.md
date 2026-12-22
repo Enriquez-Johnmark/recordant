@@ -109,7 +109,7 @@ Everything Recordant will do, from the first line of code to the final product, 
 | F3.5 | Password-protected files | Held; a company admin may accept the risk (logged); "Encrypted" badge, no preview or search | D-048 |
 | F3.6 | Tool isolation | Each file tool (ClamAV, Gotenberg/LibreOffice, Tika, Poppler, Tesseract, libvips) in its own unprivileged container, with no network and with limits; a separate ClamAV updater | D-051, D-110f |
 | F3.7 | Processing server | Workers on their own server with their own settings and a limited database user | D-077, D-099 |
-| F3.8 | File formats | Full support for PDF, scans, Office, images (including HEIC and multi-page TIFF) and email; store-only for archives, CAD, audio/video and macro files; others rejected | D-044 |
+| F3.8 | File formats | Full support for PDF, scans, Office, images (including HEIC and multi-page TIFF) and email; SVG shown only as a cleaned picture; the text of Visio and draw.io files is read; store-only for archives, CAD, audio/video and macro files; others rejected | D-044, D-186 |
 | F3.9 | Previews | Server-made page images for PDF, images, Office and email | D-044 |
 | F3.10 | Downloads | Separate download domain through a CDN, 5-minute signed links, forced download, safe headers; permission checked every time | D-054, D-103 |
 | F3.11 | Inbox | List with a waiting count; filing panel beside the list; the next item is selected after filing | D-111, D-112 |
@@ -127,7 +127,7 @@ Everything Recordant will do, from the first line of code to the final product, 
 
 | ID | Feature | Details | From |
 |---|---|---|---|
-| F4.1 | OCR engine | Self-hosted OCRmyPDF + Tesseract 5 with English and Filipino (`eng+fil`); Cebuano (`ceb`) as a per-company option | D-049 |
+| F4.1 | OCR engine | Self-hosted Docling with PaddleOCR for text, tables and charts, in English and Filipino; OCRmyPDF + Tesseract 5 for the searchable PDF, and for Cebuano (`ceb`) as a per-company option | D-049, D-185 |
 | F4.2 | What gets OCR'd | Scanned PDFs, phone photos, JPEG/PNG/HEIC and multi-page TIFF. PDFs and Office files that already contain text use that text (Tika, Poppler) with no OCR | D-044, D-049 |
 | F4.3 | Page clean-up | Automatic rotation and deskew before OCR | **New** |
 | F4.4 | Text stored separately | Per-page text is a Derived file; the Original file is never changed | D-026, D-031 |
@@ -233,7 +233,7 @@ Everything Recordant will do, from the first line of code to the final product, 
 | F9.6 | "OCR quality low" flag | From page confidence (F4.8) | D-090 |
 | F9.7 | Searchable PDF/A copy | For unsigned scans | D-049, D-090 |
 | F9.8 | Self-service export button | Company admins export without our help | D-090 |
-| F9.9 | Link-granted View | An admin can let a link type grant View to people who can open the Contact or Project | D-093 |
+| F9.9 | ~~Link-granted View~~ | **Dropped:** only Folders give access | D-184 |
 | F9.10 | Range filters on custom fields | Number and date ranges on type-specific details | D-071 |
 | F9.11 | Quarterly drill | The second drill before the second client | D-085, D-109 |
 
@@ -306,7 +306,7 @@ Each pack adds Document types and fields, a Folder template, the right word for 
 | F14.3 | Auto-split scans | Splits one batch scan into Documents at blank pages or separator sheets | **New** |
 | F14.4 | Barcodes and QR codes | Reads them into details | **New** |
 | F14.5 | Table extraction | Line items from invoices and statements | **New** |
-| F14.6 | More OCR engines | PaddleOCR (self-hosted), then opt-in Azure Read, only if the benchmark requires them; handwriting through the opt-in engine | D-049 |
+| F14.6 | More reading engines | Opt-in picture and diagram descriptions by the Claude API; a larger self-hosted model on a GPU server, only if the benchmark requires it; handwriting through an opt-in engine | D-049, D-131, D-185 |
 | F14.7 | Unlock encrypted files | A password-unlock that makes a searchable Derived copy | D-048 |
 | F14.8 | Per-user search suggestions | Built only from Documents the user can open | D-067 |
 | F14.9 | E-signatures | Sign and request signatures, after legal research | D-014 |

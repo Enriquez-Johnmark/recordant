@@ -76,7 +76,7 @@ Items marked **New** in FEATURES.md are a **Recommendation**. Each is confirmed 
 |---|---|---|
 | **Must, own pilot** | Epics E1–E10 | Stages 0–7. Guard and isolation suite → Stage 1; Documents and Folders → Stage 2; capture and file pipeline → Stage 3; search and OCR → Stage 4; log and integrity → Stage 5; Links → Stage 6 (now to Contacts and Projects, D-120); admin, export, backup and ops → Stage 7 |
 | **Must, first client** | Digest, fixity, locked backups, first drill, MFA for admins, exit test, company privacy tasks | Stage 8 (some parts built in Stages 5 and 7) |
-| **Should** (D-090, D-093, D-095) | Stale-draft warning, Related documents, history and Trash search, Taglish synonyms, low-OCR flag, PDF/A copy, export button, link-granted View, Support-access workflow | Stage 9 |
+| **Should** (D-090, D-093, D-095) | Stale-draft warning, Related documents, history and Trash search, Taglish synonyms, low-OCR flag, PDF/A copy, export button, Support-access workflow | Stage 9 |
 | **Should** (D-094) | Scan-to-email | Stage 10 (F10.5), after the copier check (OQ-019) |
 | **Could** | Accounting-firm pack | Stage 13 (F13.1) |
 | **Next release** | Approval chains, reminders, document requests | Stage 10 |
@@ -227,7 +227,7 @@ Grilling Round 17, Q6, Q7, Q10, Q11 ([REPLAN-STANDALONE.md](../REPLAN-STANDALONE
 | D-127 | Own pilot first on the live app; first-client criteria (amends D-108) |
 | D-090 | Conveniences moved out of the first release (now Stage 9) |
 | D-092 | Inbox visibility: capturer and Inbox reviewers; rejected items deleted after 30 days |
-| D-093 | Folders alone grant access; link-granted View comes later (now Stage 9) |
+| D-093 | Folders alone grant access; link-granted View was dropped (D-184) |
 | D-094 | No own mail service; scan-to-email after the copier check (now Stage 10) |
 | D-095 | First client: no staff access to content |
 | D-097 | Usage measured and shown, not enforced |
