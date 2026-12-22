@@ -41,7 +41,7 @@ pub async fn safe_headers(storage: Section<Storage>, request: Request, next: Nex
             "camera=(), geolocation=(), microphone=(), payment=(), usb=()".to_owned(),
         ),
     ];
-    headers.extend((!from_vite(app.debug, Path::new("public"))).then(|| {
+    headers.extend((!from_vite(app.debug, Path::new("public/hot"))).then(|| {
         (
             "content-security-policy",
             policy(&nonce, &storage.upload_origin()),
@@ -66,8 +66,8 @@ pub async fn safe_headers(storage: Section<Storage>, request: Request, next: Nex
 
 /// Whether pages come from Vite's own server, which loads from and sends to
 /// another address. Only on a developer's machine, whatever file is there.
-fn from_vite(debug: bool, public: &Path) -> bool {
-    debug && public.join("hot").exists()
+fn from_vite(debug: bool, hot: &Path) -> bool {
+    debug && hot.exists()
 }
 
 fn policy(nonce: &str, storage: &str) -> String {
@@ -92,13 +92,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_a_developers_page_goes_without_the_policy() -> std::io::Result<()> {
-        let public = std::env::temp_dir().join(str::ulid().to_string());
-        std::fs::create_dir(&public)?;
-        assert!(!from_vite(true, &public));
-        std::fs::write(public.join("hot"), "http://localhost:5173")?;
-        assert!(from_vite(true, &public));
-        assert!(!from_vite(false, &public), "never in production");
-        std::fs::remove_dir_all(&public)
+    fn only_a_developers_page_goes_without_the_policy() {
+        let (there, missing) = (Path::new("Cargo.toml"), Path::new("public/nothing"));
+        assert!(from_vite(true, there));
+        assert!(!from_vite(true, missing));
+        assert!(!from_vite(false, there), "never in production");
     }
 }
