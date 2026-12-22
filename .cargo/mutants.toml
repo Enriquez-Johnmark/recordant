@@ -1,0 +1,11 @@
+# Changes that cannot alter what the critical code does, so no test can notice
+# them (ROADMAP Q3, D-173). Each has its reason. A change that survives for any
+# other reason needs a better assertion, never a line here.
+exclude_re = [
+    # activity::read looks in growing batches. These change only how many
+    # batches it takes: a batch that found nothing always ends the search, and
+    # one asked for nothing more adds nothing.
+    'src/activity\.rs:.*: replace \|\| with && in read$',
+    'src/activity\.rs:.*: replace < with > in read$',
+    'src/activity\.rs:.*: replace \* with \+ in read$',
+]

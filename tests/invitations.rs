@@ -312,6 +312,19 @@ async fn one_person_sends_at_most_twenty_an_hour(app: Application) -> laravel::R
     );
     mail.assert_queued_times::<InvitationEmail>(20);
 
+    // The limit is each person's own: someone else still sends.
+    let lea = fixtures::user("Lea", "lea@example.test").await?;
+    fixtures::member(pair.a.company, lea.id, "Admin").await?;
+    invitations::send(
+        &reentered(),
+        pair.a.company,
+        &lea,
+        "hers@example.test",
+        "H",
+        staff,
+    )
+    .await?;
+
     // A refused try does not count toward the limit; an hour later it works.
     app.travel(61.minutes());
     invitations::send(
@@ -558,6 +571,57 @@ async fn a_new_person_accepts_once_and_joins_only_the_inviting_company(
             .await?;
     assert_eq!(accounts, Some(1));
 
+    Ok(())
+}
+
+/// An admin cancels in the moment between reading the link and using it: the
+/// link no longer works, and leaves no account behind. Any other failure is
+/// never told as that. A test is one transaction, so a trigger cancels here.
+#[laravel::test]
+async fn a_link_cancelled_while_it_is_used_makes_no_account(
+    _app: Application,
+) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let viewer = role(pair.a.company, "Viewer").await?;
+    let mail = mail::fake();
+    invitations::send(
+        &reentered(),
+        pair.a.company,
+        &pair.both,
+        "ana@example.test",
+        "Ana",
+        viewer,
+    )
+    .await?;
+    let token = last_token(&mail);
+    let password = Password::from("a long new passphrase");
+    assert!(
+        invitations::accept_as_new_person(&token, "no\0name", &password)
+            .await
+            .is_err(),
+        "a fault was told as a link that no longer works"
+    );
+
+    db::query!(
+        "CREATE FUNCTION cancel_meanwhile() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$
+         BEGIN
+             UPDATE invitations SET cancelled_at = now() WHERE email = NEW.email;
+             RETURN NEW;
+         END $$"
+    )
+    .statement()
+    .await?;
+    db::query!(
+        "CREATE TRIGGER cancel_meanwhile AFTER INSERT ON users
+         FOR EACH ROW WHEN (NEW.email = 'ana@example.test') EXECUTE FUNCTION cancel_meanwhile()"
+    )
+    .statement()
+    .await?;
+    assert_eq!(
+        invitations::accept_as_new_person(&token, "Ana", &password).await?,
+        None
+    );
+    assert!(User::with_email("ana@example.test").await?.is_none());
     Ok(())
 }
 

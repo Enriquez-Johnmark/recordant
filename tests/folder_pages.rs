@@ -309,6 +309,25 @@ async fn creating_a_folder_needs_admin_at_the_top_and_manage_inside(
 }
 
 #[laravel::test]
+async fn a_folder_is_not_renamed_to_what_another_beside_it_is_called(
+    app: Application,
+) -> laravel::Result<()> {
+    let office = office().await?;
+    app.post(format!("/folders/{}/rename", office.contracts))
+        .acting_as(&office.pair.both)
+        .with_session(in_a(&office))
+        .from("/folders")
+        .form([("name", "PERSONNEL")])
+        .await
+        .assert_invalid_messages(&[("name", NAME_TAKEN)]);
+    assert_eq!(
+        logged(office.pair.a.company, "folder.renamed").await?,
+        vec![]
+    );
+    Ok(())
+}
+
+#[laravel::test]
 async fn renaming_and_deleting_need_manage(app: Application) -> laravel::Result<()> {
     let office = office().await?;
     let a = office.pair.a.company;

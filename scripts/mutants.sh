@@ -38,8 +38,8 @@ factors       | factors
 passkeys      | passkeys passkey_sign_in account_passkeys
 security      | security_log log_retention sign_in_log console_log
 chain         | hash_chain
-activity      | activity activity_page activity_words document_page access_log roles factors invitations
-versions      | versions version_states version_marking version_labels new_versions trash permanent_delete
+activity      | activity activity_page activity_words document_page access_log roles factors invitations sign_in_log contacts
+versions      | versions version_states version_marking version_labels new_versions trash permanent_delete document_page inbox
 storage       | uploads versions signatures headers permanent_delete
 trash         | trash trash_rules permanent_delete activity_words
 invitations   | invitations invitation_links invitation_records confidential_notices
