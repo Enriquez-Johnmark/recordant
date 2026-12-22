@@ -229,6 +229,9 @@ pub enum Event {
         reason: Reason,
     },
 
+    /// Rows of this log past their 2 years were deleted (W5.5, D-168).
+    OldRowsForgotten,
+
     // Our staff (W1.1, W1.4).
     CompanyCreated {
         staff: i64,
@@ -378,6 +381,7 @@ impl Event {
                     .company(Some(company))
                     .reason(reason)
             }
+            Self::OldRowsForgotten => Row::new("security_log.old_rows_deleted", None),
             Self::CompanyCreated { staff, company } => {
                 Row::new("console.company_created", Some(staff)).company(Some(company))
             }
@@ -442,6 +446,19 @@ pub async fn record(event: Event) -> laravel::Result<()> {
     .statement()
     .await?;
     Ok(())
+}
+
+/// Delete the rows past their 2 years, and say how many went (W5.5, D-168).
+/// The period is the database's: see 0042.
+///
+/// # Errors
+///
+/// Returns the query's error.
+pub async fn forget_old() -> laravel::Result<i64> {
+    let gone: Option<i64> = db::query!("SELECT forget_old_security_rows()")
+        .scalar()
+        .await?;
+    Ok(gone.unwrap_or(0))
 }
 
 /// Add an event whose outcome must stand whether or not it is logged: a

@@ -267,7 +267,6 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // below (W2.12, D-160).
         ("saved_filters", "DELETE,INSERT,SELECT"),
         // Our Security log: the app adds rows and never reads them (D-147).
-        ("security_log", "INSERT"),
         // The Folder a label suggests (W2.6): its Folder alone may change.
         ("sensitivity_folders", "DELETE,INSERT,SELECT"),
         ("sessions", rw),
@@ -303,6 +302,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge original_files: DELETE,SELECT".to_owned(),
         "recordant_purge projects: DELETE,SELECT".to_owned(),
         "recordant_purge saved_filters: DELETE,SELECT".to_owned(),
+        // Only rows past their 2 years, by policy and trigger (W5.5, D-168).
+        "recordant_purge security_log: DELETE".to_owned(),
         "recordant_purge sensitivity_folders: DELETE,SELECT".to_owned(),
         "recordant_purge uploads: DELETE,SELECT".to_owned(),
         "recordant_purge version_states: DELETE,SELECT".to_owned(),
@@ -414,6 +415,32 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "supplier",
             "tin",
             "updated_at"
+        ]
+    );
+
+    // The Security log's rows are added without their time, which is the
+    // database's own, and only that time is read, to delete by (W5.5).
+    let security_columns = strings(
+        r"SELECT grantee || ' ' || column_name || ': ' || string_agg(privilege_type, ',' ORDER BY privilege_type) AS v
+         FROM information_schema.column_privileges
+         WHERE table_name = 'security_log' AND grantee LIKE 'recordant\_%'
+         GROUP BY grantee, column_name
+         ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(
+        security_columns,
+        [
+            "recordant_app actor_id: INSERT",
+            "recordant_app company_id: INSERT",
+            "recordant_app device: INSERT",
+            "recordant_app event: INSERT",
+            "recordant_app id: INSERT",
+            "recordant_app ip: INSERT",
+            "recordant_app other_company_id: INSERT",
+            "recordant_app reason: INSERT",
+            "recordant_app subject_user_id: INSERT",
+            "recordant_purge occurred_at: SELECT",
         ]
     );
 
@@ -639,6 +666,8 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             // Why someone can open a Folder, and who can (W2.9, D-154).
             "folder_access_paths(bigint)",
             "folder_role_paths()",
+            // Deletes Security log rows past 2 years, and takes no date (W5.5).
+            "forget_old_security_rows()",
             "invitation_company(text)",
             // Pure checks a CHECK and a trigger call as the app (W2.3).
             "names_are_tidy(text[],integer)",

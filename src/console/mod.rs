@@ -1,6 +1,20 @@
-//! Console commands.
+//! Console commands, and what runs on its own every night.
+
+use laravel::schedule::{self, Schedule};
 
 pub mod activity_chain;
 pub mod database_login;
+pub mod retention;
 pub mod staff;
 pub mod two_step;
+
+/// The server runs `schedule:run` every minute. Times are UTC: Manila is
+/// always eight hours ahead.
+#[schedule::tasks]
+fn schedule(schedule: &mut Schedule) {
+    // 02:20 in Manila (W5.5, D-168).
+    schedule
+        .command("security:forget-old")
+        .daily_at("18:20")
+        .on_one_runner();
+}
