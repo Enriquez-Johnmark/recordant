@@ -297,6 +297,14 @@ scripts/mutants.sh access
 
 GitHub runs it on what a push changed, and on all of it weekly: [`.github/workflows/mutants.yml`](.github/workflows/mutants.yml).
 
+OWASP ZAP attacks the running app through the browser flows (Q6, D-178). It needs what they need, Java, and [ZAP](https://www.zaproxy.org/download/) 2.17.0 unpacked somewhere; it empties the local database, attacks nothing but `127.0.0.1`, and takes about 1 to 3 minutes for each flow:
+
+```bash
+ZAP_HOME=/opt/ZAP_2.17.0 scripts/attack.sh --attack contacts
+```
+
+GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack.yml`](.github/workflows/attack.yml).
+
 ## Where things are in the code
 
 | Path | What |

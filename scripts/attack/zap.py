@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""What scripts/attack.sh asks of a running ZAP (Q6, D-178).
+
+  zap.py wait       until it answers
+  zap.py attack F   send every request recorded so far again, with attacks in
+                    it, while flow F's app and database are still there
+  zap.py report     what was found; fails for anything not accepted below
+"""
+
+import json
+import os
+import re
+import sys
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+ZAP = os.environ.get("ZAP_PROXY", "http://127.0.0.1:8090")
+APP = "http://127.0.0.1:8000"
+SITE = re.compile(r"^http://(?:127\.0\.0\.1|localhost):8000(?:/|$)")
+
+# What the attacks look for: the faults an app like ours could have. The rest
+# of ZAP's rules are for other databases, servers and frameworks.
+ATTACKS = {
+    6: "path traversal",
+    7: "remote file inclusion",
+    20019: "redirect to another site",
+    30002: "format strings",
+    40003: "header injection",
+    40008: "tampered parameters",
+    40012: "script, reflected",
+    40014: "script, stored",
+    40016: "script, stored (its start)",
+    40017: "script, stored (its search)",
+    40018: "SQL injection",
+    40022: "SQL injection, PostgreSQL by time",
+    40034: ".env files",
+    90019: "server-side code",
+    90020: "commands",
+    90035: "server-side templates",
+}
+
+# What would end the sessions the other requests are sent with: signing out,
+# and wrong passwords and codes, which lock the person out.
+LEFT_OUT = [
+    r".*/logout$",
+    r".*/login.*",
+    r".*/reentry.*",
+    r".*/account/(password|sessions|devices).*",
+    r".*/companies/.*/switch.*",
+    r".*/build/.*",
+]
+
+# Findings we accept: the name, where (the address, a space, the parameter)
+# and why.
+ACCEPTED: list[tuple[str, str, str]] = [
+    ("CSP: style-src unsafe-inline", r"", "the notification library adds inline styles; scripts stay ours alone (D-170)"),
+    ("Cookie No HttpOnly Flag", r" XSRF-TOKEN$", "our own scripts read this one; the session's cookie is HttpOnly (tests/headers.rs)"),
+    (
+        "Cross Site Scripting Weakness (Persistent in JSON Response)",
+        r"",
+        "what was typed comes back as typed, in JSON; the page writes it as text",
+    ),
+]
+
+
+def ask(path: str, **given: str | int) -> dict:
+    url = f"{ZAP}/JSON/{path}/?{urllib.parse.urlencode(given)}"
+    # Straight to it, whatever proxy the machine has.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(url, timeout=60) as answer:
+        return json.load(answer)
+
+
+def wait() -> int:
+    for _ in range(120):
+        try:
+            print(f"ZAP {ask('core/view/version')['version']}")
+            break
+        except OSError:
+            time.sleep(1)
+    else:
+        print("ZAP did not start")
+        return 1
+    # Chosen from what is seen, never followed: ZAP's own spider is not used,
+    # and `attack` names our app alone.
+    ask("ascan/action/setOptionThreadPerHost", Integer=6)
+    ask("ascan/action/disableAllScanners")
+    ask("ascan/action/enableScanners", ids=",".join(map(str, ATTACKS)))
+    for left_out in LEFT_OUT:
+        ask("ascan/action/excludeFromScan", regex=left_out)
+    return 0
+
+
+def read() -> None:
+    """Until every recorded answer has been read for faults."""
+    while int(ask("pscan/view/recordsToScan")["recordsToScan"]) > 0:
+        time.sleep(1)
+
+
+def found_file() -> Path:
+    return Path(os.environ["FLOWS_DIR"], "found.jsonl")
+
+
+def attack(flow: str) -> int:
+    """Send each of `flow`'s requests again. Fails when the app had an error
+    of its own, in the flow or under attack."""
+    read()
+    sites = [site for site in ask("core/view/sites")["sites"] if SITE.match(site)]
+    signed_out = asked = 0
+    for site in sites:
+        scan = ask("ascan/action/scan", url=site, recurse="true")["scan"]
+        while int(ask("ascan/view/status", scanId=scan)["status"]) < 100:
+            time.sleep(2)
+        sent = ask("ascan/view/messagesIds", scanId=scan)["messagesIds"]
+        for one in sent[:: max(1, len(sent) // 100)]:
+            answer = ask("core/view/message", id=one)["message"]["responseHeader"]
+            asked += 1
+            signed_out += bool(re.search(r"(?im)^location: \S*/login$", answer))
+    log = Path(os.environ["FLOWS_DIR"], f"{flow}-web.log").read_text(encoding="utf-8", errors="replace")
+    answers = re.findall(r"^(?:GET|POST|PUT|PATCH|DELETE) +(\d{3}) +(\S+)", log, re.M)
+    errors = sorted({path for status, path in answers if status.startswith("5")})
+    print(f"{flow}: {len(answers)} answers, {len(errors)} addresses answered with an error of the app's own")
+    for path in errors[:20]:
+        print(f"    {path}")
+    # The next flow has a database of its own, where these requests mean
+    # nothing. Forgetting them forgets what the attacks found, so that is
+    # written down first.
+    with found_file().open("a", encoding="utf-8") as kept:
+        for alert in ask("alert/view/alerts")["alerts"]:
+            kept.write(json.dumps(alert) + "\n")
+    for site in sites:
+        ask("core/action/deleteSiteNode", url=site)
+    # Attacks on the sign-in page alone would find nothing and prove nothing.
+    if signed_out * 2 > asked:
+        print(f"    {signed_out} of {asked} attacks looked at were sent to sign in: they reached no page")
+        return 1
+    return int(bool(errors))
+
+
+def report() -> int:
+    read()
+    all_of_them = ask("alert/view/alerts")["alerts"]
+    if found_file().exists():
+        all_of_them += [json.loads(line) for line in found_file().read_text(encoding="utf-8").splitlines()]
+    # One found after a flow is still there after the next.
+    alerts = {json.dumps([a["pluginId"], a["name"], a["method"], a["url"], a["param"], a["attack"]]): a for a in all_of_them}
+    found: dict[tuple[int, str, str], list[dict]] = {}
+    for alert in alerts.values():
+        if alert["risk"] == "Informational" or not SITE.match(alert["url"]):
+            continue
+        key = (int(alert["pluginId"]), alert["risk"], alert["name"])
+        found.setdefault(key, []).append(alert)
+    wrong = 0
+    for (rule, risk, name), alerts in sorted(found.items()):
+        left = [a for a in alerts if not any(name == n and re.search(where, f"{a['url']} {a['param']}") for n, where, _ in ACCEPTED)]
+        print(f"{'accepted' if not left else risk}: {name} (rule {rule}), {len(alerts)} times")
+        for alert in left[:5]:
+            print(f"    {alert['method']} {alert['url']} {alert['param']!r} {alert['attack'][:80]!r} {alert['evidence'][:80]!r}")
+        wrong += bool(left)
+    pages = int(ask("core/view/numberOfMessages")["numberOfMessages"])
+    print(f"{pages} requests seen, {wrong} kinds of finding to look at")
+    if pages < 100:
+        print("Too few: the flows did not go through ZAP")
+        return 1
+    return int(wrong > 0)
+
+
+if __name__ == "__main__":
+    sys.exit({"wait": wait, "attack": attack, "report": report}[sys.argv[1]](*sys.argv[2:]))

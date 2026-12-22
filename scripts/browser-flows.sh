@@ -11,6 +11,7 @@
 #        scripts/browser-flows.sh inbox ...  only those
 #        FLOWS_DIR=/tmp/x                    where screenshots and logs go
 #        BROWSER=firefox                     or webkit; Chromium when not given
+#        AFTER_FLOW=command                  run after each flow, before its app stops
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -65,7 +66,8 @@ start() {
 }
 
 run() {
-  prepare "$1" && start "$1" && timeout --kill-after=10 300 node "tests/browser/$1-flow.cjs" "$out/$1"
+  prepare "$1" && start "$1" && timeout --kill-after=10 300 node "tests/browser/$1-flow.cjs" "$out/$1" &&
+    ${AFTER_FLOW:-true} "$1"
 }
 
 flows=("$@")

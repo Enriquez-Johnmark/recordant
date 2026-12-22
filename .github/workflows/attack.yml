@@ -1,0 +1,144 @@
+# OWASP ZAP against our own running app (ROADMAP Q6, D-178): the browser
+# flows run through it, and each of their requests is sent again with attacks
+# in it. The app, its database and its storage are this runner's own, with
+# made-up data. The same script runs it locally: scripts/attack.sh.
+name: Attacks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - scripts/attack.sh
+      - scripts/attack/**
+      - .github/workflows/attack.yml
+  schedule:
+    # Weekly, away from the others.
+    - cron: "17 3 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: attack-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build the app and its pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Build
+        run: |
+          npm ci
+          npx vite build
+          cargo build --locked --bin recordant
+          tar czf "$RUNNER_TEMP/app.tar.gz" target/debug/recordant public/build
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: app
+          path: ${{ runner.temp }}/app.tar.gz
+          retention-days: 1
+
+  attack:
+    name: Attacks (${{ matrix.part }}/3)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: recordant
+          POSTGRES_PASSWORD: recordant
+          POSTGRES_DB: recordant
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U recordant"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      FLOWS_DIR: ${{ github.workspace }}/attack-results
+      PART: ${{ matrix.part }}/3
+      # A fixed version, and what its file must be.
+      ZAP_VERSION: "2.17.0"
+      ZAP_SHA256: efe799aaa3627db683b43f00c9c210aea0b75c00cc8f0a0f0434d12bb3ddde5a
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: app
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install ZAP, the browser and the npm packages
+        run: |
+          tar xzf app.tar.gz
+          npm ci
+          npx playwright install --with-deps chromium
+          command -v psql || { sudo apt-get update -q && sudo apt-get install -y -q postgresql-client; }
+          curl -sSfL -o "$RUNNER_TEMP/zap.tar.gz" "https://github.com/zaproxy/zaproxy/releases/download/v$ZAP_VERSION/ZAP_${ZAP_VERSION}_Linux.tar.gz"
+          echo "$ZAP_SHA256  $RUNNER_TEMP/zap.tar.gz" | sha256sum --check
+          tar xzf "$RUNNER_TEMP/zap.tar.gz" -C "$RUNNER_TEMP"
+
+      - name: Start S3-compatible storage and create the buckets
+        run: |
+          python -m pip install --quiet "moto[server]==5.2.7"
+          moto_server -H 127.0.0.1 -p 9000 > "$RUNNER_TEMP/moto.log" 2>&1 &
+          for i in $(seq 1 30); do
+            python -c "import socket; socket.create_connection(('127.0.0.1', 9000), 1)" 2>/dev/null && break
+            sleep 1
+          done
+          python scripts/s3-setup.py
+
+      - name: Environment files
+        run: |
+          cp .env.example .env
+          cp .env.worker.example .env.worker
+          ./target/debug/recordant key:generate
+
+      - name: Every flow through ZAP, then its requests again with attacks
+        run: ZAP_HOME="$RUNNER_TEMP/ZAP_$ZAP_VERSION" scripts/attack.sh --attack --part "$PART"
+
+      # Made-up data only (scripts/demo-seed.sql).
+      - name: Keep the logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: results-${{ matrix.part }}
+          path: attack-results
+          retention-days: 7
