@@ -18,7 +18,7 @@ use app::abilities::Ability;
 use app::activity::{self, Access, Origin};
 use app::models::User;
 use app::testing::fixtures;
-use app::testing::look_alike::{self, Pair};
+use app::testing::look_alike::{self, Pair, Side};
 use laravel::db;
 use laravel::http::client::Attachment;
 use laravel::str::Ulid;
@@ -208,6 +208,60 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     ("GET", "/inbox", Sweep::OnlyOwn, Some(Ability::Use)),
     ("GET", "/people", Sweep::OnlyOwn, Some(Ability::Admin)),
+    // The members, the roles and the company's settings (W7.1, D-165).
+    (
+        "POST",
+        "/people/{member}/role",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/people/{member}/deactivated",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/people/{member}/two-step-reset",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    ("GET", "/roles", Sweep::OnlyOwn, Some(Ability::Admin)),
+    (
+        "POST",
+        "/roles",
+        Sweep::NoCompanyData(
+            "adds a role to the signed-in company; takes no id (tests/roles_page.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/roles/{role}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "DELETE",
+        "/roles/{role}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "GET",
+        "/company-settings",
+        Sweep::OnlyOwn,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/company-settings",
+        Sweep::NoCompanyData(
+            "sets the signed-in company's idle time; takes no id (tests/company_settings.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
     ("GET", "/activity", Sweep::OnlyOwn, Some(Ability::Admin)),
     (
         "POST",
@@ -1088,6 +1142,39 @@ async fn call_as(
                 .form([("credential", "{}")])
                 .await
         }
+        ("POST", "/people/{member}/role") => {
+            let role: Option<Ulid> =
+                db::query!("SELECT id FROM roles WHERE company_id = {company} AND name = 'Viewer'")
+                    .scalar()
+                    .await
+                    .expect("a role");
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("role", role.expect("Viewer").to_string())])
+                .await
+        }
+        ("POST", "/people/{member}/deactivated") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .json(json!({ "deactivated": true }))
+                .await
+        }
+        ("POST", "/roles" | "/roles/{role}") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .json(json!({ "name": "Taken over", "abilities": ["use", "admin"] }))
+                .await
+        }
+        ("POST", "/company-settings") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .json(json!({ "idle_minutes": 15 }))
+                .await
+        }
         ("POST", "/people/invitations") => {
             // Any well-formed role id: the ability check comes first.
             app.post(uri)
@@ -1107,6 +1194,7 @@ async fn call_as(
             | "/console/companies/{company}/admin-invitation"
             | "/console/companies/{company}/admin-invitation/resend"
             | "/people/invitations/{invitation}/resend"
+            | "/people/{member}/two-step-reset"
             | "/contacts/{contact}/restore"
             | "/documents/{document}/trash"
             | "/versions/{version}/trash"
@@ -1132,6 +1220,20 @@ fn with_id(route: &str, id: Ulid) -> String {
     uri
 }
 
+/// `route` with each of a company's `ids`, or, for one that takes a person,
+/// with its colleague, who works there and nowhere else (W7.1).
+async fn filled(route: &str, ids: &[Ulid], side: &Side) -> laravel::Result<Vec<String>> {
+    if !route.contains("{member}") {
+        return Ok(ids.iter().map(|id| with_id(route, *id)).collect());
+    }
+    let email = side.colleague_email;
+    let colleague: Option<i64> = db::query!("SELECT id FROM users WHERE email = {email}")
+        .scalar()
+        .await?;
+    let colleague = colleague.expect("the colleague").to_string();
+    Ok(vec![route.replace("{member}", &colleague)])
+}
+
 /// A Document in each company's Trash (W2.10), and a Draft of its Lease
 /// contract there on its own, so a route that takes only what is in Trash is
 /// swept with something it would otherwise accept. Returns each company's.
@@ -1152,8 +1254,9 @@ async fn trash_in_both(pair: &Pair) -> laravel::Result<[Vec<Ulid>; 2]> {
 }
 
 /// One open invitation in each company (W1.4), to the same address, so only
-/// the company filter tells them apart, and something in each Trash. Returns
-/// each company's ids with these.
+/// the company filter tells them apart, something in each Trash, and a role
+/// of each company's own (W7.1). Returns each company's ids with these: the
+/// role first, the invitation last.
 async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> {
     let mut ids = Vec::new();
     let trashed = trash_in_both(pair).await?;
@@ -1178,6 +1281,7 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
         let mut side_ids = side.ids();
         side_ids.extend(trashed);
         side_ids.push(id);
+        side_ids.insert(0, fixtures::role(company, "Clerk", &["use"]).await?);
         ids.push(side_ids);
     }
     let b = ids.pop().expect("B's ids");
@@ -1191,6 +1295,8 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         "/inbox" => pair.a.ready_upload.to_string(),
         // The People page lists A's open invitation (the last id).
         "/people" => a_ids.last().expect("A's invitation").to_string(),
+        "/roles" => a_ids[0].to_string(),
+        "/company-settings" => format!("\"settings\":{{\"name\":\"{}\"", pair.a.name),
         // The Folders page lists A's Contracts Folder.
         "/folders" => pair.a.folders[1].to_string(),
         "/contacts" | "/contacts/find" => pair.a.contacts[0].to_string(),
@@ -1241,6 +1347,7 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'log', (SELECT json_agg(l ORDER BY l.id) FROM activity_log l WHERE l.company_id = {company}),
             'payloads', (SELECT json_agg(p ORDER BY p.entry_id) FROM activity_payloads p WHERE p.company_id = {company}),
             'chain', (SELECT json_agg(h ORDER BY h.position) FROM activity_chain h WHERE h.company_id = {company}),
+            'roles', (SELECT json_agg(r ORDER BY r.id) FROM roles r WHERE r.company_id = {company}),
             'members', (SELECT json_agg(m ORDER BY m.user_id) FROM memberships m WHERE m.company_id = {company}),
             'invitations', (SELECT json_agg(i ORDER BY i.id) FROM invitations i WHERE i.company_id = {company}),
             'company', (SELECT row_to_json(c) FROM companies c WHERE c.id = {company}),
@@ -1297,14 +1404,13 @@ async fn company_a_never_reaches_company_b(app: Application) -> laravel::Result<
                         "{method} {route} names no ability without a written reason"
                     );
                 }
-                for id in &foreign {
+                for uri in filled(route, &foreign, &pair.b).await? {
                     // Passkey options allow 20 a minute per person (W1.5), and
                     // the sweep sends one per id of company B: let a minute
                     // pass between them, so the 404 is the route's own.
                     if *route == "/companies/{company}/switch/passkey/options" {
                         app.travel(61.seconds());
                     }
-                    let uri = with_id(route, *id);
                     let response = call(&app, &pair, method, route, &uri).await;
                     assert_eq!(
                         response.status().as_u16(),
@@ -1409,7 +1515,7 @@ async fn a_role_without_the_ability_reaches_nothing(app: Application) -> laravel
         }
         let Some(ability) = needs else { continue };
         let uris: Vec<String> = if route.contains('{') {
-            a_ids.iter().map(|id| with_id(route, *id)).collect()
+            filled(route, &a_ids, &pair.a).await?
         } else {
             vec![(*route).to_owned()]
         };
@@ -1456,7 +1562,7 @@ async fn an_unverified_person_reaches_no_company_route(app: Application) -> lara
             continue;
         }
         let uris: Vec<String> = if route.contains('{') {
-            a_ids.iter().map(|id| with_id(route, *id)).collect()
+            filled(route, &a_ids, &pair.a).await?
         } else {
             vec![(*route).to_owned()]
         };

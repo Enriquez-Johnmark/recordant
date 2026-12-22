@@ -3,9 +3,9 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    account, activity, auth, authenticator, console, contacts, document_types, documents, folders,
-    home, inbox, invitations, passkeys, passwords, people, projects, reentry, saved_filters,
-    switching, trash, uploads, verification, versions,
+    account, activity, auth, authenticator, company_settings, console, contacts, document_types,
+    documents, folders, home, inbox, invitations, passkeys, passwords, people, projects, reentry,
+    roles, saved_filters, switching, trash, uploads, verification, versions,
 };
 use crate::http::middleware::{end_long_sessions, refuse_other_companies_tabs, require_staff};
 
@@ -235,6 +235,17 @@ pub fn routes(route: &mut Router) {
                 route.post("/people/invitations", people::invite);
                 route.post("/people/invitations/{invitation}/resend", people::resend);
                 route.delete("/people/invitations/{invitation}", people::cancel);
+                // The members, their roles and the company's settings (W7.1,
+                // D-165): admins, with a password re-entry for each change.
+                route.post("/people/{member}/role", people::change_role);
+                route.post("/people/{member}/deactivated", people::set_deactivated);
+                route.post("/people/{member}/two-step-reset", people::reset_two_step);
+                route.get("/roles", roles::index);
+                route.post("/roles", roles::store);
+                route.post("/roles/{role}", roles::update);
+                route.delete("/roles/{role}", roles::destroy);
+                route.get("/company-settings", company_settings::show);
+                route.post("/company-settings", company_settings::update);
 
                 // Switching company (W1.5, D-146): a fresh second step each
                 // time. Wrong answers share sign-in's five a minute and count

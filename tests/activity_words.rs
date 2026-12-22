@@ -285,6 +285,21 @@ fn what_happens_to_people_and_settings_is_one_plain_sentence() {
         told("role.abilities_changed", &abilities, &Names::default()).changes,
         [changed("Can", Some("Work here"), Some("Work here, Export"))]
     );
+    let idle = json!({ "old": 60, "new": 15 });
+    assert_eq!(
+        told("company.idle_time_changed", &idle, &Names::default()).changes,
+        [changed("Idle time", Some("60 minutes"), Some("15 minutes"))]
+    );
+    let clerk = json!({ "name": "Clerk", "abilities": ["use", "inbox_review"] });
+    let notes = |action: &str| told(action, &clerk, &Names::default()).notes;
+    assert_eq!(
+        notes("role.created"),
+        ["It can: Work here, Review everyone’s Inbox"]
+    );
+    assert_eq!(
+        notes("role.deleted"),
+        ["It could: Work here, Review everyone’s Inbox"]
+    );
 }
 
 #[test]
@@ -534,6 +549,42 @@ fn who_can_open_a_folder_is_said_by_name() {
             "member.two_step_reset",
             json!({ "user_id": 1 }),
             "reset the two-step sign-in of Jose",
+        ),
+        // People and roles (W7.1, D-165).
+        (
+            "member.deactivated",
+            json!({ "user_id": 1, "role": "Staff" }),
+            "deactivated Jose (Staff)",
+        ),
+        ("member.deactivated", Value::Null, "deactivated someone"),
+        (
+            "member.reactivated",
+            json!({ "user_id": 1, "role": "Staff" }),
+            "reactivated Jose (Staff)",
+        ),
+        ("member.reactivated", Value::Null, "reactivated someone"),
+        (
+            "role.created",
+            json!({ "name": "Clerk", "abilities": ["use"] }),
+            "added the role Clerk",
+        ),
+        ("role.created", Value::Null, "added a role"),
+        (
+            "role.deleted",
+            json!({ "name": "Clerk", "abilities": ["use"] }),
+            "deleted the role Clerk",
+        ),
+        ("role.deleted", Value::Null, "deleted a role"),
+        (
+            "role.renamed",
+            json!({ "old": "Viewer", "new": "Guest" }),
+            "renamed the role Viewer to Guest",
+        ),
+        ("role.renamed", Value::Null, "renamed a role"),
+        (
+            "company.idle_time_changed",
+            json!({ "old": 60, "new": 15 }),
+            "changed how long people may be idle before they are signed out",
         ),
     ] {
         assert_eq!(did(action, values), sentence);

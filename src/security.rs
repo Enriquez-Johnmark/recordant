@@ -62,6 +62,8 @@ pub enum Reason {
     Locked,
     /// The person's companies are all suspended (W1.1).
     CompanySuspended,
+    /// The person is deactivated in every company of theirs (W7.1).
+    Deactivated,
     /// The person's role lacks this ability (W1.8).
     Missing(Ability),
     /// The person can View the Folder but does not hold this level (W2.7).
@@ -87,6 +89,7 @@ impl Reason {
             Self::WrongCode => "wrong_code".to_owned(),
             Self::Locked => "locked".to_owned(),
             Self::CompanySuspended => "company_suspended".to_owned(),
+            Self::Deactivated => "deactivated".to_owned(),
             Self::Missing(ability) => format!("ability:{}", ability.name()),
             Self::FolderLevel(level) => format!("folder:{}", level.name()),
             Self::NotStaff => "not_staff".to_owned(),

@@ -9,8 +9,9 @@
 //!
 //! A request without the header (a typed address or a bookmark) opens in the
 //! current company. Someone working in a company that has since been
-//! suspended is first moved to their next active company, and the request
-//! is refused the same way, with a message that says so.
+//! suspended, or that has deactivated them (W7.1), is first moved to their
+//! next active company, and the request is refused the same way, with a
+//! message that says so.
 
 use laravel::auth::Authenticated;
 use laravel::http::{Method, Next, Request, Response, middleware};
@@ -42,9 +43,17 @@ pub async fn refuse_other_companies_tabs(
     // Working out the company also keeps it in the session, so a company the
     // person joins on this request never takes its place without a switch.
     let message = match tenancy::move_off_unavailable(&session, user.id).await? {
-        Some(Moved { suspended, to }) => Some(match suspended {
-            Some(old) => format!("{old} is suspended; you're now in {}.", to.name),
-            None => format!("You're now in {}.", to.name),
+        Some(Moved {
+            suspended,
+            deactivated,
+            to,
+        }) => Some(match (deactivated, suspended) {
+            (Some(old), _) => format!(
+                "Your access to {old} has been turned off; you're now in {}.",
+                to.name
+            ),
+            (None, Some(old)) => format!("{old} is suspended; you're now in {}.", to.name),
+            (None, None) => format!("You're now in {}.", to.name),
         }),
         None => match (sent, tenancy::working(&session, user.id).await?) {
             (Some(sent), Some((current, _))) if sent.parse::<Ulid>().ok() != Some(current.id) => {

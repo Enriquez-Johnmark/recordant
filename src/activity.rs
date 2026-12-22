@@ -382,6 +382,30 @@ pub enum Event<'a> {
         old: Vec<String>,
         new: Vec<String>,
     },
+    /// The company added a role of its own (W7.1).
+    RoleCreated {
+        role: Ulid,
+        name: &'a str,
+        abilities: Vec<String>,
+    },
+    /// A role got another name (W7.1).
+    RoleRenamed {
+        role: Ulid,
+        old: &'a str,
+        new: &'a str,
+    },
+    /// A role nobody had was deleted (W7.1).
+    RoleDeleted {
+        role: Ulid,
+        name: &'a str,
+        abilities: Vec<String>,
+    },
+    /// An admin ended a member's access (W7.1).
+    MemberDeactivated { member: i64, role: &'a str },
+    /// An admin gave a deactivated person their access back (W7.1).
+    MemberReactivated { member: i64, role: &'a str },
+    /// The company chose another idle time, in minutes (W7.1).
+    IdleTimeChanged { old: i16, new: i16 },
     /// A company admin reset a member's two-step sign-in (W1.6).
     TwoStepReset { removed: TwoStepRemoved },
     /// Our operator reset someone's two-step sign-in (`mfa:reset`, W1.6).
@@ -908,6 +932,50 @@ impl Event<'_> {
                 "role",
                 Some(*role),
                 json!({ "name": name, "old": old, "new": new }),
+            ),
+            Self::RoleCreated {
+                role,
+                name,
+                abilities,
+            } => (
+                "role.created",
+                "role",
+                Some(*role),
+                json!({ "name": name, "abilities": abilities }),
+            ),
+            Self::RoleRenamed { role, old, new } => (
+                "role.renamed",
+                "role",
+                Some(*role),
+                json!({ "old": old, "new": new }),
+            ),
+            Self::RoleDeleted {
+                role,
+                name,
+                abilities,
+            } => (
+                "role.deleted",
+                "role",
+                Some(*role),
+                json!({ "name": name, "abilities": abilities }),
+            ),
+            Self::MemberDeactivated { member, role } => (
+                "member.deactivated",
+                "user",
+                None,
+                json!({ "user_id": member, "role": role }),
+            ),
+            Self::MemberReactivated { member, role } => (
+                "member.reactivated",
+                "user",
+                None,
+                json!({ "user_id": member, "role": role }),
+            ),
+            Self::IdleTimeChanged { old, new } => (
+                "company.idle_time_changed",
+                "company",
+                None,
+                json!({ "old": old, "new": new }),
             ),
             Self::TwoStepReset { removed } => (
                 "member.two_step_reset",

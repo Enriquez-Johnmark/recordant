@@ -70,6 +70,8 @@ pub struct GrantRow {
     name: String,
     /// A person's email address; none for a role.
     email: Option<String>,
+    /// The person is deactivated, so the grant opens nothing (W7.1).
+    deactivated: bool,
     level: String,
 }
 
@@ -259,6 +261,7 @@ async fn access_panel(
     let people = db::query!(
         tx,
         "SELECT u.id, u.name, u.email FROM memberships m JOIN users u ON u.id = m.user_id
+         WHERE m.deactivated_at IS NULL
          ORDER BY lower(u.name), u.id"
     )
     .select_as::<PersonChoice>()
@@ -285,10 +288,12 @@ async fn grants_of(
                 CASE WHEN g.role_id IS NOT NULL THEN 'role' ELSE 'person' END AS kind,
                 coalesce(r.name, u.name) AS name,
                 u.email,
+                m.deactivated_at IS NOT NULL AS deactivated,
                 g.level
          FROM folder_grants g
          LEFT JOIN roles r ON r.company_id = g.company_id AND r.id = g.role_id
          LEFT JOIN users u ON u.id = g.user_id
+         LEFT JOIN memberships m ON m.company_id = g.company_id AND m.user_id = g.user_id
          WHERE g.folder_id = {list_id}
          ORDER BY g.role_id IS NULL, lower(coalesce(r.name, u.name)), g.id"
     )

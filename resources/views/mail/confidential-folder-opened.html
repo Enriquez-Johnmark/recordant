@@ -1,0 +1,22 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Someone can now open a Confidential folder</h1>
+    <p>Hello {{ name }},</p>
+    <p>
+        {{ what }} at {{ company }} on {{ at }} (Philippine time).
+        That lets {{ person }} open:
+    </p>
+    <ul>
+        {% for folder in folders %}
+        <li>{{ folder }}</li>
+        {% endfor %}
+    </ul>
+    <p>
+        The people who manage a Confidential folder are told whenever this happens.
+        If you didn't expect it, check who can open the folder and talk to your company's admin.
+    </p>
+
+    {{ mail.button("Open Folders", folders_url) }}
+{% endblock %}

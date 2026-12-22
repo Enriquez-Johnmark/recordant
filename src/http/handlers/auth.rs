@@ -136,6 +136,15 @@ pub async fn login(
         .await;
         invalid!(email => tenancy::SUSPENDED);
     }
+    // Nor does someone their company deactivated (W7.1, D-165).
+    if tenancy::is_deactivated(user.id).await? {
+        security::record_or_report(Event::PasswordRefused {
+            user: Some(user.id),
+            reason: Reason::Deactivated,
+        })
+        .await;
+        invalid!(email => tenancy::DEACTIVATED);
+    }
     security::record(Event::PasswordAccepted { user: user.id }).await?;
 
     session.regenerate()?;

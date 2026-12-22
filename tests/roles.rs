@@ -1,11 +1,12 @@
-//! W1.8: role changes. Only company admins change roles; each change is
-//! logged with old and new values; another company's members and roles are
-//! not found; a company always keeps an admin; an unchanged role logs nothing.
+//! W1.8 and W7.1: role changes. Only company admins change roles, never
+//! their own; each change is logged with old and new values; another
+//! company's members and roles are not found; a company always keeps an admin
+//! who works there; the presets stay; an unchanged role logs nothing.
 
 use app::abilities::{self, Abilities};
 use app::models::User;
-use app::roles;
 use app::testing::{fixtures, reentered};
+use app::{invitations, members, roles, tenancy};
 use laravel::db;
 use laravel::str::Ulid;
 use laravel::testing::prelude::*;
@@ -55,7 +56,7 @@ async fn log(company: Ulid) -> laravel::Result<Vec<(String, i64, Value)>> {
     let rows = db::query!(
         "SELECT l.action, l.actor_id, p.payload::text AS detail
          FROM activity_log l LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
-         WHERE l.company_id = {company} AND l.action IN ('member.role_changed', 'role.abilities_changed')
+         WHERE l.company_id = {company} AND (l.action = 'member.role_changed' OR l.action LIKE 'role.%')
          ORDER BY l.occurred_at, l.id"
     )
     .select()
@@ -78,6 +79,20 @@ fn refused<T: std::fmt::Debug>(result: laravel::Result<T>, status: u16) {
         Ok(value) => panic!("expected {status}, but it succeeded: {value:?}"),
         Err(error) => assert_eq!(error.status().as_u16(), status, "{error:#}"),
     }
+}
+
+/// The change was refused with this message.
+#[track_caller]
+fn says<T: std::fmt::Debug>(result: laravel::Result<T>, message: &str) {
+    let error = format!("{:?}", result.expect_err("expected a refusal"));
+    assert!(error.contains(message), "{error}");
+}
+
+/// The database refused, for this reason.
+#[track_caller]
+fn because<T: std::fmt::Debug>(result: laravel::Result<T>, reason: &str) {
+    let error = format!("{:#}", result.expect_err("expected a refusal"));
+    assert!(error.contains(reason), "{error}");
 }
 
 #[laravel::test]
@@ -116,7 +131,15 @@ async fn an_admin_changes_what_a_role_allows_and_the_log_has_old_and_new(
     let staff = role(c.id, "Staff").await?;
 
     let without_download = Abilities::from_names(["use"])?;
-    roles::change_abilities(&reentered(), c.id, c.rosa.id, staff, without_download).await?;
+    roles::change(
+        &reentered(),
+        c.id,
+        c.rosa.id,
+        staff,
+        "Staff",
+        without_download,
+    )
+    .await?;
 
     assert_eq!(abilities::of(c.id, c.ana.id).await?.names(), ["use"]);
     assert_eq!(
@@ -128,16 +151,18 @@ async fn an_admin_changes_what_a_role_allows_and_the_log_has_old_and_new(
         )]
     );
 
-    // The same abilities again: nothing changes, nothing is logged.
-    roles::change_abilities(&reentered(), c.id, c.rosa.id, staff, without_download).await?;
-    roles::change_member_role(
+    // The same abilities, or the role someone has, again: nothing changes,
+    // nothing is logged.
+    roles::change(
         &reentered(),
         c.id,
         c.rosa.id,
-        c.rosa.id,
-        role(c.id, "Admin").await?,
+        staff,
+        "Staff",
+        without_download,
     )
     .await?;
+    roles::change_member_role(&reentered(), c.id, c.rosa.id, c.ana.id, staff).await?;
     assert_eq!(log(c.id).await?.len(), 1);
 
     Ok(())
@@ -154,11 +179,12 @@ async fn only_admins_change_roles(_app: Application) -> laravel::Result<()> {
         403,
     );
     refused(
-        roles::change_abilities(
+        roles::change(
             &reentered(),
             c.id,
             c.ana.id,
             staff,
+            "Staff",
             Abilities::from_names(["use", "admin"])?,
         )
         .await,
@@ -197,7 +223,15 @@ async fn another_companys_roles_and_members_are_not_found(
         404,
     );
     refused(
-        roles::change_abilities(&reentered(), a.id, a.rosa.id, b_staff, Abilities::NONE).await,
+        roles::change(
+            &reentered(),
+            a.id,
+            a.rosa.id,
+            b_staff,
+            "Staff",
+            Abilities::NONE,
+        )
+        .await,
         404,
     );
 
@@ -212,46 +246,286 @@ async fn another_companys_roles_and_members_are_not_found(
     Ok(())
 }
 
+/// Nobody changes their own role (D-165), and so the last admin stays one:
+/// the Admin role itself never changes, and a role of the company's own that
+/// is the only one with `admin` in use keeps it.
 #[laravel::test]
 async fn a_company_keeps_at_least_one_admin(_app: Application) -> laravel::Result<()> {
     let c = company("dela-cruz").await?;
     let admin = role(c.id, "Admin").await?;
     let staff = role(c.id, "Staff").await?;
+    let plain = Abilities::from_names(["use"])?;
 
-    // Rosa is the only admin: she cannot step down, and the Admin role cannot
-    // lose `admin`.
-    refused(
+    says(
         roles::change_member_role(&reentered(), c.id, c.rosa.id, c.rosa.id, staff).await,
-        422,
+        roles::ONESELF,
     );
-    refused(
-        roles::change_abilities(
+    says(
+        roles::change(&reentered(), c.id, c.rosa.id, admin, "Admin", plain).await,
+        roles::ADMIN_FIXED,
+    );
+    says(
+        roles::change(
             &reentered(),
             c.id,
             c.rosa.id,
             admin,
-            Abilities::from_names(["use"])?,
+            "Boss",
+            Abilities::from_names(["use", "download", "export", "admin", "inbox_review"])?,
         )
         .await,
-        422,
-    );
-    assert_eq!(role_of(c.id, &c.rosa).await?, "Admin");
-    assert!(
-        abilities::of(c.id, c.rosa.id)
-            .await?
-            .names()
-            .contains(&"admin")
+        roles::ADMIN_FIXED,
     );
     assert!(
         log(c.id).await?.is_empty(),
         "a refused change is not logged"
     );
 
-    // With a second admin, she can.
-    roles::change_member_role(&reentered(), c.id, c.rosa.id, c.ana.id, admin).await?;
-    roles::change_member_role(&reentered(), c.id, c.rosa.id, c.rosa.id, staff).await?;
+    // A second admin, by a role of the company's own; then the first admin
+    // steps down by the second one's hand.
+    let head = roles::create(
+        &reentered(),
+        c.id,
+        c.rosa.id,
+        "Head",
+        Abilities::from_names(["use", "admin"])?,
+    )
+    .await?;
+    roles::change_member_role(&reentered(), c.id, c.rosa.id, c.ana.id, head).await?;
+    roles::change_member_role(&reentered(), c.id, c.ana.id, c.rosa.id, staff).await?;
     assert_eq!(role_of(c.id, &c.rosa).await?, "Staff");
-    assert_eq!(role_of(c.id, &c.ana).await?, "Admin");
 
+    // Ana is the last, and her role cannot lose `admin`.
+    says(
+        roles::change(&reentered(), c.id, c.ana.id, head, "Head", plain).await,
+        roles::LAST_ADMIN,
+    );
+    assert!(
+        abilities::of(c.id, c.ana.id)
+            .await?
+            .names()
+            .contains(&"admin")
+    );
+
+    Ok(())
+}
+
+/// A deactivated admin does not count as one who keeps the company running.
+#[laravel::test]
+async fn a_deactivated_admin_is_not_the_one_a_company_keeps(
+    _app: Application,
+) -> laravel::Result<()> {
+    let c = company("dela-cruz").await?;
+    let head = roles::create(
+        &reentered(),
+        c.id,
+        c.rosa.id,
+        "Head",
+        Abilities::from_names(["use", "admin"])?,
+    )
+    .await?;
+    roles::change_member_role(&reentered(), c.id, c.rosa.id, c.ana.id, head).await?;
+    members::deactivate(&reentered(), c.id, c.ana.id, c.rosa.id).await?;
+
+    let plain = Abilities::from_names(["use"])?;
+    says(
+        roles::change(&reentered(), c.id, c.ana.id, head, "Head", plain).await,
+        roles::LAST_ADMIN,
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_admin_adds_renames_and_deletes_a_role(_app: Application) -> laravel::Result<()> {
+    let c = company("dela-cruz").await?;
+    let clerk = roles::create(
+        &reentered(),
+        c.id,
+        c.rosa.id,
+        "  Records clerk ",
+        Abilities::from_names(["download"])?,
+    )
+    .await?;
+    assert_eq!(role(c.id, "Records clerk").await?, clerk);
+    roles::change(
+        &reentered(),
+        c.id,
+        c.rosa.id,
+        clerk,
+        "Archivist",
+        Abilities::from_names(["export"])?,
+    )
+    .await?;
+    roles::delete(&reentered(), c.id, c.rosa.id, clerk).await?;
+
+    // `use` is always there, whatever was sent.
+    let rosa = c.rosa.id;
+    assert_eq!(
+        log(c.id).await?,
+        [
+            (
+                "role.created".to_owned(),
+                rosa,
+                json!({ "name": "Records clerk", "abilities": ["use", "download"] })
+            ),
+            (
+                "role.renamed".to_owned(),
+                rosa,
+                json!({ "old": "Records clerk", "new": "Archivist" })
+            ),
+            (
+                "role.abilities_changed".to_owned(),
+                rosa,
+                json!({ "name": "Archivist", "old": ["use", "download"], "new": ["use", "export"] })
+            ),
+            (
+                "role.deleted".to_owned(),
+                rosa,
+                json!({ "name": "Archivist", "abilities": ["use", "export"] })
+            ),
+        ]
+    );
+    let left: Option<i64> = db::query!("SELECT count(*) FROM roles WHERE company_id = {c.id}")
+        .scalar()
+        .await?;
+    assert_eq!(left, Some(3));
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_role_someone_has_or_is_invited_to_is_not_deleted(
+    _app: Application,
+) -> laravel::Result<()> {
+    let _mail = laravel::mail::fake();
+    let c = company("dela-cruz").await?;
+    let (id, rosa) = (c.id, c.rosa.id);
+    let proof = reentered();
+    let plain = Abilities::from_names(["use"])?;
+    let staff = role(id, "Staff").await?;
+
+    for preset in ["Admin", "Staff", "Viewer"] {
+        let preset = role(id, preset).await?;
+        says(
+            roles::delete(&proof, id, rosa, preset).await,
+            roles::PRESET_KEPT,
+        );
+    }
+    // Renaming a preset does not make it the company's own.
+    let viewer = role(id, "Viewer").await?;
+    roles::change(&proof, id, rosa, viewer, "Guest", plain).await?;
+    says(
+        roles::delete(&proof, id, rosa, viewer).await,
+        roles::PRESET_KEPT,
+    );
+
+    let clerk = roles::create(&proof, id, rosa, "Clerk", plain).await?;
+    roles::change_member_role(&proof, id, rosa, c.ana.id, clerk).await?;
+    says(roles::delete(&proof, id, rosa, clerk).await, roles::IN_USE);
+    // Deactivating Ana keeps her role hers.
+    members::deactivate(&proof, id, rosa, c.ana.id).await?;
+    says(roles::delete(&proof, id, rosa, clerk).await, roles::IN_USE);
+
+    roles::change_member_role(&proof, id, rosa, c.ana.id, staff).await?;
+    invitations::send(&proof, id, &c.rosa, "pia@example.test", "Pia", clerk).await?;
+    says(roles::delete(&proof, id, rosa, clerk).await, roles::IN_USE);
+    let invitation: Option<Ulid> = db::query!("SELECT id FROM invitations WHERE company_id = {id}")
+        .scalar()
+        .await?;
+    let invitation = invitation.expect("the invitation");
+    invitations::cancel(id, rosa, invitation).await?;
+
+    // The invitation's row stays, without its role; so does Ana's.
+    let folder = fixtures::folder(id, None, "Finance", false).await?;
+    fixtures::grant_role(id, folder, "Clerk", "manage").await?;
+    roles::delete(&proof, id, rosa, clerk).await?;
+    let kept: Option<bool> = db::query!(
+        "SELECT role_id IS NULL AND NOT EXISTS (SELECT 1 FROM folder_grants WHERE role_id = {clerk})
+         FROM invitations WHERE id = {invitation}"
+    )
+    .scalar()
+    .await?;
+    assert_eq!(kept, Some(true));
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_role_needs_a_usable_name_of_its_own(_app: Application) -> laravel::Result<()> {
+    let c = company("dela-cruz").await?;
+    let other = company("dela-cruz-corp").await?;
+    let proof = reentered();
+    let plain = Abilities::from_names(["use"])?;
+    let long = "x".repeat(61);
+    for (name, message) in [
+        ("  ", "Give the role a name."),
+        (long.as_str(), "Use up to 60 characters, on one line."),
+        ("Records\nclerk", "Use up to 60 characters, on one line."),
+        ("staff", roles::NAME_TAKEN),
+    ] {
+        says(
+            roles::create(&proof, c.id, c.rosa.id, name, plain).await,
+            message,
+        );
+    }
+    // Another company's names are nobody's business here.
+    roles::create(&proof, other.id, other.rosa.id, "Clerk", plain).await?;
+    let clerk = roles::create(&proof, c.id, c.rosa.id, "Clerk", plain).await?;
+    says(
+        roles::change(&proof, c.id, c.rosa.id, clerk, "VIEWER", plain).await,
+        roles::NAME_TAKEN,
+    );
+    roles::change(&proof, c.id, c.rosa.id, clerk, "clerk", plain).await?;
+
+    db::query!(
+        "INSERT INTO roles (company_id, id, name, abilities)
+         SELECT {c.id}, lpad(n::text, 26, '0'), 'Role ' || n, ARRAY['use']
+         FROM generate_series(1, 46) n"
+    )
+    .insert()
+    .await?;
+    says(
+        roles::create(&proof, c.id, c.rosa.id, "One more", plain).await,
+        roles::TOO_MANY,
+    );
+    Ok(())
+}
+
+/// The database holds the presets and the Admin role as they are, even for
+/// a query of ours that forgot to ask.
+#[laravel::test]
+async fn the_database_keeps_the_presets(_app: Application) -> laravel::Result<()> {
+    let c = company("dela-cruz").await?;
+    let admin = role(c.id, "Admin").await?;
+    let staff = role(c.id, "Staff").await?;
+    let gone = tenancy::within(c.id, async |tx| {
+        db::query!(tx, "DELETE FROM roles WHERE id = {staff}")
+            .delete()
+            .await
+    })
+    .await;
+    because(gone, "a preset role is never deleted");
+    let renamed = tenancy::within(c.id, async |tx| {
+        db::query!(tx, "UPDATE roles SET name = 'Boss' WHERE id = {admin}")
+            .update()
+            .await
+    })
+    .await;
+    because(renamed, "the Admin role never changes");
+    let weaker = tenancy::within(c.id, async |tx| {
+        db::query!(
+            tx,
+            "UPDATE roles SET abilities = '{{use}}' WHERE id = {admin}"
+        )
+        .update()
+        .await
+    })
+    .await;
+    because(weaker, "the Admin role never changes");
+    let made_own = tenancy::within(c.id, async |tx| {
+        db::query!(tx, "UPDATE roles SET preset = NULL WHERE id = {staff}")
+            .update()
+            .await
+    })
+    .await;
+    because(made_own, "permission denied");
     Ok(())
 }

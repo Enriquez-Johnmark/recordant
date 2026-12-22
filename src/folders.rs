@@ -31,6 +31,7 @@ use laravel::mail;
 use crate::abilities::{Abilities, Ability};
 use crate::access::{self, Gate, Level};
 use crate::activity::{self, Event, Grantee};
+use crate::confidential::{self, Recipient};
 use crate::mail::{ConfidentialFolderJoined, manila};
 use crate::reentry::Reentered;
 use crate::tenancy;
@@ -486,7 +487,9 @@ pub async fn set_confidential(
                      SELECT 1 FROM folder_grants g
                      LEFT JOIN roles r ON r.company_id = g.company_id AND r.id = g.role_id
                      WHERE g.folder_id = {folder} AND g.level = 'manage'
-                       AND (g.user_id IS NOT NULL OR NOT ('admin' = ANY (r.abilities))))"
+                       AND (EXISTS (SELECT 1 FROM memberships m
+                                    WHERE m.user_id = g.user_id AND m.deactivated_at IS NULL)
+                            OR NOT ('admin' = ANY (r.abilities))))"
             )
             .scalar()
             .await?;
@@ -536,13 +539,6 @@ pub async fn closed(tx: &mut Transaction<'_>, user: i64) -> laravel::Result<Vec<
     )
     .select_as::<Closed>()
     .await
-}
-
-/// Who is told when an admin adds themselves.
-#[derive(db::FromRow)]
-struct Recipient {
-    name: String,
-    email: String,
 }
 
 /// What [`add_admin`] tells, once its change is saved.
@@ -632,28 +628,11 @@ pub async fn add_admin(
         let event = Event::FolderAdminAddedThemselves { folder, level, old };
         activity::record(tx, company, Some(actor), &event).await?;
 
-        let mut recipients = db::query!(
-            tx,
-            "SELECT u.name, u.email FROM memberships m JOIN users u ON u.id = m.user_id
-             WHERE m.user_id <> {actor}
-               AND EXISTS (SELECT 1 FROM folder_grants g
-                           WHERE g.folder_id = {folder} AND g.level = 'manage'
-                             AND (g.user_id = m.user_id OR g.role_id = m.role_id))
-             ORDER BY u.id"
-        )
-        .select_as::<Recipient>()
-        .await?;
+        let mut recipients = confidential::managers(tx, folder).await?;
+        recipients.retain(|recipient| recipient.id != actor);
         if recipients.is_empty() {
-            recipients = db::query!(
-                tx,
-                "SELECT u.name, u.email FROM memberships m
-                 JOIN users u ON u.id = m.user_id
-                 JOIN roles r ON r.company_id = m.company_id AND r.id = m.role_id
-                 WHERE m.user_id <> {actor} AND 'admin' = ANY (r.abilities)
-                 ORDER BY u.id"
-            )
-            .select_as::<Recipient>()
-            .await?;
+            recipients = confidential::admins(tx).await?;
+            recipients.retain(|recipient| recipient.id != actor);
         }
         // The names the email gives. The guard's row-level security shows
         // only this company's rows, and the Folder is locked above.
@@ -689,7 +668,7 @@ pub async fn add_admin(
             admin: notice.admin.clone(),
             company: notice.company.clone(),
             folder: notice.folder.clone(),
-            level: level_label(level).to_owned(),
+            level: level.label().to_owned(),
             at: at.clone(),
             folder_url: folder_url.clone(),
         };
@@ -701,15 +680,6 @@ pub async fn add_admin(
         }
     }
     Ok(())
-}
-
-/// A level as an email names it.
-const fn level_label(level: Level) -> &'static str {
-    match level {
-        Level::View => "View",
-        Level::Contribute => "Contribute",
-        Level::Manage => "Manage",
-    }
 }
 
 /// Give `grantee` `level` on `folder`, or change the level they have there.
@@ -749,7 +719,7 @@ pub async fn set_grant(
             }
             None => {
                 let member: Option<i64> =
-                    db::query!(tx, "SELECT user_id FROM memberships WHERE user_id = {person}")
+                    db::query!(tx, "SELECT user_id FROM memberships WHERE user_id = {person} AND deactivated_at IS NULL")
                         .scalar()
                         .await?;
                 if member.is_none() {

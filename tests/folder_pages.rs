@@ -105,6 +105,7 @@ async fn each_person_sees_the_folders_they_can_open(app: Application) -> laravel
             "kind": "person",
             "name": "Jose Reyes",
             "email": office.pair.a.colleague_email,
+            "deactivated": false,
             "level": "manage",
         }])
     );

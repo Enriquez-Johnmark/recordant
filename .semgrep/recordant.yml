@@ -47,6 +47,20 @@ rules:
       exclude: ["/src/testing.rs"]
     pattern-regex: 'db::query!\(\s*"(?:[^"\\]|\\.)*\b(companies|memberships|documents|versions|original_files|derived_files|folders|folder_grants|activity_log|activity_payloads|activity_chain|uploads|invitations|saved_filters|contacts|contact_people|projects)\b'
 
+  - id: recordant.memberships-say-who-is-deactivated
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      A query that reads memberships must say what it does with people an
+      admin has deactivated (W7.1, D-165): they no longer work in the company,
+      so a list of people to choose from, a count or a check of who may do
+      something needs `deactivated_at IS NULL`. When it wants them too, say so
+      in a comment inside the query: /* deactivated_at: either */.
+    paths:
+      include: ["/src/"]
+      exclude: ["/src/testing.rs"]
+    pattern-regex: 'db::query!\(\s*(?:\w+,\s*)?"(?!(?:[^"\\]|\\.)*\bdeactivated_at\b)(?:[^"\\]|\\.)*\b(?i:from|join)\s+memberships\b'
+
   - id: recordant.activity-log-only-through-its-writer
     languages: [rust]
     severity: ERROR

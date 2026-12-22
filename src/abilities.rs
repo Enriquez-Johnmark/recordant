@@ -58,6 +58,18 @@ impl Ability {
         }
     }
 
+    /// As pages and the Activity log name it.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Use => "Work here",
+            Self::Download => "Download originals",
+            Self::Export => "Export",
+            Self::Admin => "Run the company",
+            Self::InboxReview => "Review everyone’s Inbox",
+        }
+    }
+
     /// The ability with this stored name.
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {
@@ -92,6 +104,12 @@ impl Abilities {
     #[must_use]
     pub const fn has(self, ability: Ability) -> bool {
         self.0 & ability.bit() != 0
+    }
+
+    /// These and `ability`.
+    #[must_use]
+    pub const fn with(self, ability: Ability) -> Self {
+        Self(self.0 | ability.bit())
     }
 
     /// The stored names, in [`Ability::ALL`] order.
@@ -169,7 +187,7 @@ pub async fn in_company(tx: &mut Transaction<'_>, user_id: i64) -> laravel::Resu
         "SELECT unnest(r.abilities) AS ability
          FROM memberships m
          JOIN roles r ON r.company_id = m.company_id AND r.id = m.role_id
-         WHERE m.user_id = {user_id}"
+         WHERE m.user_id = {user_id} AND m.deactivated_at IS NULL"
     )
     .select()
     .await?;

@@ -13,22 +13,30 @@
 //!   the person out everywhere, so the next sign-in asks them to set up a
 //!   second step again. It is logged in the same transaction.
 //! - It needs a password re-entry (W1.9, D-143): only `reentry::require`
-//!   gives the proof. The page that calls it comes with W7.1.
+//!   gives the proof. The People page calls it (W7.1), and the person gets
+//!   an email that says who did it and when (D-165).
 //!
 //! Signing out everywhere deletes the person's sessions, which production
 //! keeps in the database (D-141), and their remember-me token.
 
 use laravel::db::{self, Transaction};
+use laravel::mail;
 use laravel::str::{self, Ulid};
+use laravel::validation::invalid;
 
 use crate::abilities::{self, Ability};
 use crate::activity::{self, Event, TwoStepRemoved};
+use crate::mail::{TwoStepResetByAdmin, manila};
 use crate::reentry::Reentered;
 use crate::security;
 
 /// What the admin is told about someone who also works for another company.
 pub const ELSEWHERE: &str =
     "This person's two-step sign-in can only be reset by Recordant support.";
+
+/// What the admin is told about someone who is deactivated (W7.1).
+pub const NOT_WORKING_HERE: &str =
+    "This person is deactivated. Reactivate them before resetting their two-step sign-in.";
 
 /// What the admin is told when they pick themselves.
 pub const ONESELF: &str = "Change your own two-step sign-in on your Account page.";
@@ -47,33 +55,55 @@ pub async fn reset_member(
     actor: i64,
     member: i64,
 ) -> laravel::Result<()> {
-    abilities::within_requiring(company, actor, Ability::Admin, async |tx| {
-        let found: Option<i64> = db::query!(
-            tx,
-            "SELECT user_id FROM memberships WHERE user_id = {member} FOR UPDATE"
-        )
-        .scalar()
-        .await?;
-        if found.is_none() {
-            laravel::abort!(404);
-        }
-        if member == actor {
-            laravel::abort!(422, ONESELF);
-        }
-        // The one lookup that sees every company, so it can count them;
-        // which companies they are stays unread.
-        let companies: Option<i64> =
-            db::query!(tx, "SELECT count(*) FROM user_company_ids({member})")
-                .scalar()
-                .await?;
-        if companies.unwrap_or(0) != 1 {
-            laravel::abort!(422, ELSEWHERE);
-        }
+    let (address, email) =
+        abilities::within_requiring(company, actor, Ability::Admin, async |tx| {
+            let active: Option<bool> = db::query!(
+                tx,
+                "SELECT deactivated_at IS NULL FROM memberships WHERE user_id = {member} FOR UPDATE"
+            )
+            .scalar()
+            .await?;
+            let Some(active) = active else {
+                laravel::abort!(404)
+            };
+            if !active {
+                invalid!(member => NOT_WORKING_HERE);
+            }
+            if member == actor {
+                invalid!(member => ONESELF);
+            }
+            // The one lookup that sees every company, so it can count them;
+            // which companies they are stays unread.
+            let companies: Option<i64> =
+                db::query!(tx, "SELECT count(*) FROM user_company_ids({member})")
+                    .scalar()
+                    .await?;
+            if companies.unwrap_or(0) != 1 {
+                invalid!(member => ELSEWHERE);
+            }
 
-        let removed = clear(tx, member).await?;
-        activity::record(tx, company, Some(actor), &Event::TwoStepReset { removed }).await
-    })
-    .await?;
+            let removed = clear(tx, member).await?;
+            activity::record(tx, company, Some(actor), &Event::TwoStepReset { removed }).await?;
+
+            let row = db::query!(
+                tx,
+                "SELECT u.name, u.email, a.name AS admin, c.name AS company
+             FROM users u, users a, companies c
+             WHERE u.id = {member} AND a.id = {actor} AND c.id = {company}"
+            )
+            .select_one()
+            .await?;
+            let Some(row) = row else { laravel::abort!(404) };
+            let email = TwoStepResetByAdmin {
+                name: row.try_get("name")?,
+                admin: row.try_get("admin")?,
+                company: row.try_get("company")?,
+                at: manila(laravel::now().timestamp().as_second()),
+                login_url: format!("{}/login", laravel::config().app.url),
+            };
+            Ok((row.try_get::<String>("email")?, email))
+        })
+        .await?;
 
     security::record(security::Event::TwoStepResetByAdmin {
         admin: actor,
@@ -81,6 +111,14 @@ pub async fn reset_member(
         company,
     })
     .await?;
+    // The reset stands whether or not its email can be queued.
+    let name = email.name.clone();
+    if let Err(error) = mail::to((address.as_str(), name.as_str()))
+        .queue(email)
+        .await
+    {
+        laravel::report(error);
+    }
     Ok(())
 }
 

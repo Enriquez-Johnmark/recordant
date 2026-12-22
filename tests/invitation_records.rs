@@ -150,7 +150,7 @@ async fn an_invitation_gets_a_role_of_its_own_company(_app: Application) -> lara
             .await
         })
         .await,
-        "invitations_company_id_role_id_fkey",
+        "invitations_role_fkey",
     );
 
     Ok(())

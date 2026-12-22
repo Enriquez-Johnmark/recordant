@@ -89,7 +89,7 @@ impl Level {
         }
     }
 
-    fn from_rank(rank: i16) -> laravel::Result<Self> {
+    pub(crate) fn from_rank(rank: i16) -> laravel::Result<Self> {
         Self::ALL
             .into_iter()
             .find(|level| level.rank() == rank)
@@ -741,7 +741,8 @@ pub async fn everyone(tx: &mut Transaction<'_>, folder: Ulid) -> laravel::Result
         tx,
         "SELECT r.id, r.name, max(p.level_rank)::smallint AS level_rank,
                 (SELECT count(*) FROM memberships m
-                 WHERE m.company_id = r.company_id AND m.role_id = r.id) AS members
+                 WHERE m.company_id = r.company_id AND m.role_id = r.id
+                   AND m.deactivated_at IS NULL) AS members
          FROM folder_role_paths() p
          JOIN roles r ON r.company_id = p.company_id AND r.id = p.role_id
          WHERE p.folder_id = {folder}
@@ -768,7 +769,7 @@ pub async fn everyone(tx: &mut Transaction<'_>, folder: Ulid) -> laravel::Result
          JOIN users u ON u.id = m.user_id
          CROSS JOIN LATERAL folder_access_paths(m.user_id) p
          LEFT JOIN roles r ON r.company_id = m.company_id AND r.id = p.role_id
-         WHERE p.folder_id = {folder}
+         WHERE p.folder_id = {folder} AND m.deactivated_at IS NULL
          ORDER BY lower(u.name), u.id"
     )
     .select_as::<PersonWayRow>()

@@ -309,6 +309,29 @@ async fn a_suspended_companys_person_is_refused_and_logged(
     .await
 }
 
+/// So is someone their company deactivated (W7.1, D-165).
+#[laravel::test]
+async fn a_deactivated_person_is_refused_and_logged(app: Application) -> laravel::Result<()> {
+    let luzon = fixtures::company("Luzon Freight", "luzon").await?;
+    let rosa = fixtures::user("Rosa", "rosa@luzon.test").await?;
+    let ana = fixtures::user("Ana", "ana@luzon.test").await?;
+    fixtures::member(luzon, rosa.id, "Admin").await?;
+    fixtures::member(luzon, ana.id, "Staff").await?;
+    app::members::deactivate(&app::testing::reentered(), luzon, rosa.id, ana.id).await?;
+
+    password(&app, "ana@luzon.test", fixtures::PASSWORD, 7)
+        .await
+        .assert_invalid(&["email"]);
+
+    sorted(vec![row(
+        "sign_in.password_refused",
+        Some(ana.id),
+        Some("deactivated"),
+        7,
+    )])
+    .await
+}
+
 /// A sign-in whose row cannot be written does not sign in (D-148).
 #[laravel::test]
 async fn no_session_starts_without_its_row(app: Application) -> laravel::Result<()> {

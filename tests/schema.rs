@@ -258,7 +258,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // Projects are marked deleted, as Contacts are (W6.2, D-164).
         ("projects", "INSERT,SELECT"),
         ("recovery_codes", rw),
-        ("roles", rw),
+        // Written through the columns below, so the app never says which role
+        // is a preset (W7.1, D-165).
+        ("roles", "DELETE,SELECT"),
         // Whose a saved filter is never changes: it moves through the columns
         // below (W2.12, D-160).
         ("saved_filters", "DELETE,INSERT,SELECT"),
@@ -376,9 +378,15 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "updated_at"
         ]
     );
+    // The word and the idle time, and nothing else about the company (W7.1).
     assert_eq!(
         columns("companies").await?,
-        ["project_word", "project_words"]
+        [
+            "idle_minutes",
+            "project_word",
+            "project_words",
+            "updated_at"
+        ]
     );
 
     // Who added a Contact, when and in which import stay as they were (W6.1).
@@ -403,6 +411,32 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "supplier",
             "tin",
             "updated_at"
+        ]
+    );
+
+    // Roles, less which one is a preset, and of the company's own record its
+    // idle time alone (W7.1, D-165).
+    let admin_columns = strings(
+        "SELECT table_name || '.' || column_name || ': ' || string_agg(privilege_type, ',' ORDER BY privilege_type) AS v
+         FROM information_schema.column_privileges
+         WHERE grantee = 'recordant_app' AND table_name IN ('companies', 'roles')
+           AND privilege_type IN ('INSERT', 'UPDATE')
+         GROUP BY table_name, column_name
+         ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(
+        admin_columns,
+        [
+            "companies.idle_minutes: UPDATE",
+            "companies.project_word: UPDATE",
+            "companies.project_words: UPDATE",
+            "companies.updated_at: UPDATE",
+            "roles.abilities: INSERT,UPDATE",
+            "roles.company_id: INSERT",
+            "roles.id: INSERT",
+            "roles.name: INSERT,UPDATE",
+            "roles.updated_at: UPDATE"
         ]
     );
 
@@ -466,6 +500,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "invitations.company_id: SELECT",
             "invitations.token_hash: SELECT",
             "memberships.company_id: SELECT",
+            "memberships.deactivated_at: SELECT",
             "memberships.last_used_at: SELECT",
             "memberships.user_id: SELECT",
             "users.id: SELECT",
@@ -547,13 +582,16 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "invitations.sent_at: INSERT,UPDATE",
             "invitations.token_hash: INSERT,UPDATE",
             "memberships.company_id: SELECT",
+            // The console counts the people who work there (W7.1).
+            "memberships.deactivated_at: SELECT",
             "original_files.company_id: SELECT",
             "original_files.size_bytes: SELECT",
             "roles.abilities: INSERT,SELECT",
             "roles.company_id: INSERT,SELECT",
             "roles.created_at: SELECT",
             "roles.id: INSERT,SELECT",
-            "roles.name: INSERT,SELECT"
+            "roles.name: INSERT,SELECT",
+            "roles.preset: INSERT"
         ]
     );
 
@@ -611,6 +649,8 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "type_detail_fits(text,text[],jsonb)",
             "user_companies(bigint)",
             "user_company_ids(bigint)",
+            // Whether every company of theirs deactivated someone (W7.1).
+            "user_is_deactivated(bigint)",
             "user_is_suspended(bigint)"
         ]
     );

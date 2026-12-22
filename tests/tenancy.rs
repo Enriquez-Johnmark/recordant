@@ -327,8 +327,12 @@ async fn a_member_gets_only_a_role_of_their_own_company(_app: Application) -> la
     refused(result, "roles_name_unique");
 
     // A role still held by someone cannot be removed.
+    let clerk = fixtures::role(f.acme, "Clerk", &["use"]).await?;
     let result = tenancy::within(f.acme, async |tx| {
-        db::query!(tx, "DELETE FROM roles WHERE name = 'Admin'")
+        db::query!(tx, "UPDATE memberships SET role_id = {clerk}")
+            .update()
+            .await?;
+        db::query!(tx, "DELETE FROM roles WHERE name = 'Clerk'")
             .delete()
             .await
     })

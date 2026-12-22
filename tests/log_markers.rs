@@ -326,6 +326,29 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             old: vec![DETAIL.to_owned()],
             new: vec![DETAIL.to_owned()],
         },
+        Event::RoleCreated {
+            role,
+            name: NAME,
+            abilities: vec![DETAIL.to_owned()],
+        },
+        Event::RoleRenamed {
+            role,
+            old: NAME,
+            new: TITLE,
+        },
+        Event::RoleDeleted {
+            role,
+            name: NAME,
+            abilities: vec![DETAIL.to_owned()],
+        },
+        Event::MemberDeactivated {
+            member: rosa.id,
+            role: NAME,
+        },
+        Event::MemberReactivated {
+            member: rosa.id,
+            role: NAME,
+        },
         Event::TwoStepReset { removed },
         Event::TwoStepResetByOperator { removed },
         Event::InvitationSent {

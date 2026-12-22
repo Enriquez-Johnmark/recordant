@@ -20,6 +20,7 @@ use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::abilities::Ability;
 use crate::access::Level;
 use crate::projects::Word;
 use crate::trash::Category;
@@ -41,7 +42,7 @@ pub enum Kind {
     Contacts,
     /// Projects, by the company's own word for them (W6.2).
     Projects,
-    /// Document types, labels and filters.
+    /// Company settings, Document types, labels and filters.
     Setup,
 }
 
@@ -76,7 +77,12 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("folder.admin_added_themselves", Kind::Folders),
     ("member.role_changed", Kind::People),
     ("member.two_step_reset", Kind::People),
+    ("member.deactivated", Kind::People),
+    ("member.reactivated", Kind::People),
     ("role.abilities_changed", Kind::People),
+    ("role.created", Kind::People),
+    ("role.renamed", Kind::People),
+    ("role.deleted", Kind::People),
     ("invitation.sent", Kind::People),
     ("invitation.resent", Kind::People),
     ("invitation.cancelled", Kind::People),
@@ -108,6 +114,7 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("filter.shared", Kind::Setup),
     ("filter.unshared", Kind::Setup),
     ("filter.deleted", Kind::Setup),
+    ("company.idle_time_changed", Kind::Setup),
 ];
 
 impl Kind {
@@ -132,7 +139,7 @@ impl Kind {
             Self::Folders => "Folders and who can open them",
             Self::People => "People and roles",
             Self::Contacts => "Contacts",
-            Self::Setup => "Types, labels and filters",
+            Self::Setup => "Settings, types and filters",
         }
         .to_owned()
     }
@@ -255,7 +262,7 @@ pub fn tell(entry: &Telling<'_>, names: &Names) -> Told {
         "member" | "role" | "invitation" => of_people(entry, names),
         "contact" | "contacts" => of_contact(entry),
         "project" | "projects" => of_project(entry),
-        "document_type" | "sensitivity" | "filter" => of_setup(entry, names),
+        "document_type" | "sensitivity" | "filter" | "company" => of_setup(entry, names),
         "activity" => exported(entry, names),
         _ => Said::did(NOT_WORDED),
     };
@@ -470,28 +477,44 @@ fn of_people(entry: &Telling<'_>, names: &Names) -> Said {
             "reset the two-step sign-in of {}",
             names.person(&values["user_id"])
         )),
-        "role.abilities_changed" => {
-            let list = |value: &Value| {
-                joined(value.as_array().into_iter().flatten().map(|ability| {
-                    let name = ability.as_str().unwrap_or_default();
-                    match name {
-                        "use" => "Work here",
-                        "download" => "Download originals",
-                        "export" => "Export",
-                        "admin" => "Run the company",
-                        "inbox_review" => "Review everyone’s Inbox",
-                        other => other,
-                    }
-                }))
+        "member.deactivated" if values.is_null() => Said::did("deactivated someone"),
+        "member.deactivated" => Said::did(format!(
+            "deactivated {}{}",
+            names.person(&values["user_id"]),
+            role_held(values),
+        )),
+        "member.reactivated" if values.is_null() => Said::did("reactivated someone"),
+        "member.reactivated" => Said::did(format!(
+            "reactivated {}{}",
+            names.person(&values["user_id"]),
+            role_held(values),
+        )),
+        "role.created" | "role.deleted" => {
+            let (done, can) = if entry.action == "role.created" {
+                ("added", "can")
+            } else {
+                ("deleted", "could")
             };
-            Said::changing(
-                match text(&values["name"]) {
-                    Some(role) => format!("changed what the role {role} can do"),
-                    None => "changed what a role can do".to_owned(),
-                },
-                between("Can", list(&values["old"]), list(&values["new"])),
-            )
+            let mut said = Said::did(match text(&values["name"]) {
+                Some(role) => format!("{done} the role {role}"),
+                None => format!("{done} a role"),
+            });
+            if let Some(list) = abilities(&values["abilities"]) {
+                said.notes.push(format!("It {can}: {list}"));
+            }
+            said
         }
+        "role.renamed" => Said::did(match (text(&values["old"]), text(&values["new"])) {
+            (Some(old), Some(new)) => format!("renamed the role {old} to {new}"),
+            _ => "renamed a role".to_owned(),
+        }),
+        "role.abilities_changed" => Said::changing(
+            match text(&values["name"]) {
+                Some(role) => format!("changed what the role {role} can do"),
+                None => "changed what a role can do".to_owned(),
+            },
+            between("Can", abilities(&values["old"]), abilities(&values["new"])),
+        ),
         "invitation.sent" => Said::did(format!(
             "invited {}{}",
             email.unwrap_or("someone"),
@@ -511,6 +534,22 @@ fn of_people(entry: &Telling<'_>, names: &Names) -> Said {
     }
 }
 
+/// " (Staff)": the role the person had when it happened.
+fn role_held(values: &Value) -> String {
+    text(&values["role"]).map_or_else(String::new, |role| format!(" ({role})"))
+}
+
+/// What a role allows, as its page lists it.
+fn abilities(value: &Value) -> Option<String> {
+    joined(value.as_array().into_iter().flatten().map(|ability| {
+        let name = ability.as_str().unwrap_or_default();
+        match Ability::from_name(name) {
+            Some(ability) => ability.label(),
+            None => name,
+        }
+    }))
+}
+
 fn of_setup(entry: &Telling<'_>, names: &Names) -> Said {
     let values = entry.values;
     let named = |what: &str, name: Option<&str>| {
@@ -521,6 +560,14 @@ fn of_setup(entry: &Telling<'_>, names: &Names) -> Said {
     let field = || named("field", text(&values["label"]));
     let (old, new) = (&values["old"], &values["new"]);
     match entry.action {
+        "company.idle_time_changed" => {
+            let minutes =
+                |value: &Value| value.as_i64().map(|minutes| format!("{minutes} minutes"));
+            Said::changing(
+                "changed how long people may be idle before they are signed out",
+                between("Idle time", minutes(old), minutes(new)),
+            )
+        }
         "document_type.created" => Said::did(format!("added {}", this_type())),
         "document_type.changed" => {
             let name = text(&new["name"]).or(entry.subject);

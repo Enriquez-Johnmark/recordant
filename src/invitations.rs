@@ -17,10 +17,14 @@
 //!   way, so sending never reveals who has an account. A staff account never
 //!   joins a company (D-139).
 //! - The company's log records sent, re-sent, accepted and cancelled.
+//! - Someone who joins into a role that opens a Confidential folder is told
+//!   to those who manage it (W7.1, D-165, `src/confidential.rs`).
 //!
 //! Every query on an invitation runs inside the company guard; a link's
 //! token names its company through `invitation_company`, a lookup owned by
 //! `recordant_lookup` (database/sql/0012_invitations.sql).
+
+use std::collections::HashSet;
 
 use laravel::db::{self, Transaction};
 use laravel::hash::{self, Password};
@@ -34,6 +38,7 @@ use sha2::{Digest, Sha256};
 
 use crate::abilities::{self, Ability};
 use crate::activity::{self, By, Event};
+use crate::confidential::{self, Cause, Notices};
 use crate::models::User;
 use crate::reentry::Reentered;
 use crate::{mfa, tenancy};
@@ -46,6 +51,8 @@ pub const OPEN_LIMIT: i64 = 50;
 pub const SENDS_PER_HOUR: u32 = 20;
 
 pub const ALREADY_MEMBER: &str = "This person is already a member of the company.";
+pub const DEACTIVATED_MEMBER: &str =
+    "This person is deactivated. Reactivate them in the list below instead.";
 pub const ALREADY_INVITED: &str =
     "This address already has an invitation. Re-send or cancel it in the list below.";
 pub const TOO_MANY_OPEN: &str =
@@ -212,7 +219,6 @@ pub async fn send(
     let admin_id = admin.id;
 
     let (company_name, role_name) = abilities::within_requiring(company, admin_id, Ability::Admin, async |tx| {
-
         let Some(role_name) = db::query!(tx, "SELECT name FROM roles WHERE id = {role}")
             .scalar::<String>()
             .await?
@@ -220,14 +226,17 @@ pub async fn send(
             invalid!(role => NO_SUCH_ROLE);
         };
         // Inside the guard, users shows only this company's members.
-        let member: Option<i64> = db::query!(
+        let active: Option<bool> = db::query!(
             tx,
-            "SELECT u.id FROM users u JOIN memberships m ON m.user_id = u.id WHERE u.email = {email}"
+            "SELECT m.deactivated_at IS NULL
+             FROM users u JOIN memberships m ON m.user_id = u.id WHERE u.email = {email}"
         )
         .scalar()
         .await?;
-        if member.is_some() {
-            invalid!(email => ALREADY_MEMBER);
+        match active {
+            Some(true) => invalid!(email => ALREADY_MEMBER),
+            Some(false) => invalid!(email => DEACTIVATED_MEMBER),
+            None => {}
         }
         let open: Option<i64> = db::query!(
             tx,
@@ -299,7 +308,6 @@ pub async fn resend(
     let admin_id = admin.id;
 
     let (email, name, company_name, role_name) = abilities::within_requiring(company, admin_id, Ability::Admin, async |tx| {
-
         let Some(row) = db::query!(
             tx,
             "UPDATE invitations i
@@ -576,14 +584,15 @@ pub async fn open(token: &str) -> laravel::Result<Option<Opened>> {
 }
 
 /// Take the open invitation `hash` names for `user`: make them a member in
-/// its role, end the invitation and log it. `None` when the link no longer
-/// works.
+/// its role, end the invitation and log it. Returns who must be told, once
+/// this has committed, that the role opens a Confidential folder (W7.1,
+/// D-165). `None` when the link no longer works.
 async fn take(
     tx: &mut Transaction<'_>,
     company: Ulid,
     hash: &str,
     user: i64,
-) -> laravel::Result<Option<()>> {
+) -> laravel::Result<Option<Notices>> {
     let at = now();
     let Some(row) = db::query!(
         tx,
@@ -592,7 +601,7 @@ async fn take(
          WHERE i.token_hash = {hash} AND i.accepted_at IS NULL AND i.cancelled_at IS NULL
            AND i.expires_at > to_timestamp({at})
            AND r.company_id = i.company_id AND r.id = i.role_id
-         RETURNING i.id, i.email, i.role_id, i.by_staff, r.name AS role"
+         RETURNING i.id, i.email, i.role_id, i.by_staff, i.invited_by, r.name AS role"
     )
     .select_one()
     .await?
@@ -604,6 +613,7 @@ async fn take(
     let role_id: Ulid = row.try_get("role_id")?;
     let role: String = row.try_get("role")?;
     let by_staff: bool = row.try_get("by_staff")?;
+    let inviter: i64 = row.try_get("invited_by")?;
 
     db::query!(
         tx,
@@ -618,7 +628,10 @@ async fn take(
         by: if by_staff { By::Staff } else { By::Admin },
     };
     activity::record(tx, company, Some(user), &accepted).await?;
-    Ok(Some(()))
+    let cause = Cause::Joined(&role);
+    confidential::newly_open(tx, inviter, user, &HashSet::new(), cause)
+        .await
+        .map(Some)
 }
 
 /// A new person accepts: their account is created with `name` and
@@ -648,17 +661,22 @@ pub async fn accept_as_new_person(
             let Some(user) = created else {
                 return Ok(None);
             };
-            if take(tx, opened.company_id, &hash, user).await?.is_none() {
+            let Some(notices) = take(tx, opened.company_id, &hash, user).await? else {
                 // Used or cancelled since it was read: no account either.
                 laravel::abort!(409, GONE);
-            }
-            Ok(Some(user))
+            };
+            Ok(Some((user, notices)))
         },
     )
     .await;
     match joined {
         Err(error) if error.status().as_u16() == 409 => Ok(None),
-        joined => joined,
+        Err(error) => Err(error),
+        Ok(None) => Ok(None),
+        Ok(Some((user, notices))) => {
+            notices.send().await;
+            Ok(Some(user))
+        }
     }
 }
 
@@ -698,19 +716,24 @@ pub async fn join(token: &str, user: &User) -> laravel::Result<Joining> {
     }
     let hash = hash(token);
     let user_id = user.id;
-    tenancy::within(opened.company_id, async |tx| {
-        let member: Option<i64> = db::query!(
+    let mut told = Notices::default();
+    let joining = tenancy::within(opened.company_id, async |tx| {
+        let active: Option<bool> = db::query!(
             tx,
-            "SELECT user_id FROM memberships WHERE user_id = {user_id}"
+            "SELECT deactivated_at IS NULL FROM memberships WHERE user_id = {user_id}"
         )
         .scalar()
         .await?;
-        if member.is_some() {
-            return Ok(Joining::AlreadyMember);
+        match active {
+            Some(true) => return Ok(Joining::AlreadyMember),
+            // An admin reactivates them; a link does not (W7.1).
+            Some(false) => return Ok(Joining::Gone),
+            None => {}
         }
-        if take(tx, opened.company_id, &hash, user_id).await?.is_none() {
+        let Some(notices) = take(tx, opened.company_id, &hash, user_id).await? else {
             return Ok(Joining::Gone);
-        }
+        };
+        told = notices;
         // A member now, so visible inside the guard.
         db::query!(
             tx,
@@ -723,5 +746,7 @@ pub async fn join(token: &str, user: &User) -> laravel::Result<Joining> {
             company: opened.company.clone(),
         })
     })
-    .await
+    .await?;
+    told.send().await;
+    Ok(joining)
 }

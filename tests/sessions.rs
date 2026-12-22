@@ -17,7 +17,7 @@ async fn find(email: &str) -> laravel::Result<User> {
         .ok_or_else(|| laravel::Error::msg("no such user"))
 }
 
-/// Shorten `company`'s idle time, as provisioning would until W7.1.
+/// Shorten `company`'s idle time, as its admins do on the Company settings page (W7.1).
 async fn set_idle_minutes(company: Ulid, minutes: i16) -> laravel::Result<()> {
     db::query!("UPDATE companies SET idle_minutes = {minutes} WHERE id = {company}")
         .update()

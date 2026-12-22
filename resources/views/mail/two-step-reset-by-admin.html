@@ -1,0 +1,17 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Your two-step sign-in was reset</h1>
+    <p>Hello {{ name }},</p>
+    <p>
+        {{ admin }}, an admin of {{ company }}, reset your two-step sign-in on {{ at }} (Philippine time).
+        Your authenticator app, passkeys and recovery codes no longer work, and you were signed out everywhere.
+    </p>
+    <p>
+        Sign in with your password to set it up again.
+        If you didn't ask for this, talk to {{ admin }} before you sign in.
+    </p>
+
+    {{ mail.button("Sign in", login_url) }}
+{% endblock %}

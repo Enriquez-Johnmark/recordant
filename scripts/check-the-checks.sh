@@ -91,6 +91,7 @@ seed_ability()   { append src/http/handlers/home.rs $'pub async fn planted_compa
 seed_timefmt()   { append resources/js/pages/Inbox.tsx 'export const plantedClock = (d: Date) => d.toLocaleString();'; }
 seed_doctest()   { sed -i 's/^    _private: (),$/    pub _private: (),/' src/reentry.rs; }
 seed_testhelp()  { append src/http/handlers/console.rs $'pub fn planted_proof() -> crate::reentry::Reentered {\n    crate::testing::reentered()\n}'; }
+seed_members()   { append src/roles.rs $'pub async fn planted_people(tx: &mut Transaction<\'_>) -> laravel::Result<Option<i64>> {\n    db::query!(tx, "SELECT count(*) FROM memberships").scalar().await\n}'; }
 seed_logwrite()  { append src/http/handlers/home.rs $'pub async fn planted_entry(tx: &mut laravel::db::Transaction<\'_>) -> laravel::Result<()> {\n    laravel::db::query!(tx, "INSERT INTO activity_log (company_id, id, action) VALUES (\'x\', \'y\', \'z\')").insert().await?;\n    Ok(())\n}'; }
 seed_securitylog() { append src/http/handlers/home.rs $'pub async fn planted_security_row() -> laravel::Result<()> {\n    laravel::db::query!("INSERT INTO security_log (id, event) VALUES (\'x\', \'y\')").statement().await?;\n    Ok(())\n}'; }
 seed_rowintx()   { append src/http/handlers/home.rs $'pub async fn planted_row_in_a_transaction(company: laravel::str::Ulid) -> laravel::Result<()> {\n    crate::tenancy::within(company, async |_tx| {\n        crate::security::record_or_report(crate::security::Event::StaffCreated { staff: 1 }).await;\n        Ok(())\n    })\n    .await\n}'; }
@@ -124,6 +125,7 @@ check "Licence check (AGPL)"       "AGPL-3.0-only"                          seed
 check "Semgrep project rules"      "recordant.time-from-the-app-clock"      seed_semgrep   semgrep_run
 check "Company guard rule"         "recordant.company-tables-only-through-the-guard" seed_guard semgrep_run
 check "Users guard rule"           "recordant.users-outside-the-guard-only-for-sign-in" seed_users semgrep_run
+check "Deactivated people rule"    "recordant.memberships-say-who-is-deactivated" seed_members semgrep_run
 check "Log writer rule"           "recordant.activity-log-only-through-its-writer" seed_logwrite semgrep_run
 check "Version writer rule"        "recordant.versions-only-through-their-writer" seed_version semgrep_run
 check "Version state rule"         "recordant.version-states-only-through-their-writer" seed_states semgrep_run

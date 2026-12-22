@@ -432,6 +432,7 @@ async fn an_admin_without_a_grant_gets_nothing_from_inside(
                 "kind": "person",
                 "name": "Jose Reyes",
                 "email": office.pair.a.colleague_email,
+                "deactivated": false,
                 "level": "manage",
             }],
         }]))

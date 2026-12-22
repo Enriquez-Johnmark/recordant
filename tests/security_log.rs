@@ -76,6 +76,20 @@ async fn each_event_is_stored_with_its_name_ids_and_reason(
             ),
         ),
         (
+            Event::PasswordRefused {
+                user: r,
+                reason: Reason::Deactivated,
+            },
+            (
+                "sign_in.password_refused",
+                r,
+                None,
+                None,
+                None,
+                Some("deactivated"),
+            ),
+        ),
+        (
             Event::SignInLocked { user: None },
             ("sign_in.locked", None, None, None, None, Some("locked")),
         ),

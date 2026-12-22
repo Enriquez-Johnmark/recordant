@@ -108,6 +108,23 @@ pub async fn is_suspended(user_id: i64) -> laravel::Result<bool> {
     Ok(suspended.unwrap_or(false))
 }
 
+/// What someone deactivated in every company they belonged to is told (W7.1,
+/// D-165).
+pub const DEACTIVATED: &str = "Your access has been turned off, so you cannot sign in. Your company's administrator can turn it on again.";
+
+/// Whether the user belonged to a company and is deactivated in every one of
+/// theirs (W7.1). False for someone who never belonged to any.
+///
+/// # Errors
+///
+/// Returns the query's error.
+pub async fn is_deactivated(user_id: i64) -> laravel::Result<bool> {
+    let deactivated: Option<bool> = db::query!("SELECT user_is_deactivated({user_id})")
+        .scalar()
+        .await?;
+    Ok(deactivated.unwrap_or(false))
+}
+
 const CURRENT_COMPANY: &str = "company_id";
 
 /// The company the signed-in user is working in: the one stored in the
@@ -127,6 +144,7 @@ pub async fn current_company(
             Ok(company)
         }
         None if is_suspended(user_id).await? => laravel::abort!(403, SUSPENDED),
+        None if is_deactivated(user_id).await? => laravel::abort!(403, DEACTIVATED),
         None => laravel::abort!(403, "You don't belong to a company yet."),
     }
 }
@@ -276,12 +294,14 @@ pub async fn switch_to(
 pub struct Moved {
     /// The company left, named only when it was suspended.
     pub suspended: Option<String>,
+    /// The company left, named when the person was deactivated there (W7.1).
+    pub deactivated: Option<String>,
     /// Where they work now.
     pub to: Named,
 }
 
 /// When the company in the session is no longer one of the person's active
-/// companies (it was suspended) and they have another, move them to the one
+/// companies (it was suspended, or they were deactivated there) and they have another, move them to the one
 /// they used last, without a second step: nothing new is reached that the
 /// person could not already switch to (D-146).
 ///
@@ -304,13 +324,21 @@ pub async fn move_off_unavailable(
         return Ok(None);
     }
 
-    let suspended: Option<String> = within(stored, async |tx| {
-        db::query!(
+    let (suspended, deactivated) = within(stored, async |tx| {
+        let suspended: Option<String> = db::query!(
             tx,
             "SELECT name FROM companies WHERE id = {stored} AND status = 'suspended'"
         )
         .scalar()
-        .await
+        .await?;
+        let deactivated: Option<String> = db::query!(
+            tx,
+            "SELECT c.name FROM companies c JOIN memberships m ON m.company_id = c.id
+             WHERE c.id = {stored} AND m.user_id = {user_id} AND m.deactivated_at IS NOT NULL"
+        )
+        .scalar()
+        .await?;
+        Ok((suspended, deactivated))
     })
     .await?;
     let Some(to) = switch_to(session, user_id, next).await? else {
@@ -323,5 +351,9 @@ pub async fn move_off_unavailable(
         to: to.id,
     })
     .await;
-    Ok(Some(Moved { suspended, to }))
+    Ok(Some(Moved {
+        suspended,
+        deactivated,
+        to,
+    }))
 }
