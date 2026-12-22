@@ -579,6 +579,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Some(Ability::Use),
     ),
     (
+        "POST",
+        "/documents/{document}/versions",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
         "GET",
         "/uploads/{upload}",
         Sweep::ForeignIds,
@@ -911,7 +917,7 @@ async fn call_as(
                 .with_session(session)
                 .await
         }
-        ("POST", "/uploads") => {
+        ("POST", "/uploads" | "/documents/{document}/versions") => {
             app.post(uri)
                 .acting_as(person)
                 .with_session(session)

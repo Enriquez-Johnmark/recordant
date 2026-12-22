@@ -130,6 +130,14 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             sha256: DETAIL,
             size: 1,
         },
+        Event::VersionAdded {
+            version: document,
+            number: 2,
+            upload: str::ulid(),
+            filename: FILENAME,
+            sha256: DETAIL,
+            size: 1,
+        },
         Event::DocumentFiled {
             document,
             document_type: document,

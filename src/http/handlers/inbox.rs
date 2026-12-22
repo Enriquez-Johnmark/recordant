@@ -128,6 +128,9 @@ pub struct FileDocument {
 }
 
 /// The Inbox items `user_id` may see: their own, or everyone's for a reviewer.
+/// A new Version of a filed Document (W2.13) goes to its Document, and comes
+/// here only when it is refused, for its uploader alone: its name would tell a
+/// reviewer of a Document they may not be able to open.
 async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<Vec<InboxItem>> {
     tenancy::within(company, async |tx| {
         db::query!(
@@ -144,7 +147,10 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
              LEFT JOIN documents d ON d.company_id = u.company_id AND d.id = u.document_id
              LEFT JOIN versions v ON v.company_id = d.company_id AND v.document_id = d.id AND v.number = 1
              LEFT JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
-             WHERE (u.user_id = {user_id} OR {reviewer}) AND (u.document_id IS NULL OR d.status = 'inbox')
+             WHERE CASE WHEN u.for_document_id IS NULL
+                        THEN (u.user_id = {user_id} OR {reviewer}) AND (u.document_id IS NULL OR d.status = 'inbox')
+                        ELSE u.user_id = {user_id} AND u.status = 'rejected'
+                   END
              ORDER BY u.created_at, u.id"
         )
         .select_as::<InboxItem>()

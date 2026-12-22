@@ -125,6 +125,7 @@ pub fn routes(route: &mut Router) {
                 route.post("/inbox/{document}/file", inbox::file);
 
                 route.post("/uploads", uploads::start);
+                route.post("/documents/{document}/versions", uploads::start_version);
                 route.get("/uploads/{upload}", uploads::status);
                 route.post("/uploads/{upload}/parts", uploads::sign_parts);
                 route.post("/uploads/{upload}/complete", uploads::complete);

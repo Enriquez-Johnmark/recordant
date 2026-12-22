@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { changesOf, describe, type DocumentDetails, type DocumentEntry, editable, formValues, markingHint, valueText, versionName, type VersionRow, waitingDraft, whoName } from './document-page.ts';
+import { type Arriving, arrived, changesOf, describe, type DocumentDetails, type DocumentEntry, editable, formValues, markingHint, valueText, versionName, type VersionRow, waitingDraft, whoName } from './document-page.ts';
 
 const entry = (action: string, values: DocumentEntry['values'] = {}, more: Partial<DocumentEntry> = {}): DocumentEntry => ({
     id: 'E', at: '2026-12-22T01:00:00Z', by: { kind: 'member', name: 'Maria' }, action, number: 2, ip: null, device: null, values, ...more,
@@ -18,6 +18,9 @@ test('each entry is one plain sentence', () => {
     assert.equal(said('document.moved', { from: 'Contracts', to: 'Finance' }), 'Maria moved it from Contracts to Finance');
     assert.equal(said('document.trashed'), 'Maria moved it to Trash');
     assert.equal(said('document.restored'), 'Maria took it out of Trash');
+    assert.equal(said('version.added', { filename: 'rev B.pdf', size: 10 }), 'Maria added v2 from rev B.pdf');
+    // Its name was blanked for a data-subject erasure.
+    assert.equal(said('version.added'), 'Maria added v2');
     assert.equal(said('version.marked_official', { old: 'draft' }), 'Maria marked v2 Official');
     assert.equal(said('version.marked_official', { old: 'withdrawn' }), 'Maria restored v2 as Official');
     assert.equal(said('version.superseded', { by: 3 }), 'v2 became Superseded by v3');
@@ -77,7 +80,7 @@ test('a value and a Version are named in words', () => {
 
 const version = (number: number, state: VersionRow['state'], mark = true): VersionRow => ({
     id: `V${number}`, number, state, labels: { revision_label: null, issue_status: null }, added_at: '2026-12-22T01:00:00Z', added_by: { kind: 'system' },
-    based_on: null, reason: null, marked: null, can: { mark, withdraw: false, label: true, trash: false },
+    based_on: null, reason: null, marked: null, signature: null, can: { mark, withdraw: false, label: true, trash: false },
 });
 
 test('the main button marks the newest Draft, when it is newer than the Official', () => {
@@ -86,6 +89,14 @@ test('the main button marks the newest Draft, when it is newer than the Official
     assert.equal(waitingDraft([version(3, 'official'), version(2, 'draft')]), null);
     assert.equal(waitingDraft([version(2, 'draft', false), version(1, 'official')]), null);
     assert.equal(waitingDraft([version(1, 'official')]), null);
+});
+
+const upload = (id: string, status: Arriving['status']): Arriving => ({ id, filename: `${id}.pdf`, status, reject_reason: null });
+
+test('a file that was checked and is no longer on its way is a Version now', () => {
+    const before = [upload('a', 'quarantined'), upload('b', 'quarantined'), upload('c', 'quarantined'), upload('d', 'rejected')];
+    assert.deepEqual(arrived(before, [upload('b', 'rejected'), upload('c', 'quarantined')]), ['a.pdf']);
+    assert.deepEqual(arrived([], [upload('a', 'quarantined')]), []);
 });
 
 test('marking says what becomes of the Official there is', () => {

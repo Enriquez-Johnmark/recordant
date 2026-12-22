@@ -26,6 +26,7 @@ use crate::activity::{self, DocumentEntry};
 use crate::details::{self, Changes, Details};
 use crate::document_types::{self, DocumentType};
 use crate::folders;
+use crate::http::handlers::uploads::{self, Arriving};
 use crate::models::User;
 use crate::versions::{self, Official, Row};
 
@@ -92,6 +93,8 @@ struct Shown {
     /// Where it can be moved, with Manage.
     targets: Option<Vec<Target>>,
     everyone: Option<Everyone>,
+    /// The person's own new Versions on their way, from Contribute.
+    arriving: Option<Vec<Arriving>>,
 }
 
 pub async fn show(
@@ -124,6 +127,9 @@ pub async fn show(
             }
             if let Some(everyone) = shown.everyone {
                 everyone => everyone,
+            }
+            if let Some(arriving) = shown.arriving {
+                arriving => arriving,
             }
         },
     ))
@@ -180,6 +186,11 @@ async fn read(
         }),
         everyone: if manages {
             Some(access::everyone(tx, folder).await?)
+        } else {
+            None
+        },
+        arriving: if contributes {
+            Some(uploads::arriving(tx, user, document).await?)
         } else {
             None
         },

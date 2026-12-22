@@ -100,6 +100,16 @@ pub enum Event<'a> {
         sha256: &'a str,
         size: i64,
     },
+    /// A clean upload became a new Version of a filed Document (W2.13,
+    /// D-158).
+    VersionAdded {
+        version: Ulid,
+        number: i32,
+        upload: Ulid,
+        filename: &'a str,
+        sha256: &'a str,
+        size: i64,
+    },
     /// An Inbox item was filed in a Folder.
     DocumentFiled {
         document: Ulid,
@@ -386,6 +396,19 @@ impl Event<'_> {
                 "document",
                 Some(*document),
                 json!({ "upload": upload, "filename": filename, "sha256": sha256, "size": size }),
+            ),
+            Self::VersionAdded {
+                version,
+                number,
+                upload,
+                filename,
+                sha256,
+                size,
+            } => (
+                "version.added",
+                "version",
+                Some(*version),
+                json!({ "number": number, "upload": upload, "filename": filename, "sha256": sha256, "size": size }),
             ),
             Self::DocumentFiled {
                 document,
@@ -1123,6 +1146,8 @@ pub async fn entries(
                    AND d.id = CASE l.subject_type WHEN 'version' THEN sv.document_id ELSE l.subject_id END
              LEFT JOIN uploads u
                     ON l.subject_type = 'upload' AND u.company_id = l.company_id AND u.id = l.subject_id
+             LEFT JOIN documents ud ON ud.company_id = u.company_id AND ud.id = u.for_document_id
+             LEFT JOIN folder_access({user_id}) seen_upload ON seen_upload.folder_id = ud.folder_id
              LEFT JOIN folders sf
                     ON l.subject_type = 'folder' AND sf.company_id = l.company_id AND sf.id = l.subject_id
              LEFT JOIN folders df
@@ -1151,7 +1176,10 @@ pub async fn entries(
                                THEN (d.created_by = {user_id} OR {reviewer}) AND ({admin} OR l.version IS NULL)
                            ELSE seen.level_rank = 3 OR (seen.level_rank = 2 AND l.version IS NULL)
                        END
-                       WHEN l.subject_type = 'upload' THEN u.id IS NOT NULL AND (u.user_id = {user_id} OR {reviewer})
+                       WHEN l.subject_type = 'upload' THEN u.id IS NOT NULL AND (u.user_id = {user_id} OR CASE
+                           WHEN u.for_document_id IS NULL THEN {reviewer}
+                           ELSE seen_upload.level_rank >= 2
+                       END)
                        WHEN l.subject_type = 'folder' THEN seen.level_rank = 3 OR ({admin} AND CASE
                            WHEN sf.id IS NOT NULL
                                THEN NOT sf.confidential OR sf.parent_id IS NULL OR seen_above.level_rank IS NOT NULL
@@ -1331,7 +1359,7 @@ fn shown(action: &str, payload: &Value, folders: &HashMap<Ulid, String>) -> Valu
             .into()
     };
     match action {
-        "document.uploaded" => named(&["filename", "size"]),
+        "document.uploaded" | "version.added" => named(&["filename", "size"]),
         "document.filed" => {
             let mut values = named(&["type", "file_as", "title"]);
             values["folder"] = json!(folder("folder_id"));

@@ -7,18 +7,24 @@
 //!    upload carries on where it stopped (after a refresh or a lost signal).
 //! 4. `complete` assembles the parts from storage's own list (the browser's
 //!    claims are not trusted) and queues the scan on the separate worker.
+//!
+//! An upload is for the Inbox, or, started with `start_version`, a new
+//! Version of a filed Document (W2.13, D-158), which needs Contribute on its
+//! Folder now and again when the checks are done (`jobs::ScanUpload`).
 
 use aws_sdk_s3::presigning::PresigningConfig;
 use aws_sdk_s3::types::{CompletedMultipartUpload, CompletedPart};
 use laravel::auth::Authenticated;
 use laravel::config::Section;
-use laravel::db;
+use laravel::db::{self, Transaction};
 use laravel::prelude::*;
 use laravel::str::{self, Ulid};
 use laravel::validation::invalid;
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::abilities::{self, Ability};
+use crate::access::{self, Level};
 use crate::jobs::ScanUpload;
 use crate::models::User;
 use crate::storage::{PART_URL_LIFETIME, Storage, s3_error};
@@ -52,6 +58,43 @@ pub struct Upload {
     pub storage_key: String,
     pub s3_upload_id: String,
     pub status: String,
+    /// The Document it is a new Version of, if it is one.
+    pub for_document_id: Option<Ulid>,
+}
+
+/// A new Version its uploader waits for on the Document page, or one refused
+/// lately (W2.13).
+#[derive(db::FromRow, Serialize)]
+pub struct Arriving {
+    id: Ulid,
+    filename: String,
+    /// `quarantined` while it is checked, or `rejected`.
+    status: String,
+    reject_reason: Option<String>,
+}
+
+/// `user`'s own uploads of a new Version of `document` that are being
+/// checked, and those refused in the last day; the Inbox keeps the refused
+/// ones.
+///
+/// # Errors
+///
+/// Returns the query's error.
+pub async fn arriving(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    document: Ulid,
+) -> laravel::Result<Vec<Arriving>> {
+    db::query!(
+        tx,
+        "SELECT id, filename, status, reject_reason
+         FROM uploads
+         WHERE for_document_id = {document} AND user_id = {user}
+           AND (status = 'quarantined' OR (status = 'rejected' AND updated_at > now() - interval '1 day'))
+         ORDER BY created_at, id"
+    )
+    .select_as::<Arriving>()
+    .await
 }
 
 impl Upload {
@@ -69,7 +112,7 @@ impl Upload {
             db::query!(
                 tx,
                 "SELECT id, user_id, filename, mime_type, size_bytes, part_size,
-                        storage_key, s3_upload_id, status
+                        storage_key, s3_upload_id, status, for_document_id
                  FROM uploads WHERE id = {id}"
             )
             .select_one_as::<Upload>()
@@ -132,13 +175,40 @@ pub async fn start(
     storage: Section<Storage>,
     Valid(form): Valid<StartUpload>,
 ) -> laravel::Result<Json<Value>> {
-    if form.size > storage.max_size() {
-        invalid!(size => "This file is too large.");
-    }
-
     let company = abilities::require(&session, user.id, Ability::Use)
         .await?
         .company;
+    open(company, user.id, &storage, &form, None).await
+}
+
+/// Start sending a new Version of a filed Document (W2.13, D-158).
+pub async fn start_version(
+    user: Authenticated<User>,
+    session: Session,
+    storage: Section<Storage>,
+    Params(document): Params<Ulid>,
+    Valid(form): Valid<StartUpload>,
+) -> laravel::Result<Json<Value>> {
+    let company = abilities::require(&session, user.id, Ability::Use)
+        .await?
+        .company;
+    access::within(company, user.id, async |tx, gate| {
+        gate.document(tx, document, Level::Contribute).await
+    })
+    .await?;
+    open(company, user.id, &storage, &form, Some(document)).await
+}
+
+async fn open(
+    company: Ulid,
+    user: i64,
+    storage: &Storage,
+    form: &StartUpload,
+    document: Option<Ulid>,
+) -> laravel::Result<Json<Value>> {
+    if form.size > storage.max_size() {
+        invalid!(size => "This file is too large.");
+    }
     let part_size = storage.part_size();
     let id = str::ulid();
     let key = format!("{company}/{id}");
@@ -159,8 +229,8 @@ pub async fn start(
     tenancy::within(company, async |tx| {
         db::query!(
             tx,
-            "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, part_size, storage_key, s3_upload_id)
-             VALUES ({company}, {id}, {user.id}, {form.filename}, {form.mime_type}, {form.size}, {part_size}, {key}, {s3_upload_id})"
+            "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, part_size, storage_key, s3_upload_id, for_document_id)
+             VALUES ({company}, {id}, {user}, {form.filename}, {form.mime_type}, {form.size}, {part_size}, {key}, {s3_upload_id}, {document})"
         )
         .insert()
         .await?;

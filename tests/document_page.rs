@@ -109,7 +109,7 @@ async fn view_sees_the_official_version_and_no_sign_of_another(
     );
     let mut told: Vec<_> = shown["official"].as_object().expect("it").keys().collect();
     told.sort();
-    assert_eq!(told, ["added_at", "labels", "number"]);
+    assert_eq!(told, ["added_at", "labels", "number", "signature"]);
     assert_eq!(shown.get("all"), None);
     // Not even the names of what only others get.
     for others in ["activity", "everyone"] {

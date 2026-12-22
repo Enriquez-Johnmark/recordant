@@ -361,6 +361,48 @@ pub(crate) async fn lock_document(tx: &mut Transaction<'_>, document: Ulid) -> l
     Ok(())
 }
 
+/// Why `user` can no longer add a Version to `document`, whose file has just
+/// been checked (W2.13, D-158); none when they can. They could when the upload
+/// started, so it says what changed since, but to someone who has lost the
+/// Folder never that the Document is in Trash. Holds the Document until the
+/// transaction ends.
+pub(crate) async fn cannot_add_version(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    document: Ulid,
+) -> laravel::Result<Option<&'static str>> {
+    lock_document(tx, document).await?;
+    let place: Option<Place> = db::query!(
+        tx,
+        "SELECT folder_id, trashed_at IS NOT NULL AS trashed
+         FROM documents WHERE id = {document} AND folder_id IS NOT NULL"
+    )
+    .select_as::<Place>()
+    .await?
+    .pop();
+    let Some(place) = place else {
+        return Ok(Some(NO_LONGER_YOURS));
+    };
+    Ok(
+        if level(tx, user, place.folder_id).await? < Some(Level::Contribute) {
+            Some(NO_LONGER_YOURS)
+        } else if place.trashed {
+            Some("The Document is in Trash, so this Version was not added.")
+        } else {
+            None
+        },
+    )
+}
+
+const NO_LONGER_YOURS: &str = "You can no longer add Versions to this Document.";
+
+/// Where a filed Document is.
+#[derive(db::FromRow)]
+struct Place {
+    folder_id: Ulid,
+    trashed: bool,
+}
+
 /// Run `callback` in `company`'s transaction with a [`Gate`] for `user`. A
 /// refusal by the gate goes to the Security log after the rollback, so its
 /// row is kept (W1.10, D-148).

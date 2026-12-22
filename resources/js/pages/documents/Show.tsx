@@ -5,18 +5,21 @@
 // here may hint that there is more. What the person may change opens in
 // place, one form at a time, and comes back here.
 import { Head, Link, usePage } from '@inertiajs/react';
-import { ArrowLeft, ChevronRight, CircleCheck } from 'lucide-react';
+import { ArrowLeft, ChevronRight, CircleCheck, Signature as SignatureIcon } from 'lucide-react';
 import { Fragment, type ReactNode, useCallback, useRef } from 'react';
 import { DocumentActivity } from '@/components/document-activity';
 import { DetailsForm, MoveForm } from '@/components/document-forms';
 import { InPlace, useOneOpen } from '@/components/in-place';
+import { OnTheWay, useNewVersion, VersionInput } from '@/components/new-version';
 import { StatusLabel } from '@/components/status-label';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmTrash, type OpenForm, VersionActions } from '@/components/version-actions';
 import { type Everyone, EveryoneList, WhyCanIOpen } from '@/components/who-can-open';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import {
     type ActivityPanel,
+    type Arriving,
     type DocumentDetails,
     type InFolder,
     type OfficialVersion,
@@ -32,7 +35,8 @@ import {
 import { folderUrl, type Reason } from '@/lib/folders';
 import { formatAmount, formatDate, formatDay } from '@/lib/format';
 import { sensitivityLabel } from '@/lib/sensitivity';
-import type { DocumentType, FolderChoice } from '@/types';
+import { signatureLine } from '@/lib/signatures';
+import type { DocumentType, FolderChoice, Signature } from '@/types';
 
 type Props = {
     document: DocumentDetails;
@@ -46,11 +50,14 @@ type Props = {
     why: Reason[];
     /** Only with Manage. */
     everyone?: Everyone;
+    /** Their own new Versions on the way; from Contribute, as `types`. */
+    arriving?: Arriving[];
 };
 
-export default function Show({ document, folder, versions, types, activity, targets, why, everyone }: Props) {
+export default function Show({ document, folder, versions, types, activity, targets, why, everyone, arriving }: Props) {
     const heading = useRef<HTMLHeadingElement>(null);
     const { open, toggle, close } = useOneOpen<OpenForm>(useCallback(() => heading.current, []));
+    const { input, sending, sent, send, choose, busy } = useNewVersion(document.document);
     const waiting = 'all' in versions ? waitingDraft(versions.all) : null;
     const flash = usePage().flash as { status?: unknown } | undefined;
     const status = typeof flash?.status === 'string' ? flash.status : null;
@@ -89,6 +96,12 @@ export default function Show({ document, folder, versions, types, activity, targ
                         {waiting && (
                             <Button aria-expanded={open === `official:${waiting.id}`} onClick={() => toggle(`official:${waiting.id}`)}>Mark v{waiting.number} Official</Button>
                         )}
+                        {arriving && (
+                            <>
+                                <Button variant={waiting ? 'outline' : 'default'} disabled={busy} onClick={choose}>Upload new version</Button>
+                                <VersionInput input={input} onChoose={send} />
+                            </>
+                        )}
                         {types && <Button variant="outline" aria-expanded={open === 'details'} onClick={() => toggle('details')}>Edit details</Button>}
                         {targets && <Button variant="outline" aria-expanded={open === 'move'} onClick={() => toggle('move')}>Move</Button>}
                         {targets && <Button variant="ghost" aria-expanded={open === 'trash-document'} onClick={() => toggle('trash-document')}>Move to Trash</Button>}
@@ -120,7 +133,7 @@ export default function Show({ document, folder, versions, types, activity, targ
             </output>
 
             <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
-                {'all' in versions ? <AllVersions versions={versions.all}>{(version) => (
+                {'all' in versions ? <AllVersions versions={versions.all} onTheWay={arriving && <OnTheWay sending={sending} sent={sent} arriving={arriving} />}>{(version) => (
                     <VersionActions version={version} official={official?.number ?? null} issueStatuses={types?.find((type) => type.id === document.type_id)?.issue_statuses ?? []}
                         main={version.id === waiting?.id} open={open} onToggle={toggle} onClose={close} />
                 )}</AllVersions> : <OnlyOfficial official={versions.official} />}
@@ -163,6 +176,7 @@ function OnlyOfficial({ official }: { official: OfficialVersion | null }) {
                 <div className="mt-3">
                     <p className="font-medium">{versionName(official.number, official.labels)}</p>
                     <p className="mt-1 text-sm text-muted-foreground">Added {formatDate(official.added_at)}</p>
+                    <SignatureNote signature={official.signature} />
                 </div>
             ) : (
                 <p className="mt-1 text-sm text-muted-foreground">This Document has no Official Version now.</p>
@@ -171,13 +185,19 @@ function OnlyOfficial({ official }: { official: OfficialVersion | null }) {
     );
 }
 
-function AllVersions({ versions, children }: { versions: VersionRow[]; children: (version: VersionRow) => ReactNode }) {
+/** That a signature is there, never that it is valid (W2.11, D-159). */
+function SignatureNote({ signature }: { signature: Signature }) {
+    return signature && <Badge variant="secondary" className="mt-2"><SignatureIcon /> {signatureLine(signature)}</Badge>;
+}
+
+function AllVersions({ versions, onTheWay, children }: { versions: VersionRow[]; onTheWay: ReactNode; children: (version: VersionRow) => ReactNode }) {
     return (
         <section aria-labelledby="versions-title" className="min-w-0 rounded-lg border bg-card">
             <div className="p-5 pb-4">
                 <h2 id="versions-title" className="text-base font-semibold">Versions</h2>
                 <p className="mt-1 text-sm text-muted-foreground">Only one Version can be Official. People with View see only that one.</p>
             </div>
+            {onTheWay}
             <ol className="divide-y border-t">
                 {versions.map((version) => <VersionItem key={version.id} version={version}>{children(version)}</VersionItem>)}
             </ol>
@@ -196,6 +216,7 @@ function VersionItem({ version, children }: { version: VersionRow; children: Rea
                 {version.based_on !== null && <span className="text-xs text-muted-foreground">Based on v{version.based_on}</span>}
             </div>
             <p className="mt-1 text-sm text-muted-foreground">Added by {whoName(version.added_by)}, {formatDate(version.added_at)}</p>
+            <SignatureNote signature={version.signature} />
             {marked && (
                 <p className="mt-1 text-sm text-muted-foreground">
                     {version.state === 'withdrawn' ? 'Withdrawn' : 'Marked Official'} by {whoName(marked.by)}, {formatDate(marked.at)}

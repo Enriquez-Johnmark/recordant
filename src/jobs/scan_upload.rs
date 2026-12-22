@@ -6,18 +6,23 @@
 //! records the document, its first Version with its Original file (W2.1) and a
 //! log entry under the company guard. Rejected files stay in quarantine for review and expiry.
 //!
+//! A file sent as a new Version (W2.13, D-158) goes to its Document instead,
+//! if the person can still add one now that the checks are done.
+//!
 //! Not in the spike: the antivirus scan (ClamAV) and OCR. They slot in here,
 //! between hashing and the copy, in Stage 2 and Stage 4.
 
 use laravel::config::Section;
-use laravel::db;
+use laravel::db::{self, Transaction};
 use laravel::queue::{Queueable, job};
 use laravel::str::{self, Ulid};
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
+use crate::access;
 use crate::activity::{self, Event};
 use crate::http::handlers::uploads::Upload;
+use crate::jobs::RemoveFiles;
 use crate::signatures;
 use crate::storage::{Storage, s3_error};
 use crate::tenancy;
@@ -75,6 +80,50 @@ pub fn check_file(
     }
 }
 
+/// Refuse the upload for `reason`, which its uploader reads.
+async fn reject(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    upload: &Upload,
+    sha256: &str,
+    reason: &str,
+) -> laravel::Result<()> {
+    db::query!(
+        tx,
+        "UPDATE uploads SET status = 'rejected', sha256 = {sha256}, reject_reason = {reason}, updated_at = now()
+         WHERE id = {upload.id}"
+    )
+    .update()
+    .await?;
+    activity::record(
+        tx,
+        company,
+        Some(upload.user_id),
+        &Event::UploadRejected {
+            upload: upload.id,
+            filename: &upload.filename,
+            reason,
+        },
+    )
+    .await
+}
+
+/// The Document an upload to the Inbox becomes, named after its file.
+async fn new_document(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    upload: &Upload,
+) -> laravel::Result<Ulid> {
+    let document = str::ulid();
+    db::query!(
+        tx,
+        "INSERT INTO documents (company_id, id, title, created_by) VALUES ({company}, {document}, {upload.filename}, {upload.user_id})"
+    )
+    .insert()
+    .await?;
+    Ok(document)
+}
+
 #[job(name = "uploads.scan", queue = "scan", tries = 3)]
 impl ScanUpload {
     async fn handle(self, storage: Section<Storage>) -> laravel::Result<()> {
@@ -121,24 +170,7 @@ impl ScanUpload {
             Ok(mime_type) => mime_type,
             Err(reason) => {
                 tenancy::within(company, async |tx| {
-                    db::query!(
-                        tx,
-                        "UPDATE uploads SET status = 'rejected', sha256 = {sha256}, reject_reason = {reason}, updated_at = now()
-                         WHERE id = {upload.id}"
-                    )
-                    .update()
-                    .await?;
-                    activity::record(
-                        tx,
-                        company,
-                        Some(upload.user_id),
-                        &Event::UploadRejected {
-                            upload: upload.id,
-                            filename: &upload.filename,
-                            reason: &reason,
-                        },
-                    )
-                    .await
+                    reject(tx, company, &upload, &sha256, &reason).await
                 })
                 .await?;
                 return Ok(());
@@ -164,14 +196,39 @@ impl ScanUpload {
             .await?;
 
         tenancy::within(company, async |tx| {
-            let document = str::ulid();
-            db::query!(
+            // The Document first, as everything that changes one holds it.
+            let refused = match upload.for_document_id {
+                Some(document) => access::cannot_add_version(tx, upload.user_id, document).await?,
+                None => None,
+            };
+            // Handled by another run of this job, or gone with its Document
+            // (W2.10): nothing is left to record.
+            let waiting: Option<Ulid> = db::query!(
                 tx,
-                "INSERT INTO documents (company_id, id, title, created_by) VALUES ({company}, {document}, {upload.filename}, {upload.user_id})"
+                "SELECT id FROM uploads WHERE id = {upload.id} AND status = 'quarantined' FOR UPDATE"
             )
-            .insert()
+            .scalar()
             .await?;
-            versions::add(
+            if waiting.is_none() || refused.is_some() {
+                if let (Some(_), Some(reason)) = (waiting, refused) {
+                    reject(tx, company, &upload, &sha256, reason).await?;
+                }
+                // No row names the file just stored, unless another Version
+                // holds the same one: the job looks (D-075).
+                RemoveFiles {
+                    company_id: company,
+                    keys: vec![stored.key().to_owned()],
+                }
+                .dispatch()
+                .await?;
+                return Ok(());
+            }
+
+            let document = match upload.for_document_id {
+                Some(document) => document,
+                None => new_document(tx, company, &upload).await?,
+            };
+            let version = versions::add(
                 tx,
                 company,
                 document,
@@ -188,18 +245,25 @@ impl ScanUpload {
             )
             .update()
             .await?;
-            activity::record(
-                tx,
-                company,
-                Some(upload.user_id),
-                &Event::DocumentUploaded {
+            let event = if upload.for_document_id.is_some() {
+                Event::VersionAdded {
+                    version: version.id,
+                    number: version.number,
+                    upload: upload.id,
+                    filename: &upload.filename,
+                    sha256: &sha256,
+                    size,
+                }
+            } else {
+                Event::DocumentUploaded {
                     document,
                     upload: upload.id,
                     filename: &upload.filename,
                     sha256: &sha256,
                     size,
-                },
-            )
+                }
+            };
+            activity::record(tx, company, Some(upload.user_id), &event)
             .await
         })
         .await?;

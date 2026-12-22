@@ -586,6 +586,9 @@ pub struct Official {
     pub labels: Labels,
     /// When it was added, in UTC (`2026-12-22T09:00:00Z`).
     pub added_at: String,
+    /// `signed` when the PDF holds a digital signature, `not_checked` when
+    /// nobody looked (W2.11, D-159).
+    pub signature: Option<String>,
 }
 
 /// One of a Document's Versions, as someone who contributes sees it.
@@ -604,6 +607,8 @@ pub struct Row {
     pub reason: Option<String>,
     /// How it came to be Official or Withdrawn, when someone made it so.
     pub marked: Option<Marked>,
+    /// As [`Official::signature`].
+    pub signature: Option<String>,
     pub can: Can,
 }
 
@@ -661,6 +666,7 @@ struct SeenRow {
     marked_by_id: Option<i64>,
     marked_by: Option<String>,
     note: Option<String>,
+    signature: Option<String>,
 }
 
 /// The Official Version of `document`, for someone with View.
@@ -682,6 +688,7 @@ pub(crate) async fn official_of(
                 issue_status: row.issue_status,
             },
             added_at: row.added_at,
+            signature: row.signature,
         })
         .next())
 }
@@ -714,6 +721,7 @@ pub(crate) async fn all_of(
             added_at: row.added_at,
             added_by: Who::new(row.created_by, row.added_by),
             based_on: row.based_on,
+            signature: row.signature,
             reason: row.reason,
             marked: row.marked_at.map(|at| Marked {
                 by: Who::new(row.marked_by_id, row.marked_by),
@@ -734,8 +742,12 @@ async fn seen(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<Vec<S
                 to_char(v.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS added_at,
                 v.created_by, u.name AS added_by, v.based_on, s.reason,
                 to_char(m.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS marked_at,
-                m.actor_id AS marked_by_id, mu.name AS marked_by, m.note
+                m.actor_id AS marked_by_id, mu.name AS marked_by, m.note,
+                CASE WHEN o.digitally_signed THEN 'signed'
+                     WHEN o.media_type = 'application/pdf' AND o.digitally_signed IS NULL THEN 'not_checked'
+                END AS signature
          FROM versions v
+         JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
          JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id
          LEFT JOIN users u ON u.id = v.created_by
          LEFT JOIN LATERAL (

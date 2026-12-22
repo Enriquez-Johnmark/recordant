@@ -1,6 +1,6 @@
 // The Document page (W2.13, D-158): what the server sends of a Document at
 // each level, and its Activity log entries in plain sentences.
-import type { Sensitivity, TypeField } from '@/types';
+import type { Sensitivity, Signature, TypeField } from '@/types';
 import type { Level } from './folders.ts';
 import { formatAmount, formatDay } from './format.ts';
 import { sensitivityLabel } from './sensitivity.ts';
@@ -47,6 +47,7 @@ export type VersionRow = {
     based_on: number | null;
     reason: string | null;
     marked: { by: Who; at: string; note: string | null } | null;
+    signature: Signature;
     /** What the person may do to it; the server checks each again. */
     can: { mark: boolean; withdraw: boolean; label: boolean; trash: boolean };
 };
@@ -54,7 +55,15 @@ export type VersionRow = {
 /** With View, the Official Version alone; from Contribute, all of them. */
 export type Versions = { official: OfficialVersion | null } | { all: VersionRow[] };
 
-export type OfficialVersion = { number: number; labels: VersionLabels; added_at: string };
+export type OfficialVersion = { number: number; labels: VersionLabels; added_at: string; signature: Signature };
+
+/** The person's own new Version, being checked or refused lately. */
+export type Arriving = { id: string; filename: string; status: 'quarantined' | 'rejected'; reject_reason: string | null };
+
+/** The files that were being checked and are now Versions: a refused one stays on the list. */
+export function arrived(before: Arriving[], now: Arriving[]): string[] {
+    return before.filter((upload) => upload.status === 'quarantined' && !now.some(({ id }) => id === upload.id)).map((upload) => upload.filename);
+}
 
 export type DocumentEntry = {
     id: string;
@@ -192,6 +201,8 @@ export function describe(entry: DocumentEntry): Told {
             return tell('moved it to Trash');
         case 'document.restored':
             return tell('took it out of Trash');
+        case 'version.added':
+            return tell(`added ${version}${place('from', values.filename)}`);
         case 'version.marked_official':
             note('Note', values.note);
             return tell(values.old === 'superseded' || values.old === 'withdrawn' ? `restored ${version} as Official` : `marked ${version} Official`);

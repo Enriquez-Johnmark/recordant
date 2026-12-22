@@ -38,8 +38,9 @@ async function api<T>(method: string, url: string, body?: unknown): Promise<T> {
     return response.json() as Promise<T>;
 }
 
-function fingerprint(file: File) {
-    return `recordant-upload:${file.name}:${file.size}:${file.lastModified}`;
+/** The same file sent to the Inbox and to a Document are two uploads. */
+function fingerprint(file: File, document: string | null) {
+    return ['recordant-upload', file.name, file.size, file.lastModified, ...(document ? [document] : [])].join(':');
 }
 
 function putPart(url: string, blob: Blob, onProgress: (sent: number) => void, signal: AbortSignal): Promise<void> {
@@ -55,8 +56,9 @@ function putPart(url: string, blob: Blob, onProgress: (sent: number) => void, si
     });
 }
 
-export async function uploadFile(file: File, onProgress: (progress: UploadProgress) => void, signal: AbortSignal): Promise<string> {
-    const key = fingerprint(file);
+/** Send `file` to the Inbox, or as a new Version of `document` (W2.13). */
+export async function uploadFile(file: File, onProgress: (progress: UploadProgress) => void, signal: AbortSignal, document: string | null = null): Promise<string> {
+    const key = fingerprint(file, document);
     let state: UploadState | null = null;
     let resumed = false;
 
@@ -76,7 +78,7 @@ export async function uploadFile(file: File, onProgress: (progress: UploadProgre
     }
 
     if (!state) {
-        state = await api<UploadState>('POST', '/uploads', {
+        state = await api<UploadState>('POST', document ? `/documents/${document}/versions` : '/uploads', {
             filename: file.name,
             mime_type: file.type || 'application/octet-stream',
             size: file.size,
