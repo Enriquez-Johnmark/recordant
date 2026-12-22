@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { confidentiality, moveTargets, type SeenFolder, tree, within } from './folders.ts';
+import { confidentiality, membersLine, moveTargets, reasonLine, type SeenFolder, tree, waysLine, within } from './folders.ts';
 
 const folder = (id: string, parent: string | null, name: string, level: SeenFolder['level'] = 'manage'): SeenFolder => ({
     id,
@@ -79,4 +79,29 @@ test('a Folder with its own list can be marked; one inside a marked Folder is Co
     const sealed = { ...inside, restricted: true, own_list: true, confidential: true };
     assert.equal(confidentiality(sealed), 'inside');
     assert.equal(confidentiality({ ...sealed, marked_confidential: true }), 'marked');
+});
+
+// W2.9 (D-154): the words of the two access panels.
+test('why someone can open a Folder names the Folder whose list gives it', () => {
+    assert.equal(
+        reasonLine({ via: 'role', role: 'Staff', level: 'contribute', list: 'Finance › Payables' }),
+        'Finance › Payables gives the Staff role Contribute.',
+    );
+    assert.equal(reasonLine({ via: 'person', role: null, level: 'manage', list: 'Finance' }), 'Finance gives you Manage.');
+    assert.equal(
+        reasonLine({ via: 'admin', role: 'Owner', level: 'manage', list: null }),
+        'Your role, Owner, manages every Folder that isn’t Confidential.',
+    );
+});
+
+test('everyone who can open it says each way a person gets in', () => {
+    assert.equal(
+        waysLine([
+            { via: 'person', role: null, level: 'manage' },
+            { via: 'role', role: 'Staff', level: 'view' },
+        ]),
+        'On the list with Manage · Staff role: View',
+    );
+    assert.equal(waysLine([{ via: 'admin', role: 'Admin', level: 'manage' }]), 'Admin role: Manage');
+    assert.deepEqual([0, 1, 12].map(membersLine), ['No one has this role yet', '1 member', '12 members']);
 });

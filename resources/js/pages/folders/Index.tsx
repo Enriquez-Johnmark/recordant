@@ -6,6 +6,8 @@
 // A Folder with its own list can be marked Confidential (W2.8, D-152); a
 // company admin then sees it only in its own section, by name and list, and
 // may add themselves there, which its managers are told about by email.
+// Everyone can unfold why they can open the chosen Folder, and those who
+// manage it also see everyone who can (W2.9, D-154).
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { CircleCheck, Folder, FolderKey, FolderLock, FolderPlus, KeyRound, Lock, UserRound, Users } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
@@ -16,18 +18,39 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import CompanyLayout from '@/layouts/CompanyLayout';
-import { confidentiality, type Level, LEVELS, levelLine, moveTargets, type SeenFolder, tree, type TreeRow } from '@/lib/folders';
+import {
+    confidentiality,
+    type Level,
+    levelLabel,
+    LEVELS,
+    levelLine,
+    membersLine,
+    moveTargets,
+    type Reason,
+    reasonLine,
+    type SeenFolder,
+    tree,
+    type TreeRow,
+    type Way,
+    waysLine,
+} from '@/lib/folders';
 
 type Grant = { id: string; grantee: string; kind: 'role' | 'person'; name: string; email: string | null; level: Level };
 type Role = { id: string; name: string };
 type Person = { id: number; name: string; email: string };
-type AccessPanel = { list_id: string; list_name: string; grants: Grant[]; roles: Role[]; people: Person[] };
+/** Everyone who can open the Folder: the roles that get in, then each person. */
+type Everyone = {
+    roles: { id: string; name: string; level: Level; members: number }[];
+    people: (Person & { level: Level; ways: Way[] })[];
+};
+type AccessPanel = { list_id: string; list_name: string; grants: Grant[]; roles: Role[]; people: Person[]; everyone: Everyone };
 /** A Confidential folder a company admin cannot open: its name and list only. */
 type ClosedFolder = { id: string; name: string; grants: Grant[] };
 
 type Props = {
     folders: SeenFolder[];
     selected: string | null;
+    why: Reason[];
     access: AccessPanel | null;
     closed: ClosedFolder[];
     can_create_top_level: boolean;
@@ -46,7 +69,7 @@ function above(folder: SeenFolder) {
     return cut === -1 ? null : folder.path.slice(0, cut);
 }
 
-export default function Index({ folders, selected, access, closed, can_create_top_level }: Props) {
+export default function Index({ folders, selected, why, access, closed, can_create_top_level }: Props) {
     const flash = usePage().flash as { status?: unknown } | undefined;
     const status = typeof flash?.status === 'string' ? flash.status : null;
     const rows = tree(folders);
@@ -96,7 +119,7 @@ export default function Index({ folders, selected, access, closed, can_create_to
             ) : (
                 <div className="mt-8 grid items-start gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
                     <FolderTree rows={rows} selected={current?.id ?? null} />
-                    {current && <FolderDetail key={current.id} folder={current} folders={folders} access={access} isAdmin={can_create_top_level} />}
+                    {current && <FolderDetail key={current.id} folder={current} folders={folders} why={why} access={access} isAdmin={can_create_top_level} />}
                 </div>
             )}
 
@@ -143,7 +166,9 @@ function FolderTree({ rows, selected }: { rows: TreeRow[]; selected: string | nu
 
 type Mode = 'inside' | 'rename' | 'move' | 'delete' | null;
 
-function FolderDetail({ folder, folders, access, isAdmin }: { folder: TreeRow; folders: SeenFolder[]; access: AccessPanel | null; isAdmin: boolean }) {
+type DetailProps = { folder: TreeRow; folders: SeenFolder[]; why: Reason[]; access: AccessPanel | null; isAdmin: boolean };
+
+function FolderDetail({ folder, folders, why, access, isAdmin }: DetailProps) {
     const [mode, setMode] = useState<Mode>(null);
     const manages = folder.level === 'manage';
     const parentPath = above(folder);
@@ -168,6 +193,7 @@ function FolderDetail({ folder, folders, access, isAdmin }: { folder: TreeRow; f
                 {parentPath && <p className="mt-0.5 text-sm text-muted-foreground">In {parentPath}</p>}
                 <p className="mt-3 max-w-prose text-sm">{levelLine(folder.level)}</p>
                 <p className="mt-1 text-sm text-muted-foreground">{documentsLine(folder.documents)}</p>
+                <WhyCanIOpen why={why} />
 
                 {manages && (
                     <div className="mt-5 flex flex-wrap gap-2">
@@ -200,6 +226,22 @@ function FolderDetail({ folder, folders, access, isAdmin }: { folder: TreeRow; f
 
             {manages && access && <WhoCanOpen folder={folder} folders={folders} access={access} />}
         </section>
+    );
+}
+
+/** "Why can I open this?" (W2.9, D-154): every way in, folded shut. */
+function WhyCanIOpen({ why }: { why: Reason[] }) {
+    if (why.length === 0) return null;
+    return (
+        <details className="mt-3 max-w-prose text-sm">
+            <summary className="w-fit cursor-pointer rounded-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                Why can I open this?
+            </summary>
+            <ul className="mt-2 grid list-disc gap-1 pl-5 marker:text-muted-foreground">
+                {why.map((reason) => <li key={`${reason.via} ${reason.level}`}>{reasonLine(reason)}</li>)}
+            </ul>
+            {why.length > 1 && <p className="mt-2 text-muted-foreground">The highest level counts.</p>}
+        </details>
     );
 }
 
@@ -369,9 +411,63 @@ function WhoCanOpen({ folder, folders, access }: { folder: TreeRow; folders: See
             )}
 
             {ownList && <AddGrant folder={folder} access={access} />}
+            <EveryoneWhoCanOpen everyone={access.everyone} />
             <RestrictedSwitch folder={folder} folders={folders} access={access} />
             <ConfidentialSwitch folder={folder} />
         </section>
+    );
+}
+
+/**
+ * "Everyone who can open it" (W2.9, D-154): what the list above comes to,
+ * with the admins no list names, from the same rows the access check uses.
+ */
+function EveryoneWhoCanOpen({ everyone }: { everyone: Everyone }) {
+    const { roles, people } = everyone;
+
+    return (
+        <section aria-labelledby="everyone-title" className="mt-6 border-t pt-5">
+            <h4 id="everyone-title" className="text-sm font-semibold">Everyone who can open it</h4>
+            {roles.length === 0 && people.length === 0 ? (
+                <p className="mt-1 text-sm text-muted-foreground">No one can open it now.</p>
+            ) : (
+                <>
+                    <p className="mt-1 max-w-prose text-sm text-muted-foreground">
+                        The roles that get in, then each person with every way they do. The highest level counts.
+                    </p>
+                    {roles.length > 0 && (
+                        <ul aria-label="Roles that can open it" className="mt-4 divide-y border-y">
+                            {roles.map((role) => (
+                                <EntryRow key={role.id} icon={Users} name={role.name} level={levelLabel(role.level)}>{membersLine(role.members)}</EntryRow>
+                            ))}
+                        </ul>
+                    )}
+                    {people.length > 0 && (
+                        <ul aria-label="People who can open it" className="mt-4 divide-y border-y">
+                            {people.map((person) => (
+                                <EntryRow key={person.id} icon={UserRound} name={person.name} level={levelLabel(person.level)}>
+                                    <span className="block break-all">{person.email}</span>
+                                    <span className="block">{waysLine(person.ways)}</span>
+                                </EntryRow>
+                            ))}
+                        </ul>
+                    )}
+                </>
+            )}
+        </section>
+    );
+}
+
+function EntryRow({ icon: Icon, name, level, children }: { icon: typeof Users; name: string; level: string; children: ReactNode }) {
+    return (
+        <li className="flex items-start gap-3 py-2.5">
+            <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium break-words">{name}</div>
+                <div className="text-xs text-muted-foreground">{children}</div>
+            </div>
+            <span className="shrink-0 text-sm">{level}</span>
+        </li>
     );
 }
 

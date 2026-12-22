@@ -101,3 +101,42 @@ export function confidentiality(folder: SeenFolder): Confidentiality {
     if (folder.confidential) return 'inside';
     return folder.own_list ? 'can-mark' : 'follows';
 }
+
+/** One way into a Folder, and the level it gives (W2.9, D-154). */
+export type Way = {
+    via: 'person' | 'role' | 'admin';
+    /** The role it comes from; none for a grant of their own. */
+    role: string | null;
+    level: Level;
+};
+
+/** A way in, with the path of the Folder whose list gives it (none for the admin role). */
+export type Reason = Way & { list: string | null };
+
+/** A level as the page names it. */
+export const levelLabel = (level: Level): string => LEVELS.find((each) => each.value === level)?.label ?? level;
+
+/** "Why can I open this?": one way in, told to the person themselves. */
+export function reasonLine(reason: Reason): string {
+    switch (reason.via) {
+        case 'person':
+            return `${reason.list} gives you ${levelLabel(reason.level)}.`;
+        case 'role':
+            return `${reason.list} gives the ${reason.role} role ${levelLabel(reason.level)}.`;
+        case 'admin':
+            return `Your role, ${reason.role}, manages every Folder that isn’t Confidential.`;
+    }
+}
+
+/** "Everyone who can open it": how one person gets in, told to whoever manages the Folder. */
+export function waysLine(ways: Way[]): string {
+    return ways
+        .map((way) => (way.via === 'person' ? `On the list with ${levelLabel(way.level)}` : `${way.role} role: ${levelLabel(way.level)}`))
+        .join(' · ');
+}
+
+/** How many members a role has, in words. */
+export function membersLine(members: number): string {
+    if (members === 0) return 'No one has this role yet';
+    return members === 1 ? '1 member' : `${members} members`;
+}
