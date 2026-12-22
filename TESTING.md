@@ -163,7 +163,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks
 
 ## 5. The current suite
 
-389 Rust tests, 38 front-end unit tests and 2 doc examples (`cargo test --doc`, which coverage does not run):
+420 Rust tests, 45 front-end unit tests and 2 doc examples (`cargo test --doc`, which coverage does not run):
 
 | File | Tests | What they prove |
 |---|---|---|
@@ -242,6 +242,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks
 | `resources/js/lib/document-types.test.ts` | 9 | **The type picker and the Document types page (W2.3, D-153).** A name typed in any capitals finds its type, and so does an alias, a name winning over an alias; part of a name finds nothing; the list shows each type's aliases; aliases are typed on one line separated by commas and options one per line, without blanks; a field moves one place up or down, never past either end; each kind is named in words |
 | `resources/js/lib/folders.test.ts` | 7 | Each Folder is followed by those inside it, by name whatever the case; a Folder whose parent the person cannot see is drawn at the top; `within` finds a Folder and everything inside it; a Folder moves only into one the person manages, never into itself; a Folder with its own list can be marked Confidential, and one inside a marked Folder is Confidential already (W2.8); each way in is told in words, to the person themselves and to whoever manages the Folder (W2.9) |
 | `resources/js/lib/sensitivity.test.ts` | 6 | **What filing puts in (W2.6, D-157).** The label follows the type and the Folder the label, until the person chooses either; a label or Folder they chose stays, "No label" included; each label is named in words |
+| `resources/js/lib/signatures.test.ts` | 1 | What the Inbox and the filing panel say of a signed PDF and of one nobody checked, and nothing of any other file |
 | `resources/js/lib/trash.test.ts` | 2 | A Document in Trash goes by its title and a Version by its number and Document, each with its own address; only a clean-up or mistake is said to be recoverable, for up to 120 days (W2.10, D-082) |
 | `resources/js/lib/webauthn.test.ts` | 9 | Passkey JSON both ways, as the server reads it: base64url without padding, every byte round-trips, creation and request options become what the browser API takes, the browser's answers become the JSON a software passkey sends, the prompt's failures are said plainly, a first passkey name from the device, and a refused request keeps its first message per field so a re-entry can be asked for |
 
