@@ -119,7 +119,7 @@ Run `migrate` with `DATABASE_URL` set to the owner, then set the web server's an
 REQUIRE_STORAGE=1 cargo test --locked
 ```
 
-562 Rust tests, 92 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
+568 Rust tests, 92 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -131,7 +131,19 @@ scripts/check.sh
 
 CI runs the same checks on every push to `main`, on pull requests, weekly and on demand: [`.github/workflows/ci.yml`](.github/workflows/ci.yml). How we write tests with Laravel for Rust, and what each kind of change must prove, is in [TESTING.md](TESTING.md). The quality rules are in [ROADMAP.md §13](docs/planning/ROADMAP.md#13-quality-and-verification-track).
 
-The browser check runs the whole flow (sign in, enrol MFA, upload with a dropped connection and a resume, scan on the worker, file, next item). It needs the web server, the worker, storage and the demo data:
+The browser flows play people's whole tasks in Chromium: every `tests/browser/*-flow.cjs`, each on a fresh database with its own web server and scan worker, for about 8 minutes. **It empties the local database.** Stop your own web server first, and have the app and the front end built:
+
+```bash
+npx playwright install chromium
+```
+
+```bash
+scripts/browser-flows.sh
+```
+
+Names after it run only those (`scripts/browser-flows.sh inbox contacts`), and `FLOWS_DIR` says where screenshots and logs go. GitHub runs them all on every push to `main`: [`.github/workflows/browser.yml`](.github/workflows/browser.yml) (Q7, D-171). What each one does, and how to run it by hand, follows.
+
+The Inbox check runs the whole flow (sign in, enrol MFA, upload with a dropped connection and a resume, scan on the worker, file, next item). It needs the web server, the worker, storage and the demo data:
 
 ```bash
 ./target/debug/recordant migrate:fresh
@@ -302,7 +314,7 @@ node tests/browser/document-types-flow.cjs /tmp/recordant-types
 | `resources/js/lib/uploader.ts` | Browser side of the resumable upload |
 | `resources/js/pages/Inbox.tsx`, `resources/js/components/filing-panel.tsx` | The Inbox and the filing panel |
 | `resources/js/components/reentry-dialog.tsx` | The shared password re-entry dialog (`useReentry`): asks when an action is refused for want of a re-entry, then sends it again |
-| `tests/` | Rust tests (see [TESTING.md](TESTING.md)); `tests/browser/` holds the browser checks |
+| `tests/` | Rust tests (see [TESTING.md](TESTING.md)); `tests/browser/` holds the browser flows, run by `scripts/browser-flows.sh` |
 | `AGENTS.md`, `.agents/skills/` | Instructions and skills for coding agents; Claude Code finds the skills through `.claude/skills/` ([.agents/skills/README.md](.agents/skills/README.md)) |
 | `scripts/check.sh` | Every CI check, run locally before a push |
 | `deny.toml` | Licence, source and advisory rules for `cargo deny` |

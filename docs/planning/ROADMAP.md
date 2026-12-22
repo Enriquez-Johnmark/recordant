@@ -1117,7 +1117,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 - [x] An automated accessibility check (for example axe) reports no serious issues. (axe-core, on every state the browser checks reach, at desktop and phone size.)
 - [x] Both screens work with the keyboard alone and on a phone-sized screen.
 
-**Tests:** browser tests; accessibility check. Built as `tests/folder_list_page.rs`, `tests/document_page.rs` and `tests/new_versions.rs` with look-alike companies, and `tests/browser/folder-list-flow.cjs` and `document-flow.cjs`, run by hand until Q7 puts browser checks in CI. The filter buttons on the list come with W2.12.
+**Tests:** browser tests; accessibility check. Built as `tests/folder_list_page.rs`, `tests/document_page.rs` and `tests/new_versions.rs` with look-alike companies, and `tests/browser/folder-list-flow.cjs` and `document-flow.cjs`, which run in CI since Q7 (D-171). The filter buttons on the list come with W2.12.
 
 ---
 
@@ -3014,7 +3014,8 @@ This track makes sure bugs are caught before production: in the code, the featur
 **Acceptance criteria**
 - [x] Linting (oxlint) and stricter TypeScript in CI and `scripts/check.sh` (W0.8). They found a real bug: a failed upload lost its file name in the list.
 - [ ] Vitest tests for the uploader, including resume after a dropped part.
-- [ ] Playwright suite in CI across three browser engines and a phone size.
+- [x] The browser flows run in CI in Chromium, with phone sizes among them (`.github/workflows/browser.yml`, D-171). One had gone stale while they ran by hand, and running them on a slow machine found that a refused Contact or Project form left focus behind.
+- [ ] The same in Firefox and WebKit.
 - [ ] Accessibility and console-error checks in every end-to-end test.
 
 **Tests:** Vitest; Playwright; axe.

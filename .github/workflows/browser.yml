@@ -1,0 +1,90 @@
+# The browser flows of tests/browser/ (ROADMAP Q7, D-171): people's whole
+# tasks in a real browser, against the app, the scan worker and storage. The
+# same script runs them locally: scripts/browser-flows.sh.
+name: Browser flows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly, as CI does.
+    - cron: "41 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  flows:
+    name: Browser flows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: recordant
+          POSTGRES_PASSWORD: recordant
+          POSTGRES_DB: recordant
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U recordant"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install exact dependencies
+        run: npm ci
+
+      - name: Chromium, the build that belongs to our Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Start S3-compatible storage and create the buckets
+        run: |
+          python -m pip install --quiet "moto[server]==5.2.7"
+          moto_server -H 127.0.0.1 -p 9000 > "$RUNNER_TEMP/moto.log" 2>&1 &
+          for i in $(seq 1 30); do
+            python -c "import socket; socket.create_connection(('127.0.0.1', 9000), 1)" 2>/dev/null && break
+            sleep 1
+          done
+          python scripts/s3-setup.py
+
+      - name: Build the front end and the app
+        run: |
+          npx vite build
+          cargo build --locked
+
+      - name: Environment files
+        run: |
+          command -v psql || { sudo apt-get update -q && sudo apt-get install -y -q postgresql-client; }
+          cp .env.example .env
+          cp .env.worker.example .env.worker
+          ./target/debug/recordant key:generate
+
+      - name: Every flow, each on a fresh database
+        run: scripts/browser-flows.sh
