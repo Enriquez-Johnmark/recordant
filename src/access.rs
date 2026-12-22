@@ -11,7 +11,7 @@
 //!   afterwards (D-056).
 //! - Why someone can open a Folder ([`why`]), and everyone who can
 //!   ([`everyone`]), are read from the very rows that level is worked out
-//!   from (`folder_access_paths()`, database/sql/0026; W2.9, D-154), so
+//!   from (`folder_access_paths()`, database/sql/0029; W2.9, D-154), so
 //!   neither can disagree with the check.
 //! - A Folder or Document the person cannot View is a 404, the same as one
 //!   that does not exist; one they can View but not act on is a 403 that
