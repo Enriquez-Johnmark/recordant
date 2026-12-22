@@ -2,6 +2,7 @@
 // it and its Versions, newest first, in plain sentences with the old and new
 // values. The server sends changes to someone who contributes, views and
 // downloads too to someone who manages the Folder, and nothing with View.
+// A Contact's page has the same panel (W6.1), for those who may change it.
 import { Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { EntryTime, EntryWords } from '@/components/entry-words';
@@ -9,14 +10,22 @@ import { Button } from '@/components/ui/button';
 import type { ActivityPanel, DocumentEntry } from '@/lib/document-page';
 import type { SharedProps } from '@/types';
 
-export function DocumentActivity({ document, panel }: { document: string; panel: ActivityPanel }) {
+export function DocumentActivity({ page, about, empty, panel }: {
+    /** The address of the page the panel is on. */
+    page: string;
+    /** The Document or Contact it is about. */
+    about: string;
+    /** What it says when there is nothing. */
+    empty: string;
+    panel: ActivityPanel;
+}) {
     const [busy, setBusy] = useState(false);
     const { entries, more } = panel;
     const { auth } = usePage<SharedProps>().props;
 
     function showMore() {
         const shown = entries.length;
-        router.get(`/documents/${document}`, { entries: more }, {
+        router.get(page, { entries: more }, {
             only: ['activity'],
             preserveState: true,
             preserveScroll: true,
@@ -24,7 +33,7 @@ export function DocumentActivity({ document, panel }: { document: string; panel:
             onStart: () => setBusy(true),
             onFinish: () => setBusy(false),
             // The button may be gone, so focus goes to the first entry added.
-            onSuccess: () => globalThis.document.querySelector<HTMLElement>(`#activity-entries > li:nth-child(${shown + 1})`)?.focus(),
+            onSuccess: () => document.querySelector<HTMLElement>(`#activity-entries > li:nth-child(${shown + 1})`)?.focus(),
         });
     }
 
@@ -32,7 +41,7 @@ export function DocumentActivity({ document, panel }: { document: string; panel:
         <section aria-labelledby="activity-title" className="min-w-0 rounded-lg border bg-card">
             <div className="p-5 pb-4">
                 <h2 id="activity-title" className="text-base font-semibold">Activity</h2>
-                {entries.length === 0 && <p className="mt-1 text-sm text-muted-foreground">Nothing has happened to this Document yet.</p>}
+                {entries.length === 0 && <p className="mt-1 text-sm text-muted-foreground">{empty}</p>}
             </div>
             {entries.length > 0 && (
                 <ol id="activity-entries" className="divide-y border-t">
@@ -44,7 +53,7 @@ export function DocumentActivity({ document, panel }: { document: string; panel:
                     {more !== null && <Button variant="outline" size="sm" disabled={busy} onClick={showMore}>{busy ? 'Loading…' : 'Show more'}</Button>}
                     {/* Where it can be filtered and exported (W5.4). */}
                     {auth.can.admin && (
-                        <Link href={`/activity?about=${document}`} className="rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">See it on the Activity page</Link>
+                        <Link href={`/activity?about=${about}`} className="rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">See it on the Activity page</Link>
                     )}
                 </div>
             )}

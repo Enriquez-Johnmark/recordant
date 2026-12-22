@@ -30,7 +30,7 @@ test('each filter in use is named, and clears itself', () => {
         ],
     );
     // The same words whether it cannot be opened or never was.
-    assert.equal(activeFilters({ asked: none, about: { name: null }, ...lists })[0]?.label, 'Everything about one Document or Folder');
+    assert.equal(activeFilters({ asked: none, about: { name: null }, ...lists })[0]?.label, 'Everything about one Document, Folder or Contact');
 });
 
 test('a last day before the first is caught', () => {

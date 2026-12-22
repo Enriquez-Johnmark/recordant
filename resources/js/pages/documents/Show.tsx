@@ -153,7 +153,7 @@ export default function Show({ document, folder, versions, types, activity, targ
                     </Panel>
                 </div>
                 {/* Last, since it is the longest: on a phone the details come before it. */}
-                {activity && <DocumentActivity document={document.document} panel={activity} />}
+                {activity && <DocumentActivity page={`/documents/${document.document}`} about={document.document} empty="Nothing has happened to this Document yet." panel={activity} />}
             </div>
         </CompanyLayout>
     );

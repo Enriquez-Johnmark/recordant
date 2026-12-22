@@ -1,5 +1,5 @@
 import { usePage } from '@inertiajs/react';
-import { Activity, CircleUserRound, FileStack, FolderTree, Inbox, Trash2, Users } from 'lucide-react';
+import { Activity, BookUser, CircleUserRound, FileStack, FolderTree, Inbox, Trash2, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 import ShellLayout from '@/layouts/ShellLayout';
 import type { SharedProps } from '@/types';
@@ -8,6 +8,7 @@ import type { SharedProps } from '@/types';
 // person may use, are listed; People is for company admins (W1.4, D-145).
 // Folders is for everyone: each sees the Folders they can open (W2.7), and
 // a filed Document's page is reached from there (W2.13).
+// So is Contacts (W6.1, D-163): who may change them is up to the page.
 // So is Trash: each sees what they may restore (W2.10, D-155).
 // Document types and Activity are for company admins too (W2.3, D-153;
 // W5.4, D-162).
@@ -15,6 +16,7 @@ import type { SharedProps } from '@/types';
 // switches company for someone in several (W1.5, D-146).
 const inbox = { label: 'Inbox', href: '/inbox', icon: Inbox };
 const folders = { label: 'Folders', href: '/folders', icon: FolderTree, also: '/documents' };
+const contacts = { label: 'Contacts', href: '/contacts', icon: BookUser };
 const trash = { label: 'Trash', href: '/trash', icon: Trash2 };
 const people = { label: 'People', href: '/people', icon: Users };
 const documentTypes = { label: 'Document types', href: '/document-types', icon: FileStack };
@@ -23,7 +25,7 @@ const account = { label: 'Account', href: '/account', icon: CircleUserRound };
 
 export default function CompanyLayout({ bleed = false, children }: { bleed?: boolean; children: ReactNode }) {
     const { auth } = usePage<SharedProps>().props;
-    const sections = auth.can.admin ? [inbox, folders, trash, people, documentTypes, activity, account] : [inbox, folders, trash, account];
+    const sections = auth.can.admin ? [inbox, folders, contacts, trash, people, documentTypes, activity, account] : [inbox, folders, contacts, trash, account];
     return (
         <ShellLayout company={auth.company} label="Recordant" sections={sections} bleed={bleed}>
             {children}

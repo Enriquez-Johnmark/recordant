@@ -1,6 +1,6 @@
 //! The Activity page and its CSV (W5.4, D-162): what happened across the
 //! company, for its admins, newest first, narrowed by who did it, the kind
-//! of thing, one Document or Folder, and days in Manila.
+//! of thing, one Document, Folder or Contact, and days in Manila.
 //!
 //! `activity::read` decides which entries a person sees, and
 //! `src/activity_words.rs` what each says. The file holds every entry the
@@ -11,7 +11,7 @@
 //! page says so in one line that is always there, whether or not there are
 //! any, and nothing here counts them (D-056, D-152): that is also why
 //! another admin's export says neither how many entries it held nor that it
-//! was about one Document or Folder.
+//! was about one Document, Folder or Contact.
 
 use laravel::db::Transaction;
 use laravel::str::Ulid;
@@ -43,7 +43,7 @@ pub const ERASED: &str = "Details erased";
 pub struct Asked {
     pub person: Option<i64>,
     pub kind: Option<Kind>,
-    /// Everything about one Document or Folder. The page has it in its
+    /// Everything about one Document, Folder or Contact. The page has it in its
     /// address and is told only its name.
     #[serde(skip_serializing)]
     pub about: Option<Ulid>,
@@ -112,7 +112,7 @@ pub struct Choice {
     pub name: String,
 }
 
-/// The Document or Folder the list is narrowed to.
+/// The Document, Folder or Contact the list is narrowed to.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Narrowed {
     /// None when the reader cannot open it, whatever the reason.
@@ -124,7 +124,7 @@ pub struct Page {
     pub entries: Vec<Item>,
     /// The filters applied.
     pub asked: Asked,
-    /// What the entries are narrowed to, if to one Document or Folder.
+    /// What the entries are narrowed to, if to one Document, Folder or Contact.
     pub about: Option<Narrowed>,
     pub people: Vec<Choice>,
     /// The entry the next older page starts after, if there is one.
