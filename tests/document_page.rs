@@ -202,16 +202,14 @@ async fn contribute_sees_every_version_and_the_changes(app: Application) -> lara
 
     // The changes, newest first, with their values; no view, and nobody's
     // address.
-    // One change writes two of them, whose order within a millisecond is
-    // chance until W5.1 gives each its place.
-    let mut done = actions(&jose);
-    done.sort();
+    // Newest first; the two one change writes, in the order it wrote them
+    // (W5.1).
     assert_eq!(
-        done,
+        actions(&jose),
         [
+            "version.withdrawn",
             "version.marked_official",
-            "version.superseded",
-            "version.withdrawn"
+            "version.superseded"
         ]
     );
     let withdrawn = entry(&jose, "version.withdrawn");

@@ -1310,11 +1310,12 @@ pub async fn of_document(
          LEFT JOIN versions sv
                 ON l.subject_type = 'version' AND sv.company_id = l.company_id AND sv.id = l.subject_id
          LEFT JOIN users a ON a.id = l.actor_id
+         LEFT JOIN activity_chain c ON c.company_id = l.company_id AND c.entry_id = l.id
          WHERE l.subject_id IN (SELECT {document} UNION ALL
                                 SELECT v.id FROM versions v WHERE v.document_id = {document})
            AND l.subject_type IN ('document', 'version')
            AND ({accesses} OR l.version IS NULL)
-         ORDER BY l.occurred_at DESC, l.id DESC
+         ORDER BY l.occurred_at DESC, c.position DESC, l.id DESC
          LIMIT {limit}"
     )
     .select_as::<DocumentRow>()
