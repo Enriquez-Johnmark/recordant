@@ -8,7 +8,9 @@
 
 mod support;
 
-use app::folders::{CANNOT_FILE_THERE, FOLLOWS_ABOVE, INSIDE_ITSELF, NAME_TAKEN, UNKNOWN_GRANTEE};
+use app::folders::{
+    self, CANNOT_FILE_THERE, FOLLOWS_ABOVE, INSIDE_ITSELF, NAME_TAKEN, UNKNOWN_GRANTEE,
+};
 use app::models::User;
 use app::reentry::NEEDED;
 use app::testing::fixtures;
@@ -684,5 +686,63 @@ async fn moving_a_document_changes_who_can_open_it_at_once(
     move_doc(&office.pair.both, b_lease, office.general.to_string())
         .await
         .assert_not_found();
+    Ok(())
+}
+
+/// The app takes its turn, and keeps the Folder something goes into, before
+/// it looks at anything (D-176). Changes that come to nothing show it, as the
+/// database then takes neither. That others really wait is shown by
+/// `scripts/large/at-once.cjs`: a test is one transaction.
+#[laravel::test]
+async fn a_change_takes_its_turn_before_it_looks(_app: Application) -> laravel::Result<()> {
+    // Its Folders are at the top, so making them took no turn.
+    let company = fixtures::company("Lone Office", "lone").await?;
+    let ana = fixtures::user("Ana", "ana@lone.test").await?.id;
+    fixtures::member(company, ana, "Admin").await?;
+    let ben = fixtures::user("Ben", "ben@lone.test").await?.id;
+    fixtures::member(company, ben, "Staff").await?;
+    let open = fixtures::folder(company, None, "Open", false).await?;
+    fixtures::grant_person(company, open, ben, "manage").await?;
+    let turn_taken = async || -> laravel::Result<Option<bool>> {
+        db::query!(
+            "SELECT EXISTS (
+                 SELECT FROM pg_locks
+                 WHERE locktype = 'advisory' AND pid = pg_backend_pid() AND objsubid = 1
+                   AND (classid::bigint << 32) + objid::bigint
+                       = hashtextextended('recordant.folders:' || {company}::text, 0))"
+        )
+        .scalar()
+        .await
+    };
+    assert_eq!(turn_taken().await?, Some(false));
+    folders::set_restricted(&app::testing::reentered(), company, ana, open, false).await?;
+    assert_eq!(turn_taken().await?, Some(true));
+
+    // The mark a lock leaves on a row stays though the move is refused. This
+    // Folder is added with no reference checked, as each check locks too.
+    let shut = laravel::str::ulid();
+    db::query!("SET LOCAL session_replication_role = 'replica'")
+        .statement()
+        .await?;
+    db::query!(
+        "INSERT INTO folders (company_id, id, name, acl_folder_id)
+         VALUES ({company}, {shut}, 'Shut', {shut})"
+    )
+    .insert()
+    .await?;
+    db::query!("SET LOCAL session_replication_role = 'origin'")
+        .statement()
+        .await?;
+    let mark = async || -> laravel::Result<Option<String>> {
+        db::query!("SELECT xmax::text FROM folders WHERE id = {shut}")
+            .scalar()
+            .await
+    };
+    let document = fixtures::document(company, "Lease", ana).await?;
+    fixtures::file(company, document, open).await?;
+    let unlocked = mark().await?;
+    let moved = folders::move_document(company, ben, document, shut).await;
+    assert!(moved.is_err(), "Ben cannot file there");
+    assert_ne!(mark().await?, unlocked, "the Folder was not kept");
     Ok(())
 }
