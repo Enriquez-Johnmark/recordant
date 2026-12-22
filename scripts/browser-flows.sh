@@ -66,7 +66,10 @@ start() {
 }
 
 run() {
-  prepare "$1" && start "$1" && timeout --kill-after=10 300 node "tests/browser/$1-flow.cjs" "$out/$1" &&
+  # Playwright's own log says how the browser ended, which tells a browser
+  # that crashed from a page that failed.
+  prepare "$1" && start "$1" && DEBUG=pw:browser DEBUG_FILE="$out/$1-browser.log" \
+    timeout --kill-after=10 300 node "tests/browser/$1-flow.cjs" "$out/$1" &&
     ${AFTER_FLOW:-true} "$1"
 }
 
@@ -97,6 +100,8 @@ for flow in "${flows[@]}"; do
     tail -n 40 "$out/$flow.log"
     echo "-- the web server's last lines"
     tail -n 15 "$out/$flow-web.log" 2>/dev/null || true
+    echo "-- the browser's last lines"
+    tail -n 15 "$out/$flow-browser.log" 2>/dev/null | cut -c1-300 || true
   fi
   end
 done
