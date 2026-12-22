@@ -38,6 +38,13 @@ pub struct User {
     pub updated_at: Timestamp,
 }
 
+/// Someone who has no second step to sign in with, as `mfa:check` names them.
+#[derive(db::FromRow)]
+pub struct WithoutSecondStep {
+    pub name: String,
+    pub email: String,
+}
+
 impl User {
     /// The account with this address, if any. An invitation link (W1.4,
     /// D-145) offers a new person a password and someone with an account a
@@ -148,6 +155,23 @@ impl User {
             recovery_codes_left: row.try_get("recovery_codes_left")?,
             sessions: row.try_get("sessions")?,
         }))
+    }
+
+    /// Our own staff with neither an authenticator app nor a passkey, for
+    /// the operator command `mfa:check` only (W8.3, D-169).
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn staff_without_second_step() -> laravel::Result<Vec<WithoutSecondStep>> {
+        db::query!(
+            "SELECT name, email FROM users
+             WHERE is_staff AND mfa_confirmed_at IS NULL
+               AND NOT EXISTS (SELECT 1 FROM passkeys p WHERE p.user_id = users.id)
+             ORDER BY lower(name), id"
+        )
+        .select_as()
+        .await
     }
 
     /// Put a new authenticator app in place of the person's old one (W1.6,
