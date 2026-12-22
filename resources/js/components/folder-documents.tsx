@@ -10,6 +10,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, SlidersHori
 import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react';
 import { AmountInput } from '@/components/amount-input';
 import { FieldError } from '@/components/field-error';
+import { SavedFilters } from '@/components/saved-filters';
 import { StatusLabel } from '@/components/status-label';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -92,6 +93,9 @@ export function FolderDocuments({ folder, panel }: { folder: TreeRow; panel: Doc
 
     return (
         <div className="@container">
+            <div className="border-b px-5 py-3 sm:px-6">
+                <SavedFilters folder={folder.id} panel={panel} />
+            </div>
             <Filters panel={panel} onApply={show} />
 
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t px-5 py-3 sm:px-6">
@@ -258,6 +262,11 @@ function Filters({ panel, onApply }: { panel: DocumentsPanel; onApply: (changes:
                         <Input id={`${id}-reference`} maxLength={255} autoComplete="off" value={form.reference} onChange={(e) => set('reference', e.target.value)} />
                     </Filter>
                     {choice('expired', 'Expired', 'Either', [{ value: 'yes', label: 'Expired' }, { value: 'no', label: 'Not expired' }])}
+                    <Filter id={`${id}-expires_within`} label="Expires within (days)" error={problems.expires_within}>
+                        <Input id={`${id}-expires_within`} inputMode="numeric" placeholder="60" className="tabular-nums" value={form.expires_within}
+                            aria-invalid={problems.expires_within ? true : undefined} onChange={(e) => set('expires_within', e.target.value)} />
+                    </Filter>
+                    {choice('official', 'Official version', 'Either', [{ value: 'yes', label: 'Has one' }, { value: 'no', label: 'None' }])}
                     {choice('sensitivity', 'Sensitivity', 'Any', [...SENSITIVITIES, { value: 'unset', label: 'Not recorded' }])}
                     {choice('paper', 'Paper original', 'Any', [{ value: 'kept', label: PAPER.kept }, { value: 'none', label: PAPER.none }, { value: 'unset', label: PAPER.unset }])}
                 </div>

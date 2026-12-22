@@ -5,6 +5,7 @@
 // from that.
 import type { Sensitivity, TypeField } from '@/types';
 import { formatAmount, formatCount, formatDay } from './format.ts';
+import type { QuickFilter } from './saved-filters.ts';
 import { sensitivityLabel } from './sensitivity.ts';
 
 export type SortKey = 'title' | 'reference' | 'document_date' | 'expiry_date' | 'event_date' | 'amount';
@@ -46,6 +47,10 @@ export type Asked = {
     sensitivity: string | null;
     paper: string | null;
     expired: string | null;
+    /** In how many days from today at most it expires (W2.12, D-160). */
+    expires_within: number | null;
+    /** Whether it has an Official Version. */
+    official: string | null;
     field: string | null;
     value: string | null;
     value_currency: string | null;
@@ -70,19 +75,24 @@ export type DocumentsPanel = {
     types: TypeChoice[];
     /** The chosen type's fields. */
     fields: TypeField[];
+    /** How many Documents the Folder holds, whatever the filters. */
+    all: number;
+    /** The saved filters, the built-in ones first (W2.12, D-160). */
+    quick: QuickFilter[];
 };
 
 /** Every filter, in the order the address and the form have them. */
 export const FILTERS = [
     'type', 'dated_from', 'dated_to', 'expires_from', 'expires_to', 'event_from', 'event_to', 'reference',
-    'currency', 'amount_from', 'amount_to', 'sensitivity', 'paper', 'expired', 'field', 'value', 'value_currency',
+    'currency', 'amount_from', 'amount_to', 'sensitivity', 'paper', 'expired',
+    'expires_within', 'official', 'field', 'value', 'value_currency',
 ] as const satisfies readonly AskedKey[];
 
 /** The filters as a form holds them: '' is none. */
 export type FilterForm = Record<AskedKey, string>;
 
 export function filterForm(asked: Asked): FilterForm {
-    return Object.fromEntries(FILTERS.map((key) => [key, asked[key] ?? ''])) as FilterForm;
+    return Object.fromEntries(FILTERS.map((key) => [key, String(asked[key] ?? '')])) as FilterForm;
 }
 
 /** The address of `folder`'s list; what is blank, and the first page, are left out. */
@@ -95,6 +105,13 @@ export function listUrl(folder: string, asked: Partial<Record<keyof Asked, strin
         }
     }
     return `/folders?${query}`;
+}
+
+/** What a list asks for, as an address holds it, without its Folder and its page: what a saved filter keeps. */
+export function askedQuery(asked: Asked): string {
+    const query = new URLSearchParams(listUrl('', { ...asked, page: null }).split('?')[1]);
+    query.delete('folder');
+    return query.toString();
 }
 
 /** The orders the "Sort by" menu offers; the first is the one a list starts in. */
@@ -176,6 +193,7 @@ export function activeFilters({ asked, types, fields }: Pick<DocumentsPanel, 'as
         }
     }
     if (asked.expired !== null) add(asked.expired === 'yes' ? 'Expired' : 'Not expired', 'expired');
+    if (asked.expires_within !== null) add(asked.expires_within === 1 ? 'Expires today or tomorrow' : `Expires in the next ${asked.expires_within} days`, 'expires_within');
     if (asked.reference !== null) add(`Reference has “${asked.reference}”`, 'reference');
     if (asked.currency !== null) {
         const { currency } = asked;
@@ -188,6 +206,7 @@ export function activeFilters({ asked, types, fields }: Pick<DocumentsPanel, 'as
         add(`Sensitivity: ${asked.sensitivity === 'unset' ? 'Not recorded' : sensitivityLabel(asked.sensitivity as Sensitivity)}`, 'sensitivity');
     }
     if (asked.paper !== null && isPaper(asked.paper)) add(`Paper original: ${PAPER[asked.paper]}`, 'paper');
+    if (asked.official !== null) add(asked.official === 'yes' ? 'Has an Official version' : 'No Official version', 'official');
     return active;
 }
 
@@ -200,6 +219,9 @@ function shownDay(day: string): string {
 export function hiddenInUse(asked: Asked): boolean {
     return FILTERS.some((key) => key !== 'type' && key !== 'dated_from' && key !== 'dated_to' && asked[key] !== null);
 }
+
+/** The furthest ahead "Expires in the next" looks, as the server has it. */
+const MOST_DAYS = 3650;
 
 const NUMBER = /^-?[\d,]*\d[\d,]*(\.\d+)?$/;
 
@@ -216,6 +238,10 @@ export function filterProblems(form: FilterForm, fields: TypeField[]): Partial<R
     };
     check('amount_from', 2);
     check('amount_to', 2);
+    const days = form.expires_within.trim();
+    if (days !== '' && !(/^\d{1,4}$/.test(days) && Number(days) >= 1 && Number(days) <= MOST_DAYS)) {
+        problems.expires_within = `Enter a number of days from 1 to ${formatCount(MOST_DAYS)}.`;
+    }
     const field = fields.find((each) => each.id === form.field);
     if (field?.kind === 'amount') check('value', 2);
     if (field?.kind === 'number') check('value', 6);

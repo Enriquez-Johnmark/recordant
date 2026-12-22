@@ -252,7 +252,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W2.9](#w29--why-can-i-see-this-who-can-see-this-and-no-hints) | "Why can I see this?", "Who can see this?" and no hints | F2.18, F2.19 | W2.7, W2.8 | Done |
 | [W2.10](#w210--trash-and-permanent-delete) | Trash and permanent delete | F2.13 | W2.2, W1.9 | Done |
 | [W2.11](#w211--signed-pdfs-left-untouched) | Signed PDFs left untouched | F2.14 | W2.1 | Done |
-| [W2.12](#w212--saved-filters) | Saved filters | F2.20 | W2.5 | In progress |
+| [W2.12](#w212--saved-filters) | Saved filters | F2.20 | W2.5 | Done |
 | [W2.13](#w213--document-page-and-folder-list-screens) | Document page and Folder list screens | F2.21 | W2.2, W2.5, W2.9 | In progress |
 
 ### Stage 3 — Capture, file pipeline, virus scanning, previews
@@ -1092,15 +1092,15 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 
 #### W2.12 — Saved filters
 
-**Status:** In progress (D-160): the server side is built; the screen waits for W2.13's Folder list · **Features:** F2.20 · **Decisions:** D-110d, D-160 · **Depends on:** W2.5
+**Status:** Done 2026-12-22 (D-160) · **Features:** F2.20 · **Decisions:** D-110d, D-160 · **Depends on:** W2.5
 
 **Objective:** Users keep the filters they use often.
 
 **Scope:** save, name and share filters within a company; a built-in filter "Documents with no Official version".
 
 **Acceptance criteria**
-- [ ] A saved filter shows only Documents the current viewer may open, whoever saved it.
-- [ ] The built-in filter is on every company.
+- [x] A saved filter shows only Documents the current viewer may open, whoever saved it.
+- [x] The built-in filter is on every company.
 
 **Tests:** feature tests; leak test.
 

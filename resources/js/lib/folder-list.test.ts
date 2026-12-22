@@ -8,6 +8,7 @@ import {
     activeFilters,
     type Asked,
     askedOrder,
+    askedQuery,
     filterForm,
     filterProblems,
     headerOrder,
@@ -23,7 +24,7 @@ import {
 const nothing: Asked = {
     type: null, dated_from: null, dated_to: null, expires_from: null, expires_to: null, event_from: null, event_to: null,
     reference: null, currency: null, amount_from: null, amount_to: null, sensitivity: null, paper: null, expired: null,
-    field: null, value: null, value_currency: null, sort: null, direction: null, page: 1,
+    expires_within: null, official: null, field: null, value: null, value_currency: null, sort: null, direction: null, page: 1,
 };
 
 const field = (id: string, label: string, kind: TypeField['kind']): TypeField => ({ id, label, kind, options: [], retired: false, preset_key: null });
@@ -32,6 +33,7 @@ const types = [{ id: 'I', name: 'Supplier Invoice', retired: false }];
 
 const form = (changes: Partial<Asked>) => filterForm({ ...nothing, ...changes });
 const labels = (asked: Partial<Asked>) => activeFilters({ asked: { ...nothing, ...asked }, types, fields }).map((each) => each.label);
+const daysProblem = (days: string) => filterProblems({ ...filterForm(nothing), expires_within: days }, fields).expires_within;
 
 test('the address holds what is asked and leaves out what is not', () => {
     assert.equal(listUrl('F', nothing), '/folders?folder=F');
@@ -41,6 +43,19 @@ test('the address holds what is asked and leaves out what is not', () => {
     );
     assert.equal(filterForm({ ...nothing, type: 'I' }).type, 'I');
     assert.equal(filterForm(nothing).reference, '');
+});
+
+// W2.12 (D-160).
+test('what a saved filter keeps is what the list asks for, not its Folder or page', () => {
+    assert.equal(askedQuery({ ...nothing, page: 3 }), '');
+    assert.equal(askedQuery({ ...nothing, official: 'no', expires_within: 60, sort: 'title', direction: 'asc', page: 2 }), 'expires_within=60&official=no&sort=title&direction=asc');
+    assert.deepEqual(labels({ expires_within: 60, official: 'no' }), ['Expires in the next 60 days', 'No Official version']);
+    assert.deepEqual(labels({ expires_within: 1, official: 'yes' }), ['Expires today or tomorrow', 'Has an Official version']);
+});
+
+test('days ahead are a whole number from 1 to 3,650', () => {
+    for (const fine of ['', ' 1 ', '60', '3650']) assert.equal(daysProblem(fine), undefined, fine);
+    for (const wrong of ['0', '3651', '1.5', '-1', 'soon']) assert.equal(daysProblem(wrong), 'Enter a number of days from 1 to 3,650.', wrong);
 });
 
 test('the order a list starts in adds nothing to the address; any other does', () => {
