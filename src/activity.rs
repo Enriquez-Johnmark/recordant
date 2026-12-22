@@ -7,7 +7,7 @@
 //! (database/sql/0015_one_log_writer.sql), which the console's functions use
 //! too. Semgrep refuses an insert into the log anywhere else in the code.
 //!
-//! Events for features not built yet (Links, Trash) are added by
+//! Events for features not built yet (Links) are added by
 //! the work items that build them, from the list in Section 09.
 //!
 //! Opening a Version is an access event, written with [`record_access`]:
@@ -29,6 +29,7 @@ use serde_json::{Value, json};
 
 use crate::abilities::{Abilities, Ability};
 use crate::access::Level;
+use crate::trash::{Category, DeletedVersion};
 use crate::versions::State;
 use crate::{details, document_types, mfa, sessions, tenancy};
 
@@ -141,6 +142,35 @@ pub enum Event<'a> {
         number: i32,
         reason: &'a str,
         note: Option<&'a str>,
+    },
+    /// A Document was moved to Trash, or back (W2.10, D-155).
+    DocumentTrashed { document: Ulid, trashed: bool },
+    /// One Version was moved to Trash, or back.
+    VersionTrashed {
+        version: Ulid,
+        number: i32,
+        trashed: bool,
+    },
+    /// A Document in Trash was deleted permanently. `title` is none for a
+    /// data-subject erasure, which keeps no title or filename.
+    DocumentPermanentlyDeleted {
+        document: Ulid,
+        folder: Ulid,
+        category: Category,
+        reason: &'a str,
+        title: Option<&'a str>,
+        versions: &'a [DeletedVersion],
+    },
+    /// A Version in Trash was deleted permanently; `title` is its
+    /// Document's, none for a data-subject erasure.
+    VersionPermanentlyDeleted {
+        version: Ulid,
+        document: Ulid,
+        folder: Ulid,
+        category: Category,
+        reason: &'a str,
+        title: Option<&'a str>,
+        deleted: &'a DeletedVersion,
     },
     /// A company admin added a Document type (W2.3, D-153).
     DocumentTypeCreated {
@@ -393,6 +423,72 @@ impl Event<'_> {
                     "new": "withdrawn",
                     "reason": reason,
                     "note": note,
+                }),
+            ),
+            Self::DocumentTrashed { document, trashed } => (
+                if *trashed {
+                    "document.trashed"
+                } else {
+                    "document.restored"
+                },
+                "document",
+                Some(*document),
+                json!({}),
+            ),
+            Self::VersionTrashed {
+                version,
+                number,
+                trashed,
+            } => (
+                if *trashed {
+                    "version.trashed"
+                } else {
+                    "version.restored"
+                },
+                "version",
+                Some(*version),
+                json!({ "number": number }),
+            ),
+            Self::DocumentPermanentlyDeleted {
+                document,
+                folder,
+                category,
+                reason,
+                title,
+                versions,
+            } => (
+                "document.permanently_deleted",
+                "document",
+                Some(*document),
+                json!({
+                    "folder_id": folder,
+                    "category": category.name(),
+                    "reason": reason,
+                    "title": title,
+                    "versions": versions,
+                }),
+            ),
+            Self::VersionPermanentlyDeleted {
+                version,
+                document,
+                folder,
+                category,
+                reason,
+                title,
+                deleted,
+            } => (
+                "version.permanently_deleted",
+                "version",
+                Some(*version),
+                json!({
+                    "document_id": document,
+                    "folder_id": folder,
+                    "category": category.name(),
+                    "reason": reason,
+                    "title": title,
+                    "number": deleted.number,
+                    "sha256": deleted.sha256,
+                    "size": deleted.size,
                 }),
             ),
             Self::DocumentTypeCreated {
@@ -901,7 +997,12 @@ struct Row {
 /// - Admins manage every Folder except Confidential ones, where they hold
 ///   only what a grant gives, so a Confidential folder's Documents and
 ///   Versions are hidden from them too.
-/// - Nobody sees an entry about a Document that no longer exists (D-056).
+/// - A permanent delete's own entry is for admins who manage the Folder it
+///   was in, and once that Folder is gone, for admins unless it was deleted
+///   while Confidential (W2.10, D-155). One whose payload was blanked names
+///   no Folder, so nobody sees it.
+/// - Nobody sees any other entry about a Document or Version that no longer
+///   exists (D-056). One in Trash keeps its entries, by Folder level.
 ///
 /// # Errors
 ///
@@ -932,6 +1033,10 @@ pub async fn entries(
                     ON l.subject_type = 'upload' AND u.company_id = l.company_id AND u.id = l.subject_id
              LEFT JOIN folders sf
                     ON l.subject_type = 'folder' AND sf.company_id = l.company_id AND sf.id = l.subject_id
+             LEFT JOIN folders df
+                    ON l.action IN ('document.permanently_deleted', 'version.permanently_deleted')
+                   AND df.company_id = l.company_id AND df.id = p.payload ->> 'folder_id'
+             LEFT JOIN folder_access({user_id}) seen_deleted ON seen_deleted.folder_id = df.id
              LEFT JOIN folder_access({user_id}) seen_above ON seen_above.folder_id = sf.parent_id
              LEFT JOIN folder_access({user_id}) seen
                     ON seen.folder_id = CASE l.subject_type
@@ -940,6 +1045,15 @@ pub async fn entries(
                                             WHEN 'folder' THEN l.subject_id
                                         END
              WHERE CASE
+                       WHEN l.action IN ('document.permanently_deleted', 'version.permanently_deleted')
+                           THEN {admin} AND p.payload ->> 'folder_id' IS NOT NULL AND CASE
+                               WHEN df.id IS NOT NULL THEN coalesce(seen_deleted.level_rank = 3, false)
+                               ELSE NOT EXISTS (
+                                   SELECT 1 FROM activity_log dl
+                                   JOIN activity_payloads dp ON dp.company_id = dl.company_id AND dp.entry_id = dl.id
+                                   WHERE dl.subject_type = 'folder' AND dl.subject_id = p.payload ->> 'folder_id'
+                                     AND dl.action = 'folder.deleted' AND dp.payload ->> 'confidential' = 'true')
+                           END
                        WHEN l.subject_type IN ('document', 'version') THEN d.id IS NOT NULL AND CASE
                            WHEN d.status = 'inbox'
                                THEN (d.created_by = {user_id} OR {reviewer}) AND ({admin} OR l.version IS NULL)

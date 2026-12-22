@@ -1,0 +1,374 @@
+//! Trash and permanent delete (W2.10, D-155, D-041).
+//!
+//! - A filed Document goes to Trash whole and is restored whole, by someone
+//!   who manages its Folder. A single Version goes there and back through
+//!   [`versions::trash`] and [`versions::restore`]. Being in Trash is a mark:
+//!   nothing else about it changes, it stays in its Folder, and it is a 404
+//!   everywhere but here ([`Gate::document`](access::Gate::document)).
+//! - Nothing leaves Trash on its own. Deleting something in it permanently is
+//!   for a company admin who manages its Folder, after a password re-entry
+//!   (the [`Reentered`] proof), with a category and a reason. The rows go
+//!   through the database's two functions, which refuse anything not in
+//!   Trash; the app has no right to delete them itself.
+//! - The Activity log keeps one entry of what was deleted, by whom and why.
+//!   A data-subject erasure also blanks every earlier entry's old and new
+//!   values, and its own entry holds no title.
+//! - The files go last (row before object, D-075), by a job on the worker,
+//!   which alone holds the documents bucket's keys.
+
+use std::collections::HashMap;
+
+use laravel::db::{self, Transaction};
+use laravel::str::Ulid;
+use serde::Serialize;
+
+use crate::abilities::{Abilities, Ability};
+use crate::access::{self, Level};
+use crate::activity::{self, Event};
+use crate::jobs::RemoveFiles;
+use crate::reentry::Reentered;
+use crate::{tenancy, versions};
+
+/// Why something is deleted permanently (D-082, D-155).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Category {
+    /// Clean-up or a mistake: may be recovered from backup for a time (W7.4).
+    CleanUp,
+    /// Its retention is over. Never recovered.
+    Disposal,
+    /// A person asked for their data to be erased (RA 10173). Never
+    /// recovered, and no name of it is kept.
+    Erasure,
+}
+
+impl Category {
+    /// Every category.
+    pub const ALL: [Self; 3] = [Self::CleanUp, Self::Disposal, Self::Erasure];
+
+    /// The stored name.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::CleanUp => "clean_up",
+            Self::Disposal => "disposal",
+            Self::Erasure => "erasure",
+        }
+    }
+
+    /// The category with this stored name.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|category| category.name() == name)
+    }
+}
+
+/// What the Activity log keeps of a Version deleted permanently.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, db::FromRow)]
+pub struct DeletedVersion {
+    pub number: i32,
+    pub sha256: String,
+    pub size: i64,
+}
+
+/// Something in Trash that the person may restore.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Trashed {
+    /// `document` or `version`.
+    pub kind: String,
+    pub id: Ulid,
+    /// The Document's title.
+    pub title: String,
+    /// The Version's number; none for a whole Document.
+    pub number: Option<i32>,
+    /// The Folder's path, as the person sees it.
+    pub folder: String,
+    /// Who moved it to Trash; none once they have left the company.
+    pub by: Option<String>,
+    /// When, in UTC (`2026-12-22T09:00:00Z`).
+    pub at: String,
+    /// They may delete it permanently.
+    pub can_delete: bool,
+}
+
+#[derive(db::FromRow)]
+struct TrashedRow {
+    kind: String,
+    id: Ulid,
+    title: String,
+    number: Option<i32>,
+    folder_id: Ulid,
+    by: Option<String>,
+    at: String,
+}
+
+/// What is in Trash that `user` may restore, latest first: Documents in
+/// Folders they manage, and single Versions there or, on Contribute, Drafts
+/// they added themselves. A Version of a Document in Trash is not listed: it
+/// comes back with the Document.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn list(company: Ulid, user: i64, abilities: Abilities) -> laravel::Result<Vec<Trashed>> {
+    tenancy::within(company, async |tx| {
+        let folders: HashMap<Ulid, (String, Level)> =
+            access::folders(tx, user, Level::Contribute)
+                .await?
+                .into_iter()
+                .map(|folder| (folder.id, (folder.path, folder.level)))
+                .collect();
+        let rows = db::query!(
+            tx,
+            "SELECT t.kind, t.id, t.title, t.number, t.folder_id, u.name AS by,
+                    to_char(t.trashed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at
+             FROM (
+                 SELECT 'document' AS kind, d.id, d.title, NULL::integer AS number, d.folder_id,
+                        d.trashed_by, d.trashed_at
+                 FROM documents d
+                 JOIN folder_access({user}) a ON a.folder_id = d.folder_id
+                 WHERE d.trashed_at IS NOT NULL AND a.level_rank = 3
+                 UNION ALL
+                 SELECT 'version', s.version_id, d.title, v.number, d.folder_id, s.trashed_by, s.trashed_at
+                 FROM version_states s
+                 JOIN versions v ON v.company_id = s.company_id AND v.id = s.version_id
+                 JOIN documents d ON d.company_id = s.company_id AND d.id = s.document_id
+                 JOIN folder_access({user}) a ON a.folder_id = d.folder_id
+                 WHERE s.trashed_at IS NOT NULL AND d.trashed_at IS NULL
+                   AND (a.level_rank = 3
+                        OR (a.level_rank = 2 AND s.state = 'draft' AND v.created_by = {user}))
+             ) t
+             LEFT JOIN users u ON u.id = t.trashed_by
+             ORDER BY t.trashed_at DESC, t.id DESC"
+        )
+        .select_as::<TrashedRow>()
+        .await?;
+        let admin = abilities.has(Ability::Admin);
+        Ok(rows
+            .into_iter()
+            .filter_map(|row| {
+                let (folder, level) = folders.get(&row.folder_id)?;
+                Some(Trashed {
+                    kind: row.kind,
+                    id: row.id,
+                    title: row.title,
+                    number: row.number,
+                    folder: folder.clone(),
+                    by: row.by,
+                    at: row.at,
+                    can_delete: admin && *level == Level::Manage,
+                })
+            })
+            .collect())
+    })
+    .await
+}
+
+/// Move `document` to Trash, with its Versions and everything else about it
+/// as it is. Returns its Folder.
+///
+/// # Errors
+///
+/// 404 when the person cannot open it, it is in the Inbox or in Trash
+/// already; 403 without Manage on its Folder; or the database's error.
+pub async fn trash_document(company: Ulid, actor: i64, document: Ulid) -> laravel::Result<Ulid> {
+    access::within(company, actor, async |tx, gate| {
+        let folder = gate.document(tx, document, Level::Manage).await?;
+        let moved = db::query!(
+            tx,
+            "UPDATE documents SET trashed_at = now(), trashed_by = {actor}
+             WHERE id = {document} AND trashed_at IS NULL"
+        )
+        .update()
+        .await?;
+        record_move(tx, company, actor, document, true, moved).await?;
+        Ok(folder)
+    })
+    .await
+}
+
+/// Take `document` out of Trash, as it was. A Version that went to Trash on
+/// its own before stays there. Returns its Folder.
+///
+/// # Errors
+///
+/// 404 when the person cannot open it or it is not in Trash; 403 without
+/// Manage on its Folder; or the database's error.
+pub async fn restore_document(company: Ulid, actor: i64, document: Ulid) -> laravel::Result<Ulid> {
+    access::within(company, actor, async |tx, gate| {
+        let folder = gate.trashed_document(tx, document, Level::Manage).await?;
+        let moved = db::query!(
+            tx,
+            "UPDATE documents SET trashed_at = NULL, trashed_by = NULL
+             WHERE id = {document} AND trashed_at IS NOT NULL"
+        )
+        .update()
+        .await?;
+        record_move(tx, company, actor, document, false, moved).await?;
+        Ok(folder)
+    })
+    .await
+}
+
+async fn record_move(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    actor: i64,
+    document: Ulid,
+    trashed: bool,
+    moved: u64,
+) -> laravel::Result<()> {
+    if moved != 1 {
+        // Someone else moved it a moment ago.
+        laravel::abort!(404)
+    }
+    let event = Event::DocumentTrashed { document, trashed };
+    activity::record(tx, company, Some(actor), &event).await
+}
+
+/// The title of a Document, its row held so that it cannot be restored
+/// while it is deleted.
+async fn held_title(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<String> {
+    let title: Option<String> = db::query!(
+        tx,
+        "SELECT title FROM documents WHERE id = {document} FOR UPDATE"
+    )
+    .scalar()
+    .await?;
+    match title {
+        Some(title) => Ok(title),
+        None => laravel::abort!(404),
+    }
+}
+
+/// Delete `document`, which is in Trash, permanently: its rows, its Versions
+/// and file records, and then, by a job, its files.
+///
+/// # Errors
+///
+/// 403 without `admin` or without Manage on its Folder; 404 when the person
+/// cannot open that Folder or the Document is not in Trash; or the
+/// database's error. A failure to queue the job is reported, not returned:
+/// the Document is gone, and the orphan sweep (W3.1) finds its files.
+pub async fn delete_document(
+    _reentered: &Reentered,
+    company: Ulid,
+    actor: i64,
+    abilities: Abilities,
+    document: Ulid,
+    category: Category,
+    reason: &str,
+) -> laravel::Result<()> {
+    abilities.require(Ability::Admin, actor, company).await?;
+    let keys = access::within(company, actor, async |tx, gate| {
+        let folder = gate.trashed_document(tx, document, Level::Manage).await?;
+        let title = held_title(tx, document).await?;
+        let versions = db::query!(
+            tx,
+            "SELECT v.number, o.sha256, o.size_bytes AS size
+             FROM versions v
+             JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
+             WHERE v.document_id = {document}
+             ORDER BY v.number"
+        )
+        .select_as::<DeletedVersion>()
+        .await?;
+        let erase = category == Category::Erasure;
+        let keys = db::query!(
+            tx,
+            "SELECT storage_key FROM purge_trashed_document({document}, {erase})"
+        )
+        .select_as::<FileKey>()
+        .await?;
+        // After the purge, which blanks only the entries before this one.
+        let event = Event::DocumentPermanentlyDeleted {
+            document,
+            folder,
+            category,
+            reason,
+            title: (!erase).then_some(title.as_str()),
+            versions: &versions,
+        };
+        activity::record(tx, company, Some(actor), &event).await?;
+        Ok(keys)
+    })
+    .await?;
+    remove_files(company, keys).await;
+    Ok(())
+}
+
+/// Delete `version`, which is in Trash on its own, permanently.
+///
+/// # Errors
+///
+/// As [`delete_document`]; also 404 when its whole Document is in Trash.
+pub async fn delete_version(
+    _reentered: &Reentered,
+    company: Ulid,
+    actor: i64,
+    abilities: Abilities,
+    version: Ulid,
+    category: Category,
+    reason: &str,
+) -> laravel::Result<()> {
+    abilities.require(Ability::Admin, actor, company).await?;
+    let keys = access::within(company, actor, async |tx, gate| {
+        let document = versions::document_of(tx, version, true).await?;
+        let folder = gate.document(tx, document, Level::Manage).await?;
+        let title = held_title(tx, document).await?;
+        let deleted = db::query!(
+            tx,
+            "SELECT v.number, o.sha256, o.size_bytes AS size
+             FROM versions v
+             JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
+             WHERE v.id = {version}"
+        )
+        .select_as::<DeletedVersion>()
+        .await?
+        .into_iter()
+        .next();
+        let Some(deleted) = deleted else {
+            laravel::abort!(404)
+        };
+        let erase = category == Category::Erasure;
+        let keys = db::query!(
+            tx,
+            "SELECT storage_key FROM purge_trashed_version({version}, {erase})"
+        )
+        .select_as::<FileKey>()
+        .await?;
+        let event = Event::VersionPermanentlyDeleted {
+            version,
+            document,
+            folder,
+            category,
+            reason,
+            title: (!erase).then_some(title.as_str()),
+            deleted: &deleted,
+        };
+        activity::record(tx, company, Some(actor), &event).await?;
+        Ok(keys)
+    })
+    .await?;
+    remove_files(company, keys).await;
+    Ok(())
+}
+
+/// A file the deleted rows named.
+#[derive(db::FromRow)]
+struct FileKey {
+    storage_key: String,
+}
+
+/// Queue the removal of the files the deleted rows named, now that the
+/// deletion is saved.
+async fn remove_files(company: Ulid, keys: Vec<FileKey>) {
+    let job = RemoveFiles {
+        company_id: company,
+        keys: keys.into_iter().map(|key| key.storage_key).collect(),
+    };
+    if let Err(error) = job.dispatch().await {
+        laravel::report(error);
+    }
+}

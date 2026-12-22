@@ -42,7 +42,8 @@ pub const NAME_TAKEN: &str = "There is already a Folder of that name here.";
 pub const INSIDE_ITSELF: &str = "A Folder cannot go inside itself or a Folder within it.";
 
 /// What a Folder that still holds something is told.
-pub const NOT_EMPTY: &str = "Only an empty Folder can be deleted. Move what is in it first.";
+pub const NOT_EMPTY: &str =
+    "Only an empty Folder can be deleted. Move what is in it first; what is in Trash counts too.";
 
 /// What a Folder the person cannot put a Document in is told.
 pub const CANNOT_FILE_THERE: &str = "Choose a Folder you can file into.";

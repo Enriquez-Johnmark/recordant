@@ -196,6 +196,46 @@ impl Storage {
             media_type,
         })
     }
+
+    /// Check that a Version's Original file is still in the documents
+    /// bucket. The scan asks once its rows are written and their file is
+    /// held ([`crate::versions::add`]): until W3.1 gives every file a key of
+    /// its own, the same file captured twice shares one, and a permanent
+    /// delete of the other may have removed it since it was put there
+    /// (W2.10, D-155).
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error, such as when it is gone: the scan rolls
+    /// back and is tried again, which puts the file back.
+    pub async fn still_there(&self, stored: &Stored) -> laravel::Result<()> {
+        self.documents()?
+            .head_object()
+            .bucket(&self.documents_bucket)
+            .key(&stored.key)
+            .send()
+            .await
+            .map_err(s3_error)?;
+        Ok(())
+    }
+
+    /// Remove a file from the documents bucket; one already gone is not an
+    /// error. Only the job that follows a permanent delete does this, once
+    /// no Version names the file (row before object, D-075).
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error.
+    pub async fn remove(&self, key: &str) -> laravel::Result<()> {
+        self.documents()?
+            .delete_object()
+            .bucket(&self.documents_bucket)
+            .key(key)
+            .send()
+            .await
+            .map_err(s3_error)?;
+        Ok(())
+    }
 }
 
 /// Turn an AWS SDK error into a framework error with the service's message.

@@ -10,6 +10,8 @@
 //! route that needs one that company's own ids: each must answer 403 from the
 //! ability check, and nothing may change.
 
+mod support;
+
 use std::collections::BTreeSet;
 
 use app::abilities::Ability;
@@ -21,6 +23,7 @@ use laravel::str::Ulid;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::json;
+use support::trash::{filed, trash_document, trash_version};
 
 #[derive(Clone, Copy, Debug)]
 enum Sweep {
@@ -406,6 +409,43 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::ForeignIds,
         Some(Ability::Use),
     ),
+    ("GET", "/trash", Sweep::OnlyOwn, Some(Ability::Use)),
+    (
+        "POST",
+        "/documents/{document}/trash",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/versions/{version}/trash",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/trash/documents/{document}/restore",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/trash/versions/{version}/restore",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "DELETE",
+        "/trash/documents/{document}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "DELETE",
+        "/trash/versions/{version}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
     (
         "POST",
         "/logout",
@@ -776,6 +816,13 @@ async fn call_as(
                 .json(json!({}))
                 .await
         }
+        ("DELETE", "/trash/documents/{document}" | "/trash/versions/{version}") => {
+            app.delete(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("category", "clean_up"), ("reason", "Taken over")])
+                .await
+        }
         ("DELETE", _) => {
             app.delete(uri)
                 .acting_as(person)
@@ -829,6 +876,10 @@ async fn call_as(
             | "/console/companies/{company}/admin-invitation"
             | "/console/companies/{company}/admin-invitation/resend"
             | "/people/invitations/{invitation}/resend"
+            | "/documents/{document}/trash"
+            | "/versions/{version}/trash"
+            | "/trash/documents/{document}/restore"
+            | "/trash/versions/{version}/restore"
             | "/companies/{company}/switch/passkey/options",
         ) => app.post(uri).acting_as(person).with_session(session).await,
         _ => panic!("the sweep does not know how to call {method} {route}: add it to `call`"),
@@ -849,12 +900,32 @@ fn with_id(route: &str, id: Ulid) -> String {
     uri
 }
 
-/// One open invitation in each company (W1.4), to the same address, so only
-/// the company filter tells them apart. Returns each company's ids with its
-/// invitation's.
-async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> {
+/// A Document in each company's Trash (W2.10), and a Draft of its Lease
+/// contract there on its own, so a route that takes only what is in Trash is
+/// swept with something it would otherwise accept. Returns each company's.
+async fn trash_in_both(pair: &Pair) -> laravel::Result<[Vec<Ulid>; 2]> {
     let mut ids = Vec::new();
     for side in [&pair.a, &pair.b] {
+        let (company, admin) = (side.company, pair.both.id);
+        let document = filed(company, side.folders[1], "Old lease", admin).await?;
+        trash_document(company, document, admin).await?;
+        let lease = *side.documents.last().expect("the Lease contract");
+        let draft = fixtures::version(company, lease, admin).await?;
+        trash_version(company, draft, admin).await?;
+        ids.push(vec![document, draft]);
+    }
+    let b = ids.pop().expect("B's");
+    let a = ids.pop().expect("A's");
+    Ok([a, b])
+}
+
+/// One open invitation in each company (W1.4), to the same address, so only
+/// the company filter tells them apart, and something in each Trash. Returns
+/// each company's ids with these.
+async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> {
+    let mut ids = Vec::new();
+    let trashed = trash_in_both(pair).await?;
+    for (side, trashed) in [&pair.a, &pair.b].into_iter().zip(trashed) {
         let company = side.company;
         let id = laravel::str::ulid();
         let token = app::invitations::hash(&laravel::str::random(40));
@@ -868,6 +939,7 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
         .insert()
         .await?;
         let mut side_ids = side.ids();
+        side_ids.extend(trashed);
         side_ids.push(id);
         ids.push(side_ids);
     }
@@ -884,6 +956,9 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         "/people" => a_ids.last().expect("A's invitation").to_string(),
         // The Folders page lists A's Contracts Folder.
         "/folders" => pair.a.folders[1].to_string(),
+        // The Trash page lists A's Document in Trash (before the invitation
+        // and the Version).
+        "/trash" => a_ids[a_ids.len() - 3].to_string(),
         // The Document types page lists A's own Waybill type.
         "/document-types" => pair.a.document_types[0].to_string(),
         _ => panic!("no marker of company A's data for {route}: add one to `own_marker`"),

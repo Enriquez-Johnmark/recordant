@@ -13,6 +13,7 @@ pub mod passwords;
 pub mod people;
 pub mod reentry;
 pub mod switching;
+pub mod trash;
 pub mod uploads;
 pub mod verification;
 pub mod versions;

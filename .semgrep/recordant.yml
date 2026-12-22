@@ -100,8 +100,9 @@ rules:
       which join folder_access() inside the query, so lists and counts are
       filtered rather than trimmed afterwards (D-056). Only the access check,
       Folder changes, the Activity log's reader (filtered by Folder level),
-      the Inbox (D-092 decides who sees an item) and the jobs read documents
-      directly.
+      the Inbox (D-092 decides who sees an item), the jobs and Trash
+      (src/trash.rs, W2.10, which joins folder_access() itself: everywhere
+      else a trashed Document is a 404) read documents directly.
     paths:
       include: ["/src/"]
       exclude:
@@ -110,8 +111,23 @@ rules:
         - "/src/activity.rs"
         - "/src/http/handlers/inbox.rs"
         - "/src/jobs/"
+        - "/src/trash.rs"
         - "/src/testing.rs"
     pattern-regex: '(?i)\b(from|join)\s+documents\b'
+
+  - id: recordant.permanent-delete-only-through-trash
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      Documents and Versions are deleted permanently only by
+      trash::delete_document and trash::delete_version (src/trash.rs), which
+      need an admin who manages the Folder, the Reentered proof, a category
+      and a reason, and leave the Activity log entry (W2.10, D-155). Never
+      call the database's purge functions anywhere else.
+    paths:
+      include: ["/src/"]
+      exclude: ["/src/trash.rs"]
+    pattern-regex: '\bpurge_trashed_(document|version)\b'
 
   - id: recordant.security-log-only-through-its-writer
     languages: [rust]

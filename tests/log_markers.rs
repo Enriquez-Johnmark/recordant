@@ -15,6 +15,7 @@ use app::details::{Change, Standard};
 use app::security;
 use app::tenancy;
 use app::testing::{fixtures, reentered};
+use app::trash::{Category, DeletedVersion};
 use app::versions::State;
 use laravel::db;
 use laravel::mail;
@@ -93,6 +94,11 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
         new: typed(json!({ "title": NAME, "details": details })),
         labels: [(str::ulid().to_string(), REASON.to_owned())].into(),
     };
+    let deleted = DeletedVersion {
+        number: 1,
+        sha256: DETAIL.to_owned(),
+        size: 1,
+    };
     let events = [
         Event::UploadRejected {
             upload: str::ulid(),
@@ -133,6 +139,24 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             number: 2,
             reason: REASON,
             note: Some(DETAIL),
+        },
+        // Permanent deletes (W2.10): the reason is typed, and the title kept.
+        Event::DocumentPermanentlyDeleted {
+            document,
+            folder: document,
+            category: Category::CleanUp,
+            reason: REASON,
+            title: Some(TITLE),
+            versions: std::slice::from_ref(&deleted),
+        },
+        Event::VersionPermanentlyDeleted {
+            version: document,
+            document,
+            folder: document,
+            category: Category::Disposal,
+            reason: REASON,
+            title: Some(TITLE),
+            deleted: &deleted,
         },
         // Folders (W2.7): a Folder's and a role's names are typed.
         Event::FolderCreated {

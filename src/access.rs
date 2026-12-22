@@ -141,7 +141,8 @@ impl Gate {
 
     /// Refuse unless the person holds `needs` on the Folder of the filed
     /// Document `document`, as [`Gate::folder`] does; an Inbox item has no
-    /// Folder yet and is a 404 here. Gives the Document's Folder.
+    /// Folder yet and is a 404 here, and so is a Document in Trash (W2.10,
+    /// D-155). Gives the Document's Folder.
     ///
     /// # Errors
     ///
@@ -152,9 +153,37 @@ impl Gate {
         document: Ulid,
         needs: Level,
     ) -> laravel::Result<Ulid> {
+        self.document_where(tx, document, false, needs).await
+    }
+
+    /// The same for a Document in Trash, for `src/trash.rs` alone: anywhere
+    /// else it is a 404 (W2.10, D-155). One that is not in Trash is a 404
+    /// here.
+    ///
+    /// # Errors
+    ///
+    /// Returns 404, 403 or the database's error.
+    pub async fn trashed_document(
+        &mut self,
+        tx: &mut Transaction<'_>,
+        document: Ulid,
+        needs: Level,
+    ) -> laravel::Result<Ulid> {
+        self.document_where(tx, document, true, needs).await
+    }
+
+    async fn document_where(
+        &mut self,
+        tx: &mut Transaction<'_>,
+        document: Ulid,
+        in_trash: bool,
+        needs: Level,
+    ) -> laravel::Result<Ulid> {
         let folder: Option<Ulid> = db::query!(
             tx,
-            "SELECT folder_id FROM documents WHERE id = {document} AND folder_id IS NOT NULL"
+            "SELECT folder_id FROM documents
+             WHERE id = {document} AND folder_id IS NOT NULL
+               AND (trashed_at IS NOT NULL) = {in_trash}"
         )
         .scalar()
         .await?;
@@ -207,7 +236,7 @@ impl Gate {
                         CASE WHEN {sort}::text = 'amount' THEN d.currency END AS by_currency,
                         CASE WHEN {sort}::text = 'amount' THEN d.amount END AS by_amount
              ) k
-             WHERE d.folder_id = {folder}
+             WHERE d.folder_id = {folder} AND d.trashed_at IS NULL
                AND ({filter.document_type}::text IS NULL OR d.document_type_id = {filter.document_type})
                AND ({dated.from}::date IS NULL OR d.document_date >= {dated.from})
                AND ({dated.to}::date IS NULL OR d.document_date <= {dated.to})
@@ -270,7 +299,8 @@ pub(crate) async fn details(
         tx,
         "SELECT title, document_type_id, reference, document_date, round(amount, 2)::text AS amount,
                 currency, expiry_date, event_date, type_details, details_revision
-         FROM documents WHERE id = {document} AND folder_id IS NOT NULL"
+         FROM documents
+         WHERE id = {document} AND folder_id IS NOT NULL AND trashed_at IS NULL"
     )
     .select_as::<DetailsRow>()
     .await?
@@ -389,7 +419,8 @@ pub async fn folders(
         "SELECT f.id, f.parent_id, f.name, f.restricted, f.acl_folder_id = f.id AS own_list,
                 f.confidential, f.marked_confidential, a.level_rank,
                 (SELECT count(*) FROM documents d
-                 WHERE d.company_id = f.company_id AND d.folder_id = f.id) AS documents
+                 WHERE d.company_id = f.company_id AND d.folder_id = f.id
+                   AND d.trashed_at IS NULL) AS documents
          FROM folders f
          JOIN folder_access({user}) a ON a.folder_id = f.id"
     )

@@ -98,6 +98,7 @@ seed_seclines()  { append src/http/handlers/home.rs $'pub fn planted_security_li
 seed_version()   { append src/http/handlers/home.rs $'pub async fn planted_version(tx: &mut laravel::db::Transaction<\'_>) -> laravel::Result<()> {\n    laravel::db::query!(tx, "INSERT INTO versions (company_id, id, document_id) VALUES (\'x\', \'y\', \'z\')").insert().await?;\n    Ok(())\n}'; }
 seed_states()    { append src/http/handlers/home.rs $'pub async fn planted_state(tx: &mut laravel::db::Transaction<\'_>) -> laravel::Result<()> {\n    laravel::db::query!(tx, "UPDATE version_states SET state = \'official\'").update().await?;\n    Ok(())\n}'; }
 seed_docread()   { append src/http/handlers/home.rs $'pub async fn planted_document_read(tx: &mut laravel::db::Transaction<\'_>) -> laravel::Result<()> {\n    laravel::db::query!(tx, "SELECT title FROM documents").select().await?;\n    Ok(())\n}'; }
+seed_purge()     { append src/http/handlers/home.rs $'pub async fn planted_purge(tx: &mut laravel::db::Transaction<\'_>) -> laravel::Result<()> {\n    laravel::db::query!(tx, "SELECT storage_key FROM purge_trashed_document(\'x\', false)").select().await?;\n    Ok(())\n}'; }
 seed_guard()     { append src/http/handlers/home.rs $'pub async fn planted_unguarded() -> laravel::Result<()> {\n    laravel::db::query!("SELECT title FROM documents").select().await?;\n    Ok(())\n}'; }
 
 coverage_run() {
@@ -127,6 +128,7 @@ check "Log writer rule"           "recordant.activity-log-only-through-its-write
 check "Version writer rule"        "recordant.versions-only-through-their-writer" seed_version semgrep_run
 check "Version state rule"         "recordant.version-states-only-through-their-writer" seed_states semgrep_run
 check "Folder access rule"         "recordant.documents-only-through-folder-access" seed_docread semgrep_run
+check "Permanent delete rule"      "recordant.permanent-delete-only-through-trash" seed_purge semgrep_run
 check "Security log writer rule" "recordant.security-log-only-through-its-writer" seed_securitylog semgrep_run
 check "Security log rollback rule" "recordant.security-log-not-inside-a-transaction" seed_rowintx semgrep_run
 check "Security app-log rule"     "recordant.security-events-not-in-the-app-log" seed_seclines semgrep_run

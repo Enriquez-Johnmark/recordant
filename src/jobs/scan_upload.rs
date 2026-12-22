@@ -167,6 +167,7 @@ impl ScanUpload {
                 Some(upload.user_id),
             )
             .await?;
+            storage.still_there(&stored).await?;
             db::query!(
                 tx,
                 "UPDATE uploads SET status = 'clean', sha256 = {sha256}, document_id = {document}, updated_at = now()

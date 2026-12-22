@@ -10,6 +10,10 @@
 //! entry in the same transaction. A later Version starts as a Draft and
 //! records the number of the Official it was added against (`based_on`).
 //!
+//! A Version that is not Official can go to Trash and back (W2.10, D-155),
+//! keeping its state; in Trash it is a 404 to everything else here.
+//! `src/trash.rs` lists what is in Trash and deletes it permanently.
+//!
 //! This is the one place that records a Version (Semgrep:
 //! `recordant.versions-only-through-their-writer`): it needs the receipt that
 //! the file is already in storage ("object before row", D-075), and the
@@ -57,6 +61,7 @@ pub async fn add(
         original.size(),
         original.media_type(),
     );
+    hold_file(tx, key).await?;
     db::query!(
         tx,
         "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
@@ -75,6 +80,23 @@ pub async fn add(
     let number = number.ok_or_else(|| laravel::Error::msg("the new Version has no number"))?;
 
     Ok(Version { id, number })
+}
+
+/// Hold the file at `key` until the transaction ends: recording a Version
+/// that names it and removing it after a permanent delete take turns, so a
+/// file is never removed under a Version being recorded (W2.10, D-155).
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn hold_file(tx: &mut Transaction<'_>, key: &str) -> laravel::Result<()> {
+    db::query!(
+        tx,
+        "SELECT pg_advisory_xact_lock(hashtextextended('recordant.file:' || {key}::text, 0))"
+    )
+    .statement()
+    .await?;
+    Ok(())
 }
 
 /// A Version's state (W2.2, D-150, D-037, D-038).
@@ -123,17 +145,30 @@ pub const ALREADY_OFFICIAL: &str = "This Version is already the Official one.";
 /// What withdrawing a Version that is not the Official one is told.
 pub const ONLY_THE_OFFICIAL: &str = "Only the Official Version can be withdrawn.";
 
+/// What moving the Official Version to Trash alone is told (D-155).
+pub const OFFICIAL_STAYS: &str =
+    "This is the Official Version. Withdraw it first, or move the whole Document to Trash.";
+
+/// What moving a Document's last Version to Trash alone is told (D-155).
+pub const LAST_STAYS: &str = "This is the only Version of the Document that is not in Trash. Move the whole Document to Trash instead.";
+
 #[derive(db::FromRow)]
 struct StateRow {
     version_id: Ulid,
     number: i32,
     state: String,
+    in_trash: bool,
+    created_by: Option<i64>,
 }
 
 /// A Version's state among its Document's, held for a change.
 struct Held {
     number: i32,
     state: State,
+    in_trash: bool,
+    created_by: Option<i64>,
+    /// Another Version of the Document is outside Trash.
+    others: bool,
     /// The Document's Official Version, if it has one: its id and number.
     official: Option<(Ulid, i32)>,
 }
@@ -144,7 +179,7 @@ struct Held {
 async fn hold(tx: &mut Transaction<'_>, document: Ulid, version: Ulid) -> laravel::Result<Held> {
     let rows = db::query!(
         tx,
-        "SELECT s.version_id, v.number, s.state
+        "SELECT s.version_id, v.number, s.state, s.trashed_at IS NOT NULL AS in_trash, v.created_by
          FROM version_states s
          JOIN versions v ON v.company_id = s.company_id AND v.id = s.version_id
          WHERE s.document_id = {document}
@@ -159,28 +194,110 @@ async fn hold(tx: &mut Transaction<'_>, document: Ulid, version: Ulid) -> larave
         .map(|row| (row.version_id, row.number));
     // Every Version has a state the database knows (a trigger adds it, a
     // check names the four).
-    let (number, state) = rows
+    let (row, state) = rows
         .iter()
         .find(|row| row.version_id == version)
-        .and_then(|row| Some((row.number, State::from_name(&row.state)?)))
+        .and_then(|row| Some((row, State::from_name(&row.state)?)))
         .ok_or_else(|| laravel::Error::msg("the Version has no known state"))?;
     Ok(Held {
-        number,
+        number: row.number,
         state,
+        in_trash: row.in_trash,
+        created_by: row.created_by,
+        others: rows
+            .iter()
+            .any(|other| other.version_id != version && !other.in_trash),
         official,
     })
 }
 
-/// The Document a Version belongs to; a 404 for none in this company.
-async fn document_of(tx: &mut Transaction<'_>, version: Ulid) -> laravel::Result<Ulid> {
-    let document: Option<Ulid> =
-        db::query!(tx, "SELECT document_id FROM versions WHERE id = {version}")
-            .scalar()
-            .await?;
+/// The Document a Version belongs to, for a Version in Trash or for one
+/// that is not; a 404 for the other kind, or for none in this company.
+pub(crate) async fn document_of(
+    tx: &mut Transaction<'_>,
+    version: Ulid,
+    in_trash: bool,
+) -> laravel::Result<Ulid> {
+    let document: Option<Ulid> = db::query!(
+        tx,
+        "SELECT document_id FROM version_states
+         WHERE version_id = {version} AND (trashed_at IS NOT NULL) = {in_trash}"
+    )
+    .scalar()
+    .await?;
     match document {
         Some(document) => Ok(document),
         None => laravel::abort!(404),
     }
+}
+
+/// Move `version` to Trash. The Document's Official stays, and so does its
+/// last Version outside Trash. Returns the Folder the Document is in.
+///
+/// # Errors
+///
+/// 404 when the person cannot open the Document, or it or the Version is in
+/// Trash already; 403 unless they manage its Folder, or contribute there and
+/// the Version is a Draft they added; a validation error on `version` for the
+/// Official or the last one; or the database's error.
+pub async fn trash(company: Ulid, actor: i64, version: Ulid) -> laravel::Result<Ulid> {
+    set_trashed(company, actor, version, true).await
+}
+
+/// Take `version` out of Trash, in the state it had. Returns the Folder the
+/// Document is in.
+///
+/// # Errors
+///
+/// 404 when the person cannot open the Document, when the Version is not in
+/// Trash, or when the whole Document is (it comes back first); 403 as for
+/// [`trash`]; or the database's error.
+pub async fn restore(company: Ulid, actor: i64, version: Ulid) -> laravel::Result<Ulid> {
+    set_trashed(company, actor, version, false).await
+}
+
+async fn set_trashed(
+    company: Ulid,
+    actor: i64,
+    version: Ulid,
+    trashed: bool,
+) -> laravel::Result<Ulid> {
+    access::within(company, actor, async |tx, gate| {
+        let document = document_of(tx, version, !trashed).await?;
+        let folder = gate.document(tx, document, Level::Contribute).await?;
+        let held = hold(tx, document, version).await?;
+        if held.in_trash == trashed {
+            // Someone else moved it a moment ago.
+            laravel::abort!(404)
+        }
+        // Contribute covers a Draft they added themselves (D-053, D-098).
+        if held.state != State::Draft || held.created_by != Some(actor) {
+            gate.folder(tx, folder, Level::Manage).await?;
+        }
+        if trashed && held.state == State::Official {
+            invalid!(version => OFFICIAL_STAYS);
+        }
+        if trashed && !held.others {
+            invalid!(version => LAST_STAYS);
+        }
+        let by = trashed.then_some(actor);
+        db::query!(
+            tx,
+            "UPDATE version_states
+             SET trashed_at = CASE WHEN {trashed} THEN now() END, trashed_by = {by}
+             WHERE version_id = {version}"
+        )
+        .update()
+        .await?;
+        let event = Event::VersionTrashed {
+            version,
+            number: held.number,
+            trashed,
+        };
+        activity::record(tx, company, Some(actor), &event).await?;
+        Ok(folder)
+    })
+    .await
 }
 
 /// Mark `version` Official, with an optional note: from Draft, or again
@@ -200,13 +317,18 @@ pub async fn mark_official(
     note: Option<&str>,
 ) -> laravel::Result<Ulid> {
     access::within(company, actor, async |tx, gate| {
-        let document = document_of(tx, version).await?;
+        let document = document_of(tx, version, false).await?;
         let folder = gate.document(tx, document, Level::Manage).await?;
         let Held {
             number,
             state: old,
             official,
+            in_trash,
+            ..
         } = hold(tx, document, version).await?;
+        if in_trash {
+            laravel::abort!(404)
+        }
         if old == State::Official {
             invalid!(version => ALREADY_OFFICIAL);
         }
@@ -255,7 +377,7 @@ pub async fn withdraw(
     note: Option<&str>,
 ) -> laravel::Result<Ulid> {
     access::within(company, actor, async |tx, gate| {
-        let document = document_of(tx, version).await?;
+        let document = document_of(tx, version, false).await?;
         let folder = gate.document(tx, document, Level::Manage).await?;
         let Held { number, state, .. } = hold(tx, document, version).await?;
         if state != State::Official {
