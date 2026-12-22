@@ -19,10 +19,11 @@ for file in database/sql/*.sql; do
 done
 [[ ${#files[@]} -gt 0 ]] || { echo "no migration was found to check" >&2; exit 1; }
 
-# SQL written anywhere else would not be checked.
+# SQL written anywhere else would not be checked. A long name puts the
+# include on two lines, so spaces and line ends are left out of the search.
 for file in database/migrations/*.rs; do
   name="${file##*/}"
-  if [[ "$name" > "$last_unchecked_rust~" ]] && ! grep -q 'include_str!("../sql/' "$file"; then
+  if [[ "$name" > "$last_unchecked_rust~" ]] && ! tr -d '[:space:]' <"$file" | grep -qF 'include_str!("../sql/'; then
     echo "$file: put its SQL in database/sql/, where it is checked" >&2
     exit 1
   fi
