@@ -251,7 +251,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W2.8](#w28--confidential-folders) | Confidential folders | F2.17 | W2.7, W2.4 | Done |
 | [W2.9](#w29--why-can-i-see-this-who-can-see-this-and-no-hints) | "Why can I see this?", "Who can see this?" and no hints | F2.18, F2.19 | W2.7, W2.8 | Done |
 | [W2.10](#w210--trash-and-permanent-delete) | Trash and permanent delete | F2.13 | W2.2, W1.9 | Done |
-| [W2.11](#w211--signed-pdfs-left-untouched) | Signed PDFs left untouched | F2.14 | W2.1 | Pending |
+| [W2.11](#w211--signed-pdfs-left-untouched) | Signed PDFs left untouched | F2.14 | W2.1 | In progress |
 | [W2.12](#w212--saved-filters) | Saved filters | F2.20 | W2.5 | Pending |
 | [W2.13](#w213--document-page-and-folder-list-screens) | Document page and Folder list screens | F2.21 | W2.2, W2.5, W2.9 | In progress |
 
@@ -1078,7 +1078,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 
 #### W2.11 — Signed PDFs left untouched
 
-**Status:** Pending · **Features:** F2.14 · **Decisions:** D-031, D-049 · **Depends on:** W2.1
+**Status:** In progress (D-159) · **Features:** F2.14 · **Decisions:** D-031, D-049, D-159 · **Depends on:** W2.1
 
 **Objective:** Signed or e-notarised PDFs are never rewritten.
 
@@ -1092,7 +1092,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 
 #### W2.12 — Saved filters
 
-**Status:** Pending · **Features:** F2.20 · **Decisions:** D-110d · **Depends on:** W2.5
+**Status:** Pending; decided (D-160), and waits for W2.13's list on the server · **Features:** F2.20 · **Decisions:** D-110d, D-160 · **Depends on:** W2.5
 
 **Objective:** Users keep the filters they use often.
 
@@ -1443,7 +1443,7 @@ Goal: a tamper-evident log and fixity checks. The log writer itself was built in
 
 #### W5.1 — Hash chain
 
-**Status:** Pending · **Features:** F5.7 · **Decisions:** D-061 · **Depends on:** W2.4
+**Status:** Pending; decided (D-161), and built before Stage 3 · **Features:** F5.7 · **Decisions:** D-061, D-161 · **Depends on:** W2.4
 
 **Objective:** Any change to past log entries can be detected.
 

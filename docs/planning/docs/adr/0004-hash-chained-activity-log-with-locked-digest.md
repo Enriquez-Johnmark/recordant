@@ -1,6 +1,6 @@
 # 0004 — Hash-chained Activity log with a locked daily Log digest
 
-**Status:** Accepted, 2026-10-21. Decisions D-060, D-061, D-062, D-063 (also D-029, D-084, D-101). Updated 2026-12-09 (D-121, D-128): wording for the standalone app on PostgreSQL; the rules are unchanged.
+**Status:** Accepted, 2026-10-21. Decisions D-060, D-061, D-062, D-063 (also D-029, D-084, D-101). Updated 2026-12-09 (D-121, D-128): wording for the standalone app on PostgreSQL; the rules are unchanged. Updated 2026-12-22 (D-161): entries are chained as their transaction ends, not by a job afterwards.
 
 ## Context
 
@@ -12,7 +12,7 @@ Clients need to show who touched a record and that it hasn't changed since arriv
 - **Own small writer:** entries are written in the **same transaction** as the change.
 - **No log, no access:** a download or preview whose entry can't be written is refused.
 - **Protection:** the app's database user may only insert and read log rows. Blocking triggers back this up.
-- **Chain:** entries are hash-chained per company by an asynchronous sealer.
+- **Chain:** entries are hash-chained per company as the transaction that writes them ends (D-161; first planned as an asynchronous sealer). Each entry about a Document also links to that Document's entry before it.
 - **Redactable payload:** old and new values and personal details sit in a separate payload, so they can be redacted without breaking the chain.
 - **Daily Log digest:** it goes to compliance-mode locked object storage (a hosting requirement, D-125), kept 10 years, and is replicated to the backup account.
 - **Nightly verifier:** a failed check is a security incident.
@@ -28,7 +28,8 @@ Clients need to show who touched a record and that it hasn't changed since arriv
 
 **Bad:**
 - Needs separate database users and triggers created by our migrations. Framework support is unproven until the spike (D-122, OQ-034).
-- Entries deleted in the seconds before sealing are not detected.
+- Saves in one company briefly take turns while their entries are chained.
+- Until the daily digest runs (W5.2), a rewrite of the whole chain, or the removal of its newest entries, is not detected.
 - Exit deletion and payload redaction need a controlled way past the insert-only rule (R21 §8.2, decision 3); solved by a separate purge database user (D-101).
 - Digests already written can never be changed or removed early.
 - A partial-day gap after a restore can be checked only for internal consistency.
