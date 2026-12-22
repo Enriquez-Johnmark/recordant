@@ -103,7 +103,7 @@ These come from decisions and are not repeated on each item.
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
 | 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1 and W5.4 are done, and the retention half of W5.5, before Stage 3, by the owner's choice) |
-| 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | In progress (W6.1 and W6.2 are done, before Stage 3 by the owner's choice; W6.3 waits for W3.7) |
+| 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | In progress (W6.1 and W6.2 are done, before Stage 3 by the owner's choice; W6.3 is built except its search filters, which wait for W4.6) |
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice) |
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
 | 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | In progress (W9.2 is done, before Stage 3, by the owner's choice) |
@@ -300,7 +300,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 |---|---|---|---|---|
 | [W6.1](#w61--contacts) | Contacts | F6.1 | W1.2 | Done |
 | [W6.2](#w62--projects) | Projects | F6.2 | W6.1 | Done |
-| [W6.3](#w63--labelled-links) | Labelled Links | F6.3, F6.5, F6.6 | W6.2, W3.7 | Pending |
+| [W6.3](#w63--labelled-links) | Labelled Links | F6.3, F6.5, F6.6 | W6.2, W3.7 | Partly done |
 | [W6.4](#w64--contact-and-project-pages) | Contact and Project pages | F6.4, F6.7, F6.8 | W6.3, W2.9 | Pending |
 
 ### Stage 7 — Admin, export, backup and operations → Gate A
@@ -1578,7 +1578,7 @@ Goal: Documents connected to clients and projects without copies. **Ends with:**
 
 #### W6.3 — Labelled Links
 
-**Status:** Pending · **Features:** F6.3, F6.5, F6.6 · **Decisions:** D-019, D-069, D-120 · **Depends on:** W6.2, W3.7
+**Status:** Partly done (built before Stage 3; only the search filters wait, for W4.6) · **Features:** F6.3, F6.5, F6.6 · **Decisions:** D-019, D-069, D-120, D-179 · **Depends on:** W6.2, W3.7
 
 **Objective:** One Document can belong to many Contacts and Projects without copies.
 
@@ -1590,11 +1590,13 @@ Goal: Documents connected to clients and projects without copies. **Ends with:**
 - Company admins manage the link types (moved from W7.1, D-165).
 
 **Acceptance criteria**
-- [ ] One Document linked to three Contacts is stored once.
-- [ ] Deleting a Project leaves its Documents in place, with the Link shown as deleted.
-- [ ] Search can filter by Contact and Project.
+- [x] One Document linked to three Contacts is stored once. Test: `one_document_belongs_to_three_contacts_and_a_project_and_is_kept_once`.
+- [x] Deleting a Project leaves its Documents in place, with the Link shown as deleted. Test: `deleting_a_contact_or_project_leaves_the_document_and_marks_the_link`.
+- [ ] Search can filter by Contact and Project. (Waits for search, W4.6.)
 
-**Tests:** feature tests.
+**Built:** Links on the Document page and in the filing panel, up to 50 on a Document and 10 while filing; `/link-types`, where an admin adds, renames, retires and brings back the company's types, beside Document types; seven types to start with; and `/projects/find`, which gives Projects to choose from by part of a name or code (`src/links.rs`; migration 0045). `resources/js/components/record-picker.tsx` is the picker that Contacts and Projects share.
+
+**Tests:** `tests/links.rs`, the isolation sweep, `tests/schema.rs`, `tests/log_markers.rs`, `tests/activity_words.rs`; `resources/js/lib/links.test.ts`; `tests/browser/links-flow.cjs`.
 
 #### W6.4 — Contact and Project pages
 

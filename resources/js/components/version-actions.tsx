@@ -15,7 +15,7 @@ import { markingHint, type VersionRow } from '@/lib/document-page';
 
 export type VersionAction = 'official' | 'withdraw' | 'labels' | 'trash';
 /** The form open on the page: one of a Version's, or of the Document's. */
-export type OpenForm = 'details' | 'move' | 'trash-document' | 'related' | `${VersionAction}:${string}`;
+export type OpenForm = 'details' | 'move' | 'trash-document' | 'related' | 'link' | `${VersionAction}:${string}`;
 
 /** "Nothing chosen" in a select, which cannot be blank there. */
 const NONE = ' none';

@@ -9,8 +9,10 @@ import { ArrowLeft, ChevronRight, CircleCheck, Signature as SignatureIcon, Trian
 import { Fragment, type ReactNode, useCallback, useRef } from 'react';
 import { EntryPanel } from '@/components/entry-panel';
 import { DetailsForm, MoveForm } from '@/components/document-forms';
+import { LinkForm, LinkList } from '@/components/document-links';
 import { InPlace, useOneOpen } from '@/components/in-place';
 import { OnTheWay, useNewVersion, VersionInput } from '@/components/new-version';
+import { useProjectWord } from '@/components/project-parts';
 import { RelatedList, RelateForm } from '@/components/related-documents';
 import { StatusLabel } from '@/components/status-label';
 import { Badge } from '@/components/ui/badge';
@@ -36,6 +38,7 @@ import {
 } from '@/lib/document-page';
 import { folderUrl, type Reason } from '@/lib/folders';
 import { formatAmount, formatDate, formatDay } from '@/lib/format';
+import type { DocumentLink, LinkType } from '@/lib/links';
 import type { RelatedDocument } from '@/lib/related';
 import { sensitivityLabel } from '@/lib/sensitivity';
 import { signatureLine } from '@/lib/signatures';
@@ -53,13 +56,18 @@ type Props = {
     why: Reason[];
     /** Only those the person can open (W9.2). */
     related: RelatedDocument[];
+    /** The Contacts and Projects it is linked to (W6.3). */
+    links: DocumentLink[];
+    /** The types a new Link can have; from Contribute, as `types`. */
+    link_types?: LinkType[];
     /** Only with Manage. */
     everyone?: Everyone;
     /** Their own new Versions on the way; from Contribute, as `types`. */
     arriving?: Arriving[];
 };
 
-export default function Show({ document, folder, versions, types, activity, targets, why, related, everyone, arriving }: Props) {
+export default function Show({ document, folder, versions, types, activity, targets, why, related, links, link_types, everyone, arriving }: Props) {
+    const { many } = useProjectWord();
     const heading = useRef<HTMLHeadingElement>(null);
     const { open, toggle, close } = useOneOpen<OpenForm>(useCallback(() => heading.current, []));
     const { input, sending, sent, send, choose, busy } = useNewVersion(document.document);
@@ -144,6 +152,19 @@ export default function Show({ document, folder, versions, types, activity, targ
                 )}</AllVersions> : <OnlyOfficial official={versions.official} />}
                 <div className="grid min-w-0 gap-6 lg:row-span-2">
                     <Details document={document} />
+                    {(links.length > 0 || link_types) && (
+                        <Panel id="links-title" title={`Contacts and ${many}`}>
+                            {links.length > 0
+                                ? <LinkList document={document.document} links={links} canRemove={link_types !== undefined} onRemoved={() => heading.current?.focus()} />
+                                : <p className="mt-1 text-sm text-muted-foreground">Who and what this Document is for.</p>}
+                            {link_types && <Button variant="outline" size="sm" className="mt-4" aria-expanded={open === 'link'} onClick={() => toggle('link')}>Add link</Button>}
+                            {open === 'link' && link_types && (
+                                <InPlace as="h3" title="Add a link" hint="A link changes nobody’s access. The Folder decides who can open the Document." onClose={close}>
+                                    <LinkForm document={document.document} types={link_types} onClose={close} />
+                                </InPlace>
+                            )}
+                        </Panel>
+                    )}
                     {(related.length > 0 || types) && (
                         <Panel id="related-title" title="Related documents">
                             {related.length > 0

@@ -7,7 +7,7 @@ export function wrong(id: string, error: string | undefined, hinted = false): Pi
     return { 'aria-invalid': error ? true : undefined, 'aria-describedby': error || hinted ? `${id}-note` : undefined };
 }
 
-export function Field({ id, label, hint, error, children }: { id: string; label: string; hint?: string; error: string | undefined; children: ReactNode }) {
+export function Field({ id, label, hint, error, children }: { id: string; label: string; hint?: string | undefined; error: string | undefined; children: ReactNode }) {
     return (
         <div className="grid min-w-0 content-start gap-1.5">
             <Label htmlFor={id}>{label}</Label>

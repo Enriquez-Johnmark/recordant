@@ -8,6 +8,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { UploadButton } from '@/components/upload-button';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { formatSize, formatTime } from '@/lib/format';
+import type { LinkType } from '@/lib/links';
 import { signatureLine } from '@/lib/signatures';
 import { cn } from '@/lib/utils';
 import type { DocumentType, FolderChoice, InboxItem, SuggestedFolders } from '@/types';
@@ -20,6 +21,7 @@ type Props = {
     document_types: DocumentType[];
     folders: FolderChoice[];
     suggested_folders: SuggestedFolders;
+    link_types: LinkType[];
 };
 
 const STATE: Record<InboxItem['status'], { label: string; variant: 'default' | 'secondary' | 'outline' | 'destructive' }> = {
@@ -33,7 +35,7 @@ function extension(name: string) {
     return (name.split('.').pop() ?? '').slice(0, 4).toUpperCase();
 }
 
-export default function Inbox({ items, waiting, selected, document_types, folders, suggested_folders }: Props) {
+export default function Inbox({ items, waiting, selected, document_types, folders, suggested_folders, link_types }: Props) {
     const flash = usePage().flash as { toast?: string } | undefined;
     const current = items.find((item) => item.id === selected) ?? null;
     const checking = items.some((item) => item.status === 'quarantined');
@@ -113,7 +115,7 @@ export default function Inbox({ items, waiting, selected, document_types, folder
                 </section>
                 <section className="hidden min-w-0 flex-1 bg-background lg:block">
                     {current ? (
-                        <FilingPanel key={current.id} item={current} types={document_types} folders={folders} suggested={suggested_folders} />
+                        <FilingPanel key={current.id} item={current} types={document_types} linkTypes={link_types} folders={folders} suggested={suggested_folders} />
                     ) : (
                         <div className="flex h-full items-center justify-center p-10 text-sm text-muted-foreground">
                             Select a ready item to file it.

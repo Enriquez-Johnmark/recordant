@@ -169,8 +169,12 @@ A piece of work, such as an engagement, a job or a loan, that Documents can be l
 _Avoid_: Record, file, folder
 
 **Link**:
-A labelled connection between a Document and a Contact or Project, such as "contract of" Project "Office renovation, Unit 3B".
+A labelled connection between a Document and a Contact or Project, such as "contract of" Project "Office renovation, Unit 3B". It gives nobody access, and stays, marked, when what it points to is deleted (D-179).
 _Avoid_: Attachment, association
+
+**Link type**:
+What a Link says, from the Company's own list, which its admins keep. One is retired, never deleted (D-179).
+_Avoid_: Label, relation
 
 **Related document**:
 A labelled connection between two Documents, such as an amendment that "amends" a contract. It changes neither of them, and only someone who can open both sees it (D-166).

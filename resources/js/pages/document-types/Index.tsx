@@ -9,6 +9,7 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowDown, ArrowUp, CircleCheck, FileText, Plus } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { FieldError } from '@/components/field-error';
+import { TypeTabs } from '@/components/type-tabs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -57,6 +58,7 @@ export default function Index({ document_types, selected, folders, suggestions }
                 )}
             </div>
 
+            <TypeTabs current="/document-types" />
             <output aria-live="polite" className="block">
                 {status && (
                     <p className="mt-6 flex items-start gap-2 rounded-md border border-ok/25 bg-ok-soft px-4 py-3 text-sm text-ok">

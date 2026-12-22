@@ -1,0 +1,11 @@
+import { PageTabs } from '@/components/page-tabs';
+
+const TABS = [
+    { href: '/document-types', label: 'Document types' },
+    { href: '/link-types', label: 'Link types' },
+] as const;
+
+/** What a Document is, and how it belongs to a Contact or Project (W2.3, W6.3). */
+export function TypeTabs({ current }: { current: (typeof TABS)[number]['href'] }) {
+    return <PageTabs label="Types" tabs={TABS} current={current} />;
+}

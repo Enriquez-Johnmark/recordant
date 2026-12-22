@@ -13,7 +13,7 @@ import type { SharedProps } from '@/types';
 // So is Projects (W6.2, D-164), by the company's own word for them.
 // So is Trash: each sees what they may restore (W2.10, D-155).
 // Document types, Activity and Company settings are for company admins too
-// (W2.3, D-153; W5.4, D-162; W7.1, D-165).
+// (W2.3, D-153, with the Link types of W6.3; W5.4, D-162; W7.1, D-165).
 // The company being worked in is named under the product (D-124), and
 // switches company for someone in several (W1.5, D-146).
 const inbox = { label: 'Inbox', href: '/inbox', icon: Inbox };
@@ -21,7 +21,7 @@ const folders = { label: 'Folders', href: '/folders', icon: FolderTree, also: '/
 const contacts = { label: 'Contacts', href: '/contacts', icon: BookUser };
 const trash = { label: 'Trash', href: '/trash', icon: Trash2 };
 const people = { label: 'People', href: '/people', icon: Users, also: '/roles' };
-const documentTypes = { label: 'Document types', href: '/document-types', icon: FileStack };
+const documentTypes = { label: 'Document types', href: '/document-types', icon: FileStack, also: '/link-types' };
 const activity = { label: 'Activity', href: '/activity', icon: Activity };
 const settings = { label: 'Company settings', href: '/company-settings', icon: Settings };
 const account = { label: 'Account', href: '/account', icon: CircleUserRound };

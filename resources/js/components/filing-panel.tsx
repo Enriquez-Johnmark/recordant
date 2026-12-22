@@ -3,6 +3,7 @@ import { CheckCircle2, Fingerprint, Signature } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { AmountInput } from '@/components/amount-input';
 import { DateDetail } from '@/components/date-detail';
+import { FilingLinks } from '@/components/document-links';
 import { FieldError } from '@/components/field-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -11,9 +12,11 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { useProjectWord } from '@/components/project-parts';
 import { TypeFields } from '@/components/type-fields';
 import { TypePicker } from '@/components/type-picker';
 import { formatSize } from '@/lib/format';
+import type { ChosenLink, LinkType } from '@/lib/links';
 import { signatureLine } from '@/lib/signatures';
 import { placeForLabel, placeForType, SENSITIVITIES, sensitivityLabel } from '@/lib/sensitivity';
 import type { DocumentType, FolderChoice, InboxItem, Sensitivity, SuggestedFolders } from '@/types';
@@ -34,7 +37,8 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 }
 
 // Rendered with key={item.id}, so each item starts with a fresh form.
-export function FilingPanel({ item, types, folders, suggested }: { item: InboxItem; types: DocumentType[]; folders: FolderChoice[]; suggested: SuggestedFolders }) {
+export function FilingPanel({ item, types, linkTypes, folders, suggested }: { item: InboxItem; types: DocumentType[]; linkTypes: LinkType[]; folders: FolderChoice[]; suggested: SuggestedFolders }) {
+    const { many } = useProjectWord();
     const titleFromName = item.filename.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
     const form = useForm({
         document_type: '',
@@ -55,6 +59,7 @@ export function FilingPanel({ item, types, folders, suggested }: { item: InboxIt
         paper_keeper: '',
         details: {} as Record<string, string>,
         currencies: {} as Record<string, string>,
+        links: [] as ChosenLink[],
     });
     // What the person chose themselves, which nothing changes for them (D-157).
     const [byHand, setByHand] = useState({ sensitivity: false, folder: false });
@@ -229,7 +234,12 @@ export function FilingPanel({ item, types, folders, suggested }: { item: InboxIt
                     </div>
                 </Step>
                 <Separator />
-                <Step n={4} title="Paper original">
+                <Step n={4} title={`Contacts and ${many}`}>
+                    {form.data.links.length === 0 && <p className="text-xs text-muted-foreground">Optional: who and what this Document is for.</p>}
+                    <FilingLinks links={form.data.links} types={linkTypes} errors={errors} onChange={(links) => form.setData('links', links)} />
+                </Step>
+                <Separator />
+                <Step n={5} title="Paper original">
                     <div className="space-y-2">
                         <Label id="paper_original">Do you have the paper?</Label>
                         <ToggleGroup type="single" variant="outline" className="flex-wrap" aria-labelledby="paper_original" value={form.data.paper_original || NONE}
