@@ -76,7 +76,7 @@ async fn logged(company: Ulid, action: &str) -> laravel::Result<Vec<(i64, Value)
     let rows = db::query!(
         "SELECT l.actor_id, p.payload::text AS payload
          FROM activity_log l JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
-         WHERE l.company_id = {company} AND l.action = {action} ORDER BY l.id"
+         WHERE l.company_id = {company} AND l.action = {action} ORDER BY (SELECT c.position FROM activity_chain c WHERE c.company_id = l.company_id AND c.entry_id = l.id)"
     )
     .select()
     .await?;

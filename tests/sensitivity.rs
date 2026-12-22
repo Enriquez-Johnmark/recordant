@@ -235,7 +235,7 @@ async fn an_admin_chooses_the_folder_a_label_suggests(app: Application) -> larav
     let entries = db::query!(
         "SELECT l.subject_type, l.actor_id, p.payload::text AS payload
          FROM activity_log l JOIN activity_payloads p ON p.entry_id = l.id
-         WHERE l.company_id = {a} AND l.action = 'sensitivity.suggested_folder_changed' ORDER BY l.id"
+         WHERE l.company_id = {a} AND l.action = 'sensitivity.suggested_folder_changed' ORDER BY (SELECT c.position FROM activity_chain c WHERE c.company_id = l.company_id AND c.entry_id = l.id)"
     )
     .select()
     .await?;

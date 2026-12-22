@@ -442,7 +442,7 @@ async fn an_erasure_blanks_every_earlier_entry(app: Application) -> laravel::Res
              FROM activity_log l
              JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
              WHERE l.company_id = {a}
-             ORDER BY l.id"
+             ORDER BY (SELECT c.position FROM activity_chain c WHERE c.company_id = l.company_id AND c.entry_id = l.id)"
         )
         .select()
         .await?

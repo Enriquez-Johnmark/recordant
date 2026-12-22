@@ -57,7 +57,7 @@ async fn log(company: Ulid) -> laravel::Result<Vec<(String, i64, Value)>> {
         "SELECT l.action, l.actor_id, p.payload::text AS detail
          FROM activity_log l LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
          WHERE l.company_id = {company} AND (l.action = 'member.role_changed' OR l.action LIKE 'role.%')
-         ORDER BY l.occurred_at, l.id"
+         ORDER BY (SELECT c.position FROM activity_chain c WHERE c.company_id = l.company_id AND c.entry_id = l.id)"
     )
     .select()
     .await?;

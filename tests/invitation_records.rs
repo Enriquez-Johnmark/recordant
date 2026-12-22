@@ -412,7 +412,8 @@ async fn the_console_resends_and_cancels_only_a_first_admin_invitation(
     );
 
     let actions: Vec<String> = db::query!(
-        "SELECT action FROM activity_log WHERE company_id = {empty} ORDER BY occurred_at, id"
+        "SELECT l.action FROM activity_log l WHERE l.company_id = {empty}
+         ORDER BY (SELECT c.position FROM activity_chain c WHERE c.company_id = l.company_id AND c.entry_id = l.id)"
     )
     .select()
     .await?
