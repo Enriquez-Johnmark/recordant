@@ -9,12 +9,17 @@
 //! someone of the first company whose role has no abilities and gives every
 //! route that needs one that company's own ids: each must answer 403 from the
 //! ability check, and nothing may change.
+//!
+//! A third sweep goes by the level on the Folder (Q6, D-053): every route
+//! that takes something in a Folder is in `LEVELS` with the level it needs,
+//! and people with less, admins included, are refused.
 
 mod support;
 
 use std::collections::BTreeSet;
 
 use app::abilities::Ability;
+use app::access::Level;
 use app::activity::{self, Access, Origin};
 use app::models::User;
 use app::testing::fixtures;
@@ -25,6 +30,7 @@ use laravel::str::Ulid;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::json;
+use support::storage::storage_running;
 use support::trash::{filed, trash_document, trash_version};
 
 #[derive(Clone, Copy, Debug)]
@@ -1644,5 +1650,254 @@ async fn an_unverified_person_reaches_no_company_route(app: Application) -> lara
         "an unverified person changed company A's data"
     );
 
+    Ok(())
+}
+
+/// Every route that takes something in a Folder, and the level on that Folder
+/// it needs (D-053): what the sweep below sends it is somebody else's Draft,
+/// so Contribute is not enough where it covers only one's own.
+const LEVELS: &[(&str, &str, Level)] = &[
+    ("POST", "/folders/{folder}/folders", Level::Manage),
+    ("POST", "/folders/{folder}/rename", Level::Manage),
+    ("POST", "/folders/{folder}/move", Level::Manage),
+    ("POST", "/folders/{folder}/restricted", Level::Manage),
+    ("POST", "/folders/{folder}/confidential", Level::Manage),
+    ("DELETE", "/folders/{folder}", Level::Manage),
+    ("POST", "/folders/{folder}/grants", Level::Manage),
+    ("DELETE", "/folders/{folder}/grants/{grant}", Level::Manage),
+    ("GET", "/documents/{document}", Level::View),
+    ("POST", "/documents/{document}/move", Level::Manage),
+    ("POST", "/documents/{document}/details", Level::Contribute),
+    ("GET", "/documents/{document}/related", Level::View),
+    ("POST", "/documents/{document}/related", Level::Contribute),
+    (
+        "DELETE",
+        "/documents/{document}/related/{relation}",
+        Level::Contribute,
+    ),
+    ("POST", "/documents/{document}/versions", Level::Contribute),
+    ("POST", "/documents/{document}/trash", Level::Manage),
+    ("POST", "/versions/{version}/official", Level::Manage),
+    ("POST", "/versions/{version}/withdraw", Level::Manage),
+    ("POST", "/versions/{version}/labels", Level::Contribute),
+    ("POST", "/versions/{version}/trash", Level::Manage),
+    ("POST", "/trash/documents/{document}/restore", Level::Manage),
+    ("POST", "/trash/versions/{version}/restore", Level::Manage),
+    ("DELETE", "/trash/documents/{document}", Level::Manage),
+    ("DELETE", "/trash/versions/{version}", Level::Manage),
+];
+
+/// Routes with such an id that go by something else, and what.
+const NO_LEVEL: &[(&str, &str, &str)] = &[
+    (
+        "POST",
+        "/inbox/{document}/file",
+        "an Inbox item is in no Folder yet (tests/inbox.rs)",
+    ),
+    (
+        "POST",
+        "/folders/{folder}/admins",
+        "for an admin who is not on a Confidential folder's list (tests/confidential_pages.rs)",
+    ),
+];
+
+/// Whether `route` takes the id of something in a Folder.
+fn is_in_a_folder(route: &str) -> bool {
+    [
+        "{folder}",
+        "{grant}",
+        "{document}",
+        "{version}",
+        "{relation}",
+    ]
+    .iter()
+    .any(|id| route.contains(id))
+}
+
+/// Every route that takes something in a Folder has its level here once, or
+/// says why it has none.
+#[test]
+fn every_route_into_a_folder_has_its_level() {
+    let listed: Vec<_> = LEVELS
+        .iter()
+        .map(|(method, route, _)| (*method, *route))
+        .chain(NO_LEVEL.iter().map(|(method, route, _)| (*method, *route)))
+        .collect();
+    let taking: Vec<_> = ROUTES
+        .iter()
+        .map(|(method, route, ..)| (*method, *route))
+        .filter(|(_, route)| is_in_a_folder(route))
+        .collect();
+    for route in &taking {
+        let times = listed.iter().filter(|listed| *listed == route).count();
+        assert_eq!(times, 1, "{route:?} is in LEVELS or NO_LEVEL {times} times");
+    }
+    assert_eq!(listed.len(), taking.len(), "a listed route is gone");
+}
+
+/// What a Confidential folder of company A holds, to send to `LEVELS`.
+struct Vault {
+    folder: Ulid,
+    grant: Ulid,
+    document: Ulid,
+    relation: Ulid,
+    draft: Ulid,
+    trashed_document: Ulid,
+    trashed_version: Ulid,
+}
+
+impl Vault {
+    /// Filled in with things that exist and that the route would accept.
+    fn uri(&self, route: &str) -> String {
+        let (document, version) = if route.starts_with("/trash") {
+            (self.trashed_document, self.trashed_version)
+        } else {
+            (self.document, self.draft)
+        };
+        route
+            .replace("{folder}", &self.folder.to_string())
+            .replace("{grant}", &self.grant.to_string())
+            .replace("{relation}", &self.relation.to_string())
+            .replace("{document}", &document.to_string())
+            .replace("{version}", &version.to_string())
+    }
+}
+
+/// A Confidential folder that Jose manages, where being an admin opens
+/// nothing (D-152), with a Document, a Draft and something in Trash.
+async fn vault(pair: &Pair, name: &str) -> laravel::Result<Vault> {
+    let company = pair.a.company;
+    let jose = User::with_email(pair.a.colleague_email)
+        .await?
+        .expect("the colleague")
+        .id;
+    let folder = fixtures::folder(company, None, name, false).await?;
+    fixtures::grant_person(company, folder, jose, "manage").await?;
+    fixtures::confidential(company, folder).await?;
+    let grant = fixtures::grant_role(company, folder, "Viewer", "view").await?;
+    let document = filed(company, folder, "Pay scale", jose).await?;
+    let draft = fixtures::version(company, document, jose).await?;
+    let trashed_version = fixtures::version(company, document, jose).await?;
+    trash_version(company, trashed_version, jose).await?;
+    let trashed_document = filed(company, folder, "Old pay scale", jose).await?;
+    trash_document(company, trashed_document, jose).await?;
+    let [_, relation] = related_to(company, folder, document, jose).await?;
+    Ok(Vault {
+        folder,
+        grant,
+        document,
+        relation,
+        draft,
+        trashed_document,
+        trashed_version,
+    })
+}
+
+/// What `method route` should answer to someone with `level` on the Folder,
+/// `role` being Admin or, with only `use`, Clerk: the refusal's status, or
+/// `None` when the check lets them through.
+fn refused_with(method: &str, route: &str, role: &str, level: Option<Level>) -> Option<u16> {
+    let needs_admin = ROUTES
+        .iter()
+        .any(|(m, r, _, ability)| (*m, *r) == (method, route) && *ability == Some(Ability::Admin))
+        // The sweep moves it to the top, where only an admin puts Folders.
+        || route == "/folders/{folder}/move";
+    if needs_admin && role == "Clerk" {
+        return Some(403);
+    }
+    let (.., needs) = LEVELS
+        .iter()
+        .find(|(m, r, _)| (*m, *r) == (method, route))
+        .expect("a listed route");
+    match level {
+        None => Some(404),
+        Some(level) if level < *needs => Some(403),
+        Some(_) => None,
+    }
+}
+
+/// Q6: each of those routes, called by someone with no access to the Folder,
+/// View, Contribute and Manage, once as an admin and once with only `use`.
+/// Without View it is a 404 and with too little a 403, and nothing changes;
+/// with enough, the check lets them through. Where a route also needs an
+/// ability, someone with only `use` is refused whatever their level.
+#[laravel::test]
+async fn each_level_reaches_what_it_allows_and_no_more(app: Application) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let company = pair.a.company;
+    fixtures::role(company, "Clerk", &["use"]).await?;
+    let kept = vault(&pair, "Vault").await?;
+
+    let mut people = Vec::new();
+    for role in ["Admin", "Clerk"] {
+        for level in [
+            None,
+            Some(Level::View),
+            Some(Level::Contribute),
+            Some(Level::Manage),
+        ] {
+            let name = level.map_or("nothing", Level::name);
+            let email = format!("{role}-{name}@delacruz.test").to_lowercase();
+            let person = fixtures::user("Ana Lim", &email).await?;
+            fixtures::member(company, person.id, role).await?;
+            if level.is_some() {
+                fixtures::grant_person(company, kept.folder, person.id, name).await?;
+            }
+            people.push((role, level, person));
+        }
+    }
+
+    // Everyone who is refused, at one Folder that stays as it is.
+    let mut wrong = Vec::new();
+    let before = snapshot(company).await?;
+    for (method, route, _) in LEVELS {
+        for (role, level, person) in &people {
+            let Some(expected) = refused_with(method, route, role, *level) else {
+                continue;
+            };
+            let uri = kept.uri(route);
+            let response = call_as(&app, person, company, method, route, &uri).await;
+            if response.status() != expected {
+                wrong.push(format!(
+                    "{method} {route}: {role} with {level:?} got {}, not {expected}",
+                    response.status()
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert_eq!(
+        snapshot(company).await?,
+        before,
+        "someone who was refused changed something"
+    );
+
+    // Everyone who is not, each at a Folder of their own.
+    for (at, (method, route, _)) in LEVELS.iter().enumerate() {
+        for (role, level, person) in &people {
+            if refused_with(method, route, role, *level).is_some() {
+                continue;
+            }
+            // Starting a Version asks storage for its parts.
+            if *route == "/documents/{document}/versions" && !storage_running() {
+                continue;
+            }
+            let name = level.map_or("nothing", Level::name);
+            let own = vault(&pair, &format!("Vault {at} {role} {name}")).await?;
+            fixtures::grant_person(company, own.folder, person.id, name).await?;
+            let response = call_as(&app, person, company, method, route, &own.uri(route)).await;
+            let status = response.status().as_u16();
+            let to = response.headers().get("location");
+            let sent_away = to
+                .and_then(|to| to.to_str().ok())
+                .is_some_and(|to| to.contains("login") || to.contains("verify-email"));
+            if !(200..400).contains(&status) || sent_away {
+                wrong.push(format!(
+                    "{method} {route}: {role} with {level:?} was not let through: {status}"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     Ok(())
 }

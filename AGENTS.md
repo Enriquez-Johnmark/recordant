@@ -59,7 +59,7 @@ Commands below run from the repository root.
   - ULID keys;
   - another company's record is a 404;
   - new company tables get forced row-level security;
-  - every route has a line in the isolation sweep (`tests/isolation.rs`), with the ability it needs;
+  - every route has a line in the isolation sweep (`tests/isolation.rs`), with the ability it needs, and its level in `LEVELS` when it takes something in a Folder;
   - handlers find the company through `abilities::require`, never `tenancy::current_company`.
 - **Tests run as a database superuser**, which skips row-level security. Prove refusals as the app role and check them by reason. Test with two companies, and show that each new test fails when the code it guards is broken. `TESTING.md` is the full guide.
 - **Never weaken a check to get green**: no lowered coverage floor, no `#[ignore]` without a reason, no disabled lint or Semgrep rule, no loosened schema expectation. Fix the cause.

@@ -2993,6 +2993,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 - [x] `npm audit signatures` checks the signature and provenance of every npm package (W0.8).
 - [ ] Container image scanning in CI (from W3.4).
 - [x] Header and cookie tests in CI (`tests/headers.rs`, D-170): the content policy, HSTS, frames, referrer, copies, and `Secure`, `HttpOnly` and `SameSite`.
+- [x] Authorisation matrix in CI (`tests/isolation.rs`): every route with another company's ids, by a role without the ability it needs, and every route that takes something in a Folder at every level, by admins and by people with only `use`.
 - [ ] ZAP baseline on staging deploys.
 - [ ] Before Gate B: external security review done; no open critical or high findings.
 
