@@ -365,3 +365,24 @@ async fn each_company_sees_only_its_own_versions_and_files(
     }
     Ok(())
 }
+
+/// A permanent delete looks for the Versions that name a file before it
+/// removes it. Recording one holds the file until its transaction ends, so
+/// the delete waits and then sees it (W2.10, D-155).
+#[laravel::test]
+async fn recording_a_version_holds_its_file(_app: Application) -> laravel::Result<()> {
+    let two = two_companies().await?;
+    let version = add(two.acme, two.acme_doc, two.alice).await?;
+    let held: Option<bool> = db::query!(
+        "SELECT EXISTS (
+             SELECT 1 FROM pg_locks
+             WHERE locktype = 'advisory' AND pid = pg_backend_pid() AND granted
+               AND (classid::bigint << 32 | objid::bigint)
+                   = hashtextextended('recordant.file:' || o.storage_key, 0))
+         FROM original_files o WHERE o.version_id = {version.id}"
+    )
+    .scalar()
+    .await?;
+    assert_eq!(held, Some(true));
+    Ok(())
+}
