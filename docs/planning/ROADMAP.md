@@ -103,7 +103,7 @@ These come from decisions and are not repeated on each item.
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
 | 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1 is done, and W5.4 comes before Stage 3, by the owner's choice) |
-| 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | Pending |
+| 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | In progress (W6.1 and W6.2 come before Stage 3, by the owner's choice) |
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | Pending |
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
 | 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | Pending |
@@ -298,7 +298,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
-| [W6.1](#w61--contacts) | Contacts | F6.1 | W1.2 | Pending |
+| [W6.1](#w61--contacts) | Contacts | F6.1 | W1.2 | In progress |
 | [W6.2](#w62--projects) | Projects | F6.2 | W6.1 | Pending |
 | [W6.3](#w63--labelled-links) | Labelled Links | F6.3, F6.5, F6.6 | W6.2, W3.7 | Pending |
 | [W6.4](#w64--contact-and-project-pages) | Contact and Project pages | F6.4, F6.7, F6.8 | W6.3, W2.9 | Pending |
@@ -1541,7 +1541,7 @@ Goal: Documents connected to clients and projects without copies. **Ends with:**
 
 #### W6.1 — Contacts
 
-**Status:** Pending · **Features:** F6.1 · **Decisions:** D-120 · **Depends on:** W1.2
+**Status:** In progress (D-163), built before Stage 3 by the owner's choice · **Features:** F6.1 · **Decisions:** D-120, D-163 · **Depends on:** W1.2
 
 **Objective:** The people and organisations a company deals with.
 
