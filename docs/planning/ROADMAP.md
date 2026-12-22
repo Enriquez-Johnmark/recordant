@@ -299,7 +299,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
 | [W6.1](#w61--contacts) | Contacts | F6.1 | W1.2 | Done |
-| [W6.2](#w62--projects) | Projects | F6.2 | W6.1 | Pending |
+| [W6.2](#w62--projects) | Projects | F6.2 | W6.1 | In progress |
 | [W6.3](#w63--labelled-links) | Labelled Links | F6.3, F6.5, F6.6 | W6.2, W3.7 | Pending |
 | [W6.4](#w64--contact-and-project-pages) | Contact and Project pages | F6.4, F6.7, F6.8 | W6.3, W2.9 | Pending |
 
@@ -1559,7 +1559,7 @@ Goal: Documents connected to clients and projects without copies. **Ends with:**
 
 #### W6.2 — Projects
 
-**Status:** Pending · **Features:** F6.2 · **Decisions:** D-120 · **Depends on:** W6.1
+**Status:** In progress (D-164), built before Stage 3 by the owner's choice · **Features:** F6.2 · **Decisions:** D-120, D-164 · **Depends on:** W6.1
 
 **Objective:** The work a company's Documents belong to.
 
