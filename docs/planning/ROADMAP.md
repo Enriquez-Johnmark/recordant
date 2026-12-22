@@ -99,7 +99,7 @@ These come from decisions and are not repeated on each item.
 |---|---|---|---|---|
 | 0 | Framework spike and skeleton | W0.1–W0.8 | **Gate 0:** spike passed or fallback chosen | **Gate 0 passed** (D-133); W0.3 partly done; W0.8 done except staging (CT-08) |
 | 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Done: W1.1–W1.12 |
-| 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | In progress: W2.1, W2.2, W2.3, W2.4, W2.5, W2.7, W2.8, W2.9 and W2.10 done |
+| 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | In progress: W2.1 to W2.10 done |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
 | 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | Pending |
@@ -246,7 +246,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W2.3](#w23--document-types-presets-and-custom-types) | Document types: presets and custom types | F2.5, F2.6 | W2.1 | Done |
 | [W2.4](#w24--log-writer-and-no-log-no-access) | Log writer and "no log, no access" | F5.1–F5.6 | W2.1 | Done |
 | [W2.5](#w25--details-and-details-history) | Details and details history | F2.7, F2.8 | W2.3, W2.4 | Done |
-| [W2.6](#w26--paper-original-revision-label-expiry-and-sensitivity) | Paper original, revision label, expiry and sensitivity | F2.9–F2.12 | W2.5 | In progress |
+| [W2.6](#w26--paper-original-revision-label-expiry-and-sensitivity) | Paper original, revision label, expiry and sensitivity | F2.9–F2.12 | W2.5 | Done |
 | [W2.7](#w27--folders-and-access-levels) | Folders and access levels | F2.15, F2.16 | W2.1, W1.8 | Done |
 | [W2.8](#w28--confidential-folders) | Confidential folders | F2.17 | W2.7, W2.4 | Done |
 | [W2.9](#w29--why-can-i-see-this-who-can-see-this-and-no-hints) | "Why can I see this?", "Who can see this?" and no hints | F2.18, F2.19 | W2.7, W2.8 | Done |
@@ -986,7 +986,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 
 #### W2.6 — Paper original, revision label, expiry and sensitivity
 
-**Status:** In progress (D-157) · **Features:** F2.9, F2.10, F2.11, F2.12 · **Decisions:** D-026, D-035, D-038, D-098a, D-157 · **Depends on:** W2.5
+**Status:** Done (D-157) · **Features:** F2.9, F2.10, F2.11, F2.12 · **Decisions:** D-026, D-035, D-038, D-098a, D-157 · **Depends on:** W2.5
 
 **Objective:** Record the facts about a Document that matter in an office: where the paper is, its revision, whether it has expired and how sensitive it is.
 
@@ -997,9 +997,11 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 - Sensitivity label: Public, Internal, Confidential, Sensitive personal information. It suggests a Folder and **never grants access**.
 
 **Acceptance criteria**
-- [ ] A Document past its expiry date shows "Expired" and keeps its Version state.
-- [ ] Changing the sensitivity label changes nobody's access (test).
-- [ ] Paper-original fields are on every Document type, including custom ones.
+- [x] A Document past its expiry date shows "Expired" and keeps its Version state. Built and tested on the server (a Document's details and each row of a Folder's list say it, from the day after in Manila); the badge on screen comes with W2.13 (D-157).
+- [x] Changing the sensitivity label changes nobody's access (test).
+- [x] Paper-original fields are on every Document type, including custom ones.
+
+**Tests:** built as `tests/paper_and_expiry.rs` (the paper original and label in the database on every kind of type, checked by reason as the app's role; changing them, stale pages, the entries; the day a Document expires in Manila), `tests/sensitivity.rs` (nobody's access changes with a label; the presets' defaults; choosing, hiding and losing a suggested Folder, with look-alike companies), `tests/version_labels.rs` (who may label which Version, issue statuses, the entries, Trash, and the database's own refusals), one test each in `tests/inbox.rs`, `tests/document_lists.rs` and `tests/document_type_changes.rs`, the erasure in `tests/permanent_delete.rs`, the new events in `tests/log_markers.rs`, two lines in the route sweep, unit tests in `resources/js/lib/sensitivity.test.ts`, and the browser checks `inbox-flow.cjs` and `document-types-flow.cjs`.
 
 **Tests:** feature tests.
 

@@ -75,7 +75,7 @@ Every company gets its own copy of these 22 types. The preset key never changes,
 | 21 | `bond_insurance` | Bond / Guarantee / Insurance Policy | | Issuer, Beneficiary |
 | 22 | `supporting_document` | Supporting Document | | Subtype (choice: Purchase order, Delivery receipt, Statement of account, Quotation, Photo, Other) |
 
-Fields without a kind in brackets are text. Sensitivity, paper-original and expiry defaults per preset come with W2.6, set by the preset key.
+Fields without a kind in brackets are text. Each preset's sensitivity label and its hints *usually kept on paper* and *usually expires* are set by its preset key (W2.6, D-157), and admins can change them.
 
 ## Optional pack: accounting and bookkeeping firms (8, configuration only)
 
