@@ -2785,7 +2785,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 | ID | Item | Starts in | Status |
 |---|---|---|---|
 | [Q1](#q1--ci-on-every-push-and-stop-the-line) | CI on every push, and stop the line | Stage 0 | Partly done |
-| [Q2](#q2--test-strategy-and-standards) | Test strategy and standards | Stage 0 | Partly done |
+| [Q2](#q2--test-strategy-and-standards) | Test strategy and standards | Stage 0 | Done |
 | [Q3](#q3--coverage-and-mutation-testing) | Coverage and mutation testing | Stage 0 | Partly done |
 | [Q4](#q4--property-based-and-fuzz-testing) | Property-based and fuzz testing | Stage 1 | Partly done |
 | [Q5](#q5--database-verification) | Database verification | Stage 0 | Partly done |
@@ -2824,7 +2824,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 
 #### Q2 — Test strategy and standards
 
-**Status:** Partly done · **Starts in:** Stage 0 (before W1.1) · **Decisions:** D-052, D-056, D-175, RK-77 · **Depends on:** Q1
+**Status:** Done · **Starts in:** Stage 0 (before W1.1) · **Decisions:** D-052, D-056, D-175, RK-77 · **Depends on:** Q1
 
 **Objective:** One written standard for what is tested, at which level, and how, so every developer tests the same way.
 
@@ -2859,7 +2859,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 
 **Acceptance criteria**
 - [x] `TESTING.md` written, built on the Laravel for Rust test tools ([`TESTING.md`](../../TESTING.md)).
-- [ ] `TESTING.md` agreed by the owner.
+- [x] `TESTING.md` agreed by the owner, on 22 December 2026.
 - [x] A CI step fails when a test is ignored without a reason (`scripts/check-ignored-tests.sh`, shown to fail on a bare `#[ignore]`).
 - [x] Factories exist for the core records and are used by the Stage 1 tests: `fixtures` in [`src/testing.rs`](../../src/testing.rs), a function for each record (D-175).
 - [x] Each Stage 1 work item's criteria map to named tests, and so does every ticked criterion of a later one; CI checks that what they name is there (`scripts/check-criteria.py`, D-175).
