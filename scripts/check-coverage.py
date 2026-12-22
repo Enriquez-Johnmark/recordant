@@ -100,6 +100,11 @@ CRITICAL = {
     # The rest passes on a flash message that cannot fail to be written, and
     # a kind the form's validation already refused.
     "src/http/handlers/document_types.rs": 97.0,
+    # Details and a Folder's list (W2.5, D-156), measured 2026-12-22. The
+    # rest of details.rs is the 404 for a Document or type that vanishes
+    # between the Folder check and the read.
+    "src/details.rs": 99.0,
+    "src/document_list.rs": 100.0,
 }
 
 

@@ -99,7 +99,7 @@ These come from decisions and are not repeated on each item.
 |---|---|---|---|---|
 | 0 | Framework spike and skeleton | W0.1–W0.8 | **Gate 0:** spike passed or fallback chosen | **Gate 0 passed** (D-133); W0.3 partly done; W0.8 done except staging (CT-08) |
 | 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Done: W1.1–W1.12 |
-| 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | In progress: W2.1, W2.2, W2.3, W2.4, W2.7 and W2.8 done |
+| 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | In progress: W2.1, W2.2, W2.3, W2.4, W2.5, W2.7 and W2.8 done |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
 | 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | Pending |
@@ -245,7 +245,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W2.2](#w22--version-states-official-marking-and-drafts) | Version states, Official marking and Drafts | F2.2, F2.3, F2.4 | W2.1, W2.4, W2.7 | Done |
 | [W2.3](#w23--document-types-presets-and-custom-types) | Document types: presets and custom types | F2.5, F2.6 | W2.1 | Done |
 | [W2.4](#w24--log-writer-and-no-log-no-access) | Log writer and "no log, no access" | F5.1–F5.6 | W2.1 | Done |
-| [W2.5](#w25--details-and-details-history) | Details and details history | F2.7, F2.8 | W2.3, W2.4 | In progress |
+| [W2.5](#w25--details-and-details-history) | Details and details history | F2.7, F2.8 | W2.3, W2.4 | Done |
 | [W2.6](#w26--paper-original-revision-label-expiry-and-sensitivity) | Paper original, revision label, expiry and sensitivity | F2.9–F2.12 | W2.5 | Pending |
 | [W2.7](#w27--folders-and-access-levels) | Folders and access levels | F2.15, F2.16 | W2.1, W1.8 | Done |
 | [W2.8](#w28--confidential-folders) | Confidential folders | F2.17 | W2.7, W2.4 | Done |
@@ -968,7 +968,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 
 #### W2.5 — Details and details history
 
-**Status:** In progress (D-156) · **Features:** F2.7, F2.8 · **Decisions:** D-043, D-071, D-156 · **Depends on:** W2.3, W2.4
+**Status:** Done (D-156) · **Features:** F2.7, F2.8 · **Decisions:** D-043, D-071, D-156 · **Depends on:** W2.3, W2.4
 
 **Objective:** Each Document carries typed details that can be filtered and sorted, with every change on record.
 
@@ -978,11 +978,11 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 - Filters and sorting on standard details in Folder lists.
 
 **Acceptance criteria**
-- [ ] Amounts are stored as exact decimals with a currency, not floating point.
-- [ ] Changing a detail writes a log entry with old and new values.
-- [ ] A Folder list can be filtered by date range and sorted by amount.
+- [x] Amounts are stored as exact decimals with a currency, not floating point.
+- [x] Changing a detail writes a log entry with old and new values.
+- [x] A Folder list can be filtered by date range and sorted by amount. Built and tested as the list's query (`document_list::page`); the screen, the edit form and the history panel come with W2.13 (D-156).
 
-**Tests:** feature tests.
+**Tests:** feature tests. Built as `tests/details.rs` (the limits and the count of changes in the database, checked by reason as the app's role; the route at each access level with look-alike companies; stale pages, form errors, changing the type, retired fields and options, the log entries and who reads them), `tests/document_lists.rs` (each filter and sort, paging, and who sees the list, with look-alike companies), a filing test in `tests/inbox.rs`, the new event in `tests/log_markers.rs`, a line in the route sweep, and the new inputs in the browser check `tests/browser/inbox-flow.cjs`.
 
 #### W2.6 — Paper original, revision label, expiry and sensitivity
 
