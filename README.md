@@ -175,7 +175,7 @@ The Folders check (W2.7) adds Folders, a Staff colleague and two filed Documents
 node tests/browser/folder-flow.cjs /tmp/recordant-folders
 ```
 
-The Folder list check (W2.13) adds Finance with 57 Documents, a Staff colleague who contributes there and a Viewer, with `psql`. The colleague reads the list newest first, sorts it from a header and from "Sort by", filters by type, date and amount, takes a filter away, turns the page and goes Back; the Viewer is told of no Draft. The page and every filter are checked on a phone. It needs the demo seed on a fresh database:
+The Folder list check (W2.13) adds Finance with 57 Documents, a Staff colleague who contributes there and a Viewer, with `psql`. The colleague reads the list newest first, sorts it from a header and from "Sort by", filters by type, date and amount, takes a filter away, turns the page and goes Back; the Viewer is told of no Draft. The page and every filter are checked on a phone, each state for accessibility with axe, and the way from the filters to a Document with the keyboard alone. It needs the demo seed on a fresh database:
 
 ```bash
 node tests/browser/folder-list-flow.cjs /tmp/recordant-folder-list
@@ -187,7 +187,7 @@ The saved filters check (W2.12) adds Finance with three Documents, a Staff colle
 node tests/browser/saved-filters-flow.cjs /tmp/recordant-saved-filters
 ```
 
-The Document page check (W2.13) adds Finance with a lease that has an Official Version and a Draft, a Staff colleague who contributes there and a Viewer, with `psql`. The colleague opens the lease from the list and reads every Version, the details and the changes made; the admin also reads who opened it; the Viewer gets the Official Version alone, and nothing in her page or its data says there is more. Then he edits the details and his Draft's labels, and the admin marks it Official, withdraws it, restores Version 1, puts a Version in Trash, moves the Document and puts it in Trash. It is checked on a phone too, and needs the demo seed on a fresh database:
+The Document page check (W2.13) adds Finance with a lease that has an Official Version and a Draft, a Staff colleague who contributes there and a Viewer, with `psql`. The colleague opens the lease from the list and reads every Version, the details and the changes made; the admin also reads who opened it; the Viewer gets the Official Version alone, and nothing in her page or its data says there is more. Then he edits the details and his Draft's labels, and the admin marks it Official, withdraws it, restores Version 1, puts a Version in Trash, moves the Document and puts it in Trash. Last he uploads new Versions: a signed PDF arrives as a Draft, a program is refused, and one whose Folder he loses meanwhile is explained in his Inbox. Each state is checked for accessibility with axe, also on a phone, and two of the actions are done with the keyboard alone. It needs the web server and the scan worker, and the demo seed on a fresh database:
 
 ```bash
 node tests/browser/document-flow.cjs /tmp/recordant-document

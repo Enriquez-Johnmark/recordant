@@ -10,14 +10,21 @@ const crypto = require('crypto');
 // back to the page: Jose edits the details, after a save from an older page
 // is refused, and his Draft's labels; the admin marks it Official with a
 // note, withdraws it with a reason and restores Version 1, puts a Version in
-// Trash, moves the Document and puts it in Trash, each returning to a Folder. Run by hand, like folder-flow.cjs (see
-// README). Needs the web server on a fresh database with the demo seed; the
-// check adds the people, Finance and what is in it with `psql`.
+// Trash, moves the Document and puts it in Trash, each returning to a Folder.
+// Last, Jose uploads new Versions: a signed PDF arrives as a Draft, a program
+// named .pdf is refused, and one whose Document he may no longer change when
+// the checks finish is told in his Inbox. axe finds no serious issue on the
+// page of any of them, or with a form open, and the details are changed and a
+// Version marked with the keyboard alone. Run by hand, like folder-flow.cjs
+// (see README). Needs the web server and the scan worker on a fresh database
+// with the demo seed; the check adds the people, Finance and what is in it
+// with `psql`.
 // Usage: node tests/browser/document-flow.cjs <screenshot-dir>
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { accessible, reach } = require('./support/accessible.cjs');
 const dir = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'recordant-document-'));
 fs.mkdirSync(dir, { recursive: true });
 const scale = Number(process.env.SCALE || 1);
@@ -139,7 +146,7 @@ async function signIn(p, email) {
   });
   check(!/viewed|203\.0\.113\.7/.test(await jose.content()), 'who opened it is not told to someone who contributes');
   check(await jose.getByText('Everyone who can open it').count() === 0, 'nor who can open it');
-  await shot(jose, '01-contribute');
+  await shot(jose, '01-contribute'); await accessible(jose, 'the page of someone who contributes');
   await activity.getByRole('button', { name: 'Show more' }).focus(); await jose.keyboard.press('Enter');
   await activity.getByText('filed it in Finance as Contract / Agreement, Official').waitFor();
   check(await entries().count() === 25, '“Show more” brings the rest');
@@ -147,7 +154,7 @@ async function signIn(p, email) {
   check(await activity.getByRole('button', { name: 'Show more' }).count() === 0, 'with nothing more to show');
   await jose.getByText('Why can I open this?').click();
   await has(jose, /Staff/, 'why he can open it');
-  await narrow(jose, 'his page'); await shot(jose, '02-contribute-phone');
+  await narrow(jose, 'his page'); await shot(jose, '02-contribute-phone'); await accessible(jose, 'that page on a phone');
   await jose.getByRole('link', { name: 'Back to Finance' }).click(); await jose.waitForURL(/folders\?folder=/);
   check(true, 'and the way back is the Folder');
 
@@ -169,7 +176,7 @@ async function signIn(p, email) {
   if (sign) console.log('a sign:', sign[0]);
   check(!/Draft|draft|Rev B|Activity|based_on|superseded/i.test(hers), 'nothing in her page or its data says there is a Draft or a log');
   check(!hers.includes(draft) && !hers.includes(official), 'nor gives a Version’s key');
-  await shot(vera, '04-view'); await narrow(vera, 'her page'); await shot(vera, '05-view-phone');
+  await shot(vera, '04-view'); await accessible(vera, 'the page of someone with View'); await narrow(vera, 'her page'); await shot(vera, '05-view-phone'); await accessible(vera, 'that page on a phone');
   await open(vera, permit);
   await has(vera, 'This Document has no Official Version now.', 'one with only a Draft says there is no Official Version');
   check(!/draft/i.test(await vera.content()), 'and not why');
@@ -188,41 +195,61 @@ async function signIn(p, email) {
   await jose.keyboard.press('Enter'); await edit.waitFor();
   sql(`UPDATE documents SET reference = 'LC-2025-0008' WHERE id = '${lease}'`);
   await jose.fill('#edit-reference', 'LC-MINE'); await edit.getByRole('button', { name: 'Save details' }).click();
-  await edit.getByRole('alert').waitFor(); await shot(jose, '07-stale');
+  await edit.getByRole('alert').waitFor(); await shot(jose, '07-stale'); await accessible(jose, 'the form after a save from an older page');
   await edit.getByRole('button', { name: /^Start again/ }).click();
   check(await jose.inputValue('#edit-reference') === 'LC-2025-0008', 'a save from an older page is refused, and he starts again from what is there');
   await jose.fill('#edit-reference', 'LC-2025-0009'); await jose.fill('#edit-amount', '1.234');
   await edit.getByRole('button', { name: 'Save details' }).click();
   await edit.getByText('Enter the amount as a number, such as 1,234.50.').waitFor(); check(true, 'an amount that does not fit is told at its field');
   await jose.fill('#edit-amount', '1,090,000'); await edit.getByLabel('Parties').fill('ABC Realty, Dela Cruz Trading');
-  await narrow(jose, 'the form'); await shot(jose, '08-edit-phone'); await jose.setViewportSize({ width: 1440, height: 900 }); await shot(jose, '09-edit');
+  await narrow(jose, 'the form'); await shot(jose, '08-edit-phone'); await accessible(jose, 'the Edit details form on a phone'); await jose.setViewportSize({ width: 1440, height: 900 }); await shot(jose, '09-edit'); await accessible(jose, 'the Edit details form');
   await edit.getByRole('button', { name: 'Save details' }).click(); await said(jose, 'Details saved.');
   await has(panel(jose, 'Details'), 'PHP 1,090,000.00', 'the page shows the new amount');
   await has(panel(jose, 'Activity'), 'Reference: LC-2025-0008 → changed to LC-2025-0009', 'and the log both').catch(() => check(false, 'the log says what changed'));
-  await jose.getByRole('button', { name: 'Edit labels of v2' }).click(); await jose.fill('#version-revision', 'Rev C'); await jose.keyboard.press('Enter');
+  await jose.getByRole('button', { name: 'Edit labels, v2' }).click(); await jose.fill('#version-revision', 'Rev C'); await jose.keyboard.press('Enter');
   await said(jose, 'Version labels saved.'); await has(panel(jose, 'Versions'), 'v2 · Rev C', 'and the Draft its new label');
-  check(await jose.getByRole('button', { name: 'Edit labels of v1' }).count() === 0, 'the Official’s labels are not his to change');
+  check(await jose.getByRole('button', { name: 'Edit labels, v1' }).count() === 0, 'the Official’s labels are not his to change');
 
   // 5. The admin marks, withdraws, restores.
   await open(admin, lease);
   await admin.getByRole('button', { name: 'Mark v2 Official' }).click();
   await has(admin, 'v1 becomes Superseded, and people with View will see v2 instead.', 'marking says what it changes');
-  await admin.fill('#version-note', 'Signed by both'); await shot(admin, '10-mark');
+  await admin.fill('#version-note', 'Signed by both'); await shot(admin, '10-mark'); await accessible(admin, 'the Mark Official form');
   await admin.getByRole('button', { name: 'Mark Official', exact: true }).click(); await said(admin, 'Version marked Official.');
   await has(admin, 'Official: v2', 'Version 2 is the Official one'); await has(admin, 'Note: Signed by both', 'with the note');
   check(await admin.evaluate(() => document.activeElement?.tagName) === 'H1', 'its button is gone, so focus goes to the title');
   await open(vera, lease); await has(panel(vera, 'Official Version'), 'v2 · Rev C', 'and Vera sees it');
-  await admin.getByRole('button', { name: 'Withdraw v2' }).click();
+  await admin.getByRole('button', { name: 'Withdraw, v2' }).click();
   const withdraw = admin.getByRole('region', { name: 'Withdraw v2' });
   check(await withdraw.getByRole('button', { name: 'Withdraw v2' }).isDisabled(), 'withdrawing needs a reason');
   await admin.fill('#version-reason', 'Wrong page 3'); await withdraw.getByRole('button', { name: 'Withdraw v2' }).click();
   await said(admin, 'Version withdrawn.'); await has(admin, 'Reason: Wrong page 3', 'which the Version then shows');
-  await admin.getByRole('button', { name: 'Restore v1 as Official' }).click();
+  await admin.getByRole('button', { name: 'Restore as Official, v1' }).click();
   await admin.getByRole('region', { name: 'Restore v1 as Official' }).getByRole('button', { name: 'Restore as Official' }).click();
   await said(admin, 'Version marked Official.'); await has(admin, 'Official: v1', 'Version 1 is Official again');
-  await admin.getByRole('button', { name: 'Move v2 to Trash' }).click(); await shot(admin, '11-trash-version');
+  await admin.getByRole('button', { name: 'Move to Trash, v2' }).click(); await shot(admin, '11-trash-version'); await accessible(admin, 'the Trash question');
   await admin.getByRole('region', { name: 'Move v2 to Trash?' }).getByRole('button', { name: 'Move to Trash' }).click();
   await said(admin, 'Version moved to Trash.'); check(await panel(admin, 'Versions').getByRole('listitem').count() === 1, 'one Version is left');
+
+  // The same with the keyboard alone: nothing is clicked.
+  await open(jose, permit);
+  await reach(jose, jose.getByRole('button', { name: 'Edit details' }), 'Edit details'); await jose.keyboard.press('Enter');
+  await edit.waitFor(); await jose.keyboard.press('End'); await jose.keyboard.type(', signed');
+  await reach(jose, edit.getByRole('radio', { name: 'Not recorded' }), 'the paper’s answers'); await jose.keyboard.press('ArrowRight');
+  await jose.waitForFunction(() => document.activeElement?.textContent === 'We keep it'); await jose.keyboard.press('Space');
+  await reach(jose, edit.getByRole('button', { name: 'Save details' }), 'Save details'); await jose.keyboard.press('Enter');
+  await said(jose, 'Details saved.'); await jose.getByRole('heading', { level: 1, name: 'Service agreement, signed' }).waitFor();
+  await has(panel(jose, 'Details'), 'We keep it', 'the details are changed by keyboard');
+  await open(admin, permit);
+  await reach(admin, admin.getByRole('button', { name: 'Mark v1 Official' }), 'the main button'); await admin.keyboard.press('Enter');
+  await admin.locator('#version-note').waitFor(); await admin.keyboard.type('Checked');
+  await reach(admin, admin.getByRole('button', { name: 'Mark Official', exact: true }), 'the form’s own'); await admin.keyboard.press('Enter');
+  await said(admin, 'Version marked Official.');
+  await reach(admin, admin.getByRole('button', { name: 'Withdraw, v1' }), 'Withdraw'); await admin.keyboard.press('Enter');
+  await admin.locator('#version-reason').waitFor(); await admin.keyboard.type('Only a test');
+  await reach(admin, withdraw.or(admin.getByRole('region', { name: 'Withdraw v1' })).getByRole('button', { name: 'Withdraw v1' }), 'its confirmation'); await admin.keyboard.press('Enter');
+  await said(admin, 'Version withdrawn.');
+  await open(admin, lease);
 
   // 6. The whole Document: moved, then to Trash, each back to a Folder.
   await admin.getByRole('button', { name: 'Move', exact: true }).click();
@@ -233,6 +260,40 @@ async function signIn(p, email) {
   await admin.getByRole('button', { name: 'Move to Trash', exact: true }).click(); await shot(admin, '12-trash');
   await admin.getByRole('region', { name: 'Move this Document to Trash?' }).getByRole('button', { name: 'Move to Trash' }).click();
   await admin.waitForURL(/folders\?folder=/); await has(admin, 'Document moved to Trash.', 'and in Trash, he is back in its Folder');
+
+  // 7. Jose uploads new Versions of the other Document.
+  const files = fs.mkdtempSync(path.join(os.tmpdir(), 'recordant-files-'));
+  const file = (name, bytes) => { fs.writeFileSync(path.join(files, name), bytes); return path.join(files, name); };
+  await open(jose, permit);
+  const upload = async chosen => {
+    const chooser = jose.waitForEvent('filechooser');
+    await jose.getByRole('button', { name: 'Upload new version' }).focus(); await jose.keyboard.press('Enter');
+    await (await chooser).setFiles(chosen);
+  };
+  await upload(file('agreement-rev-b.pdf', fs.readFileSync(path.join(__dirname, '../files/signed.pdf'))));
+  await jose.getByText('agreement-rev-b.pdf was added as a Draft.').waitFor({ timeout: 30000 }); check(true, 'a new Version is checked and added as a Draft');
+  const newest = await panel(jose, 'Versions').getByRole('listitem').first().innerText();
+  check(/v2/.test(newest) && /Draft/.test(newest) && /Added by Jose Reyes/.test(newest) && /Contains a digital signature/.test(newest) && !/valid/i.test(newest), 'Version 2, by Jose, with its digital signature told');
+  await has(panel(jose, 'Activity'), 'added v2 from agreement-rev-b.pdf', 'and in the Activity log');
+  await upload(file('payment.pdf', Buffer.concat([Buffer.from([0x4d, 0x5a, 0x90, 0x00, 0x03]), Buffer.alloc(5000)])));
+  await jose.getByText(/^Not added\. /).waitFor({ timeout: 30000 }); check(true, 'a program named .pdf is refused, with the reason');
+  check(await panel(jose, 'Versions').getByRole('listitem').count() === 2, 'and adds no Version');
+  await shot(jose, '13-upload'); await accessible(jose, 'a refused file'); await narrow(jose, 'a page with a refused file'); await shot(jose, '14-upload-phone');
+  await open(vera, permit); check(!/draft|agreement-rev-b|payment\.pdf|arriving/i.test(await vera.content()), 'Vera is told of neither');
+  let resume; const held = new Promise(resolve => { resume = resolve; });
+  await jose.route('**/uploads/*/complete', async route => { await held; await route.continue(); });
+  await upload(file('late.pdf', Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(3000, 'z')])));
+  await jose.getByText('late.pdf').waitFor();
+  sql(`DELETE FROM folder_grants WHERE folder_id = '${finance}' AND role_id = (SELECT id FROM roles WHERE company_id = '${company}' AND name = 'Staff')`);
+  resume(); await jose.getByText('This page is not here, or you cannot open it.').waitFor({ timeout: 30000 }); await shot(jose, '16-lost'); await accessible(jose, 'the page that is not there');
+  check(true, 'his page then says he cannot open it');
+  await jose.setViewportSize({ width: 1440, height: 900 }); await jose.goto(`${base}/inbox`); await jose.waitForLoadState('networkidle');
+  // The check may still be running, and tells him here once it is done.
+  for (let n = 0; n < 20 && !(await jose.getByText('late.pdf').count()); n += 1) { await jose.waitForTimeout(1000); await jose.reload(); await jose.waitForLoadState('networkidle'); }
+  await has(jose, 'You can no longer add Versions to this Document.', 'one who lost the Folder meanwhile reads why in his Inbox');
+  await jose.setViewportSize({ width: 1440, height: 900 }); await shot(jose, '15-inbox');
+  await admin.goto(`${base}/inbox`); await admin.waitForLoadState('networkidle');
+  check(!/late\.pdf|payment\.pdf/.test(await admin.content()), 'and the admin, who reviews the Inbox, is not told of his Versions there');
 
   console.log('page errors:', JSON.stringify(errs));
   await b.close();

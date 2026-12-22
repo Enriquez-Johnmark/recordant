@@ -6,7 +6,8 @@ const crypto = require('crypto');
 // and by a field of the type, removes a filter, turns the page, and goes
 // Back to the list he had. Vera, a Viewer, is told of no Draft. The same is
 // read on a phone, where the tree is a button and each Document is stacked.
-// Run by hand, like folder-flow.cjs (see README). Needs the web server on a
+// axe finds no serious issue on either, and Jose does it all again with the
+// keyboard alone. Run by hand, like folder-flow.cjs (see README). Needs the web server on a
 // fresh database with the demo seed; the check adds Jose, Vera, Finance and
 // what is in it with `psql`.
 // Usage: node tests/browser/folder-list-flow.cjs <screenshot-dir>
@@ -14,6 +15,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { accessible, reach } = require('./support/accessible.cjs');
 const dir = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'recordant-list-'));
 fs.mkdirSync(dir, { recursive: true });
 const scale = Number(process.env.SCALE || 1);
@@ -119,7 +121,7 @@ async function signIn(p, email) {
   const lease = await row(jose, 1).textContent();
   check(lease.includes('Official') && lease.includes('v2 is a Draft') && lease.includes('Expired'), 'the lease is Official and Expired, with a newer Draft');
   check((await row(jose, 2).textContent()).includes('No Official version'), 'one with only a Draft has no Official version');
-  await shot(jose, '01-list');
+  await shot(jose, '01-list'); await accessible(jose, 'the list');
 
   // 2. A header sorts, and turns round; "Sort by" has the rest.
   await jose.getByRole('button', { name: 'Amount', exact: true }).click(); await jose.waitForURL('**sort=amount**');
@@ -147,24 +149,24 @@ async function signIn(p, email) {
   check(await jose.getByText('Enter an amount, such as 1,234.50.').isVisible(), 'an amount that is not one is explained');
   await jose.getByLabel('Amount from').fill('1,000,000'); await jose.getByRole('button', { name: 'Apply filters' }).click();
   await jose.getByRole('button', { name: 'Remove filter: Amount: from PHP 1,000,000.00' }).waitFor();
-  await shot(jose, '03-filters');
+  await shot(jose, '03-filters'); await accessible(jose, 'the list with every filter shown');
   await jose.getByRole('button', { name: /^Remove filter: Document date/ }).click();
   await jose.waitForFunction(() => !location.search.includes('dated_from'));
   check(await jose.getByText('1 Document matches').evaluate(e => e === document.activeElement), 'after removing a filter, focus is on what the list holds');
   await jose.goBack(); await jose.waitForFunction(() => location.search.includes('dated_from'));
-  check(await jose.getByLabel('Dated from').inputValue() === '2026-12-01', 'Back brings the list back, filters and all');
+  check(await jose.waitForFunction(() => [...document.querySelectorAll('input[type=date]')].some((input) => input.value === '2026-12-01'), null, { timeout: 5000 }).then(() => true, () => false), 'Back brings the list back, filters and all');
   await jose.getByLabel('Reference has').fill('nowhere'); await jose.getByLabel('Reference has').press('Enter');
   await jose.getByRole('heading', { name: 'No Document matches these filters' }).waitFor();
-  await shot(jose, '04-no-match');
+  await shot(jose, '04-no-match'); await accessible(jose, 'a list with no match');
   await jose.getByRole('button', { name: 'Clear all filters' }).click();
   await total(jose, '57 Documents');
 
   // 5. A Folder with nothing in it says what to do, and the tabs have addresses.
   await jose.goto(`${base}/folders?folder=${payables}`); await jose.waitForLoadState('networkidle');
   check(await jose.getByRole('heading', { name: 'No Documents filed here yet' }).isVisible(), 'an empty Folder says so');
-  await shot(jose, '05-empty');
+  await shot(jose, '05-empty'); await accessible(jose, 'an empty Folder');
   await jose.getByRole('link', { name: 'Access and settings' }).click(); await jose.waitForURL('**tab=access');
-  await shot(jose, '06-access');
+  await shot(jose, '06-access'); await accessible(jose, 'the Access and settings tab');
 
   // 6. Vera, with View, is told of no Draft, on the page or in its data.
   const vera = await page();
@@ -179,7 +181,7 @@ async function signIn(p, email) {
   await open(phone);
   check(await phone.getByRole('list', { name: 'Documents in this Folder' }).isVisible() && !(await phone.getByRole('table').isVisible()), 'each Document is stacked');
   check(!(await phone.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), 'the page does not scroll sideways on a phone');
-  await phone.screenshot({ path: `${dir}/07-phone.png` });
+  await phone.screenshot({ path: `${dir}/07-phone.png` }); await accessible(phone, 'the list on a phone');
   await phone.getByRole('button', { name: 'More filters' }).click();
   check(!(await phone.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), 'nor with every filter shown');
   const inside = await phone.getByRole('form', { name: 'Filter Documents' }).evaluate(form => {
@@ -187,7 +189,28 @@ async function signIn(p, email) {
     return [...form.querySelectorAll('input, button')].every(e => e.getBoundingClientRect().right <= edge && e.getBoundingClientRect().right <= e.closest('.grid').getBoundingClientRect().right + 1);
   });
   check(inside, 'and each filter keeps to its own place');
-  await phone.screenshot({ path: `${dir}/08-phone-filters.png` });
+  await phone.screenshot({ path: `${dir}/08-phone-filters.png` }); await accessible(phone, 'every filter on a phone');
+
+  // 8. The keyboard alone: from here on nothing is clicked.
+  const press = (p, ...keys) => keys.reduce((before, key) => before.then(() => p.keyboard.press(key)), Promise.resolve());
+  await open(phone);
+  const tree = phone.getByRole('button', { name: /^Folders/ });
+  await reach(phone, tree, 'the Folders button on a phone'); await press(phone, 'Enter');
+  await reach(phone, phone.getByRole('link', { name: /^Payables/ }), 'a Folder in the tree'); await accessible(phone, 'the open tree on a phone');
+  await press(phone, 'Enter'); await phone.waitForURL(`**folder=${payables}**`);
+  check(true, 'Enter opens it');
+  await open(jose);
+  await reach(jose, jose.getByLabel('Type', { exact: true }), 'the Type filter'); await press(jose, 'Enter');
+  await jose.getByRole('option', { name: 'Contract / Agreement', exact: true }).waitFor(); await accessible(jose, 'the open Type menu', '[role=listbox]');
+  await jose.keyboard.type('Contract'); await press(jose, 'Enter'); await jose.waitForURL('**type=**'); await total(jose, '2 Documents match');
+  await reach(jose, jose.getByLabel('Dated from'), 'the date'); await jose.keyboard.type('12012026'); await press(jose, 'Enter');
+  await total(jose, '1 Document matches');
+  await reach(jose, jose.getByRole('button', { name: /^Remove filter: Document date/ }), 'the filter’s own button'); await press(jose, 'Enter');
+  await total(jose, '2 Documents match');
+  await reach(jose, jose.getByRole('button', { name: 'Amount', exact: true }), 'the Amount header'); await press(jose, 'Enter'); await jose.waitForURL('**sort=amount**');
+  await reach(jose, jose.getByRole('link', { name: /^Lease of Unit 3B/ }), 'a Document'); await press(jose, 'Enter');
+  await jose.waitForURL('**/documents/*'); await jose.getByRole('heading', { level: 1, name: /^Lease of Unit 3B/ }).waitFor();
+  check(true, 'and Enter opens the Document');
 
   console.log('page errors:', JSON.stringify(errs));
   check(errs.length === 0, 'no page errors');

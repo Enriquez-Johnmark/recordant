@@ -1,0 +1,54 @@
+// What the browser checks of a screen ask of everyone being able to use it
+// (W2.13, D-158): axe-core's rules, and a run with the keyboard alone.
+const axe = require('axe-core');
+
+/**
+ * Fails on any serious or critical issue axe finds on the page as it is now,
+ * or in the one element `within` selects: an open menu holds the focus and
+ * hides the page behind it, which axe would take for hidden things in reach.
+ */
+async function accessible(p, what, within = null) {
+  // Text still fading in has no colour of its own yet.
+  await p.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => null))));
+  await p.evaluate(axe.source);
+  const { violations } = await p.evaluate((part) => window.axe.run(part ?? document, { resultTypes: ['violations'] }), within);
+  const found = violations.filter(({ impact }) => impact === 'serious' || impact === 'critical');
+  if (found.length > 0) {
+    const told = found.map(({ id, help, nodes }) => `${id}: ${help}\n${nodes.map((node) => `    ${node.html.slice(0, 200)}\n      ${node.failureSummary.split('\n').slice(1).join(' ')}`).join('\n')}`);
+    throw new Error(`failed: ${what} has accessibility issues\n${told.join('\n')}`);
+  }
+  console.log(`ok: ${what} has no serious accessibility issue`);
+}
+
+/** Whether where the focus is can be seen: an outline or a ring. */
+const shown = () => {
+  const { outlineStyle, outlineWidth, boxShadow } = getComputedStyle(document.activeElement);
+  // Tailwind's empty rings are shadows of no size.
+  const ring = boxShadow !== 'none' && boxShadow.split(/,(?![^(]*\))/).some((shadow) => /[1-9]/.test(shadow.replace(/(rgba?|oklch|oklab|lab|color)\([^)]*\)/g, '')));
+  return (outlineStyle !== 'none' && parseFloat(outlineWidth) > 0) || ring;
+};
+
+/**
+ * Press Tab until `target` has the focus, as someone without a mouse does,
+ * and check that every stop on the way can be seen.
+ */
+async function reach(p, target, what) {
+  await target.waitFor();
+  const wanted = await target.elementHandle();
+  const here = () => wanted.evaluate((element) => element === document.activeElement);
+  for (let stops = 0; stops < 200; stops += 1) {
+    if (await here()) {
+      console.log(`ok: Tab reaches ${what}`);
+      return;
+    }
+    await p.keyboard.press('Tab');
+    // A ring may fade in.
+    const onPage = await p.evaluate(() => document.activeElement !== document.body);
+    if (onPage && !(await p.waitForFunction(shown, null, { timeout: 1000 }).then(() => true, () => false))) {
+      throw new Error(`failed: the focus cannot be seen on ${await p.evaluate(() => document.activeElement.outerHTML.slice(0, 200))}`);
+    }
+  }
+  throw new Error(`failed: Tab does not reach ${what}`);
+}
+
+module.exports = { accessible, reach };

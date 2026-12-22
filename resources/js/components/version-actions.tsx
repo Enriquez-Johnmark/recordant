@@ -36,16 +36,17 @@ export function VersionActions({ version, official, issueStatuses, main, open, o
     const { can, number, id } = version;
     const name = `v${number}`;
     const restores = version.state === 'superseded' || version.state === 'withdrawn';
-    const button = (action: VersionAction, label: string, spoken: string) => (
-        <Button key={action} variant="ghost" size="sm" className="first:-ml-3" aria-label={spoken} aria-expanded={open === `${action}:${id}`} onClick={() => onToggle(`${action}:${id}`)}>
+    // The words on it come first, for someone who says them to press it.
+    const button = (action: VersionAction, label: string) => (
+        <Button key={action} variant="ghost" size="sm" className="first:-ml-3" aria-label={`${label}, ${name}`} aria-expanded={open === `${action}:${id}`} onClick={() => onToggle(`${action}:${id}`)}>
             {label}
         </Button>
     );
     const buttons = [
-        can.mark && !main && (restores ? button('official', 'Restore as Official', `Restore ${name} as Official`) : button('official', 'Mark Official', `Mark ${name} Official`)),
-        can.withdraw && button('withdraw', 'Withdraw', `Withdraw ${name}`),
-        can.label && button('labels', 'Edit labels', `Edit labels of ${name}`),
-        can.trash && button('trash', 'Move to Trash', `Move ${name} to Trash`),
+        can.mark && !main && (restores ? button('official', 'Restore as Official') : button('official', 'Mark Official')),
+        can.withdraw && button('withdraw', 'Withdraw'),
+        can.label && button('labels', 'Edit labels'),
+        can.trash && button('trash', 'Move to Trash'),
     ].filter(Boolean);
 
     return (
