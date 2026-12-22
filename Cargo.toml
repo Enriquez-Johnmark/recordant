@@ -46,6 +46,8 @@ passkey-authenticator = "0.6"
 passkey-client = "0.6"
 passkey-crypto = "0.1"
 passkey-types = { version = "0.6", features = ["serialize_bytes_as_base64_string"] }
+# Generated cases for the rules the product depends on (Q4, D-167).
+proptest = { version = "1.12", default-features = false, features = ["std"] }
 public-suffix = "0.2"
 serde_json = "1"
 sha1 = "0.10"

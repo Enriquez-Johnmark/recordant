@@ -210,14 +210,21 @@ async fn similar(tx: &mut Transaction<'_>, found: &[Found]) -> laravel::Result<V
     contacts::similar(tx, &wanted, None).await
 }
 
-struct Read {
-    rows: usize,
-    found: Vec<Found>,
-    problems: Vec<Problem>,
+/// A file as it was read, before anything is looked up.
+#[derive(Debug)]
+pub struct Read {
+    pub rows: usize,
+    pub found: Vec<Found>,
+    pub problems: Vec<Problem>,
 }
 
-/// The Contacts in `file` and what is wrong with the rest.
-fn read(file: &[u8]) -> laravel::Result<Read> {
+/// The Contacts in `file` and what is wrong with the rest. It asks nothing
+/// but the file, so it is also what is fuzzed (Q4, D-167).
+///
+/// # Errors
+///
+/// A form error under `file` when it cannot be read as Contacts at all.
+pub fn read(file: &[u8]) -> laravel::Result<Read> {
     let text = decoded(file);
     if text.contains('\0') {
         invalid!(file => "This is not a CSV file. In Excel, use “Save as” and choose “CSV UTF-8”.");

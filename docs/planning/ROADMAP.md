@@ -2787,7 +2787,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 | [Q1](#q1--ci-on-every-push-and-stop-the-line) | CI on every push, and stop the line | Stage 0 | Partly done |
 | [Q2](#q2--test-strategy-and-standards) | Test strategy and standards | Stage 0 | Partly done |
 | [Q3](#q3--coverage-and-mutation-testing) | Coverage and mutation testing | Stage 0 | Partly done |
-| [Q4](#q4--property-based-and-fuzz-testing) | Property-based and fuzz testing | Stage 1 | Pending |
+| [Q4](#q4--property-based-and-fuzz-testing) | Property-based and fuzz testing | Stage 1 | Partly done |
 | [Q5](#q5--database-verification) | Database verification | Stage 0 | Partly done |
 | [Q6](#q6--security-verification) | Security verification | Stage 0 | Partly done |
 | [Q7](#q7--front-end-and-end-to-end-tests) | Front-end and end-to-end tests | Stage 0 | Partly done |
@@ -2894,7 +2894,9 @@ This track makes sure bugs are caught before production: in the code, the featur
 
 #### Q4 — Property-based and fuzz testing
 
-**Status:** Pending · **Starts in:** Stage 1 · **Decisions:** D-038, D-047, D-061, D-130 · **Depends on:** Q2
+**Status:** Partly done · **Starts in:** Stage 1 · **Decisions:** D-038, D-047, D-061, D-130, D-167 · **Depends on:** Q2
+
+**Done:** property tests for the four rules that are built, and three fuzz targets (`fuzz/`), run on each change to their code and every night (`.github/workflows/generated-cases.yml`). **Open:** Facts (W14.16), the purge ledger (W7.4), email (W10.4) and search query parsing (Stage 4) get theirs as they are built, and the hour for each target is counted before Gate A.
 
 **Objective:** Test rules against thousands of generated cases, and test every parser of untrusted input against hostile data.
 

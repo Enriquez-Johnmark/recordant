@@ -1,0 +1,94 @@
+# Rules held against new made-up cases, and everything that reads untrusted
+# input fuzzed (ROADMAP Q4, D-167). Every night with new cases, and for a
+# short time when the code that is fuzzed changes. A push to other code
+# runs the same fixed cases in CI (tests/properties.rs).
+name: Generated cases
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "fuzz/**"
+      - "scripts/fuzz.sh"
+      - "src/contact_import.rs"
+      - "src/jobs/scan_upload.rs"
+      - "src/signatures.rs"
+      - "src/tin.rs"
+      - "tests/properties.rs"
+      - "tests/support/cases.rs"
+      - ".github/workflows/generated-cases.yml"
+  schedule:
+    # 1:41 in the morning in Manila.
+    - cron: "41 17 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rules:
+    name: Rules against new cases
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: recordant
+          POSTGRES_PASSWORD: recordant
+          POSTGRES_DB: recordant
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U recordant"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://recordant:recordant@127.0.0.1/recordant
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Environment file
+        run: cp .env.example .env
+
+      # The run's number is the seed: a failure names it, to run it again.
+      - name: Rules against new cases
+        run: CASES_SEED="$GITHUB_RUN_NUMBER" CASES_TIMES=30 cargo test --locked --test properties
+
+  fuzz:
+    name: Fuzzing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: fuzz
+          # What earlier runs found of interest, so a run starts from there.
+          cache-directories: fuzz/corpus
+
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        with:
+          tool: cargo-fuzz@0.13.2
+
+      # Ten minutes for each target at night, one when the code changes.
+      - name: Fuzz every target
+        run: scripts/fuzz.sh "$([ "$GITHUB_EVENT_NAME" = push ] && echo 60 || echo 600)"

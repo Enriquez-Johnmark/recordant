@@ -1,0 +1,37 @@
+# Fuzz targets (Q4, D-167), run by scripts/fuzz.sh with a nightly compiler.
+# A workspace of its own, so the application never builds with one.
+[package]
+name = "recordant-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+recordant = { path = ".." }
+
+[[bin]]
+name = "file_type"
+path = "fuzz_targets/file_type.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "contact_import"
+path = "fuzz_targets/contact_import.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tin"
+path = "fuzz_targets/tin.rs"
+test = false
+doc = false
+bench = false
