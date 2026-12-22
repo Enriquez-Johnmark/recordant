@@ -102,7 +102,7 @@ These come from decisions and are not repeated on each item.
 | 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | Done: W2.1–W2.13 |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
-| 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1 and W5.4 are done, before Stage 3, by the owner's choice) |
+| 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1 and W5.4 are done, and the retention half of W5.5, before Stage 3, by the owner's choice) |
 | 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | In progress (W6.1 and W6.2 are done, before Stage 3 by the owner's choice; W6.3 waits for W3.7) |
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice) |
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
@@ -291,7 +291,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W5.2](#w52--log-digest-and-nightly-verification) | Log digest and nightly verification | F5.8 | W5.1, W3.1 | Pending |
 | [W5.3](#w53--fixity-checks) | Fixity checks | F5.9 | W3.3 | Pending |
 | [W5.4](#w54--activity-page) | Activity page | F5.10 | W2.4, W2.9 | Done |
-| [W5.5](#w55--security-log-copy-and-retention) | Security log copy and retention | F5.11, F5.12 | W1.10 | Pending |
+| [W5.5](#w55--security-log-copy-and-retention) | Security log copy and retention | F5.11, F5.12 | W1.10 | Partly done |
 | [W5.6](#w56--tamper-evident-claim-gate) | "Tamper-evident" claim gate | F5.13 | W5.1, W5.2 | Pending |
 
 ### Stage 6 — Contacts, Projects and Links
@@ -322,7 +322,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 |---|---|---|---|---|
 | [W8.1](#w81--integrity-checks-in-production) | Integrity checks in production | F8.1 | W5.1–W5.3, W7.8 | Pending |
 | [W8.2](#w82--locked-backups-and-the-first-restore-drill) | Locked backups and the first restore drill | F8.2 | W7.5 | Pending |
-| [W8.3](#w83--mfa-enforced-for-admins) | MFA enforced for admins | F8.3 | W1.6 | Pending |
+| [W8.3](#w83--mfa-enforced-for-admins) | MFA enforced for admins | F8.3 | W1.6 | Partly done |
 | [W8.4](#w84--interim-support-policy) | Interim support policy | F8.4 | W7.8 | Pending |
 | [W8.5](#w85--exit-runbook-tested) | Exit runbook tested | F8.5 | W7.3, W7.4 | Pending |
 | [W8.6](#w86--benchmark-search-test-and-pilot-report) | Benchmark, search test and pilot report | F8.6, F8.7 | W4.8, W7.8 | Pending |
@@ -1509,7 +1509,7 @@ Goal: a tamper-evident log and fixity checks. The log writer itself was built in
 
 #### W5.5 — Security log copy and retention
 
-**Status:** Pending · **Features:** F5.11, F5.12 · **Decisions:** D-062, D-102 · **Depends on:** W1.10
+**Status:** Partly done (retention is built, before Stage 3, by the owner's choice; the outside copy waits for CT-08) · **Features:** F5.11, F5.12 · **Decisions:** D-062, D-102, D-168 · **Depends on:** W1.10
 
 **Objective:** The Security log survives even if the database is lost or tampered with, and every log is kept for the agreed time.
 
@@ -1520,7 +1520,9 @@ Goal: a tamper-evident log and fixity checks. The log writer itself was built in
 
 **Acceptance criteria**
 - [ ] A Security log entry appears in the outside store within 2 minutes.
-- [ ] Retention jobs remove only what is past its period (test with time travel).
+- [x] Retention jobs remove only what is past its period (test with rows of every age: the period runs on the database's clock).
+
+**Built:** `security:forget-old`, every night at 02:20 in Manila, deletes Security log rows past 2 years; the period is in the database (migration 0042), whose trigger refuses anything newer. The daily log files keep 30 days (`LOG_DAILY_DAYS`). **Left:** the copy outside the database, after which a row is deleted here only once its copy is confirmed, and the 10 years of the digests, which come with W5.2.
 
 **Tests:** job tests; infrastructure check.
 
@@ -1769,13 +1771,15 @@ Goal: everything needed before a client outside our company stores records with 
 
 #### W8.3 — MFA enforced for admins
 
-**Status:** Pending · **Features:** F8.3 · **Decisions:** D-058 · **Depends on:** W1.6
+**Status:** Partly done (the first box waits for production) · **Features:** F8.3 · **Decisions:** D-058, D-144, D-169 · **Depends on:** W1.6
 
 **Acceptance criteria**
 - [ ] No admin account in production lacks MFA (query).
-- [ ] An admin can't turn off their own MFA.
+- [x] An admin can't turn off their own MFA.
 
-**Tests:** feature test; production query.
+**Built:** everyone sets up a second step at their first sign-in, and nobody can remove their last one (W1.6). `mfa:check` lists every admin and staff account without one, and ends with an error if there is any; it is run in production before the pilot.
+
+**Tests:** `tests/mfa_check.rs`; `tests/account_passkeys.rs` for the last way in; the production check.
 
 #### W8.4 — Interim support policy
 

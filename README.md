@@ -81,6 +81,18 @@ Email (password reset links) goes out from its own queue, with the web server's 
 
 With `MAIL_MAILER=log` the emails, links included, are written to that worker's log.
 
+The scheduler runs what happens every night, such as deleting Security log rows older than 2 years (W5.5). In production one cron entry starts it every minute, with the web server's environment; `schedule:list` shows what it runs:
+
+```bash
+./target/debug/recordant schedule:run
+```
+
+Before the pilot, and whenever in doubt, list the admins without two-step sign-in (W8.3). It ends with an error if there is one:
+
+```bash
+./target/debug/recordant mfa:check
+```
+
 ## Database roles outside development
 
 In development the migrations create the roles they need, because the development user may create roles. Every other environment is set up once by an administrator, then migrated by an ordinary owner, and the app logs in as `recordant_app` (W1.2):
@@ -276,6 +288,7 @@ node tests/browser/document-types-flow.cjs /tmp/recordant-types
 | `src/mfa.rs`, `src/http/handlers/auth.rs` | Two-step sign-in with an authenticator app |
 | `src/storage.rs`, `src/http/handlers/uploads.rs` | Two buckets with separate keys; resumable multipart upload |
 | `src/jobs/scan_upload.rs` | The worker's job: hash, check the real file type, move to the documents bucket, record |
+| `src/console/mod.rs`, `src/console/retention.rs` | What runs every night, and `security:forget-old`, which deletes Security log rows past their 2 years (W5.5, D-168) |
 | `src/chain.rs`, `src/console/activity_chain.rs` | The Activity log's hash chain (W5.1, D-161): the database links each entry to the one before it, and `activity:verify [company]` checks one company's chain, or every company's, names the first entry that was changed, removed or added, and ends with 1 |
 | `src/saved_filters.rs` | Saved filters of a Folder's list (W2.12, D-160): the built-in ones, and those people save and may share with the company; each viewer gets their own list and count |
 | `src/signatures.rs` | Whether a PDF holds a digital signature (W2.11, D-159): the worker's job asks while it reads the file, and the answer stays with the Original file |
