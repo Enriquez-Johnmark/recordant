@@ -127,6 +127,8 @@ CRITICAL = {
     "src/contacts.rs": 98.0,
     "src/contact_import.rs": 98.0,
     "src/tin.rs": 100.0,
+    # The check of production settings (Q6, D-177), measured 2026-12-22.
+    "src/production.rs": 98.0,
     "src/http/handlers/contacts.rs": 100.0,
     # Projects and the typed-text rules shared with Contacts (W6.2, D-164),
     # measured 2026-12-22. A gap here could let a Viewer change a Project or
