@@ -2,8 +2,12 @@
 //! a range of each standard date or of amounts in one currency, by reference
 //! and by the exact value of one of the chosen type's fields, by its
 //! sensitivity label, its paper original and whether it has expired (W2.6,
-//! D-157), and sorted by a standard detail. The Folder list page draws it with W2.13, and saved
-//! filters (W2.12) keep a [`Filter`].
+//! D-157), and sorted by a standard detail. Each row says where the
+//! Document stands: whether it has an Official Version and, for Contribute
+//! and above only, whether a newer Draft waits (W2.13, D-158).
+//!
+//! The Folders page keeps the filters, order and page in its address, which
+//! [`Asked`] reads; saved filters (W2.12) can keep one too.
 //!
 //! It holds the Documents directly in the Folder, as the Folder's count does
 //! (D-154), for someone who can View it. The query itself is
@@ -11,14 +15,17 @@
 
 use laravel::db::{self, Transaction};
 use laravel::numeric::Decimal;
+use laravel::prelude::*;
 use laravel::str::Ulid;
 use laravel::time::civil::Date;
 use laravel::validation::invalid;
-use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::access::Gate;
-use crate::details::PaperOriginal;
-use crate::document_types::{self, Kind};
+use crate::details::{PaperOriginal, YEARS};
+use crate::document_types::{self, CURRENCIES, DocumentType, Kind};
 use crate::sensitivity::Sensitivity;
 
 /// How many Documents a page of the list holds.
@@ -88,7 +95,8 @@ pub struct Filter {
 
 /// What the list is sorted by. Documents without that detail always come
 /// last; equal ones follow by title.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
 pub enum Sort {
     Title,
     Reference,
@@ -111,10 +119,17 @@ impl Sort {
             Self::Amount => "amount",
         }
     }
+
+    /// Whether the list starts from the end when no direction is asked for:
+    /// text from A, the next to expire first, and the newest or largest
+    /// first for the rest.
+    const fn starts_descending(self) -> bool {
+        matches!(self, Self::DocumentDate | Self::EventDate | Self::Amount)
+    }
 }
 
 /// The list's order; newest document date first by default.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct Order {
     pub by: Sort,
     pub descending: bool,
@@ -146,6 +161,13 @@ pub struct Listed {
     pub sensitivity: Option<Sensitivity>,
     pub paper_original: Option<PaperOriginal>,
     pub expired: bool,
+    /// Whether it has an Official Version. Without one the list says so in
+    /// the same words whatever the reason (D-053, D-158).
+    pub official: bool,
+    /// The number of its newest Draft when that is newer than the Official
+    /// Version, for someone who contributes to the Folder. For View it is
+    /// always none, so nothing says that a Draft exists.
+    pub waiting_draft: Option<i32>,
     /// How many Documents match in all, on every row.
     #[serde(skip)]
     pub(crate) total: i64,
@@ -158,6 +180,203 @@ pub struct Page {
     pub total: i64,
     /// The page shown, from 1: the last one when a later one was asked for.
     pub page: i64,
+}
+
+/// Which way a list goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Direction {
+    Asc,
+    Desc,
+}
+
+/// Yes or no, as an address says it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Answer {
+    Yes,
+    No,
+}
+
+/// What an address says for "nobody has recorded one".
+pub const UNSET: &str = "unset";
+
+/// The filters, order and page as an address asks for them (W2.13, D-158),
+/// under the names it uses. People keep and share addresses, so a value that
+/// does not fit is dropped rather than refused: [`Asked::fitted`] leaves what
+/// is really applied, which the page shows and builds its links from.
+#[laravel::query]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Asked {
+    #[serde(rename = "type")]
+    pub document_type: Option<Ulid>,
+    pub dated_from: Option<Date>,
+    pub dated_to: Option<Date>,
+    pub expires_from: Option<Date>,
+    pub expires_to: Option<Date>,
+    pub event_from: Option<Date>,
+    pub event_to: Option<Date>,
+    #[validate(max_length(255))]
+    pub reference: Option<String>,
+    /// The currency of the range of amounts; PHP when only a range is given.
+    pub currency: Option<String>,
+    pub amount_from: Option<String>,
+    pub amount_to: Option<String>,
+    /// A sensitivity label, or `unset`.
+    pub sensitivity: Option<String>,
+    /// `kept`, `none` or `unset`.
+    pub paper: Option<String>,
+    pub expired: Option<Answer>,
+    /// One of the chosen type's fields, with the exact value to find.
+    pub field: Option<Ulid>,
+    #[validate(max_length(1000))]
+    pub value: Option<String>,
+    pub value_currency: Option<String>,
+    pub sort: Option<Sort>,
+    pub direction: Option<Direction>,
+    #[default = 1]
+    pub page: i64,
+}
+
+impl Asked {
+    /// These without what does not fit: a type the company does not have, a
+    /// field that is not the type's or a value it cannot hold, a date no
+    /// record has, an amount that is not a number. What is left is written
+    /// one way ("1,234.5" becomes "1234.5").
+    ///
+    /// # Errors
+    ///
+    /// Returns the database's error.
+    pub async fn fitted(self, tx: &mut Transaction<'_>) -> laravel::Result<Self> {
+        let document_type = match self.document_type {
+            Some(id) => document_types::named(tx, id).await?,
+            None => None,
+        };
+        Ok(self.fitting(document_type.as_ref()))
+    }
+
+    fn fitting(self, document_type: Option<&DocumentType>) -> Self {
+        let date = |date: Option<Date>| date.filter(|date| YEARS.contains(&date.year()));
+        let number =
+            |text: Option<String>| text.and_then(|text| document_types::decimal(text.trim(), 2));
+        // Text the database can hold at all.
+        let text = |text: Option<String>| text.filter(|text| !text.contains('\0'));
+        let known = |currency: &String| CURRENCIES.contains(&currency.as_str());
+
+        let (mut currency, mut amount_from, mut amount_to) = (
+            self.currency,
+            number(self.amount_from),
+            number(self.amount_to),
+        );
+        if currency.as_ref().is_some_and(|currency| !known(currency)) {
+            (currency, amount_from, amount_to) = (None, None, None);
+        } else if currency.is_none() && (amount_from.is_some() || amount_to.is_some()) {
+            currency = Some("PHP".to_owned());
+        }
+
+        let value_currency = self.value_currency.filter(known);
+        let field = match (self.field, text(self.value)) {
+            (Some(field), Some(value)) => Some(FieldIs {
+                field,
+                value,
+                currency: value_currency,
+            }),
+            _ => None,
+        }
+        .filter(|is| look_for(document_type, is).is_ok());
+        let (field, value, value_currency) = match field {
+            Some(is) => (Some(is.field), Some(is.value), is.currency),
+            None => (None, None, None),
+        };
+
+        Self {
+            document_type: document_type.map(|document_type| document_type.id),
+            dated_from: date(self.dated_from),
+            dated_to: date(self.dated_to),
+            expires_from: date(self.expires_from),
+            expires_to: date(self.expires_to),
+            event_from: date(self.event_from),
+            event_to: date(self.event_to),
+            reference: text(self.reference),
+            currency,
+            amount_from,
+            amount_to,
+            sensitivity: self
+                .sensitivity
+                .filter(|text| recorded::<Sensitivity>(text).is_some()),
+            paper: self
+                .paper
+                .filter(|text| recorded::<PaperOriginal>(text).is_some()),
+            expired: self.expired,
+            field,
+            value,
+            value_currency,
+            sort: self.sort,
+            direction: self.direction,
+            page: self.page.max(1),
+        }
+    }
+
+    /// The Documents to list. Ask a [fitted](Asked::fitted) address: one
+    /// that is not may name a field the list refuses.
+    #[must_use]
+    pub fn filter(&self) -> Filter {
+        let number = |text: &Option<String>| text.as_ref().and_then(|text| text.parse().ok());
+        Filter {
+            document_type: self.document_type,
+            document_date: Dates {
+                from: self.dated_from,
+                to: self.dated_to,
+            },
+            expiry_date: Dates {
+                from: self.expires_from,
+                to: self.expires_to,
+            },
+            event_date: Dates {
+                from: self.event_from,
+                to: self.event_to,
+            },
+            amount: self.currency.clone().map(|currency| Amounts {
+                currency,
+                from: number(&self.amount_from),
+                to: number(&self.amount_to),
+            }),
+            reference: self.reference.clone(),
+            sensitivity: self.sensitivity.as_deref().and_then(recorded),
+            paper_original: self.paper.as_deref().and_then(recorded),
+            expired: self.expired.map(|answer| answer == Answer::Yes),
+            field: self
+                .field
+                .zip(self.value.clone())
+                .map(|(field, value)| FieldIs {
+                    field,
+                    value,
+                    currency: self.value_currency.clone(),
+                }),
+        }
+    }
+
+    /// The order to list them in.
+    #[must_use]
+    pub fn order(&self) -> Order {
+        let by = self.sort.unwrap_or_default();
+        Order {
+            by,
+            descending: self.direction.map_or(by.starts_descending(), |direction| {
+                direction == Direction::Desc
+            }),
+        }
+    }
+}
+
+/// What an address asks of something a Document may have recorded.
+fn recorded<T: DeserializeOwned>(text: &str) -> Option<Recorded<T>> {
+    if text == UNSET {
+        return Some(Recorded::Nothing);
+    }
+    serde_json::from_value(Value::String(text.to_owned()))
+        .ok()
+        .map(Recorded::Is)
 }
 
 /// The value a field filter looks for, by how it is compared.
@@ -185,7 +404,8 @@ pub async fn page(
     page: i64,
 ) -> laravel::Result<Page> {
     let wanted = wanted(tx, filter).await?;
-    let mut page = page.max(1);
+    // As far as a page can be skipped to; past the end is the last page.
+    let mut page = page.clamp(1, i64::MAX / PER_PAGE);
     let mut documents = gate
         .documents(tx, folder, filter, &wanted, order, page)
         .await?;
@@ -223,11 +443,19 @@ async fn wanted(tx: &mut Transaction<'_>, filter: &Filter) -> laravel::Result<Wa
         Some(id) => document_types::named(tx, id).await?,
         None => None,
     };
-    let Some(field) = document_type
-        .as_ref()
-        .and_then(|t| t.fields.iter().find(|field| field.id == is.field))
+    match look_for(document_type.as_ref(), is) {
+        Ok(wanted) => Ok(wanted),
+        Err(message) => invalid!(field => message),
+    }
+}
+
+/// The value `is` asks for in a field of `document_type`, or what is wrong
+/// with it.
+fn look_for(document_type: Option<&DocumentType>, is: &FieldIs) -> Result<Wanted, String> {
+    let Some(field) =
+        document_type.and_then(|t| t.fields.iter().find(|field| field.id == is.field))
     else {
-        invalid!(field => "Choose a field of the chosen type.");
+        return Err("Choose a field of the chosen type.".to_owned());
     };
     let value = is.value.trim();
     let mut wanted = Wanted {
@@ -240,7 +468,10 @@ async fn wanted(tx: &mut Transaction<'_>, filter: &Filter) -> laravel::Result<Wa
             let number = document_types::decimal(value, places)
                 .and_then(|number| number.parse::<Decimal>().ok());
             if number.is_none() {
-                invalid!(field => format!("Enter {} as a number, such as 1,234.50.", field.label));
+                return Err(format!(
+                    "Enter {} as a number, such as 1,234.50.",
+                    field.label
+                ));
             }
             wanted.number = number;
             if field.kind == Kind::Amount {
@@ -249,7 +480,14 @@ async fn wanted(tx: &mut Transaction<'_>, filter: &Filter) -> laravel::Result<Wa
         }
         // Kept as true and false.
         Kind::YesNo => {
-            wanted.text = Some(if value == "yes" { "true" } else { "false" }.to_owned());
+            wanted.text = Some(
+                match value {
+                    "yes" => "true",
+                    "no" => "false",
+                    _ => return Err(format!("Choose yes or no for {}.", field.label)),
+                }
+                .to_owned(),
+            );
         }
         Kind::Text | Kind::Date | Kind::Choice => wanted.text = Some(value.to_owned()),
     }

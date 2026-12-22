@@ -38,7 +38,7 @@ pub const PAPER_NOT_KEPT: &str =
 
 /// The years a date may be in: far enough for any record, and close enough
 /// to catch a year typed as 0206 (D-156).
-const YEARS: std::ops::RangeInclusive<i16> = 1900..=2100;
+pub(crate) const YEARS: std::ops::RangeInclusive<i16> = 1900..=2100;
 
 /// An exact amount of money, never floating point.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

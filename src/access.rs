@@ -224,11 +224,16 @@ impl Gate {
         let paper = filter.paper_original.and_then(Recorded::answer);
         let today = details::today()?;
         let skip = (page - 1) * PER_PAGE;
+        let drafts_from = Level::Contribute.rank();
         db::query!(
             tx,
             "SELECT d.id, d.title, t.id AS type_id, t.name AS type_name, d.reference, d.document_date,
                     round(d.amount, 2)::text AS amount, d.currency, d.expiry_date, d.event_date,
                     d.sensitivity, d.paper_original, coalesce(d.expiry_date < {today}, false) AS expired,
+                    v.official IS NOT NULL AS official,
+                    -- Only Contribute is told of a Draft (D-053, D-158).
+                    CASE WHEN a.level_rank >= {drafts_from} AND v.draft > coalesce(v.official, 0)
+                         THEN v.draft END AS waiting_draft,
                     count(*) OVER () AS total
              FROM documents d
              JOIN folder_access({user}) a ON a.folder_id = d.folder_id
@@ -246,6 +251,13 @@ impl Gate {
                         CASE WHEN {sort}::text = 'amount' THEN d.currency END AS by_currency,
                         CASE WHEN {sort}::text = 'amount' THEN d.amount END AS by_amount
              ) k
+             CROSS JOIN LATERAL (
+                 SELECT max(n.number) FILTER (WHERE s.state = 'official') AS official,
+                        max(n.number) FILTER (WHERE s.state = 'draft') AS draft
+                 FROM version_states s
+                 JOIN versions n ON n.company_id = s.company_id AND n.id = s.version_id
+                 WHERE s.company_id = d.company_id AND s.document_id = d.id AND s.trashed_at IS NULL
+             ) v
              WHERE d.folder_id = {folder} AND d.trashed_at IS NULL
                AND ({filter.document_type}::text IS NULL OR d.document_type_id = {filter.document_type})
                AND ({dated.from}::date IS NULL OR d.document_date >= {dated.from})

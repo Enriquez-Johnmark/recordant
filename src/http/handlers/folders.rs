@@ -13,6 +13,8 @@
 //!   (W2.8, D-152): each one's name and who may open it, never what is
 //!   inside, and may add themselves, with a re-entry, which is logged and
 //!   emailed to those who manage it.
+//! - The chosen Folder's Documents are listed by the filters, order and page
+//!   the address asks for (W2.13, D-158); `document_list` reads them.
 //! - Everyone sees why they can open the chosen Folder, and those who manage
 //!   it, everyone who can (W2.9, D-154).
 //! - Another company's Folder, or one the person cannot open, is a 404.
@@ -26,10 +28,12 @@ use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::abilities::{self, Ability};
-use crate::access::{self, Everyone, Level};
+use crate::access::{self, Everyone, Gate, Level};
+use crate::document_list::{self, Asked, Order, PER_PAGE};
+use crate::document_types::{self, Field};
 use crate::folders::{self, GranteeId};
 use crate::models::User;
-use crate::{reentry, tenancy};
+use crate::reentry;
 
 #[laravel::query]
 pub struct Selection {
@@ -83,46 +87,74 @@ pub struct AccessPanel {
     everyone: Everyone,
 }
 
+/// A Document type to filter by. A retired one stays: Documents may have it.
+#[derive(Serialize)]
+pub struct TypeChoice {
+    id: Ulid,
+    name: String,
+    retired: bool,
+}
+
+/// The chosen Folder's Documents (W2.13, D-158).
+#[derive(Serialize)]
+pub struct DocumentsPanel {
+    #[serde(flatten)]
+    page: document_list::Page,
+    per_page: i64,
+    /// The filters applied, under the names the address uses.
+    asked: Asked,
+    order: Order,
+    types: Vec<TypeChoice>,
+    /// The chosen type's fields, to filter by the value of one.
+    fields: Vec<Field>,
+}
+
 pub async fn show(
     user: Authenticated<User>,
     session: Session,
     Query(selection): Query<Selection>,
+    Query(asked): Query<Asked>,
 ) -> laravel::Result<Page> {
     let access = abilities::require(&session, user.id, Ability::Use).await?;
     let company = access.company;
 
     let admin = access.abilities.has(Ability::Admin);
-    let (seen, why, (panel, closed)) = tenancy::within(company, async |tx| {
-        let seen = access::folders(tx, user.id, Level::View).await?;
-        let mut closed = Vec::new();
-        if admin {
-            for folder in folders::closed(tx, user.id).await? {
-                closed.push(ClosedFolder {
-                    grants: grants_of(tx, folder.id).await?,
-                    id: folder.id,
-                    name: folder.name,
-                });
+    let (seen, why, (panel, closed), documents) =
+        access::within(company, user.id, async |tx, gate| {
+            let seen = access::folders(tx, user.id, Level::View).await?;
+            let mut closed = Vec::new();
+            if admin {
+                for folder in folders::closed(tx, user.id).await? {
+                    closed.push(ClosedFolder {
+                        grants: grants_of(tx, folder.id).await?,
+                        id: folder.id,
+                        name: folder.name,
+                    });
+                }
             }
-        }
-        // A Folder the person cannot open is passed over, as if not asked for.
-        let selected = selection
-            .folder
-            .and_then(|id| seen.iter().find(|folder| folder.id == id))
-            .or_else(|| seen.first());
-        let panel = match selected {
-            Some(folder) if folder.level == Level::Manage => {
-                Some(access_panel(tx, folder.id).await?)
-            }
-            _ => None,
-        };
-        let selected = selected.map(|folder| folder.id);
-        let why = match selected {
-            Some(folder) => access::why(tx, user.id, folder).await?,
-            None => Vec::new(),
-        };
-        Ok(((seen, selected), why, (panel, closed)))
-    })
-    .await?;
+            // A Folder the person cannot open is passed over, as if not asked for.
+            let selected = selection
+                .folder
+                .and_then(|id| seen.iter().find(|folder| folder.id == id))
+                .or_else(|| seen.first());
+            let panel = match selected {
+                Some(folder) if folder.level == Level::Manage => {
+                    Some(access_panel(tx, folder.id).await?)
+                }
+                _ => None,
+            };
+            let selected = selected.map(|folder| folder.id);
+            let why = match selected {
+                Some(folder) => access::why(tx, user.id, folder).await?,
+                None => Vec::new(),
+            };
+            let documents = match selected {
+                Some(folder) => Some(documents_panel(tx, gate, folder, asked).await?),
+                None => None,
+            };
+            Ok(((seen, selected), why, (panel, closed), documents))
+        })
+        .await?;
     let (folders, selected) = seen;
 
     Ok(inertia::render(
@@ -130,12 +162,45 @@ pub async fn show(
         props! {
             folders => folders,
             selected => selected,
+            documents => documents,
             why => why,
             access => panel,
             closed => closed,
             can_create_top_level => admin,
         },
     ))
+}
+
+async fn documents_panel(
+    tx: &mut laravel::db::Transaction<'_>,
+    gate: &mut Gate,
+    folder: Ulid,
+    asked: Asked,
+) -> laravel::Result<DocumentsPanel> {
+    let mut asked = asked.fitted(tx).await?;
+    let order = asked.order();
+    let page = document_list::page(tx, gate, folder, &asked.filter(), order, asked.page).await?;
+    asked.page = page.page;
+    let types = document_types::all(tx).await?;
+    let fields = asked
+        .document_type
+        .and_then(|id| document_types::find(&types, id))
+        .map_or_else(Vec::new, |chosen| chosen.fields.clone());
+    Ok(DocumentsPanel {
+        page,
+        per_page: PER_PAGE,
+        asked,
+        order,
+        types: types
+            .into_iter()
+            .map(|each| TypeChoice {
+                id: each.id,
+                name: each.name,
+                retired: each.retired,
+            })
+            .collect(),
+        fields,
+    })
 }
 
 async fn access_panel(
