@@ -22,6 +22,16 @@ fn app_with_database_sessions() -> Application {
         .create()
 }
 
+/// The queue in the database too, so putting something on it can fail.
+fn app_with_a_kept_queue() -> Application {
+    app::testing::configure()
+        .with_envs([
+            ("SESSION_DRIVER", "database"),
+            ("QUEUE_CONNECTION", "database"),
+        ])
+        .create()
+}
+
 async fn person(company: Ulid, name: &str, email: &str, role: &str) -> laravel::Result<User> {
     let user = fixtures::user(name, email).await?;
     fixtures::member(company, user.id, role).await?;
@@ -294,5 +304,30 @@ async fn an_unknown_address_changes_nothing(app: Application) -> laravel::Result
         .assert_error_output_contains("No account has the email address nobody@luzon.test.");
     assert_eq!(ways_in(&ana).await?, UNTOUCHED);
 
+    Ok(())
+}
+
+/// The person is reset and it is logged, even when the email that tells them
+/// cannot be queued (W7.1, D-165): the failure is reported to us.
+#[laravel::test(app = app_with_a_kept_queue)]
+async fn a_reset_stands_when_its_email_cannot_be_queued(app: Application) -> laravel::Result<()> {
+    let company = fixtures::company("Luzon Freight", "luzon").await?;
+    let rosa = person(company, "Rosa", "rosa@luzon.test", "Admin").await?;
+    let ana = person(company, "Ana", "ana@luzon.test", "Staff").await?;
+    with_every_way_in(&app, &ana).await?;
+    db::query!("ALTER TABLE jobs ADD CONSTRAINT no_jobs CHECK (false) NOT VALID")
+        .statement()
+        .await?;
+
+    app.post(format!("/people/{}/two-step-reset", ana.id))
+        .acting_as(&rosa)
+        .with_session(json!({
+            "company_id": company.to_string(),
+            "reentry.confirmed_at": laravel::now().timestamp().as_second(),
+        }))
+        .await
+        .assert_redirect_to("/people")
+        .assert_reported::<db::DatabaseError>();
+    assert_eq!(ways_in(&ana).await?, RESET);
     Ok(())
 }
