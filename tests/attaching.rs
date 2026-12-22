@@ -606,6 +606,39 @@ async fn only_what_fits_can_be_attached(app: Application) -> laravel::Result<()>
     Ok(())
 }
 
+/// The web process without its storage keys: starting anything there fails.
+fn app_without_storage() -> Application {
+    app::testing::configure()
+        .with_envs([
+            ("QUARANTINE_ACCESS_KEY_ID", ""),
+            ("QUARANTINE_SECRET_ACCESS_KEY", ""),
+        ])
+        .create()
+}
+
+/// Asked before the upload starts in storage, which would keep it for
+/// nothing.
+#[laravel::test(app = app_without_storage)]
+async fn what_does_not_fit_never_reaches_storage(app: Application) -> laravel::Result<()> {
+    let client = client().await?;
+    let office = &client.office;
+    let a = office.pair.a.company;
+    let permit = fixtures::preset_type(a, "permit_licence").await?;
+    let about = link_type(a, "About").await?;
+    for path in client.pages() {
+        let there = format!("{path}/files");
+        let body = file(permit, office.payroll, about, 10);
+        send(&app, office, &office.pia, &there, body)
+            .await
+            .assert_invalid(&["folder"]);
+        let body = file(permit, office.contracts, about, 10);
+        send(&app, office, &office.pia, &there, body)
+            .await
+            .assert_internal_server_error();
+    }
+    Ok(())
+}
+
 #[laravel::test(app = app_with_storage)]
 async fn what_no_longer_fits_when_it_is_checked_waits_in_the_inbox(
     app: Application,
