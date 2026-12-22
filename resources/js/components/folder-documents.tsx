@@ -415,7 +415,7 @@ function Name({ row, by }: { row: Listed; by: SortKey }) {
     return (
         <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="font-medium break-words">{row.title}</span>
+                <Link href={`/documents/${row.id}`} className="rounded-sm font-medium break-words underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{row.title}</Link>
                 {row.expired && <StatusLabel tone="warn">Expired</StatusLabel>}
             </div>
             {row.reference && <p className="mt-0.5 font-mono text-[0.8125rem] break-all text-muted-foreground">{row.reference}</p>}

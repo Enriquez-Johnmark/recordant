@@ -6,13 +6,14 @@ import type { SharedProps } from '@/types';
 
 // A company user's pages (D-142): only sections that exist, and that the
 // person may use, are listed; People is for company admins (W1.4, D-145).
-// Folders is for everyone: each sees the Folders they can open (W2.7).
+// Folders is for everyone: each sees the Folders they can open (W2.7), and
+// a filed Document's page is reached from there (W2.13).
 // So is Trash: each sees what they may restore (W2.10, D-155).
 // Document types are for company admins too (W2.3, D-153).
 // The company being worked in is named under the product (D-124), and
 // switches company for someone in several (W1.5, D-146).
 const inbox = { label: 'Inbox', href: '/inbox', icon: Inbox };
-const folders = { label: 'Folders', href: '/folders', icon: FolderTree };
+const folders = { label: 'Folders', href: '/folders', icon: FolderTree, also: '/documents' };
 const trash = { label: 'Trash', href: '/trash', icon: Trash2 };
 const people = { label: 'People', href: '/people', icon: Users };
 const documentTypes = { label: 'Document types', href: '/document-types', icon: FileStack };

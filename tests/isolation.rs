@@ -420,6 +420,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Some(Ability::Use),
     ),
     (
+        "GET",
+        "/documents/{document}",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
         "POST",
         "/documents/{document}/move",
         Sweep::ForeignIds,

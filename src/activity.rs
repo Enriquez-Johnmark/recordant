@@ -17,8 +17,10 @@
 //!
 //! The log is read with [`entries`], which keeps to what the person may see
 //! by their level on each Folder (W2.7, D-151) and leaves out entries about
-//! Documents they cannot open (D-056).
+//! Documents they cannot open (D-056). A Document's own entries, for its
+//! page, are read with [`of_document`] under the same rule (W2.13, D-158).
 
+use std::collections::HashMap;
 use std::net::IpAddr;
 
 use laravel::db::{self, Transaction};
@@ -1188,4 +1190,162 @@ pub async fn entries(
             })
         })
         .collect()
+}
+
+/// One entry about a Document or one of its Versions, for the Document's
+/// page (W2.13, D-158): who by name, and never an id the person could not
+/// have, since only named values leave here.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct DocumentEntry {
+    pub id: Ulid,
+    /// When, in UTC (`2026-12-12T09:00:00Z`).
+    pub at: String,
+    pub by: Who,
+    pub action: String,
+    /// The Version it is about, or that was opened.
+    pub number: Option<i32>,
+    /// Where an access came from.
+    pub ip: Option<String>,
+    pub device: Option<String>,
+    /// Old and new values and names, under the names the entry has them.
+    pub values: Value,
+}
+
+/// Who did something, as a Document's page names them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", content = "name", rename_all = "snake_case")]
+pub enum Who {
+    Member(String),
+    /// They have left the company, so its members no longer see their name.
+    Left,
+    /// Recordant itself, with nobody signed in.
+    System,
+}
+
+impl Who {
+    pub(crate) fn new(id: Option<i64>, name: Option<String>) -> Self {
+        match (id, name) {
+            (_, Some(name)) => Self::Member(name),
+            (Some(_), None) => Self::Left,
+            (None, None) => Self::System,
+        }
+    }
+}
+
+#[derive(db::FromRow)]
+struct DocumentRow {
+    id: Ulid,
+    at: String,
+    actor_id: Option<i64>,
+    actor: Option<String>,
+    action: String,
+    number: Option<i32>,
+    ip: Option<String>,
+    device: Option<String>,
+    payload: Option<String>,
+}
+
+/// The newest `limit` entries about `document` and its Versions, for someone
+/// holding `level` on its Folder, by the rule [`entries`] follows: Manage
+/// sees them all, Contribute the changes but no views or downloads, and View
+/// nothing (`None`), so that nothing tells them there is a log to see.
+///
+/// `folders` holds the path of each Folder the person can open. A Folder
+/// named in an entry is given by that path, or left out: they may not know
+/// of it (D-056), and it may be gone.
+///
+/// A Version deleted permanently is no longer the Document's, so its entries
+/// are not here; [`entries`] keeps the delete's own for admins (D-155).
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn of_document(
+    tx: &mut Transaction<'_>,
+    document: Ulid,
+    level: Level,
+    folders: &HashMap<Ulid, String>,
+    limit: i64,
+) -> laravel::Result<Option<Vec<DocumentEntry>>> {
+    if level < Level::Contribute {
+        return Ok(None);
+    }
+    let accesses = level >= Level::Manage;
+    let rows = db::query!(
+        tx,
+        "SELECT l.id,
+                to_char(l.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at,
+                l.actor_id, a.name AS actor, l.action, coalesce(sv.number, l.version) AS number,
+                host(l.ip) AS ip, l.device, p.payload::text AS payload
+         FROM activity_log l
+         LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
+         LEFT JOIN versions sv
+                ON l.subject_type = 'version' AND sv.company_id = l.company_id AND sv.id = l.subject_id
+         LEFT JOIN users a ON a.id = l.actor_id
+         WHERE l.subject_id IN (SELECT {document} UNION ALL
+                                SELECT v.id FROM versions v WHERE v.document_id = {document})
+           AND l.subject_type IN ('document', 'version')
+           AND ({accesses} OR l.version IS NULL)
+         ORDER BY l.occurred_at DESC, l.id DESC
+         LIMIT {limit}"
+    )
+    .select_as::<DocumentRow>()
+    .await?;
+    rows.into_iter()
+        .map(|row| {
+            let payload = row
+                .payload
+                .map(|text| serde_json::from_str::<Value>(&text))
+                .transpose()?
+                .unwrap_or_default();
+            Ok(DocumentEntry {
+                values: shown(&row.action, &payload, folders),
+                id: row.id,
+                at: row.at,
+                by: Who::new(row.actor_id, row.actor),
+                action: row.action,
+                number: row.number,
+                ip: row.ip,
+                device: row.device,
+            })
+        })
+        .collect::<laravel::Result<Vec<_>>>()
+        .map(Some)
+}
+
+/// What a Document's page is given of an entry's payload: the values its
+/// sentence needs, by name. An id is left out or turned into what the person
+/// may know, so an event whose values are not listed here shows none.
+fn shown(action: &str, payload: &Value, folders: &HashMap<Ulid, String>) -> Value {
+    let folder = |name: &str| {
+        payload[name]
+            .as_str()
+            .and_then(|id| id.parse::<Ulid>().ok())
+            .and_then(|id| folders.get(&id))
+    };
+    let named = |names: &[&str]| -> Value {
+        names
+            .iter()
+            .map(|name| ((*name).to_owned(), payload[*name].clone()))
+            .collect::<serde_json::Map<_, _>>()
+            .into()
+    };
+    match action {
+        "document.uploaded" => named(&["filename", "size"]),
+        "document.filed" => {
+            let mut values = named(&["type", "file_as", "title"]);
+            values["folder"] = json!(folder("folder_id"));
+            values
+        }
+        "document.details_changed" => named(&["old", "new", "labels"]),
+        "document.moved" => json!({
+            "from": folder("old_folder_id"),
+            "to": folder("new_folder_id"),
+        }),
+        "version.marked_official" => named(&["old", "note"]),
+        "version.superseded" => named(&["by"]),
+        "version.withdrawn" => named(&["reason", "note"]),
+        "version.labels_changed" => named(&["old", "new"]),
+        _ => json!({}),
+    }
 }

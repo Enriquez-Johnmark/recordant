@@ -30,7 +30,7 @@ use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::access::{self, Level};
-use crate::activity::{self, Event};
+use crate::activity::{self, Event, Who};
 use crate::document_types;
 use crate::storage::Stored;
 
@@ -577,4 +577,145 @@ pub async fn file_as_official(
         note: None,
     };
     activity::record(tx, company, Some(actor), &event).await
+}
+
+/// The Official Version, as someone with View sees it (D-053, D-158):
+/// nothing that tells of another Version.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Official {
+    pub number: i32,
+    pub labels: Labels,
+    /// When it was added, in UTC (`2026-12-22T09:00:00Z`).
+    pub added_at: String,
+}
+
+/// One of a Document's Versions, as someone who contributes sees it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Row {
+    pub id: Ulid,
+    pub number: i32,
+    pub state: String,
+    pub labels: Labels,
+    /// When it was added, in UTC.
+    pub added_at: String,
+    pub added_by: Who,
+    /// The number of the Official it was added against (D-150).
+    pub based_on: Option<i32>,
+    /// Why it was withdrawn, while it is.
+    pub reason: Option<String>,
+    /// How it came to be Official or Withdrawn, when someone made it so.
+    pub marked: Option<Marked>,
+}
+
+/// Who gave a Version the state it has, when, and what they noted.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Marked {
+    pub by: Who,
+    /// In UTC.
+    pub at: String,
+    pub note: Option<String>,
+}
+
+#[derive(db::FromRow)]
+struct SeenRow {
+    id: Ulid,
+    number: i32,
+    state: String,
+    revision_label: Option<String>,
+    issue_status: Option<String>,
+    added_at: String,
+    created_by: Option<i64>,
+    added_by: Option<String>,
+    based_on: Option<i32>,
+    reason: Option<String>,
+    marked_at: Option<String>,
+    marked_by_id: Option<i64>,
+    marked_by: Option<String>,
+    note: Option<String>,
+}
+
+/// The Official Version of `document`, for someone with View.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn official_of(
+    tx: &mut Transaction<'_>,
+    document: Ulid,
+) -> laravel::Result<Option<Official>> {
+    let official = seen(tx, document).await?.into_iter();
+    Ok(official
+        .filter(|row| row.state == State::Official.name())
+        .map(|row| Official {
+            number: row.number,
+            labels: Labels {
+                revision_label: row.revision_label,
+                issue_status: row.issue_status,
+            },
+            added_at: row.added_at,
+        })
+        .next())
+}
+
+/// Every Version of `document` outside Trash, the newest first, for someone
+/// with Contribute or Manage on its Folder.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn all_of(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<Vec<Row>> {
+    Ok(seen(tx, document)
+        .await?
+        .into_iter()
+        .map(|row| Row {
+            id: row.id,
+            number: row.number,
+            state: row.state,
+            labels: Labels {
+                revision_label: row.revision_label,
+                issue_status: row.issue_status,
+            },
+            added_at: row.added_at,
+            added_by: Who::new(row.created_by, row.added_by),
+            based_on: row.based_on,
+            reason: row.reason,
+            marked: row.marked_at.map(|at| Marked {
+                by: Who::new(row.marked_by_id, row.marked_by),
+                at,
+                note: row.note,
+            }),
+        })
+        .collect())
+}
+
+/// Who gave an Official or Withdrawn Version its state comes from its last
+/// such entry in the Activity log, which is where that history is (D-150);
+/// one filed as Official has none.
+async fn seen(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<Vec<SeenRow>> {
+    db::query!(
+        tx,
+        "SELECT v.id, v.number, s.state, s.revision_label, s.issue_status,
+                to_char(v.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS added_at,
+                v.created_by, u.name AS added_by, v.based_on, s.reason,
+                to_char(m.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS marked_at,
+                m.actor_id AS marked_by_id, mu.name AS marked_by, m.note
+         FROM versions v
+         JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id
+         LEFT JOIN users u ON u.id = v.created_by
+         LEFT JOIN LATERAL (
+             SELECT l.occurred_at, l.actor_id, p.payload ->> 'note' AS note
+             FROM activity_log l
+             LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
+             WHERE l.company_id = v.company_id AND l.subject_type = 'version' AND l.subject_id = v.id
+               AND l.action = CASE s.state WHEN 'official' THEN 'version.marked_official'
+                                           WHEN 'withdrawn' THEN 'version.withdrawn' END
+             ORDER BY l.occurred_at DESC, l.id DESC
+             LIMIT 1
+         ) m ON true
+         LEFT JOIN users mu ON mu.id = m.actor_id
+         WHERE v.document_id = {document} AND s.trashed_at IS NULL
+         ORDER BY v.number DESC"
+    )
+    .select_as::<SeenRow>()
+    .await
 }

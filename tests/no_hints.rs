@@ -16,7 +16,7 @@ mod support;
 use app::abilities;
 use app::access::{self, Level};
 use app::activity;
-use app::folders::NOT_EMPTY;
+use app::folders::{self, NOT_EMPTY};
 use app::models::User;
 use app::testing::fixtures;
 use laravel::db;
@@ -208,6 +208,22 @@ async fn ten_documents_three_hidden_show_as_seven_everywhere(
     let picker = prop(&inbox, "folders");
     assert!(found(&picker, example.a.finance).is_some());
     assert!(found(&picker, example.a.minutes).is_none());
+
+    // A Document's page: one moved out of the hidden subfolder does not say
+    // where it was, and the other three are nowhere on it (W2.13).
+    let moved =
+        support::trash::filed(a, example.a.minutes, "Lease of 2024", office.jose.id).await?;
+    folders::move_document(a, office.pair.both.id, moved, example.a.finance).await?;
+    let uri = format!("/documents/{moved}");
+    let page = app
+        .get(&uri)
+        .acting_as(pia)
+        .with_session(in_a(office))
+        .await;
+    page.assert_ok();
+    page.assert_see("document.moved");
+    assert_no_trace(&page, &example, &uri);
+    folders::move_document(a, office.pair.both.id, moved, example.a.minutes).await?;
 
     // The Activity log: the 7 Documents' entries and nothing about the 3.
     let entries = activity::entries(a, pia.id, abilities::of(a, pia.id).await?, 500).await?;
@@ -412,8 +428,8 @@ async fn everyone_who_can_open_it_is_for_those_who_manage_it(
 }
 
 /// A Document has no permissions of its own (D-053), so its answers are its
-/// Folder's, asked through the Document's own check. Its page comes with
-/// W2.13.
+/// Folder's, asked through the Document's own check. The
+/// page itself: `tests/document_page.rs`.
 #[laravel::test]
 async fn a_documents_answers_are_its_folders(_app: Application) -> laravel::Result<()> {
     let example = example().await?;

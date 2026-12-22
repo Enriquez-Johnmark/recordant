@@ -403,8 +403,8 @@ pub struct FieldValue {
     pub value: Option<Value>,
 }
 
-/// A filed Document's details, for someone who may open it. The Document
-/// page draws them with W2.13.
+/// A filed Document's details, for someone who may open it, as the Document
+/// page draws them.
 #[derive(Clone, Debug, Serialize)]
 pub struct Details {
     pub document: Ulid,
@@ -432,36 +432,50 @@ pub struct Details {
 pub async fn of(company: Ulid, user: i64, document: Ulid) -> laravel::Result<Details> {
     access::within(company, user, async |tx, gate| {
         let folder = gate.document(tx, document, Level::View).await?;
-        let level = gate.level(tx, folder).await?;
-        let (held, revision) = held(tx, document).await?;
-        let Held {
-            title,
-            document_type,
-            standard,
-            values,
-        } = held;
-        let today = today()?;
-        Ok(Details {
-            document,
-            revision,
-            can_edit: level >= Some(Level::Contribute),
-            title,
-            type_id: document_type.id,
-            type_name: document_type.name,
-            expired: standard.expiry_date.is_some_and(|expiry| expiry < today),
-            standard,
-            fields: document_type
-                .fields
-                .into_iter()
-                .map(|field| FieldValue {
-                    value: values.get(&field.id.to_string()).cloned(),
-                    field,
-                })
-                .filter(|field| !field.field.retired || field.value.is_some())
-                .collect(),
-        })
+        let level = gate.folder(tx, folder, Level::View).await?;
+        read(tx, document, level).await
     })
     .await
+}
+
+/// The same inside a transaction that has checked already, for someone
+/// holding `level` on the Document's Folder.
+///
+/// # Errors
+///
+/// Returns 404 when there is no such Document, or the database's error.
+pub(crate) async fn read(
+    tx: &mut Transaction<'_>,
+    document: Ulid,
+    level: Level,
+) -> laravel::Result<Details> {
+    let (held, revision) = held(tx, document).await?;
+    let Held {
+        title,
+        document_type,
+        standard,
+        values,
+    } = held;
+    let today = today()?;
+    Ok(Details {
+        document,
+        revision,
+        can_edit: level >= Level::Contribute,
+        title,
+        type_id: document_type.id,
+        type_name: document_type.name,
+        expired: standard.expiry_date.is_some_and(|expiry| expiry < today),
+        standard,
+        fields: document_type
+            .fields
+            .into_iter()
+            .map(|field| FieldValue {
+                value: values.get(&field.id.to_string()).cloned(),
+                field,
+            })
+            .filter(|field| !field.field.retired || field.value.is_some())
+            .collect(),
+    })
 }
 
 /// The details `document` has now, with its type whole, and their revision.

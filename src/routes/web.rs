@@ -172,6 +172,10 @@ pub fn routes(route: &mut Router) {
                 route.delete("/folders/{folder}", folders::destroy);
                 route.post("/folders/{folder}/grants", folders::grant);
                 route.delete("/folders/{folder}/grants/{grant}", folders::revoke);
+
+                // A filed Document (W2.13, D-158): its page, for View on its
+                // Folder, which shows what the person's level allows.
+                route.get("/documents/{document}", documents::show);
                 route.post("/documents/{document}/move", documents::move_to);
                 // Details after filing (W2.5, D-156): Contribute on the Folder.
                 route.post("/documents/{document}/details", documents::update_details);

@@ -187,6 +187,12 @@ The saved filters check (W2.12) adds Finance with three Documents, a Staff colle
 node tests/browser/saved-filters-flow.cjs /tmp/recordant-saved-filters
 ```
 
+The Document page check (W2.13) adds Finance with a lease that has an Official Version and a Draft, a Staff colleague who contributes there and a Viewer, with `psql`. The colleague opens the lease from the list and reads every Version, the details and the changes made; the admin also reads who opened it; the Viewer gets the Official Version alone, and nothing in her page or its data says there is more. It is checked on a phone too, and needs the demo seed on a fresh database:
+
+```bash
+node tests/browser/document-flow.cjs /tmp/recordant-document
+```
+
 The Confidential folders check (W2.8) adds a Staff colleague who alone manages a Personnel Folder, with a Folder and a filed Document inside, with `psql`. He marks it Confidential, confirming in place; the demo admin then finds it only among "Confidential folders you can't open", by name and list with nothing from inside, also on a phone, and adds herself with View, which is logged and queues his email. It needs the demo seed on a fresh database:
 
 ```bash
