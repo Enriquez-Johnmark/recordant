@@ -248,6 +248,19 @@ async fn the_address_sets_the_filters_the_order_and_the_page(
             format!("&type={invoice}&field={vat}&value=900&value_currency=USD"),
             vec![],
         ),
+        // A range of a field's values (W9.7): VAT is 1,000.50 on Bravo.
+        (
+            format!("&type={invoice}&field={vat}&value_from=1,000&value_to=1,000.50"),
+            vec!["Bravo"],
+        ),
+        (
+            format!("&type={invoice}&field={vat}&value_from=1000.51"),
+            vec![],
+        ),
+        (
+            format!("&type={invoice}&field={vat}&value_to=2000&value_currency=USD"),
+            vec![],
+        ),
         // Together, and past the last page.
         (
             "&reference=SI&expired=yes&sort=title&page=7".into(),
@@ -278,6 +291,39 @@ async fn the_address_sets_the_filters_the_order_and_the_page(
         assert_eq!(asked[key], value, "{key}");
     }
     assert_eq!(list["order"], json!({ "by": "amount", "descending": true }));
+    // A range is written one way, and an end that does not fit is dropped;
+    // with one value asked for too, that is what counts.
+    let shown = async |query: &str| {
+        let query = format!("&type={invoice}&field={vat}{query}");
+        let list = self::list(&app, &office, maria, shelf, &query).await;
+        ["field", "value", "value_from", "value_to", "value_currency"]
+            .map(|key| list["asked"][key].clone())
+    };
+    let (vat_id, none) = (json!(vat), Value::Null);
+    assert_eq!(
+        shown("&value_from=1,000.50&value_to=many&value_currency=USD").await,
+        [
+            vat_id.clone(),
+            none.clone(),
+            json!("1000.50"),
+            none.clone(),
+            json!("USD")
+        ]
+    );
+    assert_eq!(
+        shown("&value=1,000.5&value_from=3&value_to=4").await,
+        [
+            vat_id,
+            json!("1,000.5"),
+            none.clone(),
+            none.clone(),
+            none.clone()
+        ]
+    );
+    assert_eq!(
+        shown("&value_from=&value_to=1.234&value_currency=USD").await,
+        [none.clone(), none.clone(), none.clone(), none.clone(), none]
+    );
     // The chosen type's fields, and every type to choose from.
     assert!(
         list["fields"]
@@ -356,6 +402,9 @@ async fn what_does_not_fit_in_an_address_is_dropped(app: Application) -> laravel
         format!("&field={vat}"),
         format!("&field={vat}&value=much"),
         format!("&field={e_invoice}&value=maybe"),
+        // No range of yes and no, or of text (W9.7).
+        format!("&field={e_invoice}&value_from=no&value_to=yes"),
+        format!("&field={tin}&value_from=1&value_to=2"),
         format!("&field={their_vat}&value=1"),
     ] {
         let query = format!("&type={invoice}{query}");
@@ -366,6 +415,13 @@ async fn what_does_not_fit_in_an_address_is_dropped(app: Application) -> laravel
     let list = list(&app, &office, &office.jose, office.contracts, &query).await;
     assert_eq!(list["asked"]["type"], json!(other));
     assert_eq!(list["asked"]["field"], Value::Null);
+    // Of days, the end that is one is kept.
+    let meeting = fixtures::preset_field(a, other, "annual_meeting_date").await?;
+    let query =
+        format!("&type={other}&field={meeting}&value_from=2026-02-30&value_to=%202026-04-15");
+    let list = self::list(&app, &office, &office.jose, office.contracts, &query).await;
+    assert_eq!(list["asked"]["value_from"], Value::Null);
+    assert_eq!(list["asked"]["value_to"], json!("2026-04-15"));
     Ok(())
 }
 

@@ -9,7 +9,7 @@ mod support;
 use app::access;
 use app::details::PaperOriginal;
 use app::document_list::{
-    self, Amounts, Dates, FieldIs, Filter, Order, PER_PAGE, Page, Recorded, Sort,
+    self, Amounts, Dates, FieldIs, FieldWithin, Filter, Order, PER_PAGE, Page, Recorded, Sort,
 };
 use app::sensitivity::Sensitivity;
 use app::testing::fixtures;
@@ -272,7 +272,7 @@ async fn a_list_is_sorted_by_each_detail_with_blanks_last(
 }
 
 #[laravel::test]
-async fn a_list_is_filtered_by_type_and_the_exact_value_of_its_field(
+async fn a_list_is_filtered_by_type_and_the_values_of_its_field(
     _app: Application,
 ) -> laravel::Result<()> {
     let office = office().await?;
@@ -287,9 +287,10 @@ async fn a_list_is_filtered_by_type_and_the_exact_value_of_its_field(
         field(invoice, "vat_class").await?,
         field(invoice, "e_invoice").await?,
     );
-    let (year, meeting) = (
+    let (year, meeting, filed_on) = (
         field(gis, "year").await?,
         field(gis, "annual_meeting_date").await?,
+        field(gis, "date_filed").await?,
     );
     for (title, of, values) in [
         (
@@ -352,6 +353,93 @@ async fn a_list_is_filtered_by_type_and_the_exact_value_of_its_field(
             expected,
             "{filter:?}"
         );
+    }
+
+    // From one value to another, both included, either end open (W9.7).
+    let within = |of: Ulid, field: Ulid, from: &str, to: &str, currency: Option<&str>| Filter {
+        within: Some(FieldWithin {
+            field,
+            from: Some(from.to_owned()).filter(|text| !text.is_empty()),
+            to: Some(to.to_owned()).filter(|text| !text.is_empty()),
+            currency: currency.map(str::to_owned),
+        }),
+        ..of_type(of)
+    };
+    for (filter, expected) in [
+        (
+            within(invoice, vat, "1,234.50", "1234.5", None),
+            vec!["Alpha"],
+        ),
+        (within(invoice, vat, "1234.51", "", None), vec![]),
+        (within(invoice, vat, "", "1234.49", None), vec![]),
+        // As numbers, not as text; amounts in one currency alone.
+        (
+            within(invoice, vat, "900", "2,000", Some("PHP")),
+            vec!["Alpha"],
+        ),
+        (within(invoice, vat, "900", "", Some("USD")), vec!["bravo"]),
+        (within(invoice, vat, "-5", "", None), vec!["Alpha"]),
+        (
+            within(gis, year, "2025.999999", "2026", None),
+            vec!["Charlie"],
+        ),
+        (within(gis, year, "", "2025.999999", None), vec![]),
+        (
+            within(gis, meeting, "2026-04-15", "2026-04-15", None),
+            vec!["Charlie"],
+        ),
+        (within(gis, meeting, "2026-04-16", "", None), vec![]),
+        (within(gis, meeting, "", "2026-04-14", None), vec![]),
+        (
+            within(gis, meeting, "2026-01-01", "", None),
+            vec!["Charlie"],
+        ),
+        // The wrong way round holds nothing.
+        (within(gis, year, "2027", "2025", None), vec![]),
+        // A Document without that detail is in no range.
+        (
+            within(gis, filed_on, "1900-01-01", "2100-12-31", None),
+            vec![],
+        ),
+        // Neither end is no filter.
+        (within(gis, meeting, "", "", None), vec!["Charlie"]),
+    ] {
+        assert_eq!(
+            titles(&office, &filter, Order::default()).await?,
+            expected,
+            "{filter:?}"
+        );
+    }
+    for (filter, message) in [
+        (
+            within(invoice, vat, "much", "", None),
+            "Enter VAT as a number, such as 1,234.50.",
+        ),
+        (
+            within(gis, meeting, "", "2026-02-30", None),
+            "Enter Annual meeting date as a date from 1900 to 2100.",
+        ),
+        (
+            within(gis, meeting, "1899-12-31", "", None),
+            "Enter Annual meeting date as a date from 1900 to 2100.",
+        ),
+        (
+            within(invoice, tin, "1", "2", None),
+            "Supplier TIN has no range: look for one value.",
+        ),
+        (
+            within(gis, vat, "1", "2", None),
+            "Choose a field of the chosen type.",
+        ),
+        (
+            Filter {
+                field: with(invoice, vat, "1", None).field,
+                ..within(invoice, vat, "1", "2", None)
+            },
+            "Look for one value of a field or for a range of them, not both.",
+        ),
+    ] {
+        refused(titles(&office, &filter, Order::default()).await, message);
     }
 
     // A field needs its own type chosen, of the same company.

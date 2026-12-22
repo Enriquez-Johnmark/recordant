@@ -83,6 +83,10 @@ async function signIn(p, email) {
          AS d (n, kind, title, reference, dated, amount, currency, expires, label)
        JOIN document_types t ON t.company_id = '${company}' AND t.preset_key = d.kind
        WHERE u.email = 'demo@acme.test'`);
+  // The two contracts start on different days (W9.7).
+  sql(`UPDATE documents d SET type_details = jsonb_build_object(f.id, CASE WHEN d.id LIKE '%101' THEN '2025-07-01' ELSE '2026-12-15' END)
+       FROM document_type_fields f JOIN document_types t ON t.company_id = f.company_id AND t.id = f.type_id AND t.preset_key = 'contract'
+       WHERE f.company_id = '${company}' AND f.preset_key = 'start_date' AND d.company_id = f.company_id AND d.document_type_id = t.id`);
   // Every Document has Version 1; the lease a Draft after its Official one.
   const version = (n, document, state) => {
     const id = `01KC000000000000000VR${n}`.padEnd(26, '0').slice(0, 26);
@@ -160,6 +164,27 @@ async function signIn(p, email) {
   await shot(jose, '04-no-match'); await accessible(jose, 'a list with no match');
   await jose.getByRole('button', { name: 'Clear all filters' }).click();
   await total(jose, '57 Documents');
+
+  // A type's own dates, numbers and amounts are looked for from one to another (W9.7).
+  await pick(jose, 'Type', 'Contract / Agreement'); await jose.waitForURL('**type=**');
+  await pick(jose, 'A field of this type', 'Start date');
+  await jose.getByLabel('Start date from').fill('2025-01-01'); await jose.getByLabel('Start date to').fill('2025-12-31');
+  await jose.getByRole('button', { name: 'Apply filters' }).click();
+  await total(jose, '1 Document matches');
+  await shot(jose, '04b-range'); await accessible(jose, 'a range of a field');
+  await jose.getByLabel('Start date from').fill(''); await jose.getByLabel('Start date to').fill('2026-12-15'); await jose.getByLabel('Start date to').press('Enter');
+  await total(jose, '2 Documents match');
+  await jose.getByRole('button', { name: 'Remove filter: Start date: up to Dec 15, 2026' }).click();
+  await jose.waitForFunction(() => !location.search.includes('value_to'));
+  check(await jose.getByLabel('Start date to').count() === 0, 'removing it takes the field away too');
+  await pick(jose, 'Type', 'Invoice (purchase)'); await pick(jose, 'A field of this type', 'VAT');
+  await jose.getByLabel('VAT from').fill('much'); await jose.getByRole('button', { name: 'Apply filters' }).click();
+  await jose.getByText('Enter an amount, such as 1,234.50.').waitFor();
+  check(await jose.getByLabel('Currency of VAT').isVisible(), 'an amount asks for its currency');
+  await shot(jose, '04c-amounts'); await accessible(jose, 'a range of amounts');
+  await jose.setViewportSize({ width: 390, height: 844 }); await shot(jose, '04d-amounts-phone');
+  check(!(await jose.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), 'which fits a phone');
+  await jose.setViewportSize({ width: 1440, height: 900 });
 
   // 5. A Folder with nothing in it says what to do, and the tabs have addresses.
   await jose.goto(`${base}/folders?folder=${payables}`); await jose.waitForLoadState('networkidle');

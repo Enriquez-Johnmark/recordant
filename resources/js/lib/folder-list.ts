@@ -53,6 +53,9 @@ export type Asked = {
     official: string | null;
     field: string | null;
     value: string | null;
+    /** Instead of `value`, for a number, an amount or a date (W9.7). */
+    value_from: string | null;
+    value_to: string | null;
     value_currency: string | null;
     sort: SortKey | null;
     direction: 'asc' | 'desc' | null;
@@ -85,15 +88,27 @@ export type DocumentsPanel = {
 export const FILTERS = [
     'type', 'dated_from', 'dated_to', 'expires_from', 'expires_to', 'event_from', 'event_to', 'reference',
     'currency', 'amount_from', 'amount_to', 'sensitivity', 'paper', 'expired',
-    'expires_within', 'official', 'field', 'value', 'value_currency',
+    'expires_within', 'official', 'field', 'value', 'value_from', 'value_to', 'value_currency',
 ] as const satisfies readonly AskedKey[];
 
 /** The filters as a form holds them: '' is none. */
 export type FilterForm = Record<AskedKey, string>;
 
-export function filterForm(asked: Asked): FilterForm {
-    return Object.fromEntries(FILTERS.map((key) => [key, String(asked[key] ?? '')])) as FilterForm;
+export function filterForm(asked: Asked, fields: TypeField[]): FilterForm {
+    const form = Object.fromEntries(FILTERS.map((key) => [key, String(asked[key] ?? '')])) as FilterForm;
+    // An older address or saved filter asks for one number or day: the same from and to.
+    return form.value !== '' && hasRange(fields.find((field) => field.id === asked.field))
+        ? { ...form, value: '', value_from: form.value, value_to: form.value }
+        : form;
 }
+
+/** Whether a field has values to look between (W9.7, D-183). */
+export function hasRange(field: TypeField | undefined): boolean {
+    return field !== undefined && ['number', 'amount', 'date'].includes(field.kind);
+}
+
+/** What taking a field's filter away clears. */
+export const FIELD_KEYS = ['field', 'value', 'value_from', 'value_to', 'value_currency'] as const satisfies readonly AskedKey[];
 
 /** The address of `folder`'s list; what is blank, and the first page, are left out. */
 export function listUrl(folder: string, asked: Partial<Record<keyof Asked, string | number | null>>): string {
@@ -172,15 +187,16 @@ export function activeFilters({ asked, types, fields }: Pick<DocumentsPanel, 'as
     const add = (label: string, ...clears: AskedKey[]) => active.push({ label, clears });
     if (asked.type !== null) {
         // A field belongs to its type, so it goes with it.
-        add(`Type: ${types.find((type) => type.id === asked.type)?.name ?? 'chosen'}`, 'type', 'field', 'value', 'value_currency');
+        add(`Type: ${types.find((type) => type.id === asked.type)?.name ?? 'chosen'}`, 'type', ...FIELD_KEYS);
     }
     const field = fields.find((each) => each.id === asked.field);
-    if (field && asked.value !== null) {
-        const value = field.kind === 'amount' ? formatAmount(asked.value.replaceAll(',', ''), asked.value_currency ?? 'PHP')
-            : field.kind === 'date' ? shownDay(asked.value)
-            : field.kind === 'yes_no' ? (asked.value === 'yes' ? 'Yes' : 'No')
-            : asked.value;
-        add(`${field.label}: ${value}`, 'field', 'value', 'value_currency');
+    if (field) {
+        const shown = (value: string | null) => value && (
+            field.kind === 'amount' ? formatAmount(value.replaceAll(',', ''), asked.value_currency ?? 'PHP')
+            : field.kind === 'date' ? shownDay(value)
+            : field.kind === 'yes_no' ? (value === 'yes' ? 'Yes' : 'No')
+            : value);
+        add(asked.value === null ? range(field.label, shown(asked.value_from), shown(asked.value_to)) : `${field.label}: ${shown(asked.value)}`, ...FIELD_KEYS);
     }
     const dates = [
         ['Document date', 'dated_from', 'dated_to'],
@@ -243,8 +259,11 @@ export function filterProblems(form: FilterForm, fields: TypeField[]): Partial<R
         problems.expires_within = `Enter a number of days from 1 to ${formatCount(MOST_DAYS)}.`;
     }
     const field = fields.find((each) => each.id === form.field);
-    if (field?.kind === 'amount') check('value', 2);
-    if (field?.kind === 'number') check('value', 6);
+    if (field?.kind === 'amount' || field?.kind === 'number') {
+        const places = field.kind === 'amount' ? 2 : 6;
+        check('value_from', places);
+        check('value_to', places);
+    }
     return problems;
 }
 

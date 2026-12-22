@@ -483,11 +483,16 @@ impl Gate {
                     OR lower(d.type_details ->> {wanted.field}::text) = lower({wanted.text}::text))
                AND ({wanted.currency}::text IS NULL
                     OR d.type_details -> {wanted.field}::text ->> 'currency' = {wanted.currency})
-               AND ({wanted.number}::numeric IS NULL
+               AND (coalesce({wanted.least}::numeric, {wanted.most}::numeric) IS NULL
                     OR CASE jsonb_typeof(d.type_details -> {wanted.field}::text)
                            WHEN 'object' THEN d.type_details -> {wanted.field}::text ->> 'amount'
                            ELSE d.type_details ->> {wanted.field}::text
-                       END::numeric = {wanted.number})
+                       END::numeric BETWEEN coalesce({wanted.least}::numeric, '-Infinity')
+                                        AND coalesce({wanted.most}::numeric, 'Infinity'))
+               AND (coalesce({wanted.from}::date, {wanted.to}::date) IS NULL
+                    OR (d.type_details ->> {wanted.field}::text)::date
+                       BETWEEN coalesce({wanted.from}::date, '-infinity')
+                           AND coalesce({wanted.to}::date, 'infinity'))
              ORDER BY k.by_currency <> 'PHP', k.by_currency,
                       CASE WHEN NOT {descending} THEN k.by_amount END,
                       CASE WHEN {descending} THEN k.by_amount END DESC NULLS LAST,

@@ -338,7 +338,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W9.4](#w94--taglish-synonyms-and-the-ocr-quality-flag) | Taglish synonyms and the OCR-quality flag | F9.5, F9.6 | W4.4, W4.2 | Pending |
 | [W9.5](#w95--searchable-pdfa-copy) | Searchable PDF/A copy | F9.7 | W4.1 | Pending |
 | [W9.6](#w96--self-service-export) | Self-service export | F9.8 | W7.3 | Pending |
-| [W9.7](#w97--link-granted-view-and-range-filters) | Link-granted View and range filters | F9.9, F9.10 | W6.3, W2.5 | Pending |
+| [W9.7](#w97--link-granted-view-and-range-filters) | Link-granted View and range filters | F9.9, F9.10 | W6.3, W2.5 | Partly done |
 | [W9.8](#w98--quarterly-drill-and-second-client-gate-review) | Quarterly drill and second-client gate review | F9.11 | W9.1, W8.2 | Pending |
 
 ### Stage 10 — Workflow
@@ -1921,14 +1921,14 @@ Goal: what the second client needs. **Ends with:** the second-client gate (see �
 
 #### W9.7 — Link-granted View and range filters
 
-**Status:** Pending · **Features:** F9.9, F9.10 · **Decisions:** D-071, D-093 · **Depends on:** W6.3, W2.5
+**Status:** Partly done (the range filters are built, before Stage 3; Link-granted View waits for a decision about who may open a Project) · **Features:** F9.9, F9.10 · **Decisions:** D-071, D-093, D-183 · **Depends on:** W6.3, W2.5
 
 **Scope:** an admin can let a link type grant View to people who can open the Contact or Project; number and date range filters on type-specific details.
 
 **Acceptance criteria**
 - [ ] With link-granted View on, a Project member sees the linked Document; with it off, they don't.
 - [ ] "Why can I see this?" names the link as the reason.
-- [ ] Range filters work on custom number and date fields.
+- [x] Range filters work on custom number and date fields, and on amounts. Tests: `a_list_is_filtered_by_type_and_the_values_of_its_field`, `the_address_sets_the_filters_the_order_and_the_page`.
 
 **Tests:** feature tests; access-matrix test.
 

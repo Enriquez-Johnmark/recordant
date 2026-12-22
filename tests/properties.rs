@@ -823,6 +823,8 @@ async fn whatever_is_sent_gets_an_answer(app: Application) -> laravel::Result<()
         "expires_to",
         "field",
         "value",
+        "value_from",
+        "value_to",
         "sort",
         "direction",
         "page",

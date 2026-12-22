@@ -8,7 +8,6 @@ import { Link, router } from '@inertiajs/react';
 import { cn } from 'cn';
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, SlidersHorizontal, X } from 'lucide-react';
 import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react';
-import { AmountInput } from '@/components/amount-input';
 import { FieldError } from '@/components/field-error';
 import { SavedFilters } from '@/components/saved-filters';
 import { StatusLabel } from '@/components/status-label';
@@ -23,9 +22,11 @@ import {
     askedOrder,
     type AskedKey,
     type DocumentsPanel,
+    FIELD_KEYS,
     filterForm,
     type FilterForm,
     filterProblems,
+    hasRange,
     headerOrder,
     hiddenInUse,
     type Listed,
@@ -163,7 +164,7 @@ function Filter({ id, label, error, children }: { id: string; label: string; err
 
 function Filters({ panel, onApply }: { panel: DocumentsPanel; onApply: (changes: Partial<Record<AskedKey, string | null>>) => void }) {
     const { asked, fields, types } = panel;
-    const [form, setForm] = useState<FilterForm>(() => filterForm(asked));
+    const [form, setForm] = useState<FilterForm>(() => filterForm(asked, fields));
     const [applied, setApplied] = useState(asked);
     const [more, setMore] = useState(() => hiddenInUse(asked));
     const [problems, setProblems] = useState<Partial<Record<AskedKey, string>>>({});
@@ -172,11 +173,12 @@ function Filters({ panel, onApply }: { panel: DocumentsPanel; onApply: (changes:
     // A new list came back: the form shows what is applied to it.
     if (applied !== asked) {
         setApplied(asked);
-        setForm(filterForm(asked));
+        setForm(filterForm(asked, fields));
         setProblems({});
     }
 
     const set = (key: AskedKey, value: string) => setForm((now) => ({ ...now, [key]: value }));
+    const noField = Object.fromEntries(FIELD_KEYS.map((key) => [key, ''])) as Record<typeof FIELD_KEYS[number], string>;
 
     function apply(next: FilterForm) {
         const wrong = filterProblems(next, fields);
@@ -195,7 +197,7 @@ function Filters({ panel, onApply }: { panel: DocumentsPanel; onApply: (changes:
 
     function chooseType(value: string) {
         // The old type's field goes with it.
-        const next = { ...form, type: value === ANY ? '' : value, field: '', value: '', value_currency: '' };
+        const next = { ...form, type: value === ANY ? '' : value, ...noField };
         setForm(next);
         apply(next);
     }
@@ -216,13 +218,15 @@ function Filters({ panel, onApply }: { panel: DocumentsPanel; onApply: (changes:
             </Select>
         </Filter>
     );
-    const number = (key: AskedKey, label: string) => (
+    const number = (key: AskedKey, label: string, placeholder = '0.00') => (
         <Filter id={`${id}-${key}`} label={label} error={problems[key]}>
-            <Input id={`${id}-${key}`} inputMode="decimal" placeholder="0.00" className="tabular-nums" value={form[key]}
+            <Input id={`${id}-${key}`} inputMode="decimal" placeholder={placeholder} className="tabular-nums" value={form[key]}
                 aria-invalid={problems[key] ? true : undefined} onChange={(e) => set(key, e.target.value)} />
         </Filter>
     );
+    const currency = (key: AskedKey, label: string) => choice(key, label, 'Default (PHP)', CURRENCIES.map((each) => ({ value: each, label: each })));
     const field = fields.find((each) => each.id === form.field);
+    const end = (key: 'value_from' | 'value_to', label: string) => (field?.kind === 'date' ? day(key, label) : number(key, label, field?.kind === 'amount' ? '0.00' : '0'));
 
     return (
         <form onSubmit={submit} noValidate aria-label="Filter Documents" className="px-5 py-4 sm:px-6">
@@ -257,7 +261,7 @@ function Filters({ panel, onApply }: { panel: DocumentsPanel; onApply: (changes:
                     {day('event_to', 'Event to')}
                     {number('amount_from', 'Amount from')}
                     {number('amount_to', 'Amount to')}
-                    {choice('currency', 'Currency', 'Default (PHP)', CURRENCIES.map((currency) => ({ value: currency, label: currency })))}
+                    {currency('currency', 'Currency')}
                     <Filter id={`${id}-reference`} label="Reference has">
                         <Input id={`${id}-reference`} maxLength={255} autoComplete="off" value={form.reference} onChange={(e) => set('reference', e.target.value)} />
                     </Filter>
@@ -275,21 +279,29 @@ function Filters({ panel, onApply }: { panel: DocumentsPanel; onApply: (changes:
                         {asked.type === null ? 'Choose a type to filter by one of its own fields too.' : 'This type has no fields of its own to filter by.'}
                     </p>
                 ) : (
-                    <div className="mt-4 grid grid-cols-1 gap-x-3 gap-y-4 @md:grid-cols-2">
-                        <Filter id={`${id}-field`} label="A field of this type">
-                            <Select value={form.field || ANY} onValueChange={(value) => setForm((now) => ({ ...now, field: value === ANY ? '' : value, value: '', value_currency: '' }))}>
+                    <div className="mt-4 grid grid-cols-2 gap-x-3 gap-y-4 @2xl:grid-cols-4">
+                        <div className="col-span-2 @2xl:col-span-1"><Filter id={`${id}-field`} label="A field of this type">
+                            <Select value={form.field || ANY} onValueChange={(value) => setForm((now) => ({ ...now, ...noField, field: value === ANY ? '' : value }))}>
                                 <SelectTrigger id={`${id}-field`} className="w-full"><SelectValue /></SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value={ANY}>Any</SelectItem>
                                     {fields.map((each) => <SelectItem key={each.id} value={each.id}>{each.retired ? `${each.label} (retired)` : each.label}</SelectItem>)}
                                 </SelectContent>
                             </Select>
-                        </Filter>
-                        {field && (
-                            <Filter id={`${id}-value`} label={`${field.label} is exactly`} error={problems.value}>
-                                <FieldValue id={`${id}-value`} field={field} value={form.value} currency={form.value_currency} invalid={problems.value !== undefined}
-                                    onValue={(value) => set('value', value)} onCurrency={(value) => set('value_currency', value)} />
-                            </Filter>
+                        </Filter></div>
+                        {field && hasRange(field) && (
+                            <>
+                                {end('value_from', `${field.label} from`)}
+                                {end('value_to', `${field.label} to`)}
+                                {field.kind === 'amount' && currency('value_currency', `Currency of ${field.label}`)}
+                            </>
+                        )}
+                        {field && !hasRange(field) && (
+                            <div className="col-span-2">
+                                <Filter id={`${id}-value`} label={`${field.label} is exactly`}>
+                                    <FieldValue id={`${id}-value`} field={field} value={form.value} onValue={(value) => set('value', value)} />
+                                </Filter>
+                            </div>
                         )}
                     </div>
                 )}
@@ -299,38 +311,20 @@ function Filters({ panel, onApply }: { panel: DocumentsPanel; onApply: (changes:
     );
 }
 
-/** The value to find in one of the type's fields, asked for by its kind. */
-function FieldValue({ id, field, value, currency, invalid, onValue, onCurrency }: {
-    id: string;
-    field: TypeField;
-    value: string;
-    currency: string;
-    invalid: boolean;
-    onValue: (value: string) => void;
-    onCurrency: (currency: string) => void;
-}) {
-    const common = { id, value, 'aria-invalid': invalid || undefined, onChange: (e: { target: { value: string } }) => onValue(e.target.value) };
-    switch (field.kind) {
-        case 'amount':
-            return <AmountInput id={id} label={field.label} value={value} currency={currency} invalid={invalid} onValue={onValue} onCurrency={onCurrency} />;
-        case 'number':
-            return <Input {...common} inputMode="decimal" />;
-        case 'date':
-            return <Input {...common} type="date" />;
-        case 'text':
-            return <Input {...common} autoComplete="off" maxLength={500} />;
-        default: {
-            const options = field.kind === 'choice' ? field.options.map((option) => ({ value: option, label: option })) : [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }];
-            return (
-                <Select value={value} onValueChange={onValue}>
-                    <SelectTrigger id={id} className="w-full"><SelectValue placeholder="Choose" /></SelectTrigger>
-                    <SelectContent>
-                        {options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
-                    </SelectContent>
-                </Select>
-            );
-        }
+/** The value to find in a field with no range: text, a choice, or yes or no. */
+function FieldValue({ id, field, value, onValue }: { id: string; field: TypeField; value: string; onValue: (value: string) => void }) {
+    if (field.kind === 'text') {
+        return <Input id={id} value={value} autoComplete="off" maxLength={500} onChange={(e) => onValue(e.target.value)} />;
     }
+    const options = field.kind === 'choice' ? field.options.map((option) => ({ value: option, label: option })) : [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }];
+    return (
+        <Select value={value} onValueChange={onValue}>
+            <SelectTrigger id={id} className="w-full"><SelectValue placeholder="Choose" /></SelectTrigger>
+            <SelectContent>
+                {options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+            </SelectContent>
+        </Select>
+    );
 }
 
 const COLUMNS = [

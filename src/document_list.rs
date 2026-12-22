@@ -1,7 +1,7 @@
 //! A Folder's list of Documents (W2.5, D-156, D-071): filtered by type, by
 //! a range of each standard date or of amounts in one currency, by reference
-//! and by the exact value of one of the chosen type's fields, by its
-//! sensitivity label, its paper original and whether it has expired (W2.6,
+//! and by the exact value of one of the chosen type's fields, or a range of
+//! it (W9.7, D-183), by its sensitivity label, its paper original and whether it has expired (W2.6,
 //! D-157), and sorted by a standard detail. Each row says where the
 //! Document stands: whether it has an Official Version and, for Contribute
 //! and above only, whether a newer Draft waits (W2.13, D-158).
@@ -13,6 +13,8 @@
 //! It holds the Documents directly in the Folder, as the Folder's count does
 //! (D-154), for someone who can View it. The query itself is
 //! `access::Gate::documents`, which joins the Folder check.
+
+use std::fmt;
 
 use laravel::db::{self, Transaction};
 use laravel::numeric::Decimal;
@@ -26,7 +28,7 @@ use serde_json::Value;
 
 use crate::access::Gate;
 use crate::details::{PaperOriginal, YEARS};
-use crate::document_types::{self, CURRENCIES, DocumentType, Kind};
+use crate::document_types::{self, CURRENCIES, DocumentType, Field, Kind};
 use crate::sensitivity::Sensitivity;
 
 /// How many Documents a page of the list holds.
@@ -55,6 +57,17 @@ pub struct FieldIs {
     pub field: Ulid,
     pub value: String,
     /// An amount's currency; PHP unless chosen.
+    pub currency: Option<String>,
+}
+
+/// One of the chosen type's number, amount or date fields from one value to
+/// another, as typed: either end open, both ends included (W9.7, D-183).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FieldWithin {
+    pub field: Ulid,
+    pub from: Option<String>,
+    pub to: Option<String>,
+    /// The currency of amounts, which are never converted; PHP unless chosen.
     pub currency: Option<String>,
 }
 
@@ -97,6 +110,8 @@ pub struct Filter {
     pub official: Option<bool>,
     /// Needs `document_type`: a field belongs to one type.
     pub field: Option<FieldIs>,
+    /// The same, for a range of its values.
+    pub within: Option<FieldWithin>,
 }
 
 /// What the list is sorted by. Documents without that detail always come
@@ -246,6 +261,11 @@ pub struct Asked {
     pub field: Option<Ulid>,
     #[validate(max_length(1000))]
     pub value: Option<String>,
+    /// Instead of `value`: from where, and up to where (W9.7).
+    #[validate(max_length(1000))]
+    pub value_from: Option<String>,
+    #[validate(max_length(1000))]
+    pub value_to: Option<String>,
     pub value_currency: Option<String>,
     pub sort: Option<Sort>,
     pub direction: Option<Direction>,
@@ -292,19 +312,28 @@ impl Asked {
         }
 
         let value_currency = self.value_currency.filter(known);
-        let field = match (self.field, text(self.value)) {
-            (Some(field), Some(value)) => Some(FieldIs {
-                field,
-                value,
-                currency: value_currency,
-            }),
-            _ => None,
-        }
-        .filter(|is| look_for(document_type, is).is_ok());
-        let (field, value, value_currency) = match field {
-            Some(is) => (Some(is.field), Some(is.value), is.currency),
-            None => (None, None, None),
-        };
+        let value = text(self.value).filter(|value| {
+            self.field.is_some_and(|field| {
+                let is = FieldIs {
+                    field,
+                    value: value.clone(),
+                    currency: None,
+                };
+                look_for(document_type, &is).is_ok()
+            })
+        });
+        // An address with both asks for the value.
+        let kind = field_of(document_type, self.field)
+            .filter(|_| value.is_none())
+            .map(|field| field.kind);
+        let end = |text: Option<String>| Some(End::read(kind?, &text?)?.to_string());
+        let (value_from, value_to) = (end(self.value_from), end(self.value_to));
+        let (field, value_currency) =
+            if value.is_some() || value_from.is_some() || value_to.is_some() {
+                (self.field, value_currency)
+            } else {
+                (None, None)
+            };
 
         Self {
             document_type: document_type.map(|document_type| document_type.id),
@@ -331,6 +360,8 @@ impl Asked {
             official: self.official,
             field,
             value,
+            value_from,
+            value_to,
             value_currency,
             sort: self.sort,
             direction: self.direction,
@@ -376,6 +407,15 @@ impl Asked {
                     value,
                     currency: self.value_currency.clone(),
                 }),
+            within: self
+                .field
+                .filter(|_| self.value_from.is_some() || self.value_to.is_some())
+                .map(|field| FieldWithin {
+                    field,
+                    from: self.value_from.clone(),
+                    to: self.value_to.clone(),
+                    currency: self.value_currency.clone(),
+                }),
         }
     }
 
@@ -402,13 +442,51 @@ fn recorded<T: DeserializeOwned>(text: &str) -> Option<Recorded<T>> {
         .map(Recorded::Is)
 }
 
-/// The value a field filter looks for, by how it is compared.
+/// What a field filter looks for, by how it is compared: one text, or from
+/// one number or day to another.
 #[derive(Debug, Default)]
 pub(crate) struct Wanted {
     pub field: Option<Ulid>,
     pub text: Option<String>,
-    pub number: Option<Decimal>,
+    pub least: Option<Decimal>,
+    pub most: Option<Decimal>,
+    pub from: Option<Date>,
+    pub to: Option<Date>,
     pub currency: Option<String>,
+}
+
+/// One end of a range, read as its field's kind.
+enum End {
+    Number(Decimal),
+    Day(Date),
+}
+
+impl End {
+    /// None when it is not one, or the kind has no order to speak of.
+    fn read(kind: Kind, text: &str) -> Option<Self> {
+        let text = text.trim();
+        match kind {
+            Kind::Number | Kind::Amount => {
+                let places = if kind == Kind::Amount { 2 } else { 6 };
+                let number = document_types::decimal(text, places)?.parse().ok()?;
+                Some(Self::Number(number))
+            }
+            Kind::Date => {
+                let day: Date = text.parse().ok()?;
+                YEARS.contains(&day.year()).then_some(Self::Day(day))
+            }
+            Kind::Text | Kind::Choice | Kind::YesNo => None,
+        }
+    }
+}
+
+impl fmt::Display for End {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Number(number) => number.fmt(f),
+            Self::Day(day) => day.fmt(f),
+        }
+    }
 }
 
 /// Page `page` of the Documents in `folder` that match `filter`, for someone
@@ -479,27 +557,40 @@ fn total(documents: &[Listed]) -> i64 {
 
 /// What the field filter looks for, read as the field's own kind.
 async fn wanted(tx: &mut Transaction<'_>, filter: &Filter) -> laravel::Result<Wanted> {
-    let Some(is) = &filter.field else {
+    if filter.field.is_none() && filter.within.is_none() {
         return Ok(Wanted::default());
-    };
+    }
     let document_type = match filter.document_type {
         Some(id) => document_types::named(tx, id).await?,
         None => None,
     };
-    match look_for(document_type.as_ref(), is) {
+    let document_type = document_type.as_ref();
+    let wanted = match (&filter.field, &filter.within) {
+        (Some(is), None) => look_for(document_type, is),
+        (None, Some(within)) => look_within(document_type, within),
+        // The two would narrow each other in ways no screen can show.
+        _ => Err(ONE_OF_THEM.to_owned()),
+    };
+    match wanted {
         Ok(wanted) => Ok(wanted),
         Err(message) => invalid!(field => message),
     }
 }
 
+const NOT_ITS_FIELD: &str = "Choose a field of the chosen type.";
+const ONE_OF_THEM: &str = "Look for one value of a field or for a range of them, not both.";
+
+fn field_of(document_type: Option<&DocumentType>, field: Option<Ulid>) -> Option<&Field> {
+    document_type?
+        .fields
+        .iter()
+        .find(|each| Some(each.id) == field)
+}
+
 /// The value `is` asks for in a field of `document_type`, or what is wrong
 /// with it.
 fn look_for(document_type: Option<&DocumentType>, is: &FieldIs) -> Result<Wanted, String> {
-    let Some(field) =
-        document_type.and_then(|t| t.fields.iter().find(|field| field.id == is.field))
-    else {
-        return Err("Choose a field of the chosen type.".to_owned());
-    };
+    let field = field_of(document_type, Some(is.field)).ok_or(NOT_ITS_FIELD)?;
     let value = is.value.trim();
     let mut wanted = Wanted {
         field: Some(field.id),
@@ -507,19 +598,13 @@ fn look_for(document_type: Option<&DocumentType>, is: &FieldIs) -> Result<Wanted
     };
     match field.kind {
         Kind::Number | Kind::Amount => {
-            let places = if field.kind == Kind::Amount { 2 } else { 6 };
-            let number = document_types::decimal(value, places)
-                .and_then(|number| number.parse::<Decimal>().ok());
-            if number.is_none() {
-                return Err(format!(
-                    "Enter {} as a number, such as 1,234.50.",
-                    field.label
-                ));
-            }
-            wanted.number = number;
-            if field.kind == Kind::Amount {
-                wanted.currency = Some(is.currency.clone().unwrap_or_else(|| "PHP".to_owned()));
-            }
+            let within = FieldWithin {
+                field: is.field,
+                from: Some(value.to_owned()),
+                to: Some(value.to_owned()),
+                currency: is.currency.clone(),
+            };
+            return look_within(document_type, &within);
         }
         // Kept as true and false.
         Kind::YesNo => {
@@ -533,6 +618,47 @@ fn look_for(document_type: Option<&DocumentType>, is: &FieldIs) -> Result<Wanted
             );
         }
         Kind::Text | Kind::Date | Kind::Choice => wanted.text = Some(value.to_owned()),
+    }
+    Ok(wanted)
+}
+
+/// The range `within` asks for in a field of `document_type`, or what is
+/// wrong with it.
+fn look_within(
+    document_type: Option<&DocumentType>,
+    within: &FieldWithin,
+) -> Result<Wanted, String> {
+    let field = field_of(document_type, Some(within.field)).ok_or(NOT_ITS_FIELD)?;
+    let label = &field.label;
+    let mut wanted = Wanted {
+        field: Some(field.id),
+        ..Wanted::default()
+    };
+    match field.kind {
+        Kind::Number | Kind::Amount => {
+            if field.kind == Kind::Amount {
+                let currency = within.currency.clone();
+                wanted.currency = Some(currency.unwrap_or_else(|| "PHP".to_owned()));
+            }
+        }
+        Kind::Date => {}
+        Kind::Text | Kind::Choice | Kind::YesNo => {
+            return Err(format!("{label} has no range: look for one value."));
+        }
+    }
+    for (text, number, day) in [
+        (&within.from, &mut wanted.least, &mut wanted.from),
+        (&within.to, &mut wanted.most, &mut wanted.to),
+    ] {
+        let Some(text) = text else { continue };
+        match End::read(field.kind, text) {
+            Some(End::Number(end)) => *number = Some(end),
+            Some(End::Day(end)) => *day = Some(end),
+            None if field.kind == Kind::Date => {
+                return Err(format!("Enter {label} as a date from 1900 to 2100."));
+            }
+            None => return Err(format!("Enter {label} as a number, such as 1,234.50.")),
+        }
     }
     Ok(wanted)
 }

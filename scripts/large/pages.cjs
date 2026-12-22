@@ -26,6 +26,7 @@ const MOST_ROWS = Math.max(documents / 10, 5000);
 const large = new Set(ask(`SELECT relname FROM pg_class WHERE relkind = 'r' AND relnamespace = 'public'::regnamespace AND reltuples > ${documents / 2}`).split('\n'));
 const type = ask(`SELECT document_type_id FROM documents WHERE id = '${id('DC', 20)}'`);
 const long = id('FD', 1);
+const ranged = ask(`SELECT d.document_type_id || '&field=' || k FROM documents d, jsonb_object_keys(d.type_details) k WHERE d.folder_id = '${long}' ORDER BY d.id LIMIT 1`);
 const shared = ask(`SELECT a.folder_id FROM users u, LATERAL folder_access(u.id) a JOIN documents d ON d.folder_id = a.folder_id AND d.trashed_at IS NULL
                     WHERE u.email = 'person4@large.test' AND a.level_rank > 1 GROUP BY 1 ORDER BY count(*) DESC LIMIT 1`);
 const sharedDocument = ask(`SELECT id FROM documents WHERE folder_id = '${shared}' AND trashed_at IS NULL ORDER BY id LIMIT 1`);
@@ -57,6 +58,7 @@ const readers = {
   'person1@large.test': [
     ...everyone(long, id('DC', 20)),
     [`/folders?folder=${long}&type=${type}`, '"title":'],
+    [`/folders?folder=${long}&type=${ranged}&value_from=2025-02-01&value_to=2026-10-31`, '"title":'],
     [`/folders?folder=${long}&tab=access`, 'Person'],
     ['/trash', '"title":'],
     ['/activity', '"at":'],

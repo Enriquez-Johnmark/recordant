@@ -166,6 +166,10 @@ BEGIN
            CASE WHEN of = 2 THEN pg_temp.made('PR', base + 5) END, first_user + 1
     FROM generate_series(1, many, 20) n, generate_series(1, 2) of, link_types t
     WHERE t.company_id = company AND t.name = 'Contract of';
+    -- Those of a type that asks for a day have one (W9.7).
+    UPDATE documents d SET type_details = jsonb_build_object(f.id, (DATE '2025-01-01' + pg_temp.one_of(length(d.title) * 7919 + ascii(right(d.title, 1)), 700)::int)::text)
+    FROM (SELECT DISTINCT ON (type_id) type_id, id FROM document_type_fields WHERE company_id = company AND kind = 'date' ORDER BY type_id, position) f
+    WHERE d.company_id = company AND d.document_type_id = f.type_id AND d.folder_id = pg_temp.made('FD', base + 1);
     -- One in ten was attached on a Contact's page, and every type starts with a Folder there.
     INSERT INTO upload_attachments (company_id, upload_id, document_type_id, folder_id, link_type_id, contact_id)
     SELECT company, pg_temp.made('VP', base + n), d.document_type_id, d.folder_id, t.id, pg_temp.made('CN', base + 1 + pg_temp.one_of(n, contacts, 10))
