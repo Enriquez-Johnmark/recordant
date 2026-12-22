@@ -11,6 +11,7 @@ use aws_sdk_s3::Client;
 use aws_sdk_s3::config::{
     BehaviorVersion, Credentials, Region, RequestChecksumCalculation, ResponseChecksumValidation,
 };
+use aws_sdk_s3::error::SdkError;
 use aws_sdk_s3::primitives::ByteStream;
 use aws_smithy_http_client::tls::{Provider, rustls_provider::CryptoMode};
 use laravel::config::Section;
@@ -247,6 +248,27 @@ impl Storage {
             .await
             .map_err(s3_error)?;
         Ok(())
+    }
+
+    /// A Version's Original file from the documents bucket; none when it is
+    /// not there. For the export of a company's records (W7.3).
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error.
+    pub async fn original(&self, key: &str) -> laravel::Result<Option<ByteStream>> {
+        let answer = self
+            .documents()?
+            .get_object()
+            .bucket(&self.documents_bucket)
+            .key(key)
+            .send()
+            .await;
+        match answer {
+            Ok(object) => Ok(Some(object.body)),
+            Err(SdkError::ServiceError(error)) if error.err().is_no_such_key() => Ok(None),
+            Err(error) => Err(s3_error(error)),
+        }
     }
 
     /// Remove a file from the documents bucket; one already gone is not an

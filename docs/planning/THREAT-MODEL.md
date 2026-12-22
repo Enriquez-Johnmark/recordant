@@ -52,7 +52,7 @@ The lines nothing crosses unchecked: browser to app; app to database, as `record
 | Script put in a name, a title or a file name | React and the mail templates write text as text; the content policy runs only our own scripts | `each_script_of_a_page_carries_the_number`, `every_answer_has_them` |
 | Our page shown inside another | No page may be framed | `every_answer_has_them` |
 | The next person at the computer | Pages are never stored on it; an idle session ends | `every_answer_has_them` |
-| A formula in the exported Activity log, run by a spreadsheet | No cell starts as one | `no_cell_is_a_formula` |
+| A formula in the exported Activity log or in a company's export, run by a spreadsheet | No cell starts as one | `no_cell_is_a_formula`, `every_list_is_exact_and_holds_nothing_of_another_company` |
 | A tab left on another company | It is refused, and reloads into the current one | `a_tab_still_on_the_old_company_is_refused_and_reloads_into_the_current_one` |
 
 ### Between companies
@@ -90,6 +90,7 @@ The lines nothing crosses unchecked: browser to app; app to database, as `record
 |---|---|---|
 | Our staff read clients' Documents | The console shows sizes and members, never content; staff belong to no company | `no_console_route_shows_document_content`, `a_company_member_never_becomes_staff` |
 | Our staff act unseen | Every console action is in the Security log, which the app cannot read or change | `every_console_action_is_logged`, `the_app_adds_rows_but_cannot_read_change_or_delete_them` |
+| All records of a company taken out unseen | The export needs one of its admins, by name, and a reason; it is in their Activity log and our Security log before the first file is written | `the_company_and_our_security_log_hear_of_it`, `only_for_an_admin_who_asked_and_a_reason_into_an_empty_folder` |
 | A server started with a developer's settings | `production:check` names each unsafe one, `db:check-login` a login that is too strong; both are in the [release list](../../RELEASING.md) | `each_unsafe_setting_is_named`, `a_superuser_login_is_refused` |
 | Typed text or secrets in logs | Log rows hold ids; typed text is only in the part that can be erased | `no_log_row_holds_a_title_filename_detail_or_name` |
 | A bad dependency, or a secret in the code | Exact versions, advisories, licences, provenance, code scanning and a scan of the whole history, on every push | `.github/workflows/ci.yml`, `.github/workflows/codeql.yml` |

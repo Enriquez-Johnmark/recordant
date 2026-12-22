@@ -556,6 +556,17 @@ fn who_can_open_a_folder_is_said_by_name() {
             json!({ "user_id": 1 }),
             "reset the two-step sign-in of Jose",
         ),
+        // Our export of all their records (W7.3, D-181).
+        (
+            "company.exported",
+            json!({ "user_id": 1, "reason": "Leaving" }),
+            "exported every record of the company, as Jose asked",
+        ),
+        (
+            "company.exported",
+            Value::Null,
+            "exported every record of the company",
+        ),
         // People and roles (W7.1, D-165).
         (
             "member.deactivated",

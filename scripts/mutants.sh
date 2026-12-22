@@ -49,6 +49,8 @@ folders       | folder_changes folders folder_pages confidential_pages confident
 relations     | related_documents
 links         | links activity_words
 attaching     | attaching
+export        | company_export
+csv           | company_export activity_page contacts
 "
 
 names() { awk -F'|' 'NF == 2 { gsub(/ /, "", $1); print $1 }' <<<"$TESTS"; }

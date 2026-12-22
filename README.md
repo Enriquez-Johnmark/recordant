@@ -93,6 +93,12 @@ Before the pilot, and whenever in doubt, list the admins without two-step sign-i
 ./target/debug/recordant mfa:check
 ```
 
+When a company asks for all its records (W7.3), export them on the worker, which has the keys of the documents bucket. It needs the company's id, a folder that is empty or not there yet, the email address of the admin who asked, and why. It ends with an error, and names the files, if one is missing or is not the file that was accepted:
+
+```bash
+./target/debug/recordant company:export 01JX... /mnt/exports/reyes-law admin@example.com "Leaving on 31 January"
+```
+
 ## Database roles outside development
 
 In development the migrations create the roles they need, because the development user may create roles. Every other environment is set up once by an administrator, then migrated by an ordinary owner, and the app logs in as `recordant_app` (W1.2). The administrator needs the rights to create roles and databases, not superuser, which managed PostgreSQL gives nobody:
@@ -127,7 +133,7 @@ Set `TRUSTED_PROXIES` to the load balancer's addresses: the sign-in limits and b
 REQUIRE_STORAGE=1 cargo test --locked
 ```
 
-633 Rust tests, 113 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
+642 Rust tests, 113 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -329,6 +335,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/projects.rs`, `src/forms.rs`, `src/http/handlers/projects.rs` | Projects (W6.2, D-164): the list, each Project and its history, deleting and restoring, and the company's own word for them; the rules for typed text that Contacts and Projects share |
 | `src/links.rs`, and `links.rs`, `link_types.rs` in `src/http/handlers/` | Links (W6.3, D-179): a Document joined to Contacts and Projects, chosen while filing or on its page, each with a type from the company's own list, and the page where admins keep that list |
 | `src/attaching.rs`, `src/http/handlers/files.rs` | Attaching a file on a Contact's or a Project's page (W6.4, D-180): filed directly once it is checked, with its Document type, Folder and Link; the Documents that page lists; and the Folder each type starts with there |
+| `src/export.rs`, `src/csv.rs`, `src/console/company_export.rs` | A company's export (W7.3, D-181): every file and every list in a folder that needs none of our software, each file checked against the SHA-256 it was accepted with; `src/csv.rs` writes the lines of every CSV file we give people |
 | `src/relations.rs`, `src/http/handlers/relations.rs` | Related documents (W9.2, D-166): amends, replaces and attachment of, shown on both Documents to someone who can open both |
 | `src/members.rs`, `src/roles.rs`, `src/confidential.rs`, `src/company_settings.rs`, and `people.rs`, `roles.rs`, `company_settings.rs` in `src/http/handlers/` | People, roles and company settings (W7.1, D-165): deactivating and reactivating, the company's own roles, who is told when someone is let into a Confidential folder, and the idle time |
 | `src/security.rs` | Our Security log's writer (W2.4, D-147): typed events with ids only; the app adds rows but cannot read them |

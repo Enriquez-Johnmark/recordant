@@ -1,0 +1,944 @@
+//! A company's records, all of them, in a folder that needs none of our
+//! software to read (W7.3, D-033, D-083, D-181). Run by whoever operates the
+//! servers (`company:export`), for an admin of the company who asked.
+//!
+//! - `files/`: the Original file of every Version, as it was uploaded.
+//! - `lists/`: every list twice: CSV for people, and JSON lines, exact.
+//! - `manifest.json`: what is in it, with the size and SHA-256 of each file,
+//!   and what is wrong, if anything. `SHA256SUMS` is the same for a standard
+//!   tool, and `README.txt` explains it all.
+//!
+//! The lists show one moment, whatever people do meanwhile: one cursor reads
+//! them all. The files follow, and each is hashed as it arrives and compared
+//! with the hash stored when it was accepted; one that is missing or
+//! different is named and never stops the others.
+//!
+//! It opens every Folder, Confidential ones too, so it is in the company's
+//! Activity log and our Security log before the first file is written.
+
+use std::collections::BTreeSet;
+use std::fs::{DirBuilder, File, OpenOptions};
+use std::io::{BufWriter, Write};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
+
+use laravel::db::{self, Transaction};
+use laravel::str::Ulid;
+use laravel::time::Timestamp;
+use serde::Serialize;
+use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
+
+use crate::activity::{self, Event};
+use crate::storage::Storage;
+use crate::{csv, security, tenancy};
+
+/// How many rows are read at a time.
+const BATCH: usize = 1000;
+
+/// The longest reason.
+pub const REASON_LENGTH: usize = 300;
+
+/// The lists and their columns, in the order the cursor in [`declare`] gives
+/// them. A row with other columns than these is an error: what a client
+/// receives never changes unnoticed.
+pub const LISTS: &[(&str, &[&str])] = &[
+    (
+        "company",
+        &[
+            "id",
+            "name",
+            "legal_name",
+            "tin",
+            "created_at",
+            "idle_minutes",
+            "project_word",
+            "project_words",
+        ],
+    ),
+    (
+        "roles",
+        &[
+            "id",
+            "name",
+            "abilities",
+            "preset",
+            "created_at",
+            "updated_at",
+        ],
+    ),
+    (
+        "people",
+        &[
+            "user_id",
+            "name",
+            "email",
+            "role_id",
+            "created_at",
+            "deactivated_at",
+            "deactivated_by",
+        ],
+    ),
+    (
+        "invitations",
+        &[
+            "id",
+            "email",
+            "name",
+            "role_id",
+            "invited_by",
+            "by_staff",
+            "sent_at",
+            "expires_at",
+            "accepted_at",
+            "accepted_by",
+            "cancelled_at",
+            "created_at",
+        ],
+    ),
+    (
+        "folders",
+        &[
+            "id",
+            "parent_id",
+            "name",
+            "restricted",
+            "confidential",
+            "marked_confidential",
+            "acl_folder_id",
+            "created_by",
+            "created_at",
+            "updated_at",
+        ],
+    ),
+    (
+        "folder_grants",
+        &[
+            "id",
+            "folder_id",
+            "acl_folder_id",
+            "role_id",
+            "user_id",
+            "level",
+            "created_by",
+            "created_at",
+            "updated_at",
+        ],
+    ),
+    (
+        "document_types",
+        &[
+            "id",
+            "preset_key",
+            "name",
+            "aliases",
+            "default_file_as",
+            "default_sensitivity",
+            "issue_statuses",
+            "usually_on_paper",
+            "usually_expires",
+            "default_folder_id",
+            "retired_at",
+            "created_by",
+            "created_at",
+            "updated_at",
+        ],
+    ),
+    (
+        "document_type_fields",
+        &[
+            "id",
+            "type_id",
+            "preset_key",
+            "label",
+            "kind",
+            "options",
+            "position",
+            "retired_at",
+            "created_at",
+            "updated_at",
+        ],
+    ),
+    ("sensitivity_folders", &["sensitivity", "folder_id"]),
+    (
+        "saved_filters",
+        &[
+            "id",
+            "name",
+            "asked",
+            "owner_id",
+            "created_at",
+            "updated_at",
+        ],
+    ),
+    (
+        "contacts",
+        &[
+            "id",
+            "name",
+            "kind",
+            "client",
+            "supplier",
+            "tin",
+            "address",
+            "email",
+            "phone",
+            "revision",
+            "import_batch",
+            "created_by",
+            "created_at",
+            "updated_at",
+            "deleted_by",
+            "deleted_at",
+        ],
+    ),
+    (
+        "contact_people",
+        &["id", "contact_id", "place", "name", "job", "email", "phone"],
+    ),
+    (
+        "projects",
+        &[
+            "id",
+            "name",
+            "code",
+            "contact_id",
+            "status",
+            "starts_on",
+            "ends_on",
+            "revision",
+            "created_by",
+            "created_at",
+            "updated_at",
+            "deleted_by",
+            "deleted_at",
+        ],
+    ),
+    (
+        "link_types",
+        &[
+            "id",
+            "name",
+            "for_contacts",
+            "for_projects",
+            "retired_at",
+            "created_by",
+            "created_at",
+            "updated_at",
+        ],
+    ),
+    (
+        "documents",
+        &[
+            "id",
+            "title",
+            "status",
+            "folder_id",
+            "document_type_id",
+            "document_date",
+            "reference",
+            "amount",
+            "currency",
+            "expiry_date",
+            "event_date",
+            "type_details",
+            "sensitivity",
+            "paper_original",
+            "paper_location",
+            "paper_keeper",
+            "versions_made",
+            "details_revision",
+            "created_by",
+            "created_at",
+            "filed_by",
+            "filed_at",
+            "updated_at",
+            "trashed_at",
+            "trashed_by",
+        ],
+    ),
+    (
+        "versions",
+        &[
+            "id",
+            "document_id",
+            "number",
+            "based_on",
+            "state",
+            "reason",
+            "changed_at",
+            "revision_label",
+            "issue_status",
+            "trashed_at",
+            "trashed_by",
+            "created_by",
+            "created_at",
+            "filename",
+            "media_type",
+            "size_bytes",
+            "sha256",
+            "digitally_signed",
+            "file",
+        ],
+    ),
+    (
+        "document_links",
+        &[
+            "id",
+            "document_id",
+            "type_id",
+            "contact_id",
+            "project_id",
+            "created_by",
+            "created_at",
+        ],
+    ),
+    (
+        "document_relations",
+        &["id", "kind", "from_id", "to_id", "created_by", "created_at"],
+    ),
+    (
+        "activity",
+        &[
+            "position",
+            "id",
+            "occurred_at",
+            "actor_id",
+            "action",
+            "subject_type",
+            "subject_id",
+            "version",
+            "ip",
+            "device",
+            "bucket",
+            "payload",
+            "redacted_at",
+            "secret",
+            "document_id",
+            "payload_hash",
+            "previous",
+            "document_previous",
+            "from_before",
+            "chained_at",
+            "hash",
+        ],
+    ),
+];
+
+/// Read every list of the company as it is now: a cursor keeps to the moment
+/// it was declared. Amounts are text, so none passes through a number that
+/// rounds. A person's private filters stay theirs (D-160), and an invitation
+/// comes without the hash of its link.
+async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
+    db::query!(
+        tx,
+        "DECLARE company_records NO SCROLL CURSOR FOR
+         SELECT 'company' AS list, row_to_json(x)::text AS record, NULL::text AS storage_key FROM (
+             SELECT id, name, legal_name, tin, created_at, idle_minutes, project_word, project_words
+             FROM companies WHERE id = app_company_id()) x
+         UNION ALL SELECT 'roles', row_to_json(x)::text, NULL FROM (
+             SELECT id, name, abilities, preset, created_at, updated_at FROM roles ORDER BY id) x
+         UNION ALL SELECT 'people', row_to_json(x)::text, NULL FROM (
+             SELECT m.user_id, u.name, u.email, m.role_id, m.created_at, m.deactivated_at, m.deactivated_by
+             FROM memberships m JOIN users u ON u.id = m.user_id ORDER BY m.user_id) x
+         UNION ALL SELECT 'invitations', row_to_json(x)::text, NULL FROM (
+             SELECT id, email, name, role_id, invited_by, by_staff, sent_at, expires_at, accepted_at,
+                    accepted_by, cancelled_at, created_at
+             FROM invitations ORDER BY id) x
+         UNION ALL SELECT 'folders', row_to_json(x)::text, NULL FROM (
+             SELECT id, parent_id, name, restricted, confidential, marked_confidential, acl_folder_id,
+                    created_by, created_at, updated_at
+             FROM folders ORDER BY id) x
+         UNION ALL SELECT 'folder_grants', row_to_json(x)::text, NULL FROM (
+             SELECT id, folder_id, acl_folder_id, role_id, user_id, level, created_by, created_at, updated_at
+             FROM folder_grants ORDER BY id) x
+         UNION ALL SELECT 'document_types', row_to_json(x)::text, NULL FROM (
+             SELECT t.id, t.preset_key, t.name, t.aliases, t.default_file_as, t.default_sensitivity,
+                    t.issue_statuses, t.usually_on_paper, t.usually_expires, f.folder_id AS default_folder_id,
+                    t.retired_at, t.created_by, t.created_at, t.updated_at
+             FROM document_types t
+             LEFT JOIN document_type_folders f ON f.company_id = t.company_id AND f.type_id = t.id
+             ORDER BY t.id) x
+         UNION ALL SELECT 'document_type_fields', row_to_json(x)::text, NULL FROM (
+             SELECT id, type_id, preset_key, label, kind, options, position, retired_at, created_at, updated_at
+             FROM document_type_fields ORDER BY type_id, position, id) x
+         UNION ALL SELECT 'sensitivity_folders', row_to_json(x)::text, NULL FROM (
+             SELECT sensitivity, folder_id FROM sensitivity_folders ORDER BY sensitivity) x
+         UNION ALL SELECT 'saved_filters', row_to_json(x)::text, NULL FROM (
+             SELECT id, name, asked, owner_id, created_at, updated_at
+             FROM saved_filters WHERE private_to IS NULL ORDER BY id) x
+         UNION ALL SELECT 'contacts', row_to_json(x)::text, NULL FROM (
+             SELECT id, name, kind, client, supplier, tin, address, email, phone, revision, import_batch,
+                    created_by, created_at, updated_at, deleted_by, deleted_at
+             FROM contacts ORDER BY id) x
+         UNION ALL SELECT 'contact_people', row_to_json(x)::text, NULL FROM (
+             SELECT id, contact_id, place, name, job, email, phone
+             FROM contact_people ORDER BY contact_id, place, id) x
+         UNION ALL SELECT 'projects', row_to_json(x)::text, NULL FROM (
+             SELECT id, name, code, contact_id, status, starts_on, ends_on, revision, created_by,
+                    created_at, updated_at, deleted_by, deleted_at
+             FROM projects ORDER BY id) x
+         UNION ALL SELECT 'link_types', row_to_json(x)::text, NULL FROM (
+             SELECT id, name, for_contacts, for_projects, retired_at, created_by, created_at, updated_at
+             FROM link_types ORDER BY id) x
+         UNION ALL SELECT 'documents', row_to_json(x)::text, NULL FROM (
+             SELECT id, title, status, folder_id, document_type_id, document_date, reference,
+                    amount::text AS amount, currency, expiry_date, event_date, type_details, sensitivity,
+                    paper_original, paper_location, paper_keeper, versions_made, details_revision,
+                    created_by, created_at, filed_by, filed_at, updated_at, trashed_at, trashed_by
+             FROM documents ORDER BY id) x
+         UNION ALL SELECT 'versions', (to_jsonb(x) - 'storage_key')::text, x.storage_key FROM (
+             SELECT v.id, v.document_id, v.number, v.based_on, s.state, s.reason, s.changed_at,
+                    s.revision_label, s.issue_status, s.trashed_at, s.trashed_by, v.created_by,
+                    v.created_at, o.filename, o.media_type, o.size_bytes, o.sha256, o.digitally_signed,
+                    o.storage_key
+             FROM versions v
+             JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id
+             JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
+             ORDER BY v.document_id, v.number) x
+         UNION ALL SELECT 'document_links', row_to_json(x)::text, NULL FROM (
+             SELECT id, document_id, type_id, contact_id, project_id, created_by, created_at
+             FROM document_links ORDER BY id) x
+         UNION ALL SELECT 'document_relations', row_to_json(x)::text, NULL FROM (
+             SELECT id, kind, from_id, to_id, created_by, created_at FROM document_relations ORDER BY id) x
+         UNION ALL SELECT 'activity', row_to_json(x)::text, NULL FROM (
+             SELECT c.position, l.id, l.occurred_at, l.actor_id, l.action, l.subject_type, l.subject_id,
+                    l.version, host(l.ip) AS ip, l.device, l.bucket, p.payload, p.redacted_at,
+                    encode(p.secret, 'hex') AS secret, c.document_id, c.payload_hash, c.previous,
+                    c.document_previous, c.from_before, c.chained_at, c.hash
+             FROM activity_chain c
+             JOIN activity_log l ON l.company_id = c.company_id AND l.id = c.entry_id
+             LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
+             ORDER BY c.position) x"
+    )
+    .statement()
+    .await?;
+    Ok(())
+}
+
+#[derive(db::FromRow)]
+struct Record {
+    list: String,
+    record: String,
+    storage_key: Option<String>,
+}
+
+/// A Version's Original file, still to be fetched.
+struct Original {
+    version: Ulid,
+    /// Where it goes, from the top of the export.
+    path: String,
+    key: String,
+    sha256: String,
+    size: i64,
+}
+
+/// One file of the export.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Written {
+    pub path: String,
+    pub size: i64,
+    pub sha256: String,
+}
+
+/// An Original file that is not in the export as it should be.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Problem {
+    pub version_id: Ulid,
+    pub path: String,
+    pub problem: &'static str,
+}
+
+/// What an export holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Exported {
+    pub documents: i64,
+    pub files: usize,
+    /// Versions deleted for good while it was made.
+    pub deleted: Vec<Ulid>,
+    pub problems: Vec<Problem>,
+}
+
+/// Why an export was not started, for whoever ran it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    NoReason,
+    NotAnAdmin,
+    FolderInUse,
+}
+
+impl Refusal {
+    #[must_use]
+    pub const fn sentence(self) -> &'static str {
+        match self {
+            Self::NoReason => "Say why, in one line of at most 300 characters.",
+            Self::NotAnAdmin => "No active admin of the company has that email address.",
+            Self::FolderInUse => "Give a folder that is empty or not there yet.",
+        }
+    }
+}
+
+/// An export whose lists are written and whose files are still to come.
+pub struct Begun {
+    company: Ulid,
+    folder: PathBuf,
+    made_at: Timestamp,
+    asked_by: i64,
+    reason: String,
+    lists: Lists,
+    originals: Vec<Original>,
+}
+
+/// Export every record of `company` into `folder`, asked for by the admin
+/// with the email address `asked_by`.
+///
+/// # Errors
+///
+/// Returns the database's, the storage's or the disk's error. What was
+/// written until then stays, without its manifest.
+pub async fn run(
+    company: Ulid,
+    storage: &Storage,
+    folder: &Path,
+    asked_by: &str,
+    reason: &str,
+) -> laravel::Result<Result<Exported, Refusal>> {
+    // Asked before anything is logged: without its keys nothing can be read.
+    storage.documents()?;
+    match begin(company, folder, asked_by, reason).await? {
+        Ok(begun) => Ok(Ok(finish(begun, storage).await?)),
+        Err(refusal) => Ok(Err(refusal)),
+    }
+}
+
+/// Log the export and write its lists.
+///
+/// # Errors
+///
+/// Returns the database's or the disk's error.
+pub async fn begin(
+    company: Ulid,
+    folder: &Path,
+    asked_by: &str,
+    reason: &str,
+) -> laravel::Result<Result<Begun, Refusal>> {
+    let reason = reason.trim();
+    if reason.is_empty()
+        || reason.chars().count() > REASON_LENGTH
+        || reason.chars().any(char::is_control)
+    {
+        return Ok(Err(Refusal::NoReason));
+    }
+    if !make_folder(folder)? {
+        return Ok(Err(Refusal::FolderInUse));
+    }
+    let email = asked_by.trim().to_lowercase();
+    let admin = tenancy::within(company, async |tx| {
+        let admin: Option<i64> = db::query!(
+            tx,
+            "SELECT u.id FROM memberships m
+             JOIN users u ON u.id = m.user_id
+             JOIN roles r ON r.company_id = m.company_id AND r.id = m.role_id
+             WHERE u.email = {email} AND m.deactivated_at IS NULL AND 'admin' = ANY(r.abilities)"
+        )
+        .scalar()
+        .await?;
+        if let Some(asked_by) = admin {
+            let event = Event::CompanyExported { asked_by, reason };
+            activity::record(tx, company, None, &event).await?;
+        }
+        Ok(admin)
+    })
+    .await?;
+    let Some(asked_by) = admin else {
+        return Ok(Err(Refusal::NotAnAdmin));
+    };
+    security::record(security::Event::CompanyExported { company }).await?;
+
+    let made_at = laravel::now().timestamp();
+    let (lists, originals) = write_lists(company, folder).await?;
+    Ok(Ok(Begun {
+        company,
+        folder: folder.to_owned(),
+        made_at,
+        asked_by,
+        reason: reason.to_owned(),
+        lists,
+        originals,
+    }))
+}
+
+/// Fetch every file, then say what the export holds.
+///
+/// # Errors
+///
+/// As [`run`].
+pub async fn finish(begun: Begun, storage: &Storage) -> laravel::Result<Exported> {
+    let Begun {
+        company,
+        folder,
+        made_at,
+        asked_by,
+        reason,
+        lists,
+        originals,
+    } = begun;
+    let folder = folder.as_path();
+    let mut written = lists.written;
+    let (mut files, mut deleted, mut problems) = (0, Vec::new(), Vec::new());
+    for original in originals {
+        match fetch(company, storage, folder, &original).await? {
+            Fetched::Whole(file) => {
+                files += 1;
+                written.push(file);
+            }
+            Fetched::Different(file) => {
+                problems.push(Problem {
+                    version_id: original.version,
+                    path: original.path,
+                    problem: "It is not the file that was accepted: its size or SHA-256 differs.",
+                });
+                written.push(file);
+            }
+            Fetched::Missing => problems.push(Problem {
+                version_id: original.version,
+                path: original.path,
+                problem: "It is not in storage.",
+            }),
+            Fetched::Deleted => deleted.push(original.version),
+        }
+    }
+
+    let mut readme = Sheet::create(folder, "README.txt")?;
+    readme.write(README.as_bytes())?;
+    written.push(readme.done()?);
+    let manifest = json!({
+        "format": "recordant-export-1",
+        "company": { "id": company, "name": lists.name },
+        "made_at": in_manila(made_at)?,
+        "time_zone": "Asia/Manila",
+        "asked_by": asked_by,
+        "reason": reason,
+        "complete": problems.is_empty(),
+        "lists": lists.counts,
+        "files": written,
+        "deleted_meanwhile": deleted,
+        "problems": problems,
+    });
+    let mut sheet = Sheet::create(folder, "manifest.json")?;
+    sheet.write(serde_json::to_string_pretty(&manifest)?.as_bytes())?;
+    sheet.write(b"\n")?;
+    written.push(sheet.done()?);
+    let mut sums = Sheet::create(folder, "SHA256SUMS")?;
+    for Written { path, sha256, .. } in &written {
+        sums.write(format!("{sha256}  {path}\n").as_bytes())?;
+    }
+    sums.done()?;
+    Ok(Exported {
+        documents: lists.documents,
+        files,
+        deleted,
+        problems,
+    })
+}
+
+struct Lists {
+    name: String,
+    documents: i64,
+    counts: Map<String, Value>,
+    written: Vec<Written>,
+}
+
+/// Every list, as the company is at one moment, with the files to fetch.
+async fn write_lists(company: Ulid, folder: &Path) -> laravel::Result<(Lists, Vec<Original>)> {
+    let mut sheets = Vec::new();
+    for (list, columns) in LISTS {
+        sheets.push(ListSheets::create(folder, list, columns)?);
+    }
+    let mut originals = Vec::new();
+    let mut name = String::new();
+    tenancy::within(company, async |tx| {
+        // Times are written with Manila's offset (W1.12).
+        let zone: Option<String> = db::query!(tx, "SELECT current_setting('TimeZone')")
+            .scalar()
+            .await?;
+        set_zone(tx, "Asia/Manila").await?;
+        declare(tx).await?;
+        loop {
+            let records = db::query!(tx, "FETCH 1000 FROM company_records")
+                .select_as::<Record>()
+                .await?;
+            let last = records.len() < BATCH;
+            for Record {
+                list,
+                mut record,
+                storage_key,
+            } in records
+            {
+                let mut fields: Map<String, Value> = serde_json::from_str(&record)?;
+                if let Some(key) = storage_key {
+                    let original = original(&fields, key)?;
+                    fields.insert("file".to_owned(), json!(original.path));
+                    record = serde_json::to_string(&fields)?;
+                    originals.push(original);
+                }
+                if list == "company" {
+                    name = text(&fields["name"]);
+                }
+                let sheet = sheets
+                    .iter_mut()
+                    .find(|sheet| sheet.list == list)
+                    .ok_or_else(|| laravel::Error::msg(format!("no list is called {list}")))?;
+                sheet.add(&record, &fields)?;
+            }
+            if last {
+                break;
+            }
+        }
+        db::query!(tx, "CLOSE company_records").statement().await?;
+        set_zone(tx, zone.as_deref().unwrap_or("UTC")).await
+    })
+    .await?;
+
+    let mut lists = Lists {
+        name,
+        documents: 0,
+        counts: Map::new(),
+        written: Vec::new(),
+    };
+    for sheet in sheets {
+        if sheet.list == "documents" {
+            lists.documents = sheet.rows;
+        }
+        lists
+            .counts
+            .insert(sheet.list.to_owned(), json!(sheet.rows));
+        lists.written.push(sheet.csv.done()?);
+        lists.written.push(sheet.lines.done()?);
+    }
+    Ok((lists, originals))
+}
+
+async fn set_zone(tx: &mut Transaction<'_>, zone: &str) -> laravel::Result<()> {
+    db::query!(tx, "SELECT set_config('TimeZone', {zone}, true)")
+        .select()
+        .await?;
+    Ok(())
+}
+
+/// The Original file a row of `versions` is about.
+fn original(fields: &Map<String, Value>, key: String) -> laravel::Result<Original> {
+    let field = |name: &str| text(&fields[name]);
+    let version = field("id")
+        .parse()
+        .map_err(|_| laravel::Error::msg("a Version's id is no ULID"))?;
+    Ok(Original {
+        version,
+        path: format!(
+            "files/{}/v{} - {}",
+            field("document_id"),
+            field("number"),
+            safe_name(&field("filename"))
+        ),
+        key,
+        sha256: field("sha256"),
+        size: fields["size_bytes"].as_i64().unwrap_or_default(),
+    })
+}
+
+/// `name` as every common system can store it: without what Windows refuses
+/// or a path would read, and short enough, its ending kept.
+#[must_use]
+pub fn safe_name(name: &str) -> String {
+    let kept: String = name
+        .chars()
+        .map(|c| match c {
+            '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
+            c if c.is_control() => '_',
+            c => c,
+        })
+        .collect();
+    let kept = kept.trim().trim_end_matches(['.', ' ']);
+    let (stem, ending) = match kept.rsplit_once('.') {
+        Some((stem, ending)) if !stem.is_empty() && ending.len() <= 10 => {
+            (stem, format!(".{ending}"))
+        }
+        _ => (kept, String::new()),
+    };
+    let mut short = String::new();
+    for c in stem.chars() {
+        if short.len() + c.len_utf8() > 180 {
+            break;
+        }
+        short.push(c);
+    }
+    if short.is_empty() && ending.is_empty() {
+        return "file".to_owned();
+    }
+    short + &ending
+}
+
+enum Fetched {
+    Whole(Written),
+    Different(Written),
+    Missing,
+    /// Its Version was deleted for good since the lists were read.
+    Deleted,
+}
+
+async fn fetch(
+    company: Ulid,
+    storage: &Storage,
+    folder: &Path,
+    original: &Original,
+) -> laravel::Result<Fetched> {
+    let Some(mut body) = storage.original(&original.key).await? else {
+        let version = original.version;
+        let there: Option<bool> = tenancy::within(company, async |tx| {
+            db::query!(
+                tx,
+                "SELECT EXISTS (SELECT 1 FROM versions WHERE id = {version})"
+            )
+            .scalar()
+            .await
+        })
+        .await?;
+        return Ok(if there == Some(true) {
+            Fetched::Missing
+        } else {
+            Fetched::Deleted
+        });
+    };
+    let mut sheet = Sheet::create(folder, &original.path)?;
+    while let Some(bytes) = body.next().await {
+        sheet.write(&bytes.map_err(crate::storage::s3_error)?)?;
+    }
+    let written = sheet.done()?;
+    Ok(
+        if written.sha256 == original.sha256 && written.size == original.size {
+            Fetched::Whole(written)
+        } else {
+            Fetched::Different(written)
+        },
+    )
+}
+
+/// One list as CSV and as JSON lines.
+struct ListSheets {
+    list: &'static str,
+    columns: &'static [&'static str],
+    rows: i64,
+    csv: Sheet,
+    lines: Sheet,
+}
+
+impl ListSheets {
+    fn create(
+        folder: &Path,
+        list: &'static str,
+        columns: &'static [&'static str],
+    ) -> laravel::Result<Self> {
+        let mut sheet = Sheet::create(folder, &format!("lists/{list}.csv"))?;
+        sheet.write(csv::MARK.as_bytes())?;
+        sheet.write(csv::line(columns.iter().map(|&column| column.to_owned())).as_bytes())?;
+        Ok(Self {
+            list,
+            columns,
+            rows: 0,
+            csv: sheet,
+            lines: Sheet::create(folder, &format!("lists/{list}.jsonl"))?,
+        })
+    }
+
+    fn add(&mut self, record: &str, fields: &Map<String, Value>) -> laravel::Result<()> {
+        let expected: BTreeSet<_> = self.columns.iter().copied().collect();
+        if fields.keys().map(String::as_str).collect::<BTreeSet<_>>() != expected {
+            return Err(laravel::Error::msg(format!(
+                "the columns of {} are not those of its heading",
+                self.list
+            )));
+        }
+        self.rows += 1;
+        self.lines.write(record.as_bytes())?;
+        self.lines.write(b"\n")?;
+        let cells = self.columns.iter().map(|&column| text(&fields[column]));
+        self.csv.write(csv::line(cells).as_bytes())
+    }
+}
+
+/// A value as a cell shows it: a list or a group of values as JSON.
+fn text(value: &Value) -> String {
+    match value {
+        Value::Null => String::new(),
+        Value::String(text) => text.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// A file of the export, hashed as it is written.
+struct Sheet {
+    path: String,
+    out: BufWriter<File>,
+    hash: Sha256,
+    size: i64,
+}
+
+impl Sheet {
+    fn create(folder: &Path, path: &str) -> laravel::Result<Self> {
+        let full: PathBuf = folder.join(path);
+        if let Some(parent) = full.parent() {
+            private_folders().create(parent)?;
+        }
+        let file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(full)?;
+        Ok(Self {
+            path: path.to_owned(),
+            out: BufWriter::new(file),
+            hash: Sha256::new(),
+            size: 0,
+        })
+    }
+
+    fn write(&mut self, bytes: &[u8]) -> laravel::Result<()> {
+        self.out.write_all(bytes)?;
+        self.hash.update(bytes);
+        self.size += i64::try_from(bytes.len()).unwrap_or(i64::MAX);
+        Ok(())
+    }
+
+    fn done(self) -> laravel::Result<Written> {
+        let file = self.out.into_inner().map_err(|e| e.into_error())?;
+        file.sync_all()?;
+        Ok(Written {
+            path: self.path,
+            size: self.size,
+            sha256: hex::encode(self.hash.finalize()),
+        })
+    }
+}
+
+/// Folders only their owner can open.
+fn private_folders() -> DirBuilder {
+    let mut folders = DirBuilder::new();
+    folders.recursive(true).mode(0o700);
+    folders
+}
+
+/// Make `folder`, or give false when there is something in it already.
+fn make_folder(folder: &Path) -> laravel::Result<bool> {
+    private_folders().create(folder)?;
+    Ok(std::fs::read_dir(folder)?.next().is_none())
+}
+
+/// "2026-12-22T15:04:05+08:00" (W1.12).
+fn in_manila(moment: Timestamp) -> laravel::Result<String> {
+    let moment = moment
+        .in_tz("Asia/Manila")
+        .map_err(|e| laravel::Error::msg(e.to_string()))?;
+    Ok(moment.strftime("%Y-%m-%dT%H:%M:%S%:z").to_string())
+}
+
+const README: &str = include_str!("export/README.txt");

@@ -72,6 +72,7 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("document.viewed", Kind::Access),
     ("document.downloaded", Kind::Access),
     ("activity.exported", Kind::Access),
+    ("company.exported", Kind::Access),
     ("folder.created", Kind::Folders),
     ("folder.renamed", Kind::Folders),
     ("folder.moved", Kind::Folders),
@@ -600,6 +601,11 @@ fn of_setup(entry: &Telling<'_>, names: &Names) -> Said {
     let (old, new) = (&values["old"], &values["new"]);
     let link_type = |name: &Value| named("Link type", text(name));
     match entry.action {
+        "company.exported" if values.is_null() => Said::did("exported every record of the company"),
+        "company.exported" => Said::did(format!(
+            "exported every record of the company, as {} asked",
+            names.person(&values["user_id"])
+        )),
         "company.idle_time_changed" => {
             let minutes =
                 |value: &Value| value.as_i64().map(|minutes| format!("{minutes} minutes"));

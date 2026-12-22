@@ -172,6 +172,10 @@ async fn each_event_is_stored_with_its_name_ids_and_reason(
             Event::TwoStepResetByOperator { user: lea },
             ("two_step.reset_by_operator", None, l, None, None, None),
         ),
+        (
+            Event::CompanyExported { company: luzon },
+            ("company.exported", None, None, a, None, None),
+        ),
         own("password.changed", Event::PasswordChanged { user: rosa }),
         (
             Event::PasswordResetRequested { user: None },

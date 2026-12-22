@@ -458,6 +458,9 @@ pub enum Event<'a> {
     MemberReactivated { member: i64, role: &'a str },
     /// The company chose another idle time, in minutes (W7.1).
     IdleTimeChanged { old: i16, new: i16 },
+    /// Our staff exported every record of the company, because this admin of
+    /// theirs asked (W7.3, D-181).
+    CompanyExported { asked_by: i64, reason: &'a str },
     /// A company admin reset a member's two-step sign-in (W1.6).
     TwoStepReset { removed: TwoStepRemoved },
     /// Our operator reset someone's two-step sign-in (`mfa:reset`, W1.6).
@@ -1111,6 +1114,12 @@ impl Event<'_> {
                 "company",
                 None,
                 json!({ "old": old, "new": new }),
+            ),
+            Self::CompanyExported { asked_by, reason } => (
+                "company.exported",
+                "company",
+                None,
+                json!({ "user_id": asked_by, "reason": reason }),
             ),
             Self::TwoStepReset { removed } => (
                 "member.two_step_reset",

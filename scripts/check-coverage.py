@@ -161,6 +161,12 @@ CRITICAL = {
     # or count a Document for someone who cannot.
     "src/attaching.rs": 98.0,
     "src/http/handlers/files.rs": 100.0,
+    # A company's export of all its records (W7.3, D-181), measured 2026-12-22.
+    # A gap here could leave something out unsaid, or put another company's
+    # in. The rest is the errors of a disk, and a line about deleted Versions.
+    "src/export.rs": 96.0,
+    "src/csv.rs": 100.0,
+    "src/console/company_export.rs": 91.0,
     # Which Folder a sensitivity label suggests, and to whom (W2.6, D-157).
     # A gap here could name a Confidential Folder to someone. Measured 2026-12-22.
     "src/sensitivity.rs": 100.0,

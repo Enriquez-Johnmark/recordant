@@ -3,6 +3,7 @@
 use laravel::schedule::{self, Schedule};
 
 pub mod activity_chain;
+pub mod company_export;
 pub mod database_login;
 pub mod production_settings;
 pub mod retention;

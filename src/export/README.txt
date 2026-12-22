@@ -1,0 +1,70 @@
+YOUR RECORDS, EXPORTED FROM RECORDANT
+
+This folder holds everything your company kept in Recordant at the moment
+named in manifest.json. No software of ours is needed to read it.
+
+files/      Every file, exactly as it was uploaded: one folder for each
+            Document, named by its id, with each Version in it ("v1 - ...").
+            A character some systems refuse in a name is written as "_"; the
+            full name is in lists/versions.
+lists/      Every list twice:
+              .csv    for a spreadsheet;
+              .jsonl  the same rows, exact, one JSON object on each line.
+manifest.json
+            What is here: how many rows each list has, the size and SHA-256
+            fingerprint of every file, and whatever is missing or different.
+            "complete" is true when nothing is.
+SHA256SUMS  The fingerprints again, for a standard tool. In this folder:
+              sha256sum --check SHA256SUMS        (Linux)
+              shasum -a 256 --check SHA256SUMS    (Mac)
+
+THE LISTS
+company               The company and its settings.
+roles, people         Who is a member, with which role. Someone deactivated
+                      has the time in deactivated_at.
+invitations           Who was invited, and whether they accepted.
+folders               The Folders; parent_id is the Folder one is inside.
+folder_grants         Who can open which Folder: a role or a person, and the
+                      level (view, contribute, manage).
+document_types, document_type_fields
+                      The types, and the details each asks for.
+sensitivity_folders   The Folder suggested for each sensitivity label.
+saved_filters         Those shared with the company. A person's own are
+                      theirs alone and are not here.
+contacts, contact_people, projects
+                      Contacts, the people named on them, and Projects.
+documents             Every Document and its details. status is "inbox" until
+                      it is filed; one in Trash has the time in trashed_at.
+                      type_details holds its type's own details, by field id.
+versions              Every Version: its state, labels, file name, SHA-256,
+                      and in "file" where it is in this folder.
+link_types, document_links
+                      Which Document belongs to which Contact or Project,
+                      and how.
+document_relations    Which Document amends, replaces or is attached to which.
+activity              The Activity log, oldest first.
+
+GOOD TO KNOW
+- An id joins one list to another. People are numbers: user_id in people is
+  created_by, filed_by, actor_id and the like elsewhere.
+- A number that is not in people is one of our staff. An entry of the Activity
+  log without actor_id was made by us or by the system.
+- Times are ISO 8601 with their offset, in Manila's time (+08:00).
+- In the .csv files a cell that starts with = + - or @ has an apostrophe
+  before it, so that no spreadsheet runs it as a formula. The .jsonl files
+  hold every value unchanged.
+- Not here: passwords and second steps, files refused or still being checked,
+  and copies made from the files, such as previews.
+
+THE ACTIVITY LOG'S FINGERPRINTS
+Each entry's "hash" is the SHA-256 of these fields, in this order, each
+written as its length in bytes, a colon and its text, or as "-" when it is
+empty, with commas between:
+  recordant-chain-1, the company's id, position, previous, document_id,
+  document_previous, from_before, chained_at, id, occurred_at, actor_id,
+  action, subject_type, subject_id, version, ip, device, bucket, payload_hash
+Times count as microseconds since 1970, from_before as true or false, and ip
+with its length, such as 203.0.113.7/32. "previous" is the hash of the entry
+before. payload_hash is the SHA-256 of the 32 bytes in "secret" (written as
+hexadecimal) followed by the payload as it stands in activity.jsonl. A payload
+that was erased has the time in redacted_at, and no secret.

@@ -377,6 +377,10 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             member: rosa.id,
             role: NAME,
         },
+        Event::CompanyExported {
+            asked_by: rosa.id,
+            reason: REASON,
+        },
         Event::TwoStepReset { removed },
         Event::TwoStepResetByOperator { removed },
         Event::InvitationSent {

@@ -114,13 +114,16 @@ rules:
       which join folder_access() inside the query, so lists and counts are
       filtered rather than trimmed afterwards (D-056). Only the access check,
       Folder changes, the Activity log's reader (filtered by Folder level),
-      the Inbox (D-092 decides who sees an item), the jobs and Trash
+      the Inbox (D-092 decides who sees an item), the jobs, Trash
       (src/trash.rs, W2.10, which joins folder_access() itself: everywhere
-      else a trashed Document is a 404) read documents directly.
+      else a trashed Document is a 404) and a company's export of all its
+      records (src/export.rs, D-181, which our operator runs for one of its
+      admins and no page reaches) read documents directly.
     paths:
       include: ["/src/"]
       exclude:
         - "/src/access.rs"
+        - "/src/export.rs"
         - "/src/folders.rs"
         - "/src/activity.rs"
         - "/src/http/handlers/inbox.rs"

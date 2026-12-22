@@ -22,6 +22,7 @@ use serde::Serialize;
 use crate::access::{self, Level};
 use crate::activity::{self, Filter, From, Logged, Origin, Person, Reader, Row};
 use crate::activity_words::{self, Changed, Kind, Names, Telling, Told, Who};
+use crate::csv;
 use crate::details::YEARS;
 use crate::reentry::Reentered;
 use crate::{projects, tenancy};
@@ -365,7 +366,7 @@ pub async fn export(
         async |tx: &mut Transaction<'_>| names(tx, reader).await,
     )
     .await?;
-    Ok((csv(&rows, &names, reader), logged))
+    Ok((sheet(&rows, &names, reader), logged))
 }
 
 const COLUMNS: [&str; 7] = [
@@ -378,26 +379,22 @@ const COLUMNS: [&str; 7] = [
     "Device",
 ];
 
-fn csv(rows: &[Row], names: &Names, reader: Reader) -> String {
-    // The mark that has Excel read the file as UTF-8, or ñ would be garbled.
-    let mut file = String::from("\u{feff}");
-    line(&mut file, COLUMNS.map(str::to_owned));
+fn sheet(rows: &[Row], names: &Names, reader: Reader) -> String {
+    let mut file = String::from(csv::MARK);
+    file += &csv::line(COLUMNS.map(str::to_owned));
     for row in rows {
         let by = who(row, names);
         let told = told(row, &by, names, reader, false);
         let details: Vec<_> = told.changes.iter().map(changed).chain(told.notes).collect();
-        line(
-            &mut file,
-            [
-                in_manila(&row.at),
-                by.words(),
-                told.did,
-                about(row, names).map_or_else(String::new, |about| about.name),
-                details.join("; "),
-                row.ip.clone().unwrap_or_default(),
-                row.device.clone().unwrap_or_default(),
-            ],
-        );
+        file += &csv::line([
+            in_manila(&row.at),
+            by.words(),
+            told.did,
+            about(row, names).map_or_else(String::new, |about| about.name),
+            details.join("; "),
+            row.ip.clone().unwrap_or_default(),
+            row.device.clone().unwrap_or_default(),
+        ]);
     }
     file
 }
@@ -423,21 +420,6 @@ fn in_manila(at: &str) -> String {
             || at.to_owned(),
             |moment| moment.strftime("%Y-%m-%d %H:%M:%S %:z").to_string(),
         )
-}
-
-fn line(file: &mut String, cells: [String; 7]) {
-    let cells = cells.map(|cell| {
-        // A spreadsheet runs a cell that starts like a formula, and people
-        // choose titles and names: an apostrophe makes it text.
-        let guard = if cell.starts_with(['=', '+', '-', '@', '\t', '\r']) {
-            "'"
-        } else {
-            ""
-        };
-        format!("\"{guard}{}\"", cell.replace('"', "\"\""))
-    });
-    file.push_str(&cells.join(","));
-    file.push_str("\r\n");
 }
 
 /// What a file is called: the day it was made, in Manila.
