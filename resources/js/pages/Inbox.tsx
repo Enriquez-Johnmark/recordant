@@ -51,7 +51,8 @@ export default function Inbox({ items, waiting, selected, document_types, folder
     return (
         <CompanyLayout bleed>
             <Head title="Inbox" />
-            <Toaster richColors position="bottom-right" />
+            {/* At the top: at the bottom it covers the next item's File document button. */}
+            <Toaster richColors position="top-right" />
             <div className="flex h-[calc(100dvh-3.5rem)] lg:h-screen">
                 <section className="flex w-full max-w-md flex-col border-r bg-background">
                     <header className="space-y-3 border-b p-5">

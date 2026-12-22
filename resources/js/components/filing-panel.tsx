@@ -96,7 +96,8 @@ export function FilingPanel({ item, types, folders }: { item: InboxItem; types: 
                 </div>
             </div>
 
-            <div className="flex-1 space-y-6 overflow-y-auto p-5">
+            {/* Positioned, so the selects' hidden inputs cannot stretch the page. */}
+            <div className="relative flex-1 space-y-6 overflow-y-auto p-5">
                 <Step n={1} title="What is it?">
                     <div className="space-y-2">
                         <Label htmlFor="document_type">Document type</Label>
