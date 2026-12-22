@@ -1,0 +1,748 @@
+//! The words of an Activity log entry (W2.13, W5.4, D-158, D-162): what was
+//! done, in one plain sentence after the name of who did it, then its notes
+//! and the old and new values. A Document's page, the Activity page and the
+//! Activity page's CSV all read them here, so an event reads the same in
+//! each.
+//!
+//! This is also where an entry's payload stops. The words name only what the
+//! reader may know, from [`Names`]: a Folder they cannot open is left out of
+//! the sentence, with nothing said about it, and no id ever leaves here
+//! (D-056).
+//!
+//! A new `activity::Event` needs its [`Kind`] and its sentence;
+//! tests/activity_words.rs fails while either is missing.
+
+use std::collections::{BTreeSet, HashMap};
+
+use laravel::prelude::*;
+use laravel::str::Ulid;
+use laravel::time::civil::Date;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::access::Level;
+use crate::trash::Category;
+
+/// What the Activity page can be narrowed to (D-162).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    /// Changes to Documents and Versions, and refused uploads.
+    Documents,
+    /// Views, downloads and exports.
+    Access,
+    /// Folders and who can open them.
+    Folders,
+    /// Members, roles and invitations.
+    People,
+    /// Document types, labels and filters.
+    Setup,
+}
+
+/// Every action the log holds, by kind.
+pub const ACTIONS: &[(&str, Kind)] = &[
+    ("upload.rejected", Kind::Documents),
+    ("document.uploaded", Kind::Documents),
+    ("document.filed", Kind::Documents),
+    ("document.details_changed", Kind::Documents),
+    ("document.moved", Kind::Documents),
+    ("document.trashed", Kind::Documents),
+    ("document.restored", Kind::Documents),
+    ("document.permanently_deleted", Kind::Documents),
+    ("version.added", Kind::Documents),
+    ("version.marked_official", Kind::Documents),
+    ("version.superseded", Kind::Documents),
+    ("version.withdrawn", Kind::Documents),
+    ("version.labels_changed", Kind::Documents),
+    ("version.trashed", Kind::Documents),
+    ("version.restored", Kind::Documents),
+    ("version.permanently_deleted", Kind::Documents),
+    ("document.viewed", Kind::Access),
+    ("document.downloaded", Kind::Access),
+    ("activity.exported", Kind::Access),
+    ("folder.created", Kind::Folders),
+    ("folder.renamed", Kind::Folders),
+    ("folder.moved", Kind::Folders),
+    ("folder.restricted_changed", Kind::Folders),
+    ("folder.confidential_changed", Kind::Folders),
+    ("folder.deleted", Kind::Folders),
+    ("folder.grant_changed", Kind::Folders),
+    ("folder.admin_added_themselves", Kind::Folders),
+    ("member.role_changed", Kind::People),
+    ("member.two_step_reset", Kind::People),
+    ("role.abilities_changed", Kind::People),
+    ("invitation.sent", Kind::People),
+    ("invitation.resent", Kind::People),
+    ("invitation.cancelled", Kind::People),
+    ("invitation.accepted", Kind::People),
+    ("document_type.created", Kind::Setup),
+    ("document_type.changed", Kind::Setup),
+    ("document_type.retired", Kind::Setup),
+    ("document_type.restored", Kind::Setup),
+    ("document_type.deleted", Kind::Setup),
+    ("document_type.field_added", Kind::Setup),
+    ("document_type.field_changed", Kind::Setup),
+    ("document_type.field_retired", Kind::Setup),
+    ("document_type.field_restored", Kind::Setup),
+    ("document_type.field_deleted", Kind::Setup),
+    ("document_type.fields_reordered", Kind::Setup),
+    ("sensitivity.suggested_folder_changed", Kind::Setup),
+    ("filter.saved", Kind::Setup),
+    ("filter.changed", Kind::Setup),
+    ("filter.shared", Kind::Setup),
+    ("filter.unshared", Kind::Setup),
+    ("filter.deleted", Kind::Setup),
+];
+
+impl Kind {
+    /// Every kind, in the order the page offers them.
+    pub const ALL: [Self; 5] = [
+        Self::Documents,
+        Self::Access,
+        Self::Folders,
+        Self::People,
+        Self::Setup,
+    ];
+
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Documents => "Changes to Documents",
+            Self::Access => "Views, downloads and exports",
+            Self::Folders => "Folders and who can open them",
+            Self::People => "People and roles",
+            Self::Setup => "Types, labels and filters",
+        }
+    }
+
+    /// The actions of this kind.
+    pub fn actions(self) -> impl Iterator<Item = &'static str> {
+        ACTIONS
+            .iter()
+            .filter(move |(_, kind)| *kind == self)
+            .map(|(action, _)| *action)
+    }
+}
+
+/// Who did something, or whom it was done to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", content = "name", rename_all = "snake_case")]
+pub enum Who {
+    Member(String),
+    /// They have left the company; an admin still sees who it was (D-162).
+    Former(String),
+    /// They have left the company, so its members no longer see their name.
+    Left,
+    /// Recordant itself: the system, or our staff.
+    System,
+}
+
+impl Who {
+    pub(crate) fn new(id: Option<i64>, name: Option<String>) -> Self {
+        match (id, name) {
+            (_, Some(name)) => Self::Member(name),
+            (Some(_), None) => Self::Left,
+            (None, None) => Self::System,
+        }
+    }
+
+    /// As the sentence begins.
+    #[must_use]
+    pub fn words(&self) -> String {
+        match self {
+            Self::Member(name) => name.clone(),
+            Self::Former(name) => format!("{name} (no longer in the company)"),
+            Self::Left => "Someone who has left".to_owned(),
+            Self::System => "Recordant".to_owned(),
+        }
+    }
+}
+
+/// The names the reader may know.
+#[derive(Debug, Default)]
+pub struct Names {
+    /// The path of each Folder they can open.
+    pub folders: HashMap<Ulid, String>,
+    /// The people an entry can be about; none for a Document's page, whose
+    /// entries are about nobody.
+    pub people: HashMap<i64, Who>,
+}
+
+impl Names {
+    fn folder(&self, value: &Value) -> Option<&str> {
+        let id = value.as_str()?.parse::<Ulid>().ok()?;
+        self.folders.get(&id).map(String::as_str)
+    }
+
+    fn person(&self, value: &Value) -> String {
+        value
+            .as_i64()
+            .and_then(|id| self.people.get(&id))
+            .unwrap_or(&Who::Left)
+            .words()
+    }
+}
+
+/// An entry to put in words.
+#[derive(Clone, Copy, Debug)]
+pub struct Telling<'a> {
+    pub action: &'a str,
+    pub by: &'a Who,
+    /// The Version it is about, or that was opened.
+    pub number: Option<i32>,
+    pub ip: Option<&'a str>,
+    pub device: Option<&'a str>,
+    /// The name its subject has now, for a Document type.
+    pub subject: Option<&'a str>,
+    /// The entry's payload; null when it has none or it was blanked.
+    pub values: &'a Value,
+}
+
+/// One value that changed; none is nothing recorded.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Changed {
+    pub label: String,
+    pub from: Option<String>,
+    pub to: Option<String>,
+}
+
+/// An entry in words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Told {
+    /// Who did it; none when the sentence says it all.
+    pub who: Option<String>,
+    pub did: String,
+    pub notes: Vec<String>,
+    pub changes: Vec<Changed>,
+}
+
+/// What an action nobody wrote a sentence for says.
+pub const NOT_WORDED: &str = "made a change";
+
+/// `entry` in words. What the reader may not know, or what the client had
+/// blanked, is left out of the sentence, and nothing here says so.
+#[must_use]
+pub fn tell(entry: &Telling<'_>, names: &Names) -> Told {
+    let values = entry.values;
+    let (family, _) = entry.action.split_once('.').unwrap_or_default();
+    let mut said = match family {
+        "document" | "version" | "upload" => of_document(entry, names),
+        "folder" => of_folder(entry, names),
+        "member" | "role" | "invitation" => of_people(entry, names),
+        "document_type" | "sensitivity" | "filter" => of_setup(entry, names),
+        "activity" => exported(entry, names),
+        _ => Said::did(NOT_WORDED),
+    };
+    for (label, name) in [("Reason", "reason"), ("Note", "note")] {
+        if let Some(text) = text(&values[name]) {
+            said.notes.push(format!("{label}: {text}"));
+        }
+    }
+    if let Some(device) = entry.device {
+        said.notes.push(match entry.ip {
+            Some(ip) => format!("{device} · {ip}"),
+            None => device.to_owned(),
+        });
+    }
+    Told {
+        who: said.by_someone.then(|| entry.by.words()),
+        did: said.did,
+        notes: said.notes,
+        changes: said.changes,
+    }
+}
+
+struct Said {
+    by_someone: bool,
+    did: String,
+    notes: Vec<String>,
+    changes: Vec<Changed>,
+}
+
+impl Said {
+    fn did(did: impl Into<String>) -> Self {
+        Self {
+            by_someone: true,
+            did: did.into(),
+            notes: Vec::new(),
+            changes: Vec::new(),
+        }
+    }
+
+    fn changing(did: impl Into<String>, changes: Vec<Changed>) -> Self {
+        Self {
+            changes,
+            ..Self::did(did)
+        }
+    }
+}
+
+fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
+    let values = entry.values;
+    let version = entry
+        .number
+        .map_or_else(|| "a Version".to_owned(), |number| format!("v{number}"));
+    match entry.action {
+        "upload.rejected" => Said::did(format!(
+            "uploaded {}, which was refused",
+            text(&values["filename"]).unwrap_or("a file")
+        )),
+        "document.uploaded" => Said::did(format!(
+            "uploaded {}",
+            text(&values["filename"]).unwrap_or("the file")
+        )),
+        "document.filed" => Said::did(format!(
+            "filed it{}{}{}",
+            place("in", names.folder(&values["folder_id"])),
+            place("as", text(&values["type"])),
+            match text(&values["file_as"]) {
+                Some("official") => ", Official",
+                Some("draft") => ", as a Draft",
+                _ => "",
+            }
+        )),
+        "document.details_changed" => Said::changing(
+            "changed the details",
+            changes(&values["old"], &values["new"], &values["labels"]),
+        ),
+        "document.moved" => Said::did(format!(
+            "moved it{}{}",
+            place("from", names.folder(&values["old_folder_id"])),
+            place("to", names.folder(&values["new_folder_id"])),
+        )),
+        "document.trashed" => Said::did("moved it to Trash"),
+        "document.restored" => Said::did("took it out of Trash"),
+        "document.permanently_deleted" => deleted("deleted it permanently", values),
+        "document.viewed" => Said::did(format!("viewed {version}")),
+        "document.downloaded" => Said::did(format!("downloaded {version}")),
+        "version.added" => Said::did(format!(
+            "added {version}{}",
+            place("from", text(&values["filename"]))
+        )),
+        "version.marked_official" => Said::did(match text(&values["old"]) {
+            Some("superseded" | "withdrawn") => format!("restored {version} as Official"),
+            _ => format!("marked {version} Official"),
+        }),
+        "version.superseded" => Said {
+            by_someone: false,
+            ..Said::did(match values["by"].as_i64() {
+                Some(by) => format!("{version} became Superseded by v{by}"),
+                None => format!("{version} became Superseded"),
+            })
+        },
+        "version.withdrawn" => Said::did(format!("withdrew {version}")),
+        "version.labels_changed" => Said::changing(
+            format!("changed the labels of {version}"),
+            changes(&values["old"], &values["new"], &Value::Null),
+        ),
+        "version.trashed" => Said::did(format!("moved {version} to Trash")),
+        "version.restored" => Said::did(format!("took {version} out of Trash")),
+        "version.permanently_deleted" => deleted(
+            &match values["number"].as_i64() {
+                Some(number) => format!("deleted v{number} permanently"),
+                None => "deleted a Version permanently".to_owned(),
+            },
+            values,
+        ),
+        _ => Said::did(NOT_WORDED),
+    }
+}
+
+fn deleted(did: &str, values: &Value) -> Said {
+    let mut said = Said::did(did);
+    if let Some(category) = text(&values["category"]).and_then(Category::from_name) {
+        said.notes.push(format!("Category: {}", category.label()));
+    }
+    said
+}
+
+fn of_folder(entry: &Telling<'_>, names: &Names) -> Said {
+    let values = entry.values;
+    let on = values["new"].as_bool() == Some(true);
+    match entry.action {
+        "folder.created" => Said::did(format!(
+            "created it{}{}",
+            place("as", text(&values["name"])),
+            place("inside", names.folder(&values["parent_id"])),
+        )),
+        "folder.renamed" => Said::did(format!(
+            "renamed it{}{}",
+            place("from", text(&values["old"])),
+            place("to", text(&values["new"])),
+        )),
+        "folder.moved" => {
+            // At the top there is no Folder to name, but a Folder the reader
+            // cannot open is left out: that is not the top.
+            let end = |word: &str, name: &str| match values.get(name) {
+                Some(Value::Null) => format!(" {word} the top"),
+                Some(id) => place(word, names.folder(id)),
+                None => String::new(),
+            };
+            Said::did(format!(
+                "moved it{}{}",
+                end("from", "old_parent_id"),
+                end("to", "new_parent_id"),
+            ))
+        }
+        "folder.restricted_changed" if values.is_null() => {
+            Said::did("changed whether it is Restricted")
+        }
+        "folder.restricted_changed" if on => Said::did("marked it Restricted"),
+        "folder.restricted_changed" => Said::did("removed its Restricted mark"),
+        "folder.confidential_changed" if values.is_null() => {
+            Said::did("changed whether it is Confidential")
+        }
+        "folder.confidential_changed" if on => Said::did("marked it Confidential"),
+        "folder.confidential_changed" => Said::did("removed its Confidential mark"),
+        "folder.deleted" => Said::did("deleted it"),
+        "folder.grant_changed" => {
+            let grantee = &values["grantee"];
+            let to = match (text(&grantee["name"]), &grantee["user_id"]) {
+                (Some(role), _) => format!("everyone with the role {role}"),
+                (None, Value::Null) => return Said::did("changed who can open it"),
+                (None, person) => names.person(person),
+            };
+            let level = |name: &str| text(&values[name]).and_then(Level::from_name);
+            Said::did(match (level("old"), level("new")) {
+                (None, Some(new)) => format!("gave {to} {} on it", new.label()),
+                (Some(old), None) => format!("took {} on it from {to}", old.label()),
+                (Some(old), Some(new)) => {
+                    format!(
+                        "changed what {to} has on it from {} to {}",
+                        old.label(),
+                        new.label()
+                    )
+                }
+                (None, None) => format!("changed what {to} has on it"),
+            })
+        }
+        "folder.admin_added_themselves" => {
+            Said::did(match text(&values["new"]).and_then(Level::from_name) {
+                Some(level) => format!("added themselves as an admin, with {}", level.label()),
+                None => "added themselves as an admin".to_owned(),
+            })
+        }
+        _ => Said::did(NOT_WORDED),
+    }
+}
+
+fn of_people(entry: &Telling<'_>, names: &Names) -> Said {
+    let values = entry.values;
+    let email = text(&values["email"]);
+    match entry.action {
+        "member.role_changed" if values.is_null() => Said::did("changed someone’s role"),
+        "member.role_changed" => Said::did(format!(
+            "changed the role of {}{}{}",
+            names.person(&values["user_id"]),
+            place("from", text(&values["old"]["name"])),
+            place("to", text(&values["new"]["name"])),
+        )),
+        "member.two_step_reset" if values.is_null() => {
+            Said::did("reset someone’s two-step sign-in")
+        }
+        "member.two_step_reset" => Said::did(format!(
+            "reset the two-step sign-in of {}",
+            names.person(&values["user_id"])
+        )),
+        "role.abilities_changed" => {
+            let list = |value: &Value| {
+                joined(value.as_array().into_iter().flatten().map(|ability| {
+                    let name = ability.as_str().unwrap_or_default();
+                    match name {
+                        "use" => "Work here",
+                        "download" => "Download originals",
+                        "export" => "Export",
+                        "admin" => "Run the company",
+                        "inbox_review" => "Review everyone’s Inbox",
+                        other => other,
+                    }
+                }))
+            };
+            Said::changing(
+                match text(&values["name"]) {
+                    Some(role) => format!("changed what the role {role} can do"),
+                    None => "changed what a role can do".to_owned(),
+                },
+                between("Can", list(&values["old"]), list(&values["new"])),
+            )
+        }
+        "invitation.sent" => Said::did(format!(
+            "invited {}{}",
+            email.unwrap_or("someone"),
+            place("as", text(&values["role"]))
+        )),
+        "invitation.resent" => {
+            Said::did(format!("sent the invitation{} again", place("to", email)))
+        }
+        "invitation.cancelled" => {
+            Said::did(format!("cancelled the invitation{}", place("to", email)))
+        }
+        "invitation.accepted" => Said::did(format!(
+            "joined the company{}",
+            place("as", text(&values["role"]))
+        )),
+        _ => Said::did(NOT_WORDED),
+    }
+}
+
+fn of_setup(entry: &Telling<'_>, names: &Names) -> Said {
+    let values = entry.values;
+    let named = |what: &str, name: Option<&str>| {
+        name.map_or_else(|| format!("a {what}"), |name| format!("the {what} {name}"))
+    };
+    let this_type = || named("Document type", text(&values["name"]).or(entry.subject));
+    let of_type = || named("Document type", entry.subject);
+    let field = || named("field", text(&values["label"]));
+    let (old, new) = (&values["old"], &values["new"]);
+    match entry.action {
+        "document_type.created" => Said::did(format!("added {}", this_type())),
+        "document_type.changed" => {
+            let name = text(&new["name"]).or(entry.subject);
+            Said::changing(
+                format!("changed {}", named("Document type", name)),
+                changes(old, new, &Value::Null),
+            )
+        }
+        "document_type.retired" => Said::did(format!("retired {}", this_type())),
+        "document_type.restored" => Said::did(format!("brought back {}", this_type())),
+        "document_type.deleted" => Said::did(format!("deleted {}", this_type())),
+        "document_type.field_added" => Said::did(format!("added {} to {}", field(), of_type())),
+        "document_type.field_changed" => Said::changing(
+            format!(
+                "changed {} of {}",
+                named("field", text(&new["label"])),
+                of_type()
+            ),
+            changes(old, new, &Value::Null),
+        ),
+        "document_type.field_retired" => Said::did(format!("retired {} of {}", field(), of_type())),
+        "document_type.field_restored" => {
+            Said::did(format!("brought back {} of {}", field(), of_type()))
+        }
+        "document_type.field_deleted" => Said::did(format!("deleted {} of {}", field(), of_type())),
+        "document_type.fields_reordered" => Said::changing(
+            format!("put the fields of {} in another order", of_type()),
+            between("Order", list(old), list(new)),
+        ),
+        "sensitivity.suggested_folder_changed" => Said::did(format!(
+            "changed the Folder suggested{}{}{}",
+            place("for", sensitivity(&values["sensitivity"])),
+            place("from", names.folder(&values["old_folder_id"])),
+            place("to", names.folder(&values["new_folder_id"])),
+        )),
+        "filter.saved" => Said::did("saved a filter"),
+        // Named only while it was shared (D-160).
+        "filter.changed" => Said::did(match (text(old), text(new)) {
+            (Some(old), Some(new)) if old != new => {
+                format!("changed the shared filter {old}, now named {new}")
+            }
+            (_, Some(name)) => format!("changed the shared filter {name}"),
+            _ => "changed a saved filter".to_owned(),
+        }),
+        "filter.shared" => Said::did(format!(
+            "shared {} with everyone",
+            named("filter", text(&values["name"]))
+        )),
+        "filter.unshared" => Said::did(format!(
+            "stopped sharing {}",
+            named("filter", text(&values["name"]))
+        )),
+        "filter.deleted" => Said::did(match text(&values["name"]) {
+            Some(name) => format!("deleted the shared filter {name}"),
+            None => "deleted a saved filter".to_owned(),
+        }),
+        _ => Said::did(NOT_WORDED),
+    }
+}
+
+/// An export of the log (D-162): how much, and by which filters.
+fn exported(entry: &Telling<'_>, names: &Names) -> Said {
+    let values = entry.values;
+    let mut said = Said::did("exported the Activity log");
+    if let Some(rows) = values["rows"].as_u64() {
+        said.did = format!(
+            "exported the Activity log ({} {})",
+            thousands(&rows.to_string()),
+            if rows == 1 { "entry" } else { "entries" }
+        );
+    }
+    if !values["person"].is_null() {
+        said.notes
+            .push(format!("Person: {}", names.person(&values["person"])));
+    }
+    if let Ok(kind) = Kind::deserialize(&values["kind"]) {
+        said.notes.push(format!("Kind: {}", kind.label()));
+    }
+    if !values["about"].is_null() {
+        said.notes
+            .push("Only about one Document or Folder".to_owned());
+    }
+    for (label, name) in [("From", "from"), ("To", "to")] {
+        if let Some(day) = value_text(&values[name]) {
+            said.notes.push(format!("{label}: {day}"));
+        }
+    }
+    said
+}
+
+/// " in Contracts"; nothing when there is no name.
+fn place(word: &str, name: Option<&str>) -> String {
+    name.map_or_else(String::new, |name| format!(" {word} {name}"))
+}
+
+/// Text that says something.
+fn text(value: &Value) -> Option<&str> {
+    value.as_str().filter(|text| !text.is_empty())
+}
+
+fn joined<'a>(items: impl Iterator<Item = &'a str>) -> Option<String> {
+    let items: Vec<_> = items.collect();
+    (!items.is_empty()).then(|| items.join(", "))
+}
+
+fn list(value: &Value) -> Option<String> {
+    joined(value.as_array()?.iter().filter_map(Value::as_str))
+}
+
+fn between(label: &str, from: Option<String>, to: Option<String>) -> Vec<Changed> {
+    if from == to {
+        return Vec::new();
+    }
+    vec![Changed {
+        label: label.to_owned(),
+        from,
+        to,
+    }]
+}
+
+/// How a named value is written.
+#[derive(Clone, Copy)]
+enum As {
+    /// Typed text, even when it looks like a day.
+    Typed,
+    /// By what it is: a day, an amount, yes or no.
+    Value,
+    Sensitivity,
+    Paper,
+    Filing,
+    List,
+}
+
+/// The values an entry can hold the old and new of, in the order they show.
+const VALUES: &[(&str, &str, As)] = &[
+    ("title", "Title", As::Typed),
+    ("type", "Type", As::Typed),
+    ("reference", "Reference", As::Typed),
+    ("document_date", "Document date", As::Value),
+    ("amount", "Amount", As::Value),
+    ("expiry_date", "Expiry date", As::Value),
+    ("event_date", "Event date", As::Value),
+    ("paper_original", "Paper original", As::Paper),
+    ("paper_location", "Where the paper is", As::Typed),
+    ("paper_keeper", "Who keeps the paper", As::Typed),
+    ("sensitivity", "Sensitivity label", As::Sensitivity),
+    ("revision_label", "Revision label", As::Typed),
+    ("issue_status", "Issue status", As::Typed),
+    // A Document type's and a field's settings (W2.3, W2.6).
+    ("name", "Name", As::Typed),
+    ("label", "Label", As::Typed),
+    ("aliases", "Aliases", As::List),
+    ("options", "Options", As::List),
+    ("default_file_as", "Usually filed as", As::Filing),
+    (
+        "default_sensitivity",
+        "Usual sensitivity label",
+        As::Sensitivity,
+    ),
+    ("issue_statuses", "Issue statuses", As::List),
+    ("usually_on_paper", "Usually on paper", As::Value),
+    ("usually_expires", "Usually expires", As::Value),
+];
+
+/// What differs between two sets of values, the standard details first, then
+/// the type's own fields by the labels they had.
+fn changes(old: &Value, new: &Value, labels: &Value) -> Vec<Changed> {
+    let mut changed = Vec::new();
+    for (name, label, shown) in VALUES {
+        let said = |value: &Value| match shown {
+            As::Typed => text(value).map(str::to_owned),
+            As::Value => value_text(value),
+            As::Sensitivity => sensitivity(value).map(str::to_owned),
+            As::Paper => match text(value)? {
+                "kept" => Some("We keep it".to_owned()),
+                _ => Some("We don’t have one".to_owned()),
+            },
+            As::Filing => match text(value)? {
+                "official" => Some("Official".to_owned()),
+                _ => Some("Draft".to_owned()),
+            },
+            As::List => list(value),
+        };
+        changed.extend(between(label, said(&old[*name]), said(&new[*name])));
+    }
+    let (old, new) = (&old["details"], &new["details"]);
+    let fields: BTreeSet<_> = [old, new]
+        .into_iter()
+        .filter_map(Value::as_object)
+        .flat_map(serde_json::Map::keys)
+        .collect();
+    for field in fields {
+        changed.extend(between(
+            text(&labels[field]).unwrap_or("A field"),
+            value_text(&old[field]),
+            value_text(&new[field]),
+        ));
+    }
+    changed
+}
+
+fn sensitivity(value: &Value) -> Option<&str> {
+    text(value).map(|label| match label {
+        "public" => "Public",
+        "internal" => "Internal",
+        "confidential" => "Confidential",
+        "sensitive_personal" => "Sensitive personal information",
+        other => other,
+    })
+}
+
+/// A stored value by what it is; none when there is none.
+fn value_text(value: &Value) -> Option<String> {
+    match value {
+        Value::Bool(true) => Some("Yes".to_owned()),
+        Value::Bool(false) => Some("No".to_owned()),
+        Value::Number(number) => Some(number.to_string()),
+        Value::String(text) if text.is_empty() => None,
+        Value::String(text) => Some(match text.parse::<Date>() {
+            Ok(day) if text.len() == 10 => day.strftime("%b %-d, %Y").to_string(),
+            _ => text.clone(),
+        }),
+        Value::Object(amount) => Some(format!(
+            "{} {}",
+            text(amount.get("currency")?)?,
+            exact(text(amount.get("amount")?)?)
+        )),
+        _ => None,
+    }
+}
+
+/// An exact amount with its thousands grouped and two places, as text: a
+/// floating-point number would round a large one.
+fn exact(amount: &str) -> String {
+    let (sign, digits) = amount
+        .strip_prefix('-')
+        .map_or(("", amount), |digits| ("-", digits));
+    let (whole, places) = digits.split_once('.').unwrap_or((digits, ""));
+    format!("{sign}{}.{places:0<2}", thousands(whole))
+}
+
+pub(crate) fn thousands(digits: &str) -> String {
+    let mut grouped = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(digit);
+    }
+    grouped
+}

@@ -10,8 +10,6 @@
 //! who can open it at once. Changing its details or type (W2.5) needs
 //! Contribute on its Folder (D-156).
 
-use std::collections::HashMap;
-
 use laravel::auth::Authenticated;
 use laravel::db::Transaction;
 use laravel::inertia::{self, Page, props};
@@ -23,6 +21,7 @@ use serde::Serialize;
 use crate::abilities::{self, Ability};
 use crate::access::{self, Everyone, Gate, Level, WayIn};
 use crate::activity::{self, DocumentEntry};
+use crate::activity_words::Names;
 use crate::details::{self, Changes, Details};
 use crate::document_types::{self, DocumentType};
 use crate::folders;
@@ -146,7 +145,10 @@ async fn read(
     let level = gate.folder(tx, folder, Level::View).await?;
     let (contributes, manages) = (level >= Level::Contribute, level >= Level::Manage);
     let folders = access::folders(tx, user, Level::View).await?;
-    let paths: HashMap<Ulid, String> = folders.iter().map(|f| (f.id, f.path.clone())).collect();
+    let names = Names {
+        folders: folders.iter().map(|f| (f.id, f.path.clone())).collect(),
+        ..Names::default()
+    };
     let details = details::read(tx, document, level).await?;
     let versions = if contributes {
         Versions::All {
@@ -158,7 +160,7 @@ async fn read(
         }
     };
     // One more than is shown says whether there are more.
-    let entries = activity::of_document(tx, document, level, &paths, limit + 1).await?;
+    let entries = activity::of_document(tx, document, level, &names, limit + 1).await?;
     let activity = entries.map(|mut entries| {
         let shown = usize::try_from(limit).unwrap_or(usize::MAX);
         let more = entries.len() > shown;
@@ -196,7 +198,7 @@ async fn read(
         },
         why: access::why(tx, user, folder).await?,
         folder: InFolder {
-            path: paths.get(&folder).cloned().unwrap_or_default(),
+            path: names.folders.get(&folder).cloned().unwrap_or_default(),
             id: folder,
             level,
         },

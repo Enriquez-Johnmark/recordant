@@ -200,11 +200,8 @@ async fn a_new_version_arrives_as_a_draft_of_its_document(app: Application) -> l
     assert_eq!(prop(&pias, "arriving"), Some(json!([])));
     let entry = prop(&pias, "activity").expect("activity")["entries"][0].clone();
     assert_eq!(entry["action"], json!("version.added"));
-    assert_eq!(entry["number"], json!(3));
-    assert_eq!(
-        entry["values"],
-        json!({ "filename": "Lease rev B.pdf", "size": SIGNED.len() })
-    );
+    assert_eq!(entry["who"], json!("Pia Lim"));
+    assert_eq!(entry["did"], json!("added v3 from Lease rev B.pdf"));
     let written = logged(a, "version.added").await?;
     assert_eq!(written.len(), 1);
     assert_eq!(json!(written[0].0), newest["id"]);

@@ -392,6 +392,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     assert_eq!(
         lookup_columns,
         [
+            // Who acted in a company, for its Activity page (W5.4, D-162).
+            "activity_log.actor_id: SELECT",
+            "activity_log.company_id: SELECT",
             "companies.id: SELECT",
             "companies.name: SELECT",
             "companies.status: SELECT",
@@ -401,7 +404,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "memberships.last_used_at: SELECT",
             "memberships.user_id: SELECT",
             "users.id: SELECT",
-            "users.is_staff: SELECT"
+            "users.is_staff: SELECT",
+            "users.name: SELECT"
         ]
     );
 
@@ -510,6 +514,8 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
         runnable,
         [
             "activity_add(character varying,character varying,bigint,text,text,character varying,jsonb,integer,inet,text,timestamp with time zone)",
+            // The people the Activity page names (W5.4, D-162).
+            "activity_people()",
             "app_company_id()",
             "app_user_visible(bigint)",
             "block_changes()",

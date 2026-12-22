@@ -131,6 +131,10 @@ BEGIN
           AND r.rolname = 'recordant_chain') <> 3 THEN
         RAISE EXCEPTION 'the hash chain functions are not all owned by recordant_chain';
     END IF;
+    IF (SELECT r.rolname FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
+        WHERE p.proname = 'activity_people') IS DISTINCT FROM 'recordant_lookup' THEN
+        RAISE EXCEPTION 'activity_people is not owned by recordant_lookup';
+    END IF;
     IF (SELECT count(*) FROM roles) <> 6 THEN
         RAISE EXCEPTION 'the console did not give both companies their three preset roles';
     END IF;

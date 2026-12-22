@@ -1,4 +1,5 @@
 pub mod account;
+pub mod activity;
 pub mod auth;
 pub mod authenticator;
 pub mod console;

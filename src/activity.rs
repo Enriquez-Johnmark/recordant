@@ -15,26 +15,32 @@
 //! [`Logged`] receipt that serving a file or preview needs ("no log, no
 //! access", D-060, D-147).
 //!
-//! The log is read with [`entries`], which keeps to what the person may see
+//! The log is read with [`read`], which keeps to what the person may see
 //! by their level on each Folder (W2.7, D-151) and leaves out entries about
 //! Documents they cannot open (D-056). A Document's own entries, for its
 //! page, are read with [`of_document`] under the same rule (W2.13, D-158).
+//! `src/activity_words.rs` puts entries in words, and `src/activity_list.rs`
+//! makes the Activity page and its export of them (W5.4, D-162).
 
-use std::collections::HashMap;
 use std::net::IpAddr;
 
 use laravel::db::{self, Transaction};
 use laravel::http::Request;
 use laravel::str::{self, Ulid};
+use laravel::time::civil::Date;
+use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::abilities::{Abilities, Ability};
 use crate::access::Level;
+use crate::activity_words::{self, Kind, Names, Telling, Told};
 use crate::sensitivity::Sensitivity;
 use crate::trash::{Category, DeletedVersion};
 use crate::versions::{Labels, State};
 use crate::{details, document_types, mfa, sessions, tenancy};
+
+pub use crate::activity_words::Who;
 
 /// Who sent or accepted an invitation, as its entry records it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1061,6 +1067,289 @@ pub async fn record_access(
     }
 }
 
+/// Who reads the log.
+#[derive(Clone, Copy, Debug)]
+pub struct Reader {
+    pub user: i64,
+    /// What they may do in the company whose log it is.
+    pub abilities: Abilities,
+}
+
+/// What a person is told when their export could not be logged (D-162).
+pub const EXPORT_NOT_LOGGED: &str =
+    "We couldn't record this export, so there is no file. Please try again.";
+
+/// What a person is told when an export would hold more than `most` entries.
+#[must_use]
+pub fn too_many(most: i64) -> String {
+    format!(
+        "These filters find more than {} entries, the most one file can hold. Choose a shorter period.",
+        activity_words::thousands(&most.to_string())
+    )
+}
+
+/// Every entry `filter` asks for that `reader` may see, for a file they take
+/// away, with what `names` reads beside them; and the receipt that the
+/// export is in the log, committed (W5.4, D-162). Its entry holds how many
+/// rows there are and which filters found them, and is not among them.
+///
+/// # Errors
+///
+/// Returns a validation error on `rows` when there are more than `most`,
+/// with nothing logged; a 503 when the entry cannot be written; or the
+/// database's error. Then there is no receipt, and nothing may be served.
+pub async fn export<T>(
+    company: Ulid,
+    reader: Reader,
+    filter: &Filter,
+    most: i64,
+    origin: &Origin,
+    names: impl AsyncFnOnce(&mut Transaction<'_>) -> laravel::Result<T>,
+) -> laravel::Result<(Vec<Row>, T, Logged)> {
+    let (rows, names) = tenancy::within(company, async |tx| {
+        let rows = read(tx, reader, filter, From::Newest, most + 1).await?;
+        if i64::try_from(rows.len()).unwrap_or(i64::MAX) > most {
+            invalid!(rows => too_many(most));
+        }
+        let names = names(tx).await?;
+        let mut payload = json!({ "rows": rows.len() });
+        for (name, value) in [
+            ("person", json!(filter.person)),
+            ("kind", json!(filter.kind)),
+            ("about", json!(filter.about)),
+            ("from", json!(filter.from)),
+            ("to", json!(filter.to)),
+        ] {
+            if !value.is_null() {
+                payload[name] = value;
+            }
+        }
+        let (id, payload) = (str::ulid(), payload.to_string());
+        let (ip, device) = (origin.ip.to_string(), origin.device.as_str());
+        let written = db::query!(
+            tx,
+            "SELECT activity_add({company}, {id}, {reader.user}, 'activity.exported', 'activity_log', NULL,
+                                 {payload}::jsonb, NULL, {ip}::inet, {device})"
+        )
+        .statement()
+        .await;
+        if let Err(error) = written {
+            laravel::report(error);
+            return Err(laravel::abort_with(503, EXPORT_NOT_LOGGED));
+        }
+        Ok((rows, names))
+    })
+    .await?;
+    Ok((rows, names, Logged { _private: () }))
+}
+
+/// Which entries to read; every one by default (W5.4, D-162).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Filter {
+    /// Who did it.
+    pub person: Option<i64>,
+    pub kind: Option<Kind>,
+    /// One Document, with its Versions and uploads, or one Folder.
+    pub about: Option<Ulid>,
+    /// From the start of this day in Manila.
+    pub from: Option<Date>,
+    /// To the end of this day in Manila.
+    pub to: Option<Date>,
+}
+
+/// Where to read from. An entry's id says where, never its place in the
+/// chain, which would tell how many entries the reader does not see.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum From {
+    #[default]
+    Newest,
+    /// The next older ones.
+    Before(Ulid),
+    /// The next newer ones.
+    After(Ulid),
+}
+
+/// One entry of the log with what its words need, as [`read`] gives it.
+#[derive(Clone, Debug, PartialEq, Eq, db::FromRow)]
+pub struct Row {
+    pub id: Ulid,
+    /// When, in UTC (`2026-12-12T09:00:00Z`).
+    pub at: String,
+    pub actor_id: Option<i64>,
+    pub action: String,
+    pub subject_type: Option<String>,
+    pub subject_id: Option<Ulid>,
+    /// The Version an access entry opened.
+    pub version: Option<i32>,
+    /// Where an access came from.
+    pub ip: Option<String>,
+    pub device: Option<String>,
+    /// The old and new values and names; none when there are none or they
+    /// were blanked on the client's instruction (D-061).
+    #[db(json)]
+    pub payload: Option<Value>,
+    /// The payload was blanked.
+    pub erased: bool,
+    /// The number of the Version it is about.
+    pub number: Option<i32>,
+    /// The Document it is about, also one deleted permanently.
+    pub document_id: Option<Ulid>,
+    /// That Document's title, while it exists.
+    pub title: Option<String>,
+    /// The reader can open that Document's page.
+    pub opens: bool,
+    /// Its Folder, if it is about one, no longer exists.
+    pub folder_gone: bool,
+    /// The name of the Document type it is about, while it exists.
+    pub type_name: Option<String>,
+}
+
+/// The entries of this company transaction's Activity log that `reader` may
+/// see (W2.7, D-151) and that `filter` asks for, at most `limit` from where
+/// `from` says, newest first:
+///
+/// - A filed Document's entries, and its Versions' (W2.2), follow the
+///   person's level on its Folder: Contribute sees the changes, Manage also
+///   the views and downloads, with their IP addresses and devices.
+/// - An Inbox item's entries are for the person who uploaded it and for
+///   Inbox reviewers (D-092), changes only unless they are an admin; an
+///   upload's too.
+/// - A Folder's entries are for those who manage it, and for admins who can
+///   open it: every one but a Confidential folder without a grant (W2.8,
+///   D-152), even one they see by name (D-162). Those of one deleted while
+///   Confidential are for nobody. Every company-wide entry (roles, people,
+///   invitations) is for admins only.
+/// - Admins manage every Folder except Confidential ones, where they hold
+///   only what a grant gives, so a Confidential folder's Documents and
+///   Versions are hidden from them too.
+/// - A permanent delete's own entry is for admins who manage the Folder it
+///   was in, and once that Folder is gone, for admins unless it was deleted
+///   while Confidential (W2.10, D-155). One whose payload was blanked names
+///   no Folder, so nobody sees it.
+/// - Nobody sees any other entry about a Document or Version that no longer
+///   exists (D-056). One in Trash keeps its entries, by Folder level.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn read(
+    tx: &mut Transaction<'_>,
+    reader: Reader,
+    filter: &Filter,
+    from: From,
+    limit: i64,
+) -> laravel::Result<Vec<Row>> {
+    let user_id = reader.user;
+    let admin = reader.abilities.has(Ability::Admin);
+    let reviewer = reader.abilities.has(Ability::InboxReview);
+    let (person, about) = (filter.person, filter.about);
+    let actions = filter
+        .kind
+        .map(|kind| kind.actions().collect::<Vec<_>>().join(","));
+    let (before, after) = match from {
+        From::Newest => (None, None),
+        From::Before(entry) => (Some(entry), None),
+        From::After(entry) => (None, Some(entry)),
+    };
+    let backwards = after.is_some();
+    // On a long log PostgreSQL takes this query for a costly one and compiles
+    // it first: two seconds for what then takes three milliseconds.
+    db::query!(tx, "SET LOCAL jit = off").statement().await?;
+    let mut rows = db::query!(
+        tx,
+        "SELECT l.id,
+                to_char(l.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at,
+                l.actor_id, l.action, l.subject_type, l.subject_id, l.version,
+                host(l.ip) AS ip, l.device,
+                CASE WHEN p.redacted_at IS NULL THEN p.payload::text END AS payload,
+                p.redacted_at IS NOT NULL AS erased, sv.number,
+                coalesce(d.id, CASE l.action
+                    WHEN 'document.permanently_deleted' THEN l.subject_id
+                    WHEN 'version.permanently_deleted' THEN p.payload ->> 'document_id'
+                END) AS document_id,
+                d.title, coalesce(d.status = 'filed' AND d.trashed_at IS NULL AND seen.level_rank >= 1, false) AS opens,
+                sf.id IS NULL AS folder_gone, dt.name AS type_name
+         FROM activity_log l
+         LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
+         JOIN activity_chain c ON c.company_id = l.company_id AND c.entry_id = l.id
+         LEFT JOIN document_types dt
+                ON l.subject_type = 'document_type' AND dt.company_id = l.company_id AND dt.id = l.subject_id
+         LEFT JOIN versions sv
+                ON l.subject_type = 'version' AND sv.company_id = l.company_id AND sv.id = l.subject_id
+         LEFT JOIN documents d
+                ON l.subject_type IN ('document', 'version') AND d.company_id = l.company_id
+               AND d.id = CASE l.subject_type WHEN 'version' THEN sv.document_id ELSE l.subject_id END
+         LEFT JOIN uploads u
+                ON l.subject_type = 'upload' AND u.company_id = l.company_id AND u.id = l.subject_id
+         LEFT JOIN documents ud ON ud.company_id = u.company_id AND ud.id = u.for_document_id
+         LEFT JOIN folder_access({user_id}) seen_upload ON seen_upload.folder_id = ud.folder_id
+         LEFT JOIN folders sf
+                ON l.subject_type = 'folder' AND sf.company_id = l.company_id AND sf.id = l.subject_id
+         LEFT JOIN folders df
+                ON l.action IN ('document.permanently_deleted', 'version.permanently_deleted')
+               AND df.company_id = l.company_id AND df.id = p.payload ->> 'folder_id'
+         LEFT JOIN folder_access({user_id}) seen_deleted ON seen_deleted.folder_id = df.id
+         LEFT JOIN folder_access({user_id}) seen
+                ON seen.folder_id = CASE l.subject_type
+                                        WHEN 'document' THEN d.folder_id
+                                        WHEN 'version' THEN d.folder_id
+                                        WHEN 'folder' THEN l.subject_id
+                                    END
+         WHERE (CASE
+                   WHEN l.action IN ('document.permanently_deleted', 'version.permanently_deleted')
+                       THEN {admin} AND p.payload ->> 'folder_id' IS NOT NULL AND CASE
+                           WHEN df.id IS NOT NULL THEN coalesce(seen_deleted.level_rank = 3, false)
+                           ELSE NOT EXISTS (
+                               SELECT 1 FROM activity_log dl
+                               JOIN activity_payloads dp ON dp.company_id = dl.company_id AND dp.entry_id = dl.id
+                               WHERE dl.subject_type = 'folder' AND dl.subject_id = p.payload ->> 'folder_id'
+                                 AND dl.action = 'folder.deleted' AND dp.payload ->> 'confidential' = 'true')
+                       END
+                   WHEN l.subject_type IN ('document', 'version') THEN d.id IS NOT NULL AND CASE
+                       WHEN d.status = 'inbox'
+                           THEN (d.created_by = {user_id} OR {reviewer}) AND ({admin} OR l.version IS NULL)
+                       ELSE seen.level_rank = 3 OR (seen.level_rank = 2 AND l.version IS NULL)
+                   END
+                   WHEN l.subject_type = 'upload' THEN u.id IS NOT NULL AND (u.user_id = {user_id} OR CASE
+                       WHEN u.for_document_id IS NULL THEN {reviewer}
+                       ELSE seen_upload.level_rank >= 2
+                   END)
+                   WHEN l.subject_type = 'folder' THEN seen.level_rank = 3 OR ({admin} AND CASE
+                       WHEN sf.id IS NOT NULL THEN seen.level_rank IS NOT NULL
+                       ELSE NOT EXISTS (
+                           SELECT 1 FROM activity_log dl
+                           JOIN activity_payloads dp ON dp.company_id = dl.company_id AND dp.entry_id = dl.id
+                           WHERE dl.subject_type = 'folder' AND dl.subject_id = l.subject_id
+                             AND dl.action = 'folder.deleted' AND dp.payload ->> 'confidential' = 'true')
+                   END)
+                   ELSE {admin}
+               END)
+           AND ({person}::bigint IS NULL OR l.actor_id = {person})
+           AND ({actions}::text IS NULL OR l.action = ANY (string_to_array({actions}, ',')))
+           AND ({about}::text IS NULL
+                OR {about} IN (l.subject_id, d.id, ud.id, p.payload ->> 'document_id'))
+           AND ({filter.from}::date IS NULL
+                OR l.occurred_at >= {filter.from}::date::timestamp AT TIME ZONE 'Asia/Manila')
+           AND ({filter.to}::date IS NULL
+                OR l.occurred_at < ({filter.to}::date + 1)::timestamp AT TIME ZONE 'Asia/Manila')
+           AND ({before}::text IS NULL
+                OR c.position < (SELECT b.position FROM activity_chain b WHERE b.entry_id = {before}))
+           AND ({after}::text IS NULL
+                OR c.position > (SELECT a.position FROM activity_chain a WHERE a.entry_id = {after}))
+         -- The chain keeps the order entries were written in (W5.1), which
+         -- entries of one transaction cannot tell by their time, and its
+         -- index finds the newest without sorting the whole log.
+         ORDER BY CASE WHEN {backwards} THEN c.position END, c.position DESC
+         LIMIT {limit}"
+    )
+    .select_as::<Row>()
+    .await?;
+    if backwards {
+        rows.reverse();
+    }
+    Ok(rows)
+}
+
 /// One entry, as the person reading it may see it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Entry {
@@ -1081,43 +1370,8 @@ pub struct Entry {
     pub payload: Option<Value>,
 }
 
-#[derive(db::FromRow)]
-struct Row {
-    id: Ulid,
-    at: String,
-    actor_id: Option<i64>,
-    action: String,
-    subject_type: Option<String>,
-    subject_id: Option<Ulid>,
-    version: Option<i32>,
-    ip: Option<String>,
-    device: Option<String>,
-    payload: Option<String>,
-}
-
-/// The newest `limit` entries of `company`'s Activity log that `user_id`,
-/// with these abilities there, may see (W2.7, D-151):
-///
-/// - A filed Document's entries, and its Versions' (W2.2), follow the
-///   person's level on its Folder: Contribute sees the changes, Manage also
-///   the views and downloads, with their IP addresses and devices.
-/// - An Inbox item's entries are for the person who uploaded it and for
-///   Inbox reviewers (D-092), changes only unless they are an admin; an
-///   upload's too.
-/// - A Folder's entries are for those who manage it, and for admins unless
-///   it is a Confidential folder they cannot see (W2.8, D-152): one inside
-///   a Confidential folder they cannot open, or one deleted while
-///   Confidential. Every company-wide entry (roles, people, invitations) is
-///   for admins only.
-/// - Admins manage every Folder except Confidential ones, where they hold
-///   only what a grant gives, so a Confidential folder's Documents and
-///   Versions are hidden from them too.
-/// - A permanent delete's own entry is for admins who manage the Folder it
-///   was in, and once that Folder is gone, for admins unless it was deleted
-///   while Confidential (W2.10, D-155). One whose payload was blanked names
-///   no Folder, so nobody sees it.
-/// - Nobody sees any other entry about a Document or Version that no longer
-///   exists (D-056). One in Trash keeps its entries, by Folder level.
+/// The newest `limit` entries of `company`'s log that `user_id`, with these
+/// abilities there, may see, by the rule [`read`] states.
 ///
 /// # Errors
 ///
@@ -1128,101 +1382,93 @@ pub async fn entries(
     abilities: Abilities,
     limit: i64,
 ) -> laravel::Result<Vec<Entry>> {
-    let admin = abilities.has(Ability::Admin);
-    let reviewer = abilities.has(Ability::InboxReview);
+    let reader = Reader {
+        user: user_id,
+        abilities,
+    };
     let rows = tenancy::within(company, async |tx| {
-        db::query!(
-            tx,
-            "SELECT l.id,
-                    to_char(l.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at,
-                    l.actor_id, l.action, l.subject_type, l.subject_id, l.version,
-                    host(l.ip) AS ip, l.device, p.payload::text AS payload
-             FROM activity_log l
-             LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
-             LEFT JOIN versions sv
-                    ON l.subject_type = 'version' AND sv.company_id = l.company_id AND sv.id = l.subject_id
-             LEFT JOIN documents d
-                    ON l.subject_type IN ('document', 'version') AND d.company_id = l.company_id
-                   AND d.id = CASE l.subject_type WHEN 'version' THEN sv.document_id ELSE l.subject_id END
-             LEFT JOIN uploads u
-                    ON l.subject_type = 'upload' AND u.company_id = l.company_id AND u.id = l.subject_id
-             LEFT JOIN documents ud ON ud.company_id = u.company_id AND ud.id = u.for_document_id
-             LEFT JOIN folder_access({user_id}) seen_upload ON seen_upload.folder_id = ud.folder_id
-             LEFT JOIN folders sf
-                    ON l.subject_type = 'folder' AND sf.company_id = l.company_id AND sf.id = l.subject_id
-             LEFT JOIN folders df
-                    ON l.action IN ('document.permanently_deleted', 'version.permanently_deleted')
-                   AND df.company_id = l.company_id AND df.id = p.payload ->> 'folder_id'
-             LEFT JOIN folder_access({user_id}) seen_deleted ON seen_deleted.folder_id = df.id
-             LEFT JOIN folder_access({user_id}) seen_above ON seen_above.folder_id = sf.parent_id
-             LEFT JOIN folder_access({user_id}) seen
-                    ON seen.folder_id = CASE l.subject_type
-                                            WHEN 'document' THEN d.folder_id
-                                            WHEN 'version' THEN d.folder_id
-                                            WHEN 'folder' THEN l.subject_id
-                                        END
-             WHERE CASE
-                       WHEN l.action IN ('document.permanently_deleted', 'version.permanently_deleted')
-                           THEN {admin} AND p.payload ->> 'folder_id' IS NOT NULL AND CASE
-                               WHEN df.id IS NOT NULL THEN coalesce(seen_deleted.level_rank = 3, false)
-                               ELSE NOT EXISTS (
-                                   SELECT 1 FROM activity_log dl
-                                   JOIN activity_payloads dp ON dp.company_id = dl.company_id AND dp.entry_id = dl.id
-                                   WHERE dl.subject_type = 'folder' AND dl.subject_id = p.payload ->> 'folder_id'
-                                     AND dl.action = 'folder.deleted' AND dp.payload ->> 'confidential' = 'true')
-                           END
-                       WHEN l.subject_type IN ('document', 'version') THEN d.id IS NOT NULL AND CASE
-                           WHEN d.status = 'inbox'
-                               THEN (d.created_by = {user_id} OR {reviewer}) AND ({admin} OR l.version IS NULL)
-                           ELSE seen.level_rank = 3 OR (seen.level_rank = 2 AND l.version IS NULL)
-                       END
-                       WHEN l.subject_type = 'upload' THEN u.id IS NOT NULL AND (u.user_id = {user_id} OR CASE
-                           WHEN u.for_document_id IS NULL THEN {reviewer}
-                           ELSE seen_upload.level_rank >= 2
-                       END)
-                       WHEN l.subject_type = 'folder' THEN seen.level_rank = 3 OR ({admin} AND CASE
-                           WHEN sf.id IS NOT NULL
-                               THEN NOT sf.confidential OR sf.parent_id IS NULL OR seen_above.level_rank IS NOT NULL
-                           ELSE NOT EXISTS (
-                               SELECT 1 FROM activity_log dl
-                               JOIN activity_payloads dp ON dp.company_id = dl.company_id AND dp.entry_id = dl.id
-                               WHERE dl.subject_type = 'folder' AND dl.subject_id = l.subject_id
-                                 AND dl.action = 'folder.deleted' AND dp.payload ->> 'confidential' = 'true')
-                       END)
-                       ELSE {admin}
-                   END
-             ORDER BY l.occurred_at DESC, l.id DESC
-             LIMIT {limit}"
-        )
-        .select_as::<Row>()
-        .await
+        read(tx, reader, &Filter::default(), From::Newest, limit).await
     })
     .await?;
-    rows.into_iter()
-        .map(|row| {
-            let payload = row
-                .payload
-                .map(|text| serde_json::from_str(&text))
-                .transpose()?;
-            Ok(Entry {
-                id: row.id,
-                at: row.at,
-                actor_id: row.actor_id,
-                action: row.action,
-                subject_type: row.subject_type,
-                subject_id: row.subject_id,
-                version: row.version,
-                ip: row.ip,
-                device: row.device,
-                payload,
-            })
+    Ok(rows
+        .into_iter()
+        .map(|row| Entry {
+            id: row.id,
+            at: row.at,
+            actor_id: row.actor_id,
+            action: row.action,
+            subject_type: row.subject_type,
+            subject_id: row.subject_id,
+            version: row.version,
+            ip: row.ip,
+            device: row.device,
+            payload: row.payload,
         })
-        .collect()
+        .collect())
+}
+
+/// Someone whose name the Activity page can show: a member, or someone who
+/// has left and acted while they belonged (D-162).
+#[derive(Clone, Debug, PartialEq, Eq, db::FromRow)]
+pub struct Person {
+    pub user_id: i64,
+    /// None for our staff, whose names a client is never given.
+    pub name: Option<String>,
+    pub member: bool,
+    pub staff: bool,
+}
+
+impl Person {
+    #[must_use]
+    pub fn who(&self) -> Who {
+        match &self.name {
+            _ if self.staff => Who::System,
+            Some(name) if self.member => Who::Member(name.clone()),
+            Some(name) => Who::Former(name.clone()),
+            None => Who::Left,
+        }
+    }
+}
+
+/// Everyone in this company transaction's log or company, by name.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn people(tx: &mut Transaction<'_>) -> laravel::Result<Vec<Person>> {
+    db::query!(
+        tx,
+        "SELECT user_id, name, member, staff FROM activity_people()
+         ORDER BY NOT member, lower(name), user_id"
+    )
+    .select_as::<Person>()
+    .await
+}
+
+/// The title of the Document `id`, for someone who can open its Folder; none
+/// for anything else, whatever the reason.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn title_of(
+    tx: &mut Transaction<'_>,
+    user_id: i64,
+    id: Ulid,
+) -> laravel::Result<Option<String>> {
+    db::query!(
+        tx,
+        "SELECT d.title FROM documents d
+         JOIN folder_access({user_id}) a ON a.folder_id = d.folder_id
+         WHERE d.id = {id}"
+    )
+    .scalar()
+    .await
 }
 
 /// One entry about a Document or one of its Versions, for the Document's
 /// page (W2.13, D-158): who by name, and never an id the person could not
-/// have, since only named values leave here.
+/// have, since only its words leave here.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct DocumentEntry {
     pub id: Ulid,
@@ -1230,34 +1476,9 @@ pub struct DocumentEntry {
     pub at: String,
     pub by: Who,
     pub action: String,
-    /// The Version it is about, or that was opened.
-    pub number: Option<i32>,
-    /// Where an access came from.
-    pub ip: Option<String>,
-    pub device: Option<String>,
-    /// Old and new values and names, under the names the entry has them.
-    pub values: Value,
-}
-
-/// Who did something, as a Document's page names them.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(tag = "kind", content = "name", rename_all = "snake_case")]
-pub enum Who {
-    Member(String),
-    /// They have left the company, so its members no longer see their name.
-    Left,
-    /// Recordant itself, with nobody signed in.
-    System,
-}
-
-impl Who {
-    pub(crate) fn new(id: Option<i64>, name: Option<String>) -> Self {
-        match (id, name) {
-            (_, Some(name)) => Self::Member(name),
-            (Some(_), None) => Self::Left,
-            (None, None) => Self::System,
-        }
-    }
+    /// What was done, in words.
+    #[serde(flatten)]
+    pub told: Told,
 }
 
 #[derive(db::FromRow)]
@@ -1274,16 +1495,16 @@ struct DocumentRow {
 }
 
 /// The newest `limit` entries about `document` and its Versions, for someone
-/// holding `level` on its Folder, by the rule [`entries`] follows: Manage
+/// holding `level` on its Folder, by the rule [`read`] follows: Manage
 /// sees them all, Contribute the changes but no views or downloads, and View
 /// nothing (`None`), so that nothing tells them there is a log to see.
 ///
-/// `folders` holds the path of each Folder the person can open. A Folder
-/// named in an entry is given by that path, or left out: they may not know
-/// of it (D-056), and it may be gone.
+/// `names` holds the path of each Folder the person can open. A Folder named
+/// in an entry is given by that path, or left out: they may not know of it
+/// (D-056), and it may be gone.
 ///
 /// A Version deleted permanently is no longer the Document's, so its entries
-/// are not here; [`entries`] keeps the delete's own for admins (D-155).
+/// are not here; [`read`] keeps the delete's own for admins (D-155).
 ///
 /// # Errors
 ///
@@ -1292,7 +1513,7 @@ pub async fn of_document(
     tx: &mut Transaction<'_>,
     document: Ulid,
     level: Level,
-    folders: &HashMap<Ulid, String>,
+    names: &Names,
     limit: i64,
 ) -> laravel::Result<Option<Vec<DocumentEntry>>> {
     if level < Level::Contribute {
@@ -1327,54 +1548,27 @@ pub async fn of_document(
                 .map(|text| serde_json::from_str::<Value>(&text))
                 .transpose()?
                 .unwrap_or_default();
+            let by = Who::new(row.actor_id, row.actor);
+            let told = activity_words::tell(
+                &Telling {
+                    action: &row.action,
+                    by: &by,
+                    number: row.number,
+                    ip: row.ip.as_deref(),
+                    device: row.device.as_deref(),
+                    subject: None,
+                    values: &payload,
+                },
+                names,
+            );
             Ok(DocumentEntry {
-                values: shown(&row.action, &payload, folders),
                 id: row.id,
                 at: row.at,
-                by: Who::new(row.actor_id, row.actor),
+                by,
                 action: row.action,
-                number: row.number,
-                ip: row.ip,
-                device: row.device,
+                told,
             })
         })
         .collect::<laravel::Result<Vec<_>>>()
         .map(Some)
-}
-
-/// What a Document's page is given of an entry's payload: the values its
-/// sentence needs, by name. An id is left out or turned into what the person
-/// may know, so an event whose values are not listed here shows none.
-fn shown(action: &str, payload: &Value, folders: &HashMap<Ulid, String>) -> Value {
-    let folder = |name: &str| {
-        payload[name]
-            .as_str()
-            .and_then(|id| id.parse::<Ulid>().ok())
-            .and_then(|id| folders.get(&id))
-    };
-    let named = |names: &[&str]| -> Value {
-        names
-            .iter()
-            .map(|name| ((*name).to_owned(), payload[*name].clone()))
-            .collect::<serde_json::Map<_, _>>()
-            .into()
-    };
-    match action {
-        "document.uploaded" | "version.added" => named(&["filename", "size"]),
-        "document.filed" => {
-            let mut values = named(&["type", "file_as", "title"]);
-            values["folder"] = json!(folder("folder_id"));
-            values
-        }
-        "document.details_changed" => named(&["old", "new", "labels"]),
-        "document.moved" => json!({
-            "from": folder("old_folder_id"),
-            "to": folder("new_folder_id"),
-        }),
-        "version.marked_official" => named(&["old", "note"]),
-        "version.superseded" => named(&["by"]),
-        "version.withdrawn" => named(&["reason", "note"]),
-        "version.labels_changed" => named(&["old", "new"]),
-        _ => json!({}),
-    }
 }

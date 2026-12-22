@@ -110,7 +110,8 @@ export function passkeysSupported(): boolean {
     return typeof window !== 'undefined' && 'PublicKeyCredential' in window && !!navigator.credentials;
 }
 
-function xsrfToken(): string {
+/** The token that proves a request comes from this page. */
+export function xsrfToken(): string {
     const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
     return match?.[1] ? decodeURIComponent(match[1]) : '';
 }

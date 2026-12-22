@@ -63,6 +63,16 @@ impl Level {
         }
     }
 
+    /// As people read it.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::View => "View",
+            Self::Contribute => "Contribute",
+            Self::Manage => "Manage",
+        }
+    }
+
     /// The level with this stored name.
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {

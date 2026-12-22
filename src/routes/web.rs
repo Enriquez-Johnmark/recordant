@@ -3,9 +3,9 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    account, auth, authenticator, console, document_types, documents, folders, home, inbox,
-    invitations, passkeys, passwords, people, reentry, saved_filters, switching, trash, uploads,
-    verification, versions,
+    account, activity, auth, authenticator, console, document_types, documents, folders, home,
+    inbox, invitations, passkeys, passwords, people, reentry, saved_filters, switching, trash,
+    uploads, verification, versions,
 };
 use crate::http::middleware::{end_long_sessions, refuse_other_companies_tabs, require_staff};
 
@@ -201,6 +201,13 @@ pub fn routes(route: &mut Router) {
                 route.post("/trash/versions/{version}/restore", trash::restore_version);
                 route.delete("/trash/documents/{document}", trash::destroy_document);
                 route.delete("/trash/versions/{version}", trash::destroy_version);
+
+                // The Activity page (W5.4, D-162), for admins; the export also
+                // needs `export` and a password re-entry.
+                route.get("/activity", activity::show);
+                route
+                    .post("/activity/export", activity::export)
+                    .middleware(Throttle::per_minute(10).bucket("activity-export"));
 
                 // People (W1.4, D-145): admins invite. Sending counts toward
                 // 20 an hour per person in the handler, not in a throttle,

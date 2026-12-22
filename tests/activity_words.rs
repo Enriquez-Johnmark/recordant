@@ -1,0 +1,596 @@
+//! W2.13 and W5.4 (D-158, D-162): an Activity log entry in words, the same on
+//! a Document's page, on the Activity page and in its CSV.
+
+use std::collections::BTreeSet;
+
+use app::activity_words::{ACTIONS, Changed, Kind, NOT_WORDED, Names, Telling, Told, Who, tell};
+use laravel::str::{self, Ulid};
+use serde_json::{Value, json};
+
+fn told(action: &str, values: &Value, names: &Names) -> Told {
+    let maria = Who::Member("Maria".to_owned());
+    tell(
+        &Telling {
+            action,
+            by: &maria,
+            number: Some(2),
+            ip: None,
+            device: None,
+            subject: Some("Contract"),
+            values,
+        },
+        names,
+    )
+}
+
+/// The sentence, with who did it.
+fn said(action: &str, values: Value) -> String {
+    let told = told(action, &values, &Names::default());
+    match told.who {
+        Some(who) => format!("{who} {}", told.did),
+        None => told.did,
+    }
+}
+
+fn changed(label: &str, from: Option<&str>, to: Option<&str>) -> Changed {
+    Changed {
+        label: label.to_owned(),
+        from: from.map(str::to_owned),
+        to: to.map(str::to_owned),
+    }
+}
+
+/// Two Folders the reader can open, one they cannot, and people.
+fn names() -> (Names, [Ulid; 3]) {
+    let folders = [str::ulid(), str::ulid(), str::ulid()];
+    let names = Names {
+        folders: [
+            (folders[0], "Contracts".to_owned()),
+            (folders[1], "Finance / 2026".to_owned()),
+        ]
+        .into(),
+        people: [
+            (1, Who::Member("Jose".to_owned())),
+            (2, Who::Former("Pia".to_owned())),
+        ]
+        .into(),
+    };
+    (names, folders)
+}
+
+/// The names of the actions `src/activity.rs` writes, read from its source:
+/// a new event cannot be forgotten here or in the words.
+#[test]
+fn every_action_has_a_kind_and_a_sentence() {
+    let source = include_str!("../src/activity.rs");
+    let written: BTreeSet<&str> = source
+        .split('"')
+        .skip(1)
+        .step_by(2)
+        .chain(source.split('\'').skip(1).step_by(2))
+        .chain(source.split('\''))
+        .filter(|text| {
+            text.split_once('.').is_some_and(|(family, rest)| {
+                [family, rest].iter().all(|part| {
+                    !part.is_empty() && part.chars().all(|c| c.is_ascii_lowercase() || c == '_')
+                })
+            })
+        })
+        .collect();
+    let listed: BTreeSet<&str> = ACTIONS.iter().map(|(action, _)| *action).collect();
+    assert_eq!(listed.len(), ACTIONS.len(), "an action is listed twice");
+    assert!(written.len() > 40, "{written:?}");
+    assert_eq!(written, listed);
+    for (action, _) in ACTIONS {
+        assert_ne!(
+            told(action, &Value::Null, &Names::default()).did,
+            NOT_WORDED,
+            "{action}"
+        );
+    }
+    // Each action is of exactly one kind.
+    let by_kind: usize = Kind::ALL.iter().map(|kind| kind.actions().count()).sum();
+    assert_eq!(by_kind, ACTIONS.len());
+    assert_eq!(said("something.new", json!({})), "Maria made a change");
+    assert_eq!(said("document.new", json!({})), "Maria made a change");
+}
+
+#[test]
+fn what_happens_to_a_document_is_one_plain_sentence() {
+    for (action, values, sentence) in [
+        (
+            "upload.rejected",
+            json!({ "filename": "a.exe", "reason": "Not a document" }),
+            "Maria uploaded a.exe, which was refused",
+        ),
+        (
+            "document.uploaded",
+            json!({ "filename": "lease.pdf" }),
+            "Maria uploaded lease.pdf",
+        ),
+        (
+            "document.filed",
+            json!({ "type": "Contract", "file_as": "official" }),
+            "Maria filed it as Contract, Official",
+        ),
+        (
+            "document.filed",
+            json!({ "type": "Contract", "file_as": "draft" }),
+            "Maria filed it as Contract, as a Draft",
+        ),
+        ("document.trashed", json!({}), "Maria moved it to Trash"),
+        ("document.restored", json!({}), "Maria took it out of Trash"),
+        (
+            "version.added",
+            json!({ "filename": "rev B.pdf", "size": 10 }),
+            "Maria added v2 from rev B.pdf",
+        ),
+        // Its name was blanked for a data-subject erasure.
+        ("version.added", Value::Null, "Maria added v2"),
+        (
+            "version.marked_official",
+            json!({ "old": "draft" }),
+            "Maria marked v2 Official",
+        ),
+        (
+            "version.marked_official",
+            json!({ "old": "withdrawn" }),
+            "Maria restored v2 as Official",
+        ),
+        (
+            "version.marked_official",
+            json!({ "old": "superseded" }),
+            "Maria restored v2 as Official",
+        ),
+        (
+            "version.superseded",
+            json!({ "by": 3 }),
+            "v2 became Superseded by v3",
+        ),
+        ("version.withdrawn", json!({}), "Maria withdrew v2"),
+        ("version.trashed", json!({}), "Maria moved v2 to Trash"),
+        ("version.restored", json!({}), "Maria took v2 out of Trash"),
+        ("document.viewed", Value::Null, "Maria viewed v2"),
+        ("document.downloaded", Value::Null, "Maria downloaded v2"),
+        (
+            "document.permanently_deleted",
+            json!({ "category": "disposal" }),
+            "Maria deleted it permanently",
+        ),
+        (
+            "version.permanently_deleted",
+            json!({ "number": 4 }),
+            "Maria deleted v4 permanently",
+        ),
+    ] {
+        assert_eq!(said(action, values), sentence);
+    }
+}
+
+#[test]
+fn what_happens_to_people_and_settings_is_one_plain_sentence() {
+    for (action, values, sentence) in [
+        (
+            "role.abilities_changed",
+            json!({ "name": "Viewer" }),
+            "Maria changed what the role Viewer can do",
+        ),
+        (
+            "invitation.sent",
+            json!({ "email": "ana@x.test", "role": "Staff" }),
+            "Maria invited ana@x.test as Staff",
+        ),
+        (
+            "invitation.resent",
+            json!({ "email": "ana@x.test" }),
+            "Maria sent the invitation to ana@x.test again",
+        ),
+        (
+            "invitation.cancelled",
+            json!({ "email": "ana@x.test" }),
+            "Maria cancelled the invitation to ana@x.test",
+        ),
+        (
+            "invitation.accepted",
+            json!({ "role": "Staff" }),
+            "Maria joined the company as Staff",
+        ),
+        (
+            "member.role_changed",
+            Value::Null,
+            "Maria changed someone’s role",
+        ),
+        (
+            "document_type.created",
+            json!({ "name": "Permit" }),
+            "Maria added the Document type Permit",
+        ),
+        (
+            "document_type.retired",
+            json!({ "name": "Permit" }),
+            "Maria retired the Document type Permit",
+        ),
+        (
+            "document_type.restored",
+            json!({ "name": "Permit" }),
+            "Maria brought back the Document type Permit",
+        ),
+        (
+            "document_type.deleted",
+            json!({ "name": "Permit" }),
+            "Maria deleted the Document type Permit",
+        ),
+        (
+            "document_type.field_added",
+            json!({ "label": "Due date" }),
+            "Maria added the field Due date to the Document type Contract",
+        ),
+        (
+            "document_type.field_retired",
+            json!({ "label": "Due date" }),
+            "Maria retired the field Due date of the Document type Contract",
+        ),
+        (
+            "document_type.field_restored",
+            json!({ "label": "Due date" }),
+            "Maria brought back the field Due date of the Document type Contract",
+        ),
+        (
+            "document_type.field_deleted",
+            json!({ "label": "Due date" }),
+            "Maria deleted the field Due date of the Document type Contract",
+        ),
+        ("filter.saved", Value::Null, "Maria saved a filter"),
+        (
+            "filter.changed",
+            Value::Null,
+            "Maria changed a saved filter",
+        ),
+        (
+            "filter.changed",
+            json!({ "old": "A", "new": "B" }),
+            "Maria changed the shared filter A, now named B",
+        ),
+        (
+            "filter.changed",
+            json!({ "old": "A", "new": "A" }),
+            "Maria changed the shared filter A",
+        ),
+        (
+            "filter.shared",
+            json!({ "name": "A" }),
+            "Maria shared the filter A with everyone",
+        ),
+        (
+            "filter.unshared",
+            json!({ "name": "A" }),
+            "Maria stopped sharing the filter A",
+        ),
+        (
+            "filter.deleted",
+            json!({ "name": "A" }),
+            "Maria deleted the shared filter A",
+        ),
+        (
+            "filter.deleted",
+            Value::Null,
+            "Maria deleted a saved filter",
+        ),
+    ] {
+        assert_eq!(said(action, values), sentence);
+    }
+    let abilities = json!({ "name": "Viewer", "old": ["use"], "new": ["use", "export"] });
+    assert_eq!(
+        told("role.abilities_changed", &abilities, &Names::default()).changes,
+        [changed("Can", Some("Work here"), Some("Work here, Export"))]
+    );
+}
+
+#[test]
+fn a_folder_the_reader_cannot_open_is_left_out_and_nothing_says_so() {
+    let (names, [contracts, finance, hidden]) = names();
+    let did = |action: &str, values: Value| told(action, &values, &names).did;
+    let moved = |from: Ulid, to: Ulid| json!({ "old_folder_id": from, "new_folder_id": to });
+    assert_eq!(
+        did("document.moved", moved(contracts, finance)),
+        "moved it from Contracts to Finance / 2026"
+    );
+    assert_eq!(
+        did("document.moved", moved(hidden, finance)),
+        "moved it to Finance / 2026"
+    );
+    assert_eq!(did("document.moved", moved(hidden, hidden)), "moved it");
+    assert_eq!(
+        did("document.filed", json!({ "folder_id": contracts })),
+        "filed it in Contracts"
+    );
+    assert_eq!(
+        did("document.filed", json!({ "folder_id": hidden })),
+        "filed it"
+    );
+    // A move to the top is not a move somewhere the reader cannot see.
+    let parents = |old: Value, new: Value| json!({ "old_parent_id": old, "new_parent_id": new });
+    assert_eq!(
+        did("folder.moved", parents(json!(contracts), Value::Null)),
+        "moved it from Contracts to the top"
+    );
+    assert_eq!(
+        did("folder.moved", parents(json!(hidden), json!(finance))),
+        "moved it to Finance / 2026"
+    );
+    assert_eq!(
+        did(
+            "folder.created",
+            json!({ "name": "Leases", "parent_id": hidden })
+        ),
+        "created it as Leases"
+    );
+    let suggested =
+        json!({ "sensitivity": "internal", "old_folder_id": contracts, "new_folder_id": hidden });
+    assert_eq!(
+        did("sensitivity.suggested_folder_changed", suggested),
+        "changed the Folder suggested for Internal from Contracts"
+    );
+    // Nor does an id slip through anywhere.
+    for (action, _) in ACTIONS {
+        let values = json!({
+            "folder_id": hidden, "old_folder_id": hidden, "new_folder_id": hidden,
+            "parent_id": hidden, "old_parent_id": hidden, "new_parent_id": hidden,
+            "document_id": hidden, "field_id": hidden, "type_id": hidden, "about": hidden,
+            "old": { "type_id": hidden, "role_id": hidden }, "new": { "type_id": hidden },
+        });
+        let told = format!("{:?}", told(action, &values, &names));
+        assert!(!told.contains(&hidden.to_string()), "{action}: {told}");
+    }
+}
+
+#[test]
+fn who_can_open_a_folder_is_said_by_name() {
+    let (names, _) = names();
+    let grant = |grantee: Value, old: Option<&str>, new: Option<&str>| {
+        told(
+            "folder.grant_changed",
+            &json!({ "grantee": grantee, "old": old, "new": new }),
+            &names,
+        )
+        .did
+    };
+    let staff = json!({ "role_id": str::ulid(), "name": "Staff" });
+    assert_eq!(
+        grant(staff.clone(), None, Some("view")),
+        "gave everyone with the role Staff View on it"
+    );
+    assert_eq!(
+        grant(json!({ "user_id": 1 }), Some("view"), Some("manage")),
+        "changed what Jose has on it from View to Manage"
+    );
+    assert_eq!(
+        grant(json!({ "user_id": 2 }), Some("contribute"), None),
+        "took Contribute on it from Pia (no longer in the company)"
+    );
+    assert_eq!(
+        grant(json!({ "user_id": 3 }), None, Some("view")),
+        "gave Someone who has left View on it"
+    );
+    let did = |action: &str, values: Value| told(action, &values, &names).did;
+    let turned = |on: bool| json!({ "old": !on, "new": on });
+    for (action, values, sentence) in [
+        (
+            "folder.grant_changed",
+            Value::Null,
+            "changed who can open it",
+        ),
+        (
+            "folder.restricted_changed",
+            turned(true),
+            "marked it Restricted",
+        ),
+        (
+            "folder.restricted_changed",
+            turned(false),
+            "removed its Restricted mark",
+        ),
+        (
+            "folder.restricted_changed",
+            Value::Null,
+            "changed whether it is Restricted",
+        ),
+        (
+            "folder.confidential_changed",
+            turned(true),
+            "marked it Confidential",
+        ),
+        (
+            "folder.confidential_changed",
+            turned(false),
+            "removed its Confidential mark",
+        ),
+        (
+            "folder.confidential_changed",
+            Value::Null,
+            "changed whether it is Confidential",
+        ),
+        (
+            "folder.renamed",
+            json!({ "old": "A", "new": "B" }),
+            "renamed it from A to B",
+        ),
+        ("folder.deleted", json!({ "name": "A" }), "deleted it"),
+        (
+            "folder.admin_added_themselves",
+            json!({ "old": null, "new": "view" }),
+            "added themselves as an admin, with View",
+        ),
+        (
+            "member.role_changed",
+            json!({ "user_id": 1, "old": { "name": "Staff" }, "new": { "name": "Admin" } }),
+            "changed the role of Jose from Staff to Admin",
+        ),
+        (
+            "member.two_step_reset",
+            json!({ "user_id": 1 }),
+            "reset the two-step sign-in of Jose",
+        ),
+    ] {
+        assert_eq!(did(action, values), sentence);
+    }
+}
+
+#[test]
+fn notes_follow_the_sentence() {
+    let notes = |action: &str, values: Value| told(action, &values, &names().0).notes;
+    assert_eq!(
+        notes(
+            "version.withdrawn",
+            json!({ "reason": "Wrong page", "note": "See Ana" })
+        ),
+        ["Reason: Wrong page", "Note: See Ana"]
+    );
+    assert!(
+        notes(
+            "version.marked_official",
+            json!({ "old": "draft", "note": null })
+        )
+        .is_empty()
+    );
+    assert_eq!(
+        notes(
+            "document.permanently_deleted",
+            json!({ "category": "erasure", "reason": "Asked" })
+        ),
+        ["Category: Data-subject erasure", "Reason: Asked"]
+    );
+    let from = |ip| {
+        tell(
+            &Telling {
+                action: "document.viewed",
+                by: &Who::System,
+                number: Some(1),
+                ip,
+                device: Some("Chrome on Windows"),
+                subject: None,
+                values: &Value::Null,
+            },
+            &Names::default(),
+        )
+        .notes
+    };
+    assert_eq!(
+        from(Some("203.0.113.7")),
+        ["Chrome on Windows · 203.0.113.7"]
+    );
+    assert_eq!(from(None), ["Chrome on Windows"]);
+    let export = json!({ "rows": 1204, "person": 2, "kind": "people", "about": str::ulid(), "from": "2026-12-01", "to": "2026-12-22" });
+    assert_eq!(
+        said("activity.exported", export.clone()),
+        "Maria exported the Activity log (1,204 entries)"
+    );
+    assert_eq!(
+        notes("activity.exported", export),
+        [
+            "Person: Pia (no longer in the company)",
+            "Kind: People and roles",
+            "Only about one Document or Folder",
+            "From: Dec 1, 2026",
+            "To: Dec 22, 2026",
+        ]
+    );
+    assert_eq!(
+        said("activity.exported", json!({ "rows": 1 })),
+        "Maria exported the Activity log (1 entry)"
+    );
+}
+
+#[test]
+fn a_change_shows_the_old_and_new_values_each_in_words() {
+    let change = |action: &str, values: Value| told(action, &values, &Names::default()).changes;
+    assert_eq!(
+        change(
+            "document.details_changed",
+            json!({
+                "old": { "title": "2026-01-01", "amount": null, "sensitivity": "internal", "type_id": "X", "details": { "F": "2026-03-01", "G": true } },
+                "new": { "title": "Lease", "amount": { "amount": "-1234567.5", "currency": "PHP" }, "sensitivity": "sensitive_personal", "type_id": "Y", "details": { "F": null, "G": false } },
+                "labels": { "F": "Due date" },
+            })
+        ),
+        [
+            changed("Title", Some("2026-01-01"), Some("Lease")),
+            changed("Amount", None, Some("PHP -1,234,567.50")),
+            changed(
+                "Sensitivity label",
+                Some("Internal"),
+                Some("Sensitive personal information")
+            ),
+            changed("Due date", Some("Mar 1, 2026"), None),
+            changed("A field", Some("Yes"), Some("No")),
+        ]
+    );
+    assert_eq!(
+        change(
+            "version.labels_changed",
+            json!({
+                "old": { "revision_label": null, "issue_status": "As-Built" },
+                "new": { "revision_label": "Rev B", "issue_status": "As-Built" },
+            })
+        ),
+        [changed("Revision label", None, Some("Rev B"))]
+    );
+    assert_eq!(
+        change(
+            "document.details_changed",
+            json!({ "old": { "paper_original": null, "document_date": "2026-01-02" }, "new": { "paper_original": "kept", "document_date": "2026-01-02" } })
+        ),
+        [changed("Paper original", None, Some("We keep it"))]
+    );
+    assert_eq!(
+        change(
+            "document_type.changed",
+            json!({
+                "old": { "name": "Permit", "aliases": [], "default_file_as": "draft", "usually_expires": false, "default_sensitivity": null },
+                "new": { "name": "Permit", "aliases": ["Licence", "License"], "default_file_as": "official", "usually_expires": true, "default_sensitivity": "public" },
+            })
+        ),
+        [
+            changed("Aliases", None, Some("Licence, License")),
+            changed("Usually filed as", Some("Draft"), Some("Official")),
+            changed("Usual sensitivity label", None, Some("Public")),
+            changed("Usually expires", Some("No"), Some("Yes")),
+        ]
+    );
+    assert_eq!(
+        change(
+            "document_type.field_changed",
+            json!({ "old": { "label": "Kind", "options": ["A"] }, "new": { "label": "Class", "options": ["A", "B"] } })
+        ),
+        [
+            changed("Label", Some("Kind"), Some("Class")),
+            changed("Options", Some("A"), Some("A, B"))
+        ]
+    );
+    assert_eq!(
+        change(
+            "document_type.fields_reordered",
+            json!({ "old": ["A", "B"], "new": ["B", "A"] })
+        ),
+        [changed("Order", Some("A, B"), Some("B, A"))]
+    );
+    assert!(change("document.details_changed", Value::Null).is_empty());
+}
+
+#[test]
+fn who_did_it_is_a_member_someone_who_left_or_recordant_itself() {
+    assert_eq!(
+        [
+            Who::Member("Ana".to_owned()).words(),
+            Who::Former("Ana".to_owned()).words(),
+            Who::Left.words(),
+            Who::System.words(),
+        ],
+        [
+            "Ana",
+            "Ana (no longer in the company)",
+            "Someone who has left",
+            "Recordant"
+        ]
+    );
+}

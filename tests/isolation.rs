@@ -15,6 +15,7 @@ mod support;
 use std::collections::BTreeSet;
 
 use app::abilities::Ability;
+use app::activity::{self, Access, Origin};
 use app::models::User;
 use app::testing::fixtures;
 use app::testing::look_alike::{self, Pair};
@@ -206,6 +207,15 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     ("GET", "/inbox", Sweep::OnlyOwn, Some(Ability::Use)),
     ("GET", "/people", Sweep::OnlyOwn, Some(Ability::Admin)),
+    ("GET", "/activity", Sweep::OnlyOwn, Some(Ability::Admin)),
+    (
+        "POST",
+        "/activity/export",
+        Sweep::NoCompanyData(
+            "a file of the signed-in company's log; the ids it takes only narrow it (tests/activity_page.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
     (
         "POST",
         "/people/invitations",
@@ -721,6 +731,7 @@ async fn call_as(
     });
     match (method, route) {
         ("GET", _) => app.get(uri).acting_as(person).with_session(session).await,
+        ("POST", "/activity/export") => app.post(uri).acting_as(person).with_session(session).await,
         ("POST", "/inbox/{document}/file") => {
             app.post(uri)
                 .acting_as(person)
@@ -1026,6 +1037,11 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
         )
         .insert()
         .await?;
+        // The Activity page (W5.4) has an entry of each company's.
+        let filed = *side.documents.last().expect("a filed Document");
+        let origin = Origin::new([203, 0, 113, 7].into(), "");
+        let _receipt =
+            activity::record_access(company, admin, Access::Viewed, filed, 1, &origin).await?;
         let mut side_ids = side.ids();
         side_ids.extend(trashed);
         side_ids.push(id);
@@ -1049,6 +1065,8 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         "/trash" => a_ids[a_ids.len() - 3].to_string(),
         // The Document types page lists A's own Waybill type.
         "/document-types" => pair.a.document_types[0].to_string(),
+        // The Activity page links to A's filed Document.
+        "/activity" => pair.a.documents.last().expect("A's").to_string(),
         _ => panic!("no marker of company A's data for {route}: add one to `own_marker`"),
     }
 }
@@ -1058,6 +1076,7 @@ fn selection_key(route: &str) -> &'static str {
     match route {
         "/folders" => "folder",
         "/document-types" => "type",
+        "/activity" => "about",
         _ => "item",
     }
 }

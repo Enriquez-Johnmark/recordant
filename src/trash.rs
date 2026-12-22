@@ -55,6 +55,16 @@ impl Category {
         }
     }
 
+    /// As the Trash page offers it.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::CleanUp => "Clean-up or mistake",
+            Self::Disposal => "Disposal",
+            Self::Erasure => "Data-subject erasure",
+        }
+    }
+
     /// The category with this stored name.
     #[must_use]
     pub fn from_name(name: &str) -> Option<Self> {

@@ -213,18 +213,17 @@ async fn contribute_sees_every_version_and_the_changes(app: Application) -> lara
         ]
     );
     let withdrawn = entry(&jose, "version.withdrawn");
-    assert_eq!(withdrawn["number"], json!(2));
     assert_eq!(
-        withdrawn["by"],
-        json!({ "kind": "member", "name": maria.name })
+        (&withdrawn["who"], &withdrawn["did"]),
+        (&json!(maria.name), &json!("withdrew v2"))
     );
     assert_eq!(
-        withdrawn["values"],
-        json!({ "reason": "Wrong page 3", "note": "See Ana" })
+        withdrawn["notes"],
+        json!(["Reason: Wrong page 3", "Note: See Ana"])
     );
     assert_eq!(
-        entry(&jose, "version.superseded")["values"],
-        json!({ "by": 2 })
+        entry(&jose, "version.superseded")["did"],
+        json!("v1 became Superseded by v2")
     );
     jose.assert_dont_see("203.0.113.7");
     assert_eq!(prop(&jose, "everyone"), Value::Null);
@@ -232,9 +231,8 @@ async fn contribute_sees_every_version_and_the_changes(app: Application) -> lara
     // Maria manages Contracts: she also sees who opened it, and who can.
     let hers = page(&app, &office, maria, &lease.to_string()).await;
     let seen = entry(&hers, "document.viewed");
-    assert_eq!(seen["number"], json!(1));
-    assert_eq!(seen["ip"], json!("203.0.113.7"));
-    assert_eq!(seen["device"], json!("Chrome on Windows"));
+    assert_eq!(seen["did"], json!("viewed v1"));
+    assert_eq!(seen["notes"], json!(["Chrome on Windows · 203.0.113.7"]));
     assert_eq!(prop(&hers, "folder")["level"], json!("manage"));
     assert!(prop(&hers, "everyone")["people"].is_array());
 
@@ -288,19 +286,23 @@ async fn the_log_tells_how_it_was_filed_and_what_changed(app: Application) -> la
     .await;
 
     let page = page(&app, &office, pia, &document.to_string()).await;
-    // The sentence's values and no more: no id of the type or the Folder.
+    // Its words and no more: no id of the type or the Folder.
+    let mut filed = entry(&page, "document.filed");
+    for name in ["id", "at", "by", "action"] {
+        filed.as_object_mut().and_then(|entry| entry.remove(name));
+    }
     assert_eq!(
-        entry(&page, "document.filed")["values"],
+        filed,
         json!({
-            "type": "Contract / Agreement",
-            "file_as": "official",
-            "title": "Lease of Unit 5",
-            "folder": "Contracts",
+            "who": pia.name,
+            "did": "filed it in Contracts as Contract / Agreement, Official",
+            "notes": [],
+            "changes": [],
         })
     );
     assert_eq!(
-        entry(&page, "document.details_changed")["values"],
-        json!({ "old": { "reference": null }, "new": { "reference": "LC-5" }, "labels": {} })
+        entry(&page, "document.details_changed")["changes"],
+        json!([{ "label": "Reference", "from": null, "to": "LC-5" }])
     );
     Ok(())
 }
@@ -317,15 +319,15 @@ async fn an_entry_names_only_folders_the_person_can_open(app: Application) -> la
 
     let his = page(&app, &office, jose, &letter.to_string()).await;
     assert_eq!(
-        entry(&his, "document.moved")["values"],
-        json!({ "from": "Personnel", "to": "Contracts" })
+        entry(&his, "document.moved")["did"],
+        json!("moved it from Personnel to Contracts")
     );
     // Pia, and Maria, an admin with no grant there, learn nothing of it.
     for user in [&office.pia, &office.pair.both] {
         let page = page(&app, &office, user, &letter.to_string()).await;
         assert_eq!(
-            entry(&page, "document.moved")["values"],
-            json!({ "from": null, "to": "Contracts" })
+            entry(&page, "document.moved")["did"],
+            json!("moved it to Contracts")
         );
         page.assert_dont_see("Personnel");
         page.assert_dont_see(&office.personnel.to_string());
@@ -357,7 +359,7 @@ async fn someone_who_left_is_not_named(_app: Application) -> laravel::Result<()>
             tx,
             lease,
             app::access::Level::Manage,
-            &std::collections::HashMap::new(),
+            &app::activity_words::Names::default(),
             20,
         )
         .await?;
@@ -405,7 +407,7 @@ async fn show_more_asks_for_twenty_more_at_a_time(app: Application) -> laravel::
     // The newest come first.
     let page = page(&app, &office, &office.jose, &lease.to_string()).await;
     assert_eq!(
-        entry(&page, "version.labels_changed")["values"]["new"]["revision_label"],
+        entry(&page, "version.labels_changed")["changes"][0]["to"],
         json!("Rev Z")
     );
     Ok(())
@@ -586,6 +588,6 @@ async fn the_forms_offer_only_what_fits_the_level(app: Application) -> laravel::
     left.assert_dont_see(&own.to_string());
     left.assert_see(&draft.to_string());
     let trashed = entry(&left, "version.trashed");
-    assert_eq!(trashed["number"], json!(3));
+    assert_eq!(trashed["did"], json!("moved v3 to Trash"));
     Ok(())
 }

@@ -1,6 +1,8 @@
 pub mod abilities;
 pub mod access;
 pub mod activity;
+pub mod activity_list;
+pub mod activity_words;
 mod app;
 pub mod chain;
 pub mod console;
