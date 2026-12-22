@@ -103,6 +103,7 @@ seed_purge()     { append src/http/handlers/home.rs $'pub async fn planted_purge
 seed_guard()     { append src/http/handlers/home.rs $'pub async fn planted_unguarded() -> laravel::Result<()> {\n    laravel::db::query!("SELECT title FROM documents").select().await?;\n    Ok(())\n}'; }
 
 seed_criteria()  { sed -i 's/`a_document_has_at_most_one_official_version`/`a_test_that_was_renamed`/' docs/planning/ROADMAP.md; }
+seed_threats()   { sed -i 's/`a_reset_link_works_once`/`a_threat_test_that_was_renamed`/' docs/planning/THREAT-MODEL.md; }
 seed_migration() { printf 'ALTER TABLE documents ADD COLUMN planted timestamptz NOT NULL DEFAULT clock_timestamp();\n' > database/sql/9999_planted.sql; }
 
 coverage_run() {
@@ -120,6 +121,7 @@ check "Isolation sweep: every route" "routes not in the isolation sweep"      se
 check "Schema tests"               "company tables without full row-level security" seed_schema cargo test --locked --test schema
 check "Managed PostgreSQL check"   "not all owned by recordant_console"     seed_managed   scripts/check-managed-postgres.sh
 check "Acceptance criteria"        "names what is not there: a_test_that_was_renamed" seed_criteria python3 scripts/check-criteria.py
+check "Threat model"               "names what is not there: a_threat_test_that_was_renamed" seed_threats python3 scripts/check-criteria.py
 check "Migration linter"           "adding-field-with-default"              seed_migration scripts/check-migrations.sh
 check "TypeScript type check"      "TS2322"                                 seed_types     npm run --silent typecheck
 check "Front-end lint"             "no-eval"                                seed_frontlint npm run --silent lint

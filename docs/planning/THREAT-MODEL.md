@@ -1,0 +1,120 @@
+# Threat model: Stages 1 and 2, and what was built early of Stages 5 to 9
+
+Who could attack Recordant, what stops them, and what proves it (Q6, D-177). Written on 2026-12-22 by reading the code that is on `main`. It is read again, and changed, when a stage starts: a new way in, a new kind of data or a new server gets its lines here before it is built.
+
+There is no production yet (hosting is CT-08), so section 4 lists what hosting must add. This file is public: a weakness nobody has fixed yet goes to the project owner, never in here. Every test named here must exist (`scripts/check-criteria.py`).
+
+## 1. What we protect
+
+| What | Why someone wants it |
+|---|---|
+| Companies' Documents, their details and their Versions | Contracts, permits and personal data of our clients and their clients |
+| The wall between companies | Many share one database; two may be opponents in the same case |
+| Who may open what inside a company | A Confidential folder hides even that it exists |
+| The Activity log | Evidence: whoever did wrong wants it changed or gone |
+| Accounts, second steps, sessions, links in emails | The way to all of the above |
+| Keys: `APP_KEY`, database, storage, mail | They skip every check in the app |
+
+## 2. Who could attack, and where
+
+| Who | Has | Comes in through |
+|---|---|---|
+| A stranger | Nothing | The sign-in and password pages, invitation links, an address someone forwarded |
+| Another website | A signed-in person's browser | Forms and scripts that send requests as them |
+| A member | An account, a role, some Folders | Every page and address, typed by hand with ids of what they may not open |
+| Someone who left | An old session, link or tab | The same |
+| A company admin | Everything the company may do | Rights: letting themselves or others in where nobody notices |
+| Someone in another company | An account there, perhaps in both | Ids, names and addresses of the other company |
+| A file | Whatever its maker put in it | The scan worker, and whoever downloads it |
+| Our own staff | The console, and the servers for some | The console, commands, the database |
+
+The lines nothing crosses unchecked: browser to app; app to database, as `recordant_app` with row-level security forced; browser to quarantine storage, with signed addresses; quarantine to the documents bucket, by the scan worker alone; app to mail provider.
+
+## 3. What could go wrong, and what stops it
+
+### Getting in
+
+| Threat | What stops it | Proof |
+|---|---|---|
+| Guessing a password or a code | Ten failures lock the address everywhere for 15 minutes; one IP address gets 100 an hour; codes count too, and each works once; new passwords are long and not in known breaches | `ten_failures_lock_the_address_for_15_minutes_from_everywhere`, `wrong_recovery_codes_are_slowed_and_count_toward_the_lock`, `a_new_password_must_be_long_uncommon_and_unbreached` |
+| A stolen password | A second step for everyone, or no company page; dangerous actions ask for the password again | `tests/auth.rs`, `tests/passkey_sign_in.rs`, `tests/reentry.rs` |
+| Finding out who has an account | Sign-in and reset answer the same for every address, and sign-in takes as long | `an_unknown_address_locks_and_reads_the_same`, `known_and_unknown_addresses_get_the_same_answer` |
+| Making up one's IP address, to dodge the limits or lock everyone out | Only the load balancer's own addresses may say whose request it is (`TRUSTED_PROXIES`); "anyone" is refused as a value | `only_the_balancer_says_who_is_asking`, `only_addresses_and_networks_can_be_trusted` |
+| A stolen or old link | Reset links work once, for 60 minutes; invitation links once, for 7 days, and only their hash is stored; a used, re-sent or cancelled one is dead | `a_reset_link_works_once`, `a_reset_link_expires_after_60_minutes`, `a_link_works_for_seven_days`, `resending_ends_the_old_link_and_restarts_the_days`, `cancelling_ends_the_link` |
+| An old session | A new one at every sign-in; it ends after 60 idle minutes (less where the company says so) and after 12 hours; a reset, a deactivation or a suspension ends it at once | `a_busy_session_ends_12_hours_after_sign_in`, `a_reset_signs_out_every_session`, `someone_deactivated_is_out_everywhere_at_once`, `a_suspension_ends_access_on_the_next_request` |
+| Reading secrets out of the database | Passwords and recovery codes are hashed; authenticator secrets are encrypted, also while someone sets one up | `only_a_keyed_hash_of_each_code_is_stored`, `secrets_are_stored_encrypted`, `first_sign_in_enrols_an_authenticator` |
+
+### Through someone else's browser
+
+| Threat | What stops it | Proof |
+|---|---|---|
+| Another site makes requests as the person | Every route that changes something refuses them; the session's cookie is `SameSite=Lax` | `no_route_that_changes_something_answers_another_site`, `the_session_cookie_is_ours_alone` |
+| Script put in a name, a title or a file name | React and the mail templates write text as text; the content policy runs only our own scripts | `each_script_of_a_page_carries_the_number`, `every_answer_has_them` |
+| Our page shown inside another | No page may be framed | `every_answer_has_them` |
+| The next person at the computer | Pages are never stored on it; an idle session ends | `every_answer_has_them` |
+| A formula in the exported Activity log, run by a spreadsheet | No cell starts as one | `no_cell_is_a_formula` |
+| A tab left on another company | It is refused, and reloads into the current one | `a_tab_still_on_the_old_company_is_refused_and_reloads_into_the_current_one` |
+
+### Between companies
+
+| Threat | What stops it | Proof |
+|---|---|---|
+| Another company's id in an address or a form | Every company query runs inside the guard; the database refuses what the code forgets; the answer is a 404 | `company_a_never_reaches_company_b`, `every_route_is_in_the_sweep`, `company_tables_have_forced_row_level_security` |
+| A query that skips the guard | Without a company, the database gives no rows; the app's login has no special powers | `tests/tenancy.rs`, `the_app_role_is_an_acceptable_login`, `table_rights_are_exactly_as_designed` |
+| A job for the wrong company | A job carries its company and works inside the guard | `a_scan_job_for_the_wrong_company_touches_nothing` |
+
+### Inside a company
+
+| Threat | What stops it | Proof |
+|---|---|---|
+| Doing what a role or a level does not allow | The ability and the Folder's level are checked on every route, in the database's own words | `a_role_without_the_ability_reaches_nothing`, `each_level_reaches_what_it_allows_and_no_more`, `tests/folder_model.rs` |
+| Learning that something hidden exists | Counts, lists, names, the log and error answers leave it out | `tests/no_hints.rs`, `a_confidential_folder_leaves_no_trace_for_an_admin_outside_it` |
+| An admin opens a Confidential folder unnoticed | They must add themselves, or give someone a role that opens it; the people who manage it are told by email | `tests/confidential_pages.rs`, `tests/confidential_notices.rs` |
+| Giving oneself more rights | Nobody changes their own role; role changes need the password again and are logged | `tests/roles.rs`, `tests/roles_page.rs` |
+| Hiding what was done | Entries are written with the change or the change fails; the app can neither alter nor delete them; each is chained to the one before | `tests/hash_chain.rs`, `only_one_function_adds_to_each_log`, `the_app_deletes_and_blanks_nothing_directly` |
+| Deleting for good by mistake or in anger | Trash first; then an admin who manages the Folder, the password again, and a reason that stays | `a_permanent_delete_needs_all_of_it` |
+| Two people at the same moment slip past a rule | Such changes take turns | `scripts/large/at-once.cjs` |
+
+### Files
+
+| Threat | What stops it | Proof |
+|---|---|---|
+| A program sent as a PDF | The worker looks at the file itself, not at its name; it stays in quarantine until then | `tests/uploads.rs` |
+| Filling our storage | A signed address takes one part of its exact size, for 15 minutes; a file has a largest size | `an_address_is_for_a_part_of_its_own_size` |
+| A file changed after it was checked | Originals never change and keep their SHA-256; the web server has no keys to them | `tests/versions.rs`, `each_unsafe_setting_is_named` |
+| A signed PDF broken by us | It is never rewritten | `tests/signatures.rs` |
+
+### Our side
+
+| Threat | What stops it | Proof |
+|---|---|---|
+| Our staff read clients' Documents | The console shows sizes and members, never content; staff belong to no company | `no_console_route_shows_document_content`, `a_company_member_never_becomes_staff` |
+| Our staff act unseen | Every console action is in the Security log, which the app cannot read or change | `every_console_action_is_logged`, `the_app_adds_rows_but_cannot_read_change_or_delete_them` |
+| A server started with a developer's settings | `production:check` names each unsafe one, `db:check-login` a login that is too strong; both are in the [release list](../../RELEASING.md) | `each_unsafe_setting_is_named`, `a_superuser_login_is_refused` |
+| Typed text or secrets in logs | Log rows hold ids; typed text is only in the part that can be erased | `no_log_row_holds_a_title_filename_detail_or_name` |
+| A bad dependency, or a secret in the code | Exact versions, advisories, licences, provenance, code scanning and a scan of the whole history, on every push | `.github/workflows/ci.yml`, `.github/workflows/codeql.yml` |
+
+## 4. What hosting must add
+
+Each belongs to the item that builds it, and is checked in Gate A.
+
+| What | Why | Item |
+|---|---|---|
+| The balancer overwrites, or adds to the end of, `X-Forwarded-For`, and sends `X-Forwarded-Proto` | The app believes what it says | W7.7 |
+| Nobody reaches the app, the database or the documents bucket past the balancer | Every check in front of them would be skipped | W7.7 |
+| Access logs leave out the addresses under `/invitations/` and `/reset-password/` | Such an address is the key itself until it is used | W7.7 |
+| A limit on requests for each address, before the app | Pages for signed-in people have no limit of their own | W7.7 |
+| Parts of files nobody finished are deleted | They fill quarantine otherwise | W3.3 |
+| Every file is scanned for viruses before anyone sees it | Until then only its type and size are checked | W3.3 |
+| Files are opened by tools shut away from the rest | A file made to break its reader is then alone with it | W3.4 |
+| The outside copy of both logs, and a daily digest | An operator with the database's owner login could still rewrite it | W5.2, W5.5 |
+| Backups encrypted, their keys elsewhere, and restores tried | A backup is the whole database | W7.5 |
+
+## 5. Accepted for now
+
+| What | Why |
+|---|---|
+| The name an admin types for someone they invite is in our email | Only companies we know can send one, 20 an hour for each person, and each is logged |
+| Someone with an account can start many uploads | They are known, each is recorded under their name, and unfinished ones go with W3.3 |
+| Inline styles are allowed by the content policy | The notification library needs them; scripts stay ours alone (D-170) |
+| Someone who may open a Document can photograph the screen | No software stops it; the Activity log says who opened it |

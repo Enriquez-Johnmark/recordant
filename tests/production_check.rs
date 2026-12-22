@@ -1,0 +1,287 @@
+//! Q6 (D-177): `production:check` passes the settings a server should have
+//! and names each one that is unsafe; the visitor's address comes from the
+//! load balancer alone.
+
+use std::collections::BTreeMap;
+
+use app::production::{Addresses, Server, problems};
+use app::testing::fixtures;
+use laravel::db;
+use laravel::testing::prelude::*;
+
+/// What a web server in production is given.
+const WEB: [(&str, &str); 18] = [
+    ("APP_ENV", "production"),
+    ("APP_DEBUG", "false"),
+    ("APP_URL", "https://app.recordant.test"),
+    ("LOG_LEVEL", "info"),
+    ("SESSION_DRIVER", "database"),
+    ("SESSION_LIFETIME", "60"),
+    ("BCRYPT_ROUNDS", "12"),
+    ("CACHE_STORE", "database"),
+    ("QUEUE_CONNECTION", "database"),
+    ("MAIL_MAILER", "resend"),
+    ("RESEND_API_KEY", "a-key"),
+    ("MAIL_FROM_ADDRESS", "no-reply@recordant.test"),
+    ("STORAGE_ENDPOINT", "https://storage.recordant.test"),
+    ("QUARANTINE_ACCESS_KEY_ID", "a-key"),
+    ("QUARANTINE_SECRET_ACCESS_KEY", "SECRET-Q6"),
+    ("DOCUMENTS_ACCESS_KEY_ID", ""),
+    ("DOCUMENTS_SECRET_ACCESS_KEY", ""),
+    ("TRUSTED_PROXIES", "10.0.0.5, 10.1.0.0/16"),
+];
+
+/// The problems found with `changed` in place of the safe settings.
+fn found(changed: &[(&'static str, &'static str)], worker: bool) -> Vec<String> {
+    let mut settings = BTreeMap::from(WEB);
+    settings.extend(changed.iter().copied());
+    let env = laravel::config::Env::from_iter(settings);
+    let mut config = laravel::config::Config::from_env(&env);
+    config.discover("app", &env);
+    let server = if worker {
+        Server::ScanWorker
+    } else {
+        Server::Web
+    };
+    problems(&config, server)
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Neither is in `WEB`, so that nothing passes for want of them.
+const DATABASE: (&str, &str) = (
+    "DATABASE_URL",
+    "postgres://recordant_app:SECRET-Q6@db.recordant.test/recordant?sslmode=verify-full",
+);
+const KEY: (&str, &str) = (
+    "APP_KEY",
+    "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+);
+
+#[test]
+fn a_server_set_up_right_has_no_problem() {
+    assert_eq!(found(&[DATABASE, KEY], false), Vec::<String>::new());
+
+    let worker = [
+        DATABASE,
+        KEY,
+        ("DOCUMENTS_ACCESS_KEY_ID", "a-key"),
+        ("DOCUMENTS_SECRET_ACCESS_KEY", "SECRET-Q6"),
+        // Nobody calls the worker, so nothing stands in front of it.
+        ("TRUSTED_PROXIES", ""),
+    ];
+    assert_eq!(found(&worker, true), Vec::<String>::new());
+
+    // Its own storage, and AWS, which needs no address.
+    for safe in [
+        ("APP_ENV", "staging"),
+        ("SESSION_SAME_SITE", "strict"),
+        ("SESSION_LIFETIME", "15"),
+        ("CACHE_STORE", "redis"),
+        ("QUEUE_CONNECTION", "sqs"),
+        ("MAIL_MAILER", "ses"),
+        ("LOG_LEVEL", "warn,app=info"),
+        ("STORAGE_ENDPOINT", ""),
+    ] {
+        assert_eq!(
+            found(&[DATABASE, KEY, safe], false),
+            Vec::<String>::new(),
+            "{safe:?}"
+        );
+    }
+}
+
+/// One unsafe setting at a time: it alone is named.
+#[test]
+fn each_unsafe_setting_is_named() {
+    const URL: &str = "postgres://recordant_app:SECRET-Q6@db.recordant.test/recordant";
+    let require: &'static str = Box::leak(format!("{URL}?sslmode=require").into_boxed_str());
+    // The last one is the one that counts.
+    let twice: &'static str =
+        Box::leak(format!("{URL}?sslmode=verify-full&sslmode=disable").into_boxed_str());
+    for (name, value, start) in [
+        ("APP_ENV", "local", "APP_ENV"),
+        ("APP_ENV", "testing", "APP_ENV"),
+        ("APP_ENV", "Production", "APP_ENV"),
+        ("APP_DEBUG", "true", "APP_DEBUG"),
+        ("APP_KEY", "", "APP_KEY"),
+        ("APP_URL", "http://app.recordant.test", "APP_URL"),
+        ("APP_URL", "https://localhost", "APP_URL"),
+        ("APP_URL", "https://127.0.0.1", "APP_URL"),
+        ("LOG_LEVEL", "debug", "LOG_LEVEL"),
+        ("LOG_LEVEL", "info,laravel::request=debug", "LOG_LEVEL"),
+        ("LOG_LEVEL", "TRACE", "LOG_LEVEL"),
+        ("SESSION_DRIVER", "cookie", "SESSION_DRIVER"),
+        ("SESSION_LIFETIME", "61", "SESSION_LIFETIME"),
+        ("SESSION_SECURE_COOKIE", "false", "SESSION_SECURE_COOKIE"),
+        ("SESSION_HTTP_ONLY", "false", "SESSION_SECURE_COOKIE"),
+        ("SESSION_SAME_SITE", "none", "SESSION_SAME_SITE"),
+        ("SESSION_DOMAIN", "recordant.test", "SESSION_DOMAIN"),
+        ("BCRYPT_ROUNDS", "11", "BCRYPT_ROUNDS"),
+        ("CACHE_STORE", "memory", "CACHE_STORE"),
+        ("CACHE_STORE", "discard", "CACHE_STORE"),
+        ("QUEUE_CONNECTION", "sync", "QUEUE_CONNECTION"),
+        ("QUEUE_CONNECTION", "discard", "QUEUE_CONNECTION"),
+        ("MAIL_MAILER", "log", "MAIL_MAILER"),
+        (
+            "MAIL_FROM_ADDRESS",
+            "no-reply@example.com",
+            "MAIL_FROM_ADDRESS",
+        ),
+        ("DATABASE_URL", URL, "DATABASE_URL"),
+        ("DATABASE_URL", require, "DATABASE_URL"),
+        ("DATABASE_URL", twice, "DATABASE_URL"),
+        (
+            "STORAGE_ENDPOINT",
+            "http://storage.recordant.test",
+            "STORAGE_ENDPOINT",
+        ),
+        ("QUARANTINE_ACCESS_KEY_ID", "", "QUARANTINE_ACCESS_KEY_ID"),
+        (
+            "QUARANTINE_SECRET_ACCESS_KEY",
+            "",
+            "QUARANTINE_ACCESS_KEY_ID",
+        ),
+        (
+            "DOCUMENTS_ACCESS_KEY_ID",
+            "a-key",
+            "DOCUMENTS_ACCESS_KEY_ID",
+        ),
+        (
+            "DOCUMENTS_SECRET_ACCESS_KEY",
+            "a-key",
+            "DOCUMENTS_ACCESS_KEY_ID",
+        ),
+        ("TRUSTED_PROXIES", "", "TRUSTED_PROXIES"),
+    ] {
+        let problems = found(&[DATABASE, KEY, (name, value)], false);
+        assert_eq!(problems.len(), 1, "{name}={value}: {problems:?}");
+        assert!(
+            problems[0].starts_with(start),
+            "{name}={value}: {problems:?}"
+        );
+    }
+
+    // The worker needs both keys to the documents bucket.
+    for missing in ["DOCUMENTS_ACCESS_KEY_ID", "DOCUMENTS_SECRET_ACCESS_KEY"] {
+        let mut keys = vec![
+            DATABASE,
+            KEY,
+            ("DOCUMENTS_ACCESS_KEY_ID", "a-key"),
+            ("DOCUMENTS_SECRET_ACCESS_KEY", "SECRET-Q6"),
+        ];
+        keys.push((missing, ""));
+        let problems = found(&keys, true);
+        assert_eq!(problems.len(), 1, "{missing}: {problems:?}");
+        assert!(problems[0].contains("must be set"), "{problems:?}");
+    }
+}
+
+fn unsafe_server() -> Application {
+    app::testing::configure()
+        .with_envs([
+            ("QUARANTINE_ACCESS_KEY_ID", "KEY-Q6"),
+            ("QUARANTINE_SECRET_ACCESS_KEY", "SECRET-Q6"),
+            ("DOCUMENTS_ACCESS_KEY_ID", "KEY-Q6"),
+            ("DOCUMENTS_SECRET_ACCESS_KEY", "SECRET-Q6"),
+        ])
+        .create()
+}
+
+/// The settings of the tests themselves are unsafe: the command says so,
+/// ends with 1, and shows no setting's value.
+#[laravel::test(app = unsafe_server)]
+async fn the_command_fails_on_unsafe_settings_and_shows_no_value(app: Application) {
+    let web = app.command("production:check").await;
+    web.assert_exit_code(1)
+        .assert_error_output_contains("APP_DEBUG must be false")
+        .assert_error_output_contains(
+            "DOCUMENTS_ACCESS_KEY_ID and DOCUMENTS_SECRET_ACCESS_KEY must not be here",
+        )
+        .assert_error_output_missing("KEY-Q6")
+        .assert_error_output_missing("SECRET-Q6");
+
+    let worker = app.command_args(["production:check", "--worker"]).await;
+    worker
+        .assert_exit_code(1)
+        .assert_error_output_contains("APP_DEBUG must be false")
+        .assert_error_output_missing("DOCUMENTS_ACCESS_KEY_ID")
+        .assert_error_output_missing("TRUSTED_PROXIES");
+}
+
+#[test]
+fn only_addresses_and_networks_can_be_trusted() {
+    let read = |list: &str| list.parse::<Addresses>();
+    let some = read(" 10.0.0.5, 10.1.0.0/16 ,2001:db8::/32,").expect("three");
+    assert_eq!(
+        some.iter().collect::<Vec<_>>(),
+        ["10.0.0.5", "10.1.0.0/16", "2001:db8::/32"]
+    );
+    for anyone in ["*", "0.0.0.0/0", "::/0", "10.0.0.5,*"] {
+        assert!(read(anyone).is_err(), "{anyone}");
+    }
+    for wrong in [
+        "balancer.internal",
+        "10.0.0.0/33",
+        "10.0.0.0/",
+        "10.0.0",
+        "::/129",
+    ] {
+        assert!(read(wrong).is_err(), "{wrong}");
+    }
+}
+
+fn behind_a_balancer() -> Application {
+    app::testing::configure()
+        .with_env("TRUSTED_PROXIES", "10.0.0.5,10.1.0.0/16")
+        .create()
+}
+
+/// The address the Security log has for a wrong password sent from `peer`,
+/// which says it came for `visitor`.
+async fn logged(app: &Application, peer: [u8; 4], visitor: &str) -> laravel::Result<String> {
+    app.post("/login")
+        .with_ip(peer)
+        .header("x-forwarded-for", visitor)
+        .form([("email", "rosa@luzon.test"), ("password", "not it")])
+        .await
+        .assert_invalid(&["email"]);
+    let ip: Option<String> =
+        db::query!("SELECT host(ip) FROM security_log ORDER BY id DESC LIMIT 1")
+            .scalar()
+            .await?;
+    Ok(ip.expect("an address"))
+}
+
+/// The sign-in limits and the log go by the visitor's address: the one the
+/// balancer gives, never one a visitor makes up.
+#[laravel::test(app = behind_a_balancer)]
+async fn only_the_balancer_says_who_is_asking(app: Application) -> laravel::Result<()> {
+    fixtures::user("Rosa", "rosa@luzon.test").await?;
+
+    for balancer in [[10, 0, 0, 5], [10, 1, 200, 9]] {
+        assert_eq!(logged(&app, balancer, "203.0.113.7").await?, "203.0.113.7");
+        // What the visitor sent along comes first, and is not believed.
+        assert_eq!(
+            logged(&app, balancer, "198.51.100.1, 203.0.113.8").await?,
+            "203.0.113.8"
+        );
+    }
+    for stranger in [[10, 0, 0, 6], [203, 0, 113, 9]] {
+        let itself = stranger.map(|part| part.to_string()).join(".");
+        assert_eq!(logged(&app, stranger, "203.0.113.7").await?, itself);
+    }
+    Ok(())
+}
+
+/// Unless told of a balancer, the app believes nobody.
+#[laravel::test]
+async fn nobody_is_trusted_by_default(app: Application) -> laravel::Result<()> {
+    fixtures::user("Rosa", "rosa@luzon.test").await?;
+    assert_eq!(
+        logged(&app, [127, 0, 0, 1], "203.0.113.7").await?,
+        "127.0.0.1"
+    );
+    Ok(())
+}

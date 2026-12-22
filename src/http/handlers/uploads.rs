@@ -101,6 +101,12 @@ pub async fn arriving(
 }
 
 impl Upload {
+    /// How many bytes `part` has: the last one has what is left.
+    fn part_bytes(&self, part: i32) -> i64 {
+        self.part_size
+            .min(self.size_bytes - i64::from(part - 1) * self.part_size)
+    }
+
     pub fn part_count(&self) -> i32 {
         i32::try_from((self.size_bytes + self.part_size - 1) / self.part_size).unwrap_or(i32::MAX)
     }
@@ -330,6 +336,9 @@ pub async fn sign_parts(
             .key(&upload.storage_key)
             .upload_id(&upload.s3_upload_id)
             .part_number(part)
+            // Signed too, so the address takes this part and nothing bigger:
+            // storage would otherwise accept 5 GB on each (Q6, D-177).
+            .content_length(upload.part_bytes(part))
             .presigned(PresigningConfig::expires_in(PART_URL_LIFETIME).map_err(s3_error)?)
             .await
             .map_err(s3_error)?;

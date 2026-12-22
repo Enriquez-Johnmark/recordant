@@ -18,6 +18,7 @@ There is no production yet: hosting is not chosen (CT-08). Lines marked **(host)
 - [ ] The build that will go to production is on staging: the same files, not a second build. **(host)**
 - [ ] `migrate` ran as the owner, never as the app's login.
 - [ ] `db:check-login` passes for the web server's login and for the worker's.
+- [ ] `production:check` passes with the web server's settings, and `production:check --worker` with the worker's.
 - [ ] Smoke tests, as a member of a made-up company: sign in with a second step, upload a file, see it checked, file it, open it, find its entry in the Activity log. Then sign in to a second made-up company and see none of it. (Download and search join the list with W3.6 and W4.4.)
 - [ ] The previous release is put back on staging and works with the new database, then the new one again. **(host)**
 
@@ -26,7 +27,7 @@ There is no production yet: hosting is not chosen (CT-08). Lines marked **(host)
 - [ ] A backup point is taken, and its time is written down. **(host)**
 - [ ] The scan and mail workers are stopped, after the job in hand.
 - [ ] `migrate` runs as the owner. If it fails, stop: each migration is applied whole or not at all, and the old release still works.
-- [ ] `db:check-login` passes for both logins.
+- [ ] `db:check-login` passes for both logins, and `production:check` for both servers' settings.
 - [ ] The web server, both workers and the scheduler run the new release. **(host)**
 - [ ] The smoke tests pass in our own test company.
 

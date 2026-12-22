@@ -43,6 +43,7 @@ activity      | activity activity_page activity_words document_page access_log r
 versions      | versions version_states version_marking version_labels new_versions trash permanent_delete document_page inbox
 storage       | uploads versions signatures headers permanent_delete
 trash         | trash trash_rules permanent_delete activity_words
+production    | production_check
 invitations   | invitations invitation_links invitation_records confidential_notices
 folders       | folder_changes folders folder_pages confidential_pages confidential_folders
 relations     | related_documents

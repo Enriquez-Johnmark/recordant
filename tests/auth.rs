@@ -189,6 +189,12 @@ async fn first_sign_in_enrols_an_authenticator(app: Application) -> laravel::Res
         .and_then(|v| v.as_str())
         .expect("secret prop")
         .to_owned();
+    // It waits encrypted, so whoever reads the sessions cannot make codes
+    // (Q6, D-177).
+    setup.assert_session_where("mfa.setup_secret", |stored: String| {
+        !stored.contains(&secret)
+            && laravel::crypt::decrypt_string(&stored).is_ok_and(|opened| opened == secret)
+    });
 
     let code = mfa::code_at(&secret, mfa::now())?;
     let enrolled = app

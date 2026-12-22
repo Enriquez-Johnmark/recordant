@@ -4,6 +4,7 @@ use laravel::schedule::{self, Schedule};
 
 pub mod activity_chain;
 pub mod database_login;
+pub mod production_settings;
 pub mod retention;
 pub mod staff;
 pub mod two_step;

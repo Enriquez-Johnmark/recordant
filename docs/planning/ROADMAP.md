@@ -2962,7 +2962,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 
 #### Q6 — Security verification
 
-**Status:** Partly done · **Starts in:** Stage 0 · **Decisions:** D-047, D-051, D-052, D-058, D-103, D-138, RK-77 · **Depends on:** Q1
+**Status:** Partly done · **Starts in:** Stage 0 · **Decisions:** D-047, D-051, D-052, D-058, D-103, D-138, D-170, D-177, RK-77 · **Depends on:** Q1
 
 **Objective:** Known weaknesses in our code, our dependencies and our servers are found automatically, and the app is attacked on purpose before clients use it.
 
@@ -2994,6 +2994,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 - [ ] Container image scanning in CI (from W3.4).
 - [x] Header and cookie tests in CI (`tests/headers.rs`, D-170): the content policy, HSTS, frames, referrer, copies, and `Secure`, `HttpOnly` and `SameSite`.
 - [x] Authorisation matrix in CI (`tests/isolation.rs`): every route with another company's ids, by a role without the ability it needs, and every route that takes something in a Folder at every level, by admins and by people with only `use`.
+- [x] Threat model of Stages 1 and 2 and what was built early ([THREAT-MODEL.md](THREAT-MODEL.md), D-177), each defence with its test; read again when a stage starts. `production:check` for a server's settings (`tests/production_check.rs`).
 - [ ] ZAP baseline on staging deploys.
 - [ ] Before Gate B: external security review done; no open critical or high findings.
 

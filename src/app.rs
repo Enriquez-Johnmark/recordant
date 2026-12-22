@@ -6,6 +6,7 @@ use laravel::validation::PasswordRule;
 
 use crate::http::middleware::{HandleInertiaRequests, remember_origin, safe_headers, without_nul};
 use crate::models::User;
+use crate::production::Proxies;
 use crate::{passwords, routes};
 
 laravel::db::migrations!(fn migrations = "database/migrations");
@@ -24,7 +25,10 @@ pub fn configure() -> ApplicationBuilder {
         .with_routing(|routing, _| {
             routing.web(routes::web::routes);
         })
-        .with_middleware(|middleware, _| {
+        .with_middleware(|middleware, config| {
+            // The balancer's word for who is asking, and no one else's (Q6,
+            // D-177).
+            middleware.trust_proxies(config.section::<Proxies>().addresses.iter());
             // Before the framework trims text and empties blanks (Q4, D-167).
             middleware.prepend(without_nul);
             // Every answer, error pages and files included (Q6, D-170).

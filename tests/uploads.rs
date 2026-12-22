@@ -14,6 +14,7 @@ use app::models::User;
 use app::storage::Storage;
 use app::testing::fixtures;
 use aws_sdk_s3::types::{CompletedMultipartUpload, CompletedPart};
+use hmac::{Hmac, Mac};
 use laravel::db;
 use laravel::queue;
 use laravel::str::Ulid;
@@ -49,6 +50,65 @@ async fn sign(app: &Application, user: &User, id: &str, parts: &[i32]) -> Vec<St
         // Whoever comes by an address later cannot send with it.
         .inspect(|url| assert!(url.contains("X-Amz-Expires=900&"), "15 minutes: {url}"))
         .collect()
+}
+
+/// What storage works out for a part of `length` bytes sent to `url`, with
+/// the tests' secret key: it takes the part when the address carries this.
+fn signature(url: &str, length: usize) -> String {
+    let sign = |key: &[u8], text: &str| {
+        let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("any length will do");
+        mac.update(text.as_bytes());
+        mac.finalize().into_bytes().to_vec()
+    };
+    let (address, query) = url.split_once('?').expect("a query");
+    let path = address.strip_prefix(ENDPOINT).expect("our storage");
+    let host = ENDPOINT.strip_prefix("http://").expect("http");
+    let mut query: Vec<&str> = query
+        .split('&')
+        .filter(|one| !one.starts_with("X-Amz-Signature="))
+        .collect();
+    query.sort_unstable();
+    let time = query
+        .iter()
+        .find_map(|one| one.strip_prefix("X-Amz-Date="))
+        .expect("a time");
+    let request = format!(
+        "PUT\n{path}\n{}\ncontent-length:{length}\nhost:{host}\n\ncontent-length;host\nUNSIGNED-PAYLOAD",
+        query.join("&")
+    );
+    let day = &time[..8];
+    let text = format!(
+        "AWS4-HMAC-SHA256\n{time}\n{day}/us-east-1/s3/aws4_request\n{}",
+        hex::encode(Sha256::digest(request))
+    );
+    let key = ["us-east-1", "s3", "aws4_request"]
+        .iter()
+        .fold(sign(b"AWS4test", day), |key, part| sign(&key, part));
+    hex::encode(sign(&key, &text))
+}
+
+/// A part's address takes that part's bytes and no more, so nobody fills
+/// our storage with one (Q6, D-177). The test's storage checks no
+/// signature, so this does.
+#[laravel::test(app = app_with_storage)]
+async fn an_address_is_for_a_part_of_its_own_size(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let alice = member().await?;
+    let started = app
+        .post("/uploads")
+        .acting_as(&alice)
+        .json(json!({ "filename": "plan.pdf", "mime_type": "application/pdf", "size": 11 * MIB }))
+        .await;
+    let id = started.json()["id"].as_str().expect("id").to_owned();
+
+    let urls = sign(&app, &alice, &id, &[1, 2, 3]).await;
+    for (url, length) in urls.iter().zip([5 * MIB, 5 * MIB, MIB]) {
+        let ours = format!("X-Amz-Signature={}", signature(url, length));
+        assert!(url.contains(&ours), "{length} bytes: {url}");
+    }
+    Ok(())
 }
 
 #[laravel::test(app = app_with_storage)]

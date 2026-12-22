@@ -13,6 +13,8 @@ use laravel::testing::prelude::*;
 use serde_json::json;
 use support::storage::app_with_storage;
 
+const ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+
 /// The number the policy's scripts carry.
 fn nonce(response: &TestResponse) -> String {
     let policy = header(response, "content-security-policy");
@@ -162,6 +164,58 @@ async fn the_session_cookie_is_ours_alone(app: Application) {
             "{cookie}"
         );
     }
+}
+
+/// Another site cannot make a signed-in person's browser do anything here:
+/// every route that changes something refuses what another site sends, before
+/// anyone is asked who they are (Q6, D-177). A new route is covered at once.
+#[laravel::test]
+async fn no_route_that_changes_something_answers_another_site(
+    app: Application,
+) -> laravel::Result<()> {
+    let rosa = fixtures::user("Rosa", "rosa@luzon.test").await?;
+    let company = fixtures::company("Luzon Freight", "luzon").await?;
+    fixtures::member(company, rosa.id, "Admin").await?;
+    let ways_in: Vec<(String, String)> = app
+        .routes()
+        .iter()
+        // The framework's own, called by a server: it takes a signed
+        // address and knows no session.
+        .filter(|route| route.uri != "/_workflow/resume")
+        .flat_map(|route| {
+            let address: Vec<&str> = route
+                .uri
+                .split('/')
+                .map(|part| if part.starts_with('{') { ID } else { part })
+                .collect();
+            let address = address.join("/");
+            route
+                .methods
+                .iter()
+                .map(|method| method.as_str().to_owned())
+                .filter(|method| method != "GET" && method != "HEAD")
+                .map(move |method| (method, address.clone()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(ways_in.len() > 80, "{} routes", ways_in.len());
+
+    for (method, address) in ways_in {
+        // Another site, and one that shares our domain.
+        for site in ["cross-site", "same-site"] {
+            app.request(method.parse()?, &address)
+                .acting_as(&rosa)
+                .header("sec-fetch-site", site)
+                .header("accept", "application/json")
+                .await
+                .assert_status(403)
+                // Named, so no other refusal passes for this one.
+                .assert_header("x-csrf-error", "token-mismatch");
+        }
+    }
+    // Its own page may.
+    app.post("/logout").acting_as(&rosa).await.assert_guest();
+    Ok(())
 }
 
 /// Where the policy lets a page send parts is where their signed addresses

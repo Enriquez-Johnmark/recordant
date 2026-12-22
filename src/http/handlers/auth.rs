@@ -578,11 +578,11 @@ pub async fn show_setup(session: Session) -> laravel::Result<Response> {
         return Ok(Redirect::to("/login/mfa").into_response());
     }
 
-    let secret = match session.get::<String>(SETUP_SECRET) {
+    let secret = match setup_secret(&session)? {
         Some(secret) => secret,
         None => {
             let secret = mfa::new_secret();
-            session.put(SETUP_SECRET, &secret);
+            session.put(SETUP_SECRET, crypt::encrypt_string(&secret)?);
             secret
         }
     };
@@ -595,6 +595,15 @@ pub async fn show_setup(session: Session) -> laravel::Result<Response> {
         },
     )
     .into_response())
+}
+
+/// The new app's secret, waiting for its first code. Encrypted, as it is once
+/// it is in use (D-144): whoever reads the sessions table cannot make codes.
+fn setup_secret(session: &Session) -> laravel::Result<Option<String>> {
+    session
+        .get::<String>(SETUP_SECRET)
+        .map(|stored| crypt::decrypt_string(&stored))
+        .transpose()
 }
 
 pub async fn confirm_setup(
@@ -610,7 +619,7 @@ pub async fn confirm_setup(
         return Ok(Redirect::to("/login/mfa"));
     }
     refuse_if_locked(&session, &user).await?;
-    let Some(secret) = session.get::<String>(SETUP_SECRET) else {
+    let Some(secret) = setup_secret(&session)? else {
         return Ok(Redirect::to("/mfa/setup"));
     };
 

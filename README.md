@@ -113,13 +113,21 @@ Run `migrate` with `DATABASE_URL` set to the owner, then set the web server's an
 
 `scripts/check-managed-postgres.sh` runs this whole sequence on every CI run.
 
+Then check that the server's settings are safe for clients (Q6, D-177). It fails, and names each one that is not, for a developer's settings such as error pages with the code in them, mail written to the log or a database connection without TLS; it never shows a value. The scan worker's own settings are checked with `--worker`:
+
+```bash
+./target/debug/recordant production:check
+```
+
+Set `TRUSTED_PROXIES` to the load balancer's addresses: the sign-in limits and both logs go by the visitor's address, which only those addresses may give.
+
 ## Test it
 
 ```bash
 REQUIRE_STORAGE=1 cargo test --locked
 ```
 
-601 Rust tests, 101 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
+609 Rust tests, 101 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -311,6 +319,7 @@ GitHub runs it on what a push changed, and on all of it weekly: [`.github/workfl
 | `database/sql/` | Tables, forced row-level security, write-once triggers, roles and grants (`0004_ulid_keys.sql` is the current table shape; `0005_fail_closed.sql` makes a missing company an error) |
 | `database/provision.sql` | Roles and database an administrator creates once per environment |
 | `src/console/database_login.rs` | `db:check-login`: refuses a database login that could escape isolation |
+| `src/production.rs`, `src/console/production_settings.rs` | `production:check`: names each setting that is not safe for production, and which addresses may say whose request they pass on (Q6, D-177) |
 | `src/http/handlers/account.rs` | The Account page at `/account` (W1.7, D-141): the person's signed-in devices, signing out the others, and changing the password; both ask for the current password |
 | `src/console/staff.rs`, `src/http/handlers/console.rs` | Our staff: `staff:create <email> <name>` makes a staff account, and the staff console at `/console` lists, creates, suspends and reactivates companies through the console's database functions, without reading document content (W1.1), and invites a new company's first admin (W1.4). Anyone who is not staff gets a 404 there |
 | `src/invitations.rs`, `src/http/handlers/people.rs`, `src/http/handlers/invitations.rs` | Invitations (W1.4, D-145): admins invite people by email from the People page (`/people`); the link (`/invitations/{token}`) works once, for 7 days, and lets a new person set a password and go on to two-step setup, or someone with an account sign in and join |
