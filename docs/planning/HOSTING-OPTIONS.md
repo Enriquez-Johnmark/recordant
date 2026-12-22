@@ -1,8 +1,72 @@
 # Hosting options (CT-08)
 
-**Prepared 22 December 2026 for the project owner. Nothing here is decided, signed up for or bought.** The requirements are those of [Section 14 §6.1](sections/14-storage-and-server-requirements.md) (D-125).
+**Decided 22 December 2026: OVHcloud Asia, in Singapore (D-182), by the project owner.** What follows first is how OVHcloud meets the requirements of [Section 14 §6.1](sections/14-storage-and-server-requirements.md) (D-125). It was not among the options first compared; that comparison is kept below. Nothing is signed up for or bought.
 
-## Recommendation
+## OVHcloud Singapore against the requirements
+
+From OVHcloud's own pages, read on 22 December 2026. Nothing has been tried there yet.
+
+| Need | OVHcloud Singapore | Meets it |
+|---|---|---|
+| Files: versions, old ones deleted after 35 days, unfinished uploads cleaned up | Documented | Yes |
+| Files nobody can delete early | Compliance mode, "by any user, including administrators" | Yes |
+| Files encrypted with the provider's keys | Yes, when asked for (SSE-OMK) | Yes |
+| Managed PostgreSQL 16 to 18 with our own roles, `unaccent` and `pg_trgm` | Yes. Its administrator is no superuser, which our setup script now allows for | Yes |
+| **Restore the database to any minute of the last 35 days** | **2, 14 or 30 days, by plan** | **No** |
+| Separate processing server | Ordinary servers with 16 GB | Yes |
+| **Locked copies in a second region under a second account** | No Tokyo. **Sydney** or Mumbai. Copying to another account is not described, so our own nightly job does it | Yes, with work |
+| **Downloads through a CDN that adds our headers** | None shown that does this near Singapore | **No**; our own server can do it |
+| **Firewall and limits per visitor before the app** | Its web firewall runs only in France, and has no limits per visitor yet | **No**; our own front server can do it |
+| **Sending email** | No service for an app's emails was found | **No**; another company sends them |
+| Rebuilt from code | Yes (OpenStack and an API) | Yes |
+
+### What must be set differently from its defaults
+
+- **Database copies go to Canada** unless another region is named. Name Sydney.
+- **A save is confirmed before it is on the disk** (`synchronous_commit` is off). `database/provision.sql` now turns it on for our logins, and CI checks it.
+- **Slow queries are logged with the values in them**, which could put search terms and names in a log (D-067). Turn it off with `log_min_duration_statement`.
+- **Encryption of files** is asked for on each bucket.
+- If the database's main machine fails, the last moments before it can still be lost: its standby is always slightly behind. This is within D-079 (5 minutes). Both machines are in the same place in Singapore.
+
+### Cost
+
+US dollars a month from OVHcloud's price list for Asia, before tax, at ₱64.25. The database has a standby from the start, because the plan without one keeps 2 days of history and promises no uptime.
+
+| | Pilot | First paying clients | About 20 companies |
+|---|---|---|---|
+| Web servers (8 GB) | 44 (one) | 88 (two) | 88 (two) |
+| Processing server (16 GB, 4 processors) | 88 | 88 | 88 |
+| PostgreSQL with standby, 14 days | 168 (4 GB) | 168 (4 GB) | 334 (7 GB) |
+| Load balancer, gateway, addresses | 14 | 14 | 31 |
+| Files and copies in both regions | 3 | 3 | 10 |
+| Logs, email, error reports (other companies) | 6 | 32 | 42 |
+| Staging, its database always on | 102 | 102 | 102 |
+| **Together** (rounded) | **≈ 426 (₱27,300)** | **≈ 496 (₱31,900)** | **≈ 696 (₱44,700)** |
+
+30 days of history instead of 14 costs about $88 a month more at the pilot, and $167 at 20 companies. The pilot costs more than on AWS mostly because its database has a standby. Traffic out of Singapore is free up to 1 TB a month. The price list shows a 9% tax for Asia; whether that or Philippine VAT applies to us is a question for OVHcloud and the accountant.
+
+### Waiting for the owner
+
+1. **Database history:** 14 days to the minute, and beside it a locked copy of each day for 35 days and of each month for 120. Changes D-081. *(Recommendation)*
+2. **Locked copies:** in Sydney, under a second OVHcloud account. Changes "Tokyo" in D-080. *(Recommendation)*
+3. **Downloads:** from our own server on the separate download domain, with the headers, and no CDN. Changes D-103. *(Recommendation)*
+4. **Email:** sent by Amazon SES in Singapore, the only other company that then handles personal data. It costs about $1 a month and can receive scan-to-email later (D-094). *(Recommendation)*
+
+### What the owner does
+
+1. Open the OVHcloud Asia account in the company's name, with two-step sign-in, and a second one for the backups.
+2. Ask OVHcloud which tax applies, and for its data processing agreement for Singapore and Sydney.
+3. Set a spending alert at $500 a month.
+4. Choose two domain names: one for the app and one for downloads.
+5. Name who answers alerts (D-087).
+
+### Sources
+
+[Services by region](https://www.ovhcloud.com/asia/public-cloud/regions-availability/), [prices](https://www.ovhcloud.com/asia/public-cloud/prices/) and the [price list](https://ca.api.ovh.com/1.0/order/catalog/public/cloud?ovhSubsidiary=ASIA); [database plans, limits and defaults](https://docs.ovhcloud.com/en/llms/public-cloud-databases-postgresql/llms-full.txt), [database backups](https://docs.ovhcloud.com/en/guides/public-cloud/databases/backups); [storage features](https://docs.ovhcloud.com/en/guides/storage-and-backup/object-storage/s3-s3-compliancy.md), [Object Lock](https://docs.ovhcloud.com/en/guides/storage-and-backup/object-storage/s3-managing-object-lock), [replication](https://docs.ovhcloud.com/en/guides/storage-and-backup/object-storage/s3-asynchronous-replication); [web firewall](https://docs.ovhcloud.com/en/guides/network/ovhcloud-waf/configure-waf.md).
+
+# The comparison made before the choice
+
+## Recommendation at the time
 
 **Amazon Web Services (AWS) in Singapore for everything, with the locked backup copies in Tokyo under a second AWS account.** It is the only option checked that meets every requirement on paper. The cheaper one saves about $90 a month at the pilot, but keeps database history for 14 days instead of the agreed 35, and still needs AWS for the locked copies.
 
@@ -70,7 +134,7 @@ US dollars a month, before tax, each line rounded.
 | Laravel Cloud (OQ-035) | It has Singapore, but not the controls of D-051, D-061 and D-080. |
 | To prove on staging before any real document | The 35-day expiry and the lock, a restore from the copy in Tokyo, the headers on the download address, the extensions `unaccent` and `pg_trgm`, and `production:check`. |
 
-## What the owner does after choosing
+## What the owner would have done on AWS
 
 1. Open the AWS account in the company's name, with the company's card and TIN, and turn on two-step sign-in for the main login. Keep that login for emergencies.
 2. Open the second account, for the backups, from the first.

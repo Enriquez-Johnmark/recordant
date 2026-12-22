@@ -242,6 +242,11 @@ refused_as_app "permission denied for table companies" "INSERT INTO companies (i
 seen=$(as_app -At -c "BEGIN" -c "SELECT set_config('app.company_id', '01KC0000000000000000000ACM', true)" -c "SELECT count(*) FROM memberships" -c "COMMIT" | sed -n 2p)
 [[ "$seen" == 1 ]] || { echo "As the app's login in Acme, expected Acme's 1 membership, saw $seen" >&2; exit 1; }
 
+# A save is on the disk before the app hears of it, on a server set to answer
+# sooner, as OVHcloud's is (D-182).
+admin -c "ALTER DATABASE $DB SET synchronous_commit = off"
+[[ $(as_app -At -c "SHOW synchronous_commit") == on ]] || { echo "The app's login would be told a save is done before it is on the disk." >&2; exit 1; }
+
 # users (W1.11): sign-in finds anyone before a company is chosen; inside a
 # company only its members are visible.
 found=$(as_app -At -c "SELECT email FROM users WHERE email = 'bob@bravo.test'")
@@ -385,4 +390,4 @@ if out=$(DATABASE_URL=$APP_URL cargo run --locked --quiet -- activity:verify "$A
 fi
 grep -q "BROKEN at entry 1 (01KC00000000000000000CHN01): it was changed" <<<"$out" || { echo "activity:verify failed for the wrong reason: $out" >&2; exit 1; }
 
-echo "Managed PostgreSQL check passed: roles provisioned without a superuser, migrations as an ordinary user, isolation and sign-in lookup hold, users are scoped to their company, the console invites first admins, no company means an error, the app's login cannot escape, two Folder moves at once cannot make a loop, two markings at once leave one Official Version, two types named alike at once are refused, and only what is in Trash is deleted permanently, never a Document's last Version by two moves at once, and every Activity log entry is linked to its company's hash chain, one at a time."
+echo "Managed PostgreSQL check passed: roles provisioned without a superuser, migrations as an ordinary user, isolation and sign-in lookup hold, users are scoped to their company, the console invites first admins, no company means an error, the app's login cannot escape, what it saves is on the disk before it hears so, two Folder moves at once cannot make a loop, two markings at once leave one Official Version, two types named alike at once are refused, and only what is in Trash is deleted permanently, never a Document's last Version by two moves at once, and every Activity log entry is linked to its company's hash chain, one at a time."

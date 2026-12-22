@@ -52,6 +52,12 @@ CROSS JOIN LATERAL (VALUES
 WHERE power.wrong
   AND r.rolname IN (:'owner', 'recordant_app', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain') \gexec
 
+-- What the app was told is saved is on the disk: a server may be set to answer
+-- before that (OVHcloud's managed PostgreSQL is), and a crash would then lose
+-- Documents and log entries people had seen saved (D-182).
+ALTER ROLE :"owner" SET synchronous_commit = on;
+ALTER ROLE recordant_app SET synchronous_commit = on;
+
 -- The owner hands the sign-in lookup functions to recordant_lookup, the
 -- staff console's functions to recordant_console, permanent delete's to
 -- recordant_purge and the hash chain's to recordant_chain, during
