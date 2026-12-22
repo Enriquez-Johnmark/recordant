@@ -104,7 +104,7 @@ These come from decisions and are not repeated on each item.
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
 | 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1 and W5.4 are done, before Stage 3, by the owner's choice) |
 | 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | In progress (W6.1 is done; W6.1 and W6.2 come before Stage 3, by the owner's choice) |
-| 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | Pending |
+| 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 comes before Stage 3, by the owner's choice) |
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
 | 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | Pending |
 | 10 | Workflow | W10.1–W10.7 | Approvals, reminders, requests, scan-to-email | Pending |
@@ -307,7 +307,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
-| [W7.1](#w71--company-settings-and-user-admin) | Company settings and user admin | F7.1, F7.2 | W1.8, W4.1 | Pending |
+| [W7.1](#w71--company-settings-and-user-admin) | Company settings and user admin | F7.1, F7.2 | W1.8 | In progress |
 | [W7.2](#w72--usage-page) | Usage page | F7.3 | W4.3, W3.1 | Pending |
 | [W7.3](#w73--company-export-and-exit) | Company export and exit | F7.4, F7.5 | W6.3, W5.4 | Pending |
 | [W7.4](#w74--purge-ledger-restore-marker-and-delete-categories) | Purge ledger, restore marker and delete categories | F7.6, F7.7 | W2.10, W3.1 | Pending |
@@ -1314,6 +1314,7 @@ The reading engine follows D-049 (OCRmyPDF and Tesseract 5, `eng+fil`) until the
 - Per-page text stored as a Derived file; the Original file is never changed.
 - Signed PDFs get a text sidecar only.
 - No cloud OCR: documents never leave our servers for reading.
+- The company setting that turns Cebuano on, on the Company settings page (moved from W7.1, D-165).
 
 **Acceptance criteria**
 - [ ] A scanned Filipino and English page is searchable after processing.
@@ -1582,6 +1583,7 @@ Goal: Documents connected to clients and projects without copies. **Ends with:**
 - Choose Contacts and Projects in the Inbox filing panel and on the Document page.
 - Deleting a Contact or Project keeps its Documents and Links; the Link is marked "deleted" and logged.
 - Contact and Project filters added to search (W4.6).
+- Company admins manage the link types (moved from W7.1, D-165).
 
 **Acceptance criteria**
 - [ ] One Document linked to three Contacts is stored once.
@@ -1600,6 +1602,7 @@ Goal: Documents connected to clients and projects without copies. **Ends with:**
 - Every linked Document by type, with a timeline.
 - A Documents panel with "attach": a file attached there is checked and filed directly, not through the Inbox.
 - Every company user with `use` sees Contacts and Projects; the Documents panel shows only Documents the viewer may open.
+- Company admins set a default Folder per Document type, used when attaching (D-113; moved from W7.1, D-165).
 
 **Acceptance criteria**
 - [ ] The panel count equals the Documents the viewer can open.
@@ -1615,12 +1618,12 @@ Goal: everything needed to run our own company on Recordant. **Ends with:** Gate
 
 #### W7.1 — Company settings and user admin
 
-**Status:** Pending · **Features:** F7.1, F7.2 · **Decisions:** D-033, D-054, D-058, D-092 · **Depends on:** W1.8, W4.1
+**Status:** In progress (before Stage 3, by the owner's choice) · **Features:** F7.1, F7.2 · **Decisions:** D-033, D-054, D-058, D-092, D-165 · **Depends on:** W1.8
 
 **Objective:** Company admins run their own company.
 
 **Scope**
-- Settings: Cebuano OCR, link types, idle time, default Folders per Document type. (Two-step sign-in is required for everyone, so there is no switch for it: D-144.)
+- Settings: idle time. Cebuano OCR moved to W4.1, link types to W6.3 and the default Folder per Document type to W6.4 (D-165). (Two-step sign-in is required for everyone, so there is no switch for it: D-144.)
 - A member's two-step sign-in can be reset here, through `factors::reset_member` (W1.6): admins only, logged, password re-entry, and only for someone in no other company.
 - Users: deactivate, roles, abilities, Inbox reviewers, on the People page that W1.4 starts with members and invitations (D-145).
 
