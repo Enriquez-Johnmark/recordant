@@ -56,10 +56,10 @@ async function reach(p, target, what) {
 /** What is open over the page and keeps the focus: a dialog, a menu or a list to choose from. */
 const OVER = '[role=dialog], [role=alertdialog], [role=menu], [role=listbox]';
 
-/** A screenshot of the page, and `accessible` for what it shows. */
+/** A screenshot of the page or of one part of it, and `accessible` for the page. */
 async function pictured(p, file, options = {}) {
   await p.screenshot({ path: file, fullPage: true, ...options });
-  await accessible(p, path.basename(file, '.png'), OVER, true);
+  await accessible('page' in p ? p.page() : p, path.basename(file, '.png'), OVER, true);
 }
 
 module.exports = { accessible, pictured, reach };
