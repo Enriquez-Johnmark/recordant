@@ -151,7 +151,9 @@ async function signIn(p, email) {
   await settle(jose);
   check((await titles(jose)).length === 3, 'every type again');
 
-  // 3. He attaches a permit, with the keyboard alone.
+  // 3. He attaches a permit, with the keyboard alone, from the top of the
+  // page: not every browser goes round to it from the end.
+  await jose.reload(); await jose.waitForLoadState('networkidle');
   await reach(jose, documents(jose).getByRole('button', { name: 'Attach a file' }));
   await jose.keyboard.press('Enter');
   const form = documents(jose).getByRole('region', { name: 'Attach a file' });

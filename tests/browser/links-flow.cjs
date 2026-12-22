@@ -170,6 +170,8 @@ async function signIn(p, email) {
   await jose.keyboard.type('sant');
   await jose.waitForFunction(() => document.querySelectorAll('datalist option').length === 2);
   await jose.keyboard.type('os realty and property management corporation of quezon city');
+  // Not Enter in the box: some browsers take it for the list of names.
+  await reach(jose, form.getByRole('button', { name: 'Add', exact: true }), 'Add with the Contact typed');
   await jose.keyboard.press('Enter');
   await jose.locator('output', { hasText: 'Link added.' }).waitFor();
   check(await links(jose).getByRole('link', { name: /Santos Realty/ }).isVisible(), 'the Contact is on the Document');
