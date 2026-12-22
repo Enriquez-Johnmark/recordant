@@ -143,11 +143,15 @@ The company's own name for a Version, such as "Rev C" or "Signed".
 _Avoid_: Version number
 
 **Issue status**:
-The company's own status for a Document type, such as "For Construction". It is separate from whether a Version is Official.
+The company's own status for a Version, such as "For Construction", picked from a list its Document type may have. It is separate from whether the Version is Official (D-157).
 _Avoid_: State, version status
 
+**Sensitivity label**:
+How sensitive a Document is: Public, Internal, Confidential or Sensitive personal information. It may suggest a Folder when filing and never grants or removes access (D-098, D-157).
+_Avoid_: Classification, security level, access level
+
 **Paper original**:
-The physical document a Version was scanned from, with where it is kept and who keeps it.
+The physical document a Document was scanned from: whether the company keeps it, where, and who keeps it (D-026, D-157).
 _Avoid_: Hard copy, source paper
 
 ### Connections
