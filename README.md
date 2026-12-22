@@ -17,6 +17,7 @@ This repository is the application, in the Laravel for Rust layout (D-136), with
 | If you want to… | Read |
 |---|---|
 | See the work items, gates and what to build next | [planning/ROADMAP.md](docs/planning/ROADMAP.md) |
+| See who is building what now, and how the two sessions work together | [TEAMWORK.md](docs/TEAMWORK.md) and the [GitHub issues](https://github.com/Enriquez-Johnmark/recordant/issues) |
 | See every feature Recordant will have, zero to final | [planning/FEATURES.md](docs/planning/FEATURES.md) |
 | See the framework spike results | [spike/report/SPIKE-REPORT.md](docs/spike/report/SPIKE-REPORT.md) |
 | Run and test the app | [Run it](#run-it) and [Test it](#test-it) below |
