@@ -283,13 +283,7 @@ async fn each_person_sees_only_what_their_role_and_documents_allow(
     fixtures::file(luzon, payslip, payroll).await?;
     let sams_item = fixtures::document(luzon, "Sam's scan", sam.id).await?;
     let rosas_item = fixtures::document(luzon, "Rosa's scan", rosa.id).await?;
-    let sams_upload = str::ulid();
-    db::query!(
-        "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status)
-         VALUES ({luzon}, {sams_upload}, {sam.id}, 'scan.exe', 'application/octet-stream', 1, 'k', 'u', 'rejected')"
-    )
-    .insert()
-    .await?;
+    let sams_upload = fixtures::upload(luzon, sam.id, "scan.exe", "rejected", None).await?;
     let role: Option<Ulid> =
         db::query!("SELECT id FROM roles WHERE company_id = {luzon} AND name = 'Viewer'")
             .scalar()

@@ -23,12 +23,11 @@ async fn inbox_with(
         let name = format!("scan_{i}.pdf");
         let document = fixtures::document(company, &name, user.id).await?;
         fixtures::version(company, document, user.id).await?;
-        let upload = laravel::str::ulid();
+        let upload = fixtures::upload(company, user.id, &name, "clean", Some(document)).await?;
         db::query!(
-            "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, document_id, created_at)
-             VALUES ({company}, {upload}, {user.id}, {name}, 'application/pdf', 10, 'k', 'u', 'clean', {document}, now() + make_interval(secs => {i}::int))"
+            "UPDATE uploads SET created_at = now() + make_interval(secs => {i}::int) WHERE id = {upload}"
         )
-        .insert()
+        .update()
         .await?;
         items.push((upload.to_string(), document));
     }
@@ -198,13 +197,7 @@ async fn another_companys_document_is_not_found_like_a_missing_one(
 async fn captured(company: Ulid, user: &User, name: &str) -> laravel::Result<(String, Ulid)> {
     let document = fixtures::document(company, name, user.id).await?;
     fixtures::version(company, document, user.id).await?;
-    let upload = laravel::str::ulid();
-    db::query!(
-        "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, document_id)
-         VALUES ({company}, {upload}, {user.id}, {name}, 'application/pdf', 10, 'k', 'u', 'clean', {document})"
-    )
-    .insert()
-    .await?;
+    let upload = fixtures::upload(company, user.id, name, "clean", Some(document)).await?;
     Ok((upload.to_string(), document))
 }
 
@@ -276,13 +269,7 @@ async fn a_file_being_checked_waits_for_the_same_people(app: Application) -> lar
     let ana = colleague(company, "Ana", "ana@delacruz.test", "Staff").await?;
     let ben = colleague(company, "Ben", "ben@delacruz.test", "Staff").await?;
     let rosa = colleague(company, "Rosa", "rosa@delacruz.test", "Admin").await?;
-    let upload = laravel::str::ulid();
-    db::query!(
-        "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status)
-         VALUES ({company}, {upload}, {ben.id}, 'ben_checking.pdf', 'application/pdf', 10, 'k', 'u', 'quarantined')"
-    )
-    .insert()
-    .await?;
+    fixtures::upload(company, ben.id, "ben_checking.pdf", "quarantined", None).await?;
     for (user, waiting) in [(&ben, 1), (&rosa, 1), (&ana, 0)] {
         let page = app.get("/inbox").acting_as(user).await;
         page.assert_inertia().equals("waiting", waiting);

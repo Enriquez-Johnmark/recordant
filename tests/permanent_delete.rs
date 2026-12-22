@@ -66,13 +66,7 @@ async fn a_document_is_deleted_with_everything_of_it(app: Application) -> larave
     let a = office.pair.a.company;
     let maria = &office.pair.both;
     let (document, v1, v2) = lease(&office);
-    let upload = str::ulid();
-    db::query!(
-        "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, document_id)
-         VALUES ({a}, {upload}, {maria.id}, 'lease.pdf', 'application/pdf', 10, 'k', 'u', 'clean', {document})"
-    )
-    .insert()
-    .await?;
+    fixtures::upload(a, maria.id, "lease.pdf", "clean", Some(document)).await?;
     let preview = str::ulid();
     db::query!(
         "INSERT INTO derived_files (company_id, id, version_id, kind, storage_key, sha256, size_bytes, media_type)

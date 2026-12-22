@@ -5,8 +5,6 @@
 
 use app::jobs::ScanUpload;
 use app::testing::fixtures;
-use laravel::db;
-use laravel::str::{self, Ulid};
 use laravel::testing::prelude::*;
 
 /// A scan job pointed at another company's upload finds nothing under the
@@ -18,13 +16,7 @@ async fn a_scan_job_for_the_wrong_company_touches_nothing(app: Application) -> l
     let acme = fixtures::company("Acme", "acme").await?;
     let bravo = fixtures::company("Bravo", "bravo").await?;
     fixtures::member(acme, alice.id, "Admin").await?;
-    let upload: Ulid = str::ulid();
-    db::query!(
-        "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status)
-         VALUES ({acme}, {upload}, {alice.id}, 'a.pdf', 'application/pdf', 10, 'k', 'u', 'quarantined')"
-    )
-    .insert()
-    .await?;
+    let upload = fixtures::upload(acme, alice.id, "a.pdf", "quarantined", None).await?;
 
     app.job(ScanUpload {
         company_id: bravo,

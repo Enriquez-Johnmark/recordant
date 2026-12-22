@@ -550,6 +550,29 @@ pub mod fixtures {
         Ok(id)
     }
 
+    /// A file `user` sent, in `status`: `clean` with the Document it became,
+    /// or on its way (`quarantined`) or refused (`rejected`) without one.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn upload(
+        company: Ulid,
+        user: i64,
+        filename: &str,
+        status: &str,
+        document: Option<Ulid>,
+    ) -> laravel::Result<Ulid> {
+        let id = str::ulid();
+        db::query!(
+            "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, document_id)
+             VALUES ({company}, {id}, {user}, {filename}, 'application/pdf', 10, 'k', 'u', {status}, {document})"
+        )
+        .insert()
+        .await?;
+        Ok(id)
+    }
+
     /// Move a Version to `state` (`official`, `superseded` through marking
     /// another, `withdrawn` with a reason), through the database's own moves
     /// (W2.2): marking one Official supersedes the Document's current one.
@@ -692,7 +715,6 @@ pub mod look_alike {
             (both.id, "clean"),
             (colleague.id, "clean"),
         ] {
-            let upload = str::ulid();
             let document = if status == "clean" {
                 let document = fixtures::document(company, "Mayor's permit 2026", user).await?;
                 versions.push(fixtures::version(company, document, user).await?);
@@ -701,12 +723,8 @@ pub mod look_alike {
             } else {
                 None
             };
-            db::query!(
-                "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, document_id)
-                 VALUES ({company}, {upload}, {user}, 'permit-2026.pdf', 'application/pdf', 10, 'k', 'u', {status}, {document})"
-            )
-            .insert()
-            .await?;
+            let upload =
+                fixtures::upload(company, user, "permit-2026.pdf", status, document).await?;
             if user == both.id && status == "clean" {
                 ready_upload = Some(upload);
             }
