@@ -98,7 +98,8 @@ async function signIn(p, email) {
   await shot(p, '01-folders');
 
   // 2. Contracts: who can open it, and what it holds.
-  check(await p.getByText('2 Documents filed here.').isVisible(), 'the Documents filed in it are counted');
+  check(await p.getByRole('paragraph').filter({ hasText: /^2 Documents$/ }).isVisible(), 'the Documents filed in it are counted');
+  await p.getByRole('link', { name: 'Access and settings' }).click(); await p.waitForURL('**&tab=access');
   check(await p.getByRole('heading', { name: 'Who can open it', exact: true }).isVisible(), 'an admin sees who can open it');
   check(await p.getByRole('button', { name: 'Remove Staff' }).isVisible(), 'Staff are on its list');
 
@@ -171,7 +172,7 @@ async function signIn(p, email) {
   // 9. Jose, Staff, manages only Payroll: he sees what he can open, at his level.
   const jose = await page();
   await signIn(jose, 'jose@acme.test');
-  await jose.goto(`${base}/folders`); await jose.waitForLoadState('networkidle');
+  await jose.goto(`${base}/folders?tab=access`); await jose.waitForLoadState('networkidle');
   check(await jose.getByRole('button', { name: 'New Folder', exact: true }).count() === 0, 'only admins create at the top');
   check(await tree(jose).getByRole('link', { name: /^Leases/ }).count() === 1, 'Leases, Restricted with a copy of Staff, is his to open');
   check(await jose.getByText('You can open this Folder and file Documents into it.').isVisible(), 'his level in Contracts is in words');
@@ -183,12 +184,16 @@ async function signIn(p, email) {
   check(await jose.getByText('Only someone who manages Contracts can stop restricting it.').isVisible(), 'lifting the restriction is not offered to him');
   await shot(jose, '10-staff-manages');
 
-  // 10. On a phone the tree comes first and nothing scrolls sideways.
+  // 10. On a phone the tree folds into a button and nothing scrolls sideways.
   const phone = p;
   await phone.setViewportSize({ width: 390, height: 844 });
   await phone.goto(`${base}/folders`); await phone.waitForLoadState('networkidle');
   const wide = await phone.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   check(!wide, 'the page does not scroll sideways on a phone');
+  const button = phone.getByRole('main').getByRole('button', { name: 'Folders', exact: true });
+  check(await button.getAttribute('aria-expanded') === 'false' && !(await tree(phone).isVisible()), 'the tree is folded into a button');
+  await button.click();
+  check(await tree(phone).getByRole('link', { name: /^Contracts/ }).isVisible(), 'which opens it');
   await shot(phone, '11-phone');
 
   console.log('page errors:', JSON.stringify(errs));

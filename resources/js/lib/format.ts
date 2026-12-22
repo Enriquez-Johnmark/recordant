@@ -54,3 +54,27 @@ export function formatTin(digits: string) {
     if (!groups) return digits;
     return groups.slice(1).filter(Boolean).join('-');
 }
+
+const calendarDay = /^\d{4}-\d{2}-\d{2}$/;
+
+/** A calendar day the server sends as YYYY-MM-DD, such as a document date. */
+export function formatDay(day: string) {
+    if (!calendarDay.test(day)) throw new RangeError(`Not a day: ${day}`);
+    return manilaDate.format(instantOf(`${day}T00:00:00+08:00`));
+}
+
+/**
+ * An exact amount with its currency: "PHP 1,234.50". It is grouped as text,
+ * never turned into a floating-point number, which would round a large one.
+ */
+export function formatAmount(amount: string, currency: string) {
+    const parts = /^(-?)(\d+)(?:\.(\d+))?$/.exec(amount);
+    if (!parts) return `${currency} ${amount}`;
+    const [, sign = '', whole = '', fraction = ''] = parts;
+    return `${currency} ${sign}${whole.replace(/\B(?=(\d{3})+$)/g, ',')}.${fraction.padEnd(2, '0')}`;
+}
+
+/** How many of something there are: "1,234". */
+export function formatCount(count: number) {
+    return new Intl.NumberFormat('en-PH').format(count);
+}

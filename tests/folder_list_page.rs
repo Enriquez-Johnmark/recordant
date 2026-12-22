@@ -406,3 +406,32 @@ async fn a_long_folder_comes_in_pages_and_only_with_what_it_holds(
     assert_eq!(contracts["documents"][0]["id"], json!(lease(&office).0));
     Ok(())
 }
+
+/// D-158: each tab has its own address, and its page carries only its own
+/// part. Anything else asked for is the Documents tab.
+#[laravel::test]
+async fn each_tab_carries_only_its_own_part(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let page = async |query: &str| {
+        let page = app
+            .get(format!("/folders?folder={}{query}", office.payroll))
+            .acting_as(&office.jose)
+            .with_session(in_a(&office))
+            .await;
+        page.assert_ok();
+        let inertia = page.assert_inertia();
+        ["tab", "documents", "why", "access"]
+            .map(|name| inertia.prop(name).cloned().unwrap_or(Value::Null))
+    };
+    for query in ["", "&tab=documents", "&tab=people"] {
+        let [tab, documents, why, access] = page(query).await;
+        assert_eq!(tab, json!("documents"), "{query:?}");
+        assert_eq!(documents["total"], json!(0), "{query:?}");
+        assert_eq!((why, access), (json!([]), Value::Null), "{query:?}");
+    }
+    let [tab, documents, why, access] = page("&tab=access").await;
+    assert_eq!((tab, documents), (json!("access"), Value::Null));
+    assert_eq!(why[0]["via"], json!("person"));
+    assert_eq!(access["list_id"], json!(office.payroll));
+    Ok(())
+}

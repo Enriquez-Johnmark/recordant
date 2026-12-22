@@ -127,7 +127,10 @@ fn found(folders: &Value, id: Ulid) -> Option<Value> {
 /// an id the person typed, so that is removed first, and nothing else.
 #[track_caller]
 fn assert_no_trace(page: &TestResponse, example: &Example, uri: &str) {
-    let echo = format!("\"url\":\"{}\"", uri.replace('/', "\\/"));
+    let echo = format!(
+        "\"url\":\"{}\"",
+        uri.replace('/', "\\/").replace('&', "\\u0026")
+    );
     let body = page.text().replace(&echo, "");
     for word in HIDDEN {
         assert!(!body.contains(word), "{uri} shows {word}");
@@ -163,6 +166,9 @@ async fn ten_documents_three_hidden_show_as_seven_everywhere(
         format!("?folder={}", example.a.finance),
         format!("?folder={}", example.a.minutes),
         String::new(),
+        format!("?folder={}&tab=access", example.a.finance),
+        format!("?folder={}&tab=access", example.a.minutes),
+        "?tab=access".to_owned(),
     ] {
         let page = folders_page(&app, office, pia, &query).await;
         assert_no_trace(&page, &example, &format!("/folders{query}"));
@@ -259,7 +265,7 @@ async fn why_can_i_open_this_names_every_way_in(app: Application) -> laravel::Re
     let payables = fixtures::folder(a, Some(example.a.finance), "Payables", false).await?;
 
     let why = async |user: &User, folder: Ulid| -> Value {
-        let page = folders_page(&app, office, user, &format!("?folder={folder}")).await;
+        let page = folders_page(&app, office, user, &format!("?folder={folder}&tab=access")).await;
         assert_eq!(prop(&page, "selected"), json!(folder));
         prop(&page, "why")
     };
@@ -294,7 +300,7 @@ async fn why_can_i_open_this_names_every_way_in(app: Application) -> laravel::Re
         &app,
         office,
         &office.vera,
-        &format!("?folder={}", example.a.minutes),
+        &format!("?folder={}&tab=access", example.a.minutes),
     )
     .await;
     page.assert_dont_see("Finance");
@@ -326,7 +332,7 @@ async fn everyone_who_can_open_it_is_for_those_who_manage_it(
         &app,
         office,
         &office.pia,
-        &format!("?folder={}", example.a.finance),
+        &format!("?folder={}&tab=access", example.a.finance),
     )
     .await;
     let everyone = prop(&page, "access")["everyone"].clone();
@@ -374,7 +380,7 @@ async fn everyone_who_can_open_it_is_for_those_who_manage_it(
         (&office.jose, example.a.finance),
         (&office.vera, office.general),
     ] {
-        let page = folders_page(&app, office, user, &format!("?folder={folder}")).await;
+        let page = folders_page(&app, office, user, &format!("?folder={folder}&tab=access")).await;
         assert_eq!(prop(&page, "selected"), json!(folder));
         assert_eq!(prop(&page, "access"), Value::Null);
         page.assert_dont_see(&office.pia.email);
@@ -386,7 +392,7 @@ async fn everyone_who_can_open_it_is_for_those_who_manage_it(
         &app,
         office,
         &office.jose,
-        &format!("?folder={}", office.personnel),
+        &format!("?folder={}&tab=access", office.personnel),
     )
     .await;
     assert_eq!(
@@ -482,7 +488,12 @@ async fn an_empty_state_reads_the_same_whether_nothing_exists_or_nothing_is_visi
     let mut pages = Vec::new();
     for (company, user) in &people {
         // Asked for by id, a Folder they cannot open changes nothing.
-        for query in [String::new(), format!("?folder={}", example.a.finance)] {
+        for query in [
+            String::new(),
+            "?tab=access".to_owned(),
+            format!("?folder={}", example.a.finance),
+            format!("?folder={}&tab=access", example.a.finance),
+        ] {
             let page = app
                 .get(format!("/folders{query}"))
                 .acting_as(user)
@@ -493,6 +504,7 @@ async fn an_empty_state_reads_the_same_whether_nothing_exists_or_nothing_is_visi
                 [
                     "folders",
                     "selected",
+                    "documents",
                     "why",
                     "access",
                     "closed",
@@ -521,6 +533,7 @@ async fn an_empty_state_reads_the_same_whether_nothing_exists_or_nothing_is_visi
         pages[0],
         [
             json!([]),
+            Value::Null,
             Value::Null,
             json!([]),
             Value::Null,

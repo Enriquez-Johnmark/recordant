@@ -17,8 +17,9 @@
 //!   the address asks for (W2.13, D-158); `document_list` reads them.
 //!   Built-in and saved filters are offered beside them, each with its count
 //!   (W2.12, D-160).
-//! - Everyone sees why they can open the chosen Folder, and those who manage
-//!   it, everyone who can (W2.9, D-154).
+//! - The rest is on its Access and settings tab: everyone sees why they can
+//!   open the chosen Folder, and those who manage it, everyone who can (W2.9,
+//!   D-154). Each tab's page carries only its own part.
 //! - Another company's Folder, or one the person cannot open, is a 404.
 
 use laravel::auth::Authenticated;
@@ -27,7 +28,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::str::Ulid;
 use laravel::validation::invalid;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::abilities::{self, Abilities, Ability};
 use crate::access::{self, Everyone, Gate, Level};
@@ -38,9 +39,25 @@ use crate::models::User;
 use crate::reentry;
 use crate::saved_filters::{self, Quick};
 
+/// The two tabs of a Folder, each with its own address (W2.13, D-158).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Tab {
+    #[default]
+    Documents,
+    Access,
+}
+
 #[laravel::query]
 pub struct Selection {
     folder: Option<Ulid>,
+    #[default]
+    tab: Tab,
+}
+
+/// A Folder's Access and settings tab, where every change to it is made.
+fn settings_of(folder: Ulid) -> Redirect {
+    Redirect::to(format!("/folders?folder={folder}&tab=access"))
 }
 
 /// One grant on the list that applies to the selected Folder.
@@ -146,21 +163,21 @@ pub async fn show(
                 .folder
                 .and_then(|id| seen.iter().find(|folder| folder.id == id))
                 .or_else(|| seen.first());
-            let panel = match selected {
-                Some(folder) if folder.level == Level::Manage => {
-                    Some(access_panel(tx, folder.id).await?)
+            let (mut documents, mut why, mut panel) = (None, Vec::new(), None);
+            if let Some(folder) = selected {
+                match selection.tab {
+                    Tab::Documents => {
+                        documents = Some(documents_panel(tx, gate, by, folder.id, asked).await?);
+                    }
+                    Tab::Access => {
+                        why = access::why(tx, user.id, folder.id).await?;
+                        if folder.level == Level::Manage {
+                            panel = Some(access_panel(tx, folder.id).await?);
+                        }
+                    }
                 }
-                _ => None,
-            };
+            }
             let selected = selected.map(|folder| folder.id);
-            let why = match selected {
-                Some(folder) => access::why(tx, user.id, folder).await?,
-                None => Vec::new(),
-            };
-            let documents = match selected {
-                Some(folder) => Some(documents_panel(tx, gate, by, folder, asked).await?),
-                None => None,
-            };
             Ok(((seen, selected), why, (panel, closed), documents))
         })
         .await?;
@@ -171,6 +188,7 @@ pub async fn show(
         props! {
             folders => folders,
             selected => selected,
+            tab => selection.tab,
             documents => documents,
             why => why,
             access => panel,
@@ -302,7 +320,7 @@ pub async fn store(
     let access = abilities::require(&session, user.id, Ability::Use).await?;
     let id = folders::create(access.company, user.id, access.abilities, None, form.name()).await?;
     inertia::flash("status", format!("Folder “{}” created.", form.name()))?;
-    Ok(Redirect::to(format!("/folders?folder={id}")))
+    Ok(settings_of(id))
 }
 
 /// Create a Folder inside `parent` (Manage there).
@@ -322,7 +340,7 @@ pub async fn store_inside(
     )
     .await?;
     inertia::flash("status", format!("Folder “{}” created.", form.name()))?;
-    Ok(Redirect::to(format!("/folders?folder={id}")))
+    Ok(settings_of(id))
 }
 
 pub async fn rename(
@@ -334,7 +352,7 @@ pub async fn rename(
     let access = abilities::require(&session, user.id, Ability::Use).await?;
     folders::rename(access.company, user.id, folder, form.name()).await?;
     inertia::flash("status", format!("Folder renamed to “{}”.", form.name()))?;
-    Ok(Redirect::to(format!("/folders?folder={folder}")))
+    Ok(settings_of(folder))
 }
 
 pub async fn destroy(
@@ -387,7 +405,7 @@ pub async fn move_folder(
     )
     .await?;
     inertia::flash("status", "Folder moved. Who can open it may have changed.")?;
-    Ok(Redirect::to(format!("/folders?folder={folder}")))
+    Ok(settings_of(folder))
 }
 
 #[laravel::input]
@@ -415,7 +433,7 @@ pub async fn restrict(
             "Folder no longer Restricted. It follows the Folder above it."
         },
     )?;
-    Ok(Redirect::to(format!("/folders?folder={folder}")))
+    Ok(settings_of(folder))
 }
 
 #[laravel::input]
@@ -443,7 +461,7 @@ pub async fn grant(
     };
     folders::set_grant(&reentered, access.company, user.id, folder, grantee, level).await?;
     inertia::flash("status", "Access saved.")?;
-    Ok(Redirect::to(format!("/folders?folder={folder}")))
+    Ok(settings_of(folder))
 }
 
 pub async fn revoke(
@@ -455,7 +473,7 @@ pub async fn revoke(
     let reentered = reentry::require(&session)?;
     folders::remove_grant(&reentered, access.company, user.id, folder, grant).await?;
     inertia::flash("status", "Access removed.")?;
-    Ok(Redirect::to(format!("/folders?folder={folder}")))
+    Ok(settings_of(folder))
 }
 
 #[laravel::input]
@@ -485,7 +503,7 @@ pub async fn confidential(
             "Folder no longer marked Confidential."
         },
     )?;
-    Ok(Redirect::to(format!("/folders?folder={folder}")))
+    Ok(settings_of(folder))
 }
 
 #[laravel::input]
@@ -521,5 +539,5 @@ pub async fn add_myself(
         "status",
         "You were added to the Confidential folder. The people who manage it have been told.",
     )?;
-    Ok(Redirect::to(format!("/folders?folder={folder}")))
+    Ok(settings_of(folder))
 }

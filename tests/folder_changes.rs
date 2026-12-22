@@ -155,7 +155,7 @@ async fn a_manager_gives_changes_and_removes_access(app: Application) -> laravel
     assert_eq!(opens(&office.vera, office.payroll).await?, None);
     grant_viewers("view")
         .await
-        .assert_redirect_to(format!("/folders?folder={}", office.payroll));
+        .assert_redirect_to(format!("/folders?folder={}&tab=access", office.payroll));
     assert_eq!(opens(&office.vera, office.payroll).await?, Some(1));
     // Raised, then raised again to the same level: logged once each time it changed.
     grant_viewers("contribute").await.assert_redirect();
@@ -208,7 +208,7 @@ async fn a_manager_gives_changes_and_removes_access(app: Application) -> laravel
         .acting_as(&office.jose)
         .with_session(reentered(&office))
         .await
-        .assert_redirect_to(format!("/folders?folder={}", office.payroll));
+        .assert_redirect_to(format!("/folders?folder={}&tab=access", office.payroll));
     assert_eq!(opens(&office.vera, office.payroll).await?, None);
     let removed = logged(a, "folder.grant_changed").await?;
     assert_eq!(
@@ -377,7 +377,7 @@ async fn restricting_copies_the_list_and_lifting_it_drops_it(
     assert_eq!(follows(leases).await?, Some(office.contracts));
     restrict("yes")
         .await
-        .assert_redirect_to(format!("/folders?folder={leases}"));
+        .assert_redirect_to(format!("/folders?folder={leases}&tab=access"));
     assert_eq!(follows(leases).await?, Some(leases));
     assert_eq!(
         list(leases).await?,
@@ -472,7 +472,7 @@ async fn moving_a_folder_changes_whose_list_it_follows(app: Application) -> lara
     // To the top, Leases gets its own list: a copy of Contracts'.
     move_to(leases, String::new())
         .await
-        .assert_redirect_to(format!("/folders?folder={leases}"));
+        .assert_redirect_to(format!("/folders?folder={leases}&tab=access"));
     assert_eq!(follows(leases).await?, Some(leases));
     assert_eq!(
         list(leases).await?,

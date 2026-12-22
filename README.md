@@ -175,6 +175,12 @@ The Folders check (W2.7) adds Folders, a Staff colleague and two filed Documents
 node tests/browser/folder-flow.cjs /tmp/recordant-folders
 ```
 
+The Folder list check (W2.13) adds Finance with 57 Documents, a Staff colleague who contributes there and a Viewer, with `psql`. The colleague reads the list newest first, sorts it from a header and from "Sort by", filters by type, date and amount, takes a filter away, turns the page and goes Back; the Viewer is told of no Draft. The page and every filter are checked on a phone. It needs the demo seed on a fresh database:
+
+```bash
+node tests/browser/folder-list-flow.cjs /tmp/recordant-folder-list
+```
+
 The Confidential folders check (W2.8) adds a Staff colleague who alone manages a Personnel Folder, with a Folder and a filed Document inside, with `psql`. He marks it Confidential, confirming in place; the demo admin then finds it only among "Confidential folders you can't open", by name and list with nothing from inside, also on a phone, and adds herself with View, which is logged and queues his email. It needs the demo seed on a fresh database:
 
 ```bash

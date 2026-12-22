@@ -679,7 +679,10 @@ pub async fn add_admin(
     .await?;
 
     let at = manila(laravel::now().timestamp().as_second());
-    let folder_url = format!("{}/folders?folder={folder}", laravel::config().app.url);
+    let folder_url = format!(
+        "{}/folders?folder={folder}&tab=access",
+        laravel::config().app.url
+    );
     for recipient in notice.recipients {
         let email = ConfidentialFolderJoined {
             name: recipient.name.clone(),

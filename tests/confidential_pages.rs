@@ -140,7 +140,7 @@ async fn marking_needs_manage_a_reentry_and_a_manager(app: Application) -> larav
         &[("confidential", "yes")],
     )
     .await
-    .assert_redirect_to(format!("/folders?folder={}", office.payroll));
+    .assert_redirect_to(format!("/folders?folder={}&tab=access", office.payroll));
     assert_eq!(opens(both, office.payroll).await?, None);
     assert_eq!(opens(&office.jose, office.payroll).await?, Some(3));
     app.assert_database_has(
@@ -157,7 +157,7 @@ async fn marking_needs_manage_a_reentry_and_a_manager(app: Application) -> larav
         &[("confidential", "yes")],
     )
     .await
-    .assert_redirect_to(format!("/folders?folder={}", office.payroll));
+    .assert_redirect_to(format!("/folders?folder={}&tab=access", office.payroll));
     assert_eq!(logged(a, "folder.confidential_changed").await?.len(), 1);
     // The admin now gets a 404 there, like anyone without View.
     post(
@@ -202,7 +202,7 @@ async fn marking_needs_manage_a_reentry_and_a_manager(app: Application) -> larav
         &[("confidential", "no")],
     )
     .await
-    .assert_redirect_to(format!("/folders?folder={}", office.payroll));
+    .assert_redirect_to(format!("/folders?folder={}&tab=access", office.payroll));
     assert_eq!(
         logged(a, "folder.confidential_changed").await?,
         vec![
@@ -264,7 +264,7 @@ async fn an_admin_who_adds_themselves_is_logged_and_announced(
     // View: a grant of her own, an entry, and Jose, who manages it, is told.
     post(&app, &office, both, uri.clone(), &[("level", "view")])
         .await
-        .assert_redirect_to(format!("/folders?folder={}", office.personnel));
+        .assert_redirect_to(format!("/folders?folder={}&tab=access", office.personnel));
     assert_eq!(
         own_grant(both, office.personnel).await?.as_deref(),
         Some("view")
@@ -279,6 +279,7 @@ async fn an_admin_who_adds_themselves_is_logged_and_announced(
                 html.contains("Maria Santos")
                     && html.contains("Personnel")
                     && html.contains("gave themselves View")
+                    && html.contains(&format!("folder={}&amp;tab=access", office.personnel))
                     && html.contains("Dela Cruz Trading")
             })
     });
@@ -291,7 +292,7 @@ async fn an_admin_who_adds_themselves_is_logged_and_announced(
     // A higher one raises her grant.
     post(&app, &office, both, uri.clone(), &[("level", "manage")])
         .await
-        .assert_redirect_to(format!("/folders?folder={}", office.personnel));
+        .assert_redirect_to(format!("/folders?folder={}&tab=access", office.personnel));
     assert_eq!(
         own_grant(both, office.personnel).await?.as_deref(),
         Some("manage")
@@ -337,7 +338,7 @@ async fn with_nobody_else_managing_it_the_other_admins_are_told(
         &[("level", "manage")],
     )
     .await
-    .assert_redirect_to(format!("/folders?folder={}", office.personnel));
+    .assert_redirect_to(format!("/folders?folder={}&tab=access", office.personnel));
     mail.assert_queued_times::<ConfidentialFolderJoined>(1);
     mail.assert_queued_where::<ConfidentialFolderJoined>(|queued| {
         queued.has_to("ana@delacruz.test") && !queued.has_to("maria@bookkeeping.test")
@@ -386,22 +387,29 @@ async fn an_admin_without_a_grant_gets_nothing_from_inside(
     // The Folders page: Personnel is not among her Folders, and appears
     // only as a closed Folder, with its name and who may open it, and no
     // count.
+    for tab in ["", "&tab=access"] {
+        let page = app
+            .get(format!("/folders?folder={}{tab}", office.personnel))
+            .acting_as(both)
+            .with_session(in_a(&office))
+            .await;
+        page.assert_ok();
+        for hidden in [
+            "Termination letter",
+            "Cases",
+            "Gone",
+            &letter.to_string(),
+            &cases.to_string(),
+            &first.to_string(),
+        ] {
+            page.assert_dont_see(hidden);
+        }
+    }
     let page = app
         .get(format!("/folders?folder={}", office.personnel))
         .acting_as(both)
         .with_session(in_a(&office))
         .await;
-    page.assert_ok();
-    for hidden in [
-        "Termination letter",
-        "Cases",
-        "Gone",
-        &letter.to_string(),
-        &cases.to_string(),
-        &first.to_string(),
-    ] {
-        page.assert_dont_see(hidden);
-    }
     let inertia = page.assert_inertia();
     let folders = inertia.prop("folders").cloned().unwrap_or(Value::Null);
     assert!(
@@ -583,7 +591,7 @@ async fn a_closed_folder_inside_shows_once_the_one_above_opens(
         &[("level", "view")],
     )
     .await
-    .assert_redirect_to(format!("/folders?folder={}", office.personnel));
+    .assert_redirect_to(format!("/folders?folder={}&tab=access", office.personnel));
     assert_eq!(names(&closed().await), vec!["Cases"]);
     post(
         &app,
@@ -593,7 +601,7 @@ async fn a_closed_folder_inside_shows_once_the_one_above_opens(
         &[("level", "contribute")],
     )
     .await
-    .assert_redirect_to(format!("/folders?folder={cases}"));
+    .assert_redirect_to(format!("/folders?folder={cases}&tab=access"));
     assert_eq!(names(&closed().await), Vec::<String>::new());
     Ok(())
 }

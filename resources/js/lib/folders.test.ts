@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { confidentiality, membersLine, moveTargets, reasonLine, type SeenFolder, tree, waysLine, within } from './folders.ts';
+import { confidentiality, folderUrl, membersLine, moveTargets, reasonLine, type SeenFolder, tree, waysLine, within } from './folders.ts';
 
 const folder = (id: string, parent: string | null, name: string, level: SeenFolder['level'] = 'manage'): SeenFolder => ({
     id,
@@ -104,4 +104,9 @@ test('everyone who can open it says each way a person gets in', () => {
     );
     assert.equal(waysLine([{ via: 'admin', role: 'Admin', level: 'manage' }]), 'Admin role: Manage');
     assert.deepEqual([0, 1, 12].map(membersLine), ['No one has this role yet', '1 member', '12 members']);
+});
+
+test('each tab of a Folder has its own address', () => {
+    assert.equal(folderUrl('F', 'documents'), '/folders?folder=F');
+    assert.equal(folderUrl('F', 'access'), '/folders?folder=F&tab=access');
 });

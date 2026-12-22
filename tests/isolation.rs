@@ -1089,7 +1089,10 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
 ///   holds them.
 #[track_caller]
 fn shows_nothing_of_b(response: &TestResponse, pair: &Pair, foreign: &[Ulid], uri: &str) {
-    let echo = format!("\"url\":\"{}\"", uri.replace('/', "\\/"));
+    let echo = format!(
+        "\"url\":\"{}\"",
+        uri.replace('/', "\\/").replace('&', "\\u0026")
+    );
     let switcher = format!(
         "\"others\":[{{\"id\":\"{}\",\"name\":\"{}\"}}]",
         pair.b.company, pair.b.name
@@ -1149,6 +1152,13 @@ async fn company_a_never_reaches_company_b(app: Application) -> laravel::Result<
                     let page = call(&app, &pair, method, route, &uri).await;
                     page.assert_ok();
                     shows_nothing_of_b(&page, &pair, &foreign, &uri);
+                    // The Folders page's other tab has data of its own (W2.13).
+                    if *route == "/folders" {
+                        let uri = format!("{uri}&tab=access");
+                        let page = call(&app, &pair, method, route, &uri).await;
+                        page.assert_ok();
+                        shows_nothing_of_b(&page, &pair, &foreign, &uri);
+                    }
                 }
             }
             Sweep::StaffOnly => {

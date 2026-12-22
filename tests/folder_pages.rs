@@ -15,10 +15,12 @@ use laravel::testing::prelude::*;
 use serde_json::{Value, json};
 use support::folders::{Office, folder_named, in_a, logged, office, refused};
 
-/// The Folders page's props for `user`, with `query` (`""` or `?folder=…`).
+/// The Folders page's props for `user`, with `query` (`""` or `?folder=…`),
+/// on the Access and settings tab, which has everything but the Documents.
 async fn page(app: &Application, office: &Office, user: &User, query: &str) -> Value {
+    let join = if query.is_empty() { '?' } else { '&' };
     let page = app
-        .get(format!("/folders{query}"))
+        .get(format!("/folders{query}{join}tab=access"))
         .acting_as(user)
         .with_session(in_a(office))
         .await;
@@ -231,7 +233,7 @@ async fn creating_a_folder_needs_admin_at_the_top_and_manage_inside(
     let id = folder_named(a, "2026 payslips")
         .await?
         .expect("the new Folder");
-    created.assert_redirect_to(format!("/folders?folder={id}"));
+    created.assert_redirect_to(format!("/folders?folder={id}&tab=access"));
     app.assert_database_has(
         "folders",
         json!({ "id": id, "parent_id": office.payroll, "acl_folder_id": office.payroll, "created_by": office.jose.id }),
@@ -306,7 +308,7 @@ async fn renaming_and_deleting_need_manage(app: Application) -> laravel::Result<
         .with_session(in_a(&office))
         .form([("name", "Payroll 2026")])
         .await
-        .assert_redirect_to(format!("/folders?folder={}", office.payroll));
+        .assert_redirect_to(format!("/folders?folder={}&tab=access", office.payroll));
     app.post(format!("/folders/{}/rename", office.payroll))
         .acting_as(&office.jose)
         .with_session(in_a(&office))

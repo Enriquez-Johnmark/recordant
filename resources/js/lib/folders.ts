@@ -20,6 +20,13 @@ export type SeenFolder = {
     documents: number;
 };
 
+/** The two tabs of a Folder, each with its own address (W2.13, D-158). */
+export type FolderTab = 'documents' | 'access';
+
+export function folderUrl(folder: string, tab: FolderTab): string {
+    return `/folders?folder=${folder}${tab === 'access' ? '&tab=access' : ''}`;
+}
+
 /** A Folder in drawing order, with how deep it sits. */
 export type TreeRow = SeenFolder & { depth: number; children: number };
 

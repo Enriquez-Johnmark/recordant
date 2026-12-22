@@ -88,14 +88,14 @@ async function signIn(p, email) {
   // 1. Before the mark, the admin manages Personnel like any Folder.
   const admin = await page();
   await signIn(admin, 'demo@acme.test');
-  await admin.goto(`${base}/folders?folder=${personnel}`); await admin.waitForLoadState('networkidle');
+  await admin.goto(`${base}/folders?folder=${personnel}&tab=access`); await admin.waitForLoadState('networkidle');
   check(await admin.getByRole('heading', { name: 'Personnel', level: 2 }).isVisible(), 'the admin opens Personnel before it is marked');
   check(await closed(admin).count() === 0, 'and has no closed Folders');
 
   // 2. Jose marks it Confidential, confirming in place.
   const jose = await page();
   await signIn(jose, 'jose@acme.test');
-  await jose.goto(`${base}/folders?folder=${personnel}`); await jose.waitForLoadState('networkidle');
+  await jose.goto(`${base}/folders?folder=${personnel}&tab=access`); await jose.waitForLoadState('networkidle');
   await jose.getByRole('button', { name: 'Mark Confidential' }).click();
   check(await jose.getByText('Company admins who are not on its list lose sight of what is in it at once.', { exact: false }).isVisible(), 'the effect is spelled out before it is confirmed');
   await shot(jose, '01-confirm');
@@ -107,7 +107,7 @@ async function signIn(p, email) {
   await shot(jose, '02-marked');
 
   // 3. The admin no longer finds it: only its name and list, in its own section.
-  await admin.goto(`${base}/folders?folder=${personnel}`); await admin.waitForLoadState('networkidle');
+  await admin.goto(`${base}/folders?folder=${personnel}&tab=access`); await admin.waitForLoadState('networkidle');
   check(await tree(admin).getByRole('link', { name: /^Personnel/ }).count() === 0, 'Personnel is not among her Folders');
   check(await tree(admin).getByRole('link', { name: /^Cases/ }).count() === 0, 'nor the Folder inside it');
   check(await closed(admin).getByRole('heading', { name: 'Personnel', level: 3 }).isVisible(), 'it is listed as a closed Folder');
@@ -119,7 +119,7 @@ async function signIn(p, email) {
   // 4. On a phone the closed section fits.
   const phone = await page(390, 844);
   await phone.context().addCookies(await admin.context().cookies());
-  await phone.goto(`${base}/folders`); await phone.waitForLoadState('networkidle');
+  await phone.goto(`${base}/folders?tab=access`); await phone.waitForLoadState('networkidle');
   check(await closed(phone).isVisible(), 'the closed section shows on a phone');
   check(!(await phone.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), 'the page does not scroll sideways on a phone');
   await shot(phone, '04-phone');

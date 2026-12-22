@@ -90,7 +90,7 @@ async function signIn(p, email) {
     return p;
   }
   const shot = (p, name) => p.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
-  const open = async p => { await p.goto(`${base}/folders?folder=${finance}`); await p.waitForLoadState('networkidle'); };
+  const open = async p => { await p.goto(`${base}/folders?folder=${finance}&tab=access`); await p.waitForLoadState('networkidle'); };
   const why = p => p.getByText('Why can I open this?', { exact: true });
   const everyone = p => p.getByRole('region', { name: 'Everyone who can open it' });
 
