@@ -62,8 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Firefox and WebKit run on demand until every flow passes there.
-        browser: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["chromium", "firefox", "webkit"]' || '["chromium"]') }}
+        browser: [chromium, firefox, webkit]
     services:
       postgres:
         image: postgres:16

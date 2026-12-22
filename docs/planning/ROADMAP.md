@@ -2790,8 +2790,8 @@ This track makes sure bugs are caught before production: in the code, the featur
 | [Q4](#q4--property-based-and-fuzz-testing) | Property-based and fuzz testing | Stage 1 | Partly done |
 | [Q5](#q5--database-verification) | Database verification | Stage 0 | Partly done |
 | [Q6](#q6--security-verification) | Security verification | Stage 0 | Partly done |
-| [Q7](#q7--front-end-and-end-to-end-tests) | Front-end and end-to-end tests | Stage 0 | Partly done |
-| [Q8](#q8--release-safety-and-production-verification) | Release safety and production verification | Stage 7 | Pending |
+| [Q7](#q7--front-end-and-end-to-end-tests) | Front-end and end-to-end tests | Stage 0 | Done |
+| [Q8](#q8--release-safety-and-production-verification) | Release safety and production verification | Stage 7 | Partly done |
 
 #### Q1 — CI on every push, and stop the line
 
@@ -2944,7 +2944,7 @@ This track makes sure bugs are caught before production: in the code, the featur
   - A migration that can't be undone says so, with a backup point taken first.
 - **Query checks:** the main queries (lists, search, access filter, log) are checked with `EXPLAIN` on realistic volumes, so a missing index fails a test rather than slowing production.
 - **Done on 22 December 2026 (D-174):** [`scripts/large-database.sh`](../../scripts/large-database.sh) with 100,000 made-up Documents: the plan of every query behind the main pages, a backup restored and compared, new migrations tried on the last large database; [`scripts/check-migrations.sh`](../../scripts/check-migrations.sh), the linter. It found that the Activity page stopped answering at that size, and four more pages that read whole tables; all fixed (migration 0043).
-- **Done on 22 December 2026 (D-176):** [`scripts/large/at-once.cjs`](../../scripts/large/at-once.cjs), the last step of the same script: three admins change the same things at the same moment through the real app, 24 ways. It found that a Folder made inside one being marked Confidential could stay open to admins without a grant, and several pairs of requests that ended in a server error; all fixed (migration 0044).
+- **Done on 22 December 2026 (D-176):** [`scripts/large/at-once.cjs`](../../scripts/large/at-once.cjs), the last step of the same script: three admins change the same things at the same moment through the real app, 24 ways. It found that a Folder made inside one being marked Confidential could stay open to admins without a grant, and several pairs of requests that ended in a server error; all fixed (migration 0044). Uploads finished twice, or cancelled while finishing, are in `tests/uploads.rs`.
 - **Restore check in CI:** weekly, a backup is restored to a scratch database and the schema checks and a sample of row counts are run against it (complements W7.5).
 
 **Acceptance criteria**
@@ -2998,7 +2998,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 
 #### Q7 — Front-end and end-to-end tests
 
-**Status:** Partly done · **Starts in:** Stage 0 · **Decisions:** D-111–D-114, D-129 · **Depends on:** Q1
+**Status:** Done; each new screen brings its flow · **Starts in:** Stage 0 · **Decisions:** D-111–D-114, D-129, D-171, D-172 · **Depends on:** Q1
 
 **Objective:** The screens work in every supported browser and on phones, for the tasks people actually do.
 
@@ -3020,14 +3020,14 @@ This track makes sure bugs are caught before production: in the code, the featur
 - [x] Linting (oxlint) and stricter TypeScript in CI and `scripts/check.sh` (W0.8). They found a real bug: a failed upload lost its file name in the list.
 - [x] Unit tests for the uploader, including resume after a dropped part (`resources/js/lib/uploader.test.ts`; in Node's test runner, not Vitest, D-172).
 - [x] The browser flows run in CI in Chromium, with phone sizes among them (`.github/workflows/browser.yml`, D-171). One had gone stale while they ran by hand, and running them on a slow machine found that a refused Contact or Project form left focus behind.
-- [ ] The same in Firefox and WebKit: built, and run on demand until every flow passes there (D-172).
+- [x] The same in Firefox and WebKit, on every push since every flow passed there on 22 December 2026; only the passkey flow, which needs Chromium's made-up device, is left out of them (`.github/workflows/browser.yml`, D-172). Firefox found that the Contacts import page scrolled sideways on a phone.
 - [x] Accessibility and console-error checks in every end-to-end test: each page a flow takes a picture of goes through axe, and an error in the console fails the flow. The first run over the older pages found faint notices and Inbox rows, an upload bar without a name, and buttons that pointed at a form not yet there; all fixed.
 
 **Tests:** Node's test runner; Playwright; axe.
 
 #### Q8 — Release safety and production verification
 
-**Status:** Pending · **Starts in:** Stage 7 (staging from W0.8) · **Decisions:** D-085, D-087, D-125 · **Depends on:** Q1, W0.8, W7.7
+**Status:** Partly done · **Starts in:** Stage 7 (staging from W0.8) · **Decisions:** D-085, D-087, D-125 · **Depends on:** Q1, W0.8, W7.7
 
 **Objective:** A release can't break production unnoticed, and a bad release can be undone quickly.
 
@@ -3048,7 +3048,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 - [ ] Staging deploys automatically from green `main`, with smoke tests.
 - [ ] Rollback tried on staging and recorded.
 - [ ] Error tracking and health checks running, checked to contain no document content.
-- [ ] Response-time budgets in CI.
-- [ ] Release checklist written and used for the Gate A release.
+- [x] Response-time budgets in CI: every main page answers within a second with 100,000 Documents, weekly and when what it reads changes (`scripts/large-database.sh`, D-174). Search joins it with W4.4.
+- [ ] Release checklist written ([RELEASING.md](../../RELEASING.md)) and used for the Gate A release.
 
 **Tests:** smoke tests; rollback record; performance checks.
