@@ -99,7 +99,7 @@ These come from decisions and are not repeated on each item.
 |---|---|---|---|---|
 | 0 | Framework spike and skeleton | W0.1–W0.8 | **Gate 0:** spike passed or fallback chosen | **Gate 0 passed** (D-133); W0.3 partly done; W0.8 done except staging (CT-08) |
 | 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Done: W1.1–W1.12 |
-| 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | In progress: W2.1 to W2.11 done |
+| 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | In progress: W2.1 to W2.11 and W2.13 done |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
 | 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1 is done, and W5.4 comes before Stage 3, by the owner's choice) |
@@ -253,7 +253,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W2.10](#w210--trash-and-permanent-delete) | Trash and permanent delete | F2.13 | W2.2, W1.9 | Done |
 | [W2.11](#w211--signed-pdfs-left-untouched) | Signed PDFs left untouched | F2.14 | W2.1 | Done |
 | [W2.12](#w212--saved-filters) | Saved filters | F2.20 | W2.5 | Done |
-| [W2.13](#w213--document-page-and-folder-list-screens) | Document page and Folder list screens | F2.21 | W2.2, W2.5, W2.9 | In progress |
+| [W2.13](#w213--document-page-and-folder-list-screens) | Document page and Folder list screens | F2.21 | W2.2, W2.5, W2.9 | Done |
 
 ### Stage 3 — Capture, file pipeline, virus scanning, previews
 
@@ -923,7 +923,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 - [x] A Contribute holder cannot mark Official (403).
 - [x] Each state change writes a log entry with old and new state.
 
-**Tests:** feature tests; database tests. Built as `tests/version_states.rs` (the database's moves, checked by reason as the app's role), `tests/version_marking.rs` (the routes, with look-alike companies) and a filing test in `tests/inbox.rs`, with the concurrency check in `scripts/check-managed-postgres.sh`. The buttons, and "based on vN" on screen, come with the Document page (W2.13).
+**Tests:** feature tests; database tests. Built as `tests/version_states.rs` (the database's moves, checked by reason as the app's role), `tests/version_marking.rs` (the routes, with look-alike companies) and a filing test in `tests/inbox.rs`, with the concurrency check in `scripts/check-managed-postgres.sh`. The buttons, and "based on vN" on screen, are on the Document page (W2.13).
 
 #### W2.3 — Document types: presets and custom types
 
@@ -980,7 +980,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 **Acceptance criteria**
 - [x] Amounts are stored as exact decimals with a currency, not floating point.
 - [x] Changing a detail writes a log entry with old and new values.
-- [x] A Folder list can be filtered by date range and sorted by amount. Built and tested as the list's query (`document_list::page`); the screen, the edit form and the history panel come with W2.13 (D-156).
+- [x] A Folder list can be filtered by date range and sorted by amount. Built and tested as the list's query (`document_list::page`); the screen, the edit form and the history panel are W2.13's (D-156, D-158).
 
 **Tests:** feature tests. Built as `tests/details.rs` (the limits and the count of changes in the database, checked by reason as the app's role; the route at each access level with look-alike companies; stale pages, form errors, changing the type, retired fields and options, the log entries and who reads them), `tests/document_lists.rs` (each filter and sort, paging, and who sees the list, with look-alike companies), a filing test in `tests/inbox.rs`, the new event in `tests/log_markers.rs`, a line in the route sweep, and the new inputs in the browser check `tests/browser/inbox-flow.cjs`.
 
@@ -997,7 +997,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 - Sensitivity label: Public, Internal, Confidential, Sensitive personal information. It suggests a Folder and **never grants access**.
 
 **Acceptance criteria**
-- [x] A Document past its expiry date shows "Expired" and keeps its Version state. Built and tested on the server (a Document's details and each row of a Folder's list say it, from the day after in Manila); the badge on screen comes with W2.13 (D-157).
+- [x] A Document past its expiry date shows "Expired" and keeps its Version state. Built and tested on the server (a Document's details and each row of a Folder's list say it, from the day after in Manila); the badge on screen is W2.13's (D-157).
 - [x] Changing the sensitivity label changes nobody's access (test).
 - [x] Paper-original fields are on every Document type, including custom ones.
 
@@ -1052,7 +1052,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 **Acceptance criteria**
 - [x] A Folder with 10 Documents, 3 of them in a Restricted subfolder the viewer can't open, shows 7 everywhere: the Folders page and both panels, the filing picker, the Activity log and the Version and Document routes. (Search, previews and the Document page bring their own leak tests.)
 - [x] An empty state reads the same whether nothing exists or nothing is visible.
-- [x] "Who can see this?" lists roles and users that match the access check. (Both read the same rows, and the model-based test compares them after every random step. The Document page draws the panels with W2.13; the server already answers for a Document.)
+- [x] "Who can see this?" lists roles and users that match the access check. (Both read the same rows, and the model-based test compares them after every random step. The Document page, W2.13, draws the panels.)
 
 **Tests:** feature tests; leak tests. Built as `tests/no_hints.rs` (the acceptance example and the empty states in look-alike companies, and both panels' answers for a Folder and for a Document), both panels compared with the model in `tests/folder_model.rs`, the panels' words in `resources/js/lib/folders.test.ts`, and the browser check `tests/browser/access-flow.cjs`.
 
@@ -1068,7 +1068,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 - An Official Version can't be deleted, only withdrawn.
 
 **Acceptance criteria**
-- [x] A trashed Document can be restored with its Versions and details. (The Move to Trash routes exist; their buttons come with the Document page, W2.13.)
+- [x] A trashed Document can be restored with its Versions and details. (The Move to Trash buttons are on the Document page, W2.13.)
 - [x] Nothing leaves Trash without an admin action.
 - [x] Permanent delete without a reason and category is refused.
 - [x] Deleting an Official Version is refused with a message to withdraw it instead.
@@ -1106,18 +1106,18 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 
 #### W2.13 — Document page and Folder list screens
 
-**Status:** In progress (D-158) · **Features:** F2.21 · **Decisions:** D-111–D-114, D-119, D-158 · **Depends on:** W2.2, W2.5, W2.9
+**Status:** Done (D-158) · **Features:** F2.21 · **Decisions:** D-111–D-114, D-119, D-158 · **Depends on:** W2.2, W2.5, W2.9
 
 **Objective:** The two main screens, built from the agreed sketches ([design/screens/](design/screens/)) with shadcn/ui.
 
 **Scope:** Document page (Versions, details, paper original, panels, log); Folder list (filters, sorting, saved filters). Keyboard use, WCAG 2.2 AA, phone layouts.
 
 **Acceptance criteria**
-- [ ] Both screens match the sketches' layout and content.
-- [ ] An automated accessibility check (for example axe) reports no serious issues.
-- [ ] Both screens work with the keyboard alone and on a phone-sized screen.
+- [x] Both screens match the sketches' layout and content. (Everything in them that exists: previews and downloads, fingerprint checks, Links and Search join with their own items, D-158.)
+- [x] An automated accessibility check (for example axe) reports no serious issues. (axe-core, on every state the browser checks reach, at desktop and phone size.)
+- [x] Both screens work with the keyboard alone and on a phone-sized screen.
 
-**Tests:** browser tests; accessibility check.
+**Tests:** browser tests; accessibility check. Built as `tests/folder_list_page.rs`, `tests/document_page.rs` and `tests/new_versions.rs` with look-alike companies, and `tests/browser/folder-list-flow.cjs` and `document-flow.cjs`, run by hand until Q7 puts browser checks in CI. The filter buttons on the list come with W2.12.
 
 ---
 
