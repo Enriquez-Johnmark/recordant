@@ -86,6 +86,14 @@ _Avoid_: Default type, template, built-in type
 A detail asked for on Documents of one Document type only, such as Buyer TIN on a Sales Invoice. It is text, a number, an amount, a date, a choice or yes/no (D-071, D-153).
 _Avoid_: Custom field, attribute, metadata, property
 
+**Details**:
+What is recorded about a Document beside its files: its title, its standard details and the values of its type's fields. They belong to the Document, not to a Version, and every change is in the Activity log (D-043, D-156).
+_Avoid_: Metadata, properties, attributes, index fields
+
+**Standard details**:
+The five details every Document can have, whatever its type: document date, reference number, amount (with its currency), expiry date and event date (D-071, D-156).
+_Avoid_: Common fields, system fields
+
 **Alias**:
 Another name a Document type is found by, such as "OR" for Payment Receipt. Within a Company it points to one type only (D-153).
 _Avoid_: Synonym, tag, keyword

@@ -245,7 +245,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W2.2](#w22--version-states-official-marking-and-drafts) | Version states, Official marking and Drafts | F2.2, F2.3, F2.4 | W2.1, W2.4, W2.7 | Done |
 | [W2.3](#w23--document-types-presets-and-custom-types) | Document types: presets and custom types | F2.5, F2.6 | W2.1 | Done |
 | [W2.4](#w24--log-writer-and-no-log-no-access) | Log writer and "no log, no access" | F5.1–F5.6 | W2.1 | Done |
-| [W2.5](#w25--details-and-details-history) | Details and details history | F2.7, F2.8 | W2.3, W2.4 | Pending |
+| [W2.5](#w25--details-and-details-history) | Details and details history | F2.7, F2.8 | W2.3, W2.4 | In progress |
 | [W2.6](#w26--paper-original-revision-label-expiry-and-sensitivity) | Paper original, revision label, expiry and sensitivity | F2.9–F2.12 | W2.5 | Pending |
 | [W2.7](#w27--folders-and-access-levels) | Folders and access levels | F2.15, F2.16 | W2.1, W1.8 | Done |
 | [W2.8](#w28--confidential-folders) | Confidential folders | F2.17 | W2.7, W2.4 | Done |
@@ -968,7 +968,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 
 #### W2.5 — Details and details history
 
-**Status:** Pending · **Features:** F2.7, F2.8 · **Decisions:** D-043, D-071 · **Depends on:** W2.3, W2.4
+**Status:** In progress (D-156) · **Features:** F2.7, F2.8 · **Decisions:** D-043, D-071, D-156 · **Depends on:** W2.3, W2.4
 
 **Objective:** Each Document carries typed details that can be filtered and sorted, with every change on record.
 
