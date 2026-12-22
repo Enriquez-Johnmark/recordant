@@ -77,6 +77,10 @@ function totp(secret, t = Date.now()) {
   await p.locator('li', { hasText: 'payment_details.pdf' }).getByText('Rejected').waitFor({ timeout: 30000 });
   await p.locator('li', { hasText: 'ABC_Invoice_1043.pdf' }).getByText('Ready').waitFor({ timeout: 30000 });
   await p.locator('li', { hasText: 'Meralco_Mar2026.pdf' }).getByText('Ready').waitFor({ timeout: 30000 });
+  // Confidential papers are suggested the Folder General (W2.6, D-157).
+  await p.goto('http://127.0.0.1:8000/document-types'); await p.waitForLoadState('networkidle');
+  await p.click('#suggested-confidential'); await p.getByRole('option', { name: 'General' }).click();
+  await p.getByText('Suggested Folder saved.').waitFor();
   await p.goto('http://127.0.0.1:8000/inbox'); await p.waitForLoadState('networkidle');
   await shot('inbox-ready');
 
@@ -89,7 +93,12 @@ function totp(secret, t = Date.now()) {
   await p.fill('#reference', 'MER-2026-03'); await p.fill('#document_date', '2026-03-15');
   // The other standard details, on every type (W2.5, D-156).
   await p.fill('#amount', '14,112.50'); await p.fill('#expiry_date', '2027-03-15'); await p.fill('#event_date', '2026-04-01');
-  await p.click('#folder'); await p.getByRole('option', { name: 'General' }).click(); await p.fill('#paper_location', 'Cabinet B, drawer 2');
+  // The type's label and the Folder it suggests are filled in already.
+  console.log('put in by the type:', await p.locator('#sensitivity').textContent(), '·', await p.locator('#folder').textContent(), '·', await p.locator('#folder-hint').textContent());
+  await p.fill('#revision_label', 'Rev 2');
+  if (await p.locator('#paper_location').count() !== 0) throw new Error('a place is asked for before the paper is said to be kept');
+  await p.getByRole('radio', { name: 'We keep it' }).click();
+  await p.fill('#paper_location', 'Cabinet B, drawer 2'); await p.fill('#paper_keeper', 'Accounting');
   await p.waitForTimeout(400); await shot('filing-panel');
   await p.click('button:has-text("File document")');
   await p.waitForFunction(f => !document.querySelector('form[aria-label^="File "] h2') || document.querySelector('form[aria-label^="File "] h2').textContent !== f, first);
@@ -102,6 +111,8 @@ function totp(secret, t = Date.now()) {
   // An alias finds its type, and the field then shows the type's name.
   await p.fill('#document_type', 'or'); await p.locator('#document_type').blur();
   console.log('alias "or" chose:', await p.inputValue('#document_type'));
+  // Without a label nothing is suggested, so the Folder is still to choose.
+  await p.click('#sensitivity'); await p.getByRole('option', { name: 'No label' }).click();
   await p.click('button:has-text("File document")');
   await p.locator('[role=alert]').first().waitFor();
   console.log('validation message:', await p.locator('[role=alert]').first().textContent());

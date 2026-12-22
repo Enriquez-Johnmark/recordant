@@ -3,8 +3,10 @@ const crypto = require('crypto');
 // Browser check of Document types (W2.3, D-153): a company admin opens the
 // page from the sidebar, adds a type with aliases, is told a name another
 // type uses is taken, adds a text field and a choice field, moves a field,
-// changes a choice's options, retires a field, retires and restores the
-// type, and deletes it once nothing uses it; a preset offers no Delete. A
+// changes a choice's options, sets the type's sensitivity label, issue statuses
+// and reminders (W2.6), retires a field, retires and restores the
+// type, and deletes it once nothing uses it; a preset offers no Delete. The
+// Folder a sensitivity label suggests is chosen and cleared. A
 // Staff member has no link and gets a 403. The page is checked on a phone
 // too. Run by hand, like folder-flow.cjs (see README).
 // Needs the web server on a fresh database with the demo seed (README); the
@@ -78,7 +80,7 @@ async function signIn(p, email) {
   await p.getByRole('link', { name: 'Document types' }).click();
   await p.waitForURL('**/document-types'); await settle(p);
   check(await list(p).getByRole('link').count() === 22, 'the 22 presets are listed');
-  check(await p.getByRole('heading', { level: 2 }).textContent() === 'Bank Statement', 'the first type is open beside the list');
+  check(await p.locator('#type-title').textContent() === 'Bank Statement', 'the first type is open beside the list');
   check(await p.getByRole('button', { name: 'Delete', exact: true }).count() === 0, 'a preset offers no Delete');
   await shot(p, '01-page');
 
@@ -133,6 +135,23 @@ async function signIn(p, email) {
   await p.getByRole('button', { name: 'Restore type' }).click(); await settle(p);
   check(await list(p).getByRole('link', { name: /Delivery note/ }).count() === 1, 'restored, it is listed again');
 
+  // 6b. Its sensitivity label, issue statuses and reminders (W2.6, D-157).
+  await p.getByRole('button', { name: 'Edit', exact: true }).click();
+  await p.click('#type-sensitivity'); await p.getByRole('option', { name: 'Internal' }).click();
+  await p.getByRole('button', { name: 'Use the common ones' }).click();
+  check(await p.inputValue('#type-statuses') === 'For Information\nFor Approval\nFor Construction\nAs-Built', 'the common issue statuses are filled in');
+  await p.check('#type-on-paper'); await p.check('#type-expires');
+  await shot(p, '05b-type-settings');
+  await p.getByRole('button', { name: 'Save', exact: true }).click(); await settle(p);
+  for (const line of ['Labelled Internal unless the person filing chooses otherwise.', 'Issue statuses: For Information, For Approval, For Construction, As-Built.', 'Usually kept on paper.', 'Usually has an expiry date.']) {
+    check(await p.getByText(line).isVisible(), line);
+  }
+  await p.click('#suggested-internal'); await p.getByRole('option', { name: 'General' }).click(); await settle(p);
+  check((await status(p)).includes('Suggested Folder saved.') && (await p.locator('#suggested-internal').textContent()) === 'General', 'Internal suggests General');
+  await shot(p, '05c-suggested-folders');
+  await p.click('#suggested-internal'); await p.getByRole('option', { name: 'No suggestion' }).click(); await settle(p);
+  check(await p.locator('#suggested-internal').textContent() === 'No suggestion', 'and then nothing again');
+
   // 7. Nothing uses it, so it can be deleted.
   await p.getByRole('button', { name: 'Delete', exact: true }).click();
   await p.getByRole('button', { name: 'Delete type' }).click();
@@ -140,7 +159,7 @@ async function signIn(p, email) {
   check((await status(p)).includes('Document type deleted.'), 'the unused type is deleted');
   const logged = sql(`SELECT string_agg(action, ',' ORDER BY id) FROM activity_log WHERE company_id = '${company}' AND subject_type = 'document_type'`);
   console.log('logged:', logged);
-  check(logged.split(',').length === 9, 'every change is in the Activity log');
+  check(logged.split(',').length === 10, 'every change is in the Activity log');
 
   // 8. On a phone.
   await p.setViewportSize({ width: 390, height: 844 });
