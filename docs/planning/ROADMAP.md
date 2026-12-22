@@ -662,7 +662,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 - [x] A suspended company's users cannot sign in; their data is untouched (`tests/suspension.rs`, `tests/companies.rs`).
 - [x] A test walks every console route and finds no document content in any response (`no_console_route_shows_document_content`; the route sweep answers 404 to anyone who is not staff).
 - [x] Every console action is in the Security log (W1.10): creating, suspending and reactivating a company, inviting its first admin, re-sending and cancelling that invitation, and `staff:create` (`tests/console_log.rs`).
-- [x] Company creation works when the schema is owned by an ordinary role (managed PostgreSQL check). Companies are created by `console_create_company()`, owned by the `recordant_console` role, which reads no document content.
+- [x] Company creation works when the schema is owned by an ordinary role (managed PostgreSQL check). Companies are created by `console_create_company()`, owned by the `recordant_console` role, which reads no document content. Tests: `scripts/check-managed-postgres.sh`, `the_console_role_cannot_read_document_content`.
 
 **Tests:** feature tests; the console route sweep; the managed PostgreSQL check.
 
@@ -747,10 +747,10 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 - A suspended company leaves the switcher; someone working in it moves to their next company with a message. Joining from an invitation while in another company leads to the switch step.
 
 **Acceptance criteria**
-- [x] A user in companies A and B sees only A's data while in A, on every page and API response. The route sweep signs in the person who works for both and finds nothing of B in A's pages and JSON except B's own entry in her switcher; after a switch, B's records answer and A's are 404.
-- [x] Switching needs a fresh second step, and wrong answers count toward the lockout. A passkey or an app code, never a recovery code; five tries a minute; the tenth failure locks the address and signs the session out.
-- [x] A request from a tab still set to the old company is refused. A page visit or form reloads into the current company with a message; an upload gets a 409; a typed address opens in the current company.
-- [x] After signing in, a person lands in the company they worked in last.
+- [x] A user in companies A and B sees only A's data while in A, on every page and API response. The route sweep signs in the person who works for both and finds nothing of B in A's pages and JSON except B's own entry in her switcher; after a switch, B's records answer and A's are 404. Tests: `company_a_never_reaches_company_b`, `a_switch_asks_for_a_fresh_code_and_moves_every_page_to_the_other_company`.
+- [x] Switching needs a fresh second step, and wrong answers count toward the lockout. A passkey or an app code, never a recovery code; five tries a minute; the tenth failure locks the address and signs the session out. Tests: `wrong_switch_steps_are_slowed_count_toward_the_lockout_and_the_tenth_signs_out`, `a_recovery_code_does_not_switch`, `a_passkey_switches_and_only_the_persons_own_answer_counts`.
+- [x] A request from a tab still set to the old company is refused. A page visit or form reloads into the current company with a message; an upload gets a 409; a typed address opens in the current company. Tests: `a_tab_still_on_the_old_company_is_refused_and_reloads_into_the_current_one`.
+- [x] After signing in, a person lands in the company they worked in last. Tests: `signing_in_lands_in_the_company_worked_in_last`.
 
 **Tests:** isolation tests with a shared user.
 
@@ -769,7 +769,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 **Acceptance criteria**
 - [x] A passkey and an authenticator app can both be enrolled and used: at the first sign-in either one, and both from the Account page (`tests/passkey_sign_in.rs`, `tests/account_passkeys.rs`, `tests/browser/passkey-flow.cjs`).
 - [x] Each recovery code works once (`tests/recovery.rs`).
-- [x] There is no SMS option anywhere: the only second steps are a passkey, an app and recovery codes.
+- [x] There is no SMS option anywhere: the only second steps are a passkey, an app and recovery codes. Tests: `the_challenge_page_offers_what_the_person_has`.
 - [x] An admin without MFA cannot open admin pages: nobody gets past sign-in without a second step, and someone with one cannot skip it by setting up another (`tests/auth.rs`, `tests/passkey_sign_in.rs`).
 - [x] Resetting another user's MFA needs a recent password re-entry (W1.9, D-143), is logged, and an admin cannot reset someone who belongs to another company (`tests/factors.rs`): `factors::reset_member` takes the proof only `reentry::require` gives; someone who also works for another company is left to `mfa:reset`.
 - [x] Changes on the Account page need a re-entry, and the last way to sign in cannot be removed (`tests/account_passkeys.rs`, `tests/authenticator.rs`, `tests/recovery.rs`).
@@ -808,7 +808,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 
 **Acceptance criteria**
 - [x] Abilities and preset roles per company (D-137). `roles` is a company table with forced row-level security; the database refuses an unknown ability, a repeated role name, another company's role for a member, and removing a role in use, each checked by its reason as the app role (`tests/tenancy.rs`). Every company gets Admin, Staff and Viewer; the migration moved existing members onto them, checked on a copy of the old data as an ordinary database user. The ability matrix (`tests/abilities.rs`) fails when a preset gains or loses an ability.
-- [x] One checking function. Every company route finds its company through `abilities::require` (`src/abilities.rs`), which answers 403 when the role lacks the ability; Semgrep refuses `tenancy::current_company` in handlers (`recordant.company-only-through-abilities`, planted by check-the-checks). Each line of the route sweep names the ability its route needs, and a second sweep signs in someone whose role has no abilities: every company route answers 403 with that ability's message, even with the company's own ids, and changes nothing; it failed when an upload route used the old company lookup. Pages get `auth.can` for the current company. Jobs act for the system (the scan job), so a person's ability is checked at the route that starts one.
+- [x] One checking function. Every company route finds its company through `abilities::require` (`src/abilities.rs`), which answers 403 when the role lacks the ability; Semgrep refuses `tenancy::current_company` in handlers (`recordant.company-only-through-abilities`, planted by check-the-checks). Each line of the route sweep names the ability its route needs, and a second sweep signs in someone whose role has no abilities: every company route answers 403 with that ability's message, even with the company's own ids, and changes nothing; it failed when an upload route used the old company lookup. Pages get `auth.can` for the current company. Jobs act for the system (the scan job), so a person's ability is checked at the route that starts one. Tests: `a_role_without_the_ability_reaches_nothing`.
 - [x] Inbox reviewers (D-092): an Inbox item is seen and filed only by the person who captured it and by holders of `inbox_review`; for anyone else it is a 404 (`only_the_capturer_and_inbox_reviewers_see_an_item`, which failed with the check removed and with the wrong ability).
 - [x] Role changes are logged with old and new values (`src/roles.rs`, `tests/roles.rs`): moving a member to another role and changing what a role allows each write one log row with both; an unchanged role writes none. Only admins change roles (403 otherwise), another company's members and roles are not found, and the last admin cannot be removed (422). The tests failed with the admin check and the last-admin rule removed.
 - Moved: the 403 on the download route and the hidden button to W3.6, which builds downloads (pages already get `auth.can.download`); "a user without `export` cannot start an export" to W5.4, W9.6 and W10.7, which build exports; password re-entry for role changes to W1.9, and the role pages to W7.1.
@@ -824,9 +824,9 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 **Scope:** password re-entry itself (`src/reentry.rs`, one shared dialog, `POST /confirm-password`), used now for role changes and for suspending a company in our staff console. A re-entry lasts 10 minutes from when it was made; a completed sign-in and the Account page's password checks also start the 10 minutes (D-143). The other dangerous actions get it in the work items that build them: permanent delete (W2.10), grant changes (W2.7), exports (W5.4, W9.6, W10.7), approving support access (W9.1), resetting someone's MFA (W1.6) and the role pages (W7.1).
 
 **Acceptance criteria**
-- [x] Each action W1.9 covers is refused without a recent re-entry: suspending a company is refused until the password is typed again, and again 10 minutes later.
-- [x] Role and ability changes (`roles::change_member_role`, `roles::change_abilities`) cannot be called without a recent re-entry: they take a proof that only `reentry::require` gives (moved from W1.8).
-- [x] Failed re-entries count toward lockout, and the try that locks the address signs that session out (also on the Account page).
+- [x] Each action W1.9 covers is refused without a recent re-entry: suspending a company is refused until the password is typed again, and again 10 minutes later. Tests: `suspending_a_company_needs_the_password_typed_in_the_last_ten_minutes`.
+- [x] Role and ability changes (`roles::change_member_role`, `roles::change_abilities`) cannot be called without a recent re-entry: they take a proof that only `reentry::require` gives (moved from W1.8). Tests: `an_admin_adds_changes_and_deletes_a_role`, `changing_a_role_on_the_page`.
+- [x] Failed re-entries count toward lockout, and the try that locks the address signs that session out (also on the Account page). Tests: `wrong_reentries_lock_the_address_and_sign_the_session_out`.
 
 **Tests:** feature tests.
 
@@ -877,7 +877,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 
 **Acceptance criteria**
 - [x] A schema check finds no `timestamp without time zone` columns (`timestamps_carry_a_time_zone`, now with no exceptions). It found a real bug: the framework's own tables (users, sessions, cache, queue) had such columns, and the framework sends times as `timestamptz`, so on a server set to Asia/Manila their times read back eight hours late. `tests/time.rs` failed by exactly 28,800 seconds before migration `2026_12_11_000002` converted them. CI's PostgreSQL now runs in Asia/Manila time (checked by the job); local runs stay on UTC, so both settings are covered.
-- [x] Pages show Manila time. Every time goes through `resources/js/lib/format.ts`, which uses Asia/Manila whatever the viewer's computer is set to and refuses a time without an offset; its unit tests run in UTC (`npm test`, Node's own test runner), and the Semgrep rule `recordant.times-shown-through-format` fails the build on `toLocaleString`, `Intl.DateTimeFormat` or `getHours()` anywhere else. Both were shown to fail on a planted break.
+- [x] Pages show Manila time. Every time goes through `resources/js/lib/format.ts`, which uses Asia/Manila whatever the viewer's computer is set to and refuses a time without an offset; its unit tests run in UTC (`npm test`, Node's own test runner), and the Semgrep rule `recordant.times-shown-through-format` fails the build on `toLocaleString`, `Intl.DateTimeFormat` or `getHours()` anywhere else. Both were shown to fail on a planted break. Tests: `resources/js/lib/format.test.ts`.
 - Moved, not done here: "exports state the time zone". No export exists yet, so each export item carries it as its own criterion (W5.4 Activity CSV, W7.3 company export, W10.7 reports).
 
 **Tests:** schema check; feature tests.
@@ -918,10 +918,10 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 - A Superseded Version can be restored to Official.
 
 **Acceptance criteria**
-- [x] Two Official Versions of one Document cannot exist (database test).
-- [x] Withdrawing without a reason is refused.
-- [x] A Contribute holder cannot mark Official (403).
-- [x] Each state change writes a log entry with old and new state.
+- [x] Two Official Versions of one Document cannot exist (database test). Tests: `a_document_has_at_most_one_official_version`, `a_document_never_has_two_official_versions`.
+- [x] Withdrawing without a reason is refused. Tests: `only_the_official_is_withdrawn_and_only_with_a_reason`.
+- [x] A Contribute holder cannot mark Official (403). Tests: `only_manage_on_the_folder_marks_or_withdraws`.
+- [x] Each state change writes a log entry with old and new state. Tests: `a_manager_marks_official_withdraws_and_restores`.
 
 **Tests:** feature tests; database tests. Built as `tests/version_states.rs` (the database's moves, checked by reason as the app's role), `tests/version_marking.rs` (the routes, with look-alike companies) and a filing test in `tests/inbox.rs`, with the concurrency check in `scripts/check-managed-postgres.sh`. The buttons, and "based on vN" on screen, are on the Document page (W2.13).
 
@@ -937,9 +937,9 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 - Aliases per type (used by search in W4.5).
 
 **Acceptance criteria**
-- [x] A new company starts with the 22 presets (and every existing company got them).
-- [x] Renaming a preset in company A doesn't change it in company B.
-- [x] A custom field appears on Documents of that type only: filing offers and stores only the chosen type's fields, and a Document of another type, or with no type, holds none.
+- [x] A new company starts with the 22 presets (and every existing company got them). Tests: `every_company_has_its_own_presets`.
+- [x] Renaming a preset in company A doesn't change it in company B. Tests: `a_change_in_one_company_leaves_the_other_alone`.
+- [x] A custom field appears on Documents of that type only: filing offers and stores only the chosen type's fields, and a Document of another type, or with no type, holds none. Tests: `type_details_hold_only_the_types_fields_each_fitting_its_kind`, `filing_keeps_the_values_of_the_types_fields`.
 
 **Tests:** feature tests; isolation tests. Built as `tests/document_types.rs` (the presets, aliases and fields in the database, checked by reason as the app's role), `tests/document_type_changes.rs` (the Document types page's routes: admins only, limits, retiring instead of deleting what is used, and the Activity log entries, with look-alike companies), filing tests in `tests/inbox.rs`, a line in the route sweep for every route, the concurrency check in `scripts/check-managed-postgres.sh` (two types named alike at once) and the browser check `tests/browser/document-types-flow.cjs`.
 
@@ -958,10 +958,10 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 - Insert-and-read-only database user for log tables, blocking triggers, and a separate purge user for exit and erasure.
 
 **Acceptance criteria**
-- [x] With the log table made unwritable in a test, no receipt is given, so nothing can be served; the download itself is checked in W3.6 (D-147).
-- [x] Ten views by one person of one Version in 10 minutes make one log entry.
+- [x] With the log table made unwritable in a test, no receipt is given, so nothing can be served; the download itself is checked in W3.6 (D-147). Tests: `with_the_log_unwritable_no_receipt_is_given`.
+- [x] Ten views by one person of one Version in 10 minutes make one log entry. Tests: `ten_views_of_one_version_in_ten_minutes_make_one_entry`.
 - [x] `UPDATE` and `DELETE` on log tables fail for the app role (`tests/tenancy.rs` for the Activity log and its payloads, `tests/security_log.rs` for the Security log, which the app cannot read either).
-- [x] A View-only user does not see IP addresses or views in the log (the log's read function; the page in W5.4, D-147).
+- [x] A View-only user does not see IP addresses or views in the log (the log's read function; the page in W5.4, D-147). Tests: `each_person_sees_only_what_their_role_and_documents_allow`.
 - [x] No log row contains a search term (test): `tests/log_markers.rs` plants markers in every text an event carries and scans every column of both logs; search does not exist yet, so the item that builds it adds its events to that test with search terms as markers (D-147).
 
 **Tests:** feature tests; database tests. **Follow-up:** hash chain and digest in W5.1–W5.2.
@@ -978,9 +978,9 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 - Filters and sorting on standard details in Folder lists.
 
 **Acceptance criteria**
-- [x] Amounts are stored as exact decimals with a currency, not floating point.
-- [x] Changing a detail writes a log entry with old and new values.
-- [x] A Folder list can be filtered by date range and sorted by amount. Built and tested as the list's query (`document_list::page`); the screen, the edit form and the history panel are W2.13's (D-156, D-158).
+- [x] Amounts are stored as exact decimals with a currency, not floating point. Tests: `the_database_keeps_amounts_exact_and_holds_the_limits`.
+- [x] Changing a detail writes a log entry with old and new values. Tests: `a_contributor_changes_details_and_only_changes_are_logged`.
+- [x] A Folder list can be filtered by date range and sorted by amount. Built and tested as the list's query (`document_list::page`); the screen, the edit form and the history panel are W2.13's (D-156, D-158). Tests: `a_list_is_filtered_by_date_range_and_sorted_by_amount`.
 
 **Tests:** feature tests. Built as `tests/details.rs` (the limits and the count of changes in the database, checked by reason as the app's role; the route at each access level with look-alike companies; stale pages, form errors, changing the type, retired fields and options, the log entries and who reads them), `tests/document_lists.rs` (each filter and sort, paging, and who sees the list, with look-alike companies), a filing test in `tests/inbox.rs`, the new event in `tests/log_markers.rs`, a line in the route sweep, and the new inputs in the browser check `tests/browser/inbox-flow.cjs`.
 
@@ -997,9 +997,9 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 - Sensitivity label: Public, Internal, Confidential, Sensitive personal information. It suggests a Folder and **never grants access**.
 
 **Acceptance criteria**
-- [x] A Document past its expiry date shows "Expired" and keeps its Version state. Built and tested on the server (a Document's details and each row of a Folder's list say it, from the day after in Manila); the badge on screen is W2.13's (D-157).
-- [x] Changing the sensitivity label changes nobody's access (test).
-- [x] Paper-original fields are on every Document type, including custom ones.
+- [x] A Document past its expiry date shows "Expired" and keeps its Version state. Built and tested on the server (a Document's details and each row of a Folder's list say it, from the day after in Manila); the badge on screen is W2.13's (D-157). Tests: `a_document_has_expired_from_the_day_after_in_manila`.
+- [x] Changing the sensitivity label changes nobody's access (test). Tests: `a_label_changes_nobodys_access`.
+- [x] Paper-original fields are on every Document type, including custom ones. Tests: `the_database_keeps_them_on_every_type_and_refuses_what_does_not_fit`.
 
 **Tests:** built as `tests/paper_and_expiry.rs` (the paper original and label in the database on every kind of type, checked by reason as the app's role; changing them, stale pages, the entries; the day a Document expires in Manila), `tests/sensitivity.rs` (nobody's access changes with a label; the presets' defaults; choosing, hiding and losing a suggested Folder, with look-alike companies), `tests/version_labels.rs` (who may label which Version, issue statuses, the entries, Trash, and the database's own refusals), one test each in `tests/inbox.rs`, `tests/document_lists.rs` and `tests/document_type_changes.rs`, the erasure in `tests/permanent_delete.rs`, the new events in `tests/log_markers.rs`, two lines in the route sweep, unit tests in `resources/js/lib/sensitivity.test.ts`, and the browser checks `inbox-flow.cjs` and `document-types-flow.cjs`.
 
@@ -1019,9 +1019,9 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 
 **Acceptance criteria**
 - [x] A user with View on a Folder opens its Documents; without it they get 404. (No page shows a Document yet; the check every Document route will use, `access::within` with `gate.document`, is proven level by level in `tests/folder_model.rs`, and the Activity log's reader already uses it.)
-- [x] A Restricted subfolder does not inherit its parent's grants.
-- [x] Moving a Document to another Folder changes who can see it immediately.
-- [x] Every grant change is logged and needs password re-entry.
+- [x] A Restricted subfolder does not inherit its parent's grants. Tests: `each_folder_follows_the_right_list`, `a_folder_inside_follows_the_one_above_unless_restricted`.
+- [x] Moving a Document to another Folder changes who can see it immediately. Tests: `moving_a_document_changes_who_can_open_it_at_once`.
+- [x] Every grant change is logged and needs password re-entry. Tests: `access_changes_need_a_reentry`, `a_manager_gives_changes_and_removes_access`.
 
 **Tests:** feature tests; access-matrix test across roles, users and inheritance. Built as `tests/folders.rs` (the database), `tests/folder_pages.rs` and `tests/folder_changes.rs` (the routes), `tests/folder_model.rs` (the matrix, and seeded random runs compared with a model of the rules) and `tests/browser/folder-flow.cjs`.
 
@@ -1035,7 +1035,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 
 **Acceptance criteria**
 - [x] An admin without a grant gets no Documents, counts or search results from a Confidential folder. (`folder_access()` gives admins no level there, so every list, count and check that joins it leaves it out: the Folders page, the filing picker, moves, Version routes and the Activity log, in `tests/confidential_pages.rs`. There is no search yet; W4's search joins the same function, and D-068's leak test covers it.)
-- [x] An admin adding themselves creates a log entry and a notice to the Manage holders. (`folder.admin_added_themselves`, and until the notification centre (W10.5) an email to each Manage holder, or the other admins when there is none.)
+- [x] An admin adding themselves creates a log entry and a notice to the Manage holders. (`folder.admin_added_themselves`, and until the notification centre (W10.5) an email to each Manage holder, or the other admins when there is none.) Tests: `an_admin_who_adds_themselves_is_logged_and_announced`.
 
 **Tests:** feature tests; leak test (counts and empty states). Built as `tests/confidential_folders.rs` (the database), `tests/confidential_pages.rs` (the routes, the notice and the leak test), Confidential steps in the model-based test (`tests/folder_model.rs`), a Confidential folder in the look-alike pair for the route sweep, and `tests/browser/confidential-flow.cjs`.
 
@@ -1050,9 +1050,9 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 - No hints: lists, counts, snippets, panels, previews, the log and empty states reflect only what the viewer may open.
 
 **Acceptance criteria**
-- [x] A Folder with 10 Documents, 3 of them in a Restricted subfolder the viewer can't open, shows 7 everywhere: the Folders page and both panels, the filing picker, the Activity log and the Version and Document routes. (Search, previews and the Document page bring their own leak tests.)
-- [x] An empty state reads the same whether nothing exists or nothing is visible.
-- [x] "Who can see this?" lists roles and users that match the access check. (Both read the same rows, and the model-based test compares them after every random step. The Document page, W2.13, draws the panels.)
+- [x] A Folder with 10 Documents, 3 of them in a Restricted subfolder the viewer can't open, shows 7 everywhere: the Folders page and both panels, the filing picker, the Activity log and the Version and Document routes. (Search, previews and the Document page bring their own leak tests.) Tests: `ten_documents_three_hidden_show_as_seven_everywhere`.
+- [x] An empty state reads the same whether nothing exists or nothing is visible. Tests: `an_empty_state_reads_the_same_whether_nothing_exists_or_nothing_is_visible`.
+- [x] "Who can see this?" lists roles and users that match the access check. (Both read the same rows, and the model-based test compares them after every random step. The Document page, W2.13, draws the panels.) Tests: `everyone_who_can_open_it_is_for_those_who_manage_it`, `random_folders_and_grants_follow_the_rules`.
 
 **Tests:** feature tests; leak tests. Built as `tests/no_hints.rs` (the acceptance example and the empty states in look-alike companies, and both panels' answers for a Folder and for a Document), both panels compared with the model in `tests/folder_model.rs`, the panels' words in `resources/js/lib/folders.test.ts`, and the browser check `tests/browser/access-flow.cjs`.
 
@@ -1068,11 +1068,11 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 - An Official Version can't be deleted, only withdrawn.
 
 **Acceptance criteria**
-- [x] A trashed Document can be restored with its Versions and details. (The Move to Trash buttons are on the Document page, W2.13.)
-- [x] Nothing leaves Trash without an admin action.
-- [x] Permanent delete without a reason and category is refused.
-- [x] Deleting an Official Version is refused with a message to withdraw it instead.
-- [x] Permanent delete without a recent password re-entry is refused (W1.9, D-143).
+- [x] A trashed Document can be restored with its Versions and details. (The Move to Trash buttons are on the Document page, W2.13.) Tests: `a_document_goes_to_trash_whole_and_comes_back_as_it_was`.
+- [x] Nothing leaves Trash without an admin action. Tests: `the_app_deletes_and_blanks_nothing_directly`, `a_permanent_delete_needs_all_of_it`.
+- [x] Permanent delete without a reason and category is refused. Tests: `a_permanent_delete_needs_all_of_it`.
+- [x] Deleting an Official Version is refused with a message to withdraw it instead. Tests: `a_version_goes_to_trash_and_comes_back_in_its_state`.
+- [x] Permanent delete without a recent password re-entry is refused (W1.9, D-143). Tests: `a_permanent_delete_needs_all_of_it`.
 
 **Tests:** feature tests. Built as `tests/trash_rules.rs` (what the database refuses, as the app), `tests/trash.rs` (to Trash and back, in look-alike companies), `tests/permanent_delete.rs` (the delete, its entry, the erasure and the file job), a sweep line for every route, the page's words in `resources/js/lib/trash.test.ts`, the permanent delete and two moves at once as the app's own login in `scripts/check-managed-postgres.sh`, and the browser check `tests/browser/trash-flow.cjs`.
 
@@ -1085,8 +1085,8 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 **Scope:** detect PDF signatures on arrival; mark the Version as signed; every later step (OCR, PDF/A) writes Derived files only.
 
 **Acceptance criteria**
-- [x] A signed test PDF keeps its exact hash after the whole pipeline runs. (Five signed samples, compared byte for byte in storage after everything the pipeline does today; each later step that reads files adds itself to the same test.)
-- [x] Signed PDFs get a text sidecar, never an OCR layer inside the file. (The database refuses a PDF made from a signed or unchecked one and takes its text beside it; W4.1 proves it again with real OCR, D-159.)
+- [x] A signed test PDF keeps its exact hash after the whole pipeline runs. (Five signed samples, compared byte for byte in storage after everything the pipeline does today; each later step that reads files adds itself to the same test.) Tests: `a_signed_pdf_keeps_its_exact_bytes_through_the_pipeline`.
+- [x] Signed PDFs get a text sidecar, never an OCR layer inside the file. (The database refuses a PDF made from a signed or unchecked one and takes its text beside it; W4.1 proves it again with real OCR, D-159.) Tests: `no_pdf_is_made_from_a_signed_or_unchecked_pdf`.
 
 **Tests:** pipeline test with signed sample PDFs. Built as `tests/signatures.rs`, with the samples in `tests/files/`, and a step in `tests/browser/inbox-flow.cjs`.
 
@@ -1099,8 +1099,8 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 **Scope:** save, name and share filters within a company; a built-in filter "Documents with no Official version".
 
 **Acceptance criteria**
-- [x] A saved filter shows only Documents the current viewer may open, whoever saved it.
-- [x] The built-in filter is on every company.
+- [x] A saved filter shows only Documents the current viewer may open, whoever saved it. Tests: `a_shared_filter_shows_each_viewer_only_what_they_may_open`.
+- [x] The built-in filter is on every company. Tests: `every_company_has_the_built_in_filters`.
 
 **Tests:** feature tests; leak test.
 
@@ -1113,9 +1113,9 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 **Scope:** Document page (Versions, details, paper original, panels, log); Folder list (filters, sorting, saved filters). Keyboard use, WCAG 2.2 AA, phone layouts.
 
 **Acceptance criteria**
-- [x] Both screens match the sketches' layout and content. (Everything in them that exists: previews and downloads, fingerprint checks, Links and Search join with their own items, D-158.)
-- [x] An automated accessibility check (for example axe) reports no serious issues. (axe-core, on every state the browser checks reach, at desktop and phone size.)
-- [x] Both screens work with the keyboard alone and on a phone-sized screen.
+- [x] Both screens match the sketches' layout and content. (Everything in them that exists: previews and downloads, fingerprint checks, Links and Search join with their own items, D-158.) No test: they are compared by eye.
+- [x] An automated accessibility check (for example axe) reports no serious issues. (axe-core, on every state the browser checks reach, at desktop and phone size.) Tests: `tests/browser/document-flow.cjs`, `tests/browser/folder-list-flow.cjs`.
+- [x] Both screens work with the keyboard alone and on a phone-sized screen. Tests: `tests/browser/document-flow.cjs`, `tests/browser/folder-list-flow.cjs`.
 
 **Tests:** browser tests; accessibility check. Built as `tests/folder_list_page.rs`, `tests/document_page.rs` and `tests/new_versions.rs` with look-alike companies, and `tests/browser/folder-list-flow.cjs` and `document-flow.cjs`, which run in CI since Q7 (D-171). The filter buttons on the list come with W2.12.
 
@@ -1452,9 +1452,9 @@ Goal: a tamper-evident log and fixity checks. The log writer itself was built in
 **Scope:** one chain per company; each entry stores the hash of the previous one; personal details sit in a redactable payload so erasure (W11.4) doesn't break the chain.
 
 **Acceptance criteria**
-- [x] Changing one old entry directly in the database makes verification fail at that entry.
-- [x] Redacting a payload keeps the chain verifiable.
-- [x] Two companies' chains are independent.
+- [x] Changing one old entry directly in the database makes verification fail at that entry. Tests: `a_change_to_any_field_breaks_the_chain_at_that_entry`.
+- [x] Redacting a payload keeps the chain verifiable. Tests: `an_erased_payload_keeps_the_chain`.
+- [x] Two companies' chains are independent. Tests: `two_companies_chains_are_apart`.
 
 **Tests:** database tests; verification tests.
 
@@ -1496,12 +1496,12 @@ Goal: a tamper-evident log and fixity checks. The log writer itself was built in
 **Scope (D-162):** for admins only; filters by person, kind, Document or Folder, and dates; CSV export (logged, at most 50,000 rows); entries about Confidential folders the admin can't open are left out, under one line that is always there.
 
 **Acceptance criteria**
-- [x] An admin sees no entries for Confidential folders they aren't granted.
-- [x] A View-only user sees no IP addresses or views on the page (moved from W2.4, D-147).
-- [x] The CSV export matches the filtered list and is itself logged.
-- [x] Times in the CSV state their zone (Asia/Manila, with the offset) (W1.12).
-- [x] An admin without `export` sees no export button and gets a 403 from the export route (moved from W1.8).
-- [x] The CSV export needs a recent password re-entry (W1.9, D-143).
+- [x] An admin sees no entries for Confidential folders they aren't granted. Tests: `a_confidential_folder_leaves_no_trace_for_an_admin_outside_it`.
+- [x] A View-only user sees no IP addresses or views on the page (moved from W2.4, D-147). Tests: `only_an_admin_has_the_page`.
+- [x] The CSV export matches the filtered list and is itself logged. Tests: `the_file_holds_what_the_filters_find_and_is_logged`.
+- [x] Times in the CSV state their zone (Asia/Manila, with the offset) (W1.12). Tests: `the_file_holds_what_the_filters_find_and_is_logged`.
+- [x] An admin without `export` sees no export button and gets a 403 from the export route (moved from W1.8). Tests: `an_export_needs_the_ability_and_a_recent_password`.
+- [x] The CSV export needs a recent password re-entry (W1.9, D-143). Tests: `an_export_needs_the_ability_and_a_recent_password`.
 
 **Built:** `/activity` for admins, with the filters, "Everything about this", and pages of 50 (`src/activity_list.rs`); the CSV (`POST /activity/export`), whose entry is committed before the file is given. The words of every entry are now in one place (`src/activity_words.rs`), read by a Document's page, this page and the CSV. Migration 0037 names the people who acted, those who left included.
 
@@ -1520,7 +1520,7 @@ Goal: a tamper-evident log and fixity checks. The log writer itself was built in
 
 **Acceptance criteria**
 - [ ] A Security log entry appears in the outside store within 2 minutes.
-- [x] Retention jobs remove only what is past its period (test with rows of every age: the period runs on the database's clock).
+- [x] Retention jobs remove only what is past its period (test with rows of every age: the period runs on the database's clock). Tests: `only_what_is_past_two_years_goes`, `nobody_can_shorten_the_period`.
 
 **Built:** `security:forget-old`, every night at 02:20 in Manila, deletes Security log rows past 2 years; the period is in the database (migration 0042), whose trigger refuses anything newer. The daily log files keep 30 days (`LOG_DAILY_DAYS`). **Left:** the copy outside the database, after which a row is deleted here only once its copy is confirmed, and the 10 years of the digests, which come with W5.2.
 
@@ -1553,8 +1553,8 @@ Goal: Documents connected to clients and projects without copies. **Ends with:**
 **Scope:** clients, suppliers, people and agencies: name, kind, TIN, address and contact persons; CSV import with a preview and error report.
 
 **Acceptance criteria**
-- [x] A CSV of 1,000 Contacts imports with row-level errors reported and nothing half-imported.
-- [x] TINs are validated and normalised (W4.5 format: digits only, the branch as 5 digits). The tax adviser confirms the format before the pilot (D-163).
+- [x] A CSV of 1,000 Contacts imports with row-level errors reported and nothing half-imported. Tests: `a_thousand_contacts_go_in_together_or_not_at_all`, `each_problem_names_its_row_and_column`.
+- [x] TINs are validated and normalised (W4.5 format: digits only, the branch as 5 digits). The tax adviser confirms the format before the pilot (D-163). Tests: `one_tin_is_found_however_it_is_typed`, `a_contact_is_added_tidy_and_logged`.
 
 **Built:** `/contacts` with search, kind and client or supplier filters and pages of 50, a page per Contact with its history, `/contacts/deleted` and `/contacts/import` (`src/contacts.rs`, `src/contact_import.rs`, `src/tin.rs`; migration 0038). The Activity page names the Contact an entry is about and has a kind "Contacts".
 
@@ -1569,8 +1569,8 @@ Goal: Documents connected to clients and projects without copies. **Ends with:**
 **Scope:** name, code, Contact, status and dates. The word for Project is set by industry packs (Matter, Case, Job, Loan) later (W13.1).
 
 **Acceptance criteria**
-- [x] A Project belongs to at most one main Contact and can be filtered by status.
-- [x] The display word can be changed per company without code changes.
+- [x] A Project belongs to at most one main Contact and can be filtered by status. Tests: `only_a_contact_of_the_company_can_be_chosen`, `the_list_finds_filters_and_pages`.
+- [x] The display word can be changed per company without code changes. Tests: `a_company_has_its_own_word_for_projects`.
 
 **Built:** `/projects` with search, a status filter that opens on those not closed, and pages of 50; a page per Project with its history; `/projects/deleted`; the word for Projects, chosen by an admin on that page and used on every page and in the Activity log; a Contact's Projects on its page; and `/contacts/find`, which gives Contacts to choose from by part of a name and which W6.3 can use (`src/projects.rs`, `src/forms.rs`; migration 0039). The Activity page names the Project an entry is about and has a kind for them, under the company's word.
 
@@ -1632,9 +1632,9 @@ Goal: everything needed to run our own company on Recordant. **Ends with:** Gate
 - Users: deactivate, roles, abilities, Inbox reviewers, on the People page that W1.4 starts with members and invitations (D-145).
 
 **Acceptance criteria**
-- [x] Each setting takes effect and is logged with old and new values.
-- [x] A deactivated user is signed out at once.
-- [x] The role pages change roles only through `src/roles.rs` (admins only, logged, never the last admin; W1.8) and need password re-entry (W1.9). An admin can copy a preset role, rename it and change what it allows.
+- [x] Each setting takes effect and is logged with old and new values. Tests: `an_admin_sets_how_long_people_may_be_idle`, `a_shorter_time_signs_out_someone_idle`.
+- [x] A deactivated user is signed out at once. Tests: `someone_deactivated_is_out_everywhere_at_once`.
+- [x] The role pages change roles only through `src/roles.rs` (admins only, logged, never the last admin; W1.8) and need password re-entry (W1.9). An admin can copy a preset role, rename it and change what it allows. Tests: `an_admin_adds_changes_and_deletes_a_role`, `a_company_keeps_at_least_one_admin`.
 
 **Built:** on `/people`, "Manage" on a member's row: another role, a reset of their two-step sign-in, deactivate and reactivate (`src/members.rs`). `/roles`: what each role allows and who has it, adding one from an existing one, changing and deleting (`src/roles.rs`). `/company-settings`: the idle time and the company's record (`src/company_settings.rs`). When any of this lets a person into a Confidential folder, those who manage it are told by email (`src/confidential.rs`). Migration 0040 marks deactivated memberships and leaves them out of every lookup and of Folder access, and keeps the preset roles. Every query on `memberships` says what it does with deactivated people; Semgrep checks it.
 
@@ -1775,7 +1775,7 @@ Goal: everything needed before a client outside our company stores records with 
 
 **Acceptance criteria**
 - [ ] No admin account in production lacks MFA (query).
-- [x] An admin can't turn off their own MFA.
+- [x] An admin can't turn off their own MFA. Tests: `the_last_way_in_stays`.
 
 **Built:** everyone sets up a second step at their first sign-in, and nobody can remove their last one (W1.6). `mfa:check` lists every admin and staff account without one, and ends with an error if there is any; it is run in production before the pilot.
 
@@ -1860,8 +1860,8 @@ Goal: what the second client needs. **Ends with:** the second-client gate (see �
 **Scope:** "Based on v1, but v2 is now official" on a stale Draft; Related documents with labelled relations ("amends", "replaces", "attachment of"), shown on both Documents.
 
 **Acceptance criteria**
-- [x] A Draft based on a Superseded Version shows the warning.
-- [x] An amendment linked with "amends" appears on the original's page, only for viewers who can open it.
+- [x] A Draft based on a Superseded Version shows the warning. Tests: `a_draft_says_when_the_official_changed`.
+- [x] An amendment linked with "amends" appears on the original's page, only for viewers who can open it. Tests: `each_document_shows_the_other_from_its_own_side`, `nobody_learns_of_a_document_they_cannot_open`.
 
 **Built:** on the Document page, a "Related documents" panel with a form that finds the other Document by title or reference (`src/relations.rs`, migration 0041); each change is an entry on both Documents, and only someone who can open both sees the relation or the entries. A Draft whose base is no longer the Official says so on its row and where it is marked Official (`out_of_date` in `src/versions.rs`).
 
@@ -2824,7 +2824,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 
 #### Q2 — Test strategy and standards
 
-**Status:** Partly done · **Starts in:** Stage 0 (before W1.1) · **Decisions:** D-052, D-056, RK-77 · **Depends on:** Q1
+**Status:** Partly done · **Starts in:** Stage 0 (before W1.1) · **Decisions:** D-052, D-056, D-175, RK-77 · **Depends on:** Q1
 
 **Objective:** One written standard for what is tested, at which level, and how, so every developer tests the same way.
 
@@ -2861,8 +2861,8 @@ This track makes sure bugs are caught before production: in the code, the featur
 - [x] `TESTING.md` written, built on the Laravel for Rust test tools ([`TESTING.md`](../../TESTING.md)).
 - [ ] `TESTING.md` agreed by the owner.
 - [x] A CI step fails when a test is ignored without a reason (`scripts/check-ignored-tests.sh`, shown to fail on a bare `#[ignore]`).
-- [ ] Factories exist for the core records and are used by the Stage 1 tests.
-- [ ] Each Stage 1 work item's criteria map to named tests (checked at its review).
+- [x] Factories exist for the core records and are used by the Stage 1 tests: `fixtures` in [`src/testing.rs`](../../src/testing.rs), a function for each record (D-175).
+- [x] Each Stage 1 work item's criteria map to named tests, and so does every ticked criterion of a later one; CI checks that what they name is there (`scripts/check-criteria.py`, D-175).
 
 **Tests:** the CI ignored-test check; review record.
 

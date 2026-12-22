@@ -31,6 +31,9 @@ cargo clippy --all-targets --locked -- -D warnings
 step "Agent skills and instructions (AGENTS.md, .agents/skills, .claude/skills)"
 python3 scripts/check-agent-skills.py
 
+step "Acceptance criteria name their tests"
+python3 scripts/check-criteria.py
+
 step "Rust tests (storage required), with coverage"
 coverage="$(mktemp)"
 REQUIRE_STORAGE=1 cargo llvm-cov --locked --json --summary-only --output-path "$coverage"

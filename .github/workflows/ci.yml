@@ -97,6 +97,9 @@ jobs:
       - name: Agent skills and instructions (AGENTS.md, .agents/skills, .claude/skills)
         run: python scripts/check-agent-skills.py
 
+      - name: Acceptance criteria name their tests
+        run: python scripts/check-criteria.py
+
       - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
         with:
           tool: cargo-llvm-cov
