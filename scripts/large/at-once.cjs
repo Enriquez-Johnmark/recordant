@@ -226,6 +226,11 @@ async function session(browser, email) {
       const answers = await nine((send) => send('POST', `/documents/${document}/links`, { to: 'contact', id: contact, link_type }));
       return [answers, { 'one Link': count(`document_links WHERE document_id = '${document}' AND type_id = '${link_type}'`) === 1, 'one is logged': logged('document.linked', document) === 1 }];
     },
+    async 'one name given to nine Link types'() {
+      const name = `Type ${some()}`;
+      const answers = await nine((send) => send('POST', '/link-types', { name, for_contacts: true, for_projects: true }));
+      return [answers, { 'one has it': count(`link_types WHERE company_id = '${company}' AND name = '${name}'`) === 1 }];
+    },
     async 'a Contact deleted and a Link type retired while a Document takes them'() {
       const answers = [];
       for (const document of documents(8)) {

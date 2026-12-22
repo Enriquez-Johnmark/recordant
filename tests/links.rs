@@ -6,7 +6,9 @@
 mod support;
 
 use app::abilities;
-use app::links::{ALREADY, CHOOSE, CHOOSE_TYPE, FOR_WHAT, NAME_TAKEN, TOO_MANY, TOO_MANY_TYPES};
+use app::links::{
+    self, ALREADY, CHOOSE, CHOOSE_TYPE, FOR_WHAT, NAME_TAKEN, TOO_MANY, TOO_MANY_TYPES,
+};
 use app::models::User;
 use app::tenancy;
 use app::testing::{fixtures, reentered};
@@ -864,5 +866,36 @@ async fn the_database_refuses_a_link_that_is_none(_app: Application) -> laravel:
     // Company B neither sees nor removes it.
     as_app(b, "DELETE FROM document_links").await?;
     assert_eq!(kept(a).await?.len(), 1);
+    Ok(())
+}
+
+/// Whoever changes the types takes the company's turn before looking at them,
+/// so that two cannot take one name. The turn is taken by a change that comes
+/// to nothing too; that others really wait is shown by
+/// `scripts/large/at-once.cjs`: a test is one transaction.
+#[laravel::test]
+async fn changes_to_the_types_take_turns(_app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let a = office.pair.a.company;
+    let turn_taken = async || -> laravel::Result<Option<bool>> {
+        db::query!(
+            "SELECT EXISTS (
+                 SELECT FROM pg_locks
+                 WHERE locktype = 'advisory' AND pid = pg_backend_pid() AND objsubid = 1
+                   AND (classid::bigint << 32) + objid::bigint
+                       = hashtextextended('the Link types of ' || {a}::text, 0))"
+        )
+        .scalar()
+        .await
+    };
+    assert_eq!(turn_taken().await?, Some(false));
+    let same = links::rename_type(
+        a,
+        office.jose.id,
+        type_named(a, "About").await?,
+        Some("About"),
+    );
+    same.await?;
+    assert_eq!(turn_taken().await?, Some(true));
     Ok(())
 }

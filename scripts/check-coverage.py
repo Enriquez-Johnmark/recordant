@@ -152,6 +152,10 @@ CRITICAL = {
     # database never allows and a relation that goes between two reads.
     "src/relations.rs": 97.0,
     "src/http/handlers/relations.rs": 100.0,
+    # Links and the company's list of types (W6.3, D-179), measured 2026-12-22.
+    "src/links.rs": 99.0,
+    "src/http/handlers/links.rs": 100.0,
+    "src/http/handlers/link_types.rs": 98.0,
     # Which Folder a sensitivity label suggests, and to whom (W2.6, D-157).
     # A gap here could name a Confidential Folder to someone. Measured 2026-12-22.
     "src/sensitivity.rs": 100.0,

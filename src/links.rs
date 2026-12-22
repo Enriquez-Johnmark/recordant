@@ -341,10 +341,8 @@ fn named(typed: Option<&str>) -> laravel::Result<String> {
     if blank(typed) {
         wrong("name", "Enter the name, such as Contract of.");
     }
-    match name {
-        Some(name) if errors.is_empty() => Ok(name),
-        _ => Err(errors.into()),
-    }
+    // None whenever something is wrong with it.
+    name.ok_or_else(|| errors.into())
 }
 
 /// Changes to a company's types take turns, so two cannot take one name.
