@@ -43,8 +43,9 @@ async function launch({ expected } = {}) {
 
 /** At the first sign-in, set up an authenticator app and not a passkey. */
 async function withTheApp(page) {
-  // Without passkeys, as in WebKit on Linux, the page offers the app at once.
-  if (await page.evaluate(() => 'PublicKeyCredential' in window)) {
+  // Without passkeys the page offers the app at once. WebKit on Linux has
+  // one half of them; this asks what the page does (lib/webauthn.ts).
+  if (await page.evaluate(() => 'PublicKeyCredential' in window && !!navigator.credentials)) {
     await page.getByRole('button', { name: 'Use an authenticator app instead' }).click();
   }
 }

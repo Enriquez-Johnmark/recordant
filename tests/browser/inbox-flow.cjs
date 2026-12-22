@@ -31,8 +31,6 @@ function totp(secret, t = Date.now()) {
   const b = await launch({ expected: /Failed to load resource|recordant-quarantine/ });
   console.log('screenshots in', dir);
   const p = await b.newPage({ viewport: { width: 1360, height: 860 }, deviceScaleFactor: scale });
-  const errs = []; p.on('pageerror', e => errs.push(e.message));
-  p.on('console', m => m.type() === 'error' && !m.text().includes('Failed to load resource') && errs.push(m.text()));
   const shot = name => pictured(p, `${dir}/${name}.png`, { fullPage: false });
 
   // Sign in: password, then enrol the authenticator (first sign-in).
@@ -129,7 +127,5 @@ function totp(secret, t = Date.now()) {
   await p.locator('[role=alert]').first().waitFor();
   console.log('validation message:', await p.locator('[role=alert]').first().textContent());
 
-  console.log('page errors:', JSON.stringify(errs));
   await b.close();
-  if (errs.length) process.exit(1);
 })().catch(e => { console.error(e); process.exit(1); });

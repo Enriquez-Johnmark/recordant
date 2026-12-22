@@ -24,7 +24,8 @@ const check = (fine, what) => { if (!fine) throw new Error(`failed: ${what}`); c
   await new Promise((ready) => { other.listen(0, '127.0.0.1', ready); });
   const elsewhere = `http://127.0.0.1:${other.address().port}`;
 
-  const b = await launch({ expected: /Content[- ]Security[- ]Policy/i });
+  // Firefox also tells that our cookies stay out of another site's page.
+  const b = await launch({ expected: /Content[- ]Security[- ]Policy|cross-site context/i });
   const p = await b.newPage();
   const blocked = [];
   p.on('console', (message) => { if (/Content Security Policy/i.test(message.text())) blocked.push(message.text()); });
