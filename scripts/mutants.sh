@@ -41,7 +41,7 @@ chain         | hash_chain
 activity      | activity activity_page activity_words document_page
 versions      | versions version_states version_marking version_labels new_versions
 storage       | uploads versions signatures headers
-trash         | trash trash_rules permanent_delete
+trash         | trash trash_rules permanent_delete activity_words
 invitations   | invitations invitation_links invitation_records confidential_notices
 folders       | folder_changes folders folder_pages confidential_pages confidential_folders
 relations     | related_documents

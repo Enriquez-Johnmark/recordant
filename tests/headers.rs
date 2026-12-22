@@ -170,6 +170,7 @@ async fn the_session_cookie_is_ours_alone(app: Application) {
 async fn the_browser_may_send_where_parts_go(_app: Application) -> laravel::Result<()> {
     for (endpoint, origin) in [
         (Some("http://127.0.0.1:9000/"), "http://127.0.0.1:9000"),
+        (Some("http://s3/"), "http://s3"),
         (
             Some("https://files.recordant.test"),
             "https://files.recordant.test",

@@ -46,6 +46,8 @@ async fn sign(app: &Application, user: &User, id: &str, parts: &[i32]) -> Vec<St
         .expect("parts")
         .iter()
         .map(|p| p["url"].as_str().expect("url").to_owned())
+        // Whoever comes by an address later cannot send with it.
+        .inspect(|url| assert!(url.contains("X-Amz-Expires=900&"), "15 minutes: {url}"))
         .collect()
 }
 
