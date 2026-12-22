@@ -5,12 +5,13 @@
 // here may hint that there is more. What the person may change opens in
 // place, one form at a time, and comes back here.
 import { Head, Link, usePage } from '@inertiajs/react';
-import { ArrowLeft, ChevronRight, CircleCheck, Signature as SignatureIcon } from 'lucide-react';
+import { ArrowLeft, ChevronRight, CircleCheck, Signature as SignatureIcon, TriangleAlert } from 'lucide-react';
 import { Fragment, type ReactNode, useCallback, useRef } from 'react';
 import { EntryPanel } from '@/components/entry-panel';
 import { DetailsForm, MoveForm } from '@/components/document-forms';
 import { InPlace, useOneOpen } from '@/components/in-place';
 import { OnTheWay, useNewVersion, VersionInput } from '@/components/new-version';
+import { RelatedList, RelateForm } from '@/components/related-documents';
 import { StatusLabel } from '@/components/status-label';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -20,6 +21,7 @@ import CompanyLayout from '@/layouts/CompanyLayout';
 import {
     type ActivityPanel,
     type Arriving,
+    basedOn,
     type DocumentDetails,
     type InFolder,
     type OfficialVersion,
@@ -34,6 +36,7 @@ import {
 } from '@/lib/document-page';
 import { folderUrl, type Reason } from '@/lib/folders';
 import { formatAmount, formatDate, formatDay } from '@/lib/format';
+import type { RelatedDocument } from '@/lib/related';
 import { sensitivityLabel } from '@/lib/sensitivity';
 import { signatureLine } from '@/lib/signatures';
 import type { DocumentType, FolderChoice, Signature } from '@/types';
@@ -48,13 +51,15 @@ type Props = {
     /** Only with Manage: where the Document can go. */
     targets?: FolderChoice[];
     why: Reason[];
+    /** Only those the person can open (W9.2). */
+    related: RelatedDocument[];
     /** Only with Manage. */
     everyone?: Everyone;
     /** Their own new Versions on the way; from Contribute, as `types`. */
     arriving?: Arriving[];
 };
 
-export default function Show({ document, folder, versions, types, activity, targets, why, everyone, arriving }: Props) {
+export default function Show({ document, folder, versions, types, activity, targets, why, related, everyone, arriving }: Props) {
     const heading = useRef<HTMLHeadingElement>(null);
     const { open, toggle, close } = useOneOpen<OpenForm>(useCallback(() => heading.current, []));
     const { input, sending, sent, send, choose, busy } = useNewVersion(document.document);
@@ -133,12 +138,25 @@ export default function Show({ document, folder, versions, types, activity, targ
             </output>
 
             <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
-                {'all' in versions ? <AllVersions versions={versions.all} onTheWay={arriving && <OnTheWay sending={sending} sent={sent} arriving={arriving} />}>{(version) => (
+                {'all' in versions ? <AllVersions versions={versions.all} official={official?.number ?? null} onTheWay={arriving && <OnTheWay sending={sending} sent={sent} arriving={arriving} />}>{(version) => (
                     <VersionActions version={version} official={official?.number ?? null} issueStatuses={types?.find((type) => type.id === document.type_id)?.issue_statuses ?? []}
                         main={version.id === waiting?.id} open={open} onToggle={toggle} onClose={close} />
                 )}</AllVersions> : <OnlyOfficial official={versions.official} />}
                 <div className="grid min-w-0 gap-6 lg:row-span-2">
                     <Details document={document} />
+                    {(related.length > 0 || types) && (
+                        <Panel id="related-title" title="Related documents">
+                            {related.length > 0
+                                ? <RelatedList document={document.document} related={related} onRemoved={() => heading.current?.focus()} />
+                                : <p className="mt-1 text-sm text-muted-foreground">Such as an amendment, or what this Document replaces.</p>}
+                            {types && <Button variant="outline" size="sm" className="mt-4" aria-expanded={open === 'related'} onClick={() => toggle('related')}>Add related document</Button>}
+                            {open === 'related' && (
+                                <InPlace as="h3" title="Add a related document" hint="Both Documents stay as they are. Only people who can open both see that they are related." onClose={close}>
+                                    <RelateForm document={document.document} onClose={close} />
+                                </InPlace>
+                            )}
+                        </Panel>
+                    )}
                     <Panel id="access-title" title="Who can open it">
                         <p className="mt-1 text-sm text-muted-foreground">Whoever can open {folder.path} can open this Document.</p>
                         <WhyCanIOpen why={why} />
@@ -190,7 +208,7 @@ function SignatureNote({ signature }: { signature: Signature }) {
     return signature && <Badge variant="secondary" className="mt-2"><SignatureIcon /> {signatureLine(signature)}</Badge>;
 }
 
-function AllVersions({ versions, onTheWay, children }: { versions: VersionRow[]; onTheWay: ReactNode; children: (version: VersionRow) => ReactNode }) {
+function AllVersions({ versions, official, onTheWay, children }: { versions: VersionRow[]; official: number | null; onTheWay: ReactNode; children: (version: VersionRow) => ReactNode }) {
     return (
         <section aria-labelledby="versions-title" className="min-w-0 rounded-lg border bg-card">
             <div className="p-5 pb-4">
@@ -199,22 +217,26 @@ function AllVersions({ versions, onTheWay, children }: { versions: VersionRow[];
             </div>
             {onTheWay}
             <ol className="divide-y border-t">
-                {versions.map((version) => <VersionItem key={version.id} version={version}>{children(version)}</VersionItem>)}
+                {versions.map((version) => <VersionItem key={version.id} version={version} official={official}>{children(version)}</VersionItem>)}
             </ol>
         </section>
     );
 }
 
-function VersionItem({ version, children }: { version: VersionRow; children: ReactNode }) {
+function VersionItem({ version, official, children }: { version: VersionRow; official: number | null; children: ReactNode }) {
     const { marked, reason } = version;
     const state = STATES[version.state];
+    const base = basedOn(version, official);
     return (
         <li className="px-5 py-4">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <h3 className="text-sm font-semibold break-words">{versionName(version.number, version.labels)}</h3>
                 <StatusLabel tone={state.tone}>{state.label}</StatusLabel>
-                {version.based_on !== null && <span className="text-xs text-muted-foreground">Based on v{version.based_on}</span>}
+                {base && !version.out_of_date && <span className="text-xs text-muted-foreground">{base}</span>}
             </div>
+            {base && version.out_of_date && (
+                <p className="mt-1 flex items-start gap-1.5 text-sm text-warn"><TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />{base}</p>
+            )}
             <p className="mt-1 text-sm text-muted-foreground">Added by {whoName(version.added_by)}, {formatDate(version.added_at)}</p>
             <SignatureNote signature={version.signature} />
             {marked && (

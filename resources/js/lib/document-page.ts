@@ -44,6 +44,8 @@ export type VersionRow = {
     added_at: string;
     added_by: Who;
     based_on: number | null;
+    /** A Draft added when another Version, or none, was Official (W9.2). */
+    out_of_date: boolean;
     reason: string | null;
     marked: { by: Who; at: string; note: string | null } | null;
     signature: Signature;
@@ -123,11 +125,21 @@ export function waitingDraft(versions: VersionRow[]): VersionRow | null {
     return newest && newest.number > official && newest.can.mark ? newest : null;
 }
 
-/** What marking Version `number` Official changes, before it is done. */
-export function markingHint(number: number, official: number | null): string {
-    return official === null
+/** What a Version was based on, and for a Draft what is Official instead (W9.2, D-039). */
+export function basedOn({ based_on, out_of_date }: Pick<VersionRow, 'based_on' | 'out_of_date'>, official: number | null): string | null {
+    if (!out_of_date) return based_on === null ? null : `Based on v${based_on}`;
+    if (based_on === null) return `Added before v${official} became Official`;
+    return official === null ? `Based on v${based_on}, which is no longer Official` : `Based on v${based_on}, but v${official} is now Official`;
+}
+
+/** What marking a Version Official changes, before it is done. */
+export function markingHint(version: Pick<VersionRow, 'number' | 'based_on' | 'out_of_date'>, official: number | null): string {
+    const { number } = version;
+    const changes = official === null
         ? `People with View will see v${number}.`
         : `v${official} becomes Superseded, and people with View will see v${number} instead.`;
+    // With no Official now, there is nothing newer to have missed.
+    return version.out_of_date && official !== null ? `${changes} ${basedOn(version, official)}, so check first that v${number} has everything v${official} changed.` : changes;
 }
 
 /** The type's fields as the edit form draws them. */

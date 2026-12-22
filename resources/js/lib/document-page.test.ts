@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { type Arriving, arrived, type DocumentDetails, editable, formValues, markingHint, valueText, versionName, type VersionRow, waitingDraft, whoName } from './document-page.ts';
+import { type Arriving, arrived, basedOn, type DocumentDetails, editable, formValues, markingHint, valueText, versionName, type VersionRow, waitingDraft, whoName } from './document-page.ts';
 
 test('who did it is a member, someone who left, or Recordant itself', () => {
     assert.deepEqual(
@@ -22,7 +22,7 @@ test('a value and a Version are named in words', () => {
 
 const version = (number: number, state: VersionRow['state'], mark = true): VersionRow => ({
     id: `V${number}`, number, state, labels: { revision_label: null, issue_status: null }, added_at: '2026-12-22T01:00:00Z', added_by: { kind: 'system' },
-    based_on: null, reason: null, marked: null, signature: null, can: { mark, withdraw: false, label: true, trash: false },
+    based_on: null, out_of_date: false, reason: null, marked: null, signature: null, can: { mark, withdraw: false, label: true, trash: false },
 });
 
 test('the main button marks the newest Draft, when it is newer than the Official', () => {
@@ -42,8 +42,23 @@ test('a file that was checked and is no longer on its way is a Version now', () 
 });
 
 test('marking says what becomes of the Official there is', () => {
-    assert.equal(markingHint(3, null), 'People with View will see v3.');
-    assert.equal(markingHint(3, 1), 'v1 becomes Superseded, and people with View will see v3 instead.');
+    const third = { number: 3, based_on: 1, out_of_date: false };
+    assert.equal(markingHint(third, null), 'People with View will see v3.');
+    assert.equal(markingHint(third, 1), 'v1 becomes Superseded, and people with View will see v3 instead.');
+});
+
+test('a Draft says when another Version became Official meanwhile (W9.2)', () => {
+    assert.equal(basedOn({ based_on: 1, out_of_date: false }, 1), 'Based on v1');
+    assert.equal(basedOn({ based_on: null, out_of_date: false }, null), null);
+    assert.equal(basedOn({ based_on: 1, out_of_date: true }, 2), 'Based on v1, but v2 is now Official');
+    assert.equal(basedOn({ based_on: 1, out_of_date: true }, null), 'Based on v1, which is no longer Official');
+    assert.equal(basedOn({ based_on: null, out_of_date: true }, 2), 'Added before v2 became Official');
+    // And where it is marked Official, which it may be all the same.
+    assert.equal(
+        markingHint({ number: 3, based_on: 1, out_of_date: true }, 2),
+        'v2 becomes Superseded, and people with View will see v3 instead. Based on v1, but v2 is now Official, so check first that v3 has everything v2 changed.',
+    );
+    assert.equal(markingHint({ number: 3, based_on: 1, out_of_date: true }, null), 'People with View will see v3.');
 });
 
 const field = (id: string, kind: DocumentDetails['fields'][number]['kind'], value: DocumentDetails['fields'][number]['value'], options: string[] = []) => ({ id, label: id, kind, options, retired: false, preset_key: null, value });

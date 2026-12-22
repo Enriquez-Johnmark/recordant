@@ -15,7 +15,7 @@ import { markingHint, type VersionRow } from '@/lib/document-page';
 
 export type VersionAction = 'official' | 'withdraw' | 'labels' | 'trash';
 /** The form open on the page: one of a Version's, or of the Document's. */
-export type OpenForm = 'details' | 'move' | 'trash-document' | `${VersionAction}:${string}`;
+export type OpenForm = 'details' | 'move' | 'trash-document' | 'related' | `${VersionAction}:${string}`;
 
 /** "Nothing chosen" in a select, which cannot be blank there. */
 const NONE = ' none';
@@ -53,7 +53,7 @@ export function VersionActions({ version, official, issueStatuses, main, open, o
         <>
             {buttons.length > 0 && <div className="mt-2 flex flex-wrap gap-1">{buttons}</div>}
             {open === `official:${id}` && (
-                <InPlace as="h4" title={restores ? `Restore ${name} as Official` : `Mark ${name} Official`} hint={markingHint(number, official)} onClose={onClose}>
+                <InPlace as="h4" title={restores ? `Restore ${name} as Official` : `Mark ${name} Official`} hint={markingHint(version, official)} onClose={onClose}>
                     <NoteForm url={`/versions/${id}/official`} submitLabel={restores ? 'Restore as Official' : 'Mark Official'} busyLabel="Saving…" onClose={onClose} />
                 </InPlace>
             )}
