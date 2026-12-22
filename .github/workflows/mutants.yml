@@ -1,0 +1,100 @@
+# Mutation testing of the critical code (ROADMAP Q3, D-173): it is changed on
+# purpose, one small change at a time, and a test must notice each. What a
+# push changed is tried at once; all of it weekly and on demand.
+# scripts/mutants.sh does the work, here and locally.
+name: Mutation testing
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "tests/**"
+      - ".cargo/mutants.toml"
+      - "scripts/mutants.sh"
+  schedule:
+    - cron: "23 1 * * 6"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  mutants:
+    name: Every change is noticed (${{ matrix.part }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ github.event_name == 'push' && fromJSON('["what this push changed"]') || fromJSON('["1/8","2/8","3/8","4/8","5/8","6/8","7/8","8/8"]') }}
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: recordant
+          POSTGRES_PASSWORD: recordant
+          POSTGRES_DB: recordant
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U recordant"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://recordant:recordant@127.0.0.1/recordant
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # To see what a push changed.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: ". -> target/mutants"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install cargo-mutants
+        run: cargo install cargo-mutants --version 27.1.0 --locked
+
+      - name: Start S3-compatible storage and create the buckets
+        run: |
+          python -m pip install --quiet "moto[server]==5.2.7"
+          moto_server -H 127.0.0.1 -p 9000 > "$RUNNER_TEMP/moto.log" 2>&1 &
+          for i in $(seq 1 30); do
+            python -c "import socket; socket.create_connection(('127.0.0.1', 9000), 1)" 2>/dev/null && break
+            sleep 1
+          done
+          python scripts/s3-setup.py
+
+      - name: Environment file
+        run: cp .env.example .env
+
+      - name: What this push changed
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          git cat-file -e "$BEFORE^{commit}" 2>/dev/null || BEFORE=HEAD~1
+          scripts/mutants.sh --changed "$BEFORE"
+
+      - name: This share of the critical modules
+        if: github.event_name != 'push'
+        env:
+          PART: ${{ matrix.part }}
+        run: scripts/mutants.sh --part "$PART"

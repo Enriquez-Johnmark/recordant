@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Changes the critical code on purpose, one small change at a time, and
+# fails for each change no test notices (ROADMAP Q3, D-173). A line that ran
+# is not a line that was checked: this tells them apart.
+#
+# Works in a throw-away copy of the committed code. Each module below is
+# tried with the tests that belong to it; a survivor means one of them needs
+# a better assertion. A change that changes nothing is listed, with its
+# reason, in .cargo/mutants.toml.
+#
+# Needs what the tests need, and cargo-mutants 27.1.0:
+#   cargo install cargo-mutants --version 27.1.0 --locked
+#
+# Usage: scripts/mutants.sh                    every module (hours)
+#        scripts/mutants.sh access reentry     only those
+#        scripts/mutants.sh --changed REF      those changed since REF
+#        scripts/mutants.sh --part 2/6         the second of six shares of them
+#        scripts/mutants.sh --list             their names
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+# module | the test files that belong to it
+TESTS="
+tenancy       | tenancy switching hash_chain suspension members company_settings
+abilities     | abilities access_log roles activity_words
+access        | folder_pages confidential_folders related_documents document_page folder_list_page trash new_versions contacts details folders folder_model
+confidential  | confidential_notices confidential_pages people
+reentry       | reentry account switching
+roles         | roles roles_page people
+members       | members people confidential_notices
+lockout       | lockout auth sign_in_log
+sessions      | sessions session_log account
+passwords     | password_rules passwords password_log
+mfa           | mfa authenticator auth
+recovery      | recovery
+factors       | factors
+passkeys      | passkeys passkey_sign_in account_passkeys
+security      | security_log log_retention sign_in_log console_log
+chain         | hash_chain
+activity      | activity activity_page activity_words document_page
+versions      | versions version_states version_marking version_labels new_versions
+storage       | uploads versions signatures headers
+trash         | trash trash_rules permanent_delete
+invitations   | invitations invitation_links invitation_records confidential_notices
+folders       | folder_changes folders folder_pages confidential_pages confidential_folders
+relations     | related_documents
+"
+
+names() { awk -F'|' 'NF == 2 { gsub(/ /, "", $1); print $1 }' <<<"$TESTS"; }
+tests_of() { awk -F'|' -v name="$1" 'NF == 2 { key = $1; gsub(/ /, "", key); if (key == name) print $2 }' <<<"$TESTS"; }
+
+case "${1:-}" in
+  --list) names; exit ;;
+  --changed)
+    changed="$(git diff --name-only "$2" HEAD)"
+    modules=()
+    for name in $(names); do
+      # A module is tried again when it or one of its tests changed.
+      for file in "src/$name.rs" $(tests_of "$name" | xargs -n1 printf 'tests/%s.rs '); do
+        if grep -qxF "$file" <<<"$changed"; then modules+=("$name"); break; fi
+      done
+    done
+    ;;
+  --part)
+    mapfile -t modules < <(names | awk -v part="${2%/*}" -v of="${2#*/}" 'NR % of == part % of')
+    ;;
+  "") mapfile -t modules < <(names) ;;
+  *) modules=("$@") ;;
+esac
+if [[ ${#modules[@]} -eq 0 ]]; then echo "No critical module changed."; exit; fi
+
+WORK="$(mktemp -d)"
+trap 'git worktree remove --force "$WORK/repo" >/dev/null 2>&1; rm -rf "$WORK"' EXIT
+git worktree add --detach --quiet "$WORK/repo" HEAD
+[[ ! -f .env ]] || cp .env "$WORK/repo/.env"
+cd "$WORK/repo"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target/mutants}"
+# Small and quick to link: nobody debugs these builds.
+export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=1
+export REQUIRE_STORAGE=1
+
+bad=()
+for module in "${modules[@]}"; do
+  tests="$(tests_of "$module")"
+  [[ -n "$tests" ]] || { echo "mutants: no module called $module (see --list)" >&2; exit 1; }
+  chosen=()
+  for test in $tests; do chosen+=("--cargo-arg=--test=$test"); done
+  printf '\n==> src/%s.rs, with%s\n' "$module" "$tests"
+  result=0
+  cargo mutants --in-place --no-shuffle --colors never --minimum-test-timeout 60 \
+    --file "src/$module.rs" --output "$WORK/$module" --cargo-arg=--locked "${chosen[@]}" || result=$?
+  # 3 says a change made the tests run for ever, and nothing else survived:
+  # that is noticed too.
+  [[ $result -eq 0 || $result -eq 3 ]] || bad+=("$module")
+done
+
+if [[ ${#bad[@]} -gt 0 ]]; then
+  printf '\nmutants: changes nobody noticed, or a run that failed, in: %s\n' "${bad[*]}" >&2
+  exit 1
+fi
+printf '\nEvery change was noticed.\n'
