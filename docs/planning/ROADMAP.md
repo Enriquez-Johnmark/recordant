@@ -99,7 +99,7 @@ These come from decisions and are not repeated on each item.
 |---|---|---|---|---|
 | 0 | Framework spike and skeleton | W0.1–W0.8 | **Gate 0:** spike passed or fallback chosen | **Gate 0 passed** (D-133); W0.3 partly done; W0.8 done except staging (CT-08) |
 | 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Done: W1.1–W1.12 |
-| 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | In progress: W2.1, W2.2, W2.3, W2.4, W2.5, W2.7 and W2.8 done |
+| 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | In progress: W2.1, W2.2, W2.3, W2.4, W2.5, W2.7, W2.8 and W2.9 done |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
 | 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | Pending |
@@ -249,7 +249,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W2.6](#w26--paper-original-revision-label-expiry-and-sensitivity) | Paper original, revision label, expiry and sensitivity | F2.9–F2.12 | W2.5 | Pending |
 | [W2.7](#w27--folders-and-access-levels) | Folders and access levels | F2.15, F2.16 | W2.1, W1.8 | Done |
 | [W2.8](#w28--confidential-folders) | Confidential folders | F2.17 | W2.7, W2.4 | Done |
-| [W2.9](#w29--why-can-i-see-this-who-can-see-this-and-no-hints) | "Why can I see this?", "Who can see this?" and no hints | F2.18, F2.19 | W2.7, W2.8 | In progress |
+| [W2.9](#w29--why-can-i-see-this-who-can-see-this-and-no-hints) | "Why can I see this?", "Who can see this?" and no hints | F2.18, F2.19 | W2.7, W2.8 | Done |
 | [W2.10](#w210--trash-and-permanent-delete) | Trash and permanent delete | F2.13 | W2.2, W1.9 | In progress |
 | [W2.11](#w211--signed-pdfs-left-untouched) | Signed PDFs left untouched | F2.14 | W2.1 | Pending |
 | [W2.12](#w212--saved-filters) | Saved filters | F2.20 | W2.5 | Pending |
@@ -1039,7 +1039,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 
 #### W2.9 — "Why can I see this?", "Who can see this?" and no hints
 
-**Status:** In progress (D-154) · **Features:** F2.18, F2.19 · **Decisions:** D-020, D-056, D-154 · **Depends on:** W2.7, W2.8
+**Status:** Done (D-154) · **Features:** F2.18, F2.19 · **Decisions:** D-020, D-056, D-154 · **Depends on:** W2.7, W2.8
 
 **Objective:** Users can understand access, and nothing reveals what they can't open.
 
@@ -1048,11 +1048,11 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 - No hints: lists, counts, snippets, panels, previews, the log and empty states reflect only what the viewer may open.
 
 **Acceptance criteria**
-- [ ] A Folder with 10 Documents, 3 of them in a Restricted subfolder the viewer can't open, shows 7 everywhere.
-- [ ] An empty state reads the same whether nothing exists or nothing is visible.
-- [ ] "Who can see this?" lists roles and users that match the access check.
+- [x] A Folder with 10 Documents, 3 of them in a Restricted subfolder the viewer can't open, shows 7 everywhere: the Folders page and both panels, the filing picker, the Activity log and the Version and Document routes. (Search, previews and the Document page bring their own leak tests.)
+- [x] An empty state reads the same whether nothing exists or nothing is visible.
+- [x] "Who can see this?" lists roles and users that match the access check. (Both read the same rows, and the model-based test compares them after every random step. The Document page draws the panels with W2.13; the server already answers for a Document.)
 
-**Tests:** feature tests; leak tests.
+**Tests:** feature tests; leak tests. Built as `tests/no_hints.rs` (the acceptance example and the empty states in look-alike companies, and both panels' answers for a Folder and for a Document), both panels compared with the model in `tests/folder_model.rs`, the panels' words in `resources/js/lib/folders.test.ts`, and the browser check `tests/browser/access-flow.cjs`.
 
 #### W2.10 — Trash and permanent delete
 

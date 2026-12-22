@@ -7,7 +7,7 @@ This repository is the application, in the Laravel for Rust layout (D-136), with
 | | |
 |---|---|
 | **Stack** | Laravel for Rust (`laravel-rust =0.3.0`), Inertia with React 19 and TypeScript, Tailwind CSS 4, shadcn/ui, PostgreSQL 16 (D-116, D-121, D-129) |
-| **Where we are** | **Gate 0 passed:** the framework spike passes all six criteria and the owner chose to go on with Laravel for Rust (D-133). The spike code is now the production app. W0.8 is done except staging, which waits for a host (CT-08). Every Stage 1 item (W1.1 to W1.12) is done. Stage 2 has started: W2.1 (the core Document model), W2.4 (the Activity log writer), W2.7 (Folders and access levels), W2.2 (Version states), W2.8 (Confidential folders), W2.3 (Document types) and W2.5 (details and their history) are done. Every push runs CI: 364 Rust tests and 34 front-end unit tests, schema and privilege checks, coverage floors, linting, CodeQL, Semgrep and dependency checks, and each check is proven able to fail ([ROADMAP.md §13](docs/planning/ROADMAP.md#13-quality-and-verification-track), [TESTING.md](TESTING.md)) |
+| **Where we are** | **Gate 0 passed:** the framework spike passes all six criteria and the owner chose to go on with Laravel for Rust (D-133). The spike code is now the production app. W0.8 is done except staging, which waits for a host (CT-08). Every Stage 1 item (W1.1 to W1.12) is done. Stage 2 has started: W2.1 (the core Document model), W2.4 (the Activity log writer), W2.7 (Folders and access levels), W2.2 (Version states), W2.8 (Confidential folders), W2.3 (Document types), W2.5 (details and their history) and W2.9 (why a Folder opens, everyone who can open it, and no hints) are done. Every push runs CI: 369 Rust tests and 36 front-end unit tests, schema and privilege checks, coverage floors, linting, CodeQL, Semgrep and dependency checks, and each check is proven able to fail ([ROADMAP.md §13](docs/planning/ROADMAP.md#13-quality-and-verification-track), [TESTING.md](TESTING.md)) |
 | **Scope** | 221 features in 17 stages, from zero to final ([FEATURES.md](docs/planning/FEATURES.md), D-126) |
 | **Work plan** | 159 work items with acceptance criteria, gates and dependencies ([ROADMAP.md](docs/planning/ROADMAP.md)) |
 | **Dates** | None. Progress is tracked by stage and gate (D-123) |
@@ -178,6 +178,12 @@ The Confidential folders check (W2.8) adds a Staff colleague who alone manages a
 
 ```bash
 node tests/browser/confidential-flow.cjs /tmp/recordant-confidential
+```
+
+The access check (W2.9) adds a Staff colleague who manages Finance through a grant of his own, a Viewer, two filed Documents and a Restricted Folder with a third, with `psql`. He opens "Why can I open this?" by keyboard and reads both ways in, then everyone who can open Finance and how; the Viewer reads why, gets no list of people, and finds nothing of the Restricted Folder anywhere on her page. Both panels are checked on a phone. It needs the demo seed on a fresh database:
+
+```bash
+node tests/browser/access-flow.cjs /tmp/recordant-access
 ```
 
 The Document types check (W2.3) adds a Staff colleague with `psql`, then has the demo admin open the Document types page from the sidebar, meet a name another type uses as an alias, add a type with aliases, add a text field and a choice, move a field and change a choice's options, retire a field, retire and restore the type, and delete it once nothing uses it, with every change in the Activity log. The page is checked on a phone, and the colleague has no link and gets a 403. It needs the demo seed on a fresh database:
