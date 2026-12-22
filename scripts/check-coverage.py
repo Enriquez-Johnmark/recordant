@@ -84,6 +84,10 @@ CRITICAL = {
     "src/storage.rs": 98.0,
     # Finds a digital signature in a PDF (W2.11, D-159), measured 2026-12-22.
     "src/signatures.rs": 100.0,
+    # The check of the Activity log's hash chain (W5.1, D-161), measured
+    # 2026-12-22. A gap here could call a changed log whole.
+    "src/chain.rs": 99.0,
+    "src/console/activity_chain.rs": 100.0,
     # Folders and access levels (W2.7, D-151), measured 2026-12-13. The
     # rest of access.rs and folders.rs is the error for a level or grant the
     # database's checks never allow; of the Folders page's handlers, a

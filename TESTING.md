@@ -310,8 +310,8 @@ Coverage floors are the coverage measured when each was set, rounded down. They 
 | `src/security.rs` | Our Security log's writer | 100% |
 | `src/document_types.rs` | Document types and their fields, the values filing keeps, and every change admins make | 98% |
 | `src/details.rs` | A Document's details: what may be entered, who changes them, and each change logged | 99% (the rest is the 404 for a Document that vanishes during the check) |
-| `src/chain.rs` | The check of the Activity log's hash chain | FLOOR1 |
-| `src/console/activity_chain.rs` | `activity:verify`, the operator's check of the chain | FLOOR2 |
+| `src/chain.rs` | The check of the Activity log's hash chain | 99% |
+| `src/console/activity_chain.rs` | `activity:verify`, the operator's check of the chain | 100% |
 | `src/saved_filters.rs` | Saved filters: who may use and change one, and what its count may say | 99% |
 | `src/document_list.rs` | A Folder's list: its filters, order and pages | 100% |
 | `src/sensitivity.rs` | Which Folder a sensitivity label suggests, and to whom | 100% |

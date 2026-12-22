@@ -102,7 +102,7 @@ These come from decisions and are not repeated on each item.
 | 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | In progress: W2.1 to W2.11 done |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
-| 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1 and W5.4 before Stage 3, by the owner's choice) |
+| 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1 is done, and W5.4 comes before Stage 3, by the owner's choice) |
 | 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | Pending |
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | Pending |
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
@@ -287,7 +287,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
-| [W5.1](#w51--hash-chain) | Hash chain | F5.7 | W2.4 | In progress (D-161) |
+| [W5.1](#w51--hash-chain) | Hash chain | F5.7 | W2.4 | Done |
 | [W5.2](#w52--log-digest-and-nightly-verification) | Log digest and nightly verification | F5.8 | W5.1, W3.1 | Pending |
 | [W5.3](#w53--fixity-checks) | Fixity checks | F5.9 | W3.3 | Pending |
 | [W5.4](#w54--activity-page) | Activity page | F5.10 | W2.4, W2.9 | Pending |
@@ -1444,16 +1444,16 @@ Goal: a tamper-evident log and fixity checks. The log writer itself was built in
 
 #### W5.1 — Hash chain
 
-**Status:** In progress (D-161), built before Stage 3 · **Features:** F5.7 · **Decisions:** D-061, D-161 · **Depends on:** W2.4
+**Status:** Done 2026-12-22 (D-161), built before Stage 3 · **Features:** F5.7 · **Decisions:** D-061, D-161 · **Depends on:** W2.4
 
 **Objective:** Any change to past log entries can be detected.
 
 **Scope:** one chain per company; each entry stores the hash of the previous one; personal details sit in a redactable payload so erasure (W11.4) doesn't break the chain.
 
 **Acceptance criteria**
-- [ ] Changing one old entry directly in the database makes verification fail at that entry.
-- [ ] Redacting a payload keeps the chain verifiable.
-- [ ] Two companies' chains are independent.
+- [x] Changing one old entry directly in the database makes verification fail at that entry.
+- [x] Redacting a payload keeps the chain verifiable.
+- [x] Two companies' chains are independent.
 
 **Tests:** database tests; verification tests.
 
