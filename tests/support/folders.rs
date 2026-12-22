@@ -62,12 +62,12 @@ pub fn in_a(office: &Office) -> Value {
 }
 
 /// The company's Activity log entries of `action`, as (subject, actor,
-/// payload), oldest first.
+/// payload), oldest first; an entry that needs no payload has an empty one.
 pub async fn logged(company: Ulid, action: &str) -> laravel::Result<Vec<(Ulid, i64, Value)>> {
     let rows = db::query!(
-        "SELECT l.subject_id, l.actor_id, p.payload::text AS payload
+        "SELECT l.subject_id, l.actor_id, coalesce(p.payload, '{{}}')::text AS payload
          FROM activity_log l
-         JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
+         LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
          WHERE l.company_id = {company} AND l.action = {action} ORDER BY l.id"
     )
     .select()

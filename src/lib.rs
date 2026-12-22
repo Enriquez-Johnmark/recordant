@@ -21,6 +21,7 @@ pub mod recovery;
 pub mod reentry;
 pub mod roles;
 pub mod routes;
+pub mod saved_filters;
 pub mod security;
 pub mod sensitivity;
 pub mod sessions;

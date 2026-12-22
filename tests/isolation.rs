@@ -333,6 +333,32 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ("GET", "/folders", Sweep::OnlyOwn, Some(Ability::Use)),
     (
         "POST",
+        "/saved-filters",
+        Sweep::NoCompanyData(
+            "saves a filter in the signed-in company for the person; takes no id (tests/saved_filters.rs)",
+        ),
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/saved-filters/{filter}",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/saved-filters/{filter}/shared",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "DELETE",
+        "/saved-filters/{filter}",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
         "/folders",
         Sweep::NoCompanyData(
             "creates a top-level Folder in the signed-in company; takes no id (tests/folder_changes.rs)",
@@ -736,6 +762,28 @@ async fn call_as(
                 .form([("name", "Taken over")])
                 .await
         }
+        // What to save is in the query; a filter of B's is not found first.
+        ("POST", "/saved-filters") => {
+            app.post(format!("{uri}?paper=kept"))
+                .acting_as(person)
+                .with_session(session)
+                .form([("name", "Taken over")])
+                .await
+        }
+        ("POST", "/saved-filters/{filter}") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("name", "Taken over")])
+                .await
+        }
+        ("POST", "/saved-filters/{filter}/shared") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("shared", "yes")])
+                .await
+        }
         ("POST", "/folders/{folder}/move") => {
             // To the top: the shared person is an admin, so only the
             // Folder's own check can refuse.
@@ -1015,6 +1063,7 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'types', (SELECT json_agg(t ORDER BY t.id) FROM document_types t WHERE t.company_id = {company}),
             'fields', (SELECT json_agg(f ORDER BY f.id) FROM document_type_fields f WHERE f.company_id = {company}),
             'suggestions', (SELECT json_agg(s ORDER BY s.sensitivity) FROM sensitivity_folders s WHERE s.company_id = {company}),
+            'filters', (SELECT json_agg(f ORDER BY f.id) FROM saved_filters f WHERE f.company_id = {company}),
             'grants', (SELECT json_agg(g ORDER BY g.id) FROM folder_grants g WHERE g.company_id = {company}),
             'uploads', (SELECT json_agg(u ORDER BY u.id) FROM uploads u WHERE u.company_id = {company}),
             'log', (SELECT json_agg(l ORDER BY l.id) FROM activity_log l WHERE l.company_id = {company}),

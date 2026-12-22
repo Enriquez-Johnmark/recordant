@@ -242,6 +242,25 @@ pub enum Event<'a> {
         old: Option<Ulid>,
         new: Option<Ulid>,
     },
+    /// A person saved a filter (W2.12, D-160), private at first. What it
+    /// looks for is never recorded, because it may be a search term (D-060),
+    /// nor the name of one that is private.
+    FilterSaved { filter: Ulid },
+    /// A saved filter's name, or what it looks for, changed: with both names
+    /// when it is shared.
+    FilterChanged {
+        filter: Ulid,
+        shared: Option<(&'a str, &'a str)>,
+    },
+    /// A saved filter was shared with everyone in the company.
+    FilterShared { filter: Ulid, name: &'a str },
+    /// A shared filter was made private again.
+    FilterUnshared { filter: Ulid, name: &'a str },
+    /// A saved filter was deleted; with its name when it was shared.
+    FilterDeleted {
+        filter: Ulid,
+        shared: Option<&'a str>,
+    },
     /// A Folder was created (W2.7).
     FolderCreated {
         folder: Ulid,
@@ -536,6 +555,31 @@ impl Event<'_> {
                 "sensitivity",
                 None,
                 json!({ "sensitivity": sensitivity, "old_folder_id": old, "new_folder_id": new }),
+            ),
+            Self::FilterSaved { filter } => ("filter.saved", "filter", Some(*filter), json!({})),
+            Self::FilterChanged { filter, shared } => (
+                "filter.changed",
+                "filter",
+                Some(*filter),
+                shared.map_or_else(|| json!({}), |(old, new)| json!({ "old": old, "new": new })),
+            ),
+            Self::FilterShared { filter, name } => (
+                "filter.shared",
+                "filter",
+                Some(*filter),
+                json!({ "name": name }),
+            ),
+            Self::FilterUnshared { filter, name } => (
+                "filter.unshared",
+                "filter",
+                Some(*filter),
+                json!({ "name": name }),
+            ),
+            Self::FilterDeleted { filter, shared } => (
+                "filter.deleted",
+                "filter",
+                Some(*filter),
+                shared.map_or_else(|| json!({}), |name| json!({ "name": name })),
             ),
             Self::DocumentTypeCreated {
                 document_type,

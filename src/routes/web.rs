@@ -4,8 +4,8 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     account, auth, authenticator, console, document_types, documents, folders, home, inbox,
-    invitations, passkeys, passwords, people, reentry, switching, trash, uploads, verification,
-    versions,
+    invitations, passkeys, passwords, people, reentry, saved_filters, switching, trash, uploads,
+    verification, versions,
 };
 use crate::http::middleware::{end_long_sessions, refuse_other_companies_tabs, require_staff};
 
@@ -158,6 +158,11 @@ pub fn routes(route: &mut Router) {
                 route.post("/suggested-folders", document_types::suggest_folder);
                 route.get("/folders", folders::show);
                 route.post("/folders", folders::store);
+                // Saved filters of the Folder list (W2.12, D-160).
+                route.post("/saved-filters", saved_filters::store);
+                route.post("/saved-filters/{filter}", saved_filters::update);
+                route.post("/saved-filters/{filter}/shared", saved_filters::share);
+                route.delete("/saved-filters/{filter}", saved_filters::destroy);
                 route.post("/folders/{folder}/folders", folders::store_inside);
                 route.post("/folders/{folder}/rename", folders::rename);
                 route.post("/folders/{folder}/move", folders::move_folder);

@@ -251,6 +251,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("passkeys", rw),
         ("recovery_codes", rw),
         ("roles", rw),
+        // Whose a saved filter is never changes: it moves through the columns
+        // below (W2.12, D-160).
+        ("saved_filters", "DELETE,INSERT,SELECT"),
         // Our Security log: the app adds rows and never reads them (D-147).
         ("security_log", "INSERT"),
         // The Folder a label suggests (W2.6): its Folder alone may change.
@@ -277,6 +280,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge folder_grants: DELETE,SELECT".to_owned(),
         "recordant_purge folders: DELETE,SELECT".to_owned(),
         "recordant_purge original_files: DELETE,SELECT".to_owned(),
+        "recordant_purge saved_filters: DELETE,SELECT".to_owned(),
         "recordant_purge sensitivity_folders: DELETE,SELECT".to_owned(),
         "recordant_purge uploads: DELETE,SELECT".to_owned(),
         "recordant_purge version_states: DELETE,SELECT".to_owned(),
@@ -306,6 +310,18 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "trashed_at",
             "trashed_by"
         ]
+    );
+
+    // A saved filter keeps its owner (W2.12, D-160).
+    let filter_columns = strings(
+        "SELECT column_name AS v FROM information_schema.column_privileges
+         WHERE grantee = 'recordant_app' AND table_name = 'saved_filters' AND privilege_type = 'UPDATE'
+         ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(
+        filter_columns,
+        ["asked", "name", "private_to", "updated_at"]
     );
 
     // The app adds and changes Document types and fields through these

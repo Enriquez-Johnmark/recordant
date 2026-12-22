@@ -370,6 +370,29 @@ pub mod fixtures {
         Ok(())
     }
 
+    /// A filter `owner` saved in `company` (W2.12), shared with everyone
+    /// there or theirs alone.
+    ///
+    /// # Errors
+    ///
+    /// Returns the insert's error.
+    pub async fn filter(
+        company: Ulid,
+        owner: i64,
+        name: &str,
+        asked: &serde_json::Value,
+        shared: bool,
+    ) -> laravel::Result<Ulid> {
+        let (id, asked) = (str::ulid(), asked.to_string());
+        db::query!(
+            "INSERT INTO saved_filters (company_id, id, name, asked, owner_id, private_to)
+             VALUES ({company}, {id}, {name}, {asked}::jsonb, {owner}, CASE WHEN NOT {shared} THEN {owner} END)"
+        )
+        .insert()
+        .await?;
+        Ok(id)
+    }
+
     /// Grant the company role named `role` a level (`view`, `contribute` or
     /// `manage`) on a Folder, and return the grant's id.
     ///
@@ -517,6 +540,9 @@ pub mod look_alike {
         pub versions: Vec<Ulid>,
         /// The shared person's upload that is ready to file in this company.
         pub ready_upload: Ulid,
+        /// Saved filters (W2.12): the shared person's private one, and one the
+        /// colleague shares.
+        pub filters: Vec<Ulid>,
         /// A Document type of the company's own, Waybill, and its one field,
         /// Driver (W2.3).
         pub document_types: Vec<Ulid>,
@@ -533,6 +559,7 @@ pub mod look_alike {
                 .chain(&self.grants)
                 .chain(&self.versions)
                 .chain(&self.document_types)
+                .chain(&self.filters)
                 .copied()
                 .collect()
         }
@@ -638,6 +665,11 @@ pub mod look_alike {
         versions.push(first);
         versions.push(fixtures::version(company, filed, both.id).await?);
         let (waybill, driver) = fixtures::custom_type(company, "Waybill", "Driver").await?;
+        let leases = serde_json::json!({ "reference": "LEASE" });
+        let filters = vec![
+            fixtures::filter(company, both.id, "My leases", &leases, false).await?,
+            fixtures::filter(company, colleague.id, "Our leases", &leases, true).await?,
+        ];
 
         Ok(Side {
             company,
@@ -650,6 +682,7 @@ pub mod look_alike {
             versions,
             ready_upload: ready_upload.expect("a clean upload by the shared person"),
             document_types: vec![waybill, driver],
+            filters,
         })
     }
 }

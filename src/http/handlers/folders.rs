@@ -15,6 +15,8 @@
 //!   emailed to those who manage it.
 //! - The chosen Folder's Documents are listed by the filters, order and page
 //!   the address asks for (W2.13, D-158); `document_list` reads them.
+//!   Built-in and saved filters are offered beside them, each with its count
+//!   (W2.12, D-160).
 //! - Everyone sees why they can open the chosen Folder, and those who manage
 //!   it, everyone who can (W2.9, D-154).
 //! - Another company's Folder, or one the person cannot open, is a 404.
@@ -27,13 +29,14 @@ use laravel::str::Ulid;
 use laravel::validation::invalid;
 use serde::Serialize;
 
-use crate::abilities::{self, Ability};
+use crate::abilities::{self, Abilities, Ability};
 use crate::access::{self, Everyone, Gate, Level};
-use crate::document_list::{self, Asked, Order, PER_PAGE};
+use crate::document_list::{self, Asked, Filter, Order, PER_PAGE};
 use crate::document_types::{self, Field};
 use crate::folders::{self, GranteeId};
 use crate::models::User;
 use crate::reentry;
+use crate::saved_filters::{self, Quick};
 
 #[laravel::query]
 pub struct Selection {
@@ -104,6 +107,11 @@ pub struct DocumentsPanel {
     /// The filters applied, under the names the address uses.
     asked: Asked,
     order: Order,
+    /// How many Documents the Folder holds for this person, unfiltered.
+    all: i64,
+    /// The filters offered: the built-in ones, then the saved ones (W2.12,
+    /// D-160).
+    quick: Vec<Quick>,
     types: Vec<TypeChoice>,
     /// The chosen type's fields, to filter by the value of one.
     fields: Vec<Field>,
@@ -119,6 +127,7 @@ pub async fn show(
     let company = access.company;
 
     let admin = access.abilities.has(Ability::Admin);
+    let by = (user.id, access.abilities);
     let (seen, why, (panel, closed), documents) =
         access::within(company, user.id, async |tx, gate| {
             let seen = access::folders(tx, user.id, Level::View).await?;
@@ -149,7 +158,7 @@ pub async fn show(
                 None => Vec::new(),
             };
             let documents = match selected {
-                Some(folder) => Some(documents_panel(tx, gate, folder, asked).await?),
+                Some(folder) => Some(documents_panel(tx, gate, by, folder, asked).await?),
                 None => None,
             };
             Ok(((seen, selected), why, (panel, closed), documents))
@@ -174,6 +183,7 @@ pub async fn show(
 async fn documents_panel(
     tx: &mut laravel::db::Transaction<'_>,
     gate: &mut Gate,
+    by: (i64, Abilities),
     folder: Ulid,
     asked: Asked,
 ) -> laravel::Result<DocumentsPanel> {
@@ -182,6 +192,8 @@ async fn documents_panel(
     let page = document_list::page(tx, gate, folder, &asked.filter(), order, asked.page).await?;
     asked.page = page.page;
     let types = document_types::all(tx).await?;
+    let all = document_list::count(tx, gate, folder, &Filter::default()).await?;
+    let quick = saved_filters::quick(tx, gate, by, folder, &types, &asked).await?;
     let fields = asked
         .document_type
         .and_then(|id| document_types::find(&types, id))
@@ -191,6 +203,8 @@ async fn documents_panel(
         per_page: PER_PAGE,
         asked,
         order,
+        all,
+        quick,
         types: types
             .into_iter()
             .map(|each| TypeChoice {

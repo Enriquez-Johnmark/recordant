@@ -184,6 +184,24 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             title: Some(TITLE),
             deleted: &deleted,
         },
+        // Saved filters (W2.12): the names of shared ones are typed. What a
+        // filter looks for has no place in these events at all.
+        Event::FilterChanged {
+            filter: document,
+            shared: Some((NAME, TITLE)),
+        },
+        Event::FilterShared {
+            filter: document,
+            name: NAME,
+        },
+        Event::FilterUnshared {
+            filter: document,
+            name: NAME,
+        },
+        Event::FilterDeleted {
+            filter: document,
+            shared: Some(NAME),
+        },
         // Folders (W2.7): a Folder's and a role's names are typed.
         Event::FolderCreated {
             folder: document,

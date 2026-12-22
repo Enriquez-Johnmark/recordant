@@ -26,12 +26,13 @@ use std::collections::HashMap;
 
 use laravel::db::{self, Transaction};
 use laravel::str::Ulid;
+use laravel::time::ToSpan;
 use laravel::time::civil::Date;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::details::{self, PaperOriginal};
-use crate::document_list::{Filter, Listed, Order, PER_PAGE, Recorded, Wanted};
+use crate::document_list::{Filter, Listed, Order, Recorded, Wanted};
 use crate::security::{self, Event, Reason};
 use crate::sensitivity::Sensitivity;
 use crate::tenancy;
@@ -198,7 +199,8 @@ impl Gate {
 
     /// Page `page` (from 1) of the Documents filed directly in `folder` that
     /// match, for someone who can View it (404 otherwise), each row with the
-    /// total (W2.5, D-156). `document_list::page` prepares the filter.
+    /// total (W2.5, D-156). `document_list::page` prepares the filter, and
+    /// `document_list::count` asks for one row, for its total alone.
     pub(crate) async fn documents(
         &mut self,
         tx: &mut Transaction<'_>,
@@ -206,7 +208,7 @@ impl Gate {
         filter: &Filter,
         wanted: &Wanted,
         order: Order,
-        page: i64,
+        (page, per_page): (i64, i64),
     ) -> laravel::Result<Vec<Listed>> {
         self.folder(tx, folder, Level::View).await?;
         let user = self.user;
@@ -223,7 +225,12 @@ impl Gate {
         let label = filter.sensitivity.and_then(Recorded::answer);
         let paper = filter.paper_original.and_then(Recorded::answer);
         let today = details::today()?;
-        let skip = (page - 1) * PER_PAGE;
+        // The last day counted, for "expires in the next N days" (D-160).
+        let soon = filter
+            .expires_within
+            .map(|days| today.checked_add(days.days()))
+            .transpose()?;
+        let skip = (page - 1) * per_page;
         let drafts_from = Level::Contribute.rank();
         db::query!(
             tx,
@@ -273,6 +280,11 @@ impl Gate {
                AND ({any_paper}::boolean OR d.paper_original IS NOT DISTINCT FROM {paper}::text)
                AND ({filter.expired}::boolean IS NULL
                     OR coalesce(d.expiry_date < {today}, false) = {filter.expired})
+               AND ({soon}::date IS NULL OR d.expiry_date BETWEEN {today} AND {soon})
+               -- Whether there is an Official Version, whatever the reason,
+               -- as the row says it: nothing here tells of a Draft (D-158).
+               AND ({filter.official}::boolean IS NULL
+                    OR (v.official IS NOT NULL) = {filter.official})
                AND ({filter.reference}::text IS NULL
                     OR position(lower({filter.reference}::text) IN lower(d.reference)) > 0)
                AND ({wanted.text}::text IS NULL
@@ -292,7 +304,7 @@ impl Gate {
                       CASE WHEN NOT {descending} THEN k.by_text END,
                       CASE WHEN {descending} THEN k.by_text END DESC NULLS LAST,
                       lower(d.title), d.id
-             LIMIT {PER_PAGE} OFFSET {skip}"
+             LIMIT {per_page} OFFSET {skip}"
         )
         .select_as::<Listed>()
         .await

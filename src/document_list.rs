@@ -7,7 +7,8 @@
 //! and above only, whether a newer Draft waits (W2.13, D-158).
 //!
 //! The Folders page keeps the filters, order and page in its address, which
-//! [`Asked`] reads; saved filters (W2.12) can keep one too.
+//! [`Asked`] reads; saved filters (W2.12, `src/saved_filters.rs`) keep one
+//! too.
 //!
 //! It holds the Documents directly in the Folder, as the Folder's count does
 //! (D-154), for someone who can View it. The query itself is
@@ -89,6 +90,11 @@ pub struct Filter {
     /// Whether the expiry date has passed, in Manila; a Document without one
     /// has not expired.
     pub expired: Option<bool>,
+    /// Expires today or within this many days, counted from today in Manila
+    /// (W2.12, D-160).
+    pub expires_within: Option<i64>,
+    /// Whether it has an Official Version, whatever the reason (D-158).
+    pub official: Option<bool>,
     /// Needs `document_type`: a field belongs to one type.
     pub field: Option<FieldIs>,
 }
@@ -198,6 +204,9 @@ pub enum Answer {
     No,
 }
 
+/// The most days ahead a list can look for an expiry date: ten years.
+pub const MOST_DAYS: i64 = 3650;
+
 /// What an address says for "nobody has recorded one".
 pub const UNSET: &str = "unset";
 
@@ -205,8 +214,10 @@ pub const UNSET: &str = "unset";
 /// under the names it uses. People keep and share addresses, so a value that
 /// does not fit is dropped rather than refused: [`Asked::fitted`] leaves what
 /// is really applied, which the page shows and builds its links from.
+///
+/// A saved filter (W2.12) keeps one, without the page.
 #[laravel::query]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Asked {
     #[serde(rename = "type")]
     pub document_type: Option<Ulid>,
@@ -227,6 +238,10 @@ pub struct Asked {
     /// `kept`, `none` or `unset`.
     pub paper: Option<String>,
     pub expired: Option<Answer>,
+    /// In how many days from today at most it expires (W2.12, D-160).
+    pub expires_within: Option<i64>,
+    /// Whether it has an Official Version.
+    pub official: Option<Answer>,
     /// One of the chosen type's fields, with the exact value to find.
     pub field: Option<Ulid>,
     #[validate(max_length(1000))]
@@ -255,7 +270,9 @@ impl Asked {
         Ok(self.fitting(document_type.as_ref()))
     }
 
-    fn fitting(self, document_type: Option<&DocumentType>) -> Self {
+    /// As [`fitted`](Self::fitted), once the type these name is looked up.
+    #[must_use]
+    pub fn fitting(self, document_type: Option<&DocumentType>) -> Self {
         let date = |date: Option<Date>| date.filter(|date| YEARS.contains(&date.year()));
         let number =
             |text: Option<String>| text.and_then(|text| document_types::decimal(text.trim(), 2));
@@ -308,6 +325,10 @@ impl Asked {
                 .paper
                 .filter(|text| recorded::<PaperOriginal>(text).is_some()),
             expired: self.expired,
+            expires_within: self
+                .expires_within
+                .filter(|days| (1..=MOST_DAYS).contains(days)),
+            official: self.official,
             field,
             value,
             value_currency,
@@ -345,6 +366,8 @@ impl Asked {
             sensitivity: self.sensitivity.as_deref().and_then(recorded),
             paper_original: self.paper.as_deref().and_then(recorded),
             expired: self.expired.map(|answer| answer == Answer::Yes),
+            expires_within: self.expires_within,
+            official: self.official.map(|answer| answer == Answer::Yes),
             field: self
                 .field
                 .zip(self.value.clone())
@@ -407,17 +430,17 @@ pub async fn page(
     // As far as a page can be skipped to; past the end is the last page.
     let mut page = page.clamp(1, i64::MAX / PER_PAGE);
     let mut documents = gate
-        .documents(tx, folder, filter, &wanted, order, page)
+        .documents(tx, folder, filter, &wanted, order, (page, PER_PAGE))
         .await?;
     if documents.is_empty() && page > 1 {
         // Past the end, for example after a filter was narrowed: the last
         // page, found from the first one's total.
         let first = gate
-            .documents(tx, folder, filter, &wanted, order, 1)
+            .documents(tx, folder, filter, &wanted, order, (1, PER_PAGE))
             .await?;
         page = total(&first).saturating_sub(1) / PER_PAGE + 1;
         documents = if page > 1 {
-            gate.documents(tx, folder, filter, &wanted, order, page)
+            gate.documents(tx, folder, filter, &wanted, order, (page, PER_PAGE))
                 .await?
         } else {
             first
@@ -428,6 +451,26 @@ pub async fn page(
         documents,
         page,
     })
+}
+
+/// How many Documents in `folder` match `filter`, for someone who can View
+/// it: the total of the list itself, so a count beside a filter can never
+/// say more than the list would (W2.12, D-056, D-160).
+///
+/// # Errors
+///
+/// As [`page`].
+pub async fn count(
+    tx: &mut Transaction<'_>,
+    gate: &mut Gate,
+    folder: Ulid,
+    filter: &Filter,
+) -> laravel::Result<i64> {
+    let wanted = wanted(tx, filter).await?;
+    let first = gate
+        .documents(tx, folder, filter, &wanted, Order::default(), (1, 1))
+        .await?;
+    Ok(total(&first))
 }
 
 fn total(documents: &[Listed]) -> i64 {

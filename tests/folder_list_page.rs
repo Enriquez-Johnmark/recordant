@@ -231,6 +231,15 @@ async fn the_address_sets_the_filters_the_order_and_the_page(
         ("&paper=unset".into(), vec!["Charlie", "Bravo"]),
         ("&expired=yes".into(), vec!["Bravo", "Alpha"]),
         ("&expired=no".into(), vec!["Charlie"]),
+        // Today and the days after it, in Manila (W2.12, D-160).
+        ("&expires_within=9".into(), vec!["Charlie"]),
+        ("&expires_within=8".into(), vec![]),
+        ("&expires_within=3650".into(), vec!["Charlie"]),
+        (
+            "&official=yes&sort=title".into(),
+            vec!["Alpha", "Bravo", "Charlie"],
+        ),
+        ("&official=no".into(), vec![]),
         (
             format!("&type={invoice}&field={vat}&value=1,000.5"),
             vec!["Bravo"],
@@ -311,6 +320,10 @@ async fn what_does_not_fit_in_an_address_is_dropped(app: Application) -> laravel
         "&reference=a%00b".into(),
         format!("&reference={long}"),
         "&sensitivity=secret&paper=maybe&expired=soon".into(),
+        "&expires_within=0&official=maybe".into(),
+        "&expires_within=-5".into(),
+        "&expires_within=3651".into(),
+        "&expires_within=soon".into(),
         "&value=1".into(),
         format!("&field={vat}&value=1"),
     ] {
