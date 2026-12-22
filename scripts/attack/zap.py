@@ -46,14 +46,14 @@ ATTACKS = {
 LEFT_OUT = [
     r".*/logout$",
     r".*/login.*",
-    r".*/reentry.*",
+    r".*/confirm-password$",
     r".*/account/(password|sessions|devices).*",
     r".*/companies/.*/switch.*",
     r".*/build/.*",
 ]
 
-# Findings we accept: the name, where (the address, a space, the parameter)
-# and why.
+# Findings we accept: the name, where (the address, a space, the parameter,
+# and on the next line what ZAP says of it) and why.
 ACCEPTED: list[tuple[str, str, str]] = [
     ("CSP: style-src unsafe-inline", r"", "the notification library adds inline styles; scripts stay ours alone (D-170)"),
     ("Cookie No HttpOnly Flag", r" XSRF-TOKEN$", "our own scripts read this one; the session's cookie is HttpOnly (tests/headers.rs)"),
@@ -61,6 +61,13 @@ ACCEPTED: list[tuple[str, str, str]] = [
         "Cross Site Scripting Weakness (Persistent in JSON Response)",
         r"",
         "what was typed comes back as typed, in JSON; the page writes it as text",
+    ),
+    # It saves a form twice and compares the answers, which differ here after
+    # every save. SQL in an answer, by an error or by time, is still a finding.
+    (
+        "SQL Injection",
+        r"^The page results were successfully manipulated using the boolean conditions",
+        "a guess from two answers that differ anyway; no SQL is built at run time (Semgrep: no-sql-built-at-runtime)",
     ),
 ]
 
@@ -154,7 +161,7 @@ def report() -> int:
         found.setdefault(key, []).append(alert)
     wrong = 0
     for (rule, risk, name), alerts in sorted(found.items()):
-        left = [a for a in alerts if not any(name == n and re.search(where, f"{a['url']} {a['param']}") for n, where, _ in ACCEPTED)]
+        left = [a for a in alerts if not any(name == n and re.search(where, f"{a['url']} {a['param']}\n{a['other']}", re.M) for n, where, _ in ACCEPTED)]
         print(f"{'accepted' if not left else risk}: {name} (rule {rule}), {len(alerts)} times")
         for alert in left[:5]:
             print(f"    {alert['method']} {alert['url']} {alert['param']!r} {alert['attack'][:80]!r} {alert['evidence'][:80]!r}")

@@ -287,6 +287,16 @@ rules:
       - pattern: eprintln!(...)
       - pattern: print!(...)
 
+  - id: recordant.no-sql-built-at-runtime
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      SQL put together at run time can carry what someone typed. Write the
+      query as text in db::query!, which binds every value (D-178).
+    paths:
+      include: ["/src/"]
+    pattern-regex: '\bAssertSqlSafe\b'
+
   - id: recordant.no-html-injection
     languages: [typescript]
     severity: ERROR
