@@ -290,7 +290,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W5.1](#w51--hash-chain) | Hash chain | F5.7 | W2.4 | Done |
 | [W5.2](#w52--log-digest-and-nightly-verification) | Log digest and nightly verification | F5.8 | W5.1, W3.1 | Pending |
 | [W5.3](#w53--fixity-checks) | Fixity checks | F5.9 | W3.3 | Pending |
-| [W5.4](#w54--activity-page) | Activity page | F5.10 | W2.4, W2.9 | Pending |
+| [W5.4](#w54--activity-page) | Activity page | F5.10 | W2.4, W2.9 | In progress (D-162) |
 | [W5.5](#w55--security-log-copy-and-retention) | Security log copy and retention | F5.11, F5.12 | W1.10 | Pending |
 | [W5.6](#w56--tamper-evident-claim-gate) | "Tamper-evident" claim gate | F5.13 | W5.1, W5.2 | Pending |
 
@@ -1488,11 +1488,11 @@ Goal: a tamper-evident log and fixity checks. The log writer itself was built in
 
 #### W5.4 — Activity page
 
-**Status:** Pending · **Features:** F5.10 · **Decisions:** R20 7.11, D-056, D-060 · **Depends on:** W2.4, W2.9
+**Status:** In progress (D-162), built before Stage 3; starts once W2.13's per-Document activity reader is on `main`, whose wording it reuses · **Features:** F5.10 · **Decisions:** R20 7.11, D-056, D-060, D-162 · **Depends on:** W2.4, W2.9
 
 **Objective:** Company admins see the company-wide log and can export it.
 
-**Scope:** filters by user, Document, action and date; CSV export (logged); entries about Folders the admin can't open (Confidential) are hidden.
+**Scope (D-162):** for admins only; filters by person, kind, Document or Folder, and dates; CSV export (logged, at most 50,000 rows); entries about Confidential folders the admin can't open are left out, under one line that is always there.
 
 **Acceptance criteria**
 - [ ] An admin sees no entries for Confidential folders they aren't granted.
