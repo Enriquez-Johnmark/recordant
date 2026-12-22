@@ -20,7 +20,7 @@ CRITICAL = {
     "src/tenancy.rs": 98.0,
     # The ability check and role changes (W1.8), measured 2026-12-11.
     "src/abilities.rs": 97.0,
-    "src/roles.rs": 96.0,
+    "src/roles.rs": 100.0,
     # Sign-in safety (W1.3), measured 2026-12-11.
     "src/passwords.rs": 98.0,
     "src/lockout.rs": 100.0,
@@ -135,6 +135,14 @@ CRITICAL = {
     "src/projects.rs": 99.0,
     "src/http/handlers/projects.rs": 100.0,
     "src/forms.rs": 98.0,
+    # People, roles and company settings (W7.1, D-165), measured 2026-12-22.
+    # The rest of confidential.rs and company_settings.rs is what a broken
+    # queue or a company that vanishes would do.
+    "src/members.rs": 100.0,
+    "src/confidential.rs": 98.0,
+    "src/company_settings.rs": 98.0,
+    "src/http/handlers/roles.rs": 100.0,
+    "src/http/handlers/company_settings.rs": 100.0,
     # Which Folder a sensitivity label suggests, and to whom (W2.6, D-157).
     # A gap here could name a Confidential Folder to someone. Measured 2026-12-22.
     "src/sensitivity.rs": 100.0,
