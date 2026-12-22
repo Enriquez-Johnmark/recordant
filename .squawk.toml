@@ -1,0 +1,8 @@
+# The linter of our migrations (Q5, D-174), run by scripts/check-migrations.sh.
+pg_version = "16.0"
+# The framework runs each migration in a transaction of its own.
+assume_in_transaction = true
+excluded_rules = [
+    # Every id is varchar(26), as the framework's ULIDs are (D-052).
+    "prefer-text-field",
+]

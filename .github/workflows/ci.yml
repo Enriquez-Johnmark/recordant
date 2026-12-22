@@ -175,6 +175,11 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Migrations, for locks and changes a running app would feel (squawk)
+        run: |
+          python -m pip install --quiet "squawk-cli==2.75.0"
+          scripts/check-migrations.sh
+
       - name: Semgrep (registry rules and .semgrep/recordant.yml; any finding fails)
         run: |
           python -m pip install --quiet "semgrep==1.189.0"

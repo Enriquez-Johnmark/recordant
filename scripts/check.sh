@@ -22,6 +22,9 @@ cargo fmt --all --check
 step "Migrations as an ordinary user (managed PostgreSQL)"
 scripts/check-managed-postgres.sh
 
+step "Migrations: locks and changes a running app would feel (squawk)"
+scripts/check-migrations.sh
+
 step "Rust lints (warnings are errors)"
 cargo clippy --all-targets --locked -- -D warnings
 

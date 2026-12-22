@@ -102,6 +102,8 @@ seed_docread()   { append src/http/handlers/home.rs $'pub async fn planted_docum
 seed_purge()     { append src/http/handlers/home.rs $'pub async fn planted_purge(tx: &mut laravel::db::Transaction<\'_>) -> laravel::Result<()> {\n    laravel::db::query!(tx, "SELECT storage_key FROM purge_trashed_document(\'x\', false)").select().await?;\n    Ok(())\n}'; }
 seed_guard()     { append src/http/handlers/home.rs $'pub async fn planted_unguarded() -> laravel::Result<()> {\n    laravel::db::query!("SELECT title FROM documents").select().await?;\n    Ok(())\n}'; }
 
+seed_migration() { printf 'ALTER TABLE documents ADD COLUMN planted timestamptz NOT NULL DEFAULT clock_timestamp();\n' > database/sql/9999_planted.sql; }
+
 coverage_run() {
   cargo llvm-cov --locked --json --summary-only --output-path "$WORK/coverage.json" >/dev/null 2>&1 &&
     python3 scripts/check-coverage.py "$WORK/coverage.json"
@@ -116,6 +118,7 @@ check "Isolation sweep: company filter" "to someone working in company A"      s
 check "Isolation sweep: every route" "routes not in the isolation sweep"      seed_sweep     cargo test --locked --test isolation
 check "Schema tests"               "company tables without full row-level security" seed_schema cargo test --locked --test schema
 check "Managed PostgreSQL check"   "not all owned by recordant_console"     seed_managed   scripts/check-managed-postgres.sh
+check "Migration linter"           "adding-field-with-default"              seed_migration scripts/check-migrations.sh
 check "TypeScript type check"      "TS2322"                                 seed_types     npm run --silent typecheck
 check "Front-end lint"             "no-eval"                                seed_frontlint npm run --silent lint
 check "Front-end unit tests"       "a UTC evening is the next morning in Manila" seed_unit npm test --silent
