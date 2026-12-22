@@ -2,7 +2,7 @@
 
 Who could attack Recordant, what stops them, and what proves it (Q6, D-177). Written on 2026-12-22 by reading the code that is on `main`. It is read again, and changed, when a stage starts: a new way in, a new kind of data or a new server gets its lines here before it is built.
 
-There is no production yet (hosting is OVHcloud Singapore, D-182, not set up yet), so section 4 lists what hosting must add. This file is public: a weakness nobody has fixed yet goes to the project owner, never in here. Every test named here must exist (`scripts/check-criteria.py`).
+There is no production yet (hosting is on hold: CT-08, D-182), so section 4 lists what hosting must add. This file is public: a weakness nobody has fixed yet goes to the project owner, never in here. Every test named here must exist (`scripts/check-criteria.py`).
 
 ## 1. What we protect
 

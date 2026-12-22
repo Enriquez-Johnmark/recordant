@@ -2,6 +2,8 @@
 
 **Decided 22 December 2026: OVHcloud Asia, in Singapore (D-182), by the project owner.** What follows first is how OVHcloud meets the requirements of [Section 14 §6.1](sections/14-storage-and-server-requirements.md) (D-125). It was not among the options first compared; that comparison is kept below. Nothing is signed up for or bought.
 
+**On hold since the same day:** the owner will discuss hosting later. Until then nothing is built on this choice, the four points below stay open, and Stage 3 stays closed.
+
 ## OVHcloud Singapore against the requirements
 
 From OVHcloud's own pages, read on 22 December 2026. Nothing has been tried there yet.

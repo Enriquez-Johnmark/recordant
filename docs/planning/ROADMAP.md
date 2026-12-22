@@ -2718,7 +2718,7 @@ These are not developer work, but work items depend on them. Owners and timing f
 | CT-05 | A lawyer reads the cancelled Officetul agreement | Owner, lawyer | Before contacting former Officetul clients | OQ-032, RK-90 | Pending |
 | CT-06 | Data processing addendum with 24-hour breach notice; published sub-processor list; written incident procedure; tabletop exercise | Owner, lawyer, on-call | Gate B (W8.7) | D-032, D-087 | Pending |
 | CT-07 | Lawyer review of the claims list, or open items recorded as accepted risks | Lawyer, owner | Gate B (W8.7) | D-029 | Pending |
-| CT-08 | Choose hosting that meets the requirements; settle the backup region | Owner, developers | W3.1, W3.5, W7.7, Gate A | D-125, OQ-030 | OVHcloud Singapore chosen (D-182); backup region and three points wait for the owner |
+| CT-08 | Choose hosting that meets the requirements; settle the backup region | Owner, developers | W3.1, W3.5, W7.7, Gate A | D-125, OQ-030 | On hold: OVHcloud Singapore named (D-182), to be discussed with the owner later |
 | CT-09 | Name the on-call person and backup; prepare the runbook and break-glass kit | Owner | W7.6, Gate A | D-087 | Pending |
 | CT-10 | Gather the OCR benchmark page set (240 pages, no client documents); owner calibration session | Owner and staff | W4.8 | D-050 | Pending |
 | CT-11 | Trademark (IPOPHL) and domain checks for **Recordant** | Owner | Gate B, W15.6 | D-132, OQ-033 | Pending |
