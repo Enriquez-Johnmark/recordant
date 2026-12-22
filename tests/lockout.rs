@@ -237,3 +237,32 @@ async fn one_client_is_slowed_after_five_failures(app: Application) -> laravel::
 
     Ok(())
 }
+
+/// The right password starts that client's five afresh; signing in all the
+/// way also forgets the address's failures, so old slips never add up to a
+/// lock.
+#[laravel::test]
+async fn getting_in_forgets_the_slips_before_it(app: Application) -> laravel::Result<()> {
+    let alice: User = fixtures::user("Alice", "alice@acme.test").await?;
+
+    for _ in 0..2 {
+        for _ in 0..4 {
+            attempt(&app, "alice@acme.test", WRONG, 1)
+                .await
+                .assert_invalid(&["email"]);
+        }
+        attempt(&app, "alice@acme.test", fixtures::PASSWORD, 1)
+            .await
+            .assert_redirect_to("/mfa/setup");
+    }
+
+    // Eight of the ten that lock. In all the way, and two more do not.
+    fixtures::sign_in(&app, &alice, fixtures::PASSWORD).await?;
+    for host in 11..=12 {
+        attempt(&app, "alice@acme.test", WRONG, host).await;
+    }
+    attempt(&app, "alice@acme.test", fixtures::PASSWORD, 50)
+        .await
+        .assert_redirect_to("/login/mfa");
+    Ok(())
+}

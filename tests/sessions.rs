@@ -129,9 +129,9 @@ async fn a_companys_shorter_idle_time_signs_its_people_out(
     let colleague = find(pair.b.colleague_email).await?;
     let mut last = fixtures::sign_in(&app, &colleague, fixtures::PASSWORD).await?;
 
-    // Each page within 15 minutes keeps the session going.
+    // Each page within 15 minutes, to the second, keeps the session going.
     for _ in 0..3 {
-        app.travel(14.minutes());
+        app.travel(15.minutes());
         last = app.get("/inbox").with_cookies_from(&last).await;
         last.assert_ok();
     }
@@ -144,7 +144,10 @@ async fn a_companys_shorter_idle_time_signs_its_people_out(
         .with_cookies_from(&ended)
         .await
         .assert_inertia()
-        .flash("status", sessions::idle_message(15));
+        .flash(
+            "status",
+            "You were signed out after 15 minutes without activity. Sign in again to continue.",
+        );
 
     Ok(())
 }
