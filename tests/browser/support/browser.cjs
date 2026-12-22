@@ -50,4 +50,20 @@ async function withTheApp(page) {
   }
 }
 
-module.exports = { launch, withTheApp, browser: name };
+/**
+ * Type a day (`2026-01-05`) into the date field that has the focus, month
+ * first as an American keyboard has it.
+ */
+async function typeDay(page, day) {
+  const [year, month, date] = day.split('-');
+  await page.keyboard.type(`${month}${date}${year}`);
+  const field = page.locator('*:focus');
+  const kept = await field.inputValue();
+  if (kept === day) return;
+  // WebKit on Linux takes no typed parts of a day, unlike Safari.
+  if (name !== 'webkit') throw new Error(`failed: ${day} was typed and the field has “${kept}”`);
+  console.log(`webkit kept “${kept}” of the day typed; filled in instead`);
+  await field.fill(day);
+}
+
+module.exports = { launch, withTheApp, typeDay, browser: name };

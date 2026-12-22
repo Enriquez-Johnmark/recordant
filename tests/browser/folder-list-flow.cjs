@@ -1,4 +1,4 @@
-const { launch, withTheApp } = require('./support/browser.cjs');
+const { launch, withTheApp, typeDay } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of the Folder list (W2.13, D-158): Jose, Staff, who
 // contributes to Finance, reads its Documents newest first with where each
@@ -203,7 +203,7 @@ async function signIn(p, email) {
   await reach(jose, jose.getByLabel('Type', { exact: true }), 'the Type filter'); await press(jose, 'Enter');
   await jose.getByRole('option', { name: 'Contract / Agreement', exact: true }).waitFor(); await accessible(jose, 'the open Type menu', '[role=listbox]');
   await jose.keyboard.type('Contract'); await press(jose, 'Enter'); await jose.waitForURL('**type=**'); await total(jose, '2 Documents match');
-  await reach(jose, jose.getByLabel('Dated from'), 'the date'); await jose.keyboard.type('12012026'); await press(jose, 'Enter');
+  await reach(jose, jose.getByLabel('Dated from'), 'the date'); await typeDay(jose, '2026-12-01'); await press(jose, 'Enter');
   await total(jose, '1 Document matches');
   await reach(jose, jose.getByRole('button', { name: /^Remove filter: Document date/ }), 'the filter’s own button'); await press(jose, 'Enter');
   await total(jose, '2 Documents match');

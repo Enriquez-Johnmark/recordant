@@ -1,4 +1,4 @@
-const { launch, withTheApp } = require('./support/browser.cjs');
+const { launch, withTheApp, typeDay } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of Projects (W6.2, D-164): Jose, Staff, adds one with the
 // keyboard alone, choosing its Contact by part of the name, puts right what
@@ -113,7 +113,7 @@ async function signIn(p, email) {
   check(await jose.locator('datalist option').allTextContents().then((names) => names.join()) === 'Santos Hardware,Santos Realty', 'part of a name lists the Contacts that have it');
   await jose.keyboard.type('os hardware');
   await reach(jose, jose.locator('#project-starts'), 'Start date');
-  await jose.keyboard.type('01052026');
+  await typeDay(jose, '2026-01-05');
   await reach(jose, jose.getByRole('button', { name: 'Add Project' }), 'Add Project');
   await jose.keyboard.press('Enter');
   await jose.getByRole('heading', { name: 'Store fit-out', level: 1 }).waitFor();
