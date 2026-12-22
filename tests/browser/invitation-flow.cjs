@@ -157,10 +157,11 @@ async function enrol(p, to) {
   check(await jose.getByRole('button', { name: 'Join Carmen Foods' }).isVisible(), 'after signing in she is back on the link, to join');
   await shot(jose, '11-link-join');
   await jose.getByRole('button', { name: 'Join Carmen Foods' }).click();
-  await jose.waitForURL('**/inbox');
+  // She works in another company already, so she confirms it's her first (W1.5).
+  await jose.waitForURL('**/companies/*/switch');
   await jose.getByText("You've joined Carmen Foods.").waitFor();
-  check(true, 'joining says so');
-  await shot(jose, '11b-joined-inbox');
+  check(true, 'joining says so, and asks for the second step before she works there');
+  await shot(jose, '11b-joined-switch');
 
   // 5. A used link, and a link for a staff address.
   const gone = await page(390, 844);
