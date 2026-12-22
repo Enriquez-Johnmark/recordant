@@ -97,6 +97,13 @@ for module in "${modules[@]}"; do
   chosen=()
   for test in $tests; do chosen+=("--cargo-arg=--test=$test"); done
   printf '\n==> src/%s.rs, with%s\n' "$module" "$tests"
+  # The last commit is what is tried. A module that is not in it, or that holds
+  # nothing to change, would otherwise pass without one test being asked.
+  if [[ -z "$(cargo mutants --list --file "src/$module.rs")" ]]; then
+    echo "mutants: nothing to change in src/$module.rs as last committed" >&2
+    bad+=("$module")
+    continue
+  fi
   result=0
   cargo mutants --in-place --no-shuffle --colors never --minimum-test-timeout 60 \
     --file "src/$module.rs" --output "$WORK/$module" --cargo-arg=--locked "${chosen[@]}" || result=$?
