@@ -26,7 +26,10 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A run that has started finishes, and only one still waiting gives way to a
+  # newer push: it takes over half an hour, and on a busy day four in a row
+  # were stopped before they could say anything.
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
