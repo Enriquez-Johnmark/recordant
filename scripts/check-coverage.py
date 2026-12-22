@@ -107,6 +107,11 @@ CRITICAL = {
     # between the Folder check and the read.
     "src/details.rs": 99.0,
     "src/document_list.rs": 100.0,
+    # Saved filters (W2.12, D-160), measured 2026-12-22. A gap here could show
+    # someone a colleague's private filter, or a count of what they cannot
+    # open. The rest is a filter that vanishes between two reads.
+    "src/saved_filters.rs": 99.0,
+    "src/http/handlers/saved_filters.rs": 98.0,
     # Which Folder a sensitivity label suggests, and to whom (W2.6, D-157).
     # A gap here could name a Confidential Folder to someone. Measured 2026-12-22.
     "src/sensitivity.rs": 100.0,

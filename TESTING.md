@@ -163,7 +163,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks
 
 ## 5. The current suite
 
-420 Rust tests, 45 front-end unit tests and 2 doc examples (`cargo test --doc`, which coverage does not run):
+432 Rust tests, 45 front-end unit tests and 2 doc examples (`cargo test --doc`, which coverage does not run):
 
 | File | Tests | What they prove |
 |---|---|---|
@@ -308,7 +308,7 @@ Coverage floors are the coverage measured when each was set, rounded down. They 
 | `src/security.rs` | Our Security log's writer | 100% |
 | `src/document_types.rs` | Document types and their fields, the values filing keeps, and every change admins make | 98% |
 | `src/details.rs` | A Document's details: what may be entered, who changes them, and each change logged | 99% (the rest is the 404 for a Document that vanishes during the check) |
-| `src/saved_filters.rs` | Saved filters: who may use and change one, and what its count may say | FLOOR |
+| `src/saved_filters.rs` | Saved filters: who may use and change one, and what its count may say | 99% |
 | `src/document_list.rs` | A Folder's list: its filters, order and pages | 100% |
 | `src/sensitivity.rs` | Which Folder a sensitivity label suggests, and to whom | 100% |
 | `src/trash.rs` | Trash and permanent delete: who moves what there and back, and what a delete needs | 98% (the rest is the 404 for an item that vanishes during the check) |
