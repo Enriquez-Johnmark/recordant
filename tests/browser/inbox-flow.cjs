@@ -87,6 +87,8 @@ function totp(secret, t = Date.now()) {
   await p.getByLabel('Supplier TIN').fill('123-456-789-000');
   await p.getByLabel('VAT', { exact: true }).fill('1,234.50');
   await p.fill('#reference', 'MER-2026-03'); await p.fill('#document_date', '2026-03-15');
+  // The other standard details, on every type (W2.5, D-156).
+  await p.fill('#amount', '14,112.50'); await p.fill('#expiry_date', '2027-03-15'); await p.fill('#event_date', '2026-04-01');
   await p.click('#folder'); await p.getByRole('option', { name: 'General' }).click(); await p.fill('#paper_location', 'Cabinet B, drawer 2');
   await p.waitForTimeout(400); await shot('filing-panel');
   await p.click('button:has-text("File document")');

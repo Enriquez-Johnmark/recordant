@@ -1,11 +1,11 @@
 import { X } from 'lucide-react';
+import { AmountInput } from '@/components/amount-input';
 import { FieldError } from '@/components/field-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { CURRENCIES } from '@/lib/document-types';
 import type { TypeField } from '@/types';
 
 /**
@@ -47,15 +47,15 @@ export function TypeFields({
                             <Input id={id} type="date" value={value} aria-invalid={!!error || undefined} onChange={(e) => onDetail(field.id, e.target.value)} />
                         )}
                         {field.kind === 'amount' && (
-                            <div className="flex gap-2">
-                                <Select value={currencies[field.id] || 'PHP'} onValueChange={(v) => onCurrency(field.id, v)}>
-                                    <SelectTrigger className="w-24" aria-label={`Currency of ${field.label}`}><SelectValue /></SelectTrigger>
-                                    <SelectContent>
-                                        {CURRENCIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-                                    </SelectContent>
-                                </Select>
-                                <Input id={id} inputMode="decimal" placeholder="0.00" className="tabular-nums" value={value} aria-invalid={!!error || undefined} onChange={(e) => onDetail(field.id, e.target.value)} />
-                            </div>
+                            <AmountInput
+                                id={id}
+                                label={field.label}
+                                value={value}
+                                currency={currencies[field.id]}
+                                invalid={!!error}
+                                onValue={(v) => onDetail(field.id, v)}
+                                onCurrency={(v) => onCurrency(field.id, v)}
+                            />
                         )}
                         {field.kind === 'choice' && (
                             <div className="flex gap-2">

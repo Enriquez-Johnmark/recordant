@@ -1,6 +1,7 @@
 import { useForm } from '@inertiajs/react';
 import { CheckCircle2, Fingerprint } from 'lucide-react';
 import type { FormEvent } from 'react';
+import { AmountInput } from '@/components/amount-input';
 import { FieldError } from '@/components/field-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -26,6 +27,25 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
     );
 }
 
+function DateDetail({ id, label, hint, value, error, onChange }: {
+    id: string;
+    label: string;
+    hint?: string;
+    value: string;
+    error: string | undefined;
+    onChange: (value: string) => void;
+}) {
+    return (
+        <div className="space-y-2">
+            <Label htmlFor={id}>{label}</Label>
+            <Input id={id} type="date" min="1900-01-01" max="2100-12-31" value={value} aria-invalid={!!error || undefined}
+                aria-describedby={hint && !error ? `${id}-hint` : undefined} onChange={(e) => onChange(e.target.value)} />
+            {hint && !error && <p id={`${id}-hint`} className="text-xs text-muted-foreground">{hint}</p>}
+            <FieldError message={error} />
+        </div>
+    );
+}
+
 // Rendered with key={item.id}, so each item starts with a fresh form.
 export function FilingPanel({ item, types, folders }: { item: InboxItem; types: DocumentType[]; folders: FolderChoice[] }) {
     const titleFromName = item.filename.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
@@ -35,6 +55,10 @@ export function FilingPanel({ item, types, folders }: { item: InboxItem; types: 
         title: titleFromName,
         reference: '',
         document_date: '',
+        amount: '',
+        currency: 'PHP',
+        expiry_date: '',
+        event_date: '',
         folder: '',
         paper_location: '',
         details: {} as Record<string, string>,
@@ -95,16 +119,29 @@ export function FilingPanel({ item, types, folders }: { item: InboxItem; types: 
                         <Input id="title" value={form.data.title} onChange={(e) => form.setData('title', e.target.value)} />
                         <FieldError message={form.errors.title} />
                     </div>
+                    {/* The standard details, the same for every type and all optional (W2.5, D-156). */}
                     <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-2">
                             <Label htmlFor="reference">Reference no.</Label>
-                            <Input id="reference" value={form.data.reference} onChange={(e) => form.setData('reference', e.target.value)} />
+                            <Input id="reference" value={form.data.reference} maxLength={255} aria-invalid={!!form.errors.reference || undefined} onChange={(e) => form.setData('reference', e.target.value)} />
+                            <FieldError message={form.errors.reference} />
                         </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="document_date">Document date</Label>
-                            <Input id="document_date" type="date" value={form.data.document_date} onChange={(e) => form.setData('document_date', e.target.value)} />
-                            <FieldError message={form.errors.document_date} />
+                        <DateDetail id="document_date" label="Document date" value={form.data.document_date} error={form.errors.document_date} onChange={(v) => form.setData('document_date', v)} />
+                        <div className="col-span-2 space-y-2">
+                            <Label htmlFor="amount">Amount</Label>
+                            <AmountInput
+                                id="amount"
+                                label="Amount"
+                                value={form.data.amount}
+                                currency={form.data.currency}
+                                invalid={!!(form.errors.amount || form.errors.currency)}
+                                onValue={(v) => form.setData('amount', v)}
+                                onCurrency={(v) => form.setData('currency', v)}
+                            />
+                            <FieldError message={form.errors.amount ?? form.errors.currency} />
                         </div>
+                        <DateDetail id="expiry_date" label="Expiry date" value={form.data.expiry_date} error={form.errors.expiry_date} onChange={(v) => form.setData('expiry_date', v)} />
+                        <DateDetail id="event_date" label="Event date" hint="Such as a hearing or meeting." value={form.data.event_date} error={form.errors.event_date} onChange={(v) => form.setData('event_date', v)} />
                     </div>
                     {chosen && chosen.fields.length > 0 && (
                         <fieldset className="space-y-3 rounded-md border p-3">
