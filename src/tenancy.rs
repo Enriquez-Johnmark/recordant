@@ -23,9 +23,15 @@ pub async fn within<T>(
 ) -> laravel::Result<T> {
     db::transaction(async move |tx| {
         let company = company_id.to_string();
+        // One company has a hundred thousand Documents and the next has ten,
+        // so each query is planned for the values it is asked with, never
+        // once for any; and none is compiled first, which takes longer than
+        // running it (Q5, D-174).
         db::query!(
             tx,
-            "SELECT set_config('app.company_id', {company}::text, true)"
+            "SELECT set_config('app.company_id', {company}::text, true),
+                    set_config('plan_cache_mode', 'force_custom_plan', true),
+                    set_config('jit', 'off', true)"
         )
         .select()
         .await?;

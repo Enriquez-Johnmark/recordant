@@ -131,20 +131,27 @@ pub async fn list(company: Ulid, user: i64, abilities: Abilities) -> laravel::Re
                 .collect();
         let rows = db::query!(
             tx,
-            "SELECT t.kind, t.id, t.title, t.number, t.folder_id, u.name AS by,
+            // What is in Trash first, then who may see it: the other way round
+            // reads every Document of every Folder (Q5, D-174).
+            "WITH d AS MATERIALIZED (
+                 SELECT id, title, folder_id, trashed_by, trashed_at FROM documents WHERE trashed_at IS NOT NULL
+             ), a AS MATERIALIZED (
+                 SELECT folder_id, level_rank FROM folder_access({user})
+             )
+             SELECT t.kind, t.id, t.title, t.number, t.folder_id, u.name AS by,
                     to_char(t.trashed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at
              FROM (
                  SELECT 'document' AS kind, d.id, d.title, NULL::integer AS number, d.folder_id,
                         d.trashed_by, d.trashed_at
-                 FROM documents d
-                 JOIN folder_access({user}) a ON a.folder_id = d.folder_id
-                 WHERE d.trashed_at IS NOT NULL AND a.level_rank = 3
+                 FROM d
+                 JOIN a ON a.folder_id = d.folder_id
+                 WHERE a.level_rank = 3
                  UNION ALL
                  SELECT 'version', s.version_id, d.title, v.number, d.folder_id, s.trashed_by, s.trashed_at
                  FROM version_states s
                  JOIN versions v ON v.company_id = s.company_id AND v.id = s.version_id
                  JOIN documents d ON d.company_id = s.company_id AND d.id = s.document_id
-                 JOIN folder_access({user}) a ON a.folder_id = d.folder_id
+                 JOIN a ON a.folder_id = d.folder_id
                  WHERE s.trashed_at IS NOT NULL AND d.trashed_at IS NULL
                    AND (a.level_rank = 3
                         OR (a.level_rank = 2 AND s.state = 'draft' AND v.created_by = {user}))

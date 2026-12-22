@@ -407,6 +407,20 @@ async fn a_refused_file_is_told_to_its_uploader_alone(app: Application) -> larav
         .update()
         .await?;
     assert!(told(maria).await?);
+    // It is among everything about the Document (W5.4).
+    let about = activity::Filter {
+        about: Some(document),
+        ..activity::Filter::default()
+    };
+    let reader = activity::Reader {
+        user: maria.id,
+        abilities: all,
+    };
+    let rows = app::tenancy::within(a, async |tx| {
+        activity::read(tx, reader, &about, activity::From::Newest, 10).await
+    })
+    .await?;
+    assert!(rows.iter().any(|row| row.action == "upload.rejected"));
 
     // A day later the page has said it long enough.
     db::query!("UPDATE uploads SET updated_at = now() - interval '25 hours' WHERE id = {id}")

@@ -135,22 +135,34 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
     tenancy::within(company, async |tx| {
         db::query!(
             tx,
-            "SELECT u.id, u.document_id, u.filename, u.status, u.size_bytes,
+            // What waits, found by what each of the three has of its own: an
+            // upload not yet a Document, a Document not yet filed, a refused
+            // Version. Asked the other way, this reads every upload ever
+            // made (Q5, D-174).
+            "WITH waiting AS MATERIALIZED (
+                 SELECT u.id FROM uploads u
+                 WHERE u.for_document_id IS NULL AND u.document_id IS NULL AND (u.user_id = {user_id} OR {reviewer})
+                 UNION ALL
+                 SELECT u.id FROM documents d
+                 JOIN uploads u ON u.company_id = d.company_id AND u.document_id = d.id
+                 WHERE d.status = 'inbox' AND u.for_document_id IS NULL AND (u.user_id = {user_id} OR {reviewer})
+                 UNION ALL
+                 SELECT u.id FROM uploads u
+                 WHERE u.for_document_id IS NOT NULL AND u.user_id = {user_id} AND u.status = 'rejected'
+             )
+             SELECT u.id, u.document_id, u.filename, u.status, u.size_bytes,
                     coalesce(o.media_type, u.mime_type) AS mime_type,
                     to_char(u.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
                     u.reject_reason, usr.name AS uploader, u.sha256,
                     CASE WHEN o.digitally_signed THEN 'signed'
                          WHEN o.media_type = 'application/pdf' AND o.digitally_signed IS NULL THEN 'not_checked'
                     END AS signature
-             FROM uploads u
+             FROM waiting w
+             JOIN uploads u ON u.id = w.id
              JOIN users usr ON usr.id = u.user_id
              LEFT JOIN documents d ON d.company_id = u.company_id AND d.id = u.document_id
              LEFT JOIN versions v ON v.company_id = d.company_id AND v.document_id = d.id AND v.number = 1
              LEFT JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
-             WHERE CASE WHEN u.for_document_id IS NULL
-                        THEN (u.user_id = {user_id} OR {reviewer}) AND (u.document_id IS NULL OR d.status = 'inbox')
-                        ELSE u.user_id = {user_id} AND u.status = 'rejected'
-                   END
              ORDER BY u.created_at, u.id"
         )
         .select_as::<InboxItem>()

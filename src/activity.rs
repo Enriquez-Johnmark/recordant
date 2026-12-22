@@ -1454,33 +1454,145 @@ pub async fn read(
     from: From,
     limit: i64,
 ) -> laravel::Result<Vec<Row>> {
-    let user_id = reader.user;
-    let admin = reader.abilities.has(Ability::Admin);
-    let reviewer = reader.abilities.has(Ability::InboxReview);
-    let (person, about) = (filter.person, filter.about);
     let actions = filter
         .kind
         .map(|kind| kind.actions().collect::<Vec<_>>().join(","));
-    let (before, after) = match from {
-        From::Newest => (None, None),
-        From::Before(entry) => (Some(entry), None),
-        From::After(entry) => (None, Some(entry)),
+    let backwards = matches!(from, From::After(_));
+    let mut edge = match from {
+        From::Newest => None,
+        From::Before(entry) | From::After(entry) => {
+            let position: Option<i64> = db::query!(
+                tx,
+                "SELECT position FROM activity_chain WHERE entry_id = {entry}"
+            )
+            .scalar()
+            .await?;
+            // Nothing is before or after an entry that is not there.
+            if position.is_none() {
+                return Ok(Vec::new());
+            }
+            position
+        }
     };
-    let backwards = after.is_some();
-    // On a long log PostgreSQL takes this query for a costly one and compiles
-    // it first: two seconds for what then takes three milliseconds.
-    db::query!(tx, "SET LOCAL jit = off").statement().await?;
-    let mut rows = db::query!(
+    let about = match filter.about {
+        Some(about) => Some(entries_about(tx, about).await?),
+        None => None,
+    };
+
+    // In two steps, so that a long log is never read to its end for one page
+    // (Q5, D-174): the next few entries the filters find, by their place in
+    // the chain, then which of those this reader may see. Again, with more
+    // at a time, until there are enough.
+    let mut rows = Vec::new();
+    let mut most = limit.clamp(1, 5000);
+    loop {
+        let (below, above) = if backwards {
+            (None, edge)
+        } else {
+            (edge, None)
+        };
+        let found = db::query!(
+            tx,
+            "SELECT c.position
+             FROM activity_chain c
+             JOIN activity_log l ON l.company_id = c.company_id AND l.id = c.entry_id
+             WHERE ({filter.person}::bigint IS NULL OR l.actor_id = {filter.person})
+               AND ({actions}::text IS NULL OR l.action = ANY (string_to_array({actions}, ',')))
+               AND ({about}::text IS NULL OR c.entry_id = ANY (string_to_array({about}, ',')))
+               AND ({filter.from}::date IS NULL
+                    OR l.occurred_at >= {filter.from}::date::timestamp AT TIME ZONE 'Asia/Manila')
+               AND ({filter.to}::date IS NULL
+                    OR l.occurred_at < ({filter.to}::date + 1)::timestamp AT TIME ZONE 'Asia/Manila')
+               AND ({below}::bigint IS NULL OR c.position < {below})
+               AND ({above}::bigint IS NULL OR c.position > {above})
+             -- The chain keeps the order entries were written in (W5.1), which
+             -- entries of one transaction cannot tell by their time.
+             ORDER BY CASE WHEN {backwards} THEN c.position END, c.position DESC
+             LIMIT {most}"
+        )
+        .select_as::<(i64,)>()
+        .await?;
+        let found: Vec<i64> = found.into_iter().map(|(position,)| position).collect();
+        let Some(last) = found.last().copied() else {
+            break;
+        };
+        let wanted = limit - i64::try_from(rows.len()).unwrap_or(limit);
+        rows.extend(seen_among(tx, reader, &found, backwards, wanted).await?);
+        if i64::try_from(rows.len()).unwrap_or(limit) >= limit
+            || i64::try_from(found.len()).unwrap_or(most) < most
+        {
+            break;
+        }
+        edge = Some(last);
+        most = (most * 4).min(5000);
+    }
+    if backwards {
+        rows.reverse();
+    }
+    Ok(rows)
+}
+
+/// Every entry that is about one record: the record's own, those of a
+/// Document's Versions, there or gone, and those of the uploads meant for it.
+/// Their ids, with commas between; whether the reader may see any of them is
+/// [`seen_among`]'s to say.
+async fn entries_about(tx: &mut Transaction<'_>, about: Ulid) -> laravel::Result<String> {
+    let found = db::query!(
         tx,
-        "SELECT l.id,
+        "SELECT l.id::text FROM activity_log l WHERE l.subject_id = {about}
+         UNION
+         SELECT c.entry_id::text FROM activity_chain c WHERE c.document_id = {about}
+         UNION
+         SELECT l.id::text FROM uploads u
+         JOIN activity_log l ON l.company_id = u.company_id AND l.subject_id = u.id
+         WHERE u.for_document_id = {about}"
+    )
+    .select_as::<(String,)>()
+    .await?;
+    let ids: Vec<String> = found.into_iter().map(|(id,)| id).collect();
+    Ok(ids.join(","))
+}
+
+/// Of the entries at these places in the chain, the first `limit` this reader
+/// may see, by the rules [`read`] lists.
+async fn seen_among(
+    tx: &mut Transaction<'_>,
+    reader: Reader,
+    positions: &[i64],
+    backwards: bool,
+    limit: i64,
+) -> laravel::Result<Vec<Row>> {
+    let user_id = reader.user;
+    let admin = reader.abilities.has(Ability::Admin);
+    let reviewer = reader.abilities.has(Ability::InboxReview);
+    let positions = positions
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    db::query!(
+        tx,
+        "WITH entry AS MATERIALIZED (
+             -- What a payload names is taken out here: row-level security
+             -- lets no index be used with a value still inside one.
+             SELECT l.*, c.position, p.payload, p.redacted_at, p.payload ->> 'other_id' AS other_id,
+                    p.payload ->> 'folder_id' AS in_folder, p.payload ->> 'document_id' AS of_document
+             FROM activity_chain c
+             JOIN activity_log l ON l.company_id = c.company_id AND l.id = c.entry_id
+             LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
+             WHERE c.position = ANY (string_to_array({positions}, ',')::bigint[])
+         ), access AS MATERIALIZED (
+             SELECT folder_id, level_rank FROM folder_access({user_id})
+         )
+         SELECT l.id,
                 to_char(l.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at,
                 l.actor_id, l.action, l.subject_type, l.subject_id, l.version,
                 host(l.ip) AS ip, l.device,
-                CASE WHEN p.redacted_at IS NULL THEN p.payload::text END AS payload,
-                p.redacted_at IS NOT NULL AS erased, sv.number,
+                CASE WHEN l.redacted_at IS NULL THEN l.payload::text END AS payload,
+                l.redacted_at IS NOT NULL AS erased, sv.number,
                 coalesce(d.id, CASE l.action
                     WHEN 'document.permanently_deleted' THEN l.subject_id
-                    WHEN 'version.permanently_deleted' THEN p.payload ->> 'document_id'
+                    WHEN 'version.permanently_deleted' THEN l.of_document
                 END) AS document_id,
                 d.title, coalesce(d.status = 'filed' AND d.trashed_at IS NULL AND seen.level_rank >= 1, false) AS opens,
                 sf.id IS NULL AS folder_gone, dt.name AS type_name,
@@ -1488,9 +1600,7 @@ pub async fn read(
                 (ct.id IS NOT NULL AND ct.deleted_at IS NULL)
                     OR (pj.id IS NOT NULL AND pj.deleted_at IS NULL) AS record_listed,
                 ro.title AS related
-         FROM activity_log l
-         LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
-         JOIN activity_chain c ON c.company_id = l.company_id AND c.entry_id = l.id
+         FROM entry l
          LEFT JOIN document_types dt
                 ON l.subject_type = 'document_type' AND dt.company_id = l.company_id AND dt.id = l.subject_id
          LEFT JOIN contacts ct
@@ -1505,18 +1615,18 @@ pub async fn read(
          LEFT JOIN uploads u
                 ON l.subject_type = 'upload' AND u.company_id = l.company_id AND u.id = l.subject_id
          LEFT JOIN documents ud ON ud.company_id = u.company_id AND ud.id = u.for_document_id
-         LEFT JOIN folder_access({user_id}) seen_upload ON seen_upload.folder_id = ud.folder_id
+         LEFT JOIN access seen_upload ON seen_upload.folder_id = ud.folder_id
          LEFT JOIN folders sf
                 ON l.subject_type = 'folder' AND sf.company_id = l.company_id AND sf.id = l.subject_id
          LEFT JOIN folders df
                 ON l.action IN ('document.permanently_deleted', 'version.permanently_deleted')
-               AND df.company_id = l.company_id AND df.id = p.payload ->> 'folder_id'
-         LEFT JOIN folder_access({user_id}) seen_deleted ON seen_deleted.folder_id = df.id
+               AND df.company_id = l.company_id AND df.id = l.in_folder
+         LEFT JOIN access seen_deleted ON seen_deleted.folder_id = df.id
          LEFT JOIN documents ro
                 ON l.action IN ('document.related', 'document.unrelated') AND ro.company_id = l.company_id
-               AND ro.id = p.payload ->> 'other_id' AND ro.trashed_at IS NULL
-         LEFT JOIN folder_access({user_id}) seen_related ON seen_related.folder_id = ro.folder_id
-         LEFT JOIN folder_access({user_id}) seen
+               AND ro.id = l.other_id AND ro.trashed_at IS NULL
+         LEFT JOIN access seen_related ON seen_related.folder_id = ro.folder_id
+         LEFT JOIN access seen
                 ON seen.folder_id = CASE l.subject_type
                                         WHEN 'document' THEN d.folder_id
                                         WHEN 'version' THEN d.folder_id
@@ -1524,12 +1634,12 @@ pub async fn read(
                                     END
          WHERE (CASE
                    WHEN l.action IN ('document.permanently_deleted', 'version.permanently_deleted')
-                       THEN {admin} AND p.payload ->> 'folder_id' IS NOT NULL AND CASE
+                       THEN {admin} AND l.in_folder IS NOT NULL AND CASE
                            WHEN df.id IS NOT NULL THEN coalesce(seen_deleted.level_rank = 3, false)
                            ELSE NOT EXISTS (
                                SELECT 1 FROM activity_log dl
                                JOIN activity_payloads dp ON dp.company_id = dl.company_id AND dp.entry_id = dl.id
-                               WHERE dl.subject_type = 'folder' AND dl.subject_id = p.payload ->> 'folder_id'
+                               WHERE dl.subject_type = 'folder' AND dl.subject_id = l.in_folder
                                  AND dl.action = 'folder.deleted' AND dp.payload ->> 'confidential' = 'true')
                        END
                    WHEN l.subject_type IN ('document', 'version') THEN d.id IS NOT NULL AND CASE
@@ -1553,30 +1663,11 @@ pub async fn read(
                END)
            AND (l.action NOT IN ('document.related', 'document.unrelated')
                 OR seen_related.level_rank IS NOT NULL)
-           AND ({person}::bigint IS NULL OR l.actor_id = {person})
-           AND ({actions}::text IS NULL OR l.action = ANY (string_to_array({actions}, ',')))
-           AND ({about}::text IS NULL
-                OR {about} IN (l.subject_id, d.id, ud.id, p.payload ->> 'document_id'))
-           AND ({filter.from}::date IS NULL
-                OR l.occurred_at >= {filter.from}::date::timestamp AT TIME ZONE 'Asia/Manila')
-           AND ({filter.to}::date IS NULL
-                OR l.occurred_at < ({filter.to}::date + 1)::timestamp AT TIME ZONE 'Asia/Manila')
-           AND ({before}::text IS NULL
-                OR c.position < (SELECT b.position FROM activity_chain b WHERE b.entry_id = {before}))
-           AND ({after}::text IS NULL
-                OR c.position > (SELECT a.position FROM activity_chain a WHERE a.entry_id = {after}))
-         -- The chain keeps the order entries were written in (W5.1), which
-         -- entries of one transaction cannot tell by their time, and its
-         -- index finds the newest without sorting the whole log.
-         ORDER BY CASE WHEN {backwards} THEN c.position END, c.position DESC
+         ORDER BY CASE WHEN {backwards} THEN l.position END, l.position DESC
          LIMIT {limit}"
     )
     .select_as::<Row>()
-    .await?;
-    if backwards {
-        rows.reverse();
-    }
-    Ok(rows)
+    .await
 }
 
 /// One entry, as the person reading it may see it.
@@ -1760,27 +1851,34 @@ pub async fn of_document(
     let accesses = level >= Level::Manage;
     let rows = db::query!(
         tx,
-        "SELECT l.id,
+        // The Document's own entries first, with what their payloads name taken
+        // out: row-level security lets no index be used with a value still
+        // inside one (Q5, D-174).
+        "WITH l AS MATERIALIZED (
+             SELECT e.*, p.payload, p.payload ->> 'other_id' AS other_id, c.position
+             FROM activity_log e
+             LEFT JOIN activity_payloads p ON p.company_id = e.company_id AND p.entry_id = e.id
+             LEFT JOIN activity_chain c ON c.company_id = e.company_id AND c.entry_id = e.id
+             WHERE e.subject_id = ANY (ARRAY(SELECT {document}::text UNION ALL
+                                             SELECT v.id FROM versions v WHERE v.document_id = {document}))
+               AND e.subject_type IN ('document', 'version')
+               AND ({accesses} OR e.version IS NULL)
+         )
+         SELECT l.id,
                 to_char(l.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at,
                 l.actor_id, a.name AS actor, l.action, coalesce(sv.number, l.version) AS number,
-                host(l.ip) AS ip, l.device, p.payload::text AS payload, ro.title AS related
-         FROM activity_log l
-         LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
+                host(l.ip) AS ip, l.device, l.payload::text AS payload, ro.title AS related
+         FROM l
          LEFT JOIN documents ro
                 ON l.action IN ('document.related', 'document.unrelated') AND ro.company_id = l.company_id
-               AND ro.id = p.payload ->> 'other_id' AND ro.trashed_at IS NULL
+               AND ro.id = l.other_id AND ro.trashed_at IS NULL
          LEFT JOIN folder_access({user}) seen_related ON seen_related.folder_id = ro.folder_id
          LEFT JOIN versions sv
                 ON l.subject_type = 'version' AND sv.company_id = l.company_id AND sv.id = l.subject_id
          LEFT JOIN users a ON a.id = l.actor_id
-         LEFT JOIN activity_chain c ON c.company_id = l.company_id AND c.entry_id = l.id
-         WHERE l.subject_id IN (SELECT {document} UNION ALL
-                                SELECT v.id FROM versions v WHERE v.document_id = {document})
-           AND l.subject_type IN ('document', 'version')
-           AND ({accesses} OR l.version IS NULL)
-           AND (l.action NOT IN ('document.related', 'document.unrelated')
-                OR seen_related.level_rank IS NOT NULL)
-         ORDER BY l.occurred_at DESC, c.position DESC, l.id DESC
+         WHERE l.action NOT IN ('document.related', 'document.unrelated')
+            OR seen_related.level_rank IS NOT NULL
+         ORDER BY l.occurred_at DESC, l.position DESC, l.id DESC
          LIMIT {limit}"
     )
     .select_as::<DocumentRow>()

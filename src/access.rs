@@ -325,7 +325,11 @@ impl Gate {
         let drafts_from = Level::Contribute.rank();
         db::query!(
             tx,
-            "SELECT d.id, d.title, t.id AS type_id, t.name AS type_name, d.reference, d.document_date,
+            // The person's level once, not once a Document (Q5, D-174).
+            "WITH a AS MATERIALIZED (
+                 SELECT folder_id, level_rank FROM folder_access({user}) WHERE folder_id = {folder}
+             )
+             SELECT d.id, d.title, t.id AS type_id, t.name AS type_name, d.reference, d.document_date,
                     round(d.amount, 2)::text AS amount, d.currency, d.expiry_date, d.event_date,
                     d.sensitivity, d.paper_original, coalesce(d.expiry_date < {today}, false) AS expired,
                     v.official IS NOT NULL AS official,
@@ -334,7 +338,7 @@ impl Gate {
                          THEN v.draft END AS waiting_draft,
                     count(*) OVER () AS total
              FROM documents d
-             JOIN folder_access({user}) a ON a.folder_id = d.folder_id
+             JOIN a ON a.folder_id = d.folder_id
              JOIN document_types t ON t.company_id = d.company_id AND t.id = d.document_type_id
              CROSS JOIN LATERAL (
                  SELECT CASE {sort}::text

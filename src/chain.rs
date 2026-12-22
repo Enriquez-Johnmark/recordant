@@ -281,11 +281,13 @@ async fn links_after(tx: &mut Transaction<'_>, position: i64) -> laravel::Result
                 l.ip::text AS ip, l.device, (extract(epoch FROM l.bucket) * 1000000)::bigint::text AS bucket,
                 p.entry_id IS NOT NULL AS has_payload, p.redacted_at IS NOT NULL AS erased,
                 encode(p.secret, 'hex') AS secret, p.payload::text AS payload
-         FROM activity_chain c
+         -- These links first, then what each is about: joined the other way
+         -- round, each batch reads the whole log (Q5, D-174).
+         FROM (SELECT * FROM activity_chain WHERE position > {position}
+               ORDER BY position LIMIT {BATCH}) c
          LEFT JOIN activity_log l ON l.company_id = c.company_id AND l.id = c.entry_id
          LEFT JOIN activity_payloads p ON p.company_id = c.company_id AND p.entry_id = c.entry_id
-         WHERE c.position > {position}
-         ORDER BY c.position LIMIT {BATCH}"
+         ORDER BY c.position"
     )
     .select_as::<Link>()
     .await

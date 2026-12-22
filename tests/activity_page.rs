@@ -489,6 +489,54 @@ async fn everything_about_a_document_includes_its_versions(
     Ok(())
 }
 
+/// The page looks at a few entries at a time (Q5, D-174): a long stretch she
+/// may not see neither ends her list nor shows in it, in either direction.
+#[laravel::test]
+async fn a_long_stretch_she_may_not_see_does_not_end_the_list(
+    app: Application,
+) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria, jose) = (office.pair.a.company, &office.pair.both, &office.jose);
+    for number in 1..=40 {
+        folders::rename(a, maria.id, office.contracts, &format!("Early {number}")).await?;
+    }
+    for number in 1..=230 {
+        folders::rename(a, jose.id, office.personnel, &format!("Hidden {number}")).await?;
+    }
+    for number in 1..=30 {
+        folders::rename(a, maria.id, office.contracts, &format!("Late {number}")).await?;
+    }
+    let renamed = |page: &Value| -> Vec<String> {
+        let name = |entry: &Value| {
+            let did = entry["did"].as_str().unwrap_or_default();
+            did.rsplit(" to ").next().unwrap_or_default().to_owned()
+        };
+        entries(page).iter().map(name).collect()
+    };
+    let named = |name: &str, from: i32, to: i32| -> Vec<String> {
+        (to..=from).rev().map(|n| format!("{name} {n}")).collect()
+    };
+
+    let first = page(&app, &office, maria, "").await;
+    assert_eq!(
+        renamed(&first),
+        [named("Late", 30, 1), named("Early", 40, 21)].concat()
+    );
+    let place = first["older"].as_str().expect("older ones");
+    let second = page(&app, &office, maria, &format!("?before={place}")).await;
+    assert_eq!(renamed(&second), named("Early", 20, 1));
+    assert_eq!(second["older"], json!(null));
+
+    // Newer than the fifth of the early ones, across the same stretch.
+    let fifth = entries(&second)[15]["id"].as_str().expect("an id");
+    let back = page(&app, &office, maria, &format!("?after={fifth}")).await;
+    assert_eq!(
+        renamed(&back),
+        [named("Late", 15, 1), named("Early", 40, 6)].concat()
+    );
+    Ok(())
+}
+
 #[laravel::test]
 async fn pages_of_fifty_go_older_and_back(app: Application) -> laravel::Result<()> {
     let office = office().await?;

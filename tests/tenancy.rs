@@ -792,3 +792,24 @@ async fn a_company_sees_only_its_own_users(_app: Application) -> laravel::Result
 
     Ok(())
 }
+
+/// Every query is planned for the company it is asked in, and none is
+/// compiled first (Q5, D-174): with 100,000 Documents, the one plan
+/// PostgreSQL would keep for any company let the Activity page time out.
+#[laravel::test]
+async fn queries_are_planned_for_the_company_they_are_asked_in(
+    _app: Application,
+) -> laravel::Result<()> {
+    let fixture = two_companies().await?;
+    let settings: Option<String> = tenancy::within(fixture.acme, async |tx| {
+        db::query!(
+            tx,
+            "SELECT current_setting('plan_cache_mode') || ', jit ' || current_setting('jit')"
+        )
+        .scalar()
+        .await
+    })
+    .await?;
+    assert_eq!(settings.as_deref(), Some("force_custom_plan, jit off"));
+    Ok(())
+}

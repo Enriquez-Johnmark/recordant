@@ -268,6 +268,33 @@ async fn only_the_capturer_and_inbox_reviewers_see_an_item(
     Ok(())
 }
 
+/// A file still being checked is no Document yet. It waits in the Inbox all
+/// the same, for the person who sent it and for Inbox reviewers alone.
+#[laravel::test]
+async fn a_file_being_checked_waits_for_the_same_people(app: Application) -> laravel::Result<()> {
+    let company = fixtures::company("Dela Cruz Trading", "dela-cruz").await?;
+    let ana = colleague(company, "Ana", "ana@delacruz.test", "Staff").await?;
+    let ben = colleague(company, "Ben", "ben@delacruz.test", "Staff").await?;
+    let rosa = colleague(company, "Rosa", "rosa@delacruz.test", "Admin").await?;
+    let upload = laravel::str::ulid();
+    db::query!(
+        "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status)
+         VALUES ({company}, {upload}, {ben.id}, 'ben_checking.pdf', 'application/pdf', 10, 'k', 'u', 'quarantined')"
+    )
+    .insert()
+    .await?;
+    for (user, waiting) in [(&ben, 1), (&rosa, 1), (&ana, 0)] {
+        let page = app.get("/inbox").acting_as(user).await;
+        page.assert_inertia().equals("waiting", waiting);
+        if waiting == 0 {
+            page.assert_dont_see("ben_checking.pdf");
+        } else {
+            page.assert_see("ben_checking.pdf");
+        }
+    }
+    Ok(())
+}
+
 /// W2.7 (D-151): filing needs Contribute on the chosen Folder. The panel
 /// offers only those Folders, and any other choice is refused with the same
 /// message, whether the Folder is View-only, another company's, or does not
