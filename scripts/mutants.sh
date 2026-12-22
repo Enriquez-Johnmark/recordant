@@ -47,6 +47,7 @@ production    | production_check
 invitations   | invitations invitation_links invitation_records confidential_notices
 folders       | folder_changes folders folder_pages confidential_pages confidential_folders
 relations     | related_documents
+links         | links activity_words
 "
 
 names() { awk -F'|' 'NF == 2 { gsub(/ /, "", $1); print $1 }' <<<"$TESTS"; }

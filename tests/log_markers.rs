@@ -13,6 +13,7 @@ use app::access::Level;
 use app::activity::{self, Access, By, Event, Grantee, Origin, RoleState, TwoStepRemoved};
 use app::contacts::{Card, ContactPerson, Kind};
 use app::details::{Change, Paper, PaperOriginal, Standard};
+use app::links::To;
 use app::projects::{Card as Project, Status, Word};
 use app::security;
 use app::sensitivity::Sensitivity;
@@ -289,6 +290,33 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
         Event::ProjectWordChanged {
             old: &old_word,
             new: &new_word,
+        },
+        // Links (W6.3): the names of their types are typed.
+        Event::DocumentLinked {
+            document,
+            link_type: NAME,
+            to: To::Contact,
+            other: document,
+        },
+        Event::DocumentUnlinked {
+            document,
+            link_type: NAME,
+            to: To::Project,
+            other: document,
+        },
+        Event::LinkTypeAdded {
+            link_type: document,
+            name: NAME,
+        },
+        Event::LinkTypeRenamed {
+            link_type: document,
+            old: NAME,
+            new: TITLE,
+        },
+        Event::LinkTypeRetired {
+            link_type: document,
+            name: NAME,
+            retired: true,
         },
         // Folders (W2.7): a Folder's and a role's names are typed.
         Event::FolderCreated {

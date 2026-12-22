@@ -11,6 +11,8 @@ pub mod folders;
 pub mod home;
 pub mod inbox;
 pub mod invitations;
+pub mod link_types;
+pub mod links;
 pub mod passkeys;
 pub mod passwords;
 pub mod people;

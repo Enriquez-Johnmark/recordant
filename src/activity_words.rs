@@ -56,6 +56,8 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("document.moved", Kind::Documents),
     ("document.related", Kind::Documents),
     ("document.unrelated", Kind::Documents),
+    ("document.linked", Kind::Documents),
+    ("document.unlinked", Kind::Documents),
     ("document.trashed", Kind::Documents),
     ("document.restored", Kind::Documents),
     ("document.permanently_deleted", Kind::Documents),
@@ -118,6 +120,10 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("filter.unshared", Kind::Setup),
     ("filter.deleted", Kind::Setup),
     ("company.idle_time_changed", Kind::Setup),
+    ("link_type.added", Kind::Setup),
+    ("link_type.renamed", Kind::Setup),
+    ("link_type.retired", Kind::Setup),
+    ("link_type.restored", Kind::Setup),
 ];
 
 impl Kind {
@@ -267,7 +273,9 @@ pub fn tell(entry: &Telling<'_>, names: &Names) -> Told {
         "member" | "role" | "invitation" => of_people(entry, names),
         "contact" | "contacts" => of_contact(entry),
         "project" | "projects" => of_project(entry),
-        "document_type" | "sensitivity" | "filter" | "company" => of_setup(entry, names),
+        "document_type" | "link_type" | "sensitivity" | "filter" | "company" => {
+            of_setup(entry, names)
+        }
         "activity" => exported(entry, names),
         _ => Said::did(NOT_WORDED),
     };
@@ -350,6 +358,8 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
         )),
         "document.related" => Said::did(related("added", entry)),
         "document.unrelated" => Said::did(related("removed", entry)),
+        "document.linked" => Said::did(linked("added", entry)),
+        "document.unlinked" => Said::did(linked("removed", entry)),
         "document.trashed" => Said::did("moved it to Trash"),
         "document.restored" => Said::did("took it out of Trash"),
         "document.permanently_deleted" => deleted("deleted it permanently", values),
@@ -399,6 +409,14 @@ fn related(done: &str, entry: &Telling<'_>) -> String {
         }
         _ => format!("{done} a related Document"),
     }
+}
+
+fn linked(done: &str, entry: &Telling<'_>) -> String {
+    let Some(link_type) = text(&entry.values["link_type"]) else {
+        return format!("{done} a Link");
+    };
+    let to = entry.related.map(|name| format!(" to {name}"));
+    format!("{done} the Link “{link_type}”{}", to.unwrap_or_default())
 }
 
 fn deleted(did: &str, values: &Value) -> Said {
@@ -579,6 +597,7 @@ fn of_setup(entry: &Telling<'_>, names: &Names) -> Said {
     let of_type = || named("Document type", entry.subject);
     let field = || named("field", text(&values["label"]));
     let (old, new) = (&values["old"], &values["new"]);
+    let link_type = |name: &Value| named("Link type", text(name));
     match entry.action {
         "company.idle_time_changed" => {
             let minutes =
@@ -623,6 +642,13 @@ fn of_setup(entry: &Telling<'_>, names: &Names) -> Said {
             place("from", names.folder(&values["old_folder_id"])),
             place("to", names.folder(&values["new_folder_id"])),
         )),
+        "link_type.added" => Said::did(format!("added {}", link_type(&values["name"]))),
+        "link_type.renamed" => Said::did(match (text(old), text(new)) {
+            (Some(old), Some(new)) => format!("renamed the Link type {old} to {new}"),
+            _ => "renamed a Link type".to_owned(),
+        }),
+        "link_type.retired" => Said::did(format!("retired {}", link_type(&values["name"]))),
+        "link_type.restored" => Said::did(format!("brought back {}", link_type(&values["name"]))),
         "filter.saved" => Said::did("saved a filter"),
         // Named only while it was shared (D-160).
         "filter.changed" => Said::did(match (text(old), text(new)) {

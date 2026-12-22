@@ -91,6 +91,27 @@ pub async fn index(
     ))
 }
 
+#[laravel::query]
+pub struct Finding {
+    q: Option<String>,
+}
+
+/// The Projects a Link can point to: the first ten whose name or code holds
+/// what was typed, for the form that asks as the person types (W6.3).
+pub async fn find(
+    user: Authenticated<User>,
+    session: Session,
+    Query(finding): Query<Finding>,
+) -> laravel::Result<Json<Vec<projects::Choice>>> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let text = searched(finding.q.as_deref()).unwrap_or_default();
+    let found = tenancy::within(access.company, async |tx| {
+        projects::choices(tx, &text).await
+    })
+    .await?;
+    Ok(Json(found))
+}
+
 pub async fn show(
     user: Authenticated<User>,
     session: Session,

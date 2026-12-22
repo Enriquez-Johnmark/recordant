@@ -313,6 +313,35 @@ pub async fn list(
     Ok((rows, total))
 }
 
+/// A Project to choose in a form.
+#[derive(Debug, PartialEq, Eq, Serialize, db::FromRow)]
+pub struct Choice {
+    pub id: Ulid,
+    pub name: String,
+    pub code: Option<String>,
+}
+
+/// The first ten Projects whose name or code holds `text`, those that start
+/// with it first.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn choices(tx: &mut Transaction<'_>, text: &str) -> laravel::Result<Vec<Choice>> {
+    db::query!(
+        tx,
+        "SELECT id, name, code FROM projects
+         WHERE deleted_at IS NULL
+           AND (strpos(lower(name), lower({text})) > 0 OR strpos(lower(code), lower({text})) > 0)
+         ORDER BY NOT (starts_with(lower(name), lower({text}))
+                       OR starts_with(lower(coalesce(code, '')), lower({text}))),
+                  lower(name), id
+         LIMIT 10"
+    )
+    .select_as::<Choice>()
+    .await
+}
+
 /// One Project, for its page.
 #[derive(Debug, Serialize)]
 pub struct Project {

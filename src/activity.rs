@@ -35,6 +35,7 @@ use serde_json::{Value, json};
 use crate::abilities::{Abilities, Ability};
 use crate::access::Level;
 use crate::activity_words::{self, Kind, Names, Telling, Told};
+use crate::links::To;
 use crate::relations::Relation;
 use crate::sensitivity::Sensitivity;
 use crate::trash::{Category, DeletedVersion};
@@ -158,6 +159,21 @@ pub enum Event<'a> {
     DocumentUnrelated {
         document: Ulid,
         relation: Relation,
+        other: Ulid,
+    },
+    /// `document` was linked to the Contact or Project `other` (W6.3,
+    /// D-179), named by key: its name is read when the entry is.
+    DocumentLinked {
+        document: Ulid,
+        link_type: &'a str,
+        to: To,
+        other: Ulid,
+    },
+    /// That Link was removed.
+    DocumentUnlinked {
+        document: Ulid,
+        link_type: &'a str,
+        to: To,
         other: Ulid,
     },
     /// A Version was marked Official (W2.2, D-150): from Draft, or again
@@ -339,6 +355,19 @@ pub enum Event<'a> {
     ProjectWordChanged {
         old: &'a projects::Word,
         new: &'a projects::Word,
+    },
+    /// An admin added a Link type (W6.3, D-179).
+    LinkTypeAdded { link_type: Ulid, name: &'a str },
+    LinkTypeRenamed {
+        link_type: Ulid,
+        old: &'a str,
+        new: &'a str,
+    },
+    /// A Link type was retired, or brought back.
+    LinkTypeRetired {
+        link_type: Ulid,
+        name: &'a str,
+        retired: bool,
     },
     /// A Folder was created (W2.7).
     FolderCreated {
@@ -566,6 +595,28 @@ impl Event<'_> {
                 "document",
                 Some(*document),
                 json!({ "relation": relation.name(), "other_id": other }),
+            ),
+            Self::DocumentLinked {
+                document,
+                link_type,
+                to,
+                other,
+            } => (
+                "document.linked",
+                "document",
+                Some(*document),
+                json!({ "link_type": link_type, "to": to, "other_id": other }),
+            ),
+            Self::DocumentUnlinked {
+                document,
+                link_type,
+                to,
+                other,
+            } => (
+                "document.unlinked",
+                "document",
+                Some(*document),
+                json!({ "link_type": link_type, "to": to, "other_id": other }),
             ),
             Self::VersionMarkedOfficial {
                 version,
@@ -878,6 +929,36 @@ impl Event<'_> {
                 "document_type",
                 Some(*document_type),
                 json!({ "old": old, "new": new }),
+            ),
+            Self::LinkTypeAdded { link_type, name } => (
+                "link_type.added",
+                "link_type",
+                Some(*link_type),
+                json!({ "name": name }),
+            ),
+            Self::LinkTypeRenamed {
+                link_type,
+                old,
+                new,
+            } => (
+                "link_type.renamed",
+                "link_type",
+                Some(*link_type),
+                json!({ "old": old, "new": new }),
+            ),
+            Self::LinkTypeRetired {
+                link_type,
+                name,
+                retired,
+            } => (
+                if *retired {
+                    "link_type.retired"
+                } else {
+                    "link_type.restored"
+                },
+                "link_type",
+                Some(*link_type),
+                json!({ "name": name }),
             ),
             Self::FolderCreated {
                 folder,
@@ -1599,8 +1680,14 @@ async fn seen_among(
                 coalesce(ct.name, pj.name) AS record,
                 (ct.id IS NOT NULL AND ct.deleted_at IS NULL)
                     OR (pj.id IS NOT NULL AND pj.deleted_at IS NULL) AS record_listed,
-                ro.title AS related
+                coalesce(ro.title, lc.name, lp.name) AS related
          FROM entry l
+         LEFT JOIN contacts lc
+                ON l.action IN ('document.linked', 'document.unlinked') AND lc.company_id = l.company_id
+               AND lc.id = l.other_id
+         LEFT JOIN projects lp
+                ON l.action IN ('document.linked', 'document.unlinked') AND lp.company_id = l.company_id
+               AND lp.id = l.other_id
          LEFT JOIN document_types dt
                 ON l.subject_type = 'document_type' AND dt.company_id = l.company_id AND dt.id = l.subject_id
          LEFT JOIN contacts ct
@@ -1867,8 +1954,15 @@ pub async fn of_document(
          SELECT l.id,
                 to_char(l.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at,
                 l.actor_id, a.name AS actor, l.action, coalesce(sv.number, l.version) AS number,
-                host(l.ip) AS ip, l.device, l.payload::text AS payload, ro.title AS related
+                host(l.ip) AS ip, l.device, l.payload::text AS payload,
+                coalesce(ro.title, lc.name, lp.name) AS related
          FROM l
+         LEFT JOIN contacts lc
+                ON l.action IN ('document.linked', 'document.unlinked') AND lc.company_id = l.company_id
+               AND lc.id = l.other_id
+         LEFT JOIN projects lp
+                ON l.action IN ('document.linked', 'document.unlinked') AND lp.company_id = l.company_id
+               AND lp.id = l.other_id
          LEFT JOIN documents ro
                 ON l.action IN ('document.related', 'document.unrelated') AND ro.company_id = l.company_id
                AND ro.id = l.other_id AND ro.trashed_at IS NULL

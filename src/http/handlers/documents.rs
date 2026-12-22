@@ -27,7 +27,9 @@ use crate::details::{self, Changes, Details};
 use crate::document_types::{self, DocumentType};
 use crate::folders;
 use crate::http::handlers::uploads::{self, Arriving};
+use crate::links::{self, LinkType, Linked};
 use crate::models::User;
+use crate::projects;
 use crate::relations::{self, Related};
 use crate::versions::{self, Official, Row};
 
@@ -96,6 +98,10 @@ struct Shown {
     everyone: Option<Everyone>,
     /// The Documents related to it that the person can open (W9.2).
     related: Vec<Related>,
+    /// The Contacts and Projects it is linked to (W6.3, D-179).
+    links: Vec<Linked>,
+    /// The types a new Link can have, from Contribute.
+    link_types: Option<Vec<LinkType>>,
     /// The person's own new Versions on their way, from Contribute.
     arriving: Option<Vec<Arriving>>,
 }
@@ -120,6 +126,10 @@ pub async fn show(
             versions => shown.versions,
             why => shown.why,
             related => shown.related,
+            links => shown.links,
+            if let Some(link_types) = shown.link_types {
+                link_types => link_types,
+            }
             if let Some(types) = shown.types {
                 types => types,
             }
@@ -152,6 +162,7 @@ async fn read(
     let folders = access::folders(tx, user, Level::View).await?;
     let names = Names {
         folders: folders.iter().map(|f| (f.id, f.path.clone())).collect(),
+        projects: projects::word(tx).await?,
         ..Names::default()
     };
     let details = details::read(tx, document, level).await?;
@@ -203,6 +214,12 @@ async fn read(
         },
         why: access::why(tx, user, folder).await?,
         related: relations::of(tx, gate, document, level).await?,
+        links: links::of(tx, document).await?,
+        link_types: if contributes {
+            Some(links::offered(tx).await?)
+        } else {
+            None
+        },
         folder: InFolder {
             path: names.folders.get(&folder).cloned().unwrap_or_default(),
             id: folder,

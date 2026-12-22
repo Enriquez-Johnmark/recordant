@@ -23,6 +23,7 @@ use crate::abilities::{self, Ability};
 use crate::access::{self, Level};
 use crate::activity::{self, Event};
 use crate::details::{self, PaperOriginal};
+use crate::links::{self, Chosen};
 use crate::models::User;
 use crate::sensitivity::{self, Sensitivity};
 use crate::versions::{self, Labels};
@@ -125,6 +126,10 @@ pub struct FileDocument {
     #[serde(default)]
     #[validate(each(max_length(3)))]
     currencies: BTreeMap<String, Option<String>>,
+    /// The Contacts and Projects it concerns (W6.3, D-179).
+    #[serde(default)]
+    #[validate(max_items(10))]
+    links: Vec<Chosen>,
 }
 
 /// The Inbox items `user_id` may see: their own, or everyone's for a reviewer.
@@ -221,7 +226,13 @@ pub async fn show(
         .collect();
 
     // The types offered for filing, with their fields (W2.3).
-    let types = tenancy::within(company, async |tx| document_types::offered(tx).await).await?;
+    let (types, link_types) = tenancy::within(company, async |tx| {
+        Ok((
+            document_types::offered(tx).await?,
+            links::offered(tx).await?,
+        ))
+    })
+    .await?;
 
     Ok(inertia::render(
         "Inbox",
@@ -233,6 +244,7 @@ pub async fn show(
             document_types => types,
             folders => folders,
             suggested_folders => suggested,
+            link_types => link_types,
         },
     )
     .into_response())
@@ -346,6 +358,7 @@ pub async fn file(
             if form.file_as == "official" {
                 versions::file_as_official(tx, company, user.id, document).await?;
             }
+            links::while_filing(tx, company, user.id, document, &form.links).await?;
         }
         Ok(if filed == 1 {
             Filing::Filed

@@ -4,8 +4,9 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     account, activity, auth, authenticator, company_settings, console, contacts, document_types,
-    documents, folders, home, inbox, invitations, passkeys, passwords, people, projects, reentry,
-    relations, roles, saved_filters, switching, trash, uploads, verification, versions,
+    documents, folders, home, inbox, invitations, link_types, links, passkeys, passwords, people,
+    projects, reentry, relations, roles, saved_filters, switching, trash, uploads, verification,
+    versions,
 };
 use crate::http::middleware::{end_long_sessions, refuse_other_companies_tabs, require_staff};
 
@@ -155,6 +156,11 @@ pub fn routes(route: &mut Router) {
                     "/document-types/{type}/fields/{field}",
                     document_types::destroy_field,
                 );
+                // The types a Link can have (W6.3, D-179), for admins.
+                route.get("/link-types", link_types::index);
+                route.post("/link-types", link_types::store);
+                route.post("/link-types/{type}", link_types::update);
+                route.post("/link-types/{type}/retired", link_types::retire);
                 // The Folder a sensitivity label suggests (W2.6, D-157).
                 route.post("/suggested-folders", document_types::suggest_folder);
                 route.get("/contacts", contacts::index);
@@ -170,6 +176,7 @@ pub fn routes(route: &mut Router) {
                 route.post("/contacts/{contact}/restore", contacts::restore);
                 route.get("/projects", projects::index);
                 route.post("/projects", projects::store);
+                route.get("/projects/find", projects::find);
                 route.get("/projects/deleted", projects::deleted);
                 route.post("/projects/word", projects::rename);
                 route.get("/projects/{project}", projects::show);
@@ -207,6 +214,9 @@ pub fn routes(route: &mut Router) {
                     "/documents/{document}/related/{relation}",
                     relations::destroy,
                 );
+                // Links to Contacts and Projects (W6.3, D-179): Contribute.
+                route.post("/documents/{document}/links", links::store);
+                route.delete("/documents/{document}/links/{link}", links::destroy);
 
                 // Version states (W2.2, D-150): Manage on the Document's
                 // Folder marks a Version Official or withdraws the Official.

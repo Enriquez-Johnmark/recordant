@@ -153,6 +153,13 @@ BEGIN
     INSERT INTO document_relations (company_id, id, kind, from_id, to_id, created_by)
     SELECT company, new_ulid(), 'attachment_of', pg_temp.made('DC', base + n), pg_temp.made('DC', base + n + 20), first_user + 1
     FROM generate_series(1, many - 20, 20) n;
+    -- Each Document is linked to a Contact, and one in three to a Project.
+    INSERT INTO document_links (company_id, id, document_id, type_id, contact_id, project_id, created_by)
+    SELECT company, new_ulid(), pg_temp.made('DC', base + n), t.id,
+           CASE WHEN of = 1 THEN pg_temp.made('CN', base + 1 + pg_temp.one_of(n, contacts, 10)) END,
+           CASE WHEN of = 2 THEN pg_temp.made('PR', base + 1 + pg_temp.one_of(n, contacts / 2, 11)) END, first_user + 1
+    FROM generate_series(1, many) n, generate_series(1, 2) of, link_types t
+    WHERE t.company_id = company AND t.name = 'About' AND (of = 1 OR mod(n, 3) = 0);
     COMMIT;
 END
 $$;

@@ -219,6 +219,13 @@ async function session(browser, email) {
       const answers = await nine((send, i) => (i % 2 ? send('POST', `/documents/${one}/related`, { relation: 'amends', other: two }) : send('POST', `/documents/${two}/related`, { relation: 'amends', other: one })));
       return [answers, { 'one relation': count(`document_relations WHERE from_id IN ('${one}', '${two}') AND to_id IN ('${one}', '${two}')`) === 1 }];
     },
+    async 'one Link added nine times'() {
+      const [document] = documents(1);
+      const contact = ask(`SELECT id FROM contacts WHERE company_id = '${company}' AND deleted_at IS NULL ORDER BY random() LIMIT 1`);
+      const link_type = ask(`SELECT id FROM link_types WHERE company_id = '${company}' AND name = 'Contract of'`);
+      const answers = await nine((send) => send('POST', `/documents/${document}/links`, { to: 'contact', id: contact, link_type }));
+      return [answers, { 'one Link': count(`document_links WHERE document_id = '${document}' AND type_id = '${link_type}'`) === 1, 'one is logged': logged('document.linked', document) === 1 }];
+    },
     async "one Document's details saved nine times"() {
       const [document] = documents(1);
       const before = revision(document);

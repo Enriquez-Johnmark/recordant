@@ -401,6 +401,27 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::ForeignIds,
         Some(Ability::Admin),
     ),
+    ("GET", "/link-types", Sweep::OnlyOwn, Some(Ability::Admin)),
+    (
+        "POST",
+        "/link-types",
+        Sweep::NoCompanyData(
+            "adds a Link type to the signed-in company; takes no id (tests/links.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/link-types/{type}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/link-types/{type}/retired",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
     ("GET", "/contacts", Sweep::OnlyOwn, Some(Ability::Use)),
     (
         "POST",
@@ -472,6 +493,7 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         ),
         Some(Ability::Use),
     ),
+    ("GET", "/projects/find", Sweep::OnlyOwn, Some(Ability::Use)),
     (
         "GET",
         "/projects/deleted",
@@ -632,6 +654,18 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     (
         "DELETE",
         "/documents/{document}/related/{relation}",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/documents/{document}/links",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "DELETE",
+        "/documents/{document}/links/{link}",
         Sweep::ForeignIds,
         Some(Ability::Use),
     ),
@@ -936,7 +970,9 @@ async fn call_as(
         }
         (
             "POST",
-            "/document-types/{type}/retired" | "/document-types/{type}/fields/{field}/retired",
+            "/document-types/{type}/retired"
+            | "/document-types/{type}/fields/{field}/retired"
+            | "/link-types/{type}/retired",
         ) => {
             app.post(uri)
                 .acting_as(person)
@@ -964,6 +1000,13 @@ async fn call_as(
                 .acting_as(person)
                 .with_session(session)
                 .form([("fields[]", company.to_string())])
+                .await
+        }
+        ("POST", "/link-types" | "/link-types/{type}") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("name", "Taken over"), ("for_contacts", "true")])
                 .await
         }
         ("POST", "/contacts" | "/contacts/{contact}") => {
@@ -1081,6 +1124,31 @@ async fn call_as(
                 .acting_as(person)
                 .with_session(session)
                 .form([("relation", "amends"), ("other", other.as_str())])
+                .await
+        }
+        ("POST", "/documents/{document}/links") => {
+            // One of the company's own to link to.
+            let contact: Option<Ulid> = db::query!(
+                "SELECT id FROM contacts WHERE company_id = {company} AND deleted_at IS NULL ORDER BY id LIMIT 1"
+            )
+            .scalar()
+            .await
+            .expect("a Contact");
+            let link_type: Option<Ulid> = db::query!(
+                "SELECT id FROM link_types WHERE company_id = {company} AND name = 'Report on'"
+            )
+            .scalar()
+            .await
+            .expect("a Link type");
+            let chosen = [contact, link_type].map(|id| id.expect("one").to_string());
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([
+                    ("to", "contact"),
+                    ("id", chosen[0].as_str()),
+                    ("link_type", chosen[1].as_str()),
+                ])
                 .await
         }
         ("POST", "/documents/{document}/details") => {
@@ -1321,6 +1389,8 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
         let addendum = related_to(company, side.folders[1], filed, admin).await?;
         let mut side_ids = side.ids();
         side_ids.extend(addendum);
+        // Its Link to a Contact (W6.3), and a Link type of the company's.
+        side_ids.extend(linked(company, filed, admin).await?);
         side_ids.extend(trashed);
         side_ids.push(id);
         side_ids.insert(0, fixtures::role(company, "Clerk", &["use"]).await?);
@@ -1350,6 +1420,24 @@ async fn related_to(
     Ok([addendum, relation])
 }
 
+/// A Link of `document` to a Contact; gives its id and its type's.
+async fn linked(company: Ulid, document: Ulid, admin: i64) -> laravel::Result<[Ulid; 2]> {
+    let contact = fixtures::contact(company, "Ang Realty", None, admin).await?;
+    let link_type: Option<Ulid> =
+        db::query!("SELECT id FROM link_types WHERE company_id = {company} AND name = 'About'")
+            .scalar()
+            .await?;
+    let link_type = link_type.expect("the About type");
+    let link = laravel::str::ulid();
+    db::query!(
+        "INSERT INTO document_links (company_id, id, document_id, type_id, contact_id, created_by)
+         VALUES ({company}, {link}, {document}, {link_type}, {contact}, {admin})"
+    )
+    .insert()
+    .await?;
+    Ok([link, link_type])
+}
+
 /// Something only company A's page shows, so "nothing of B" means something.
 fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
     match route {
@@ -1361,7 +1449,10 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         // The Folders page lists A's Contracts Folder.
         "/folders" => pair.a.folders[1].to_string(),
         "/contacts" | "/contacts/find" => pair.a.contacts[0].to_string(),
-        "/projects" => pair.a.projects[0].to_string(),
+        "/projects" | "/projects/find" => pair.a.projects[0].to_string(),
+        // The Link types page lists A's About type (the invitation and what
+        // is in Trash come after it).
+        "/link-types" => a_ids[a_ids.len() - 4].to_string(),
         "/projects/deleted" => pair.a.projects[1].to_string(),
         "/contacts/deleted" => pair.a.contacts[1].to_string(),
         // The Trash page lists A's Document in Trash (before the invitation
@@ -1399,6 +1490,8 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'fields', (SELECT json_agg(f ORDER BY f.id) FROM document_type_fields f WHERE f.company_id = {company}),
             'suggestions', (SELECT json_agg(s ORDER BY s.sensitivity) FROM sensitivity_folders s WHERE s.company_id = {company}),
             'filters', (SELECT json_agg(f ORDER BY f.id) FROM saved_filters f WHERE f.company_id = {company}),
+            'links', (SELECT json_agg(l ORDER BY l.id) FROM document_links l WHERE l.company_id = {company}),
+            'link_types', (SELECT json_agg(t ORDER BY t.id) FROM link_types t WHERE t.company_id = {company}),
             'relations', (SELECT json_agg(r ORDER BY r.id) FROM document_relations r WHERE r.company_id = {company}),
             'contacts', (SELECT json_agg(c ORDER BY c.id) FROM contacts c WHERE c.company_id = {company}),
             'contact_people', (SELECT json_agg(p ORDER BY p.id) FROM contact_people p WHERE p.company_id = {company}),
@@ -1675,6 +1768,12 @@ const LEVELS: &[(&str, &str, Level)] = &[
         "/documents/{document}/related/{relation}",
         Level::Contribute,
     ),
+    ("POST", "/documents/{document}/links", Level::Contribute),
+    (
+        "DELETE",
+        "/documents/{document}/links/{link}",
+        Level::Contribute,
+    ),
     ("POST", "/documents/{document}/versions", Level::Contribute),
     ("POST", "/documents/{document}/trash", Level::Manage),
     ("POST", "/versions/{version}/official", Level::Manage),
@@ -1741,6 +1840,7 @@ struct Vault {
     grant: Ulid,
     document: Ulid,
     relation: Ulid,
+    link: Ulid,
     draft: Ulid,
     trashed_document: Ulid,
     trashed_version: Ulid,
@@ -1758,6 +1858,7 @@ impl Vault {
             .replace("{folder}", &self.folder.to_string())
             .replace("{grant}", &self.grant.to_string())
             .replace("{relation}", &self.relation.to_string())
+            .replace("{link}", &self.link.to_string())
             .replace("{document}", &document.to_string())
             .replace("{version}", &version.to_string())
     }
@@ -1782,11 +1883,13 @@ async fn vault(pair: &Pair, name: &str) -> laravel::Result<Vault> {
     let trashed_document = filed(company, folder, "Old pay scale", jose).await?;
     trash_document(company, trashed_document, jose).await?;
     let [_, relation] = related_to(company, folder, document, jose).await?;
+    let [link, _] = linked(company, document, jose).await?;
     Ok(Vault {
         folder,
         grant,
         document,
         relation,
+        link,
         draft,
         trashed_document,
         trashed_version,

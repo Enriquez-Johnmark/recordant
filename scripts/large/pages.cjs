@@ -40,6 +40,8 @@ const everyone = (folder, document) => [
   [`/folders?folder=${folder}&official=yes&dated_from=2021-01-01&expired=no`, '"title":'],
   [`/folders?folder=${folder}&reference=ref-1`, '"title":'],
   [`/documents/${document}`, '"versions":'],
+  ['/link-types', 'Contract of'],
+  ['/projects/find?q=lot%2012', 'Works at Lot 12'],
   [`/documents/${document}/related?text=invoice`, 'invoice'],
   ['/contacts', 'Supply '],
   ['/contacts?q=santos&role=client', 'Santos Supply'],

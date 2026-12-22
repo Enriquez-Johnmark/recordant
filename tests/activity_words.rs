@@ -796,3 +796,61 @@ fn a_related_document_reads_from_its_own_side() {
         "added a related Document"
     );
 }
+
+/// Links (W6.3): what it was linked to is named by the reader's own list.
+#[laravel::test]
+fn a_link_says_its_type_and_what_it_points_to() {
+    let did = |action: &str, values: &Value, related: Option<&str>| {
+        tell(
+            &Telling {
+                action,
+                by: &Who::System,
+                number: None,
+                ip: None,
+                device: None,
+                subject: None,
+                related,
+                values,
+            },
+            &Names::default(),
+        )
+        .did
+    };
+    let values = json!({ "link_type": "Contract of", "to": "contact", "other_id": "01" });
+    for (action, done) in [
+        ("document.linked", "added"),
+        ("document.unlinked", "removed"),
+    ] {
+        assert_eq!(
+            did(action, &values, Some("Ang Realty")),
+            format!("{done} the Link “Contract of” to Ang Realty")
+        );
+        // Never a key, whatever is missing.
+        assert_eq!(
+            did(action, &values, None),
+            format!("{done} the Link “Contract of”")
+        );
+        // Its payload was blanked.
+        assert_eq!(did(action, &Value::Null, None), format!("{done} a Link"));
+    }
+    let named = json!({ "name": "Contract of" });
+    for (action, sentence) in [
+        ("link_type.added", "added the Link type Contract of"),
+        ("link_type.retired", "retired the Link type Contract of"),
+        (
+            "link_type.restored",
+            "brought back the Link type Contract of",
+        ),
+    ] {
+        assert_eq!(did(action, &named, None), sentence);
+    }
+    let renamed = json!({ "old": "Contract of", "new": "Lease of" });
+    assert_eq!(
+        did("link_type.renamed", &renamed, None),
+        "renamed the Link type Contract of to Lease of"
+    );
+    assert_eq!(
+        did("link_type.renamed", &Value::Null, None),
+        "renamed a Link type"
+    );
+}

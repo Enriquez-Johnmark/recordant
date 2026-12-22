@@ -237,6 +237,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("contacts", "INSERT,SELECT"),
         // Made again when a better one can be made, never changed (D-149).
         ("derived_files", "DELETE,INSERT,SELECT"),
+        // Links are added and removed, never changed (W6.3, D-179).
+        ("document_links", "DELETE,INSERT,SELECT"),
         // Added and removed, never changed (W9.2, D-166).
         ("document_relations", "DELETE,INSERT,SELECT"),
         // Document types and their fields (W2.3, D-153): written through
@@ -253,6 +255,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("job_batch_jobs", rw),
         ("job_batches", rw),
         ("jobs", rw),
+        // Written through the columns below, and retired, never deleted
+        // (W6.3, D-179).
+        ("link_types", "SELECT"),
         ("memberships", rw),
         // Write-once: the file as received and its Version (W2.1, D-149).
         ("original_files", "INSERT,SELECT"),
@@ -292,6 +297,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge contact_people: DELETE,SELECT".to_owned(),
         "recordant_purge contacts: DELETE,SELECT".to_owned(),
         "recordant_purge derived_files: DELETE,SELECT".to_owned(),
+        "recordant_purge document_links: DELETE,SELECT".to_owned(),
         "recordant_purge document_relations: DELETE,SELECT".to_owned(),
         "recordant_purge document_type_fields: DELETE,SELECT".to_owned(),
         "recordant_purge document_types: DELETE,SELECT".to_owned(),
@@ -299,6 +305,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge documents: DELETE,SELECT".to_owned(),
         "recordant_purge folder_grants: DELETE,SELECT".to_owned(),
         "recordant_purge folders: DELETE,SELECT".to_owned(),
+        "recordant_purge link_types: DELETE,SELECT".to_owned(),
         "recordant_purge original_files: DELETE,SELECT".to_owned(),
         "recordant_purge projects: DELETE,SELECT".to_owned(),
         "recordant_purge saved_filters: DELETE,SELECT".to_owned(),
@@ -381,6 +388,11 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "status",
             "updated_at"
         ]
+    );
+    // What a Link type is for stays as it was: its Links would not fit.
+    assert_eq!(
+        columns("link_types").await?,
+        ["name", "retired_at", "updated_at"]
     );
     // The word and the idle time, and nothing else about the company (W7.1).
     assert_eq!(
@@ -611,6 +623,10 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "invitations.role_id: INSERT,SELECT",
             "invitations.sent_at: INSERT,UPDATE",
             "invitations.token_hash: INSERT,UPDATE",
+            // The Link types a company starts with (W6.3).
+            "link_types.company_id: INSERT",
+            "link_types.id: INSERT",
+            "link_types.name: INSERT",
             "memberships.company_id: SELECT",
             // The console counts the people who work there (W7.1).
             "memberships.deactivated_at: SELECT",
