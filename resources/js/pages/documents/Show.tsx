@@ -2,12 +2,17 @@
 // Versions, its details, where the paper is, who can open it and what
 // happened to it. The server sends only what the person's level allows:
 // someone with View gets the Official Version and no Activity, and nothing
-// here may hint that there is more.
+// here may hint that there is more. What the person may change opens in
+// place, one form at a time, and comes back here.
 import { Head, Link, usePage } from '@inertiajs/react';
 import { ArrowLeft, ChevronRight, CircleCheck } from 'lucide-react';
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, type ReactNode, useCallback, useRef } from 'react';
 import { DocumentActivity } from '@/components/document-activity';
+import { DetailsForm, MoveForm } from '@/components/document-forms';
+import { InPlace, useOneOpen } from '@/components/in-place';
 import { StatusLabel } from '@/components/status-label';
+import { Button } from '@/components/ui/button';
+import { ConfirmTrash, type OpenForm, VersionActions } from '@/components/version-actions';
 import { type Everyone, EveryoneList, WhyCanIOpen } from '@/components/who-can-open';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import {
@@ -21,24 +26,32 @@ import {
     versionName,
     type VersionRow,
     type Versions,
+    waitingDraft,
     whoName,
 } from '@/lib/document-page';
 import { folderUrl, type Reason } from '@/lib/folders';
 import { formatAmount, formatDate, formatDay } from '@/lib/format';
 import { sensitivityLabel } from '@/lib/sensitivity';
+import type { DocumentType, FolderChoice } from '@/types';
 
 type Props = {
     document: DocumentDetails;
     folder: InFolder;
     versions: Versions;
-    /** Not there at all with View. */
+    /** Not there at all with View, like `activity`. */
+    types?: DocumentType[];
     activity?: ActivityPanel;
+    /** Only with Manage: where the Document can go. */
+    targets?: FolderChoice[];
     why: Reason[];
     /** Only with Manage. */
     everyone?: Everyone;
 };
 
-export default function Show({ document, folder, versions, activity, why, everyone }: Props) {
+export default function Show({ document, folder, versions, types, activity, targets, why, everyone }: Props) {
+    const heading = useRef<HTMLHeadingElement>(null);
+    const { open, toggle, close } = useOneOpen<OpenForm>(useCallback(() => heading.current, []));
+    const waiting = 'all' in versions ? waitingDraft(versions.all) : null;
     const flash = usePage().flash as { status?: unknown } | undefined;
     const status = typeof flash?.status === 'string' ? flash.status : null;
     const official = 'all' in versions ? versions.all.find((version) => version.state === 'official') : versions.official;
@@ -62,14 +75,40 @@ export default function Show({ document, folder, versions, activity, why, everyo
                 </Link>
             </nav>
 
-            <header className="mt-2">
-                <h1 className="text-2xl font-semibold tracking-tight break-words">{document.title}</h1>
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-                    <span className="text-muted-foreground">{document.type_name}</span>
-                    <StatusLabel tone={official ? 'ok' : 'neutral'}>{official ? `Official: v${official.number}` : 'No Official version'}</StatusLabel>
-                    {document.expired && standard.expiry_date && <StatusLabel tone="warn">{`Expired ${formatDay(standard.expiry_date)}`}</StatusLabel>}
+            <header className="mt-2 flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+                <div className="min-w-0">
+                    <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight break-words outline-none">{document.title}</h1>
+                    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+                        <span className="text-muted-foreground">{document.type_name}</span>
+                        <StatusLabel tone={official ? 'ok' : 'neutral'}>{official ? `Official: v${official.number}` : 'No Official version'}</StatusLabel>
+                        {document.expired && standard.expiry_date && <StatusLabel tone="warn">{`Expired ${formatDay(standard.expiry_date)}`}</StatusLabel>}
+                    </div>
                 </div>
+                {(waiting || types || targets) && (
+                    <div className="flex flex-wrap gap-2">
+                        {waiting && (
+                            <Button aria-expanded={open === `official:${waiting.id}`} onClick={() => toggle(`official:${waiting.id}`)}>Mark v{waiting.number} Official</Button>
+                        )}
+                        {types && <Button variant="outline" aria-expanded={open === 'details'} onClick={() => toggle('details')}>Edit details</Button>}
+                        {targets && <Button variant="outline" aria-expanded={open === 'move'} onClick={() => toggle('move')}>Move</Button>}
+                        {targets && <Button variant="ghost" aria-expanded={open === 'trash-document'} onClick={() => toggle('trash-document')}>Move to Trash</Button>}
+                    </div>
+                )}
             </header>
+
+            {open === 'details' && types && (
+                <InPlace as="h2" title="Edit details" onClose={close}><DetailsForm document={document} types={types} onClose={close} /></InPlace>
+            )}
+            {open === 'move' && targets && (
+                <InPlace as="h2" title="Move this Document" hint="Who can open it follows its Folder, so moving it can change that at once." onClose={close}>
+                    <MoveForm document={document.document} targets={targets} onClose={close} />
+                </InPlace>
+            )}
+            {open === 'trash-document' && targets && (
+                <InPlace as="h2" title="Move this Document to Trash?" hint="All its Versions go with it, and nobody can open it from its Folder. Those who manage the Folder can restore it from Trash." onClose={close}>
+                    <ConfirmTrash url={`/documents/${document.document}/trash`} problemKey="document" onClose={close} />
+                </InPlace>
+            )}
 
             <output aria-live="polite" className="block">
                 {status && (
@@ -81,7 +120,10 @@ export default function Show({ document, folder, versions, activity, why, everyo
             </output>
 
             <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
-                {'all' in versions ? <AllVersions versions={versions.all} /> : <OnlyOfficial official={versions.official} />}
+                {'all' in versions ? <AllVersions versions={versions.all}>{(version) => (
+                    <VersionActions version={version} official={official?.number ?? null} issueStatuses={types?.find((type) => type.id === document.type_id)?.issue_statuses ?? []}
+                        main={version.id === waiting?.id} open={open} onToggle={toggle} onClose={close} />
+                )}</AllVersions> : <OnlyOfficial official={versions.official} />}
                 <div className="grid min-w-0 gap-6 lg:row-span-2">
                     <Details document={document} />
                     <Panel id="access-title" title="Who can open it">
@@ -129,7 +171,7 @@ function OnlyOfficial({ official }: { official: OfficialVersion | null }) {
     );
 }
 
-function AllVersions({ versions }: { versions: VersionRow[] }) {
+function AllVersions({ versions, children }: { versions: VersionRow[]; children: (version: VersionRow) => ReactNode }) {
     return (
         <section aria-labelledby="versions-title" className="min-w-0 rounded-lg border bg-card">
             <div className="p-5 pb-4">
@@ -137,13 +179,13 @@ function AllVersions({ versions }: { versions: VersionRow[] }) {
                 <p className="mt-1 text-sm text-muted-foreground">Only one Version can be Official. People with View see only that one.</p>
             </div>
             <ol className="divide-y border-t">
-                {versions.map((version) => <VersionItem key={version.id} version={version} />)}
+                {versions.map((version) => <VersionItem key={version.id} version={version}>{children(version)}</VersionItem>)}
             </ol>
         </section>
     );
 }
 
-function VersionItem({ version }: { version: VersionRow }) {
+function VersionItem({ version, children }: { version: VersionRow; children: ReactNode }) {
     const { marked, reason } = version;
     const state = STATES[version.state];
     return (
@@ -161,6 +203,7 @@ function VersionItem({ version }: { version: VersionRow }) {
             )}
             {reason && <p className="mt-1 text-sm break-words whitespace-pre-line">Reason: {reason}</p>}
             {marked?.note && <p className="mt-1 text-sm break-words whitespace-pre-line">Note: {marked.note}</p>}
+            {children}
         </li>
     );
 }

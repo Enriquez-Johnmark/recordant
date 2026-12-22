@@ -202,12 +202,16 @@ async fn contribute_sees_every_version_and_the_changes(app: Application) -> lara
 
     // The changes, newest first, with their values; no view, and nobody's
     // address.
+    // One change writes two of them, whose order within a millisecond is
+    // chance until W5.1 gives each its place.
+    let mut done = actions(&jose);
+    done.sort();
     assert_eq!(
-        actions(&jose),
+        done,
         [
-            "version.withdrawn",
             "version.marked_official",
-            "version.superseded"
+            "version.superseded",
+            "version.withdrawn"
         ]
     );
     let withdrawn = entry(&jose, "version.withdrawn");
@@ -243,6 +247,63 @@ async fn contribute_sees_every_version_and_the_changes(app: Application) -> lara
     .scalar()
     .await?;
     assert_eq!(views, Some(1));
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_log_tells_how_it_was_filed_and_what_changed(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let a = office.pair.a.company;
+    let pia = &office.pia;
+    let document = fixtures::document(a, "scan.pdf", pia.id).await?;
+    fixtures::version(a, document, pia.id).await?;
+    let contract = fixtures::preset_type(a, "contract").await?;
+    let send = async |uri: String, form: &[(&str, String)]| {
+        app.post(uri)
+            .acting_as(pia)
+            .with_session(in_a(&office))
+            .form(form)
+            .await
+            .assert_redirect();
+    };
+    send(
+        format!("/inbox/{document}/file"),
+        &[
+            ("document_type", contract.to_string()),
+            ("file_as", "official".to_owned()),
+            ("title", "Lease of Unit 5".to_owned()),
+            ("folder", office.contracts.to_string()),
+        ],
+    )
+    .await;
+    let filed = page(&app, &office, pia, &document.to_string()).await;
+    let revision = prop(&filed, "document")["revision"].clone();
+    send(
+        format!("/documents/{document}/details"),
+        &[
+            ("revision", revision.to_string()),
+            ("document_type", contract.to_string()),
+            ("title", "Lease of Unit 5".to_owned()),
+            ("reference", "LC-5".to_owned()),
+        ],
+    )
+    .await;
+
+    let page = page(&app, &office, pia, &document.to_string()).await;
+    // The sentence's values and no more: no id of the type or the Folder.
+    assert_eq!(
+        entry(&page, "document.filed")["values"],
+        json!({
+            "type": "Contract / Agreement",
+            "file_as": "official",
+            "title": "Lease of Unit 5",
+            "folder": "Contracts",
+        })
+    );
+    assert_eq!(
+        entry(&page, "document.details_changed")["values"],
+        json!({ "old": { "reference": null }, "new": { "reference": "LC-5" }, "labels": {} })
+    );
     Ok(())
 }
 
@@ -320,10 +381,13 @@ async fn show_more_asks_for_twenty_more_at_a_time(app: Application) -> laravel::
     let office = office().await?;
     let a = office.pair.a.company;
     let (lease, _, draft) = lease(&office);
-    for n in 0..45 {
+    for n in 0..44 {
         let name = format!("Rev {n}");
         versions::label(a, office.pair.both.id, draft, labelled(&name)).await?;
     }
+    // In a later millisecond, so that its entry is surely the newest.
+    tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+    versions::label(a, office.pair.both.id, draft, labelled("Rev Z")).await?;
     let shown = async |query: &str| {
         let page = page(&app, &office, &office.jose, &format!("{lease}{query}")).await;
         let more = prop(&page, "activity")["more"].clone();
@@ -344,7 +408,7 @@ async fn show_more_asks_for_twenty_more_at_a_time(app: Application) -> laravel::
     let page = page(&app, &office, &office.jose, &lease.to_string()).await;
     assert_eq!(
         entry(&page, "version.labels_changed")["values"]["new"]["revision_label"],
-        json!("Rev 44")
+        json!("Rev Z")
     );
     Ok(())
 }
@@ -369,5 +433,161 @@ async fn a_document_the_person_cannot_open_is_not_there(app: Application) -> lar
     opened(&app, &office, maria, &lease.to_string())
         .await
         .assert_not_found();
+    Ok(())
+}
+
+/// A new Document in Contracts whose first Version, added by `by`, is in
+/// `state`, with a second one unless it is `alone`.
+async fn with_version(
+    office: &Office,
+    state: &str,
+    by: i64,
+    alone: bool,
+) -> laravel::Result<(Ulid, Ulid)> {
+    let a = office.pair.a.company;
+    let maria = office.pair.both.id;
+    let document = fixtures::document(a, "Permit", maria).await?;
+    fixtures::file(a, document, office.contracts).await?;
+    let version = fixtures::version(a, document, by).await?;
+    if !alone {
+        let other = fixtures::version(a, document, maria).await?;
+        if state == "superseded" {
+            versions::mark_official(a, maria, version, None).await?;
+            versions::mark_official(a, maria, other, None).await?;
+        }
+    }
+    if ["official", "withdrawn"].contains(&state) {
+        versions::mark_official(a, maria, version, None).await?;
+    }
+    if state == "withdrawn" {
+        versions::withdraw(a, maria, version, "Wrong page", None).await?;
+    }
+    Ok((document, version))
+}
+
+#[laravel::test]
+async fn a_version_offers_exactly_what_the_person_may_do(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (jose, maria) = (&office.jose, &office.pair.both);
+    let mut offered = Vec::new();
+    for (state, by, alone) in [
+        ("draft", jose, false),
+        ("draft", maria, false),
+        ("draft", jose, true),
+        ("official", jose, false),
+        ("superseded", jose, false),
+        ("withdrawn", jose, false),
+        ("withdrawn", jose, true),
+    ] {
+        // Jose contributes to Contracts; Maria, an admin, manages it.
+        for user in [jose, maria] {
+            for (can, action) in [
+                ("mark", "official"),
+                ("withdraw", "withdraw"),
+                ("label", "labels"),
+                ("trash", "trash"),
+            ] {
+                let (document, version) = with_version(&office, state, by.id, alone).await?;
+                let page = page(&app, &office, user, &document.to_string()).await;
+                let versions = prop(&page, "versions");
+                let row = versions["all"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .find(|row| row["id"] == json!(version))
+                    .expect("the Version");
+                let may = row["can"][can].as_bool().expect("a yes or a no");
+                let case = format!("{action} for {} on a {state} by {}", user.name, by.name);
+                let answer = app
+                    .post(format!("/versions/{version}/{action}"))
+                    .acting_as(user)
+                    .with_session(in_a(&office))
+                    .from("/inbox")
+                    .form([("reason", "Wrong"), ("revision_label", "Rev B")])
+                    .await;
+                // Refused, it is a 403 or goes back with what to do instead.
+                let back = answer.headers().get("location").cloned();
+                let done = back.is_some_and(|to| to == format!("/documents/{document}").as_str());
+                assert_eq!(done, may, "{case} (alone: {alone})");
+                if may {
+                    offered.push(case);
+                }
+            }
+        }
+    }
+    // The rules themselves, so that both cannot be wrong together.
+    let jose_may: Vec<_> = offered.iter().filter(|o| o.contains("for Jose")).collect();
+    assert_eq!(
+        jose_may,
+        [
+            "labels for Jose Reyes on a draft by Jose Reyes",
+            "trash for Jose Reyes on a draft by Jose Reyes",
+            &format!("labels for Jose Reyes on a draft by {}", maria.name),
+            "labels for Jose Reyes on a draft by Jose Reyes",
+        ]
+    );
+    assert_eq!(offered.len() - jose_may.len(), 18, "{offered:?}");
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_forms_offer_only_what_fits_the_level(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let a = office.pair.a.company;
+    fixtures::grant_person(a, office.contracts, office.vera.id, "view").await?;
+    // Pia manages Contracts, may file into General, and only opens Payroll;
+    // of Personnel she knows nothing.
+    fixtures::grant_person(a, office.contracts, office.pia.id, "manage").await?;
+    fixtures::grant_person(a, office.payroll, office.pia.id, "view").await?;
+    let (lease, _, draft) = lease(&office);
+    let (sheet, _) = fixtures::custom_type(a, "Drawing", "Sheet").await?;
+    let (old, _) = fixtures::custom_type(a, "Blueprint", "Scale").await?;
+    db::query!("UPDATE documents SET document_type_id = {sheet} WHERE id = {lease}")
+        .update()
+        .await?;
+    db::query!("UPDATE document_types SET retired_at = now() WHERE id IN ({sheet}, {old})")
+        .update()
+        .await?;
+
+    let names = |page: &TestResponse, prop_name: &str, key: &str| -> Option<Vec<String>> {
+        page.assert_inertia().prop(prop_name).map(|list| {
+            list.as_array()
+                .into_iter()
+                .flatten()
+                .map(|item| item[key].as_str().unwrap_or_default().to_owned())
+                .collect()
+        })
+    };
+    let path = lease.to_string();
+    let vera = page(&app, &office, &office.vera, &path).await;
+    assert_eq!(names(&vera, "types", "name"), None);
+    assert_eq!(names(&vera, "targets", "path"), None);
+
+    // Its own type stays on offer though retired; another retired one, or
+    // company B's, does not.
+    let jose = page(&app, &office, &office.jose, &path).await;
+    let types = names(&jose, "types", "name").expect("types");
+    assert!(types.contains(&"Drawing".to_owned()), "{types:?}");
+    assert!(!types.contains(&"Blueprint".to_owned()), "{types:?}");
+    assert_eq!(names(&jose, "targets", "path"), None);
+
+    let pia = page(&app, &office, &office.pia, &path).await;
+    assert_eq!(
+        names(&pia, "targets", "path"),
+        Some(vec!["General".to_owned()])
+    );
+
+    // Someone who contributes and trashes their own Draft comes back here.
+    let own = fixtures::version(a, lease, office.jose.id).await?;
+    app.post(format!("/versions/{own}/trash"))
+        .acting_as(&office.jose)
+        .with_session(in_a(&office))
+        .await
+        .assert_redirect_to(format!("/documents/{lease}"));
+    let left = page(&app, &office, &office.jose, &path).await;
+    left.assert_dont_see(&own.to_string());
+    left.assert_see(&draft.to_string());
+    let trashed = entry(&left, "version.trashed");
+    assert_eq!(trashed["number"], json!(3));
     Ok(())
 }

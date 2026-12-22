@@ -361,7 +361,7 @@ async fn a_contributor_changes_details_and_only_changes_are_logged(
         ]),
     )
     .await?
-    .assert_redirect_to(format!("/folders?folder={}", office.contracts));
+    .assert_redirect_to(format!("/documents/{document}"));
 
     assert_eq!(
         stored(document).await?,
@@ -426,7 +426,7 @@ async fn a_contributor_changes_details_and_only_changes_are_logged(
         ]),
     )
     .await?
-    .assert_redirect_to(format!("/folders?folder={}", office.contracts));
+    .assert_redirect_to(format!("/documents/{document}"));
     assert_eq!(stored(document).await?["revision"], json!(revision + 1));
     assert_eq!(logged(a, "document.details_changed").await?.len(), 1);
 
@@ -533,7 +533,7 @@ async fn a_save_from_an_older_page_is_refused(app: Application) -> laravel::Resu
         &sent(&[("revision", &drawn), ("reference", "LC-JOSE")]),
     )
     .await?
-    .assert_redirect_to(format!("/folders?folder={}", office.contracts));
+    .assert_redirect_to(format!("/documents/{document}"));
     save(
         &app,
         &office,
@@ -760,7 +760,7 @@ async fn a_retired_field_or_option_is_kept_or_cleared_never_set_anew(
     ] {
         save(&app, &office, &office.jose, document, &form)
             .await?
-            .assert_redirect_to(format!("/folders?folder={}", office.contracts));
+            .assert_redirect_to(format!("/documents/{document}"));
         assert_eq!(stored(document).await?["fields"], fields);
     }
     assert_eq!(stored(document).await?["reference"], json!("LC-6"));
@@ -820,7 +820,7 @@ async fn a_retired_field_or_option_is_kept_or_cleared_never_set_anew(
         &sent(&[(&parties_key, ""), (&kind_key, "")]),
     )
     .await?
-    .assert_redirect_to(format!("/folders?folder={}", office.contracts));
+    .assert_redirect_to(format!("/documents/{document}"));
     assert_eq!(stored(document).await?["fields"], json!({}));
 
     // Once changed, the Document cannot go back to the retired type.
@@ -832,7 +832,7 @@ async fn a_retired_field_or_option_is_kept_or_cleared_never_set_anew(
         &sent(&[("document_type", &bill.to_string())]),
     )
     .await?
-    .assert_redirect_to(format!("/folders?folder={}", office.contracts));
+    .assert_redirect_to(format!("/documents/{document}"));
     save(
         &app,
         &office,
@@ -875,7 +875,7 @@ async fn a_type_fields_number_typed_another_way_is_no_change(
             &[(key, value.to_owned())],
         )
         .await?
-        .assert_redirect_to(format!("/folders?folder={}", office.contracts));
+        .assert_redirect_to(format!("/documents/{document}"));
         Ok::<_, laravel::Error>(stored(document).await?["fields"].clone())
     };
 

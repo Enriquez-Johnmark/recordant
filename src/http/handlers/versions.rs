@@ -2,7 +2,8 @@
 //! restores a Superseded or Withdrawn one, and withdrawing the Official with
 //! a reason. Both need Manage on the Document's Folder. A Version's revision
 //! label and issue status (W2.6, D-157) need Contribute for a Draft and
-//! Manage for any other. The buttons come with the Document page (W2.13).
+//! Manage for any other. Each is done on the Document page and returns to it
+//! (W2.13, D-158).
 
 use laravel::auth::Authenticated;
 use laravel::inertia;
@@ -44,9 +45,9 @@ pub async fn mark_official(
 ) -> laravel::Result<Redirect> {
     let access = abilities::require(&session, user.id, Ability::Use).await?;
     let note = form.note.as_deref();
-    let folder = versions::mark_official(access.company, user.id, version, note).await?;
+    let document = versions::mark_official(access.company, user.id, version, note).await?;
     inertia::flash("status", "Version marked Official.")?;
-    Ok(Redirect::to(format!("/folders?folder={folder}")))
+    Ok(Redirect::to(format!("/documents/{document}")))
 }
 
 pub async fn withdraw(
@@ -61,9 +62,9 @@ pub async fn withdraw(
         invalid!(reason => REASON_NEEDED);
     };
     let note = form.note.as_deref();
-    let folder = versions::withdraw(access.company, user.id, version, reason, note).await?;
+    let document = versions::withdraw(access.company, user.id, version, reason, note).await?;
     inertia::flash("status", "Version withdrawn.")?;
-    Ok(Redirect::to(format!("/folders?folder={folder}")))
+    Ok(Redirect::to(format!("/documents/{document}")))
 }
 
 /// A label the form leaves out stays; one it sends blank is cleared.
@@ -87,7 +88,7 @@ pub async fn label(
         revision_label: form.revision_label.present().map(Option::as_deref),
         issue_status: form.issue_status.present().map(Option::as_deref),
     };
-    let folder = versions::label(access.company, user.id, version, labels).await?;
+    let document = versions::label(access.company, user.id, version, labels).await?;
     inertia::flash("status", "Version labels saved.")?;
-    Ok(Redirect::to(format!("/folders?folder={folder}")))
+    Ok(Redirect::to(format!("/documents/{document}")))
 }

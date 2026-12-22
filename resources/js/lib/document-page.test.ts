@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { changesOf, describe, type DocumentEntry, valueText, versionName, whoName } from './document-page.ts';
+import { changesOf, describe, type DocumentDetails, type DocumentEntry, editable, formValues, markingHint, valueText, versionName, type VersionRow, waitingDraft, whoName } from './document-page.ts';
 
 const entry = (action: string, values: DocumentEntry['values'] = {}, more: Partial<DocumentEntry> = {}): DocumentEntry => ({
     id: 'E', at: '2026-12-22T01:00:00Z', by: { kind: 'member', name: 'Maria' }, action, number: 2, ip: null, device: null, values, ...more,
@@ -73,4 +73,34 @@ test('a value and a Version are named in words', () => {
     assert.equal(valueText(''), null);
     assert.equal(valueText({ other: 1 }), null);
     assert.equal(versionName(3, { revision_label: 'Rev C', issue_status: null }), 'v3 · Rev C');
+});
+
+const version = (number: number, state: VersionRow['state'], mark = true): VersionRow => ({
+    id: `V${number}`, number, state, labels: { revision_label: null, issue_status: null }, added_at: '2026-12-22T01:00:00Z', added_by: { kind: 'system' },
+    based_on: null, reason: null, marked: null, can: { mark, withdraw: false, label: true, trash: false },
+});
+
+test('the main button marks the newest Draft, when it is newer than the Official', () => {
+    assert.equal(waitingDraft([version(3, 'draft'), version(2, 'draft'), version(1, 'official')])?.number, 3);
+    assert.equal(waitingDraft([version(2, 'draft'), version(1, 'withdrawn')])?.number, 2);
+    assert.equal(waitingDraft([version(3, 'official'), version(2, 'draft')]), null);
+    assert.equal(waitingDraft([version(2, 'draft', false), version(1, 'official')]), null);
+    assert.equal(waitingDraft([version(1, 'official')]), null);
+});
+
+test('marking says what becomes of the Official there is', () => {
+    assert.equal(markingHint(3, null), 'People with View will see v3.');
+    assert.equal(markingHint(3, 1), 'v1 becomes Superseded, and people with View will see v3 instead.');
+});
+
+const field = (id: string, kind: DocumentDetails['fields'][number]['kind'], value: DocumentDetails['fields'][number]['value'], options: string[] = []) => ({ id, label: id, kind, options, retired: false, preset_key: null, value });
+
+test('the edit form starts with the values the Document has', () => {
+    const fields = [
+        field('A', 'text', 'ABC Realty'), field('B', 'yes_no', false), field('C', 'amount', { amount: '12.50', currency: 'USD' }),
+        field('D', 'choice', 'Lease', ['Sale']), field('E', 'choice', 'Sale', ['Sale']), field('F', 'date', null),
+    ];
+    assert.deepEqual(formValues(fields), { details: { A: 'ABC Realty', B: 'no', C: '12.50', D: 'Lease', E: 'Sale' }, currencies: { C: 'USD' } });
+    // A choice no longer offered may stay, so it is still on the list.
+    assert.deepEqual(editable(fields).map((f) => f.options), [[], [], [], ['Sale', 'Lease'], ['Sale'], []]);
 });

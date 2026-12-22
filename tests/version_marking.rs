@@ -23,6 +23,12 @@ fn lease(office: &Office) -> (Ulid, Ulid) {
     (versions[versions.len() - 2], versions[versions.len() - 1])
 }
 
+/// The Lease contract itself.
+fn lease_of(office: &Office) -> Ulid {
+    let documents = &office.pair.a.documents;
+    documents[documents.len() - 1]
+}
+
 /// The state of each of the Lease contract's Versions, by number.
 async fn states(office: &Office) -> laravel::Result<Vec<(i32, String)>> {
     let (first, _) = lease(office);
@@ -75,7 +81,7 @@ async fn a_manager_marks_official_withdraws_and_restores(app: Application) -> la
         .with_session(in_a(&office))
         .form([("note", "  Signed copy received  ")])
         .await
-        .assert_redirect_to(format!("/folders?folder={}", office.contracts));
+        .assert_redirect_to(format!("/documents/{}", lease_of(&office)));
     assert_eq!(
         states(&office).await?,
         listed(&[(1, "superseded"), (2, "official")])
@@ -103,7 +109,7 @@ async fn a_manager_marks_official_withdraws_and_restores(app: Application) -> la
         .with_session(in_a(&office))
         .form([("reason", "Signed by the wrong party"), ("note", "")])
         .await
-        .assert_redirect_to(format!("/folders?folder={}", office.contracts));
+        .assert_redirect_to(format!("/documents/{}", lease_of(&office)));
     assert_eq!(
         states(&office).await?,
         listed(&[(1, "superseded"), (2, "withdrawn")])

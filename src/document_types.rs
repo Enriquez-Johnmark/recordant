@@ -210,6 +210,24 @@ pub async fn offered(tx: &mut Transaction<'_>) -> laravel::Result<Vec<DocumentTy
     Ok(types)
 }
 
+/// The types a Document of type `current` can have: those [`offered`], and
+/// its own though that is retired, which it may keep (W2.5, D-156).
+///
+/// # Errors
+///
+/// Returns the query's error.
+pub async fn for_document(
+    tx: &mut Transaction<'_>,
+    current: Ulid,
+) -> laravel::Result<Vec<DocumentType>> {
+    let mut types = all(tx).await?;
+    types.retain(|document_type| !document_type.retired || document_type.id == current);
+    for document_type in &mut types {
+        document_type.fields.retain(|field| !field.retired);
+    }
+    Ok(types)
+}
+
 /// The type with this id in the company of `tx`, retired or not, with every
 /// field; none for another company's.
 ///

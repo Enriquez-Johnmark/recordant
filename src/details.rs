@@ -512,8 +512,7 @@ async fn held(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<(Held
 
 /// Change the details of `document` as `form` says, done by `actor`, who
 /// needs Contribute on its Folder. One Activity log entry holds what
-/// changed; a save that changes nothing writes nothing. Gives the Document's
-/// Folder.
+/// changed; a save that changes nothing writes nothing.
 ///
 /// # Errors
 ///
@@ -525,9 +524,9 @@ pub async fn change(
     actor: i64,
     document: Ulid,
     form: &Changes,
-) -> laravel::Result<Ulid> {
+) -> laravel::Result<()> {
     access::within(company, actor, async |tx, gate| {
-        let folder = gate.document(tx, document, Level::Contribute).await?;
+        gate.document(tx, document, Level::Contribute).await?;
         // Two saves at once take turns, so the second meets the first's
         // revision.
         access::lock_document(tx, document).await?;
@@ -570,15 +569,14 @@ pub async fn change(
         };
         let change = Change::between(&before, &after);
         if change.is_empty() {
-            return Ok(folder);
+            return Ok(());
         }
         save(tx, document, &after).await?;
         let event = Event::DetailsChanged {
             document,
             change: &change,
         };
-        activity::record(tx, company, Some(actor), &event).await?;
-        Ok(folder)
+        activity::record(tx, company, Some(actor), &event).await
     })
     .await
 }

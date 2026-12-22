@@ -1,0 +1,192 @@
+// What a person may do to one Version, on its row of the Document page
+// (W2.13, D-158): mark it Official or restore it, withdraw it, change its
+// labels, move it to Trash. Each opens in place and returns to the page. The
+// server says which a Version offers, and checks each again.
+import { router, useForm } from '@inertiajs/react';
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { FieldError } from '@/components/field-error';
+import { InPlace } from '@/components/in-place';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import { markingHint, type VersionRow } from '@/lib/document-page';
+
+export type VersionAction = 'official' | 'withdraw' | 'labels' | 'trash';
+/** The form open on the page: one of a Version's, or of the Document's. */
+export type OpenForm = 'details' | 'move' | 'trash-document' | `${VersionAction}:${string}`;
+
+/** "Nothing chosen" in a select, which cannot be blank there. */
+const NONE = ' none';
+
+type Props = {
+    version: VersionRow;
+    /** The number of the Official Version now, if there is one. */
+    official: number | null;
+    issueStatuses: string[];
+    /** The page's main button marks this one, so its row does not repeat it. */
+    main: boolean;
+    open: OpenForm | null;
+    onToggle: (form: OpenForm) => void;
+    onClose: () => void;
+};
+
+export function VersionActions({ version, official, issueStatuses, main, open, onToggle, onClose }: Props) {
+    const { can, number, id } = version;
+    const name = `v${number}`;
+    const restores = version.state === 'superseded' || version.state === 'withdrawn';
+    const button = (action: VersionAction, label: string, spoken: string) => (
+        <Button key={action} variant="ghost" size="sm" className="first:-ml-3" aria-label={spoken} aria-expanded={open === `${action}:${id}`} onClick={() => onToggle(`${action}:${id}`)}>
+            {label}
+        </Button>
+    );
+    const buttons = [
+        can.mark && !main && (restores ? button('official', 'Restore as Official', `Restore ${name} as Official`) : button('official', 'Mark Official', `Mark ${name} Official`)),
+        can.withdraw && button('withdraw', 'Withdraw', `Withdraw ${name}`),
+        can.label && button('labels', 'Edit labels', `Edit labels of ${name}`),
+        can.trash && button('trash', 'Move to Trash', `Move ${name} to Trash`),
+    ].filter(Boolean);
+
+    return (
+        <>
+            {buttons.length > 0 && <div className="mt-2 flex flex-wrap gap-1">{buttons}</div>}
+            {open === `official:${id}` && (
+                <InPlace as="h4" title={restores ? `Restore ${name} as Official` : `Mark ${name} Official`} hint={markingHint(number, official)} onClose={onClose}>
+                    <NoteForm url={`/versions/${id}/official`} submitLabel={restores ? 'Restore as Official' : 'Mark Official'} busyLabel="Saving…" onClose={onClose} />
+                </InPlace>
+            )}
+            {open === `withdraw:${id}` && (
+                <InPlace as="h4" title={`Withdraw ${name}`} hint="The Document then has no Official Version, and people with View see none. You can restore it later." onClose={onClose}>
+                    <NoteForm url={`/versions/${id}/withdraw`} withReason submitLabel={`Withdraw ${name}`} busyLabel="Withdrawing…" onClose={onClose} />
+                </InPlace>
+            )}
+            {open === `labels:${id}` && (
+                <InPlace as="h4" title={`Labels of ${name}`} hint="They describe the paper, and do not change whether it is Official." onClose={onClose}>
+                    <LabelsForm version={version} issueStatuses={issueStatuses} onClose={onClose} />
+                </InPlace>
+            )}
+            {open === `trash:${id}` && (
+                <InPlace as="h4" title={`Move ${name} to Trash?`} hint="The Document and its other Versions stay. You can restore it from Trash." onClose={onClose}>
+                    <ConfirmTrash url={`/versions/${id}/trash`} problemKey="version" onClose={onClose} />
+                </InPlace>
+            )}
+        </>
+    );
+}
+
+export function FormButtons({ busy, disabled = false, submitLabel, busyLabel, onClose }: { busy: boolean; disabled?: boolean; submitLabel: string; busyLabel: string; onClose: () => void }) {
+    return (
+        <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={busy || disabled}>{busy ? busyLabel : submitLabel}</Button>
+            <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>Cancel</Button>
+        </div>
+    );
+}
+
+function Words({ id, label, hint, value, error, required = false, first = false, onChange }: { id: string; label: string; hint: string; value: string; error: string | undefined; required?: boolean; /** Focus starts here. */ first?: boolean; onChange: (value: string) => void }) {
+    const input = useRef<HTMLTextAreaElement>(null);
+    useEffect(() => {
+        if (first) input.current?.focus();
+    }, [first]);
+
+    return (
+        <div className="grid gap-1.5">
+            <Label htmlFor={id}>{label}</Label>
+            <Textarea id={id} ref={input} rows={2} maxLength={1000} required={required} value={value} aria-invalid={!!error || undefined} aria-describedby={`${id}-hint`} onChange={(e) => onChange(e.target.value)} />
+            <div id={`${id}-hint`}>{error ? <FieldError message={error} /> : <p className="text-xs text-muted-foreground">{hint}</p>}</div>
+        </div>
+    );
+}
+
+function NoteForm({ url, withReason = false, submitLabel, busyLabel, onClose }: { url: string; withReason?: boolean; submitLabel: string; busyLabel: string; onClose: () => void }) {
+    const form = useForm({ reason: '', note: '' });
+    // What the rules refuse comes back about the Version itself.
+    const errors = form.errors as Record<string, string | undefined>;
+
+    function submit(event: FormEvent) {
+        event.preventDefault();
+        form.transform(({ reason, note }) => (withReason ? { reason, note } : { note }));
+        form.post(url, { preserveScroll: true, onSuccess: onClose });
+    }
+
+    return (
+        <form onSubmit={submit} noValidate className="grid gap-4 sm:max-w-md">
+            {withReason && <Words id="version-reason" label="Reason" hint="Shown on the Version to those who contribute, and kept in the Activity log." required first value={form.data.reason} error={errors.reason} onChange={(reason) => form.setData('reason', reason)} />}
+            <Words id="version-note" label="Note (optional)" hint="Such as who approved it." first={!withReason} value={form.data.note} error={errors.note} onChange={(note) => form.setData('note', note)} />
+            <FieldError message={errors.version} />
+            <FormButtons busy={form.processing} disabled={withReason && form.data.reason.trim() === ''} submitLabel={submitLabel} busyLabel={busyLabel} onClose={onClose} />
+        </form>
+    );
+}
+
+function LabelsForm({ version, issueStatuses, onClose }: { version: VersionRow; issueStatuses: string[]; onClose: () => void }) {
+    const { labels } = version;
+    const form = useForm({ revision_label: labels.revision_label ?? '', issue_status: labels.issue_status ?? '' });
+    const input = useRef<HTMLInputElement>(null);
+    // One the Version has may stay though the type no longer has it (D-157).
+    const statuses = labels.issue_status && !issueStatuses.includes(labels.issue_status) ? [...issueStatuses, labels.issue_status] : issueStatuses;
+
+    useEffect(() => input.current?.focus(), []);
+
+    function submit(event: FormEvent) {
+        event.preventDefault();
+        form.post(`/versions/${version.id}/labels`, { preserveScroll: true, onSuccess: onClose });
+    }
+
+    return (
+        <form onSubmit={submit} noValidate className="grid gap-4 sm:max-w-md">
+            <div className="grid gap-1.5">
+                <Label htmlFor="version-revision">Revision label</Label>
+                <Input id="version-revision" ref={input} autoComplete="off" maxLength={50} value={form.data.revision_label} aria-invalid={!!form.errors.revision_label || undefined} aria-describedby="version-revision-hint" onChange={(e) => form.setData('revision_label', e.target.value)} />
+                <div id="version-revision-hint">
+                    {form.errors.revision_label ? <FieldError message={form.errors.revision_label} /> : <p className="text-xs text-muted-foreground">If the paper has one, such as Rev 2.</p>}
+                </div>
+            </div>
+            {statuses.length > 0 && (
+                <div className="grid gap-1.5">
+                    <Label htmlFor="version-status">Issue status</Label>
+                    <Select value={form.data.issue_status || NONE} onValueChange={(v) => form.setData('issue_status', v === NONE ? '' : v)}>
+                        <SelectTrigger id="version-status" className="w-full" aria-invalid={!!form.errors.issue_status || undefined}><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value={NONE}>Not recorded</SelectItem>
+                            {statuses.map((status) => <SelectItem key={status} value={status}>{status}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                    <FieldError message={form.errors.issue_status} />
+                </div>
+            )}
+            <FormButtons busy={form.processing} submitLabel="Save labels" busyLabel="Saving…" onClose={onClose} />
+        </form>
+    );
+}
+
+/** The last step before something goes to Trash; it can come back. */
+export function ConfirmTrash({ url, problemKey, onClose }: { url: string; problemKey: string; onClose: () => void }): ReactNode {
+    const [busy, setBusy] = useState(false);
+    const [problem, setProblem] = useState<string | null>(null);
+    const confirm = useRef<HTMLButtonElement>(null);
+
+    useEffect(() => confirm.current?.focus(), []);
+
+    function send() {
+        setProblem(null);
+        router.post(url, {}, {
+            preserveScroll: true,
+            onStart: () => setBusy(true),
+            onSuccess: onClose,
+            onError: (errors) => setProblem(errors[problemKey] ?? 'It could not be moved. Try again.'),
+            onFinish: () => setBusy(false),
+        });
+    }
+
+    return (
+        <div className="grid gap-3">
+            <FieldError message={problem ?? undefined} />
+            <div className="flex flex-wrap gap-2">
+                <Button ref={confirm} disabled={busy} onClick={send}>{busy ? 'Moving…' : 'Move to Trash'}</Button>
+                <Button variant="ghost" disabled={busy} onClick={onClose}>Keep it</Button>
+            </div>
+        </div>
+    );
+}

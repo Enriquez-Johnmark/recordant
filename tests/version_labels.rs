@@ -82,6 +82,7 @@ async fn contribute_labels_a_draft_and_manage_any_other(app: Application) -> lar
     let office = office().await?;
     let a = office.pair.a.company;
     let (_, official, draft) = drawing(&office).await?;
+    let document = office.pair.a.documents[office.pair.a.documents.len() - 1];
 
     // Jose contributes to Contracts: a Draft's labels are his to change.
     label(
@@ -95,7 +96,7 @@ async fn contribute_labels_a_draft_and_manage_any_other(app: Application) -> lar
         ],
     )
     .await
-    .assert_redirect_to(format!("/folders?folder={}", office.contracts));
+    .assert_redirect_to(format!("/documents/{document}"));
     assert_eq!(
         stored(draft).await?,
         json!(["Rev B", "For Approval", "draft"])

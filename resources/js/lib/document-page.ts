@@ -47,6 +47,8 @@ export type VersionRow = {
     based_on: number | null;
     reason: string | null;
     marked: { by: Who; at: string; note: string | null } | null;
+    /** What the person may do to it; the server checks each again. */
+    can: { mark: boolean; withdraw: boolean; label: boolean; trash: boolean };
 };
 
 /** With View, the Official Version alone; from Contribute, all of them. */
@@ -212,4 +214,46 @@ export function describe(entry: DocumentEntry): Told {
         default:
             return tell('made a change');
     }
+}
+
+/**
+ * The Draft the page's main button marks Official (D-158): the newest one,
+ * when it is newer than the Official, for someone who may mark it.
+ */
+export function waitingDraft(versions: VersionRow[]): VersionRow | null {
+    const official = versions.find((version) => version.state === 'official')?.number ?? 0;
+    const newest = versions.find((version) => version.state === 'draft');
+    return newest && newest.number > official && newest.can.mark ? newest : null;
+}
+
+/** What marking Version `number` Official changes, before it is done. */
+export function markingHint(number: number, official: number | null): string {
+    return official === null
+        ? `People with View will see v${number}.`
+        : `v${official} becomes Superseded, and people with View will see v${number} instead.`;
+}
+
+/** The type's fields as the edit form draws them. */
+export function editable(fields: DocumentDetails['fields']): TypeField[] {
+    return fields.map((field) => ({
+        ...field,
+        // A choice no longer offered may stay (D-156), so it stays on the list.
+        options: typeof field.value === 'string' && field.kind === 'choice' && !field.options.includes(field.value) ? [...field.options, field.value] : field.options,
+    }));
+}
+
+/** The values of the type's fields as the edit form starts with them. */
+export function formValues(fields: DocumentDetails['fields']): { details: Record<string, string>; currencies: Record<string, string> } {
+    const details: Record<string, string> = {};
+    const currencies: Record<string, string> = {};
+    for (const { id, value } of fields) {
+        if (value === null) continue;
+        if (typeof value === 'boolean') details[id] = value ? 'yes' : 'no';
+        else if (typeof value === 'string') details[id] = value;
+        else {
+            details[id] = value.amount;
+            currencies[id] = value.currency;
+        }
+    }
+    return { details, currencies };
 }

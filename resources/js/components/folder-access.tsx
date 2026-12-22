@@ -10,8 +10,9 @@
 // who manage it also see everyone who can (W2.9, D-154).
 import { Link, router, useForm } from '@inertiajs/react';
 import { FolderKey, FolderPlus, UserRound, Users } from 'lucide-react';
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { FieldError } from '@/components/field-error';
+import { InPlace } from '@/components/in-place';
 import { useReentry } from '@/components/reentry-dialog';
 import { type Everyone, EveryoneList, WhyCanIOpen } from '@/components/who-can-open';
 import { Button } from '@/components/ui/button';
@@ -85,17 +86,6 @@ export function FolderAccess({ folder, folders, why, access, isAdmin }: Settings
 
             {manages && access && <WhoCanOpen folder={folder} folders={folders} access={access} />}
         </>
-    );
-}
-
-/** A form that opens in place, above what it changes. */
-export function InPlace({ id, title, hint, children }: { id?: string; title: string; hint?: string; children: ReactNode }) {
-    return (
-        <section id={id} aria-label={title} className="mt-5 rounded-lg border bg-card p-5">
-            <h3 className="text-base font-semibold">{title}</h3>
-            {hint && <p className="mt-1 max-w-prose text-sm text-muted-foreground">{hint}</p>}
-            <div className="mt-4">{children}</div>
-        </section>
     );
 }
 

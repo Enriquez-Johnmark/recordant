@@ -4,8 +4,8 @@
 //! for everyone who works in the company, and is the same whether Trash is
 //! empty or holds only what they may not see (D-056).
 //!
-//! Moving something to Trash is here too; its buttons come with the Document
-//! page (W2.13).
+//! Moving something to Trash is here too, from the Document page (W2.13): a
+//! Version's move returns there, and the whole Document's to its Folder.
 
 use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
@@ -47,9 +47,9 @@ pub async fn trash_version(
     Params(version): Params<Ulid>,
 ) -> laravel::Result<Redirect> {
     let access = abilities::require(&session, user.id, Ability::Use).await?;
-    let folder = versions::trash(access.company, user.id, version).await?;
+    let document = versions::trash(access.company, user.id, version).await?;
     inertia::flash("status", "Version moved to Trash.")?;
-    Ok(Redirect::to(format!("/folders?folder={folder}")))
+    Ok(Redirect::to(format!("/documents/{document}")))
 }
 
 pub async fn restore_document(

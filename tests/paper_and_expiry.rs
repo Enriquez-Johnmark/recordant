@@ -205,7 +205,7 @@ async fn a_contributor_changes_them_and_only_changes_are_logged(
         ],
     )
     .await?
-    .assert_redirect_to(format!("/folders?folder={}", office.contracts));
+    .assert_redirect_to(format!("/documents/{document}"));
     assert_eq!(
         stored(document).await?,
         json!(["kept", "Cabinet B", "Ana Reyes", "confidential", start + 1])

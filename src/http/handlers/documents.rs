@@ -13,6 +13,7 @@
 use std::collections::HashMap;
 
 use laravel::auth::Authenticated;
+use laravel::db::Transaction;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::str::Ulid;
@@ -20,9 +21,10 @@ use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::abilities::{self, Ability};
-use crate::access::{self, Level};
+use crate::access::{self, Everyone, Gate, Level, WayIn};
 use crate::activity::{self, DocumentEntry};
-use crate::details::{self, Changes};
+use crate::details::{self, Changes, Details};
+use crate::document_types::{self, DocumentType};
 use crate::folders;
 use crate::models::User;
 use crate::versions::{self, Official, Row};
@@ -69,6 +71,29 @@ pub struct Activity {
     more: Option<i64>,
 }
 
+/// A Folder the Document can be moved to.
+#[derive(Serialize)]
+pub struct Target {
+    id: Ulid,
+    path: String,
+}
+
+/// All the page shows. What the person's level does not allow is `None`,
+/// which leaves it out of the page's data by name too: with View even the
+/// names would say that there is more to see (D-158).
+struct Shown {
+    document: Details,
+    folder: InFolder,
+    versions: Versions,
+    why: Vec<WayIn>,
+    /// The types it can be changed to, from Contribute.
+    types: Option<Vec<DocumentType>>,
+    activity: Option<Activity>,
+    /// Where it can be moved, with Manage.
+    targets: Option<Vec<Target>>,
+    everyone: Option<Everyone>,
+}
+
 pub async fn show(
     user: Authenticated<User>,
     session: Session,
@@ -77,71 +102,97 @@ pub async fn show(
 ) -> laravel::Result<Page> {
     let access = abilities::require(&session, user.id, Ability::Use).await?;
     let limit = showing.entries.clamp(ENTRIES, MOST_ENTRIES);
-    let (details, folder, versions, activity, (why, everyone)) =
-        access::within(access.company, user.id, async |tx, gate| {
-            let folder = gate.document(tx, document, Level::View).await?;
-            let level = gate.folder(tx, folder, Level::View).await?;
-            let paths: HashMap<Ulid, String> = access::folders(tx, user.id, Level::View)
-                .await?
-                .into_iter()
-                .map(|folder| (folder.id, folder.path))
-                .collect();
-            let versions = if level >= Level::Contribute {
-                Versions::All {
-                    all: versions::all_of(tx, document).await?,
-                }
-            } else {
-                Versions::Official {
-                    official: versions::official_of(tx, document).await?,
-                }
-            };
-            // One more than is shown says whether there are more.
-            let entries = activity::of_document(tx, document, level, &paths, limit + 1).await?;
-            let activity = entries.map(|mut entries| {
-                let more = entries.len() > usize::try_from(limit).unwrap_or(usize::MAX);
-                entries.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
-                Activity {
-                    entries,
-                    more: (more && limit < MOST_ENTRIES).then_some(limit + ENTRIES),
-                }
-            });
-            let why = access::why(tx, user.id, folder).await?;
-            let everyone = if level >= Level::Manage {
-                Some(access::everyone(tx, folder).await?)
-            } else {
-                None
-            };
-            let folder = InFolder {
-                path: paths.get(&folder).cloned().unwrap_or_default(),
-                id: folder,
-                level,
-            };
-            Ok((
-                details::read(tx, document, level).await?,
-                folder,
-                versions,
-                activity,
-                (why, everyone),
-            ))
-        })
-        .await?;
+    let shown = access::within(access.company, user.id, async |tx, gate| {
+        read(tx, gate, user.id, document, limit).await
+    })
+    .await?;
     Ok(inertia::render(
         "documents/Show",
         props! {
-            document => details,
-            folder => folder,
-            versions => versions,
-            why => why,
-            // Left out, not sent as null: with View even their names would
-            // say that there is more to see (D-158).
-            if let Some(activity) = activity {
+            document => shown.document,
+            folder => shown.folder,
+            versions => shown.versions,
+            why => shown.why,
+            if let Some(types) = shown.types {
+                types => types,
+            }
+            if let Some(activity) = shown.activity {
                 activity => activity,
             }
-            if let Some(everyone) = everyone {
+            if let Some(targets) = shown.targets {
+                targets => targets,
+            }
+            if let Some(everyone) = shown.everyone {
                 everyone => everyone,
             }
         },
     ))
+}
+
+async fn read(
+    tx: &mut Transaction<'_>,
+    gate: &mut Gate,
+    user: i64,
+    document: Ulid,
+    limit: i64,
+) -> laravel::Result<Shown> {
+    let folder = gate.document(tx, document, Level::View).await?;
+    let level = gate.folder(tx, folder, Level::View).await?;
+    let (contributes, manages) = (level >= Level::Contribute, level >= Level::Manage);
+    let folders = access::folders(tx, user, Level::View).await?;
+    let paths: HashMap<Ulid, String> = folders.iter().map(|f| (f.id, f.path.clone())).collect();
+    let details = details::read(tx, document, level).await?;
+    let versions = if contributes {
+        Versions::All {
+            all: versions::all_of(tx, document, user, level).await?,
+        }
+    } else {
+        Versions::Official {
+            official: versions::official_of(tx, document).await?,
+        }
+    };
+    // One more than is shown says whether there are more.
+    let entries = activity::of_document(tx, document, level, &paths, limit + 1).await?;
+    let activity = entries.map(|mut entries| {
+        let shown = usize::try_from(limit).unwrap_or(usize::MAX);
+        let more = entries.len() > shown;
+        entries.truncate(shown);
+        Activity {
+            entries,
+            more: (more && limit < MOST_ENTRIES).then_some(limit + ENTRIES),
+        }
+    });
+    Ok(Shown {
+        types: if contributes {
+            Some(document_types::for_document(tx, details.type_id).await?)
+        } else {
+            None
+        },
+        targets: manages.then(|| {
+            folders
+                .into_iter()
+                .filter(|target| target.level >= Level::Contribute && target.id != folder)
+                .map(|target| Target {
+                    id: target.id,
+                    path: target.path,
+                })
+                .collect()
+        }),
+        everyone: if manages {
+            Some(access::everyone(tx, folder).await?)
+        } else {
+            None
+        },
+        why: access::why(tx, user, folder).await?,
+        folder: InFolder {
+            path: paths.get(&folder).cloned().unwrap_or_default(),
+            id: folder,
+            level,
+        },
+        document: details,
+        versions,
+        activity,
+    })
 }
 
 #[laravel::input]
@@ -174,7 +225,7 @@ pub async fn update_details(
     Valid(form): Valid<Changes>,
 ) -> laravel::Result<Redirect> {
     let access = abilities::require(&session, user.id, Ability::Use).await?;
-    let folder = details::change(access.company, user.id, document, &form).await?;
+    details::change(access.company, user.id, document, &form).await?;
     inertia::flash("status", "Details saved.")?;
-    Ok(Redirect::to(format!("/folders?folder={folder}")))
+    Ok(Redirect::to(format!("/documents/{document}")))
 }

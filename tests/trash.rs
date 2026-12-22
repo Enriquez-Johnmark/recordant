@@ -151,7 +151,7 @@ async fn a_version_goes_to_trash_and_comes_back_in_its_state(
 
     post(&app, &office, &office.pia, format!("/versions/{v1}/trash"))
         .await
-        .assert_redirect_to(format!("/folders?folder={}", office.contracts));
+        .assert_redirect_to(format!("/documents/{document}"));
     assert_ne!(whole(document).await?, before);
     post(
         &app,

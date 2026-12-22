@@ -189,7 +189,7 @@ pub fn routes(route: &mut Router) {
 
                 // Trash (W2.10, D-155): moving a Document or one Version
                 // there and back; deleting it permanently is for admins, with
-                // a re-entry. The Move to Trash buttons come with W2.13.
+                // a re-entry.
                 route.get("/trash", trash::show);
                 route.post("/documents/{document}/trash", trash::trash_document);
                 route.post("/versions/{version}/trash", trash::trash_version);

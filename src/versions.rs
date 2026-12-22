@@ -259,7 +259,7 @@ pub(crate) async fn document_of(
 }
 
 /// Move `version` to Trash. The Document's Official stays, and so does its
-/// last Version outside Trash. Returns the Folder the Document is in.
+/// last Version outside Trash. Returns the Document.
 ///
 /// # Errors
 ///
@@ -271,8 +271,8 @@ pub async fn trash(company: Ulid, actor: i64, version: Ulid) -> laravel::Result<
     set_trashed(company, actor, version, true).await
 }
 
-/// Take `version` out of Trash, in the state it had. Returns the Folder the
-/// Document is in.
+/// Take `version` out of Trash, in the state it had. Returns the
+/// Document.
 ///
 /// # Errors
 ///
@@ -322,7 +322,7 @@ async fn set_trashed(
             trashed,
         };
         activity::record(tx, company, Some(actor), &event).await?;
-        Ok(folder)
+        Ok(document)
     })
     .await
 }
@@ -330,7 +330,7 @@ async fn set_trashed(
 /// Mark `version` Official, with an optional note: from Draft, or again
 /// from Superseded or Withdrawn (a restore). The Document's current Official
 /// becomes Superseded. Each Version changed gets its Activity log entry.
-/// Returns the Folder the Document is in.
+/// Returns the Document.
 ///
 /// # Errors
 ///
@@ -345,7 +345,7 @@ pub async fn mark_official(
 ) -> laravel::Result<Ulid> {
     access::within(company, actor, async |tx, gate| {
         let document = document_of(tx, version, false).await?;
-        let folder = gate.document(tx, document, Level::Manage).await?;
+        gate.document(tx, document, Level::Manage).await?;
         let Held {
             number,
             state: old,
@@ -382,14 +382,13 @@ pub async fn mark_official(
             note,
         };
         activity::record(tx, company, Some(actor), &event).await?;
-        Ok(folder)
+        Ok(document)
     })
     .await
 }
 
 /// Withdraw `version`, the Document's Official, with a reason and an
-/// optional note; the Document then has no Official. Returns the Folder the
-/// Document is in.
+/// optional note; the Document then has no Official. Returns the Document.
 ///
 /// # Errors
 ///
@@ -405,7 +404,7 @@ pub async fn withdraw(
 ) -> laravel::Result<Ulid> {
     access::within(company, actor, async |tx, gate| {
         let document = document_of(tx, version, false).await?;
-        let folder = gate.document(tx, document, Level::Manage).await?;
+        gate.document(tx, document, Level::Manage).await?;
         let Held { number, state, .. } = hold(tx, document, version).await?;
         if state != State::Official {
             invalid!(version => ONLY_THE_OFFICIAL);
@@ -423,7 +422,7 @@ pub async fn withdraw(
             note,
         };
         activity::record(tx, company, Some(actor), &event).await?;
-        Ok(folder)
+        Ok(document)
     })
     .await
 }
@@ -437,8 +436,8 @@ pub struct SentLabels<'a> {
 }
 
 /// Change the labels of `version`. One Activity log entry holds the old and
-/// new ones; a save that changes nothing writes nothing. Returns the Folder
-/// the Document is in.
+/// new ones; a save that changes nothing writes nothing. Returns the
+/// Document.
 ///
 /// # Errors
 ///
@@ -473,7 +472,7 @@ pub async fn label(
             issue_status: changed(sent.issue_status, &old.issue_status),
         };
         if new == old {
-            return Ok(folder);
+            return Ok(document);
         }
         // One it has may stay though the type no longer has it.
         if new.issue_status != old.issue_status
@@ -497,7 +496,7 @@ pub async fn label(
             new: &new,
         };
         activity::record(tx, company, Some(actor), &event).await?;
-        Ok(folder)
+        Ok(document)
     })
     .await
 }
@@ -605,6 +604,36 @@ pub struct Row {
     pub reason: Option<String>,
     /// How it came to be Official or Withdrawn, when someone made it so.
     pub marked: Option<Marked>,
+    pub can: Can,
+}
+
+/// What the person may do to one Version, by the rules [`mark_official`],
+/// [`withdraw`], [`label`] and [`trash`] hold to; each of them checks again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Can {
+    /// Mark it Official, which restores a Superseded or Withdrawn one.
+    pub mark: bool,
+    pub withdraw: bool,
+    pub label: bool,
+    pub trash: bool,
+}
+
+impl Can {
+    /// For someone holding `level`; `own` when they added the Version, and
+    /// `others` when the Document has another outside Trash.
+    fn new(level: Level, state: &str, own: bool, others: bool) -> Self {
+        let manages = level >= Level::Manage;
+        let (draft, official) = (
+            state == State::Draft.name(),
+            state == State::Official.name(),
+        );
+        Self {
+            mark: manages && !official,
+            withdraw: manages && official,
+            label: manages || (draft && level >= Level::Contribute),
+            trash: (manages || (draft && own && level >= Level::Contribute)) && !official && others,
+        }
+    }
 }
 
 /// Who gave a Version the state it has, when, and what they noted.
@@ -657,17 +686,24 @@ pub(crate) async fn official_of(
         .next())
 }
 
-/// Every Version of `document` outside Trash, the newest first, for someone
-/// with Contribute or Manage on its Folder.
+/// Every Version of `document` outside Trash, the newest first, for `actor`,
+/// who holds `level`, Contribute or Manage, on its Folder.
 ///
 /// # Errors
 ///
 /// Returns the database's error.
-pub(crate) async fn all_of(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<Vec<Row>> {
-    Ok(seen(tx, document)
-        .await?
+pub(crate) async fn all_of(
+    tx: &mut Transaction<'_>,
+    document: Ulid,
+    actor: i64,
+    level: Level,
+) -> laravel::Result<Vec<Row>> {
+    let rows = seen(tx, document).await?;
+    let others = rows.len() > 1;
+    Ok(rows
         .into_iter()
         .map(|row| Row {
+            can: Can::new(level, &row.state, row.created_by == Some(actor), others),
             id: row.id,
             number: row.number,
             state: row.state,

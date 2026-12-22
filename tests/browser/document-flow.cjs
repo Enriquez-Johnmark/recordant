@@ -6,7 +6,11 @@ const crypto = require('crypto');
 // more" by keyboard, and gets no view and no list of people. The demo admin
 // also reads who opened it. Vera, a Viewer, gets the Official Version alone,
 // and nothing on her page or in its data says there is a Draft or a log. All
-// three pages are read on a phone. Run by hand, like folder-flow.cjs (see
+// three pages are read on a phone. Then each action opens in place and comes
+// back to the page: Jose edits the details, after a save from an older page
+// is refused, and his Draft's labels; the admin marks it Official with a
+// note, withdraws it with a reason and restores Version 1, puts a Version in
+// Trash, moves the Document and puts it in Trash, each returning to a Folder. Run by hand, like folder-flow.cjs (see
 // README). Needs the web server on a fresh database with the demo seed; the
 // check adds the people, Finance and what is in it with `psql`.
 // Usage: node tests/browser/document-flow.cjs <screenshot-dir>
@@ -170,6 +174,65 @@ async function signIn(p, email) {
   await has(vera, 'This Document has no Official Version now.', 'one with only a Draft says there is no Official Version');
   check(!/draft/i.test(await vera.content()), 'and not why');
   await shot(vera, '06-no-official-phone');
+
+  // 4. Jose changes the details in place; a save from an older page is refused.
+  await jose.setViewportSize({ width: 1440, height: 900 }); await open(jose, lease);
+  check(await jose.getByRole('button', { name: 'Move', exact: true }).count() === 0, 'Jose gets no Move, which he may not do');
+  const said = async (p, text) => { await p.getByRole('status').filter({ hasText: text }).waitFor(); check(true, `“${text}”`); };
+  const edit = jose.getByRole('region', { name: 'Edit details' });
+  await jose.getByRole('button', { name: 'Edit details' }).click();
+  check(await jose.evaluate(() => document.activeElement?.id) === 'edit-title', 'the form opens with focus on the title');
+  await jose.keyboard.press('Escape'); await edit.waitFor({ state: 'detached' });
+  await jose.waitForFunction(() => document.activeElement?.textContent === 'Edit details');
+  check(true, 'Escape closes it and gives focus back to its button');
+  await jose.keyboard.press('Enter'); await edit.waitFor();
+  sql(`UPDATE documents SET reference = 'LC-2025-0008' WHERE id = '${lease}'`);
+  await jose.fill('#edit-reference', 'LC-MINE'); await edit.getByRole('button', { name: 'Save details' }).click();
+  await edit.getByRole('alert').waitFor(); await shot(jose, '07-stale');
+  await edit.getByRole('button', { name: /^Start again/ }).click();
+  check(await jose.inputValue('#edit-reference') === 'LC-2025-0008', 'a save from an older page is refused, and he starts again from what is there');
+  await jose.fill('#edit-reference', 'LC-2025-0009'); await jose.fill('#edit-amount', '1.234');
+  await edit.getByRole('button', { name: 'Save details' }).click();
+  await edit.getByText('Enter the amount as a number, such as 1,234.50.').waitFor(); check(true, 'an amount that does not fit is told at its field');
+  await jose.fill('#edit-amount', '1,090,000'); await edit.getByLabel('Parties').fill('ABC Realty, Dela Cruz Trading');
+  await narrow(jose, 'the form'); await shot(jose, '08-edit-phone'); await jose.setViewportSize({ width: 1440, height: 900 }); await shot(jose, '09-edit');
+  await edit.getByRole('button', { name: 'Save details' }).click(); await said(jose, 'Details saved.');
+  await has(panel(jose, 'Details'), 'PHP 1,090,000.00', 'the page shows the new amount');
+  await has(panel(jose, 'Activity'), 'Reference: LC-2025-0008 → changed to LC-2025-0009', 'and the log both').catch(() => check(false, 'the log says what changed'));
+  await jose.getByRole('button', { name: 'Edit labels of v2' }).click(); await jose.fill('#version-revision', 'Rev C'); await jose.keyboard.press('Enter');
+  await said(jose, 'Version labels saved.'); await has(panel(jose, 'Versions'), 'v2 · Rev C', 'and the Draft its new label');
+  check(await jose.getByRole('button', { name: 'Edit labels of v1' }).count() === 0, 'the Official’s labels are not his to change');
+
+  // 5. The admin marks, withdraws, restores.
+  await open(admin, lease);
+  await admin.getByRole('button', { name: 'Mark v2 Official' }).click();
+  await has(admin, 'v1 becomes Superseded, and people with View will see v2 instead.', 'marking says what it changes');
+  await admin.fill('#version-note', 'Signed by both'); await shot(admin, '10-mark');
+  await admin.getByRole('button', { name: 'Mark Official', exact: true }).click(); await said(admin, 'Version marked Official.');
+  await has(admin, 'Official: v2', 'Version 2 is the Official one'); await has(admin, 'Note: Signed by both', 'with the note');
+  check(await admin.evaluate(() => document.activeElement?.tagName) === 'H1', 'its button is gone, so focus goes to the title');
+  await open(vera, lease); await has(panel(vera, 'Official Version'), 'v2 · Rev C', 'and Vera sees it');
+  await admin.getByRole('button', { name: 'Withdraw v2' }).click();
+  const withdraw = admin.getByRole('region', { name: 'Withdraw v2' });
+  check(await withdraw.getByRole('button', { name: 'Withdraw v2' }).isDisabled(), 'withdrawing needs a reason');
+  await admin.fill('#version-reason', 'Wrong page 3'); await withdraw.getByRole('button', { name: 'Withdraw v2' }).click();
+  await said(admin, 'Version withdrawn.'); await has(admin, 'Reason: Wrong page 3', 'which the Version then shows');
+  await admin.getByRole('button', { name: 'Restore v1 as Official' }).click();
+  await admin.getByRole('region', { name: 'Restore v1 as Official' }).getByRole('button', { name: 'Restore as Official' }).click();
+  await said(admin, 'Version marked Official.'); await has(admin, 'Official: v1', 'Version 1 is Official again');
+  await admin.getByRole('button', { name: 'Move v2 to Trash' }).click(); await shot(admin, '11-trash-version');
+  await admin.getByRole('region', { name: 'Move v2 to Trash?' }).getByRole('button', { name: 'Move to Trash' }).click();
+  await said(admin, 'Version moved to Trash.'); check(await panel(admin, 'Versions').getByRole('listitem').count() === 1, 'one Version is left');
+
+  // 6. The whole Document: moved, then to Trash, each back to a Folder.
+  await admin.getByRole('button', { name: 'Move', exact: true }).click();
+  await admin.getByRole('region', { name: 'Move this Document' }).getByRole('combobox').click();
+  await admin.getByRole('option', { name: 'General' }).click(); await admin.getByRole('button', { name: 'Move Document' }).click();
+  await admin.waitForURL(/folders\?folder=/); await has(admin, 'Document moved.', 'moved, he is in the Folder it went to');
+  await admin.getByRole('link', { name: /^Lease of Unit 3B/ }).click(); await admin.waitForURL(`**/documents/${lease}`);
+  await admin.getByRole('button', { name: 'Move to Trash', exact: true }).click(); await shot(admin, '12-trash');
+  await admin.getByRole('region', { name: 'Move this Document to Trash?' }).getByRole('button', { name: 'Move to Trash' }).click();
+  await admin.waitForURL(/folders\?folder=/); await has(admin, 'Document moved to Trash.', 'and in Trash, he is back in its Folder');
 
   console.log('page errors:', JSON.stringify(errs));
   await b.close();

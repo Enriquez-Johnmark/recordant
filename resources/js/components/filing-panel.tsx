@@ -2,6 +2,7 @@ import { useForm } from '@inertiajs/react';
 import { CheckCircle2, Fingerprint, Signature } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { AmountInput } from '@/components/amount-input';
+import { DateDetail } from '@/components/date-detail';
 import { FieldError } from '@/components/field-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -29,25 +30,6 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
             </h3>
             {children}
         </section>
-    );
-}
-
-function DateDetail({ id, label, hint, value, error, onChange }: {
-    id: string;
-    label: string;
-    hint?: string | undefined;
-    value: string;
-    error: string | undefined;
-    onChange: (value: string) => void;
-}) {
-    return (
-        <div className="space-y-2">
-            <Label htmlFor={id}>{label}</Label>
-            <Input id={id} type="date" min="1900-01-01" max="2100-12-31" value={value} aria-invalid={!!error || undefined}
-                aria-describedby={hint && !error ? `${id}-hint` : undefined} onChange={(e) => onChange(e.target.value)} />
-            {hint && !error && <p id={`${id}-hint`} className="text-xs text-muted-foreground">{hint}</p>}
-            <FieldError message={error} />
-        </div>
     );
 }
 
