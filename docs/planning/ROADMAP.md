@@ -1594,7 +1594,7 @@ Goal: Documents connected to clients and projects without copies. **Ends with:**
 - [x] Deleting a Project leaves its Documents in place, with the Link shown as deleted. Test: `deleting_a_contact_or_project_leaves_the_document_and_marks_the_link`.
 - [ ] Search can filter by Contact and Project. (Waits for search, W4.6.)
 
-**Built:** Links on the Document page and in the filing panel, up to 50 on a Document and 10 while filing; `/link-types`, where an admin adds, renames, retires and brings back the company's types, beside Document types; seven types to start with; and `/projects/find`, which gives Projects to choose from by part of a name or code (`src/links.rs`; migration 0045). `resources/js/components/record-picker.tsx` is the picker that Contacts and Projects share.
+**Built:** Links on the Document page and in the filing panel, up to 50 on a Document and 10 while filing; `/link-types`, where an admin adds, renames, retires and brings back the company's types, beside Document types; seven types to start with; and `/projects/find`, which gives Projects to choose from by part of a name or code (`src/links.rs`; migrations 0045 and 0047). `resources/js/components/record-picker.tsx` is the picker that Contacts and Projects share.
 
 **Tests:** `tests/links.rs`, the isolation sweep, `tests/schema.rs`, `tests/log_markers.rs`, `tests/activity_words.rs`; `resources/js/lib/links.test.ts`; `tests/browser/links-flow.cjs`.
 
