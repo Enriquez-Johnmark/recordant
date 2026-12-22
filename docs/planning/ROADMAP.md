@@ -1694,7 +1694,7 @@ Goal: everything needed to run our own company on Recordant. **Ends with:** Gate
 
 **Scope**
 - 35-day point-in-time restore for the database; Original-file versioning (W3.1); daily locked backups in a second region; monthly copies kept 120 days.
-- Restore runbook; an automatic restore check every month.
+- Restore runbook; an automatic restore check every month. The runbook runs `ANALYZE` after every restore: without it, queries on a large company are planned blind (found by Q5's restore check, D-174).
 
 **Acceptance criteria**
 - [ ] A point-in-time restore to a chosen minute succeeds on staging.
@@ -2923,7 +2923,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 
 #### Q5 — Database verification
 
-**Status:** Partly done · **Starts in:** Stage 0 · **Decisions:** D-052, D-061, D-075, D-101, D-121; ADR 0008 · **Depends on:** Q1
+**Status:** Partly done · **Starts in:** Stage 0 · **Decisions:** D-052, D-061, D-075, D-101, D-121, D-174; ADR 0008 · **Depends on:** Q1
 
 **Objective:** The database schema, its protections and every migration are checked automatically, so a database mistake never reaches production.
 
@@ -2943,15 +2943,16 @@ This track makes sure bugs are caught before production: in the code, the featur
   - A migration linter (for example `squawk`) flags locking or unsafe changes (adding a column with a volatile default, creating an index without `CONCURRENTLY`).
   - A migration that can't be undone says so, with a backup point taken first.
 - **Query checks:** the main queries (lists, search, access filter, log) are checked with `EXPLAIN` on realistic volumes, so a missing index fails a test rather than slowing production.
+- **Done on 22 December 2026 (D-174):** [`scripts/large-database.sh`](../../scripts/large-database.sh) with 100,000 made-up Documents: the plan of every query behind the main pages, a backup restored and compared, new migrations tried on the last large database; [`scripts/check-migrations.sh`](../../scripts/check-migrations.sh), the linter. It found that the Activity page stopped answering at that size, and four more pages that read whole tables; all fixed (migration 0043).
 - **Restore check in CI:** weekly, a backup is restored to a scratch database and the schema checks and a sample of row counts are run against it (complements W7.5).
 
 **Acceptance criteria**
 - [x] Schema checks run in CI and fail on a test table without row-level security (shown once on purpose, W0.8).
 - [x] Privilege tests run in CI (exact rights per role, role powers, function owners).
 - [x] Migrations run in CI as an ordinary user, on a new server, before the tests.
-- [ ] Every migration has run on the anonymised data copy before it reaches production.
-- [ ] The migration linter runs in CI.
-- [ ] Before Gate A: query plans for the main queries recorded at 100,000 Documents.
+- [ ] Every migration has run on the anonymised data copy before it reaches production. *Until there is a production (CT-08), and so a copy, the weekly run tries new ones on 100,000 made-up Documents (D-174).*
+- [x] The migration linter runs in CI: `squawk`, on every migration from 0043 on (D-174).
+- [x] Before Gate A: query plans for the main queries recorded at 100,000 Documents, and checked weekly ([LARGE-DATABASE.md](LARGE-DATABASE.md), D-174).
 
 **Tests:** database tests; migration tests; linter.
 

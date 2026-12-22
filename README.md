@@ -40,7 +40,7 @@ This repository is the application, in the Laravel for Rust layout (D-136), with
 - Node 22 or newer
 - PostgreSQL 16 or newer, with a user that may create databases (the tests make one copy per parallel test)
 - An S3-compatible server for the upload tests and the browser check. Local development uses [moto](https://github.com/getmoto/moto) (`pip install "moto[server]"`); MinIO or real S3 also work.
-- For `scripts/check.sh`: `cargo install --locked cargo-deny cargo-audit cargo-llvm-cov`, `pip install semgrep==1.189.0`, `psql`, and Python 3
+- For `scripts/check.sh`: `cargo install --locked cargo-deny cargo-audit cargo-llvm-cov`, `pip install semgrep==1.189.0 squawk-cli==2.75.0`, `psql`, and Python 3
 
 ## Run it
 
@@ -119,7 +119,7 @@ Run `migrate` with `DATABASE_URL` set to the owner, then set the web server's an
 REQUIRE_STORAGE=1 cargo test --locked
 ```
 
-579 Rust tests, 101 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
+582 Rust tests, 101 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -341,6 +341,7 @@ recordant/                      (repository root, in the Laravel for Rust layout
 └── docs/                       ← not part of the framework's layout; our documents
     ├── planning/               ← every plan, decision and research document
     │   ├── ROADMAP.md              ← work items, gates, dependencies and status
+    │   ├── LARGE-DATABASE.md       ← how fast the main pages are with 100,000 Documents
     │   ├── FEATURES.md             ← every feature, zero to final, in 17 build stages (D-126)
     │   ├── DECISION-LOG.md         ← confirmed decisions (D-001 onward)
     │   ├── OPEN-QUESTIONS.md       ← unanswered questions, with owner
