@@ -223,6 +223,7 @@ node tests/browser/document-types-flow.cjs /tmp/recordant-types
 | `src/mfa.rs`, `src/http/handlers/auth.rs` | Two-step sign-in with an authenticator app |
 | `src/storage.rs`, `src/http/handlers/uploads.rs` | Two buckets with separate keys; resumable multipart upload |
 | `src/jobs/scan_upload.rs` | The worker's job: hash, check the real file type, move to the documents bucket, record |
+| `src/signatures.rs` | Whether a PDF holds a digital signature (W2.11, D-159): the worker's job asks while it reads the file, and the answer stays with the Original file |
 | `resources/js/lib/uploader.ts` | Browser side of the resumable upload |
 | `resources/js/pages/Inbox.tsx`, `resources/js/components/filing-panel.tsx` | The Inbox and the filing panel |
 | `resources/js/components/reentry-dialog.tsx` | The shared password re-entry dialog (`useReentry`): asks when an action is refused for want of a re-entry, then sends it again |

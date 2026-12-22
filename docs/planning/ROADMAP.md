@@ -1085,10 +1085,10 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 **Scope:** detect PDF signatures on arrival; mark the Version as signed; every later step (OCR, PDF/A) writes Derived files only.
 
 **Acceptance criteria**
-- [ ] A signed test PDF keeps its exact hash after the whole pipeline runs.
-- [ ] Signed PDFs get a text sidecar, never an OCR layer inside the file.
+- [x] A signed test PDF keeps its exact hash after the whole pipeline runs. (Five signed samples, compared byte for byte in storage after everything the pipeline does today; each later step that reads files adds itself to the same test.)
+- [x] Signed PDFs get a text sidecar, never an OCR layer inside the file. (The database refuses a PDF made from a signed or unchecked one and takes its text beside it; W4.1 proves it again with real OCR, D-159.)
 
-**Tests:** pipeline test with signed sample PDFs.
+**Tests:** pipeline test with signed sample PDFs. Built as `tests/signatures.rs`, with the samples in `tests/files/`, and a step in `tests/browser/inbox-flow.cjs`.
 
 #### W2.12 — Saved filters
 
@@ -1319,6 +1319,7 @@ The reading engine follows D-049 (OCRmyPDF and Tesseract 5, `eng+fil`) until the
 - [ ] A scanned Filipino and English page is searchable after processing.
 - [ ] A text PDF skips OCR (checked in the job record).
 - [ ] The Original file's hash is unchanged after OCR.
+- [ ] A signed scan's text goes in a sidecar and the signed PDF keeps its hash, with real OCR (from W2.11, D-159).
 - [ ] The engine containers have no network access.
 
 **Tests:** pipeline tests with sample pages; hash checks.

@@ -82,6 +82,8 @@ CRITICAL = {
     # triggers and checks never allow.
     "src/versions.rs": 98.0,
     "src/storage.rs": 98.0,
+    # Finds a digital signature in a PDF (W2.11, D-159), measured 2026-12-22.
+    "src/signatures.rs": 100.0,
     # Folders and access levels (W2.7, D-151), measured 2026-12-13. The
     # rest of access.rs and folders.rs is the error for a level or grant the
     # database's checks never allow; of the Folders page's handlers, a
