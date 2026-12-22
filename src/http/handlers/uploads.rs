@@ -12,6 +12,7 @@
 //! Version of a filed Document (W2.13, D-158), which needs Contribute on its
 //! Folder now and again when the checks are done (`jobs::ScanUpload`).
 
+use aws_sdk_s3::error::{ProvideErrorMetadata, SdkError};
 use aws_sdk_s3::presigning::PresigningConfig;
 use aws_sdk_s3::types::{CompletedMultipartUpload, CompletedPart};
 use laravel::auth::Authenticated;
@@ -29,6 +30,8 @@ use crate::jobs::ScanUpload;
 use crate::models::User;
 use crate::storage::{PART_URL_LIFETIME, Storage, s3_error};
 use crate::tenancy;
+
+const GONE: &str = "Storage no longer has this file. Send it again.";
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -133,11 +136,33 @@ async fn own_upload(user: &User, session: &Session, id: Ulid) -> laravel::Result
     }
 }
 
-/// Every part storage holds for this upload: (part number, etag, size).
+/// Whether storage says it has no such upload: assembled already, or dropped.
+fn no_such_upload<E: ProvideErrorMetadata, R>(error: &SdkError<E, R>) -> bool {
+    error.as_service_error().and_then(E::code) == Some("NoSuchUpload")
+}
+
+/// Whether storage has assembled the parts into the whole file.
+async fn assembled(storage: &Storage, upload: &Upload) -> laravel::Result<bool> {
+    let object = storage
+        .quarantine()?
+        .head_object()
+        .bucket(&storage.quarantine_bucket)
+        .key(&upload.storage_key)
+        .send()
+        .await;
+    match object {
+        Ok(object) => Ok(object.content_length() == Some(upload.size_bytes)),
+        Err(error) if error.as_service_error().is_some_and(|e| e.is_not_found()) => Ok(false),
+        Err(error) => Err(s3_error(error)),
+    }
+}
+
+/// Every part storage holds for this upload: (part number, etag, size). None
+/// when it knows of no such upload any more.
 async fn stored_parts(
     storage: &Storage,
     upload: &Upload,
-) -> laravel::Result<Vec<(i32, String, i64)>> {
+) -> laravel::Result<Option<Vec<(i32, String, i64)>>> {
     let client = storage.quarantine()?;
     let mut parts = Vec::new();
     let mut marker: Option<String> = None;
@@ -150,8 +175,11 @@ async fn stored_parts(
             .upload_id(&upload.s3_upload_id)
             .set_part_number_marker(marker.clone())
             .send()
-            .await
-            .map_err(s3_error)?;
+            .await;
+        let page = match page {
+            Err(error) if no_such_upload(&error) => return Ok(None),
+            page => page.map_err(s3_error)?,
+        };
 
         for part in page.parts() {
             if let (Some(number), Some(etag)) = (part.part_number(), part.e_tag()) {
@@ -166,7 +194,7 @@ async fn stored_parts(
     }
 
     parts.sort_by_key(|(number, _, _)| *number);
-    Ok(parts)
+    Ok(Some(parts))
 }
 
 pub async fn start(
@@ -252,11 +280,13 @@ pub async fn status(
 ) -> laravel::Result<Json<Value>> {
     let (_, upload) = own_upload(&user, &session, id).await?;
     let uploaded: Vec<i32> = if upload.status == "uploading" {
-        stored_parts(&storage, &upload)
-            .await?
-            .into_iter()
-            .map(|(n, _, _)| n)
-            .collect()
+        match stored_parts(&storage, &upload).await? {
+            Some(parts) => parts.into_iter().map(|(n, _, _)| n).collect(),
+            // Assembled, but we stopped before saying so: `complete` again.
+            None if assembled(&storage, &upload).await? => (1..=upload.part_count()).collect(),
+            // Nothing to carry on with, so the browser starts afresh.
+            None => laravel::abort!(404),
+        }
     } else {
         Vec::new()
     };
@@ -320,7 +350,65 @@ pub async fn complete(
         return Ok(Json(json!({ "id": upload.id, "status": upload.status })));
     }
 
-    let parts = stored_parts(&storage, &upload).await?;
+    let whole = match stored_parts(&storage, &upload).await? {
+        Some(parts) => assemble(&storage, &upload, parts).await?,
+        // An earlier request got this far and no further, or is right now.
+        None => assembled(&storage, &upload).await?,
+    };
+    if !whole {
+        // Checked and cleared away already, by an earlier request's check?
+        match Upload::find(company, id).await? {
+            Some(now) if now.status != "uploading" => {
+                return Ok(Json(json!({ "id": now.id, "status": now.status })));
+            }
+            _ => invalid!(parts => GONE),
+        }
+    }
+
+    // Two requests can both come here, and the first one's file may be
+    // checked before the second: only the first queues the check (D-176).
+    let status = tenancy::within(company, async |tx| {
+        let first = db::query!(
+            tx,
+            "UPDATE uploads SET status = 'quarantined', updated_at = now()
+             WHERE id = {upload.id} AND status = 'uploading'"
+        )
+        .update()
+        .await?;
+        if first == 1 {
+            // Queued after the commit, onto the worker's own queue.
+            ScanUpload {
+                company_id: company,
+                upload_id: upload.id,
+            }
+            .dispatch()
+            .await?;
+        }
+        status_of(tx, upload.id).await
+    })
+    .await?;
+    let Some(status) = status else {
+        // Cancelled meanwhile.
+        laravel::abort!(404)
+    };
+
+    Ok(Json(json!({ "id": upload.id, "status": status })))
+}
+
+/// The status of an upload; none when it is gone.
+async fn status_of(tx: &mut Transaction<'_>, id: Ulid) -> laravel::Result<Option<String>> {
+    db::query!(tx, "SELECT status FROM uploads WHERE id = {id}")
+        .scalar()
+        .await
+}
+
+/// Have storage make the whole file of `parts`, once all of them are there.
+/// False when it no longer has them, nor the file.
+async fn assemble(
+    storage: &Storage,
+    upload: &Upload,
+    parts: Vec<(i32, String, i64)>,
+) -> laravel::Result<bool> {
     let expected: Vec<i32> = (1..=upload.part_count()).collect();
     let numbers: Vec<i32> = parts.iter().map(|(n, _, _)| *n).collect();
     let total: i64 = parts.iter().map(|(_, _, size)| size).sum();
@@ -342,7 +430,7 @@ pub async fn complete(
         ))
         .build();
 
-    storage
+    let done = storage
         .quarantine()?
         .complete_multipart_upload()
         .bucket(&storage.quarantine_bucket)
@@ -350,28 +438,13 @@ pub async fn complete(
         .upload_id(&upload.s3_upload_id)
         .multipart_upload(completed)
         .send()
-        .await
-        .map_err(s3_error)?;
-
-    tenancy::within(company, async |tx| {
-        db::query!(
-            tx,
-            "UPDATE uploads SET status = 'quarantined', updated_at = now() WHERE id = {upload.id}"
-        )
-        .update()
-        .await?;
-        // Queued after the commit, onto the worker's own queue.
-        ScanUpload {
-            company_id: company,
-            upload_id: upload.id,
-        }
-        .dispatch()
-        .await?;
-        Ok(())
-    })
-    .await?;
-
-    Ok(Json(json!({ "id": upload.id, "status": "quarantined" })))
+        .await;
+    match done {
+        // Since the parts were listed, another request had it assembled, or
+        // cancelled it.
+        Err(error) if no_such_upload(&error) => assembled(storage, upload).await,
+        done => done.map(|_| true).map_err(s3_error),
+    }
 }
 
 pub async fn abort(
@@ -381,24 +454,34 @@ pub async fn abort(
     Params(id): Params<Ulid>,
 ) -> laravel::Result<Json<Value>> {
     let (company, upload) = own_upload(&user, &session, id).await?;
-    if upload.status == "uploading" {
-        storage
+    let status = tenancy::within(company, async |tx| {
+        // Only while it is being sent: one that is complete, even since it
+        // was read above, is being checked and keeps its record (D-176).
+        let cancelled = db::query!(
+            tx,
+            "DELETE FROM uploads WHERE id = {upload.id} AND status = 'uploading'"
+        )
+        .delete()
+        .await?;
+        if cancelled == 0 {
+            return status_of(tx, upload.id).await;
+        }
+        // Before the commit, so that a refusal by storage keeps the record.
+        let dropped = storage
             .quarantine()?
             .abort_multipart_upload()
             .bucket(&storage.quarantine_bucket)
             .key(&upload.storage_key)
             .upload_id(&upload.s3_upload_id)
             .send()
-            .await
-            .map_err(s3_error)?;
-        tenancy::within(company, async |tx| {
-            db::query!(tx, "DELETE FROM uploads WHERE id = {upload.id}")
-                .delete()
-                .await?;
-            Ok(())
-        })
-        .await?;
-    }
+            .await;
+        match dropped {
+            Err(error) if no_such_upload(&error) => Ok(None),
+            dropped => dropped.map(|_| None).map_err(s3_error),
+        }
+    })
+    .await?;
 
-    Ok(Json(json!({ "id": upload.id, "status": "aborted" })))
+    let status = status.unwrap_or_else(|| "aborted".to_owned());
+    Ok(Json(json!({ "id": upload.id, "status": status })))
 }

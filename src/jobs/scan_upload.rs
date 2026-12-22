@@ -87,6 +87,19 @@ fn is_text(head: &[u8], size: i64) -> bool {
     }
 }
 
+/// Whether the upload still waits for its check, held until the transaction
+/// ends: another run of the job may have handled it, or it is gone with its
+/// Document (W2.10).
+async fn waits(tx: &mut Transaction<'_>, upload: Ulid) -> laravel::Result<bool> {
+    let waiting: Option<Ulid> = db::query!(
+        tx,
+        "SELECT id FROM uploads WHERE id = {upload} AND status = 'quarantined' FOR UPDATE"
+    )
+    .scalar()
+    .await?;
+    Ok(waiting.is_some())
+}
+
 /// Refuse the upload for `reason`, which its uploader reads.
 async fn reject(
     tx: &mut Transaction<'_>,
@@ -177,6 +190,9 @@ impl ScanUpload {
             Ok(mime_type) => mime_type,
             Err(reason) => {
                 tenancy::within(company, async |tx| {
+                    if !waits(tx, upload.id).await? {
+                        return Ok(());
+                    }
                     reject(tx, company, &upload, &sha256, &reason).await
                 })
                 .await?;
@@ -208,16 +224,9 @@ impl ScanUpload {
                 Some(document) => access::cannot_add_version(tx, upload.user_id, document).await?,
                 None => None,
             };
-            // Handled by another run of this job, or gone with its Document
-            // (W2.10): nothing is left to record.
-            let waiting: Option<Ulid> = db::query!(
-                tx,
-                "SELECT id FROM uploads WHERE id = {upload.id} AND status = 'quarantined' FOR UPDATE"
-            )
-            .scalar()
-            .await?;
-            if waiting.is_none() || refused.is_some() {
-                if let (Some(_), Some(reason)) = (waiting, refused) {
+            let waiting = waits(tx, upload.id).await?;
+            if !waiting || refused.is_some() {
+                if let (true, Some(reason)) = (waiting, refused) {
                     reject(tx, company, &upload, &sha256, reason).await?;
                 }
                 // No row names the file just stored, unless another Version

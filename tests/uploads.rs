@@ -7,16 +7,22 @@
 
 mod support;
 
-use app::jobs::check_file;
+use std::sync::LazyLock;
+
+use app::jobs::{ScanUpload, check_file};
 use app::models::User;
 use app::storage::Storage;
 use app::testing::fixtures;
+use aws_sdk_s3::types::{CompletedMultipartUpload, CompletedPart};
 use laravel::db;
+use laravel::queue;
 use laravel::str::Ulid;
+use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use support::storage::{ENDPOINT, app_with_storage, pdf, put_part, storage_running};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const MIB: usize = 1024 * 1024;
 
@@ -170,6 +176,298 @@ async fn a_disguised_program_is_rejected(app: Application) -> laravel::Result<()
         .await?;
     assert_eq!(status.as_deref(), Some("rejected"));
     app.assert_database_count("documents", 0).await;
+
+    Ok(())
+}
+
+/// `alice` sends all of a small file, and has not finished: its id.
+async fn sent(app: &Application, alice: &User, file: Vec<u8>) -> laravel::Result<String> {
+    let started = app
+        .post("/uploads")
+        .acting_as(alice)
+        .json(
+            json!({ "filename": "lease.pdf", "mime_type": "application/pdf", "size": file.len() }),
+        )
+        .await;
+    let id = started.json()["id"].as_str().expect("id").to_owned();
+    let urls = sign(app, alice, &id, &[1]).await;
+    put_part(&urls[0], file).await?;
+    Ok(id)
+}
+
+async fn finish(app: &Application, alice: &User, id: &str) -> TestResponse {
+    app.post(format!("/uploads/{id}/complete"))
+        .acting_as(alice)
+        .json(json!({}))
+        .await
+}
+
+/// What storage knows the upload `id` by: its key and its own id for it.
+async fn in_storage(id: &str) -> laravel::Result<(String, String)> {
+    let row = db::query!("SELECT storage_key, s3_upload_id FROM uploads WHERE id = {id}")
+        .select_one()
+        .await?
+        .expect("the upload");
+    Ok((row.try_get("storage_key")?, row.try_get("s3_upload_id")?))
+}
+
+/// The answer to the first request is lost, or two tabs finish at once: the
+/// file is checked once and becomes one Document (D-176).
+#[laravel::test(app = app_with_storage)]
+async fn an_upload_finished_twice_is_checked_once(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let alice = member().await?;
+    for _ in 0..5 {
+        let id = sent(&app, &alice, pdf(4096)).await?;
+        let queue = queue::fake();
+        let (one, two) = tokio::join!(finish(&app, &alice, &id), finish(&app, &alice, &id));
+        for answer in [one, two] {
+            answer.assert_ok().assert_json_path("status", "quarantined");
+        }
+        queue.assert_pushed_times::<ScanUpload>(1);
+    }
+
+    Ok(())
+}
+
+/// The address of [`storage_that_has_cleared_up`], a port of its own.
+static CLEARED_UP: LazyLock<std::net::TcpListener> = LazyLock::new(|| {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    listener.set_nonblocking(true).expect("a port");
+    listener
+});
+
+fn app_with_storage_that_has_cleared_up() -> Application {
+    let address = CLEARED_UP.local_addr().expect("its address");
+    app::testing::configure()
+        .with_envs([
+            ("STORAGE_ENDPOINT", format!("http://{address}").as_str()),
+            ("QUARANTINE_ACCESS_KEY_ID", "test"),
+            ("QUARANTINE_SECRET_ACCESS_KEY", "test"),
+            ("UPLOAD_PART_MIB", "5"),
+        ])
+        .create()
+}
+
+/// Storage as the second of two requests meets it when the first's file is
+/// checked in between: it lists the parts, then knows of no upload and no
+/// file. The check is written down just before it says so.
+async fn storage_that_has_cleared_up(upload: Ulid) -> laravel::Result<()> {
+    let listener = tokio::net::TcpListener::from_std(CLEARED_UP.try_clone()?)?;
+    loop {
+        let (mut stream, _) = listener.accept().await?;
+        let mut asked = Vec::new();
+        while !asked.windows(4).any(|end| end == b"\r\n\r\n") {
+            stream.read_buf(&mut asked).await?;
+        }
+        let (status, body) = if asked.starts_with(b"GET") {
+            (
+                "200 OK",
+                "<ListPartsResult><Part><PartNumber>1</PartNumber><ETag>a</ETag><Size>10</Size></Part></ListPartsResult>",
+            )
+        } else if asked.starts_with(b"POST") {
+            ("404 Not Found", "<Error><Code>NoSuchUpload</Code></Error>")
+        } else {
+            db::query!("UPDATE uploads SET status = 'clean' WHERE id = {upload}")
+                .update()
+                .await?;
+            ("404 Not Found", "")
+        };
+        let length = body.len();
+        let answer = format!(
+            "HTTP/1.1 {status}\r\ncontent-length: {length}\r\nconnection: close\r\n\r\n{body}"
+        );
+        stream.write_all(answer.as_bytes()).await?;
+    }
+}
+
+/// The second request meets a file already checked and cleared away: it is
+/// told so, never to send the file again (D-176).
+#[laravel::test(app = app_with_storage_that_has_cleared_up)]
+async fn an_upload_checked_during_the_second_finish_says_so(
+    app: Application,
+) -> laravel::Result<()> {
+    let alice = member().await?;
+    let company: Ulid = db::query!("SELECT company_id FROM memberships WHERE user_id = {alice.id}")
+        .scalar()
+        .await?
+        .expect("acme");
+    let upload = fixtures::upload(company, alice.id, "lease.pdf", "uploading", None).await?;
+    let id = upload.to_string();
+
+    tokio::select! {
+        answer = finish(&app, &alice, &id) => {
+            answer.assert_ok().assert_json_path("status", "clean");
+        }
+        stopped = storage_that_has_cleared_up(upload) => stopped?,
+    }
+
+    Ok(())
+}
+
+/// We stopped between storage making the whole file and our writing it down:
+/// the browser finds every part there, finishes again, and it is checked.
+#[laravel::test(app = app_with_storage)]
+async fn an_upload_storage_finished_and_we_did_not_goes_on(
+    app: Application,
+) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let alice = member().await?;
+    let id = sent(&app, &alice, pdf(4096)).await?;
+    let (key, upload) = in_storage(&id).await?;
+    let config = laravel::config();
+    let storage = config.section::<Storage>();
+    let quarantine = storage.quarantine()?;
+    let listed = quarantine
+        .list_parts()
+        .bucket(&storage.quarantine_bucket)
+        .key(&key)
+        .upload_id(&upload)
+        .send()
+        .await
+        .expect("the part");
+    let part = CompletedPart::builder()
+        .part_number(1)
+        .set_e_tag(listed.parts()[0].e_tag().map(str::to_owned))
+        .build();
+    quarantine
+        .complete_multipart_upload()
+        .bucket(&storage.quarantine_bucket)
+        .key(&key)
+        .upload_id(&upload)
+        .multipart_upload(CompletedMultipartUpload::builder().parts(part).build())
+        .send()
+        .await
+        .expect("storage finishes");
+
+    app.get(format!("/uploads/{id}"))
+        .acting_as(&alice)
+        .header("accept", "application/json")
+        .await
+        .assert_ok()
+        .assert_json_path("uploaded", json!([1]));
+    finish(&app, &alice, &id).await.assert_ok();
+    app.assert_database_has("uploads", json!({ "id": id, "status": "clean" }))
+        .await;
+    app.assert_database_count("documents", 1).await;
+
+    Ok(())
+}
+
+/// Storage dropped the parts: the browser is told there is nothing to carry
+/// on with, and starts again, and finishing says so instead of failing.
+#[laravel::test(app = app_with_storage)]
+async fn an_upload_storage_dropped_starts_again(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let alice = member().await?;
+    let id = sent(&app, &alice, pdf(4096)).await?;
+    let (key, upload) = in_storage(&id).await?;
+    let config = laravel::config();
+    let storage = config.section::<Storage>();
+    storage
+        .quarantine()?
+        .abort_multipart_upload()
+        .bucket(&storage.quarantine_bucket)
+        .key(&key)
+        .upload_id(&upload)
+        .send()
+        .await
+        .expect("storage drops it");
+
+    app.get(format!("/uploads/{id}"))
+        .acting_as(&alice)
+        .header("accept", "application/json")
+        .await
+        .assert_not_found();
+    finish(&app, &alice, &id).await.assert_invalid(&["parts"]);
+    // Cancelling one storage no longer knows still takes it away.
+    app.delete(format!("/uploads/{id}"))
+        .acting_as(&alice)
+        .await
+        .assert_ok()
+        .assert_json_path("status", "aborted");
+    app.assert_database_missing("uploads", json!({ "id": id }))
+        .await;
+
+    Ok(())
+}
+
+/// Cancelled while it is finished: either it is gone and nothing is checked,
+/// or it is checked and its record stays (D-176).
+#[laravel::test(app = app_with_storage)]
+async fn an_upload_is_cancelled_or_checked_never_both(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let alice = member().await?;
+    // A little later each time, so that it meets every step of finishing.
+    for later in 0..20 {
+        let id = sent(&app, &alice, pdf(4096)).await?;
+        let queue = queue::fake();
+        let cancel = async {
+            tokio::time::sleep(std::time::Duration::from_millis(later)).await;
+            app.delete(format!("/uploads/{id}")).acting_as(&alice).await
+        };
+        let (finished, cancelled) = tokio::join!(finish(&app, &alice, &id), cancel);
+        let kept: Option<String> = db::query!("SELECT status FROM uploads WHERE id = {id}")
+            .scalar()
+            .await?;
+        if kept.is_some() {
+            assert_eq!(kept.as_deref(), Some("quarantined"));
+            finished.assert_ok();
+            cancelled
+                .assert_ok()
+                .assert_json_path("status", "quarantined");
+            queue.assert_pushed_times::<ScanUpload>(1);
+        } else {
+            // moto trips over a file finished and dropped at once, and then
+            // answers with no error in it; real storage names one.
+            assert!(
+                finished.status().is_client_error() || finished.text().contains("no root element"),
+                "{}",
+                finished.text()
+            );
+            cancelled.assert_ok().assert_json_path("status", "aborted");
+            queue.assert_nothing_pushed();
+        }
+    }
+
+    Ok(())
+}
+
+/// Two runs of the job over one file it refuses: one refusal is written.
+#[laravel::test(app = app_with_storage)]
+async fn a_file_refused_by_two_runs_is_refused_once(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let alice = member().await?;
+    let company_id: Ulid =
+        db::query!("SELECT company_id FROM memberships WHERE user_id = {alice.id}")
+            .scalar()
+            .await?
+            .expect("acme");
+    let id = sent(&app, &alice, b"MZ\x90\x00\x03 not a document".to_vec()).await?;
+    let queue = queue::fake();
+    finish(&app, &alice, &id).await.assert_ok();
+    drop(queue);
+
+    let run = || ScanUpload {
+        company_id,
+        upload_id: id.parse().expect("an id"),
+    };
+    let (one, two) = tokio::join!(app.job(run()), app.job(run()));
+    one.assert_succeeded();
+    two.assert_succeeded();
+    app.assert_database_has("uploads", json!({ "id": id, "status": "rejected" }))
+        .await;
+    app.assert_database_count("activity_log", 1).await;
 
     Ok(())
 }
