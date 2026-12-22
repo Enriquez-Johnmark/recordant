@@ -77,6 +77,17 @@ function totp(secret, t = Date.now()) {
   await p.locator('li', { hasText: 'payment_details.pdf' }).getByText('Rejected').waitFor({ timeout: 30000 });
   await p.locator('li', { hasText: 'ABC_Invoice_1043.pdf' }).getByText('Ready').waitFor({ timeout: 30000 });
   await p.locator('li', { hasText: 'Meralco_Mar2026.pdf' }).getByText('Ready').waitFor({ timeout: 30000 });
+  // A digitally signed PDF says so, and never that it is valid (W2.11, D-159).
+  await p.setInputFiles('[data-testid=upload-input]', path.join(__dirname, '../files/signed.pdf'));
+  const signedRow = p.locator('li', { hasText: 'signed.pdf' });
+  await signedRow.getByText('Ready').waitFor({ timeout: 30000 });
+  await signedRow.getByText('Contains a digital signature').waitFor();
+  if (await p.getByText('Contains a digital signature').count() !== 1) throw new Error('another file is said to be signed');
+  await signedRow.getByRole('link').click();
+  await p.locator('form[aria-label="File signed.pdf"]').getByText('Contains a digital signature').waitFor();
+  await shot('signed-pdf');
+  await p.setViewportSize({ width: 390, height: 844 }); await shot('signed-pdf-phone');
+  await p.setViewportSize({ width: 1360, height: 860 });
   // Confidential papers are suggested the Folder General (W2.6, D-157).
   await p.goto('http://127.0.0.1:8000/document-types'); await p.waitForLoadState('networkidle');
   await p.click('#suggested-confidential'); await p.getByRole('option', { name: 'General' }).click();
