@@ -130,4 +130,5 @@ function totp(secret, t = Date.now()) {
 
   console.log('page errors:', JSON.stringify(errs));
   await b.close();
+  if (errs.length) process.exit(1);
 })().catch(e => { console.error(e); process.exit(1); });

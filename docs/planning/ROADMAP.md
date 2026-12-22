@@ -2985,7 +2985,8 @@ This track makes sure bugs are caught before production: in the code, the featur
 - [x] CodeQL (Rust, TypeScript, workflows) and Semgrep (registry rules plus [`.semgrep/recordant.yml`](../../.semgrep/recordant.yml)) running in CI; any finding fails the run (W0.8). The CodeQL step lets through only two reviewed false positives, each limited by file: made-up passwords in the tests (`tests/`, `src/testing.rs`), and the one SHA-1 the breach check needs (`src/passwords.rs`, at most one finding). Either rule anywhere else, a second SHA-1, or any other finding still fails (D-138).
 - [x] `npm audit signatures` checks the signature and provenance of every npm package (W0.8).
 - [ ] Container image scanning in CI (from W3.4).
-- [ ] ZAP baseline on staging deploys; header and cookie tests in CI.
+- [x] Header and cookie tests in CI (`tests/headers.rs`, D-170): the content policy, HSTS, frames, referrer, copies, and `Secure`, `HttpOnly` and `SameSite`.
+- [ ] ZAP baseline on staging deploys.
 - [ ] Before Gate B: external security review done; no open critical or high findings.
 
 **Tests:** CI security jobs; scan reports; review report.

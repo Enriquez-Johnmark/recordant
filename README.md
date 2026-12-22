@@ -119,7 +119,7 @@ Run `migrate` with `DATABASE_URL` set to the owner, then set the web server's an
 REQUIRE_STORAGE=1 cargo test --locked
 ```
 
-519 tests: the route sweeps across two companies, across roles and for unverified people (4), company isolation and database guards (15), the schema read from PostgreSQL's catalog (10), roles and abilities (5), role changes (5), sign-in and MFA (21), recovery codes (14), passkeys (13), the passkey step (10), replacing the app (3), resetting two-step sign-in (7), session length (5), the Account page (11) and its passkeys and app (7), password re-entry (5), password reset (6), email verification (3), lockout (6), the password rules (3), companies (6), the staff console (6), suspended companies (2), invitations in the database (7), invitations (13), the invitation link page (5), the People page (5), several companies and the switch (17), staff accounts (4), uploads (7), the core Document model (7), Version states in the database (5), marking and withdrawing Versions (4), Document types in the database (8), the Document types page (11), details after filing (10), the paper original and expiry (4), sensitivity labels and suggested Folders (6), revision labels and issue statuses (6), a Folder's list (6) and the page that shows it (6), saved filters (12), the Document page (9), new Versions (7), the Activity log's hash chain (10), the Activity page and its export (15), what each entry says (10), Folders and access levels (10), the Folders page (4), changes to Folders and access (8), who can open which Folder, by an access matrix and random trees (2), Confidential folders in the database (3), their pages (5), no hints of what a person cannot open (5), Trash (7), its rules in the database (5), permanent delete (8), Contacts (11), their CSV import (5), Projects (14), the Inbox (13), the scan job (1), signed PDFs (7), the database login check (4), time zones (2), the home page (1) and the Activity log's access entries and who reads what (4), our Security log (3), sign-in in it (6), how sessions end in it (6), two-step changes in it (4), passwords in it (3), refused access in it (4), switches in it (3), console actions in it (3), no typed text in any log row (2), plus 85 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`); [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
+562 Rust tests, 92 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -185,6 +185,12 @@ The related Documents check (W9.2) adds Finance, a Payroll only one Staff collea
 
 ```bash
 node tests/browser/related-flow.cjs /tmp/recordant-related
+```
+
+The security headers check (Q6) opens the sign-in page, then plays a hole in it and another site: a script that is not ours does not run, nothing is sent elsewhere, and our page does not open in a frame. It needs only the web server:
+
+```bash
+node tests/browser/headers-flow.cjs
 ```
 
 The switcher check (W1.5) adds a second company for the demo user with `psql`, then opens the switcher by mouse and by keyboard, confirms a switch with a wrong and then a right code, finds a tab left on the old company reloaded into the new one, and checks the switcher in the phone menu and Stay. It needs the demo seed on a fresh database:
@@ -288,6 +294,7 @@ node tests/browser/document-types-flow.cjs /tmp/recordant-types
 | `src/mfa.rs`, `src/http/handlers/auth.rs` | Two-step sign-in with an authenticator app |
 | `src/storage.rs`, `src/http/handlers/uploads.rs` | Two buckets with separate keys; resumable multipart upload |
 | `src/jobs/scan_upload.rs` | The worker's job: hash, check the real file type, move to the documents bucket, record |
+| `src/http/middleware/headers.rs` | What every answer tells the browser to refuse (Q6, D-170): scripts that are not ours, sending to other sites, frames, and keeping a copy |
 | `src/console/mod.rs`, `src/console/retention.rs` | What runs every night, and `security:forget-old`, which deletes Security log rows past their 2 years (W5.5, D-168) |
 | `src/chain.rs`, `src/console/activity_chain.rs` | The Activity log's hash chain (W5.1, D-161): the database links each entry to the one before it, and `activity:verify [company]` checks one company's chain, or every company's, names the first entry that was changed, removed or added, and ends with 1 |
 | `src/saved_filters.rs` | Saved filters of a Folder's list (W2.12, D-160): the built-in ones, and those people save and may share with the company; each viewer gets their own list and count |

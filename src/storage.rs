@@ -65,6 +65,24 @@ impl Storage {
         self.max_mib * MIB
     }
 
+    /// Where the signed part addresses point, as the browser names it: the
+    /// one place besides the app a page may send to (Q6, D-170).
+    pub fn upload_origin(&self) -> String {
+        match self.endpoint.as_deref().filter(|e| !e.is_empty()) {
+            Some(endpoint) => {
+                let after_scheme = endpoint.find("://").map_or(0, |at| at + 3);
+                let end = endpoint[after_scheme..]
+                    .find('/')
+                    .map_or(endpoint.len(), |at| after_scheme + at);
+                endpoint[..end].to_owned()
+            }
+            None => format!(
+                "https://{}.s3.{}.amazonaws.com",
+                self.quarantine_bucket, self.region
+            ),
+        }
+    }
+
     pub fn quarantine(&self) -> laravel::Result<Client> {
         self.client(
             "quarantine",

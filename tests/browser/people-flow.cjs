@@ -78,6 +78,7 @@ async function signIn(p, email) {
   const p = await b.newPage({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: scale });
   const errors = [];
   p.on('pageerror', (e) => errors.push(String(e)));
+  p.on('console', (m) => m.type() === 'error' && !/status of 4\d\d/.test(m.text()) && errors.push(m.text()));
   await signIn(p, 'demo@acme.test');
   const row = (name) => p.getByRole('listitem').filter({ hasText: name });
   const shot = (name) => p.screenshot({ path: path.join(dir, `${name}.png`), fullPage: true });

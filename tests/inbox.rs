@@ -173,8 +173,7 @@ async fn another_companys_document_is_not_found_like_a_missing_one(
             .await;
         response.assert_not_found();
         // The page echoes the URL it was asked for; everything else must match.
-        let body = response
-            .text()
+        let body = app::testing::same_text(&response)
             .replace(&format!("\\/inbox\\/{id}\\/file"), "\\/inbox\\/{id}\\/file");
         answers.push((id, body));
     }

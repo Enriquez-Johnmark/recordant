@@ -302,7 +302,7 @@ async fn nobody_learns_of_a_document_they_cannot_open(app: Application) -> larav
     for other in [salaries, theirs, str::ulid()] {
         let refused = relate(&app, &office, pia, lease, ("amended_by", other)).await;
         refused.assert_invalid_messages(&[("other", CHOOSE)]);
-        answers.push(refused.text());
+        answers.push(app::testing::same_text(&refused));
     }
     assert!(answers.iter().all(|answer| *answer == answers[0]));
     assert_eq!(kept(a).await?.len(), 2);

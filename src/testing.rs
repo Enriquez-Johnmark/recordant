@@ -29,6 +29,20 @@ pub fn configure() -> ApplicationBuilder {
         .refresh_database()
 }
 
+/// A page's text without the number its scripts carry (Q6, D-170), which is
+/// new on every request: what two answers must have in common to be the same.
+pub fn same_text(response: &laravel::testing::TestResponse) -> String {
+    let text = response.text();
+    let nonce = text
+        .split_once("nonce=\"")
+        .and_then(|(_, after)| after.split_once('"'))
+        .map(|(nonce, _)| nonce.to_owned());
+    match nonce {
+        Some(nonce) => text.replace(&nonce, "NONCE"),
+        None => text,
+    }
+}
+
 /// A password re-entry proof for tests that call dangerous functions
 /// directly (`roles`), with no request to re-enter the password in. Only
 /// tests may use this module (Semgrep: `recordant.test-helpers-stay-in-tests`).

@@ -439,20 +439,20 @@ async fn the_page_lists_what_the_person_may_restore(app: Application) -> laravel
 
     // The same page for someone who may see nothing in it as for an empty
     // Trash.
-    let empty = app
-        .get("/trash")
-        .acting_as(&office.vera)
-        .with_session(in_a(&office))
-        .await
-        .text();
+    let empty = app::testing::same_text(
+        &app.get("/trash")
+            .acting_as(&office.vera)
+            .with_session(in_a(&office))
+            .await,
+    );
     let salary = filed(a, office.payroll, "Salary table", office.jose.id).await?;
     trash_document(a, salary, office.jose.id).await?;
-    let unseen = app
-        .get("/trash")
-        .acting_as(&office.vera)
-        .with_session(in_a(&office))
-        .await
-        .text();
+    let unseen = app::testing::same_text(
+        &app.get("/trash")
+            .acting_as(&office.vera)
+            .with_session(in_a(&office))
+            .await,
+    );
     assert_eq!(empty, unseen, "Vera's page tells her something is there");
 
     let pias_draft = fixtures::version(a, document, office.pia.id).await?;

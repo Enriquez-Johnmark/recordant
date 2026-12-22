@@ -4,7 +4,7 @@ use laravel::inertia;
 use laravel::model;
 use laravel::validation::PasswordRule;
 
-use crate::http::middleware::{HandleInertiaRequests, remember_origin};
+use crate::http::middleware::{HandleInertiaRequests, remember_origin, safe_headers};
 use crate::models::User;
 use crate::{passwords, routes};
 
@@ -25,6 +25,8 @@ pub fn configure() -> ApplicationBuilder {
             routing.web(routes::web::routes);
         })
         .with_middleware(|middleware, _| {
+            // Every answer, error pages and files included (Q6, D-170).
+            middleware.append(safe_headers);
             middleware.web(|web| {
                 // First, so every Security log row written later in the
                 // request knows where it came from (W1.10, D-148).
