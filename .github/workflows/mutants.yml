@@ -2,6 +2,7 @@
 # purpose, one small change at a time, and a test must notice each. What a
 # push changed is tried at once; all of it weekly and on demand.
 # scripts/mutants.sh does the work, here and locally.
+# Every push is tried to the end: a later one compares with this one only.
 name: Mutation testing
 
 on:
@@ -19,10 +20,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: true
-
 env:
   CARGO_TERM_COLOR: always
 
@@ -34,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ github.event_name == 'push' && fromJSON('["what this push changed"]') || fromJSON('["1/8","2/8","3/8","4/8","5/8","6/8","7/8","8/8"]') }}
+        part: ${{ github.event_name == 'push' && fromJSON('["1/4","2/4","3/4","4/4"]') || fromJSON('["1/8","2/8","3/8","4/8","5/8","6/8","7/8","8/8"]') }}
     services:
       postgres:
         image: postgres:16
@@ -85,13 +82,14 @@ jobs:
       - name: Environment file
         run: cp .env.example .env
 
-      - name: What this push changed
+      - name: This share of what the push changed
         if: github.event_name == 'push'
         env:
           BEFORE: ${{ github.event.before }}
+          PART: ${{ matrix.part }}
         run: |
           git cat-file -e "$BEFORE^{commit}" 2>/dev/null || BEFORE=HEAD~1
-          scripts/mutants.sh --changed "$BEFORE"
+          scripts/mutants.sh --changed "$BEFORE" --part "$PART"
 
       - name: This share of the critical modules
         if: github.event_name != 'push'

@@ -119,7 +119,7 @@ Run `migrate` with `DATABASE_URL` set to the owner, then set the web server's an
 REQUIRE_STORAGE=1 cargo test --locked
 ```
 
-589 Rust tests, 101 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
+598 Rust tests, 101 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 

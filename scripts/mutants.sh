@@ -15,6 +15,7 @@
 #        scripts/mutants.sh access reentry     only those
 #        scripts/mutants.sh --changed REF      those changed since REF
 #        scripts/mutants.sh --part 2/6         the second of six shares of them
+#        scripts/mutants.sh --changed REF --part 1/4    a share of those changed
 #        scripts/mutants.sh --list             their names
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -50,25 +51,32 @@ relations     | related_documents
 names() { awk -F'|' 'NF == 2 { gsub(/ /, "", $1); print $1 }' <<<"$TESTS"; }
 tests_of() { awk -F'|' -v name="$1" 'NF == 2 { key = $1; gsub(/ /, "", key); if (key == name) print $2 }' <<<"$TESTS"; }
 
-case "${1:-}" in
-  --list) names; exit ;;
-  --changed)
-    changed="$(git diff --name-only "$2" HEAD)"
-    modules=()
-    for name in $(names); do
-      # A module is tried again when it or one of its tests changed.
-      for file in "src/$name.rs" $(tests_of "$name" | xargs -n1 printf 'tests/%s.rs '); do
-        if grep -qxF "$file" <<<"$changed"; then modules+=("$name"); break; fi
+mapfile -t modules < <(names)
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --list) names; exit ;;
+    --changed)
+      changed="$(git diff --name-only "$2" HEAD)"
+      touched=()
+      for name in "${modules[@]}"; do
+        # A module is tried again when it or one of its tests changed.
+        for file in "src/$name.rs" $(tests_of "$name" | xargs -n1 printf 'tests/%s.rs '); do
+          if grep -qxF "$file" <<<"$changed"; then touched+=("$name"); break; fi
+        done
       done
-    done
-    ;;
-  --part)
-    mapfile -t modules < <(names | awk -v part="${2%/*}" -v of="${2#*/}" 'NR % of == part % of')
-    ;;
-  "") mapfile -t modules < <(names) ;;
-  *) modules=("$@") ;;
-esac
-if [[ ${#modules[@]} -eq 0 ]]; then echo "No critical module changed."; exit; fi
+      modules=("${touched[@]}")
+      shift 2 ;;
+    --part)
+      share=()
+      for at in "${!modules[@]}"; do
+        if (( at % ${2#*/} == ${2%/*} - 1 )); then share+=("${modules[at]}"); fi
+      done
+      modules=("${share[@]}")
+      shift 2 ;;
+    *) modules=("$@"); break ;;
+  esac
+done
+if [[ ${#modules[@]} -eq 0 ]]; then echo "No critical module to try."; exit; fi
 
 WORK="$(mktemp -d)"
 trap 'git worktree remove --force "$WORK/repo" >/dev/null 2>&1; rm -rf "$WORK"' EXIT

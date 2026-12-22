@@ -2868,7 +2868,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 
 #### Q3 — Coverage and mutation testing
 
-**Status:** Partly done · **Starts in:** Stage 0 · **Decisions:** RK-77 · **Depends on:** Q1, Q2
+**Status:** Partly done · **Starts in:** Stage 0 · **Decisions:** RK-77, D-173 · **Depends on:** Q1, Q2
 
 **Objective:** Measure that tests reach the code, and prove they would catch a wrong change, not just run it.
 
@@ -2883,11 +2883,13 @@ This track makes sure bugs are caught before production: in the code, the featur
 - Front-end logic (for example the resumable uploader) measured with Vitest coverage (Q7).
 - Coverage is a floor, not a goal: a covered line without a meaningful assertion still fails mutation testing.
 
-**Done in W0.8:** `cargo llvm-cov` runs the tests in CI and `scripts/check.sh`; [`scripts/check-coverage.py`](../../scripts/check-coverage.py) fails the build below the floors. Lines: 94.6% overall; tenancy 98.0%, sign-in 96.6%, Inbox 96.7%, uploads 95.6%, scanning 95.5%, MFA 93.6% (its remaining lines map library errors that cannot be triggered). Writing the tests that raised these numbers from 89.2% found that brute-force lockout, sign-out and upload ownership had no tests. Branch coverage and mutation testing are still to come.
+**Done in W0.8:** `cargo llvm-cov` runs the tests in CI and `scripts/check.sh`; [`scripts/check-coverage.py`](../../scripts/check-coverage.py) fails the build below the floors. Lines: 94.6% overall; tenancy 98.0%, sign-in 96.6%, Inbox 96.7%, uploads 95.6%, scanning 95.5%, MFA 93.6% (its remaining lines map library errors that cannot be triggered). Writing the tests that raised these numbers from 89.2% found that brute-force lockout, sign-out and upload ownership had no tests.
+
+**Done (D-173):** `scripts/mutants.sh` changes the 23 critical modules one small change at a time, and a test must notice each. GitHub does it for what a push changed, and for all of it weekly (`.github/workflows/mutants.yml`). The first full run made over 700 changes and led to nine new tests and stronger checks in others: among them that failed sign-ins are counted for each address apart, that role changes and Version records take turns, and that a signed part address lasts 15 minutes. Three changes that cannot alter what the code does are listed with their reason. **Open:** branch coverage, which needs a nightly Rust compiler, and the critical code of later stages (search, Facts, the purge ledger), which joins as it is built.
 
 **Acceptance criteria**
 - [x] Coverage report in CI; thresholds enforced; the build fails below them (lines; branch coverage still to add).
-- [ ] Mutation testing runs in CI on critical code with zero unexplained survivors.
+- [x] Mutation testing runs in CI on critical code with zero unexplained survivors (`scripts/mutants.sh`, `.github/workflows/mutants.yml`, D-173).
 - [x] A list of the critical modules is kept in `TESTING.md` (§7) and reviewed at each stage.
 
 **Tests:** CI coverage and mutation jobs.
