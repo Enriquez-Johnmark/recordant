@@ -115,6 +115,10 @@ CRITICAL = {
     # someone a colleague's private filter, or a count of what they cannot
     # open. The rest is a filter that vanishes between two reads.
     "src/saved_filters.rs": 99.0,
+    # The Activity page and its export (W5.4), measured 2026-12-22.
+    "src/activity_list.rs": 0.0,
+    "src/activity_words.rs": 0.0,
+    "src/http/handlers/activity.rs": 0.0,
     "src/http/handlers/saved_filters.rs": 98.0,
     # Which Folder a sensitivity label suggests, and to whom (W2.6, D-157).
     # A gap here could name a Confidential Folder to someone. Measured 2026-12-22.

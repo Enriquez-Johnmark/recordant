@@ -102,7 +102,7 @@ These come from decisions and are not repeated on each item.
 | 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | Done: W2.1–W2.13 |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
-| 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1 is done, and W5.4 comes before Stage 3, by the owner's choice) |
+| 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1 and W5.4 are done, before Stage 3, by the owner's choice) |
 | 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | In progress (W6.1 and W6.2 come before Stage 3, by the owner's choice) |
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | Pending |
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
@@ -290,7 +290,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W5.1](#w51--hash-chain) | Hash chain | F5.7 | W2.4 | Done |
 | [W5.2](#w52--log-digest-and-nightly-verification) | Log digest and nightly verification | F5.8 | W5.1, W3.1 | Pending |
 | [W5.3](#w53--fixity-checks) | Fixity checks | F5.9 | W3.3 | Pending |
-| [W5.4](#w54--activity-page) | Activity page | F5.10 | W2.4, W2.9 | In progress (D-162) |
+| [W5.4](#w54--activity-page) | Activity page | F5.10 | W2.4, W2.9 | Done |
 | [W5.5](#w55--security-log-copy-and-retention) | Security log copy and retention | F5.11, F5.12 | W1.10 | Pending |
 | [W5.6](#w56--tamper-evident-claim-gate) | "Tamper-evident" claim gate | F5.13 | W5.1, W5.2 | Pending |
 
@@ -1488,21 +1488,23 @@ Goal: a tamper-evident log and fixity checks. The log writer itself was built in
 
 #### W5.4 — Activity page
 
-**Status:** In progress (D-162), built before Stage 3; starts once W2.13's per-Document activity reader is on `main`, whose wording it reuses · **Features:** F5.10 · **Decisions:** R20 7.11, D-056, D-060, D-162 · **Depends on:** W2.4, W2.9
+**Status:** Done (built before Stage 3, by the owner's choice) · **Features:** F5.10 · **Decisions:** R20 7.11, D-056, D-060, D-162 · **Depends on:** W2.4, W2.9
 
 **Objective:** Company admins see the company-wide log and can export it.
 
 **Scope (D-162):** for admins only; filters by person, kind, Document or Folder, and dates; CSV export (logged, at most 50,000 rows); entries about Confidential folders the admin can't open are left out, under one line that is always there.
 
 **Acceptance criteria**
-- [ ] An admin sees no entries for Confidential folders they aren't granted.
-- [ ] A View-only user sees no IP addresses or views on the page (moved from W2.4, D-147).
-- [ ] The CSV export matches the filtered list and is itself logged.
-- [ ] Times in the CSV state their zone (Asia/Manila, with the offset) (W1.12).
-- [ ] An admin without `export` sees no export button and gets a 403 from the export route (moved from W1.8).
-- [ ] The CSV export needs a recent password re-entry (W1.9, D-143).
+- [x] An admin sees no entries for Confidential folders they aren't granted.
+- [x] A View-only user sees no IP addresses or views on the page (moved from W2.4, D-147).
+- [x] The CSV export matches the filtered list and is itself logged.
+- [x] Times in the CSV state their zone (Asia/Manila, with the offset) (W1.12).
+- [x] An admin without `export` sees no export button and gets a 403 from the export route (moved from W1.8).
+- [x] The CSV export needs a recent password re-entry (W1.9, D-143).
 
-**Tests:** feature tests; leak test.
+**Built:** `/activity` for admins, with the filters, "Everything about this", and pages of 50 (`src/activity_list.rs`); the CSV (`POST /activity/export`), whose entry is committed before the file is given. The words of every entry are now in one place (`src/activity_words.rs`), read by a Document's page, this page and the CSV. Migration 0037 names the people who acted, those who left included.
+
+**Tests:** feature tests; leak test; `tests/browser/activity-flow.cjs`.
 
 #### W5.5 — Security log copy and retention
 
