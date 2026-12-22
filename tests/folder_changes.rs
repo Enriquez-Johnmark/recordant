@@ -417,16 +417,22 @@ async fn restricting_copies_the_list_and_lifting_it_drops_it(
         ]
     );
     // The copy and the drop are each in the log, grant by grant.
-    let on_leases: Vec<_> = logged(a, "folder.grant_changed")
+    // One change logs its grants in no order to rely on: ids made in the same
+    // millisecond sort by chance.
+    let mut on_leases: Vec<_> = logged(a, "folder.grant_changed")
         .await?
         .into_iter()
         .filter(|(folder, _, _)| *folder == leases)
         .map(|(_, _, payload)| (payload["old"].clone(), payload["new"].clone()))
         .collect();
+    assert_eq!(on_leases.len(), 4);
+    for change in on_leases.chunks_mut(2) {
+        change.sort_by_key(|(old, new)| (old.to_string(), new.to_string()));
+    }
     assert_eq!(
         on_leases,
         vec![
-            // In the order the grants were given: Staff's, then Maria's.
+            // Copied when it was restricted, and dropped when that was lifted.
             (Value::Null, json!("contribute")),
             (Value::Null, json!("view")),
             (json!("contribute"), Value::Null),
