@@ -46,7 +46,7 @@ Commands below run from the repository root.
 - Proof that each check can fail: `scripts/check-the-checks.sh`.
 - Tests: `cargo test --locked` (one file: `--test tenancy`). They need PostgreSQL, and the upload tests need the S3-compatible server; see `README.md`.
 - Rust: `cargo fmt`, `cargo clippy --locked --all-targets -- -D warnings`.
-- Browser flows: `scripts/browser-flows.sh [name ...]` (Q7, D-171); it empties the local database. A new screen gets its `tests/browser/<name>-flow.cjs`, which GitHub then runs with no other change.
+- Browser flows: `scripts/browser-flows.sh [name ...]` (Q7, D-171); it empties the local database. A new screen gets its `tests/browser/<name>-flow.cjs`, which GitHub then runs with no other change; it opens its browser with `launch` from `tests/browser/support/browser.cjs`, which also checks the console, and takes its pictures with `pictured`, which checks accessibility (D-172).
 - Front end: `npm run typecheck`, `npm test` (unit tests), `npm run lint` (oxlint), `npx vite build`.
 - App commands: `cargo run -- <command>`, for example `cargo run -- migrate` or `cargo run -- route:list`.
 

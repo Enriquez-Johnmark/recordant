@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { launch } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of saved filters (W2.12, D-160): Jose, Staff, opens the
 // built-in "No Official version" from its button, narrows the list, saves
@@ -85,7 +85,7 @@ async function signIn(p, email) {
       ${state ? `UPDATE version_states SET state = '${state}' WHERE version_id = '${id}';` : ''} COMMIT`);
   }
 
-  const b = await chromium.launch();
+  const b = await launch();
   console.log('screenshots in', dir);
   const errs = [];
   async function page(width = 1440, height = 900) {

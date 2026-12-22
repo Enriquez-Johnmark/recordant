@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { launch } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of Document types (W2.3, D-153): a company admin opens the
 // page from the sidebar, adds a type with aliases, is told a name another
@@ -60,7 +60,7 @@ async function signIn(p, email) {
        SELECT '${company}', u.id, r.id FROM users u JOIN roles r ON r.company_id = '${company}' AND r.name = 'Staff'
        WHERE u.email = 'jose@acme.test' ON CONFLICT DO NOTHING`);
 
-  const b = await chromium.launch();
+  const b = await launch();
   console.log('screenshots in', dir);
   const errs = [];
   async function page() {

@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { launch } = require('./support/browser.cjs');
 // Browser check of passkeys (W1.6, D-144), with Chrome's virtual
 // authenticator in place of a phone: the first sign-in offers a passkey
 // first and adds one under the name given; the next sign-in asks for it and
@@ -59,7 +59,7 @@ async function addPhone(p) {
 }
 
 (async () => {
-  const b = await chromium.launch();
+  const b = await launch();
   console.log('screenshots in', dir);
   const context = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: scale });
   const p = await context.newPage();

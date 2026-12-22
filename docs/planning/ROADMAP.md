@@ -3015,12 +3015,12 @@ This track makes sure bugs are caught before production: in the code, the featur
 
 **Acceptance criteria**
 - [x] Linting (oxlint) and stricter TypeScript in CI and `scripts/check.sh` (W0.8). They found a real bug: a failed upload lost its file name in the list.
-- [ ] Vitest tests for the uploader, including resume after a dropped part.
+- [x] Unit tests for the uploader, including resume after a dropped part (`resources/js/lib/uploader.test.ts`; in Node's test runner, not Vitest, D-172).
 - [x] The browser flows run in CI in Chromium, with phone sizes among them (`.github/workflows/browser.yml`, D-171). One had gone stale while they ran by hand, and running them on a slow machine found that a refused Contact or Project form left focus behind.
-- [ ] The same in Firefox and WebKit.
+- [ ] The same in Firefox and WebKit: built, and run on demand until every flow passes there (D-172).
 - [x] Accessibility and console-error checks in every end-to-end test: each page a flow takes a picture of goes through axe, and an error in the console fails the flow. The first run over the older pages found faint notices and Inbox rows, an upload bar without a name, and buttons that pointed at a form not yet there; all fixed.
 
-**Tests:** Vitest; Playwright; axe.
+**Tests:** Node's test runner; Playwright; axe.
 
 #### Q8 — Release safety and production verification
 

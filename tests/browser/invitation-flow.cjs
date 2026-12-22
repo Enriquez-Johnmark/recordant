@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { launch } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of invitations (W1.4, D-145): staff invite a new company's
 // first admin from the console; she opens the link, chooses a password and
@@ -61,7 +61,7 @@ async function enrol(p, to) {
 }
 
 (async () => {
-  const b = await chromium.launch();
+  const b = await launch();
   console.log('screenshots in', dir);
   const errs = [];
   async function page(width = 1440, height = 900) {

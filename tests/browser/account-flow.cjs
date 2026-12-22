@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { launch } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of the Account page (W1.7, D-141): staff signed in on two
 // devices see both, sign out the other behind their password (a wrong one is
@@ -63,7 +63,7 @@ async function signIn(p, email, secret) {
 }
 
 (async () => {
-  const b = await chromium.launch();
+  const b = await launch();
   console.log('screenshots in', dir);
   const errs = [];
   const desktop = { width: 1440, height: 900 };

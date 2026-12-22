@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { launch } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of the Folder list (W2.13, D-158): Jose, Staff, who
 // contributes to Finance, reads its Documents newest first with where each
@@ -95,7 +95,7 @@ async function signIn(p, email) {
   version('A1', '01KC0000000000000000DCM101', 'official'); version('A2', '01KC0000000000000000DCM101');
   version('B1', '01KC0000000000000000DCM102', 'official'); version('C1', '01KC0000000000000000DCM103');
 
-  const b = await chromium.launch();
+  const b = await launch();
   console.log('screenshots in', dir);
   const errs = [];
   async function page(width = 1440, height = 900) {

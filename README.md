@@ -119,7 +119,7 @@ Run `migrate` with `DATABASE_URL` set to the owner, then set the web server's an
 REQUIRE_STORAGE=1 cargo test --locked
 ```
 
-579 Rust tests, 92 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
+579 Rust tests, 101 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -141,7 +141,7 @@ npx playwright install chromium
 scripts/browser-flows.sh
 ```
 
-Names after it run only those (`scripts/browser-flows.sh inbox contacts`), and `FLOWS_DIR` says where screenshots and logs go. GitHub runs them all on every push to `main`: [`.github/workflows/browser.yml`](.github/workflows/browser.yml) (Q7, D-171). What each one does, and how to run it by hand, follows.
+Names after it run only those (`scripts/browser-flows.sh inbox contacts`), `FLOWS_DIR` says where screenshots and logs go, and `BROWSER` is `firefox` or `webkit` for another browser (Q7, D-172). GitHub runs them all on every push to `main`: [`.github/workflows/browser.yml`](.github/workflows/browser.yml) (Q7, D-171). What each one does, and how to run it by hand, follows.
 
 The Inbox check runs the whole flow (sign in, enrol MFA, upload with a dropped connection and a resume, scan on the worker, file, next item). It needs the web server, the worker, storage and the demo data:
 

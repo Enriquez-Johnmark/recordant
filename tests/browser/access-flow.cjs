@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { launch } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of "Why can I open this?" and "Everyone who can open it"
 // (W2.9, D-154): Jose, Staff, who also manages Finance through a grant of his
@@ -80,7 +80,7 @@ async function signIn(p, email) {
          FROM users u JOIN document_types t ON t.company_id = '${company}' AND t.preset_key = 'contract'
          WHERE u.email = 'demo@acme.test' ON CONFLICT DO NOTHING`));
 
-  const b = await chromium.launch();
+  const b = await launch();
   console.log('screenshots in', dir);
   const errs = [];
   async function page(width = 1440, height = 900) {

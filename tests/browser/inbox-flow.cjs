@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { launch } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // End-to-end check of D-122 criteria 1-4 in a real browser, against a running
 // web server, a separate queue worker and an S3-compatible server.
@@ -28,7 +28,7 @@ function totp(secret, t = Date.now()) {
 }
 
 (async () => {
-  const b = await chromium.launch();
+  const b = await launch({ expected: /Failed to load resource|recordant-quarantine/ });
   console.log('screenshots in', dir);
   const p = await b.newPage({ viewport: { width: 1360, height: 860 }, deviceScaleFactor: scale });
   const errs = []; p.on('pageerror', e => errs.push(e.message));

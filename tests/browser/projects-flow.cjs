@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { launch } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of Projects (W6.2, D-164): Jose, Staff, adds one with the
 // keyboard alone, choosing its Contact by part of the name, puts right what
@@ -67,7 +67,7 @@ async function signIn(p, email) {
               CASE name WHEN 'Staff' THEN 'contribute' ELSE 'view' END
        FROM roles WHERE company_id = '${company}' AND name IN ('Staff', 'Viewer')`);
 
-  const browser = await chromium.launch();
+  const browser = await launch();
   const problems = [];
   const open = async (viewport) => {
     const context = await browser.newContext({ viewport, deviceScaleFactor: scale });

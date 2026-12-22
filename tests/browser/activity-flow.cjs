@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { launch } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of the Activity page (W5.4, D-162): the demo user, an admin,
 // reads who did what, narrows it by kind, person, days and one Document,
@@ -93,7 +93,7 @@ function entry(by, action, kind, about, payload = {}, access = false) {
     entry('jose', 'document.downloaded', 'document', lease, {}, true),
   ]) sql(each);
 
-  const b = await chromium.launch();
+  const b = await launch();
   console.log('screenshots in', dir);
   const errs = [];
   async function page(width = 1440, height = 900) {

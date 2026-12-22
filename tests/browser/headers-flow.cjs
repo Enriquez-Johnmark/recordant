@@ -3,7 +3,7 @@
 //
 //   node tests/browser/headers-flow.cjs
 const http = require('node:http');
-const { chromium } = require('playwright');
+const { launch } = require('./support/browser.cjs');
 
 const app = process.env.APP_URL || 'http://localhost:8000';
 const check = (fine, what) => { if (!fine) throw new Error(`failed: ${what}`); console.log(`ok: ${what}`); };
@@ -24,7 +24,7 @@ const check = (fine, what) => { if (!fine) throw new Error(`failed: ${what}`); c
   await new Promise((ready) => { other.listen(0, '127.0.0.1', ready); });
   const elsewhere = `http://127.0.0.1:${other.address().port}`;
 
-  const b = await chromium.launch();
+  const b = await launch({ expected: /Content[- ]Security[- ]Policy/i });
   const p = await b.newPage();
   const blocked = [];
   p.on('console', (message) => { if (/Content Security Policy/i.test(message.text())) blocked.push(message.text()); });

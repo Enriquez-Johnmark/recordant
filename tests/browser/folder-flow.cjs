@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { launch } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of Folders (W2.7, D-151): a company admin opens the Folders
 // page from the sidebar, creates a Folder, gives a role access, marks a
@@ -75,7 +75,7 @@ async function signIn(p, email) {
        FROM users u JOIN document_types t ON t.company_id = '${company}' AND t.preset_key = 'contract', (VALUES ('01KC00000000000000000DCC01', 'Office lease 2026'), ('01KC00000000000000000DCC02', 'Supply agreement')) AS d (id, title)
        WHERE u.email = 'demo@acme.test' ON CONFLICT DO NOTHING`);
 
-  const b = await chromium.launch();
+  const b = await launch();
   console.log('screenshots in', dir);
   const errs = [];
   async function page() {

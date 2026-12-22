@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { launch } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of several companies (W1.5, D-146): someone in two companies
 // opens the switcher in the sidebar (by mouse and by keyboard), confirms the
@@ -49,7 +49,7 @@ function sql(query) { return execFileSync('psql', [db, '-At', '-c', query]).toSt
        SELECT '01KC0000000000000000DEM002', u.id, r.id FROM users u JOIN roles r ON r.company_id = '01KC0000000000000000DEM002' AND r.name = 'Staff'
        WHERE u.email = 'demo@acme.test' ON CONFLICT DO NOTHING`);
 
-  const b = await chromium.launch();
+  const b = await launch();
   console.log('screenshots in', dir);
   const errs = [];
   const context = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: scale });

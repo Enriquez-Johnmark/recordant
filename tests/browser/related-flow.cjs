@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { launch } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of related Documents and the out-of-date Draft (W9.2, D-166).
 // Jose, Staff, who contributes to Finance and manages Payroll, says from an
@@ -93,7 +93,7 @@ async function signIn(p, email) {
   version('C1', lease, 'official'); version('C2', lease); version('C3', lease);
   version('D1', addendum, 'official'); version('E1', salaries, 'official');
 
-  const b = await chromium.launch();
+  const b = await launch();
   console.log('screenshots in', dir);
   const errs = [];
   async function page(width = 1440, height = 900) {

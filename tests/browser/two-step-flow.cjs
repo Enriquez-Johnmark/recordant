@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { launch, browser } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of two-step sign-in (W1.6, D-144): the first sign-in
 // enrols an authenticator and shows ten recovery codes once (copy,
@@ -52,10 +52,11 @@ async function shownCodes(p) {
 }
 
 (async () => {
-  const b = await chromium.launch();
+  const b = await launch();
   console.log('screenshots in', dir);
   const context = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: scale, acceptDownloads: true });
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+  // Only Chromium lets a check read the clipboard back.
+  if (browser === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
   const p = await context.newPage();
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   p.on('console', m => m.type() === 'error' && errs.push(m.text()));
@@ -76,8 +77,8 @@ async function shownCodes(p) {
 
   await p.getByRole('button', { name: 'Copy' }).click();
   await p.getByRole('button', { name: 'Copied' }).waitFor();
-  const copied = await p.evaluate(() => navigator.clipboard.readText());
-  check(codes.every(c => copied.includes(c)), 'Copy puts every code on the clipboard');
+  const copied = browser === 'chromium' ? await p.evaluate(() => navigator.clipboard.readText()) : null;
+  if (copied !== null) check(codes.every(c => copied.includes(c)), 'Copy puts every code on the clipboard');
   const [download] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Download' }).click()]);
   const file = fs.readFileSync(await download.path(), 'utf8');
   check(download.suggestedFilename() === 'recordant-recovery-codes.txt' && codes.every(c => file.includes(c)), 'Download gives a text file of the codes');

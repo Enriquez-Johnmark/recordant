@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { launch } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of the staff console (W1.1, D-139): sign in as staff, the
 // empty state, the New company form and its errors, creating companies,
@@ -45,7 +45,7 @@ const companies = [
 ];
 
 (async () => {
-  const b = await chromium.launch();
+  const b = await launch();
   console.log('screenshots in', dir);
   const p = await b.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: scale });
   const errs = []; p.on('pageerror', e => errs.push(e.message));

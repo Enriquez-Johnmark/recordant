@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { launch } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of the Document page (W2.13, D-158) for each level. Jose,
 // Staff, who contributes to Finance, opens a lease from its Folder's list
@@ -107,7 +107,7 @@ async function signIn(p, email) {
   log(41, 'version.labels_changed', 'jose@acme.test', 'version', draft, { old: { revision_label: null }, new: { revision_label: 'Rev B' } });
   log(42, 'document.viewed', 'vera@acme.test', 'document', lease, {}, ", 1, '203.0.113.7', 'Chrome on Windows'");
 
-  const b = await chromium.launch();
+  const b = await launch();
   console.log('screenshots in', dir);
   const errs = [];
   async function page(width = 1440, height = 900) {

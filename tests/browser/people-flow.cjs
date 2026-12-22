@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { launch } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of the People, Roles and Company settings pages (W7.1,
 // D-165): the demo admin gives Jose another role with her password asked for
@@ -68,7 +68,7 @@ async function signIn(p, email) {
        SELECT '${company}', '01KC00000000000000000GRP01', '${board}', id, 'manage' FROM users WHERE email = 'jose@acme.test'`);
   sql(`UPDATE folders SET marked_confidential = true WHERE id = '${board}'`);
 
-  const b = await chromium.launch();
+  const b = await launch();
   console.log('screenshots in', dir);
   const jose = await b.newPage({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: scale });
   await signIn(jose, 'jose@acme.test');

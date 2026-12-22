@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { launch } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of Confidential folders (W2.8, D-152): Jose, Staff, who
 // manages Personnel, marks it Confidential after confirming in place. The
@@ -71,7 +71,7 @@ async function signIn(p, email) {
        FROM users u JOIN document_types t ON t.company_id = '${company}' AND t.preset_key = 'contract'
        WHERE u.email = 'jose@acme.test' ON CONFLICT DO NOTHING`);
 
-  const b = await chromium.launch();
+  const b = await launch();
   console.log('screenshots in', dir);
   const errs = [];
   async function page(width = 1440, height = 900) {

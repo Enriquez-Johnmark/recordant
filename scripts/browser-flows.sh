@@ -10,6 +10,7 @@
 # Usage: scripts/browser-flows.sh            every flow
 #        scripts/browser-flows.sh inbox ...  only those
 #        FLOWS_DIR=/tmp/x                    where screenshots and logs go
+#        BROWSER=firefox                     or webkit; Chromium when not given
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -72,16 +73,26 @@ if [[ ${#flows[@]} -eq 0 ]]; then
   for file in tests/browser/*-flow.cjs; do flow="${file##*/}"; flows+=("${flow%-flow.cjs}"); done
 fi
 
+# Flows that need what only Chromium has: its made-up passkey device.
+chromium_only=(passkey)
+browser="${BROWSER:-chromium}"
+
 failed=()
 for flow in "${flows[@]}"; do
   [[ -f "tests/browser/$flow-flow.cjs" ]] || stop "no flow called $flow"
+  if [[ "$browser" != chromium && " ${chromium_only[*]} " == *" $flow "* ]]; then
+    echo "left out in $browser: $flow"
+    continue
+  fi
   SECONDS=0
-  if run "$flow" > "$out/$flow.log" 2>&1; then
+  # A flow that ends without closing its browser was never asked
+  # for its errors (tests/browser/support/browser.cjs), so it has not passed.
+  if run "$flow" > "$out/$flow.log" 2>&1 && grep -q "^ok: no error in the browser's console" "$out/$flow.log"; then
     echo "ok: $flow (${SECONDS}s)"
   else
     echo "FAILED: $flow (${SECONDS}s)"
     failed+=("$flow")
-    tail -n 25 "$out/$flow.log"
+    tail -n 40 "$out/$flow.log"
     echo "-- the web server's last lines"
     tail -n 15 "$out/$flow-web.log" 2>/dev/null || true
   fi

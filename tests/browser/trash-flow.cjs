@@ -1,4 +1,4 @@
-const { chromium } = require('playwright');
+const { launch } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of Trash and permanent delete (W2.10, D-155): the demo admin
 // finds a trashed Document and one Version of another on the Trash page and
@@ -87,7 +87,7 @@ async function signIn(p, email) {
        WHERE document_id = '${lease}' AND version_id = (SELECT id FROM versions WHERE document_id = '${lease}' AND number = 2)`);
   sql(`UPDATE documents SET trashed_at = now(), trashed_by = (SELECT id FROM users WHERE email = 'jose@acme.test') WHERE id = '${permit}'`);
 
-  const b = await chromium.launch();
+  const b = await launch();
   console.log('screenshots in', dir);
   const errs = [];
   async function page(width = 1440, height = 900) {
