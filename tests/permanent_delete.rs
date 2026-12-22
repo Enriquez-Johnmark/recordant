@@ -12,7 +12,7 @@ use app::jobs::RemoveFiles;
 use app::models::User;
 use app::storage::Storage;
 use app::testing::{fixtures, reentered};
-use app::{abilities, activity, folders, reentry};
+use app::{abilities, activity, details, folders, reentry};
 use laravel::db;
 use laravel::queue;
 use laravel::str::{self, Ulid};
@@ -391,7 +391,7 @@ async fn an_erasure_blanks_every_earlier_entry(app: Application) -> laravel::Res
     let maria = &office.pair.both;
     let (document, v1, v2) = lease(&office);
     let deed = filed(a, office.contracts, "Deed of sale", maria.id).await?;
-    let post = async |uri: String, form: [(&'static str, String); 1]| {
+    let post = async |uri: String, form: &[(&'static str, String)]| {
         app.post(uri)
             .acting_as(maria)
             .with_session(in_a(&office))
@@ -399,20 +399,32 @@ async fn an_erasure_blanks_every_earlier_entry(app: Application) -> laravel::Res
             .await
             .assert_redirect();
     };
-    // A history with values in it: moved, marked, a Version deleted.
+    // A history with values in it: details changed (W2.5), moved, marked, a
+    // Version deleted.
+    let revision = details::of(a, maria.id, document).await?.revision;
+    let contract = fixtures::preset_type(a, "contract").await?;
+    post(
+        format!("/documents/{document}/details"),
+        &[
+            ("revision", revision.to_string()),
+            ("title", "Lease of Juan Dela Cruz".to_owned()),
+            ("document_type", contract.to_string()),
+        ],
+    )
+    .await;
     for id in [document, deed] {
         post(
             format!("/documents/{id}/move"),
-            [("folder", office.general.to_string())],
+            &[("folder", office.general.to_string())],
         )
         .await;
     }
     post(
         format!("/versions/{v2}/official"),
-        [("note", "For Juan Dela Cruz".to_owned())],
+        &[("note", "For Juan Dela Cruz".to_owned())],
     )
     .await;
-    post(format!("/versions/{v1}/trash"), [("note", String::new())]).await;
+    post(format!("/versions/{v1}/trash"), &[("note", String::new())]).await;
     delete(
         &app,
         &office,
@@ -444,13 +456,19 @@ async fn an_erasure_blanks_every_earlier_entry(app: Application) -> laravel::Res
         "a clean-up blanked something: {before:?}"
     );
     assert!(
+        before
+            .iter()
+            .any(|(action, _)| action == "document.details_changed"),
+        "the details never changed: {before:?}"
+    );
+    assert!(
         before.len() >= 6,
         "too short a history to mean anything: {before:?}"
     );
 
     post(
         format!("/documents/{document}/trash"),
-        [("note", String::new())],
+        &[("note", String::new())],
     )
     .await;
     delete(

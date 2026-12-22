@@ -105,6 +105,10 @@ CRITICAL = {
     # between the Folder check and the read.
     "src/details.rs": 99.0,
     "src/document_list.rs": 100.0,
+    # Trash and permanent delete (W2.10, D-155), measured 2026-12-22.
+    "src/trash.rs": 95.0,
+    "src/http/handlers/trash.rs": 95.0,
+    "src/jobs/remove_files.rs": 95.0,
 }
 
 
