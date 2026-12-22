@@ -19,6 +19,22 @@ pub fn app_with_storage() -> Application {
         .create()
 }
 
+/// The same storage, but a documents bucket that does not exist: every
+/// write of a clean file fails, and every reading of one.
+pub fn app_without_a_documents_bucket() -> Application {
+    app::testing::configure()
+        .with_envs([
+            ("STORAGE_ENDPOINT", ENDPOINT),
+            ("QUARANTINE_ACCESS_KEY_ID", "test"),
+            ("QUARANTINE_SECRET_ACCESS_KEY", "test"),
+            ("DOCUMENTS_ACCESS_KEY_ID", "test"),
+            ("DOCUMENTS_SECRET_ACCESS_KEY", "test"),
+            ("DOCUMENTS_BUCKET", "recordant-no-such-bucket"),
+            ("UPLOAD_PART_MIB", "5"),
+        ])
+        .create()
+}
+
 pub fn storage_running() -> bool {
     let up = std::net::TcpStream::connect("127.0.0.1:9000").is_ok();
     if !up {

@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use support::folders::logged;
 use support::security::{CHROME_ON_WINDOWS, rows};
-use support::storage::{app_with_storage, pdf, storage_running};
+use support::storage::{app_with_storage, app_without_a_documents_bucket, pdf, storage_running};
 use support::trash::trash_document;
 use tempfile::TempDir;
 
@@ -775,4 +775,30 @@ fn a_file_name_is_one_every_computer_takes() {
     ] {
         assert_eq!(export::safe_name(name), safe, "{name}");
     }
+}
+
+/// Storage that refuses is no missing file: the export stops, and nobody is
+/// told that a company's files are gone.
+#[laravel::test(app = app_without_a_documents_bucket)]
+async fn an_export_stops_when_storage_refuses(_app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    // Its Versions name files; no one has stored any.
+    let pair = look_alike::create().await?;
+    let folder = TempDir::new()?;
+    let begun = export::begin(pair.a.company, folder.path(), "maria@bookkeeping.test", WHY)
+        .await?
+        .expect("begun");
+    let config = laravel::config();
+    let refused = export::finish(begun, config.section::<Storage>()).await;
+    let Err(refused) = refused else {
+        panic!("it went on without the files");
+    };
+    assert!(
+        format!("{refused:?}").contains("NoSuchBucket"),
+        "{refused:?}"
+    );
+    assert!(!folder.path().join("manifest.json").exists());
+    Ok(())
 }

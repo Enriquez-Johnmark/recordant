@@ -41,13 +41,13 @@ security      | security_log log_retention sign_in_log console_log
 chain         | hash_chain
 activity      | activity activity_page activity_words document_page access_log roles factors invitations sign_in_log contacts
 versions      | versions version_states version_marking version_labels new_versions trash permanent_delete document_page inbox
-storage       | uploads versions signatures headers permanent_delete
+storage       | uploads versions signatures headers permanent_delete company_export
 trash         | trash trash_rules permanent_delete activity_words
 production    | production_check
 invitations   | invitations invitation_links invitation_records confidential_notices
 folders       | folder_changes folders folder_pages confidential_pages confidential_folders
 relations     | related_documents
-links         | links activity_words
+links         | links activity_words attaching
 attaching     | attaching
 export        | company_export
 csv           | company_export activity_page contacts

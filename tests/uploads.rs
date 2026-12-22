@@ -22,7 +22,9 @@ use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use support::storage::{ENDPOINT, app_with_storage, pdf, put_part, storage_running};
+use support::storage::{
+    ENDPOINT, app_with_storage, app_without_a_documents_bucket, pdf, put_part, storage_running,
+};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const MIB: usize = 1024 * 1024;
@@ -532,22 +534,6 @@ async fn a_file_refused_by_two_runs_is_refused_once(app: Application) -> laravel
     app.assert_database_count("activity_log", 1).await;
 
     Ok(())
-}
-
-/// The same storage, but a documents bucket that does not exist: every
-/// write of a clean file fails.
-fn app_without_a_documents_bucket() -> Application {
-    app::testing::configure()
-        .with_envs([
-            ("STORAGE_ENDPOINT", ENDPOINT),
-            ("QUARANTINE_ACCESS_KEY_ID", "test"),
-            ("QUARANTINE_SECRET_ACCESS_KEY", "test"),
-            ("DOCUMENTS_ACCESS_KEY_ID", "test"),
-            ("DOCUMENTS_SECRET_ACCESS_KEY", "test"),
-            ("DOCUMENTS_BUCKET", "recordant-no-such-bucket"),
-            ("UPLOAD_PART_MIB", "5"),
-        ])
-        .create()
 }
 
 /// Object before row (D-075, D-149): when storage refuses the clean file,

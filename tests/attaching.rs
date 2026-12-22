@@ -331,6 +331,24 @@ async fn fifty_to_a_page_and_past_the_end_is_the_last(app: Application) -> larav
     assert_eq!(titles(&last), ["Bill 50"]);
     assert_eq!(page("9").await, last);
     assert_eq!(page("0").await, first);
+
+    // Narrowed to a type, the total is of that type alone.
+    let contract = fixtures::preset_type(a, "contract").await?;
+    db::query!(
+        "UPDATE documents SET document_type_id = {contract}
+         WHERE company_id = {a} AND title IN ('Bill 01', 'Bill 02', 'Bill 03')"
+    )
+    .update()
+    .await?;
+    let three = page(&format!("1&type={contract}")).await;
+    assert_eq!(three["total"], json!(3));
+    // A page that is exactly full is the last.
+    db::query!("UPDATE documents SET trashed_at = now(), trashed_by = {jose} WHERE company_id = {a} AND title = 'Bill 50'")
+        .update()
+        .await?;
+    let full = page("2").await;
+    assert_eq!([&full["total"], &full["page"]], [50, 1]);
+    assert_eq!(titles(&full).len(), 50);
     Ok(())
 }
 
