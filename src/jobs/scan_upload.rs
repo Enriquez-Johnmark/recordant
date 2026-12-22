@@ -7,7 +7,9 @@
 //! log entry under the company guard. Rejected files stay in quarantine for review and expiry.
 //!
 //! A file sent as a new Version (W2.13, D-158) goes to its Document instead,
-//! if the person can still add one now that the checks are done.
+//! if the person can still add one now that the checks are done. One attached
+//! on a Contact's or a Project's page (W6.4, D-180) is filed at once, if it
+//! still can be, and otherwise waits in the Inbox.
 //!
 //! Not in the spike: the antivirus scan (ClamAV) and OCR. They slot in here,
 //! between hashing and the copy, in Stage 2 and Stage 4.
@@ -21,6 +23,7 @@ use tokio::io::AsyncWriteExt;
 
 use crate::access;
 use crate::activity::{self, Event};
+use crate::attaching;
 use crate::http::handlers::uploads::Upload;
 use crate::jobs::RemoveFiles;
 use crate::signatures;
@@ -279,8 +282,12 @@ impl ScanUpload {
                     size,
                 }
             };
-            activity::record(tx, company, Some(upload.user_id), &event)
-            .await
+            activity::record(tx, company, Some(upload.user_id), &event).await?;
+            if upload.for_document_id.is_none() {
+                let from = (upload.id, upload.user_id);
+                attaching::file(tx, company, from, document, &upload.filename).await?;
+            }
+            Ok(())
         })
         .await?;
 

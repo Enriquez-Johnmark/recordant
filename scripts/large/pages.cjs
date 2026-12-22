@@ -46,9 +46,12 @@ const everyone = (folder, document) => [
   ['/contacts', 'Supply '],
   ['/contacts?q=santos&role=client', 'Santos Supply'],
   [`/contacts/${id('CN', 7)}`, 'Supply 7'],
+  [`/contacts/${id('CN', 5)}`, '"link_types":'],
+  [`/contacts/${id('CN', 5)}?type=${type}&documents=2`, '"link_types":'],
   ['/projects', 'Works at Lot'],
   ['/projects?q=P-12&status=active', 'Works at Lot 12'],
   [`/projects/${id('PR', 7)}`, 'Works at Lot 7'],
+  [`/projects/${id('PR', 5)}`, '"link_types":'],
   ['/account', 'Person'],
 ];
 const readers = {

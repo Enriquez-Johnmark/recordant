@@ -107,6 +107,7 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("document_type.retired", Kind::Setup),
     ("document_type.restored", Kind::Setup),
     ("document_type.deleted", Kind::Setup),
+    ("document_type.default_folder_changed", Kind::Setup),
     ("document_type.field_added", Kind::Setup),
     ("document_type.field_changed", Kind::Setup),
     ("document_type.field_retired", Kind::Setup),
@@ -618,6 +619,12 @@ fn of_setup(entry: &Telling<'_>, names: &Names) -> Said {
         "document_type.retired" => Said::did(format!("retired {}", this_type())),
         "document_type.restored" => Said::did(format!("brought back {}", this_type())),
         "document_type.deleted" => Said::did(format!("deleted {}", this_type())),
+        "document_type.default_folder_changed" => Said::did(format!(
+            "changed the default Folder of {}{}{}",
+            this_type(),
+            place("from", names.folder(&values["old_folder_id"])),
+            place("to", names.folder(&values["new_folder_id"])),
+        )),
         "document_type.field_added" => Said::did(format!("added {} to {}", field(), of_type())),
         "document_type.field_changed" => Said::changing(
             format!(

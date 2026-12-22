@@ -4,6 +4,7 @@ pub mod activity;
 pub mod activity_list;
 pub mod activity_words;
 mod app;
+pub mod attaching;
 pub mod chain;
 pub mod company_settings;
 pub mod confidential;

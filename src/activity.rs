@@ -250,6 +250,14 @@ pub enum Event<'a> {
     },
     /// A Document type no Document had was deleted.
     DocumentTypeDeleted { document_type: Ulid, name: &'a str },
+    /// The Folder a Document type starts with when a file is attached to a
+    /// Contact or Project changed (W6.4, D-180); none for no Folder.
+    DefaultFolderChanged {
+        document_type: Ulid,
+        name: &'a str,
+        old: Option<Ulid>,
+        new: Option<Ulid>,
+    },
     /// A field was added to a Document type.
     TypeFieldAdded {
         document_type: Ulid,
@@ -858,6 +866,17 @@ impl Event<'_> {
                 "document_type",
                 Some(*document_type),
                 json!({ "name": name }),
+            ),
+            Self::DefaultFolderChanged {
+                document_type,
+                name,
+                old,
+                new,
+            } => (
+                "document_type.default_folder_changed",
+                "document_type",
+                Some(*document_type),
+                json!({ "name": name, "old_folder_id": old, "new_folder_id": new }),
             ),
             Self::DocumentTypeDeleted {
                 document_type,
@@ -1702,7 +1721,9 @@ async fn seen_among(
          LEFT JOIN uploads u
                 ON l.subject_type = 'upload' AND u.company_id = l.company_id AND u.id = l.subject_id
          LEFT JOIN documents ud ON ud.company_id = u.company_id AND ud.id = u.for_document_id
-         LEFT JOIN access seen_upload ON seen_upload.folder_id = ud.folder_id
+         -- One attached to a Contact or Project is for a Folder too (W6.4).
+         LEFT JOIN upload_attachments ua ON ua.company_id = u.company_id AND ua.upload_id = u.id
+         LEFT JOIN access seen_upload ON seen_upload.folder_id = coalesce(ud.folder_id, ua.folder_id)
          LEFT JOIN folders sf
                 ON l.subject_type = 'folder' AND sf.company_id = l.company_id AND sf.id = l.subject_id
          LEFT JOIN folders df
@@ -1735,7 +1756,7 @@ async fn seen_among(
                        ELSE seen.level_rank = 3 OR (seen.level_rank = 2 AND l.version IS NULL)
                    END
                    WHEN l.subject_type = 'upload' THEN u.id IS NOT NULL AND (u.user_id = {user_id} OR CASE
-                       WHEN u.for_document_id IS NULL THEN {reviewer}
+                       WHEN u.for_document_id IS NULL AND ua.upload_id IS NULL THEN {reviewer}
                        ELSE seen_upload.level_rank >= 2
                    END)
                    WHEN l.subject_type = 'folder' THEN seen.level_rank = 3 OR ({admin} AND CASE

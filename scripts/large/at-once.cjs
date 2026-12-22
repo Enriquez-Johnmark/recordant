@@ -252,6 +252,19 @@ async function session(browser, email) {
       const answers = await nine((send, i) => send('POST', `/documents/${document}/details`, { revision: before, title: `Saved ${i}`, document_type: type(document) }));
       return [answers, { 'one save counts': revision(document) === before + 1, 'one is logged': logged('document.details_changed', document) === 1 }];
     },
+    async 'one Document type given nine default Folders'() {
+      const type = ask(`SELECT id FROM document_types WHERE company_id = '${company}' ORDER BY id LIMIT 1`);
+      const folders = ask(`SELECT id FROM folders WHERE company_id = '${company}' AND acl_folder_id = id AND NOT restricted ORDER BY id LIMIT 9`).split('\n');
+      ask(`DELETE FROM document_type_folders WHERE company_id = '${company}' AND type_id = '${type}'`);
+      const before = ask(`SELECT coalesce(max(id), '') FROM activity_log WHERE company_id = '${company}'`);
+      const answers = await nine((send, i) => send('POST', `/document-types/${type}/folder`, { folder: folders[i] }));
+      const [olds, news] = ['old', 'new'].map((which) => ask(`SELECT coalesce(p.payload->>'${which}_folder_id', 'none') FROM activity_log l
+        JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
+        WHERE l.company_id = '${company}' AND l.id > '${before}' AND l.action = 'document_type.default_folder_changed' AND l.subject_id = '${type}'`).split('\n'));
+      const last = ask(`SELECT folder_id FROM document_type_folders WHERE company_id = '${company}' AND type_id = '${type}'`);
+      const steps = JSON.stringify([...olds, last].sort()) === JSON.stringify(['none', ...news].sort());
+      return [answers, { 'nine Folders to choose from': folders.length === 9, 'each change is logged': news.length === 9, 'each starts where the one before ended': steps }];
+    },
     async 'one Inbox item filed three times'() {
       const answers = [];
       let wrong = 0;

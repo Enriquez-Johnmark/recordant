@@ -451,6 +451,11 @@ fn a_folder_the_reader_cannot_open_is_left_out_and_nothing_says_so() {
         did("sensitivity.suggested_folder_changed", suggested),
         "changed the Folder suggested for Internal from Contracts"
     );
+    let default = json!({ "name": "Permit", "old_folder_id": contracts, "new_folder_id": hidden });
+    assert_eq!(
+        did("document_type.default_folder_changed", default),
+        "changed the default Folder of the Document type Permit from Contracts"
+    );
     // Nor does an id slip through anywhere.
     for (action, _) in ACTIONS {
         let values = json!({

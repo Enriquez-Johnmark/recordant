@@ -10,7 +10,9 @@
 //!
 //! An upload is for the Inbox, or, started with `start_version`, a new
 //! Version of a filed Document (W2.13, D-158), which needs Contribute on its
-//! Folder now and again when the checks are done (`jobs::ScanUpload`).
+//! Folder now and again when the checks are done (`jobs::ScanUpload`). Started
+//! on a Contact's or a Project's page (W6.4, D-180), it is filed directly in
+//! the Folder it names, under the same rule (`src/attaching.rs`).
 
 use aws_sdk_s3::error::{ProvideErrorMetadata, SdkError};
 use aws_sdk_s3::presigning::PresigningConfig;
@@ -26,10 +28,12 @@ use serde_json::{Value, json};
 
 use crate::abilities::{self, Ability};
 use crate::access::{self, Level};
+use crate::attaching::{self, Place};
 use crate::jobs::ScanUpload;
+use crate::links::{Chosen, To};
 use crate::models::User;
 use crate::storage::{PART_URL_LIFETIME, Storage, s3_error};
-use crate::tenancy;
+use crate::{contacts, projects, tenancy};
 
 const GONE: &str = "Storage no longer has this file. Send it again.";
 
@@ -71,7 +75,8 @@ pub struct Upload {
 pub struct Arriving {
     id: Ulid,
     filename: String,
-    /// `quarantined` while it is checked, or `rejected`.
+    /// `quarantined` while it is checked, or `rejected`; for a file attached
+    /// to a Contact or Project, `inbox` when it waits there instead.
     status: String,
     reject_reason: Option<String>,
 }
@@ -212,7 +217,7 @@ pub async fn start(
     let company = abilities::require(&session, user.id, Ability::Use)
         .await?
         .company;
-    open(company, user.id, &storage, &form, None).await
+    open(company, user.id, &storage, &form, For::Inbox).await
 }
 
 /// Start sending a new Version of a filed Document (W2.13, D-158).
@@ -230,7 +235,97 @@ pub async fn start_version(
         gate.document(tx, document, Level::Contribute).await
     })
     .await?;
-    open(company, user.id, &storage, &form, Some(document)).await
+    open(company, user.id, &storage, &form, For::Document(document)).await
+}
+
+/// A file to attach, and where it is filed: an id that is none of the
+/// company's is told so as one that does not fit.
+#[laravel::input]
+#[validate(authenticated)]
+pub struct Attached {
+    #[validate(required, max_length(255))]
+    filename: String,
+    #[validate(required, max_length(127))]
+    mime_type: String,
+    #[validate(min_value(1))]
+    size: i64,
+    #[serde(default)]
+    #[validate(max_length(26))]
+    document_type: Option<String>,
+    #[serde(default)]
+    #[validate(max_length(26))]
+    folder: Option<String>,
+    #[serde(default)]
+    #[validate(max_length(26))]
+    link_type: Option<String>,
+}
+
+/// Start attaching a file to a Contact (W6.4, D-180).
+pub async fn start_for_contact(
+    user: Authenticated<User>,
+    session: Session,
+    storage: Section<Storage>,
+    Params(contact): Params<Ulid>,
+    Valid(form): Valid<Attached>,
+) -> laravel::Result<Json<Value>> {
+    attach(&user, &session, &storage, (To::Contact, contact), form).await
+}
+
+/// Start attaching a file to a Project (W6.4, D-180).
+pub async fn start_for_project(
+    user: Authenticated<User>,
+    session: Session,
+    storage: Section<Storage>,
+    Params(project): Params<Ulid>,
+    Valid(form): Valid<Attached>,
+) -> laravel::Result<Json<Value>> {
+    attach(&user, &session, &storage, (To::Project, project), form).await
+}
+
+async fn attach(
+    user: &User,
+    session: &Session,
+    storage: &Storage,
+    (to, record): (To, Ulid),
+    form: Attached,
+) -> laravel::Result<Json<Value>> {
+    let company = abilities::require(session, user.id, Ability::Use)
+        .await?
+        .company;
+    let id = |typed: Option<String>| typed.and_then(|typed| typed.trim().parse().ok());
+    let place = Place {
+        document_type: id(form.document_type),
+        folder: id(form.folder),
+        link: Chosen {
+            to,
+            id: Some(record.to_string()),
+            link_type: form.link_type,
+        },
+    };
+    tenancy::within(company, async |tx| {
+        // Another company's, or a deleted one, is not there.
+        match to {
+            To::Contact => drop(contacts::find(tx, record, false).await?),
+            To::Project => drop(projects::find(tx, record).await?),
+        }
+        attaching::check(tx, user.id, &place).await
+    })
+    .await?;
+    let file = StartUpload {
+        filename: form.filename,
+        mime_type: form.mime_type,
+        size: form.size,
+    };
+    open(company, user.id, storage, &file, For::Place(&place)).await
+}
+
+/// What an upload is for.
+enum For<'a> {
+    Inbox,
+    /// A new Version of this Document.
+    Document(Ulid),
+    /// To be filed here directly.
+    Place(&'a Place),
 }
 
 async fn open(
@@ -238,7 +333,7 @@ async fn open(
     user: i64,
     storage: &Storage,
     form: &StartUpload,
-    document: Option<Ulid>,
+    goes: For<'_>,
 ) -> laravel::Result<Json<Value>> {
     if form.size > storage.max_size() {
         invalid!(size => "This file is too large.");
@@ -260,6 +355,10 @@ async fn open(
         .ok_or_else(|| laravel::Error::msg("storage returned no upload id"))?
         .to_owned();
 
+    let document = match goes {
+        For::Document(document) => Some(document),
+        For::Inbox | For::Place(_) => None,
+    };
     tenancy::within(company, async |tx| {
         db::query!(
             tx,
@@ -268,6 +367,9 @@ async fn open(
         )
         .insert()
         .await?;
+        if let For::Place(place) = goes {
+            attaching::keep(tx, company, user, id, place).await?;
+        }
         Ok(())
     })
     .await?;

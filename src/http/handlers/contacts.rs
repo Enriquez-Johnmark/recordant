@@ -11,10 +11,13 @@ use laravel::prelude::*;
 use laravel::str::Ulid;
 use serde::Serialize;
 
+use super::files::Files;
 use crate::abilities::{self, Ability};
+use crate::access;
 use crate::activity::{self, DocumentEntry};
 use crate::contact_import::{self, Choice, Preview};
 use crate::contacts::{self, Asked, Kind, Listed, Role, Sent, SentPerson};
+use crate::links::To;
 use crate::models::User;
 use crate::{projects, tenancy};
 
@@ -136,9 +139,22 @@ pub async fn find(
 #[laravel::query]
 pub struct Entries {
     entries: Option<String>,
+    /// The page of its Documents, and the Document type they are narrowed to
+    /// (W6.4).
+    documents: Option<String>,
+    #[serde(rename = "type")]
+    document_type: Option<String>,
 }
 
 impl Entries {
+    pub(super) fn documents(&self) -> (Option<Ulid>, i64) {
+        let document_type = self.document_type.as_deref();
+        (
+            document_type.and_then(|id| id.parse().ok()),
+            page_number(self.documents.as_deref()),
+        )
+    }
+
     pub(super) fn limit(&self) -> i64 {
         self.entries
             .as_deref()
@@ -188,29 +204,35 @@ pub async fn show(
 ) -> laravel::Result<Page> {
     let access = abilities::require(&session, user.id, Ability::Use).await?;
     let limit = showing.limit();
-    let (contact, projects, activity) = tenancy::within(access.company, async |tx| {
-        let can_change = contacts::may_change(tx, user.id, access.abilities).await?;
-        let contact = contacts::find(tx, id, can_change).await?;
-        let its = projects::Asked {
-            contact: Some(id),
-            status: projects::Shown::All,
-            q: None,
-        };
-        let (projects, total) = projects::list(tx, &its, 1, PROJECTS).await?;
-        let activity = if can_change {
-            Some(Activity::of(tx, "contact", id, limit).await?)
-        } else {
-            None
-        };
-        Ok((contact, Projects { projects, total }, activity))
-    })
-    .await?;
+    let user = user.id;
+    let (contact, projects, activity, files) =
+        access::within(access.company, user, async |tx, gate| {
+            let can_change = contacts::may_change(tx, user, access.abilities).await?;
+            let contact = contacts::find(tx, id, can_change).await?;
+            let its = projects::Asked {
+                contact: Some(id),
+                status: projects::Shown::All,
+                q: None,
+            };
+            let (projects, total) = projects::list(tx, &its, 1, PROJECTS).await?;
+            let activity = if can_change {
+                Some(Activity::of(tx, "contact", id, limit).await?)
+            } else {
+                None
+            };
+            let files = Files::of(tx, gate, user, (To::Contact, id), showing.documents()).await?;
+            Ok((contact, Projects { projects, total }, activity, files))
+        })
+        .await?;
     let can_change = activity.is_some();
     Ok(inertia::render(
         "contacts/Show",
         props! {
             contact => contact,
             projects => projects,
+            documents => files.documents,
+            attach => files.attach,
+            arriving => files.arriving,
             can_change => can_change,
             // Left out by name, so nothing tells the others of a log.
             if let Some(activity) = activity {

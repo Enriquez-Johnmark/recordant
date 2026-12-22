@@ -156,6 +156,11 @@ CRITICAL = {
     "src/links.rs": 99.0,
     "src/http/handlers/links.rs": 100.0,
     "src/http/handlers/link_types.rs": 98.0,
+    # Attaching a file to a Contact or Project (W6.4, D-180), measured
+    # 2026-12-23. A gap here could file into a Folder the person cannot open,
+    # or count a Document for someone who cannot.
+    "src/attaching.rs": 98.0,
+    "src/http/handlers/files.rs": 100.0,
     # Which Folder a sensitivity label suggests, and to whom (W2.6, D-157).
     # A gap here could name a Confidential Folder to someone. Measured 2026-12-22.
     "src/sensitivity.rs": 100.0,

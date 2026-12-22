@@ -160,6 +160,20 @@ BEGIN
            CASE WHEN of = 2 THEN pg_temp.made('PR', base + 1 + pg_temp.one_of(n, contacts / 2, 11)) END, first_user + 1
     FROM generate_series(1, many) n, generate_series(1, 2) of, link_types t
     WHERE t.company_id = company AND t.name = 'About' AND (of = 1 OR mod(n, 3) = 0);
+    -- One Contact and one Project have one in twenty of them besides.
+    INSERT INTO document_links (company_id, id, document_id, type_id, contact_id, project_id, created_by)
+    SELECT company, new_ulid(), pg_temp.made('DC', base + n), t.id, CASE WHEN of = 1 THEN pg_temp.made('CN', base + 5) END,
+           CASE WHEN of = 2 THEN pg_temp.made('PR', base + 5) END, first_user + 1
+    FROM generate_series(1, many, 20) n, generate_series(1, 2) of, link_types t
+    WHERE t.company_id = company AND t.name = 'Contract of';
+    -- One in ten was attached on a Contact's page, and every type starts with a Folder there.
+    INSERT INTO upload_attachments (company_id, upload_id, document_type_id, folder_id, link_type_id, contact_id)
+    SELECT company, pg_temp.made('VP', base + n), d.document_type_id, d.folder_id, t.id, pg_temp.made('CN', base + 1 + pg_temp.one_of(n, contacts, 10))
+    FROM generate_series(1, many, 10) n
+    JOIN documents d ON d.company_id = company AND d.id = pg_temp.made('DC', base + n)
+    JOIN link_types t ON t.company_id = company AND t.name = 'About';
+    INSERT INTO document_type_folders (company_id, type_id, folder_id)
+    SELECT company, id, pg_temp.made('FD', base + 1) FROM document_types WHERE company_id = company;
     COMMIT;
 END
 $$;

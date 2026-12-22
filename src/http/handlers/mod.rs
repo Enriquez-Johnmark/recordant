@@ -7,6 +7,7 @@ pub mod console;
 pub mod contacts;
 pub mod document_types;
 pub mod documents;
+pub mod files;
 pub mod folders;
 pub mod home;
 pub mod inbox;

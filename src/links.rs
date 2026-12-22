@@ -10,16 +10,18 @@
 //!   They can be removed, but it can no longer be chosen.
 //! - Each change is one entry on the Document alone. Nothing on a Contact, a
 //!   Project or a type says that Documents are linked to it: some of them
-//!   may be closed to the reader (D-056).
+//!   may be closed to the reader (D-056). Its page lists and counts the ones
+//!   its reader can open ([`documents`], W6.4).
 //! - Company admins keep the list of types. One is retired, never deleted.
 
 use laravel::db::{self, Transaction};
 use laravel::prelude::*;
 use laravel::str::{self, Ulid};
+use laravel::time::civil::Date;
 use laravel::validation::{InvalidInput, invalid};
 use serde::{Deserialize, Serialize};
 
-use crate::access::{self, Level};
+use crate::access::{self, Gate, Level, LinkedType, Seen};
 use crate::activity::{self, Event};
 use crate::forms::{blank, line};
 use crate::tenancy;
@@ -28,6 +30,8 @@ use crate::tenancy;
 pub const MOST: usize = 50;
 /// The most chosen at once while filing.
 pub const MOST_WHILE_FILING: usize = 10;
+/// How many Documents a page of a Contact's or Project's list holds.
+pub const PER_PAGE: i64 = 50;
 /// The most types a company has, retired ones too.
 pub const MOST_TYPES: i64 = 50;
 
@@ -48,6 +52,16 @@ pub const FOR_WHAT: &str = "Choose what it is for.";
 pub enum To {
     Contact,
     Project,
+}
+
+impl To {
+    /// `record` as a Contact's id or as a Project's.
+    pub(crate) const fn either(self, record: Ulid) -> (Option<Ulid>, Option<Ulid>) {
+        match self {
+            Self::Contact => (Some(record), None),
+            Self::Project => (None, Some(record)),
+        }
+    }
 }
 
 /// A Link as chosen in a form.
@@ -92,7 +106,7 @@ pub struct LinkType {
 }
 
 impl LinkType {
-    const fn is_for(&self, to: To) -> bool {
+    pub(crate) const fn is_for(&self, to: To) -> bool {
         match to {
             To::Contact => self.for_contacts,
             To::Project => self.for_projects,
@@ -123,6 +137,94 @@ pub(crate) async fn of(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Res
     )
     .select_as::<Linked>()
     .await
+}
+
+/// A Document on the page of a Contact or Project it is linked to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Its {
+    pub id: Ulid,
+    pub title: String,
+    pub type_name: String,
+    /// How it belongs: each of its Links' types, in one line.
+    pub link_types: String,
+    /// The path of its Folder, as far as the person can open it.
+    pub folder: String,
+    pub reference: Option<String>,
+    pub document_date: Option<Date>,
+    /// Where it stands in time: its document date or the day it was filed.
+    pub day: Date,
+    pub expired: bool,
+    pub official: bool,
+    pub waiting_draft: Option<i32>,
+}
+
+/// One page of the Documents linked to a Contact or Project (W6.4, D-180),
+/// all of it counted for one person.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ItsDocuments {
+    pub documents: Vec<Its>,
+    /// Every type among them, whatever type the list is narrowed to.
+    pub types: Vec<LinkedType>,
+    /// The type the list is narrowed to.
+    pub document_type: Option<Ulid>,
+    pub total: i64,
+    pub page: i64,
+    pub per_page: i64,
+}
+
+/// The Documents linked to `record` that the person of `gate` can open,
+/// newest first, narrowed to `document_type` when there are any of it.
+/// `seen` is every Folder they can open.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn documents(
+    tx: &mut Transaction<'_>,
+    gate: &Gate,
+    record: (To, Ulid),
+    seen: &[Seen],
+    document_type: Option<Ulid>,
+    page: i64,
+) -> laravel::Result<ItsDocuments> {
+    let types = gate.linked_types(tx, record).await?;
+    let document_type = document_type.filter(|id| types.iter().any(|one| one.id == *id));
+    let total: i64 = types
+        .iter()
+        .filter(|one| document_type.is_none_or(|id| one.id == id))
+        .map(|one| one.documents)
+        .sum();
+    let page = page.clamp(1, (total - 1).max(0) / PER_PAGE + 1);
+    let documents = gate
+        .linked(tx, record, document_type, (page, PER_PAGE))
+        .await?
+        .into_iter()
+        .map(|row| Its {
+            id: row.id,
+            title: row.title,
+            type_name: row.type_name,
+            link_types: row.link_types,
+            folder: seen
+                .iter()
+                .find(|folder| folder.id == row.folder_id)
+                .map(|folder| folder.path.clone())
+                .unwrap_or_default(),
+            reference: row.reference,
+            document_date: row.document_date,
+            day: row.day,
+            expired: row.expired,
+            official: row.official,
+            waiting_draft: row.waiting_draft,
+        })
+        .collect();
+    Ok(ItsDocuments {
+        documents,
+        types,
+        document_type,
+        total,
+        page,
+        per_page: PER_PAGE,
+    })
 }
 
 /// Every Link type of the company, the retired ones last.
@@ -219,10 +321,7 @@ async fn link(
         Ok(fitting) => fitting,
         Err(refusal) => return Ok(Err(refusal)),
     };
-    let (contact, project) = match chosen.to {
-        To::Contact => (Some(record), None),
-        To::Project => (None, Some(record)),
-    };
+    let (contact, project) = chosen.to.either(record);
     let id = str::ulid();
     let added = db::query!(
         tx,

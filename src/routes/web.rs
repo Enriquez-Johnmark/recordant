@@ -139,6 +139,10 @@ pub fn routes(route: &mut Router) {
                 route.post("/document-types/{type}", document_types::update);
                 route.post("/document-types/{type}/retired", document_types::retire);
                 route.delete("/document-types/{type}", document_types::destroy);
+                route.post(
+                    "/document-types/{type}/folder",
+                    document_types::default_folder,
+                );
                 route.post("/document-types/{type}/fields", document_types::store_field);
                 route.post(
                     "/document-types/{type}/field-order",
@@ -174,6 +178,7 @@ pub fn routes(route: &mut Router) {
                 route.post("/contacts/{contact}", contacts::update);
                 route.delete("/contacts/{contact}", contacts::destroy);
                 route.post("/contacts/{contact}/restore", contacts::restore);
+                route.post("/contacts/{contact}/files", uploads::start_for_contact);
                 route.get("/projects", projects::index);
                 route.post("/projects", projects::store);
                 route.get("/projects/find", projects::find);
@@ -183,6 +188,7 @@ pub fn routes(route: &mut Router) {
                 route.post("/projects/{project}", projects::update);
                 route.delete("/projects/{project}", projects::destroy);
                 route.post("/projects/{project}/restore", projects::restore);
+                route.post("/projects/{project}/files", uploads::start_for_project);
                 route.get("/folders", folders::show);
                 route.post("/folders", folders::store);
                 // Saved filters of the Folder list (W2.12, D-160).

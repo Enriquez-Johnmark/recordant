@@ -373,6 +373,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     (
         "POST",
+        "/document-types/{type}/folder",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
         "/document-types/{type}/fields",
         Sweep::ForeignIds,
         Some(Ability::Admin),
@@ -484,6 +490,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::ForeignIds,
         Some(Ability::Admin),
     ),
+    (
+        "POST",
+        "/contacts/{contact}/files",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
     ("GET", "/projects", Sweep::OnlyOwn, Some(Ability::Use)),
     (
         "POST",
@@ -531,6 +543,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         "/projects/{project}/restore",
         Sweep::ForeignIds,
         Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/projects/{project}/files",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
     ),
     ("GET", "/folders", Sweep::OnlyOwn, Some(Ability::Use)),
     (
@@ -1187,6 +1205,15 @@ async fn call_as(
                 .form([("revision_label", "Taken over")])
                 .await
         }
+        ("POST", "/document-types/{type}/folder") => {
+            // One of the company's own, so only the type is another's.
+            let general = fixtures::general(company).await.expect("a General Folder");
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("folder", general.to_string())])
+                .await
+        }
         ("POST", "/suggested-folders") => {
             app.post(uri)
                 .acting_as(person)
@@ -1221,7 +1248,13 @@ async fn call_as(
                 .with_session(session)
                 .await
         }
-        ("POST", "/uploads" | "/documents/{document}/versions") => {
+        (
+            "POST",
+            "/uploads"
+            | "/documents/{document}/versions"
+            | "/contacts/{contact}/files"
+            | "/projects/{project}/files",
+        ) => {
             app.post(uri)
                 .acting_as(person)
                 .with_session(session)
@@ -1489,6 +1522,8 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'types', (SELECT json_agg(t ORDER BY t.id) FROM document_types t WHERE t.company_id = {company}),
             'fields', (SELECT json_agg(f ORDER BY f.id) FROM document_type_fields f WHERE f.company_id = {company}),
             'suggestions', (SELECT json_agg(s ORDER BY s.sensitivity) FROM sensitivity_folders s WHERE s.company_id = {company}),
+            'type_folders', (SELECT json_agg(f ORDER BY f.type_id) FROM document_type_folders f WHERE f.company_id = {company}),
+            'attachments', (SELECT json_agg(t ORDER BY t.upload_id) FROM upload_attachments t WHERE t.company_id = {company}),
             'filters', (SELECT json_agg(f ORDER BY f.id) FROM saved_filters f WHERE f.company_id = {company}),
             'links', (SELECT json_agg(l ORDER BY l.id) FROM document_links l WHERE l.company_id = {company}),
             'link_types', (SELECT json_agg(t ORDER BY t.id) FROM link_types t WHERE t.company_id = {company}),

@@ -3,7 +3,8 @@
 //! and their fields. Admins only (403 for anyone else); another company's
 //! type or field is not found (404). No password re-entry: a type changes
 //! nobody's access. The Folder each sensitivity label suggests when filing
-//! is chosen here too (W2.6, D-157).
+//! is chosen here too (W2.6, D-157), and the one each type starts with when a
+//! file is attached to a Contact or Project (W6.4, D-180).
 
 use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
@@ -12,6 +13,7 @@ use laravel::str::Ulid;
 use laravel::validation::invalid;
 
 use crate::abilities::{self, Ability};
+use crate::attaching;
 use crate::document_types::{self, Kind};
 use crate::models::User;
 use crate::sensitivity::{self, Sensitivity};
@@ -29,11 +31,12 @@ pub async fn index(
     Query(selection): Query<Selection>,
 ) -> laravel::Result<Page> {
     let access = abilities::require(&session, user.id, Ability::Admin).await?;
-    let (types, folders, suggestions) = tenancy::within(access.company, async |tx| {
+    let (types, folders, suggestions, defaults) = tenancy::within(access.company, async |tx| {
         let types = document_types::all(tx).await?;
         let folders = sensitivity::choices(tx, user.id).await?;
         let suggestions = sensitivity::suggestions(tx, &folders).await?;
-        Ok((types, folders, suggestions))
+        let defaults = attaching::defaults_for_admin(tx, &folders).await?;
+        Ok((types, folders, suggestions, defaults))
     })
     .await?;
     // A type the company does not have is passed over, as if not asked for.
@@ -48,6 +51,7 @@ pub async fn index(
             currencies => document_types::CURRENCIES,
             folders => folders,
             suggestions => suggestions,
+            default_folders => defaults,
         },
     ))
 }
@@ -287,6 +291,39 @@ pub struct SuggestedFolder {
     folder: Option<String>,
 }
 
+#[laravel::input]
+#[validate(authenticated)]
+pub struct DefaultFolder {
+    /// Blank for none.
+    #[serde(default)]
+    #[validate(max_length(26))]
+    folder: Option<String>,
+}
+
+/// The Folder a file of this type starts with when it is attached to a
+/// Contact or Project (W6.4, D-180).
+pub async fn default_folder(
+    user: Authenticated<User>,
+    session: Session,
+    Params(id): Params<Ulid>,
+    Valid(form): Valid<DefaultFolder>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    let folder = chosen_folder(form.folder.as_deref())?;
+    attaching::set_default(access.company, user.id, id, folder).await?;
+    inertia::flash("status", "Default Folder saved.")?;
+    Ok(to_type(id))
+}
+
+/// The Folder's id as a form sends it; none when blank.
+fn chosen_folder(typed: Option<&str>) -> laravel::Result<Option<Ulid>> {
+    match typed.map(str::parse::<Ulid>) {
+        None => Ok(None),
+        Some(Ok(folder)) => Ok(Some(folder)),
+        Some(Err(_)) => invalid!(folder => sensitivity::NOT_A_CHOICE),
+    }
+}
+
 /// The Folder a sensitivity label suggests when filing (W2.6, D-157).
 pub async fn suggest_folder(
     user: Authenticated<User>,
@@ -294,11 +331,7 @@ pub async fn suggest_folder(
     Valid(form): Valid<SuggestedFolder>,
 ) -> laravel::Result<Redirect> {
     let access = abilities::require(&session, user.id, Ability::Admin).await?;
-    let folder = match form.folder.as_deref().map(str::parse::<Ulid>) {
-        None => None,
-        Some(Ok(folder)) => Some(folder),
-        Some(Err(_)) => invalid!(folder => sensitivity::NOT_A_CHOICE),
-    };
+    let folder = chosen_folder(form.folder.as_deref())?;
     sensitivity::suggest(access.company, user.id, form.sensitivity, folder).await?;
     inertia::flash("status", "Suggested Folder saved.")?;
     Ok(Redirect::back())

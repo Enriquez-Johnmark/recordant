@@ -33,6 +33,7 @@ use serde_json::{Map, Value};
 
 use crate::details::{self, PaperOriginal};
 use crate::document_list::{Filter, Listed, Order, Recorded, Wanted};
+use crate::links::To;
 use crate::security::{self, Event, Reason};
 use crate::sensitivity::Sensitivity;
 use crate::tenancy;
@@ -219,6 +220,85 @@ impl Gate {
                       lower(o.title), o.id"
         )
         .select_as::<RelatedRow>()
+        .await
+    }
+
+    /// The Documents linked to a Contact or a Project that the person can
+    /// open, by type, with how many each type has (W6.4, D-180). One they
+    /// cannot open is left out inside the query, so no number tells of it.
+    pub(crate) async fn linked_types(
+        &self,
+        tx: &mut Transaction<'_>,
+        (to, record): (To, Ulid),
+    ) -> laravel::Result<Vec<LinkedType>> {
+        let user = self.user;
+        let (contact, project) = to.either(record);
+        db::query!(
+            tx,
+            "WITH a AS MATERIALIZED (SELECT folder_id FROM folder_access({user}))
+             SELECT t.id, t.name, count(*) AS documents
+             FROM (SELECT DISTINCT l.document_id FROM document_links l
+                   WHERE l.contact_id = {contact} OR l.project_id = {project}) l
+             JOIN documents d ON d.id = l.document_id
+             JOIN a ON a.folder_id = d.folder_id
+             JOIN document_types t ON t.company_id = d.company_id AND t.id = d.document_type_id
+             WHERE d.trashed_at IS NULL
+             GROUP BY t.id, t.name
+             ORDER BY lower(t.name), t.id"
+        )
+        .select_as::<LinkedType>()
+        .await
+    }
+
+    /// Page `page` (from 1) of those Documents, of one type or of every one,
+    /// newest first: by the document date, or by the day it was filed in
+    /// Manila when it has none (W6.4, D-180).
+    pub(crate) async fn linked(
+        &self,
+        tx: &mut Transaction<'_>,
+        (to, record): (To, Ulid),
+        document_type: Option<Ulid>,
+        (page, per_page): (i64, i64),
+    ) -> laravel::Result<Vec<LinkedRow>> {
+        let user = self.user;
+        let (contact, project) = to.either(record);
+        let today = details::today()?;
+        let skip = (page - 1) * per_page;
+        let drafts_from = Level::Contribute.rank();
+        db::query!(
+            tx,
+            "WITH a AS MATERIALIZED (SELECT folder_id, level_rank FROM folder_access({user})),
+             l AS (SELECT l.document_id, array_to_string(array_agg(t.name ORDER BY lower(t.name)), ', ') AS link_types
+                   FROM document_links l
+                   JOIN link_types t ON t.company_id = l.company_id AND t.id = l.type_id
+                   WHERE l.contact_id = {contact} OR l.project_id = {project}
+                   GROUP BY l.document_id)
+             SELECT d.id, d.title, t.name AS type_name, l.link_types, d.folder_id, d.reference,
+                    d.document_date, k.day, coalesce(d.expiry_date < {today}, false) AS expired,
+                    v.official IS NOT NULL AS official,
+                    -- Only Contribute is told of a Draft (D-053, D-158).
+                    CASE WHEN a.level_rank >= {drafts_from} AND v.draft > coalesce(v.official, 0)
+                         THEN v.draft END AS waiting_draft
+             FROM l
+             JOIN documents d ON d.id = l.document_id
+             JOIN a ON a.folder_id = d.folder_id
+             JOIN document_types t ON t.company_id = d.company_id AND t.id = d.document_type_id
+             CROSS JOIN LATERAL (
+                 SELECT coalesce(d.document_date, (coalesce(d.filed_at, d.created_at) AT TIME ZONE 'Asia/Manila')::date) AS day
+             ) k
+             CROSS JOIN LATERAL (
+                 SELECT max(n.number) FILTER (WHERE s.state = 'official') AS official,
+                        max(n.number) FILTER (WHERE s.state = 'draft') AS draft
+                 FROM version_states s
+                 JOIN versions n ON n.company_id = s.company_id AND n.id = s.version_id
+                 WHERE s.company_id = d.company_id AND s.document_id = d.id AND s.trashed_at IS NULL
+             ) v
+             WHERE d.trashed_at IS NULL
+               AND ({document_type}::text IS NULL OR d.document_type_id = {document_type})
+             ORDER BY k.day DESC, lower(d.title), d.id
+             LIMIT {per_page} OFFSET {skip}"
+        )
+        .select_as::<LinkedRow>()
         .await
     }
 
@@ -409,6 +489,33 @@ impl Gate {
         .select_as::<Listed>()
         .await
     }
+}
+
+/// How many Documents of a type are linked to a Contact or Project, for one
+/// person, as [`Gate::linked_types`] gives it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, db::FromRow)]
+pub struct LinkedType {
+    pub id: Ulid,
+    pub name: String,
+    pub documents: i64,
+}
+
+/// A Document linked to a Contact or Project, as [`Gate::linked`] gives it.
+#[derive(db::FromRow)]
+pub(crate) struct LinkedRow {
+    pub id: Ulid,
+    pub title: String,
+    pub type_name: String,
+    /// How it belongs: each of its Links' types, in one line.
+    pub link_types: String,
+    pub folder_id: Ulid,
+    pub reference: Option<String>,
+    pub document_date: Option<Date>,
+    /// Where it stands in time: the document date or the day it was filed.
+    pub day: Date,
+    pub expired: bool,
+    pub official: bool,
+    pub waiting_draft: Option<i32>,
 }
 
 /// A Document related to another, and how, as [`Gate::related`] gives it.

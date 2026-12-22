@@ -241,6 +241,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("document_links", "DELETE,INSERT,SELECT"),
         // Added and removed, never changed (W9.2, D-166).
         ("document_relations", "DELETE,INSERT,SELECT"),
+        // The Folder a type starts with: its Folder alone may change (W6.4).
+        ("document_type_folders", "DELETE,INSERT,SELECT"),
         // Document types and their fields (W2.3, D-153): written through
         // the columns below, so a preset key is never set by the app.
         ("document_type_fields", "DELETE,SELECT"),
@@ -275,6 +277,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // The Folder a label suggests (W2.6): its Folder alone may change.
         ("sensitivity_folders", "DELETE,INSERT,SELECT"),
         ("sessions", rw),
+        // Where a file was sent never changes (W6.4, D-180).
+        ("upload_attachments", "INSERT,SELECT"),
         ("uploads", rw),
         ("users", rw),
         // A Version's state: added as a Draft with each Version, then moved
@@ -300,6 +304,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge document_links: DELETE,SELECT".to_owned(),
         "recordant_purge document_relations: DELETE,SELECT".to_owned(),
         "recordant_purge document_type_fields: DELETE,SELECT".to_owned(),
+        "recordant_purge document_type_folders: DELETE,SELECT".to_owned(),
         "recordant_purge document_types: DELETE,SELECT".to_owned(),
         // Permanent delete from Trash (W2.10, D-155).
         "recordant_purge documents: DELETE,SELECT".to_owned(),
@@ -312,6 +317,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // Only rows past their 2 years, by policy and trigger (W5.5, D-168).
         "recordant_purge security_log: DELETE".to_owned(),
         "recordant_purge sensitivity_folders: DELETE,SELECT".to_owned(),
+        "recordant_purge upload_attachments: DELETE,SELECT".to_owned(),
         "recordant_purge uploads: DELETE,SELECT".to_owned(),
         "recordant_purge version_states: DELETE,SELECT".to_owned(),
         "recordant_purge versions: DELETE,SELECT".to_owned(),

@@ -1,0 +1,335 @@
+//! Attaching a file on a Contact's or a Project's page (W6.4, D-113, D-120,
+//! D-180): the file is filed directly once it is checked, not through the
+//! Inbox, with the Document type, Folder and Link its uploader chose.
+//!
+//! - It takes Contribute on the Folder, asked when the upload starts and
+//!   again when the checks are done, as for a new Version (D-158).
+//! - What no longer fits by then loses nothing: the file waits in the Inbox
+//!   as an ordinary upload does.
+//! - Until it is filed only its uploader is told of it, on that page: its
+//!   Folder may be closed to an Inbox reviewer.
+//! - An admin may give a type the Folder it starts with. The page offers it
+//!   only to someone who can file there, so its name never leaks.
+
+use std::collections::BTreeMap;
+
+use laravel::db::{self, Transaction};
+use laravel::str::Ulid;
+use laravel::validation::{InvalidInput, invalid};
+use serde_json::json;
+
+use crate::access::{self, Level, Seen};
+use crate::activity::{self, Event};
+use crate::details::Standard;
+use crate::document_types::{self, DocumentType};
+use crate::links::{self, Chosen, To};
+use crate::sensitivity::{self, Choice, NOT_A_CHOICE};
+use crate::tenancy;
+use crate::versions::{self, Labels};
+
+/// What a Folder is told that is not there, closed to the person, or one
+/// they cannot file in: the same for each.
+pub const CHOOSE_FOLDER: &str = "Choose a Folder you can file in.";
+
+/// Where a file goes, as its uploader chose.
+pub struct Place {
+    pub document_type: Option<Ulid>,
+    pub folder: Option<Ulid>,
+    pub link: Chosen,
+}
+
+/// A place that fits, held until the transaction ends.
+struct Fit {
+    document_type: DocumentType,
+    folder: Ulid,
+    link_type: Ulid,
+    record: Ulid,
+}
+
+/// `place` when `user` may file there now, or what is wrong with it.
+async fn fit(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    place: &Place,
+) -> laravel::Result<Result<Fit, links::Refusal>> {
+    if let Some(id) = place.document_type {
+        document_types::keep(tx, id).await?;
+    }
+    let offered = document_types::offered(tx).await?;
+    let Some(document_type) = offered
+        .into_iter()
+        .find(|one| Some(one.id) == place.document_type)
+    else {
+        return Ok(Err(("document_type", document_types::NOT_OFFERED)));
+    };
+    let Some(folder) = place.folder else {
+        return Ok(Err(("folder", CHOOSE_FOLDER)));
+    };
+    access::keep_folder(tx, folder).await?;
+    if access::level(tx, user, folder)
+        .await?
+        .is_none_or(|level| level < Level::Contribute)
+    {
+        return Ok(Err(("folder", CHOOSE_FOLDER)));
+    }
+    Ok(links::fitting(tx, &place.link)
+        .await?
+        .map(|(link_type, record)| Fit {
+            document_type,
+            folder,
+            link_type: link_type.id,
+            record,
+        }))
+}
+
+/// Refuse to start sending a file to `place` when `user` may not file there.
+///
+/// # Errors
+///
+/// Returns a form error for what does not fit, or the database's error.
+pub async fn check(tx: &mut Transaction<'_>, user: i64, place: &Place) -> laravel::Result<()> {
+    if let Err((field, message)) = fit(tx, user, place).await? {
+        let mut errors = InvalidInput::new();
+        errors.add(field.to_owned(), message.to_owned());
+        return Err(errors.into());
+    }
+    Ok(())
+}
+
+/// Keep `place` with the `upload` just started, in the same transaction.
+///
+/// # Errors
+///
+/// As [`check`].
+pub async fn keep(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    user: i64,
+    upload: Ulid,
+    place: &Place,
+) -> laravel::Result<()> {
+    let fit = match fit(tx, user, place).await? {
+        Ok(fit) => fit,
+        Err((field, message)) => {
+            let mut errors = InvalidInput::new();
+            errors.add(field.to_owned(), message.to_owned());
+            return Err(errors.into());
+        }
+    };
+    let (contact, project) = place.link.to.either(fit.record);
+    db::query!(
+        tx,
+        "INSERT INTO upload_attachments (company_id, upload_id, document_type_id, folder_id,
+                                         link_type_id, contact_id, project_id)
+         VALUES ({company}, {upload}, {fit.document_type.id}, {fit.folder}, {fit.link_type},
+                 {contact}, {project})"
+    )
+    .insert()
+    .await?;
+    Ok(())
+}
+
+#[derive(db::FromRow)]
+struct PlaceRow {
+    document_type_id: Option<Ulid>,
+    folder_id: Option<Ulid>,
+    link_type_id: Ulid,
+    contact_id: Option<Ulid>,
+    project_id: Option<Ulid>,
+}
+
+/// File `document`, just made from `upload` and still in the Inbox, where the
+/// upload was sent. Gives false, and leaves it in the Inbox, when that no
+/// longer fits or the upload was for the Inbox all along.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn file(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    (upload, user): (Ulid, i64),
+    document: Ulid,
+    title: &str,
+) -> laravel::Result<bool> {
+    let row = db::query!(
+        tx,
+        "SELECT document_type_id, folder_id, link_type_id, contact_id, project_id
+         FROM upload_attachments WHERE upload_id = {upload}"
+    )
+    .select_as::<PlaceRow>()
+    .await?
+    .pop();
+    let Some(row) = row else { return Ok(false) };
+    let place = Place {
+        document_type: row.document_type_id,
+        folder: row.folder_id,
+        link: Chosen {
+            to: if row.contact_id.is_some() {
+                To::Contact
+            } else {
+                To::Project
+            },
+            id: row
+                .contact_id
+                .or(row.project_id)
+                .map(|record| record.to_string()),
+            link_type: Some(row.link_type_id.to_string()),
+        },
+    };
+    let Ok(fit) = fit(tx, user, &place).await? else {
+        return Ok(false);
+    };
+    // Its details are filled in on its own page: it starts with nothing but
+    // the label its type starts with.
+    let (document_type, folder) = (fit.document_type, fit.folder);
+    let standard = Standard {
+        sensitivity: document_type.default_sensitivity,
+        ..Standard::default()
+    };
+    db::query!(
+        tx,
+        "UPDATE documents
+         SET status = 'filed', document_type_id = {document_type.id}, folder_id = {folder},
+             sensitivity = {standard.sensitivity}, filed_by = {user}, filed_at = now(),
+             updated_at = now()
+         WHERE id = {document} AND status = 'inbox'"
+    )
+    .update()
+    .await?;
+    let event = Event::DocumentFiled {
+        document,
+        document_type: document_type.id,
+        type_name: &document_type.name,
+        file_as: &document_type.default_file_as,
+        folder,
+        title,
+        standard: &standard,
+        details: &json!({}),
+        labels: &Labels::default(),
+    };
+    activity::record(tx, company, Some(user), &event).await?;
+    if document_type.default_file_as == "official" {
+        versions::file_as_official(tx, company, user, document).await?;
+    }
+    links::while_filing(tx, company, user, document, &[place.link]).await?;
+    Ok(true)
+}
+
+#[derive(db::FromRow)]
+struct DefaultRow {
+    type_id: Ulid,
+    folder_id: Ulid,
+}
+
+async fn chosen(tx: &mut Transaction<'_>) -> laravel::Result<BTreeMap<Ulid, Ulid>> {
+    Ok(
+        db::query!(tx, "SELECT type_id, folder_id FROM document_type_folders")
+            .select_as::<DefaultRow>()
+            .await?
+            .into_iter()
+            .map(|row| (row.type_id, row.folder_id))
+            .collect(),
+    )
+}
+
+/// The Folder each type starts with for someone who can file into `folders`,
+/// by type. One whose Folder is not among them is left out.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn defaults(
+    tx: &mut Transaction<'_>,
+    folders: &[Seen],
+) -> laravel::Result<BTreeMap<Ulid, Ulid>> {
+    let mut defaults = chosen(tx).await?;
+    defaults.retain(|_, folder| folders.iter().any(|seen| seen.id == *folder));
+    Ok(defaults)
+}
+
+/// The Folder each type starts with, for an admin whose `choices` these are:
+/// none when it is one whose name they may not know.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn defaults_for_admin(
+    tx: &mut Transaction<'_>,
+    choices: &[Choice],
+) -> laravel::Result<BTreeMap<Ulid, Option<Ulid>>> {
+    Ok(chosen(tx)
+        .await?
+        .into_iter()
+        .map(|(of, folder)| {
+            let known = choices.iter().any(|choice| choice.id == folder);
+            (of, known.then_some(folder))
+        })
+        .collect())
+}
+
+/// Have files of `document_type` start with `folder` when attached, or with
+/// none. For company admins; the handler checks that. It changes nobody's
+/// access, so it needs no password re-entry.
+///
+/// # Errors
+///
+/// 404 for a type the company does not have, a form error under `folder` for
+/// one that is not among the admin's `sensitivity::choices`, or the
+/// database's error.
+pub async fn set_default(
+    company: Ulid,
+    actor: i64,
+    document_type: Ulid,
+    folder: Option<Ulid>,
+) -> laravel::Result<()> {
+    tenancy::within(company, async |tx| {
+        // One change at a time, so each entry's old Folder is the one before.
+        db::query!(
+            tx,
+            "SELECT id FROM document_types WHERE id = {document_type} FOR UPDATE"
+        )
+        .select()
+        .await?;
+        let Some(of) = document_types::named(tx, document_type).await? else {
+            laravel::abort!(404)
+        };
+        if let Some(folder) = folder
+            && !sensitivity::choices(tx, actor)
+                .await?
+                .iter()
+                .any(|choice| choice.id == folder)
+        {
+            invalid!(folder => NOT_A_CHOICE);
+        }
+        let old = chosen(tx).await?.get(&document_type).copied();
+        if old == folder {
+            return Ok(());
+        }
+        if let Some(folder) = folder {
+            db::query!(
+                tx,
+                "INSERT INTO document_type_folders (company_id, type_id, folder_id)
+                 VALUES ({company}, {document_type}, {folder})
+                 ON CONFLICT (company_id, type_id) DO UPDATE SET folder_id = excluded.folder_id"
+            )
+            .insert()
+            .await?;
+        } else {
+            db::query!(
+                tx,
+                "DELETE FROM document_type_folders WHERE type_id = {document_type}"
+            )
+            .delete()
+            .await?;
+        }
+        let event = Event::DefaultFolderChanged {
+            document_type,
+            name: &of.name,
+            old,
+            new: folder,
+        };
+        activity::record(tx, company, Some(actor), &event).await
+    })
+    .await
+}

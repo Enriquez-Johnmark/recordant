@@ -10,7 +10,10 @@ use laravel::str::Ulid;
 use serde::Serialize;
 
 use super::contacts::{Activity, Entries, page_number, searched};
+use super::files::Files;
 use crate::abilities::{self, Ability};
+use crate::access;
+use crate::links::To;
 use crate::models::User;
 use crate::projects::{self, Asked, Listed, Sent, Shown};
 use crate::{contacts, details, tenancy};
@@ -119,14 +122,16 @@ pub async fn show(
     Query(showing): Query<Entries>,
 ) -> laravel::Result<Page> {
     let access = abilities::require(&session, user.id, Ability::Use).await?;
-    let (project, activity) = tenancy::within(access.company, async |tx| {
+    let user = user.id;
+    let (project, activity, files) = access::within(access.company, user, async |tx, gate| {
         let project = projects::find(tx, id).await?;
-        let activity = if contacts::may_change(tx, user.id, access.abilities).await? {
+        let activity = if contacts::may_change(tx, user, access.abilities).await? {
             Some(Activity::of(tx, "project", id, showing.limit()).await?)
         } else {
             None
         };
-        Ok((project, activity))
+        let files = Files::of(tx, gate, user, (To::Project, id), showing.documents()).await?;
+        Ok((project, activity, files))
     })
     .await?;
     let can_change = activity.is_some();
@@ -135,6 +140,9 @@ pub async fn show(
         "projects/Show",
         props! {
             project => project,
+            documents => files.documents,
+            attach => files.attach,
+            arriving => files.arriving,
             can_change => can_change,
             today => today,
             // The history, for those who may change it.

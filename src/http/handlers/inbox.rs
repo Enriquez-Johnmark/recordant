@@ -10,7 +10,7 @@
 //! invalid choice, whether it exists or not.
 
 use laravel::auth::Authenticated;
-use laravel::db;
+use laravel::db::{self, Transaction};
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use std::collections::BTreeMap;
@@ -19,11 +19,12 @@ use laravel::str::{self, Ulid};
 use laravel::validation::{InvalidInput, invalid};
 use serde::Serialize;
 
+use super::uploads::Arriving;
 use crate::abilities::{self, Ability};
 use crate::access::{self, Level};
 use crate::activity::{self, Event};
 use crate::details::{self, PaperOriginal};
-use crate::links::{self, Chosen};
+use crate::links::{self, Chosen, To};
 use crate::models::User;
 use crate::sensitivity::{self, Sensitivity};
 use crate::versions::{self, Labels};
@@ -135,7 +136,9 @@ pub struct FileDocument {
 /// The Inbox items `user_id` may see: their own, or everyone's for a reviewer.
 /// A new Version of a filed Document (W2.13) goes to its Document, and comes
 /// here only when it is refused, for its uploader alone: its name would tell a
-/// reviewer of a Document they may not be able to open.
+/// reviewer of a Document they may not be able to open. So does one attached to
+/// a Contact or Project (W6.4), which comes here too when it could not be
+/// filed where it was sent.
 async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<Vec<InboxItem>> {
     tenancy::within(company, async |tx| {
         db::query!(
@@ -147,6 +150,8 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
             "WITH waiting AS MATERIALIZED (
                  SELECT u.id FROM uploads u
                  WHERE u.for_document_id IS NULL AND u.document_id IS NULL AND (u.user_id = {user_id} OR {reviewer})
+                   AND NOT EXISTS (SELECT 1 FROM upload_attachments a
+                                   WHERE a.company_id = u.company_id AND a.upload_id = u.id)
                  UNION ALL
                  SELECT u.id FROM documents d
                  JOIN uploads u ON u.company_id = d.company_id AND u.document_id = d.id
@@ -154,6 +159,10 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
                  UNION ALL
                  SELECT u.id FROM uploads u
                  WHERE u.for_document_id IS NOT NULL AND u.user_id = {user_id} AND u.status = 'rejected'
+                 UNION ALL
+                 SELECT u.id FROM upload_attachments a
+                 JOIN uploads u ON u.company_id = a.company_id AND u.id = a.upload_id
+                 WHERE u.user_id = {user_id} AND u.status = 'rejected'
              )
              SELECT u.id, u.document_id, u.filename, u.status, u.size_bytes,
                     coalesce(o.media_type, u.mime_type) AS mime_type,
@@ -173,6 +182,31 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
         .select_as::<InboxItem>()
         .await
     })
+    .await
+}
+
+/// `user`'s own files on their way to the Contact or Project `record` (W6.4,
+/// D-180): those being checked, those refused in the last day, and, as
+/// `inbox`, those that could not be filed there and wait in the Inbox.
+pub(super) async fn on_the_way(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    (to, record): (To, Ulid),
+) -> laravel::Result<Vec<Arriving>> {
+    let (contact, project) = to.either(record);
+    db::query!(
+        tx,
+        "SELECT u.id, u.filename, CASE u.status WHEN 'clean' THEN 'inbox' ELSE u.status END AS status,
+                u.reject_reason
+         FROM upload_attachments a
+         JOIN uploads u ON u.company_id = a.company_id AND u.id = a.upload_id
+         LEFT JOIN documents d ON d.company_id = u.company_id AND d.id = u.document_id
+         WHERE (a.contact_id = {contact} OR a.project_id = {project}) AND u.user_id = {user}
+           AND (u.status = 'quarantined' OR d.status = 'inbox'
+                OR (u.status = 'rejected' AND u.updated_at > now() - interval '1 day'))
+         ORDER BY u.created_at, u.id"
+    )
+    .select_as::<Arriving>()
     .await
 }
 
