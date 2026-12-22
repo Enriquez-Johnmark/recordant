@@ -131,11 +131,14 @@ function readings(node, found = []) {
       const worst = ran.flatMap((plan) => readings(plan.Plan).map((reading) => ({ ...reading, plan }))).sort((a, b) => b.rows - a.rows)[0];
       // The first is left out: it also warms up what a running server has warm.
       const slowest = Math.max(...times.slice(1));
+      const usual = times.slice(1).sort((a, b) => a - b)[Math.floor((TIMES - 1) / 2)];
+      // One opening held up by something else, or a page that is slow?
+      if (slowest > 2 * usual && slowest - usual > 200) console.log(`  ${new Date().toISOString()} one opening of the next took ${Math.round(slowest)} ms, most ${Math.round(usual)} ms`);
       const shown = address.replace(/01[0-9A-Z]{24}/g, '…');
       report.push(`| ${who} | \`${shown}\` | ${Math.round(slowest)} ms | ${Math.round(ran.length / TIMES)} | ${worst ? `${worst.rows.toLocaleString('en')} of \`${worst.table}\` (${worst.how})` : 'none'} |`);
       console.log(`${who} ${shown}: ${Math.round(slowest)} ms, ${worst ? `${worst.rows} rows of ${worst.table} by ${worst.how}` : 'no large table'}`);
       if (worst) kept.push({ who, address, ...worst });
-      if (slowest > SLOWEST_MS) faults.push(`${who} ${address} took ${Math.round(slowest)} ms`);
+      if (slowest > SLOWEST_MS) faults.push(`${who} ${address} took ${Math.round(slowest)} ms (most openings ${Math.round(usual)} ms)`);
       if (worst && worst.rows > MOST_ROWS && !address.includes(READS_ALL)) faults.push(`${who} ${address} read ${worst.rows} rows of ${worst.table} (${worst.how})`);
     }
   }

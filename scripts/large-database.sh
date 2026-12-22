@@ -63,6 +63,8 @@ log_directory = 'log'
 log_filename = 'plans'
 log_destination = 'jsonlog'
 log_file_mode = 0644
+# So that a page opened slowly shows whether a statement took the time.
+log_min_duration_statement = 250
 CONF
 as_server "$bin/pg_ctl" -D "$server/data" -w -l "$server/start.log" start > /dev/null
 admin="postgres://admin@127.0.0.1:$port"
@@ -87,7 +89,10 @@ provision large
 as_owner large migrate > "$out/migrate.log" 2>&1
 hash="$(node -e "console.log(require('bcryptjs').hashSync(process.argv[1], 10))" "$password")"
 "$bin/psql" -X -q "$admin/large" -v documents="$documents" -v password_hash="$hash" -f scripts/large/data.sql > /dev/null
-ask large -c "VACUUM ANALYZE" 
+ask large -c "VACUUM ANALYZE"
+# What was filled goes to the disk now, not while the pages are timed.
+ask large -c "CHECKPOINT"
+sync
 took "ok: $documents Documents are in, with their Versions, files, uploads and log"
 
 # From here on, the plan of every query the app runs, inside functions too.
@@ -106,8 +111,11 @@ DATABASE_URL="postgres://recordant_app@127.0.0.1:$port/large" DB_MAX_CONNECTIONS
 until_it_answers() { for _ in $(seq 120); do curl -sfo /dev/null "http://127.0.0.1:$LARGE_WEB_PORT/login" && break; sleep 0.25; done; }
 until_it_answers
 export LARGE_PSQL="$bin/psql"
-LARGE_ADMIN="$admin/large" LARGE_LOG="$server/data/log/plans.json" node scripts/large/pages.cjs "$out" ||
-  { tail -15 "$out/web.log" >&2; stop "the pages are not all quick enough"; }
+quick=yes
+LARGE_ADMIN="$admin/large" LARGE_LOG="$server/data/log/plans.json" node scripts/large/pages.cjs "$out" || quick=no
+grep -aE '"message":"(checkpoint|duration: [0-9.]+ ms  (statement|parse|bind|execute))' "$server/data/log/plans.json" |
+  node -e 'for (const line of require("fs").readFileSync(0, "utf8").trim().split("\n")) if (line) { const { timestamp, message } = JSON.parse(line); console.log(timestamp, message.replace(/\s+/g, " ").slice(0, 300)); }' > "$out/slow.txt" || true
+[[ $quick == yes ]] || { tail -15 "$out/web.log" >&2; cat "$out/slow.txt" >&2; stop "the pages are not all quick enough"; }
 kill "$web"; wait "$web" 2>/dev/null || true; web=""
 took "ok: every main page finds its rows through an index, in time"
 ask postgres -c "ALTER DATABASE large RESET ALL"
