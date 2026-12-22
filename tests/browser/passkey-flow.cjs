@@ -15,6 +15,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { pictured } = require('./support/accessible.cjs');
 const dir = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'recordant-passkey-'));
 fs.mkdirSync(dir, { recursive: true });
 const scale = Number(process.env.SCALE || 1);
@@ -64,7 +65,7 @@ async function addPhone(p) {
   const p = await context.newPage();
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   p.on('console', m => m.type() === 'error' && !/status of 4\d\d/.test(m.text()) && errs.push(m.text()));
-  const shot = name => p.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
+  const shot = name => pictured(p, `${dir}/${name}.png`);
   let phone = await addPhone(p);
 
   // First sign-in: a passkey is offered first, named after the device.

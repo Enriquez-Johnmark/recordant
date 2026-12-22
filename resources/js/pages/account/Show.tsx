@@ -160,7 +160,7 @@ function SignOutOthers({ others }: { others: number }) {
     if (!open) {
         return (
             <div className="border-t px-4 py-3 sm:px-5">
-                <Button variant="outline" onClick={() => setConfirming(true)} aria-controls="sign-out-others">
+                <Button variant="outline" onClick={() => setConfirming(true)} aria-expanded={false} aria-controls="sign-out-others">
                     Sign out other devices
                 </Button>
             </div>
@@ -447,7 +447,7 @@ function AddPasskey() {
     if (!open) {
         return (
             <div className="mt-3 pl-8">
-                <Button variant="outline" onClick={start} aria-controls="add-passkey">Add a passkey</Button>
+                <Button variant="outline" onClick={start} aria-expanded={false} aria-controls="add-passkey">Add a passkey</Button>
                 {reentry.dialog}
             </div>
         );
@@ -499,7 +499,7 @@ function MakeNewCodes() {
     if (!confirming) {
         return (
             <div className="mt-3 pl-8">
-                <Button variant="outline" onClick={() => setConfirming(true)} aria-controls="new-codes-confirm">
+                <Button variant="outline" onClick={() => setConfirming(true)} aria-expanded={false} aria-controls="new-codes-confirm">
                     Make new codes
                 </Button>
             </div>
@@ -594,7 +594,7 @@ function AppActions({ hasApp, removable, error }: { hasApp: boolean; removable: 
                 {busy ? 'Starting…' : hasApp ? 'Replace' : 'Set up'}
             </Button>
             {hasApp && removable && (
-                <Button variant="ghost" onClick={() => setConfirming(true)} aria-controls="remove-app-confirm">Remove</Button>
+                <Button variant="ghost" onClick={() => setConfirming(true)} aria-expanded={false} aria-controls="remove-app-confirm">Remove</Button>
             )}
             {reentry.dialog}
         </div>

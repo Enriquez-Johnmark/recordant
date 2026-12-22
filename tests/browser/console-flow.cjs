@@ -15,6 +15,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { pictured } = require('./support/accessible.cjs');
 const dir = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'recordant-console-'));
 fs.mkdirSync(dir, { recursive: true });
 const scale = Number(process.env.SCALE || 1);
@@ -49,7 +50,7 @@ const companies = [
   const p = await b.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: scale });
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   p.on('console', m => m.type() === 'error' && errs.push(m.text()));
-  const shot = name => p.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
+  const shot = name => pictured(p, `${dir}/${name}.png`);
 
   await p.goto(`${base}/login`);
   await p.fill('#email', 'ops@recordant.test'); await p.fill('#password', 'correct horse battery');

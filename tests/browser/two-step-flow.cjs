@@ -15,6 +15,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { pictured } = require('./support/accessible.cjs');
 const dir = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'recordant-two-step-'));
 fs.mkdirSync(dir, { recursive: true });
 const scale = Number(process.env.SCALE || 1);
@@ -58,7 +59,7 @@ async function shownCodes(p) {
   const p = await context.newPage();
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   p.on('console', m => m.type() === 'error' && errs.push(m.text()));
-  const shot = name => p.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
+  const shot = name => pictured(p, `${dir}/${name}.png`);
 
   // First sign-in: enrol, then the codes, shown once.
   await passwordStep(p); await p.waitForURL('**/mfa/setup');
@@ -127,7 +128,7 @@ async function shownCodes(p) {
   sql(`UPDATE recovery_codes SET used_at = now() WHERE code_hash IN (SELECT code_hash FROM recovery_codes WHERE used_at IS NULL AND user_id = (SELECT id FROM users WHERE email = '${email}') LIMIT 6)`);
   await p.reload(); await p.waitForLoadState('networkidle');
   check(await twoStep.getByText('Running low').isVisible() && await twoStep.getByText('3 of 10 left. Make new codes before you run out.').isVisible(), 'at 3 left the page warns');
-  await twoStep.screenshot({ path: `${dir}/06-account-low.png` });
+  await pictured(twoStep, `${dir}/06-account-low.png`, { fullPage: false });
 
   // Ten minutes after the last password: making codes asks for it again.
   sql(`UPDATE sessions SET payload = regexp_replace(payload, 'confirmed_at":[0-9]+', 'confirmed_at":0') WHERE user_id = (SELECT id FROM users WHERE email = '${email}')`);
@@ -158,7 +159,7 @@ async function shownCodes(p) {
   await p.fill('#new-app-code', totp(secret)); await twoStep.getByRole('button', { name: 'Replace app' }).click();
   await twoStep.getByText("That code isn't valid. Check the code in your new authenticator app").waitFor();
   check(true, 'a code from the old app does not finish it');
-  await twoStep.screenshot({ path: `${dir}/10-account-replace-app.png` });
+  await pictured(twoStep, `${dir}/10-account-replace-app.png`, { fullPage: false });
   await p.fill('#new-app-code', totp(newSecret)); await twoStep.getByRole('button', { name: 'Replace app' }).click();
   await p.getByText('Your authenticator app has been replaced. Codes from the old one no longer work.').waitFor();
   check(await twoStep.getByRole('button', { name: 'Replace', exact: true }).isVisible(), 'a code from the new app replaces it');
@@ -175,12 +176,12 @@ async function shownCodes(p) {
   await phone.waitForURL('**/mfa/recovery-codes'); await phone.waitForLoadState('networkidle');
   const fits = await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   check(fits, 'the codes page fits a 390px phone');
-  await phone.screenshot({ path: `${dir}/05-phone-codes.png`, fullPage: true });
+  await pictured(phone, `${dir}/05-phone-codes.png`);
   await phone.check('#saved'); await phone.click('button[type=submit]'); await phone.waitForURL('**/console');
   await phone.goto(`${base}/account`); await phone.waitForLoadState('networkidle');
   check(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the Account page fits a 390px phone');
   await phone.locator('section[aria-labelledby=two-step-title]').scrollIntoViewIfNeeded();
-  await phone.screenshot({ path: `${dir}/09-phone-account.png`, fullPage: true });
+  await pictured(phone, `${dir}/09-phone-account.png`);
   check(phoneErrs.length === 0, `no console errors on the phone ${phoneErrs.join(' | ')}`);
 
   await b.close();

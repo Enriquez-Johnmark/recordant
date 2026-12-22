@@ -94,7 +94,7 @@ function ItemRow({ item }: { item: TrashedItem }) {
                         {busy ? 'Restoring…' : 'Restore'}
                     </Button>
                     {item.can_delete && (
-                        <Button variant="ghost" size="sm" disabled={busy} onClick={() => setDeleting(true)} aria-label={`Delete ${name} permanently`}>
+                        <Button variant="ghost" size="sm" disabled={busy} onClick={() => setDeleting(true)} aria-label={`Delete permanently: ${name}`}>
                             Delete permanently
                         </Button>
                     )}

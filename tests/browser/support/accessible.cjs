@@ -1,17 +1,19 @@
 // What the browser checks of a screen ask of everyone being able to use it
 // (W2.13, D-158): axe-core's rules, and a run with the keyboard alone.
+const path = require('path');
 const axe = require('axe-core');
 
 /**
  * Fails on any serious or critical issue axe finds on the page as it is now,
  * or in the one element `within` selects: an open menu holds the focus and
  * hides the page behind it, which axe would take for hidden things in reach.
+ * With `ifOpen`, the whole page when that element is not there.
  */
-async function accessible(p, what, within = null) {
+async function accessible(p, what, within = null, ifOpen = false) {
   // Text still fading in has no colour of its own yet.
   await p.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => null))));
   await p.evaluate(axe.source);
-  const { violations } = await p.evaluate((part) => window.axe.run(part ?? document, { resultTypes: ['violations'] }), within);
+  const { violations } = await p.evaluate(([part, maybe]) => window.axe.run(part && !(maybe && !document.querySelector(part)) ? part : document, { resultTypes: ['violations'] }), [within, ifOpen]);
   const found = violations.filter(({ impact }) => impact === 'serious' || impact === 'critical');
   if (found.length > 0) {
     const told = found.map(({ id, help, nodes }) => `${id}: ${help}\n${nodes.map((node) => `    ${node.html.slice(0, 200)}\n      ${node.failureSummary.split('\n').slice(1).join(' ')}`).join('\n')}`);
@@ -51,4 +53,13 @@ async function reach(p, target, what) {
   throw new Error(`failed: Tab does not reach ${what}`);
 }
 
-module.exports = { accessible, reach };
+/** What is open over the page and keeps the focus: a dialog, a menu or a list to choose from. */
+const OVER = '[role=dialog], [role=alertdialog], [role=menu], [role=listbox]';
+
+/** A screenshot of the page, and `accessible` for what it shows. */
+async function pictured(p, file, options = {}) {
+  await p.screenshot({ path: file, fullPage: true, ...options });
+  await accessible(p, path.basename(file, '.png'), OVER, true);
+}
+
+module.exports = { accessible, pictured, reach };

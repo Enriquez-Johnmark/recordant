@@ -3018,7 +3018,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 - [ ] Vitest tests for the uploader, including resume after a dropped part.
 - [x] The browser flows run in CI in Chromium, with phone sizes among them (`.github/workflows/browser.yml`, D-171). One had gone stale while they ran by hand, and running them on a slow machine found that a refused Contact or Project form left focus behind.
 - [ ] The same in Firefox and WebKit.
-- [ ] Accessibility and console-error checks in every end-to-end test.
+- [x] Accessibility and console-error checks in every end-to-end test: each page a flow takes a picture of goes through axe, and an error in the console fails the flow. The first run over the older pages found faint notices and Inbox rows, an upload bar without a name, and buttons that pointed at a form not yet there; all fixed.
 
 **Tests:** Vitest; Playwright; axe.
 

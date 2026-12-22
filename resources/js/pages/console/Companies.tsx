@@ -214,7 +214,7 @@ export default function Companies({ companies }: { companies: Company[] }) {
                     <p className="mt-1 max-w-sm text-sm text-muted-foreground">
                         Create the first one. You will need its registered name, and its TIN if you have it.
                     </p>
-                    <Button className="mt-6" onClick={() => setCreating(true)} aria-controls="new-company">
+                    <Button className="mt-6" onClick={() => setCreating(true)} aria-expanded={false} aria-controls="new-company">
                         <Plus aria-hidden /> New company
                     </Button>
                 </div>

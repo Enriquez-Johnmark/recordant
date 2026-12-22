@@ -12,6 +12,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { pictured } = require('./support/accessible.cjs');
 const dir = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'recordant-switch-'));
 fs.mkdirSync(dir, { recursive: true });
 const scale = Number(process.env.SCALE || 1);
@@ -58,7 +59,7 @@ function sql(query) { return execFileSync('psql', [db, '-At', '-c', query]).toSt
     p.on('console', m => m.type() === 'error' && !/status of 4\d\d/.test(m.text()) && errs.push(m.text()));
     return p;
   }
-  const shot = (p, name) => p.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
+  const shot = (p, name) => pictured(p, `${dir}/${name}.png`);
 
   // 1. Sign in: the first sign-in sets up an authenticator app.
   const p = await page();

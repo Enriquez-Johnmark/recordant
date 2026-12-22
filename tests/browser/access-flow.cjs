@@ -14,6 +14,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { pictured } = require('./support/accessible.cjs');
 const dir = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'recordant-access-'));
 fs.mkdirSync(dir, { recursive: true });
 const scale = Number(process.env.SCALE || 1);
@@ -89,7 +90,7 @@ async function signIn(p, email) {
     p.on('console', m => m.type() === 'error' && !/status of 4\d\d/.test(m.text()) && errs.push(m.text()));
     return p;
   }
-  const shot = (p, name) => p.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
+  const shot = (p, name) => pictured(p, `${dir}/${name}.png`);
   const open = async p => { await p.goto(`${base}/folders?folder=${finance}&tab=access`); await p.waitForLoadState('networkidle'); };
   const why = p => p.getByText('Why can I open this?', { exact: true });
   const everyone = p => p.getByRole('region', { name: 'Everyone who can open it' });

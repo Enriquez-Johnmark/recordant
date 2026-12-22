@@ -10,6 +10,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { pictured } = require('./support/accessible.cjs');
 const dir = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'recordant-account-'));
 fs.mkdirSync(dir, { recursive: true });
 const scale = Number(process.env.SCALE || 1);
@@ -67,7 +68,7 @@ async function signIn(p, email, secret) {
   const errs = [];
   const desktop = { width: 1440, height: 900 };
   const laptop = await device(b, firefoxOnWindows, desktop, errs);
-  const shot = (p, name) => p.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
+  const shot = (p, name) => pictured(p, `${dir}/${name}.png`);
 
   const secret = await signIn(laptop, 'ops@recordant.test');
   await laptop.getByRole('link', { name: /Account of Maria Santos/ }).click();

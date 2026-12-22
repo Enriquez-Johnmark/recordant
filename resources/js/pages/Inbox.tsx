@@ -104,7 +104,7 @@ export default function Inbox({ items, waiting, selected, document_types, folder
                                             {body}
                                         </Link>
                                     ) : (
-                                        <div className="p-4 opacity-80">{body}</div>
+                                        <div className="p-4">{body}</div>
                                     )}
                                 </li>
                             );

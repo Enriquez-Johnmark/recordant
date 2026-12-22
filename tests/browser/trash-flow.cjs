@@ -15,6 +15,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { pictured } = require('./support/accessible.cjs');
 const dir = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'recordant-trash-'));
 fs.mkdirSync(dir, { recursive: true });
 const scale = Number(process.env.SCALE || 1);
@@ -96,7 +97,7 @@ async function signIn(p, email) {
     p.on('console', m => m.type() === 'error' && !/status of 4\d\d/.test(m.text()) && errs.push(m.text()));
     return p;
   }
-  const shot = (p, name) => p.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
+  const shot = (p, name) => pictured(p, `${dir}/${name}.png`);
   const open = async p => { await p.goto(`${base}/trash`); await p.waitForLoadState('networkidle'); };
   const rows = p => p.getByRole('table').getByRole('rowgroup').nth(1).getByRole('row');
   const permitRow = p => p.getByRole('row', { name: /Mayor’s permit/ });
@@ -168,10 +169,10 @@ async function signIn(p, email) {
   const fits = p => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   check(await fits(phone), 'the page does not scroll sideways on a phone');
   await shot(phone, '06-phone');
-  await phone.getByRole('button', { name: 'Delete Lease contract, Unit 3B permanently' }).click();
+  await phone.getByRole('button', { name: 'Delete permanently: Lease contract, Unit 3B' }).click();
   const small = await phone.getByRole('dialog').boundingBox();
   check(small.x >= 0 && small.x + small.width <= 390 && small.y >= 0 && small.y + small.height <= 844, 'the dialog fits on it');
-  await phone.screenshot({ path: `${dir}/07-phone-dialog.png` });
+  await pictured(phone, `${dir}/07-phone-dialog.png`, { fullPage: false });
 
   check(errs.length === 0, `no page errors (${errs.join('; ')})`);
   await b.close();

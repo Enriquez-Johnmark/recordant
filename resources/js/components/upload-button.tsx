@@ -50,7 +50,7 @@ export function UploadButton() {
                                 {job.error ? `Paused · ${percent}%` : job.progress?.resumed ? `Resumed · ${percent}%` : `${percent}%`}
                             </span>
                         </div>
-                        <Progress value={percent} />
+                        <Progress value={percent} aria-label={`Uploading ${job.name}`} />
                     </div>
                 );
             })}
