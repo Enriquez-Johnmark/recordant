@@ -46,12 +46,30 @@ export type TypeField = {
     preset_key: string | null;
 };
 
+/** A Document's sensitivity label (W2.6, D-157); it changes nobody's access. */
+export type Sensitivity = 'public' | 'internal' | 'confidential' | 'sensitive_personal';
+
+/** The Folder each label suggests, only where the person can file into it. */
+export type SuggestedFolders = Partial<Record<Sensitivity, string>>;
+
+/** A Folder an admin may choose as a suggestion; `closed`: they know only its name. */
+export type SuggestionChoice = { id: string; path: string; closed: boolean };
+
+/** What a label suggests; `hidden`: a Folder whose name this admin may not see. */
+export type Suggestion = { sensitivity: Sensitivity; folder: string | null; hidden: boolean };
+
 /** One of the company's Document types, with its fields (W2.3, D-153). */
 export type DocumentType = {
     id: string;
     name: string;
     aliases: string[];
     default_file_as: 'official' | 'draft';
+    /** The sensitivity label filing starts with (W2.6, D-157). */
+    default_sensitivity: Sensitivity | null;
+    /** The issue statuses its Versions may have; none, and filing does not ask. */
+    issue_statuses: string[];
+    usually_on_paper: boolean;
+    usually_expires: boolean;
     preset_key: string | null;
     retired: boolean;
     fields: TypeField[];

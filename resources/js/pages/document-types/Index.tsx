@@ -3,7 +3,8 @@
 // retired types are folded away below the list. A type opens in place for
 // its name, aliases, default file-as and fields. A type or field that
 // Documents use is retired, never deleted; a preset is never deleted. No
-// password re-entry: a type changes nobody's access.
+// password re-entry: a type changes nobody's access. Below, the Folder each
+// sensitivity label suggests (W2.6, D-157).
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowDown, ArrowUp, CircleCheck, FileText, Plus } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
@@ -16,9 +17,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { KINDS, kindLabel, moved, splitAliases, splitOptions } from '@/lib/document-types';
-import type { DocumentType, TypeField } from '@/types';
+import { COMMON_STATUSES, SENSITIVITIES, sensitivityLabel } from '@/lib/sensitivity';
+import type { DocumentType, Sensitivity, Suggestion, SuggestionChoice, TypeField } from '@/types';
 
-type Props = { document_types: DocumentType[]; selected: string | null };
+type Props = { document_types: DocumentType[]; selected: string | null; folders: SuggestionChoice[]; suggestions: Suggestion[] };
+
+/** "Nothing chosen" in a select, which cannot be blank there. */
+const NONE = 'none';
 
 function fieldsLine(type: DocumentType) {
     const count = type.fields.filter((field) => !field.retired).length;
@@ -26,7 +31,7 @@ function fieldsLine(type: DocumentType) {
     return count === 1 ? 'Filing asks for 1 field of its own, all optional.' : `Filing asks for ${count} fields of its own, all optional.`;
 }
 
-export default function Index({ document_types, selected }: Props) {
+export default function Index({ document_types, selected, folders, suggestions }: Props) {
     const flash = usePage().flash as { status?: unknown } | undefined;
     const status = typeof flash?.status === 'string' ? flash.status : null;
     const offered = document_types.filter((type) => !type.retired);
@@ -81,6 +86,8 @@ export default function Index({ document_types, selected }: Props) {
                 </div>
                 {current && <TypeDetail key={current.id} type={current} />}
             </div>
+
+            <SuggestedFolders folders={folders} suggestions={suggestions} />
         </CompanyLayout>
     );
 }
@@ -115,6 +122,70 @@ function TypeList({ types, label, selected, inside = false }: { types: DocumentT
     );
 }
 
+/** The Folder filing starts with for each label. Each choice is saved at once. */
+function SuggestedFolders({ folders, suggestions }: { folders: SuggestionChoice[]; suggestions: Suggestion[] }) {
+    return (
+        <section aria-labelledby="suggested-title" className="mt-10">
+            <h2 id="suggested-title" className="text-base font-semibold">Suggested Folders</h2>
+            <p className="mt-1 max-w-prose text-sm text-muted-foreground">
+                The Folder filing starts with for each sensitivity label. It is suggested only to people who can file there, and they can choose another.
+            </p>
+            <ul className="mt-4 divide-y rounded-lg border bg-card">
+                {suggestions.map((suggestion) => <SuggestedFolder key={suggestion.sensitivity} suggestion={suggestion} folders={folders} />)}
+            </ul>
+        </section>
+    );
+}
+
+/** The value of a Folder this admin may not see; it can be replaced, not chosen. */
+const HIDDEN = 'hidden';
+
+function SuggestedFolder({ suggestion, folders }: { suggestion: Suggestion; folders: SuggestionChoice[] }) {
+    const [busy, setBusy] = useState(false);
+    const [problem, setProblem] = useState<string | undefined>();
+    const id = `suggested-${suggestion.sensitivity}`;
+
+    function choose(value: string) {
+        setBusy(true);
+        setProblem(undefined);
+        router.post('/suggested-folders', { sensitivity: suggestion.sensitivity, folder: value === NONE ? '' : value }, {
+            preserveScroll: true,
+            preserveState: true,
+            onError: (errors) => setProblem(errors.folder ?? Object.values(errors)[0]),
+            onFinish: () => setBusy(false),
+        });
+    }
+
+    return (
+        <li className="grid gap-2 px-4 py-3 sm:grid-cols-[15rem_minmax(0,1fr)] sm:items-center">
+            <Label htmlFor={id}>{sensitivityLabel(suggestion.sensitivity)}</Label>
+            <div className="grid min-w-0 gap-1.5">
+                <Select value={suggestion.hidden ? HIDDEN : (suggestion.folder ?? NONE)} disabled={busy} onValueChange={choose}>
+                    <SelectTrigger id={id} className="w-full min-w-0 sm:max-w-md" aria-invalid={problem ? true : undefined}><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value={NONE}>No suggestion</SelectItem>
+                        {suggestion.hidden && <SelectItem value={HIDDEN} disabled>A Folder you can’t see</SelectItem>}
+                        {folders.map((folder) => (
+                            <SelectItem key={folder.id} value={folder.id}>{folder.path}{folder.closed && ' (Confidential, you can’t open it)'}</SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+                <FieldError message={problem} />
+            </div>
+        </li>
+    );
+}
+
+/** What a type sets beside its fields, one line each, and only what is set (W2.6). */
+function settingsLines(type: DocumentType) {
+    return [
+        type.default_sensitivity && `Labelled ${sensitivityLabel(type.default_sensitivity)} unless the person filing chooses otherwise.`,
+        type.issue_statuses.length > 0 && `Issue statuses: ${type.issue_statuses.join(', ')}.`,
+        type.usually_on_paper && 'Usually kept on paper.',
+        type.usually_expires && 'Usually has an expiry date.',
+    ].filter((line) => typeof line === 'string');
+}
+
 function Pill({ tone = 'neutral', children }: { tone?: 'neutral' | 'warn'; children: ReactNode }) {
     const colours = tone === 'warn' ? 'bg-warn-soft text-warn' : 'bg-muted';
     return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${colours}`}>{children}</span>;
@@ -143,6 +214,11 @@ function TypeDetail({ type }: { type: DocumentType }) {
                         ? 'Not offered when filing. Documents that have it keep it.'
                         : `Filed as ${type.default_file_as === 'draft' ? 'a Draft' : 'Official'} unless the person filing chooses otherwise. ${fieldsLine(type)}`}
                 </p>
+                {!type.retired && settingsLines(type).length > 0 && (
+                    <ul className="mt-2 grid max-w-prose gap-1 text-sm">
+                        {settingsLines(type).map((line) => <li key={line} className="break-words">{line}</li>)}
+                    </ul>
+                )}
 
                 <div className="mt-5 flex flex-wrap gap-2">
                     <Button variant="outline" size="sm" aria-expanded={mode === 'edit'} onClick={() => toggle('edit')}>Edit</Button>
@@ -279,6 +355,10 @@ function TypeForm({ url, initial, submitLabel, busyLabel, onDone }: { url: strin
         name: initial?.name ?? '',
         aliases: initial?.aliases.join(', ') ?? '',
         default_file_as: (initial?.default_file_as ?? 'official') as string,
+        default_sensitivity: (initial?.default_sensitivity ?? '') as Sensitivity | '',
+        issue_statuses: initial?.issue_statuses.join('\n') ?? '',
+        usually_on_paper: initial?.usually_on_paper ?? false,
+        usually_expires: initial?.usually_expires ?? false,
     });
     const input = useRef<HTMLInputElement>(null);
 
@@ -289,7 +369,7 @@ function TypeForm({ url, initial, submitLabel, busyLabel, onDone }: { url: strin
 
     function submit(event: FormEvent) {
         event.preventDefault();
-        form.transform((data) => ({ ...data, aliases: splitAliases(data.aliases) }));
+        form.transform((data) => ({ ...data, aliases: splitAliases(data.aliases), issue_statuses: splitOptions(data.issue_statuses) }));
         form.post(url, { preserveScroll: true, onSuccess: onDone });
     }
 
@@ -321,11 +401,57 @@ function TypeForm({ url, initial, submitLabel, busyLabel, onDone }: { url: strin
                 </ToggleGroup>
                 <p className="text-xs text-muted-foreground">The choice filing starts with; the person filing can change it.</p>
             </div>
+            <div className="grid gap-1.5">
+                <Label htmlFor="type-sensitivity">Sensitivity label</Label>
+                <Select value={form.data.default_sensitivity || NONE}
+                    onValueChange={(value) => form.setData('default_sensitivity', value === NONE ? '' : (value as Sensitivity))}>
+                    <SelectTrigger id="type-sensitivity" className="w-full" aria-describedby="type-sensitivity-hint"
+                        aria-invalid={form.errors.default_sensitivity ? true : undefined}><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value={NONE}>No label</SelectItem>
+                        {SENSITIVITIES.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
+                    </SelectContent>
+                </Select>
+                {form.errors.default_sensitivity
+                    ? <FieldError message={form.errors.default_sensitivity} />
+                    : <p id="type-sensitivity-hint" className="text-xs text-muted-foreground">The label filing starts with. It changes nobody’s access, and Documents already filed keep theirs.</p>}
+            </div>
+            <div className="grid gap-1.5">
+                <Label htmlFor="type-statuses">Issue statuses</Label>
+                <Textarea id="type-statuses" rows={4} value={form.data.issue_statuses}
+                    aria-invalid={form.errors.issue_statuses ? true : undefined}
+                    aria-describedby={form.errors.issue_statuses ? undefined : 'type-statuses-hint'}
+                    onChange={(e) => form.setData('issue_statuses', e.target.value)} />
+                {form.errors.issue_statuses
+                    ? <FieldError message={form.errors.issue_statuses} />
+                    : <p id="type-statuses-hint" className="text-xs text-muted-foreground">For drawings and plans: what a Version was issued for. One per line, up to 20. Leave it empty and filing does not ask.</p>}
+                {form.data.issue_statuses.trim() === '' && (
+                    <Button type="button" variant="outline" size="sm" className="justify-self-start"
+                        onClick={() => form.setData('issue_statuses', COMMON_STATUSES.join('\n'))}>
+                        Use the common ones
+                    </Button>
+                )}
+            </div>
+            <fieldset className="grid gap-2">
+                <legend className="mb-2 text-sm font-medium">Reminders when filing</legend>
+                <CheckLine id="type-on-paper" checked={form.data.usually_on_paper} onChange={(on) => form.setData('usually_on_paper', on)}>Usually kept on paper</CheckLine>
+                <CheckLine id="type-expires" checked={form.data.usually_expires} onChange={(on) => form.setData('usually_expires', on)}>Usually has an expiry date</CheckLine>
+                <p className="text-xs text-muted-foreground">A short hint beside the question. Filing never requires an answer.</p>
+            </fieldset>
             <div className="flex gap-2">
                 <Button type="submit" disabled={form.processing || form.data.name.trim() === ''}>{form.processing ? busyLabel : submitLabel}</Button>
                 <Button type="button" variant="ghost" onClick={onDone}>Cancel</Button>
             </div>
         </form>
+    );
+}
+
+function CheckLine({ id, checked, onChange, children }: { id: string; checked: boolean; onChange: (checked: boolean) => void; children: ReactNode }) {
+    return (
+        <label htmlFor={id} className="flex items-start gap-2 text-sm">
+            <input id={id} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 size-4 shrink-0 accent-primary" />
+            {children}
+        </label>
     );
 }
 

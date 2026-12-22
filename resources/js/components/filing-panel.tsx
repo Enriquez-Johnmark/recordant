@@ -1,6 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import { CheckCircle2, Fingerprint } from 'lucide-react';
-import type { FormEvent } from 'react';
+import { type FormEvent, useState } from 'react';
 import { AmountInput } from '@/components/amount-input';
 import { FieldError } from '@/components/field-error';
 import { Badge } from '@/components/ui/badge';
@@ -13,7 +13,11 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { TypeFields } from '@/components/type-fields';
 import { TypePicker } from '@/components/type-picker';
 import { formatSize } from '@/lib/format';
-import type { DocumentType, FolderChoice, InboxItem } from '@/types';
+import { placeForLabel, placeForType, SENSITIVITIES, sensitivityLabel } from '@/lib/sensitivity';
+import type { DocumentType, FolderChoice, InboxItem, Sensitivity, SuggestedFolders } from '@/types';
+
+/** "Nothing chosen" in a select, which cannot be blank there. No issue status starts with a space. */
+const NONE = ' none';
 
 function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
     return (
@@ -30,7 +34,7 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 function DateDetail({ id, label, hint, value, error, onChange }: {
     id: string;
     label: string;
-    hint?: string;
+    hint?: string | undefined;
     value: string;
     error: string | undefined;
     onChange: (value: string) => void;
@@ -47,7 +51,7 @@ function DateDetail({ id, label, hint, value, error, onChange }: {
 }
 
 // Rendered with key={item.id}, so each item starts with a fresh form.
-export function FilingPanel({ item, types, folders }: { item: InboxItem; types: DocumentType[]; folders: FolderChoice[] }) {
+export function FilingPanel({ item, types, folders, suggested }: { item: InboxItem; types: DocumentType[]; folders: FolderChoice[]; suggested: SuggestedFolders }) {
     const titleFromName = item.filename.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
     const form = useForm({
         document_type: '',
@@ -60,11 +64,20 @@ export function FilingPanel({ item, types, folders }: { item: InboxItem; types: 
         expiry_date: '',
         event_date: '',
         folder: '',
+        revision_label: '',
+        issue_status: '',
+        sensitivity: '' as Sensitivity | '',
+        paper_original: '' as '' | 'kept' | 'none',
         paper_location: '',
+        paper_keeper: '',
         details: {} as Record<string, string>,
         currencies: {} as Record<string, string>,
     });
+    // What the person chose themselves, which nothing changes for them (D-157).
+    const [byHand, setByHand] = useState({ sensitivity: false, folder: false });
     const chosen = types.find((t) => t.id === form.data.document_type) ?? null;
+    const label = form.data.sensitivity;
+    const isSuggested = !byHand.folder && label !== '' && form.data.folder !== '' && suggested[label] === form.data.folder;
     // Errors on a type field come back as "details.<field id>".
     const errors = form.errors as Record<string, string | undefined>;
 
@@ -73,15 +86,24 @@ export function FilingPanel({ item, types, folders }: { item: InboxItem; types: 
         const type = types.find((t) => t.id === id);
         form.setData((data) => ({
             ...data,
+            ...placeForType(data, byHand, type ?? null, suggested),
             document_type: id,
+            issue_status: '',
             file_as: type?.default_file_as ?? data.file_as,
             details: {},
             currencies: {},
         }));
     }
 
+    function chooseLabel(sensitivity: Sensitivity | '') {
+        setByHand((now) => ({ ...now, sensitivity: true }));
+        form.setData((data) => ({ ...data, ...placeForLabel(data, byHand, sensitivity, suggested) }));
+    }
+
     function submit(event: FormEvent) {
         event.preventDefault();
+        // A place typed before "We don't have one" goes with the answer.
+        form.transform((data) => (data.paper_original === 'kept' ? data : { ...data, paper_location: '', paper_keeper: '' }));
         form.post(`/inbox/${item.document_id}/file`, { preserveScroll: true });
     }
 
@@ -112,6 +134,31 @@ export function FilingPanel({ item, types, folders }: { item: InboxItem; types: 
                             <ToggleGroupItem value="draft" className="px-4">Draft</ToggleGroupItem>
                         </ToggleGroup>
                     </div>
+                    {/* This Version's own labels; they say nothing about Draft or Official (W2.6, D-157). */}
+                    <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="space-y-2">
+                            <Label htmlFor="revision_label">Revision label</Label>
+                            <Input id="revision_label" autoComplete="off" maxLength={50} value={form.data.revision_label}
+                                aria-invalid={!!form.errors.revision_label || undefined}
+                                aria-describedby={form.errors.revision_label ? undefined : 'revision_label-hint'}
+                                onChange={(e) => form.setData('revision_label', e.target.value)} />
+                            {!form.errors.revision_label && <p id="revision_label-hint" className="text-xs text-muted-foreground">If the paper has one, such as Rev 2.</p>}
+                            <FieldError message={form.errors.revision_label} />
+                        </div>
+                        {chosen && chosen.issue_statuses.length > 0 && (
+                            <div className="space-y-2">
+                                <Label htmlFor="issue_status">Issue status</Label>
+                                <Select value={form.data.issue_status || NONE} onValueChange={(v) => form.setData('issue_status', v === NONE ? '' : v)}>
+                                    <SelectTrigger id="issue_status" className="w-full" aria-invalid={!!form.errors.issue_status || undefined}><SelectValue /></SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value={NONE}>Not recorded</SelectItem>
+                                        {chosen.issue_statuses.map((status) => <SelectItem key={status} value={status}>{status}</SelectItem>)}
+                                    </SelectContent>
+                                </Select>
+                                <FieldError message={form.errors.issue_status} />
+                            </div>
+                        )}
+                    </div>
                 </Step>
                 <Separator />
                 <Step n={2} title="Details">
@@ -141,7 +188,7 @@ export function FilingPanel({ item, types, folders }: { item: InboxItem; types: 
                             />
                             <FieldError message={form.errors.amount ?? form.errors.currency} />
                         </div>
-                        <DateDetail id="expiry_date" label="Expiry date" value={form.data.expiry_date} error={form.errors.expiry_date} onChange={(v) => form.setData('expiry_date', v)} />
+                        <DateDetail id="expiry_date" label="Expiry date" hint={chosen?.usually_expires ? 'This type usually has one.' : undefined} value={form.data.expiry_date} error={form.errors.expiry_date} onChange={(v) => form.setData('expiry_date', v)} />
                         <DateDetail id="event_date" label="Event date" hint="Such as a hearing or meeting." value={form.data.event_date} error={form.errors.event_date} onChange={(v) => form.setData('event_date', v)} />
                     </div>
                     {chosen && chosen.fields.length > 0 && (
@@ -162,10 +209,26 @@ export function FilingPanel({ item, types, folders }: { item: InboxItem; types: 
                 <Separator />
                 <Step n={3} title="Where it goes">
                     <div className="space-y-2">
+                        <Label htmlFor="sensitivity">Sensitivity</Label>
+                        <Select value={label || NONE} onValueChange={(v) => chooseLabel(v === NONE ? '' : (v as Sensitivity))}>
+                            <SelectTrigger id="sensitivity" className="w-full" aria-describedby="sensitivity-hint" aria-invalid={!!form.errors.sensitivity || undefined}><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value={NONE}>No label</SelectItem>
+                                {SENSITIVITIES.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
+                            </SelectContent>
+                        </Select>
+                        {form.errors.sensitivity
+                            ? <FieldError message={form.errors.sensitivity} />
+                            : <p id="sensitivity-hint" className="text-xs text-muted-foreground">A label only. The Folder decides who can open it.</p>}
+                    </div>
+                    <div className="space-y-2">
                         <Label htmlFor="folder">Folder</Label>
                         {folders.length > 0 ? (
-                            <Select value={form.data.folder} onValueChange={(v) => form.setData('folder', v)}>
-                                <SelectTrigger id="folder" className="w-full"><SelectValue placeholder="Choose a Folder" /></SelectTrigger>
+                            <Select value={form.data.folder} onValueChange={(v) => {
+                                setByHand((now) => ({ ...now, folder: true }));
+                                form.setData('folder', v);
+                            }}>
+                                <SelectTrigger id="folder" className="w-full" aria-describedby={isSuggested ? 'folder-hint' : undefined}><SelectValue placeholder="Choose a Folder" /></SelectTrigger>
                                 <SelectContent>
                                     {folders.map((f) => <SelectItem key={f.id} value={f.id}>{f.path}</SelectItem>)}
                                 </SelectContent>
@@ -175,15 +238,43 @@ export function FilingPanel({ item, types, folders }: { item: InboxItem; types: 
                                 There is no Folder you can file into yet. Ask someone who manages a Folder to let you contribute to it.
                             </p>
                         )}
+                        {isSuggested && !form.errors.folder && (
+                            <p id="folder-hint" className="text-xs text-muted-foreground">Suggested for the label {sensitivityLabel(label)}. You can choose another.</p>
+                        )}
                         <FieldError message={form.errors.folder} />
                     </div>
                 </Step>
                 <Separator />
                 <Step n={4} title="Paper original">
                     <div className="space-y-2">
-                        <Label htmlFor="paper_location">Where the paper original is kept (if any)</Label>
-                        <Input id="paper_location" placeholder="e.g. Cabinet B, drawer 2" value={form.data.paper_location} onChange={(e) => form.setData('paper_location', e.target.value)} />
+                        <Label id="paper_original">Do you have the paper?</Label>
+                        <ToggleGroup type="single" variant="outline" className="flex-wrap" aria-labelledby="paper_original" value={form.data.paper_original || NONE}
+                            onValueChange={(v) => v && form.setData('paper_original', v === NONE ? '' : (v as 'kept' | 'none'))}>
+                            <ToggleGroupItem value={NONE} className="px-4">Not recorded</ToggleGroupItem>
+                            <ToggleGroupItem value="kept" className="px-4">We keep it</ToggleGroupItem>
+                            <ToggleGroupItem value="none" className="px-4">We don’t have one</ToggleGroupItem>
+                        </ToggleGroup>
+                        {chosen?.usually_on_paper && !form.errors.paper_original && (
+                            <p className="text-xs text-muted-foreground">This type is usually kept on paper.</p>
+                        )}
+                        <FieldError message={form.errors.paper_original} />
                     </div>
+                    {form.data.paper_original === 'kept' && (
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="space-y-2">
+                                <Label htmlFor="paper_location">Where it is</Label>
+                                <Input id="paper_location" maxLength={255} placeholder="e.g. Cabinet B, drawer 2" value={form.data.paper_location}
+                                    aria-invalid={!!form.errors.paper_location || undefined} onChange={(e) => form.setData('paper_location', e.target.value)} />
+                                <FieldError message={form.errors.paper_location} />
+                            </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="paper_keeper">Who keeps it</Label>
+                                <Input id="paper_keeper" maxLength={255} placeholder="e.g. Accounting" value={form.data.paper_keeper}
+                                    aria-invalid={!!form.errors.paper_keeper || undefined} onChange={(e) => form.setData('paper_keeper', e.target.value)} />
+                                <FieldError message={form.errors.paper_keeper} />
+                            </div>
+                        </div>
+                    )}
                 </Step>
             </div>
 
