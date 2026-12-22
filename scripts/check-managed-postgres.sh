@@ -126,6 +126,11 @@ BEGIN
           AND r.rolname = 'recordant_purge') <> 3 THEN
         RAISE EXCEPTION 'the permanent delete functions are not all owned by recordant_purge';
     END IF;
+    IF (SELECT count(*) FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
+        WHERE p.proname IN ('chain_text', 'chain_entry', 'chain_new_entries')
+          AND r.rolname = 'recordant_chain') <> 3 THEN
+        RAISE EXCEPTION 'the hash chain functions are not all owned by recordant_chain';
+    END IF;
     IF (SELECT count(*) FROM roles) <> 6 THEN
         RAISE EXCEPTION 'the console did not give both companies their three preset roles';
     END IF;
@@ -213,6 +218,7 @@ refused_as_app() {
 refused_as_app "no company is set" "SELECT count(*) FROM memberships"
 refused_as_app "permission denied to set role" "SET ROLE $OWNER"
 refused_as_app "permission denied to set role" "SET ROLE recordant_console"
+refused_as_app "permission denied to set role" "SET ROLE recordant_chain"
 refused_as_app "permission denied to set role" "SET ROLE recordant_purge"
 refused_as_app "must be owner of table" "ALTER TABLE memberships NO FORCE ROW LEVEL SECURITY"
 refused_as_app "permission denied for table companies" "INSERT INTO companies (id, name, slug) VALUES ('01KC0000000000000000000XYZ', 'x', 'x')"
@@ -336,4 +342,30 @@ keys=$(purge | grep '^k' | sort | paste -sd,)
 left=$(admin_check_db -At -c "SELECT (SELECT count(*) FROM documents WHERE id = '$DOC2') + (SELECT count(*) FROM versions WHERE document_id = '$DOC2')")
 [[ "$keys" == "k4,k5" && "$left" == 0 ]] || { echo "The permanent delete as the app's login gave the files '$keys' and left $left rows" >&2; exit 1; }
 
-echo "Managed PostgreSQL check passed: provisioned roles, migrations as an ordinary user, isolation and sign-in lookup hold, users are scoped to their company, the console invites first admins, no company means an error, the app's login cannot escape, two Folder moves at once cannot make a loop, two markings at once leave one Official Version, two types named alike at once are refused, and only what is in Trash is deleted permanently, never a Document's last Version by two moves at once."
+# The hash chain (W5.1, D-161), with real commits as the app's login. Two
+# people writing to one company's log at the same moment take turns, so each
+# link follows the other; an entry left out of the chain cannot be
+# committed; the check finds a change made by someone with full access.
+echo "Checking the hash chain..."
+log_entry() { in_acme -c "SELECT activity_add('$ACME', '01KC00000000000000000CHN0$1', NULL, 'folder.renamed', 'folder', NULL, '{\"new\": \"$1\"}')" "${@:2}"; }
+log_entry 1 -c "SELECT chain_new_entries()" -c "SELECT pg_sleep(2)" >/dev/null &
+first=$!
+sleep 0.5
+log_entry 2 -c "SELECT chain_new_entries()" >/dev/null
+wait "$first"
+if out=$(log_entry 3 2>&1); then
+  echo "An Activity log entry was committed without its link in the hash chain." >&2
+  exit 1
+fi
+grep -q "activity_log_is_chained" <<<"$out" || { echo "The entry without a link was refused for the wrong reason: $out" >&2; exit 1; }
+order=$(admin_check_db -At -c "SELECT string_agg(right(entry_id, 1), ',' ORDER BY position) FROM activity_chain WHERE company_id = '$ACME'")
+[[ "$order" == "1,2" ]] || { echo "Two entries at the same moment are linked as '$order' (expected 1,2)" >&2; exit 1; }
+DATABASE_URL=$APP_URL cargo run --locked --quiet -- activity:verify >/dev/null
+admin_check_db -c "SET session_replication_role = replica; UPDATE activity_log SET action = 'folder.deleted' WHERE id = '01KC00000000000000000CHN01'"
+if out=$(DATABASE_URL=$APP_URL cargo run --locked --quiet -- activity:verify "$ACME" 2>&1); then
+  echo "activity:verify did not find a changed entry." >&2
+  exit 1
+fi
+grep -q "BROKEN at entry 1 (01KC00000000000000000CHN01): it was changed" <<<"$out" || { echo "activity:verify failed for the wrong reason: $out" >&2; exit 1; }
+
+echo "Managed PostgreSQL check passed: provisioned roles, migrations as an ordinary user, isolation and sign-in lookup hold, users are scoped to their company, the console invites first admins, no company means an error, the app's login cannot escape, two Folder moves at once cannot make a loop, two markings at once leave one Official Version, two types named alike at once are refused, and only what is in Trash is deleted permanently, never a Document's last Version by two moves at once, and every Activity log entry is linked to its company's hash chain, one at a time."

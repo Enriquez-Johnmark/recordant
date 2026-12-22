@@ -27,6 +27,7 @@ use laravel::str::{self, Ulid};
 use crate::abilities::Ability;
 use crate::access::Level;
 use crate::activity::Origin;
+use crate::chain::Break;
 
 /// The context key for the request's origin; hidden, so log lines do not
 /// carry the IP address.
@@ -75,6 +76,8 @@ pub enum Reason {
     Idle,
     /// Twelve hours since sign-in (W1.7).
     TwelveHours,
+    /// Why a company's hash chain does not hold (W5.1).
+    Chain(Break),
 }
 
 impl Reason {
@@ -91,6 +94,7 @@ impl Reason {
             Self::SignedOut => "signed_out".to_owned(),
             Self::Idle => "idle".to_owned(),
             Self::TwelveHours => "twelve_hours".to_owned(),
+            Self::Chain(why) => format!("chain:{}", why.name()),
         }
     }
 }
@@ -212,6 +216,14 @@ pub enum Event {
         user: i64,
         from: Ulid,
         to: Ulid,
+    },
+
+    // The Activity log's hash chain (W5.1, D-161).
+    /// A check found a company's chain broken. Which entry it is, the
+    /// command says; the row holds the company and why.
+    ActivityChainBroken {
+        company: Ulid,
+        reason: Reason,
     },
 
     // Our staff (W1.1, W1.4).
@@ -358,6 +370,11 @@ impl Event {
                 other_company: Some(from),
                 ..Row::new("company.moved_off_unavailable", Some(user)).company(Some(to))
             },
+            Self::ActivityChainBroken { company, reason } => {
+                Row::new("activity_chain.broken", None)
+                    .company(Some(company))
+                    .reason(reason)
+            }
             Self::CompanyCreated { staff, company } => {
                 Row::new("console.company_created", Some(staff)).company(Some(company))
             }

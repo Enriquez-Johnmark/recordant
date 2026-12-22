@@ -122,8 +122,9 @@ async fn company_references_include_the_company(_app: Application) -> laravel::R
     .await?;
     assert_eq!(
         unreferenced,
-        // The log names any kind of subject and must outlive it (D-061, D-101).
-        ["activity_log.subject_id"],
+        // The log names any kind of subject and must outlive it (D-061,
+        // D-101); its hash chain names the Document the same way (W5.1).
+        ["activity_chain.document_id", "activity_log.subject_id"],
         "id columns in company tables without a foreign key"
     );
 
@@ -216,7 +217,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "SELECT grantee || ' ' || table_name || ': ' || string_agg(privilege_type, ',' ORDER BY privilege_type) AS v
          FROM information_schema.role_table_grants
          WHERE table_schema = 'public'
-           AND grantee IN ('PUBLIC', 'recordant_app', 'recordant_purge', 'recordant_lookup', 'recordant_console')
+           AND grantee IN ('PUBLIC', 'recordant_app', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain')
          GROUP BY grantee, table_name
          ORDER BY 1",
     )
@@ -224,6 +225,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
 
     let rw = "DELETE,INSERT,SELECT,UPDATE";
     let expected: Vec<String> = [
+        // Its links are made by the database alone (W5.1, D-161).
+        ("activity_chain", "SELECT"),
         ("activity_log", "INSERT,SELECT"),
         ("activity_payloads", "INSERT,SELECT"),
         ("cache", rw),
@@ -269,6 +272,12 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     .iter()
     .map(|(table, rights)| format!("recordant_app {table}: {rights}"))
     .chain([
+        // Adds links and reads what they are made of (W5.1), and of a
+        // Version only which Document it is of.
+        "recordant_chain activity_chain: INSERT,SELECT".to_owned(),
+        "recordant_chain activity_log: SELECT".to_owned(),
+        "recordant_chain activity_payloads: SELECT".to_owned(),
+        "recordant_purge activity_chain: DELETE,SELECT".to_owned(),
         "recordant_purge activity_log: DELETE,SELECT".to_owned(),
         // Blanks a payload on a client's instruction (D-061, D-147).
         "recordant_purge activity_payloads: DELETE,SELECT,UPDATE".to_owned(),
@@ -288,6 +297,14 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     ])
     .collect();
     assert_eq!(grants, expected);
+
+    let chain_columns = strings(
+        "SELECT column_name AS v FROM information_schema.column_privileges
+         WHERE grantee = 'recordant_chain' AND table_name NOT LIKE 'activity%'
+         ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(chain_columns, ["company_id", "document_id", "id"]);
 
     // The app moves a Version's state, never which Version or Document a
     // state row is for (W2.2).
@@ -496,6 +513,9 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "app_company_id()",
             "app_user_visible(bigint)",
             "block_changes()",
+            // Links the entries this very transaction wrote (W5.1, D-161),
+            // and not `chain_entry`, which it calls.
+            "chain_new_entries()",
             "console_admin_invitations()",
             "console_cancel_first_admin(character varying,bigint,timestamp with time zone)",
             "console_companies()",
@@ -563,7 +583,7 @@ async fn roles_have_no_special_powers(_app: Application) -> laravel::Result<()> 
                                         OR (rolcanlogin AND rolname <> 'recordant_app')
                                    THEN ' TOO POWERFUL' ELSE ' ok' END AS v
          FROM pg_roles
-         WHERE rolname IN ('recordant_app', 'recordant_purge', 'recordant_lookup', 'recordant_console')
+         WHERE rolname IN ('recordant_app', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain')
          ORDER BY 1",
     )
     .await?;
@@ -572,6 +592,7 @@ async fn roles_have_no_special_powers(_app: Application) -> laravel::Result<()> 
         roles,
         [
             "recordant_app: ok",
+            "recordant_chain: ok",
             "recordant_console: ok",
             "recordant_lookup: ok",
             "recordant_purge: ok"

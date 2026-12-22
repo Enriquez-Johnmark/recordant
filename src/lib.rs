@@ -2,6 +2,7 @@ pub mod abilities;
 pub mod access;
 pub mod activity;
 mod app;
+pub mod chain;
 pub mod console;
 pub mod details;
 pub mod document_list;

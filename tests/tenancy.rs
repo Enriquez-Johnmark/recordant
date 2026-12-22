@@ -188,6 +188,7 @@ async fn the_schema_owner_sees_no_company_rows(_app: Application) -> laravel::Re
             "documents",
             "activity_log",
             "activity_payloads",
+            "activity_chain",
             "uploads",
         ] {
             let n: i64 = tx
@@ -494,8 +495,12 @@ async fn the_log_is_insert_only_for_the_app(_app: Application) -> laravel::Resul
     for (sql, op) in [
         ("UPDATE activity_log SET action = 'x'", "UPDATE"),
         ("DELETE FROM activity_log", "DELETE"),
-        // With its payloads: the foreign key would refuse the log alone.
-        ("TRUNCATE activity_log, activity_payloads", "TRUNCATE"),
+        // With its payloads and its chain: the foreign keys would refuse the
+        // log alone. The check of its link waits for the commit; run it first.
+        (
+            "SET CONSTRAINTS ALL IMMEDIATE; TRUNCATE activity_log, activity_payloads, activity_chain",
+            "TRUNCATE",
+        ),
     ] {
         let result = db::transaction(async |tx| tx.query(sql).unprepared().await).await;
         refused(

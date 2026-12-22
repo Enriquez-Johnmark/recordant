@@ -18,12 +18,13 @@ Recordant keeps many client companies in one database. One company seeing anothe
 - `users` has no `company_id`. Inside `tenancy::within`, row-level security shows only the current company's members; outside it (sign-in) every user is visible, so only sign-in code (`src/http/handlers/auth.rs`, `src/models/`) may query `users` there. Semgrep enforces this (`recordant.users-outside-the-guard-only-for-sign-in`). Never call `app_company_id()` in a policy subquery: the planner evaluates it while planning, before `CASE` can skip it; put the check in a PL/pgSQL function as `app_user_visible()` does.
 - The sign-in lookup `user_company_ids()` is the one way to read memberships before a company is chosen. It is a narrow security-definer function owned by `recordant_lookup`.
 - Documents and Versions are deleted only through `purge_trashed_document()` and `purge_trashed_version()`, owned by `recordant_purge`, from `src/trash.rs` (W2.10, D-155). A new table with rows about a Document or Version is emptied there too, in a new migration.
+- `tenancy::within` links the Activity log entries a transaction wrote to the company's hash chain just before it ends (W5.1, D-161). An entry written outside it cannot be committed, unless the console's functions write it, which link at once. A test that commits, or runs `SET CONSTRAINTS ALL IMMEDIATE`, sees that refusal.
 
 ## Keys and references
 
 - Company-table keys are ULIDs: `varchar(26)` with the check `^[0-9A-HJKMNP-TV-Z]{26}$`. In Rust they are `laravel::str::Ulid`, created with `laravel::str::ulid()`. Never use `i64` or a `String` for them. Users keep `bigint` keys (framework table).
 - Primary keys of company tables are `(company_id, id)`. A reference from one company table to another includes `company_id`: `FOREIGN KEY (company_id, document_id) REFERENCES documents (company_id, id)`. A row then cannot point at another company's row, whatever the code does.
-- Every `*_id` column in a company table has a foreign key, unless it is listed on purpose in `tests/schema.rs` (today only `activity_log.subject_id`).
+- Every `*_id` column in a company table has a foreign key, unless it is listed on purpose in `tests/schema.rs` (today only `activity_log.subject_id` and `activity_chain.document_id`).
 
 ## Routes
 

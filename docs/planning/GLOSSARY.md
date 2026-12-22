@@ -236,6 +236,10 @@ _Avoid_: Suggestion, draft fact
 The company's record of what happened to its Documents and Folders and who did it. The company can see and export it.
 _Avoid_: Audit trail, history, audit log
 
+**Hash chain**:
+The links between a Company's Activity log entries: each holds a fingerprint of its entry and of the link before it, so a changed, removed or added entry is found (D-161). Our own check; no screen calls the log tamper-evident before W5.6 (D-029).
+_Avoid_: Blockchain, tamper-proof log, signature
+
 **Security log**:
 Recordant's own record of logins, two-factor checks, refused access and Support access.
 _Avoid_: Activity log, system log

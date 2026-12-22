@@ -35,11 +35,19 @@ pub async fn within<T>(
 
         let result = callback(tx).await?;
 
-        // Put the enclosing transaction back as it was (matters for nested use).
-        db::query!(tx, "SET LOCAL ROLE NONE").statement().await?;
-        db::query!(tx, "SELECT set_config('app.company_id', '', true)")
+        // Link the Activity log entries this wrote to the company's hash
+        // chain (W5.1, D-161). Last of all: from here to the commit, others
+        // who write to this company's log wait.
+        db::query!(tx, "SELECT chain_new_entries()")
             .select()
             .await?;
+        // Put the enclosing transaction back as it was (matters for nested use).
+        db::query!(
+            tx,
+            "SELECT set_config('role', 'none', true), set_config('app.company_id', '', true)"
+        )
+        .select()
+        .await?;
 
         Ok(result)
     })

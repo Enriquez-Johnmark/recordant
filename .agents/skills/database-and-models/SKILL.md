@@ -50,4 +50,4 @@ Adapted from the Laravel for Rust starter template's skill (see `../README.md`).
 
 ## Write-once data
 
-`versions`, `original_files` and `activity_log` are write-once: triggers block `UPDATE`, `DELETE` and `TRUNCATE` for everyone but `recordant_purge` (D-061, D-101, D-149); `derived_files` may be deleted and added again, never updated. Never add a grant or code path that changes them. A Version is recorded only by `versions::add`, which needs the `Stored` receipt from `Storage::put_original` (object before row, D-075), and its number comes from the Document's counter, never from code.
+`versions`, `original_files`, `activity_log` and `activity_chain` are write-once: triggers block `UPDATE`, `DELETE` and `TRUNCATE` for everyone but `recordant_purge` (D-061, D-101, D-149); `derived_files` may be deleted and added again, never updated. Never add a grant or code path that changes them. A Version is recorded only by `versions::add`, which needs the `Stored` receipt from `Storage::put_original` (object before row, D-075), and its number comes from the Document's counter, never from code.
