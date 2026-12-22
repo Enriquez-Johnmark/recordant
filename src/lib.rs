@@ -29,6 +29,7 @@ pub mod passwords;
 pub mod projects;
 pub mod recovery;
 pub mod reentry;
+pub mod relations;
 pub mod roles;
 pub mod routes;
 pub mod saved_filters;

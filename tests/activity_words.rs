@@ -17,6 +17,7 @@ fn told(action: &str, values: &Value, names: &Names) -> Told {
             ip: None,
             device: None,
             subject: Some("Contract"),
+            related: None,
             values,
         },
         names,
@@ -624,6 +625,7 @@ fn notes_follow_the_sentence() {
                 ip,
                 device: Some("Chrome on Windows"),
                 subject: None,
+                related: None,
                 values: &Value::Null,
             },
             &Names::default(),
@@ -747,5 +749,50 @@ fn who_did_it_is_a_member_someone_who_left_or_recordant_itself() {
             "Someone who has left",
             "Recordant"
         ]
+    );
+}
+
+/// A related Document is named by its title, from the side of the one the
+/// entry is about (W9.2, D-166).
+#[laravel::test]
+fn a_related_document_reads_from_its_own_side() {
+    let did = |action, values: &Value, related| {
+        tell(
+            &Telling {
+                action,
+                by: &Who::System,
+                number: None,
+                ip: None,
+                device: None,
+                subject: None,
+                related,
+                values,
+            },
+            &Names::default(),
+        )
+        .did
+    };
+    let values = |relation: &str| json!({ "relation": relation, "other_id": str::ulid() });
+    for (relation, words) in [
+        ("amends", "amends"),
+        ("amended_by", "is amended by"),
+        ("replaces", "replaces"),
+        ("replaced_by", "is replaced by"),
+        ("attachment_of", "is an attachment of"),
+        ("has_attachment", "has the attachment"),
+    ] {
+        assert_eq!(
+            did("document.related", &values(relation), Some("Lease")),
+            format!("added that it {words} “Lease”")
+        );
+        assert_eq!(
+            did("document.unrelated", &values(relation), Some("Lease")),
+            format!("removed that it {words} “Lease”")
+        );
+    }
+    // Never a key, whatever is missing.
+    assert_eq!(
+        did("document.related", &values("amends"), None),
+        "added a related Document"
     );
 }

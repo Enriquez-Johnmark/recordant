@@ -16,6 +16,7 @@ pub mod passwords;
 pub mod people;
 pub mod projects;
 pub mod reentry;
+pub mod relations;
 pub mod roles;
 pub mod saved_filters;
 pub mod switching;

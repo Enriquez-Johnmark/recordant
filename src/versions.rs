@@ -603,6 +603,9 @@ pub struct Row {
     pub added_by: Who,
     /// The number of the Official it was added against (D-150).
     pub based_on: Option<i32>,
+    /// A Draft added against another Official than the one there is now, or
+    /// none: what it leaves out may matter (W9.2, D-039).
+    pub out_of_date: bool,
     /// Why it was withdrawn, while it is.
     pub reason: Option<String>,
     /// How it came to be Official or Withdrawn, when someone made it so.
@@ -707,10 +710,15 @@ pub(crate) async fn all_of(
 ) -> laravel::Result<Vec<Row>> {
     let rows = seen(tx, document).await?;
     let others = rows.len() > 1;
+    let official = rows
+        .iter()
+        .find(|row| row.state == State::Official.name())
+        .map(|row| row.number);
     Ok(rows
         .into_iter()
         .map(|row| Row {
             can: Can::new(level, &row.state, row.created_by == Some(actor), others),
+            out_of_date: row.state == State::Draft.name() && row.based_on != official,
             id: row.id,
             number: row.number,
             state: row.state,

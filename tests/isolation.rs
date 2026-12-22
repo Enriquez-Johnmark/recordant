@@ -612,6 +612,24 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Some(Ability::Use),
     ),
     (
+        "GET",
+        "/documents/{document}/related",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/documents/{document}/related",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "DELETE",
+        "/documents/{document}/related/{relation}",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
         "POST",
         "/versions/{version}/official",
         Sweep::ForeignIds,
@@ -1044,6 +1062,21 @@ async fn call_as(
                 .form([("folder", general.to_string())])
                 .await
         }
+        ("POST", "/documents/{document}/related") => {
+            // One of the company's own to relate to.
+            let other: Option<Ulid> = db::query!(
+                "SELECT id FROM documents WHERE company_id = {company} AND title = 'Addendum'"
+            )
+            .scalar()
+            .await
+            .expect("the Addendum");
+            let other = other.expect("the Addendum").to_string();
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("relation", "amends"), ("other", other.as_str())])
+                .await
+        }
         ("POST", "/documents/{document}/details") => {
             let contract = fixtures::preset_type(company, "contract")
                 .await
@@ -1278,7 +1311,10 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
         let origin = Origin::new([203, 0, 113, 7].into(), "");
         let _receipt =
             activity::record_access(company, admin, Access::Viewed, filed, 1, &origin).await?;
+        // A Document related to it (W9.2), with the relation's own key.
+        let addendum = related_to(company, side.folders[1], filed, admin).await?;
         let mut side_ids = side.ids();
+        side_ids.extend(addendum);
         side_ids.extend(trashed);
         side_ids.push(id);
         side_ids.insert(0, fixtures::role(company, "Clerk", &["use"]).await?);
@@ -1287,6 +1323,25 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
     let b = ids.pop().expect("B's ids");
     let a = ids.pop().expect("A's ids");
     Ok((a, b))
+}
+
+/// An Addendum in `folder` that amends `document`; gives its id and the
+/// relation's.
+async fn related_to(
+    company: Ulid,
+    folder: Ulid,
+    document: Ulid,
+    admin: i64,
+) -> laravel::Result<[Ulid; 2]> {
+    let addendum = filed(company, folder, "Addendum", admin).await?;
+    let relation = laravel::str::ulid();
+    db::query!(
+        "INSERT INTO document_relations (company_id, id, kind, from_id, to_id, created_by)
+         VALUES ({company}, {relation}, 'amends', {addendum}, {document}, {admin})"
+    )
+    .insert()
+    .await?;
+    Ok([addendum, relation])
 }
 
 /// Something only company A's page shows, so "nothing of B" means something.
@@ -1338,6 +1393,7 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'fields', (SELECT json_agg(f ORDER BY f.id) FROM document_type_fields f WHERE f.company_id = {company}),
             'suggestions', (SELECT json_agg(s ORDER BY s.sensitivity) FROM sensitivity_folders s WHERE s.company_id = {company}),
             'filters', (SELECT json_agg(f ORDER BY f.id) FROM saved_filters f WHERE f.company_id = {company}),
+            'relations', (SELECT json_agg(r ORDER BY r.id) FROM document_relations r WHERE r.company_id = {company}),
             'contacts', (SELECT json_agg(c ORDER BY c.id) FROM contacts c WHERE c.company_id = {company}),
             'contact_people', (SELECT json_agg(p ORDER BY p.id) FROM contact_people p WHERE p.company_id = {company}),
             'projects', (SELECT json_agg(p ORDER BY p.id) FROM projects p WHERE p.company_id = {company}),

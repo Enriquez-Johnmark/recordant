@@ -35,6 +35,7 @@ use serde_json::{Value, json};
 use crate::abilities::{Abilities, Ability};
 use crate::access::Level;
 use crate::activity_words::{self, Kind, Names, Telling, Told};
+use crate::relations::Relation;
 use crate::sensitivity::Sensitivity;
 use crate::trash::{Category, DeletedVersion};
 use crate::versions::{Labels, State};
@@ -144,6 +145,20 @@ pub enum Event<'a> {
         document: Ulid,
         from: Ulid,
         to: Ulid,
+    },
+    /// `document` was given `relation` to `other` (W9.2, D-166). Each of the
+    /// two gets such an entry, read from its own side; it names the other by
+    /// key, and only someone who can open that one sees the entry.
+    DocumentRelated {
+        document: Ulid,
+        relation: Relation,
+        other: Ulid,
+    },
+    /// That relation was removed.
+    DocumentUnrelated {
+        document: Ulid,
+        relation: Relation,
+        other: Ulid,
     },
     /// A Version was marked Official (W2.2, D-150): from Draft, or again
     /// from Superseded or Withdrawn (a restore), with an optional note.
@@ -531,6 +546,26 @@ impl Event<'_> {
                 "document",
                 Some(*document),
                 json!({ "old_folder_id": from, "new_folder_id": to }),
+            ),
+            Self::DocumentRelated {
+                document,
+                relation,
+                other,
+            } => (
+                "document.related",
+                "document",
+                Some(*document),
+                json!({ "relation": relation.name(), "other_id": other }),
+            ),
+            Self::DocumentUnrelated {
+                document,
+                relation,
+                other,
+            } => (
+                "document.unrelated",
+                "document",
+                Some(*document),
+                json!({ "relation": relation.name(), "other_id": other }),
             ),
             Self::VersionMarkedOfficial {
                 version,
@@ -1378,6 +1413,8 @@ pub struct Row {
     /// whether it is in the list.
     pub record: Option<String>,
     pub record_listed: bool,
+    /// The title of the other Document, for one related to it (W9.2).
+    pub related: Option<String>,
 }
 
 /// The entries of this company transaction's Activity log that `reader` may
@@ -1402,6 +1439,8 @@ pub struct Row {
 ///   was in, and once that Folder is gone, for admins unless it was deleted
 ///   while Confidential (W2.10, D-155). One whose payload was blanked names
 ///   no Folder, so nobody sees it.
+/// - An entry about two related Documents is only for someone who can open
+///   both now (W9.2, D-166): it would tell of the other one.
 /// - Nobody sees any other entry about a Document or Version that no longer
 ///   exists (D-056). One in Trash keeps its entries, by Folder level.
 ///
@@ -1447,7 +1486,8 @@ pub async fn read(
                 sf.id IS NULL AS folder_gone, dt.name AS type_name,
                 coalesce(ct.name, pj.name) AS record,
                 (ct.id IS NOT NULL AND ct.deleted_at IS NULL)
-                    OR (pj.id IS NOT NULL AND pj.deleted_at IS NULL) AS record_listed
+                    OR (pj.id IS NOT NULL AND pj.deleted_at IS NULL) AS record_listed,
+                ro.title AS related
          FROM activity_log l
          LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
          JOIN activity_chain c ON c.company_id = l.company_id AND c.entry_id = l.id
@@ -1472,6 +1512,10 @@ pub async fn read(
                 ON l.action IN ('document.permanently_deleted', 'version.permanently_deleted')
                AND df.company_id = l.company_id AND df.id = p.payload ->> 'folder_id'
          LEFT JOIN folder_access({user_id}) seen_deleted ON seen_deleted.folder_id = df.id
+         LEFT JOIN documents ro
+                ON l.action IN ('document.related', 'document.unrelated') AND ro.company_id = l.company_id
+               AND ro.id = p.payload ->> 'other_id' AND ro.trashed_at IS NULL
+         LEFT JOIN folder_access({user_id}) seen_related ON seen_related.folder_id = ro.folder_id
          LEFT JOIN folder_access({user_id}) seen
                 ON seen.folder_id = CASE l.subject_type
                                         WHEN 'document' THEN d.folder_id
@@ -1507,6 +1551,8 @@ pub async fn read(
                    END)
                    ELSE {admin}
                END)
+           AND (l.action NOT IN ('document.related', 'document.unrelated')
+                OR seen_related.level_rank IS NOT NULL)
            AND ({person}::bigint IS NULL OR l.actor_id = {person})
            AND ({actions}::text IS NULL OR l.action = ANY (string_to_array({actions}, ',')))
            AND ({about}::text IS NULL
@@ -1679,12 +1725,16 @@ struct DocumentRow {
     ip: Option<String>,
     device: Option<String>,
     payload: Option<String>,
+    related: Option<String>,
 }
 
 /// The newest `limit` entries about `document` and its Versions, for someone
 /// holding `level` on its Folder, by the rule [`read`] follows: Manage
 /// sees them all, Contribute the changes but no views or downloads, and View
 /// nothing (`None`), so that nothing tells them there is a log to see.
+///
+/// An entry about a related Document is only for someone who can open that
+/// one too (W9.2, D-166).
 ///
 /// `names` holds the path of each Folder the person can open. A Folder named
 /// in an entry is given by that path, or left out: they may not know of it
@@ -1698,6 +1748,7 @@ struct DocumentRow {
 /// Returns the database's error.
 pub async fn of_document(
     tx: &mut Transaction<'_>,
+    user: i64,
     document: Ulid,
     level: Level,
     names: &Names,
@@ -1712,9 +1763,13 @@ pub async fn of_document(
         "SELECT l.id,
                 to_char(l.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at,
                 l.actor_id, a.name AS actor, l.action, coalesce(sv.number, l.version) AS number,
-                host(l.ip) AS ip, l.device, p.payload::text AS payload
+                host(l.ip) AS ip, l.device, p.payload::text AS payload, ro.title AS related
          FROM activity_log l
          LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
+         LEFT JOIN documents ro
+                ON l.action IN ('document.related', 'document.unrelated') AND ro.company_id = l.company_id
+               AND ro.id = p.payload ->> 'other_id' AND ro.trashed_at IS NULL
+         LEFT JOIN folder_access({user}) seen_related ON seen_related.folder_id = ro.folder_id
          LEFT JOIN versions sv
                 ON l.subject_type = 'version' AND sv.company_id = l.company_id AND sv.id = l.subject_id
          LEFT JOIN users a ON a.id = l.actor_id
@@ -1723,6 +1778,8 @@ pub async fn of_document(
                                 SELECT v.id FROM versions v WHERE v.document_id = {document})
            AND l.subject_type IN ('document', 'version')
            AND ({accesses} OR l.version IS NULL)
+           AND (l.action NOT IN ('document.related', 'document.unrelated')
+                OR seen_related.level_rank IS NOT NULL)
          ORDER BY l.occurred_at DESC, c.position DESC, l.id DESC
          LIMIT {limit}"
     )
@@ -1752,7 +1809,8 @@ pub async fn of_record(
         "SELECT l.id,
                 to_char(l.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at,
                 l.actor_id, a.name AS actor, l.action, NULL::integer AS number,
-                NULL::text AS ip, NULL::text AS device, p.payload::text AS payload
+                NULL::text AS ip, NULL::text AS device, p.payload::text AS payload,
+                NULL::text AS related
          FROM activity_log l
          LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
          LEFT JOIN users a ON a.id = l.actor_id
@@ -1784,6 +1842,7 @@ impl DocumentRow {
                 ip: self.ip.as_deref(),
                 device: self.device.as_deref(),
                 subject: None,
+                related: self.related.as_deref(),
                 values: &payload,
             },
             names,

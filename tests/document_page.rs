@@ -357,6 +357,7 @@ async fn someone_who_left_is_not_named(_app: Application) -> laravel::Result<()>
             .await?;
         let entries = activity::of_document(
             tx,
+            office.pair.both.id,
             lease,
             app::access::Level::Manage,
             &app::activity_words::Names::default(),
@@ -589,5 +590,60 @@ async fn the_forms_offer_only_what_fits_the_level(app: Application) -> laravel::
     left.assert_see(&draft.to_string());
     let trashed = entry(&left, "version.trashed");
     assert_eq!(trashed["did"], json!("moved v3 to Trash"));
+    Ok(())
+}
+
+/// W9.2 (D-039, D-166): a Draft is out of date once another Version than the
+/// one it was based on, or none, is the Official.
+#[laravel::test]
+async fn a_draft_says_when_the_official_changed(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let a = office.pair.a.company;
+    let maria = office.pair.both.id;
+    fixtures::grant_person(a, office.contracts, office.vera.id, "view").await?;
+    let (lease, first, second) = lease(&office);
+    // (number, based on, out of date), the newest first.
+    let rows = async || {
+        let page = page(&app, &office, &office.jose, &lease.to_string()).await;
+        let versions = prop(&page, "versions");
+        let all = versions["all"].as_array().expect("every Version");
+        all.iter()
+            .map(|v| json!([v["number"], v["based_on"], v["out_of_date"]]))
+            .collect::<Value>()
+    };
+    fixtures::version(a, lease, office.jose.id).await?;
+    assert_eq!(
+        rows().await,
+        json!([[3, 1, false], [2, 1, false], [1, null, false]])
+    );
+
+    // v2 becomes Official: v3 lacks what it changed; v2 and v1 are no Drafts.
+    versions::mark_official(a, maria, second, None).await?;
+    assert_eq!(
+        rows().await,
+        json!([[3, 1, true], [2, 1, false], [1, null, false]])
+    );
+    let vera = page(&app, &office, &office.vera, &lease.to_string()).await;
+    vera.assert_dont_see("out_of_date");
+
+    // With no Official left it is still not the one v3 was based on.
+    versions::withdraw(a, maria, second, "Wrong page", None).await?;
+    assert_eq!(rows().await[0], json!([3, 1, true]));
+    // v1 Official again: v3 is based on it, so nothing is missing.
+    versions::mark_official(a, maria, first, None).await?;
+    assert_eq!(rows().await[0], json!([3, 1, false]));
+
+    // Added before there was any Official.
+    let permit = fixtures::document(a, "Permit", maria).await?;
+    fixtures::file(a, permit, office.contracts).await?;
+    fixtures::version(a, permit, maria).await?;
+    let later = fixtures::version(a, permit, maria).await?;
+    let first_of = async || {
+        let page = page(&app, &office, &office.jose, &permit.to_string()).await;
+        prop(&page, "versions")["all"][1]["out_of_date"].clone()
+    };
+    assert_eq!(first_of().await, json!(false));
+    versions::mark_official(a, maria, later, None).await?;
+    assert_eq!(first_of().await, json!(true));
     Ok(())
 }

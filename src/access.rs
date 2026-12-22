@@ -169,6 +169,87 @@ impl Gate {
         self.document_where(tx, document, false, needs).await
     }
 
+    /// The person's level on the Folder of the filed Document `document`, if
+    /// they can open it: none for one in Trash, as for one that does not
+    /// exist.
+    ///
+    /// # Errors
+    ///
+    /// Returns the database's error.
+    pub(crate) async fn document_level(
+        &self,
+        tx: &mut Transaction<'_>,
+        document: Ulid,
+    ) -> laravel::Result<Option<Level>> {
+        let folder: Option<Ulid> = db::query!(
+            tx,
+            "SELECT folder_id FROM documents
+             WHERE id = {document} AND folder_id IS NOT NULL AND trashed_at IS NULL"
+        )
+        .scalar()
+        .await?;
+        match folder {
+            Some(folder) => self.level(tx, folder).await,
+            None => Ok(None),
+        }
+    }
+
+    /// The Documents related to `document` that the person can open, by what
+    /// joins them (W9.2, D-166). Check that they can open `document` first.
+    /// One they cannot open is left out inside the query, and nothing says
+    /// so (D-056).
+    pub(crate) async fn related(
+        &self,
+        tx: &mut Transaction<'_>,
+        document: Ulid,
+    ) -> laravel::Result<Vec<RelatedRow>> {
+        let user = self.user;
+        db::query!(
+            tx,
+            "SELECT r.id AS relation_id, r.kind, r.from_id = {document} AS from_here, a.level_rank,
+                    o.id, o.title, t.name AS type_name, o.reference, o.document_date
+             FROM document_relations r
+             JOIN documents o
+               ON o.company_id = r.company_id
+              AND o.id = CASE WHEN r.from_id = {document} THEN r.to_id ELSE r.from_id END
+             JOIN folder_access({user}) a ON a.folder_id = o.folder_id
+             JOIN document_types t ON t.company_id = o.company_id AND t.id = o.document_type_id
+             WHERE {document} IN (r.from_id, r.to_id) AND o.trashed_at IS NULL
+             ORDER BY r.kind, r.from_id = {document} DESC, o.document_date DESC NULLS LAST,
+                      lower(o.title), o.id"
+        )
+        .select_as::<RelatedRow>()
+        .await
+    }
+
+    /// At most 20 Documents the person can open, other than `document`,
+    /// whose title or reference holds `text`: those that start with it first
+    /// (W9.2, D-166).
+    pub(crate) async fn to_relate(
+        &self,
+        tx: &mut Transaction<'_>,
+        document: Ulid,
+        text: &str,
+    ) -> laravel::Result<Vec<FoundRow>> {
+        let user = self.user;
+        db::query!(
+            tx,
+            "SELECT d.id, d.title, t.name AS type_name, d.reference, d.document_date
+             FROM documents d
+             JOIN folder_access({user}) a ON a.folder_id = d.folder_id
+             JOIN document_types t ON t.company_id = d.company_id AND t.id = d.document_type_id
+             WHERE d.id <> {document} AND d.trashed_at IS NULL AND {text}::text <> ''
+               AND (position(lower({text}::text) IN lower(d.title)) > 0
+                    OR position(lower({text}::text) IN lower(coalesce(d.reference, ''))) > 0)
+             ORDER BY NOT (starts_with(lower(d.title), lower({text}::text))
+                           OR starts_with(lower(coalesce(d.reference, '')), lower({text}::text))),
+                      lower(d.title), d.document_date DESC NULLS LAST, d.id
+             LIMIT 20"
+        )
+        .select_as::<FoundRow>()
+        .await
+    }
+
     /// The same for a Document in Trash, for `src/trash.rs` alone: anywhere
     /// else it is a 404 (W2.10, D-155). One that is not in Trash is a 404
     /// here.
@@ -319,6 +400,32 @@ impl Gate {
         .select_as::<Listed>()
         .await
     }
+}
+
+/// A Document related to another, and how, as [`Gate::related`] gives it.
+#[derive(db::FromRow)]
+pub(crate) struct RelatedRow {
+    pub relation_id: Ulid,
+    pub kind: String,
+    /// The relation reads from the Document asked about.
+    pub from_here: bool,
+    /// The person's level on this Document's Folder.
+    pub level_rank: i16,
+    pub id: Ulid,
+    pub title: String,
+    pub type_name: String,
+    pub reference: Option<String>,
+    pub document_date: Option<Date>,
+}
+
+/// A Document to choose, as [`Gate::to_relate`] gives it.
+#[derive(db::FromRow)]
+pub(crate) struct FoundRow {
+    pub id: Ulid,
+    pub title: String,
+    pub type_name: String,
+    pub reference: Option<String>,
+    pub document_date: Option<Date>,
 }
 
 /// A filed Document's details as stored (W2.5). Check the person's level on

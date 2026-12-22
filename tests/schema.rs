@@ -237,6 +237,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("contacts", "INSERT,SELECT"),
         // Made again when a better one can be made, never changed (D-149).
         ("derived_files", "DELETE,INSERT,SELECT"),
+        // Added and removed, never changed (W9.2, D-166).
+        ("document_relations", "DELETE,INSERT,SELECT"),
         // Document types and their fields (W2.3, D-153): written through
         // the columns below, so a preset key is never set by the app.
         ("document_type_fields", "DELETE,SELECT"),
@@ -291,6 +293,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge contact_people: DELETE,SELECT".to_owned(),
         "recordant_purge contacts: DELETE,SELECT".to_owned(),
         "recordant_purge derived_files: DELETE,SELECT".to_owned(),
+        "recordant_purge document_relations: DELETE,SELECT".to_owned(),
         "recordant_purge document_type_fields: DELETE,SELECT".to_owned(),
         "recordant_purge document_types: DELETE,SELECT".to_owned(),
         // Permanent delete from Trash (W2.10, D-155).

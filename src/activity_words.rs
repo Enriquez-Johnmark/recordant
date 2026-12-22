@@ -23,6 +23,7 @@ use serde_json::Value;
 use crate::abilities::Ability;
 use crate::access::Level;
 use crate::projects::Word;
+use crate::relations::Relation;
 use crate::trash::Category;
 use crate::{contacts, projects, tin};
 
@@ -53,6 +54,8 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("document.filed", Kind::Documents),
     ("document.details_changed", Kind::Documents),
     ("document.moved", Kind::Documents),
+    ("document.related", Kind::Documents),
+    ("document.unrelated", Kind::Documents),
     ("document.trashed", Kind::Documents),
     ("document.restored", Kind::Documents),
     ("document.permanently_deleted", Kind::Documents),
@@ -225,6 +228,8 @@ pub struct Telling<'a> {
     pub device: Option<&'a str>,
     /// The name its subject has now, for a Document type.
     pub subject: Option<&'a str>,
+    /// The title of the other Document, for one related to it (W9.2).
+    pub related: Option<&'a str>,
     /// The entry's payload; null when it has none or it was blanked.
     pub values: &'a Value,
 }
@@ -343,6 +348,8 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
             place("from", names.folder(&values["old_folder_id"])),
             place("to", names.folder(&values["new_folder_id"])),
         )),
+        "document.related" => Said::did(related("added", entry)),
+        "document.unrelated" => Said::did(related("removed", entry)),
         "document.trashed" => Said::did("moved it to Trash"),
         "document.restored" => Said::did("took it out of Trash"),
         "document.permanently_deleted" => deleted("deleted it permanently", values),
@@ -378,6 +385,19 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
             values,
         ),
         _ => Said::did(NOT_WORDED),
+    }
+}
+
+/// "added that it amends “Lease 2024”".
+fn related(done: &str, entry: &Telling<'_>) -> String {
+    match (
+        text(&entry.values["relation"]).and_then(Relation::from_name),
+        entry.related,
+    ) {
+        (Some(relation), Some(other)) => {
+            format!("{done} that it {} “{other}”", relation.words())
+        }
+        _ => format!("{done} a related Document"),
     }
 }
 

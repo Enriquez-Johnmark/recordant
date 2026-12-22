@@ -2,7 +2,8 @@
 //! its Folder, and shows what their level allows: View gets its details and
 //! the Official Version, and nothing says another Version or a log exists;
 //! Contribute also every Version and the changes made; Manage also who opened
-//! it and everyone who can. Opening the page is not an access entry: it shows
+//! it and everyone who can. A related Document (W9.2, D-166) is shown only to
+//! someone who can open that one too. Opening the page is not an access entry: it shows
 //! no file (D-158).
 //!
 //! Moving a filed Document to another Folder (W2.7) needs Manage
@@ -27,6 +28,7 @@ use crate::document_types::{self, DocumentType};
 use crate::folders;
 use crate::http::handlers::uploads::{self, Arriving};
 use crate::models::User;
+use crate::relations::{self, Related};
 use crate::versions::{self, Official, Row};
 
 /// How many Activity log entries the page shows first, and how many more
@@ -92,6 +94,8 @@ struct Shown {
     /// Where it can be moved, with Manage.
     targets: Option<Vec<Target>>,
     everyone: Option<Everyone>,
+    /// The Documents related to it that the person can open (W9.2).
+    related: Vec<Related>,
     /// The person's own new Versions on their way, from Contribute.
     arriving: Option<Vec<Arriving>>,
 }
@@ -115,6 +119,7 @@ pub async fn show(
             folder => shown.folder,
             versions => shown.versions,
             why => shown.why,
+            related => shown.related,
             if let Some(types) = shown.types {
                 types => types,
             }
@@ -160,7 +165,7 @@ async fn read(
         }
     };
     // One more than is shown says whether there are more.
-    let entries = activity::of_document(tx, document, level, &names, limit + 1).await?;
+    let entries = activity::of_document(tx, user, document, level, &names, limit + 1).await?;
     let activity = entries.map(|mut entries| {
         let shown = usize::try_from(limit).unwrap_or(usize::MAX);
         let more = entries.len() > shown;
@@ -197,6 +202,7 @@ async fn read(
             None
         },
         why: access::why(tx, user, folder).await?,
+        related: relations::of(tx, gate, document, level).await?,
         folder: InFolder {
             path: names.folders.get(&folder).cloned().unwrap_or_default(),
             id: folder,

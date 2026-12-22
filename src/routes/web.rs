@@ -5,7 +5,7 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     account, activity, auth, authenticator, company_settings, console, contacts, document_types,
     documents, folders, home, inbox, invitations, passkeys, passwords, people, projects, reentry,
-    roles, saved_filters, switching, trash, uploads, verification, versions,
+    relations, roles, saved_filters, switching, trash, uploads, verification, versions,
 };
 use crate::http::middleware::{end_long_sessions, refuse_other_companies_tabs, require_staff};
 
@@ -199,6 +199,14 @@ pub fn routes(route: &mut Router) {
                 route.post("/documents/{document}/move", documents::move_to);
                 // Details after filing (W2.5, D-156): Contribute on the Folder.
                 route.post("/documents/{document}/details", documents::update_details);
+                // Related documents (W9.2, D-166): Contribute on one of the
+                // two, and View on the other.
+                route.get("/documents/{document}/related", relations::choices);
+                route.post("/documents/{document}/related", relations::store);
+                route.delete(
+                    "/documents/{document}/related/{relation}",
+                    relations::destroy,
+                );
 
                 // Version states (W2.2, D-150): Manage on the Document's
                 // Folder marks a Version Official or withdraws the Official.

@@ -270,6 +270,7 @@ fn told(row: &Row, by: &Who, names: &Names, reader: Reader, where_from: bool) ->
             ip: row.ip.as_deref().filter(|_| where_from),
             device: row.device.as_deref().filter(|_| where_from),
             subject: row.type_name.as_deref(),
+            related: row.related.as_deref(),
             values: &values,
         },
         names,
