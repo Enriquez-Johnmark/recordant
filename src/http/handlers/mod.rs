@@ -13,6 +13,7 @@ pub mod invitations;
 pub mod passkeys;
 pub mod passwords;
 pub mod people;
+pub mod projects;
 pub mod reentry;
 pub mod saved_filters;
 pub mod switching;

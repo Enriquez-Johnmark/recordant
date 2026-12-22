@@ -19,11 +19,12 @@ use laravel::db::{self, Transaction};
 use laravel::str::{self, Ulid};
 use laravel::validation::{InvalidInput, invalid};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use crate::abilities::{Abilities, Ability};
 use crate::access::{self, Level};
 use crate::activity::{self, Event, Who};
+use crate::forms::{Change, blank, email, filled, line, lines};
 use crate::{security, tenancy, tin};
 
 /// How many Contacts a page of the list holds.
@@ -144,7 +145,7 @@ pub fn checked(sent: &Sent<'_>, problem: &mut impl FnMut(&str, &str)) -> Option<
         digits
     });
     let address = lines("address", sent.address, 500, &mut wrong);
-    let email = email("email", sent.email, &mut wrong);
+    let mail = email("email", sent.email, &mut wrong);
     let phone = line("phone", sent.phone, 50, &mut wrong);
 
     let mut people = Vec::new();
@@ -163,7 +164,7 @@ pub fn checked(sent: &Sent<'_>, problem: &mut impl FnMut(&str, &str)) -> Option<
         people.push(ContactPerson {
             name: name.unwrap_or_default(),
             job: line(&at("job"), person.job, 100, &mut wrong),
-            email: self::email(&at("email"), person.email, &mut wrong),
+            email: email(&at("email"), person.email, &mut wrong),
             phone: line(&at("phone"), person.phone, 50, &mut wrong),
         });
     }
@@ -181,86 +182,10 @@ pub fn checked(sent: &Sent<'_>, problem: &mut impl FnMut(&str, &str)) -> Option<
         supplier: sent.supplier,
         tin,
         address,
-        email,
+        email: mail,
         phone,
         people,
     })
-}
-
-fn filled(text: Option<&str>) -> Option<&str> {
-    text.map(str::trim).filter(|text| !text.is_empty())
-}
-
-fn blank(text: Option<&str>) -> bool {
-    filled(text).is_none()
-}
-
-/// `text` when it can be kept: short enough, and nothing in it that no
-/// keyboard types.
-fn kept(
-    field: &str,
-    text: String,
-    most: usize,
-    wrong: &mut impl FnMut(&str, &str),
-) -> Option<String> {
-    if text.is_empty() {
-        return None;
-    }
-    if text.chars().any(|c| c.is_control() && c != '\n') {
-        wrong(
-            field,
-            "This has a character that cannot be kept. Type it again.",
-        );
-        return None;
-    }
-    if text.chars().count() > most {
-        wrong(field, &format!("Use {most} characters or fewer."));
-        return None;
-    }
-    Some(text)
-}
-
-/// Text of one line, with single spaces between its words.
-fn line(
-    field: &str,
-    text: Option<&str>,
-    most: usize,
-    wrong: &mut impl FnMut(&str, &str),
-) -> Option<String> {
-    let words: Vec<&str> = text?.split_whitespace().collect();
-    kept(field, words.join(" "), most, wrong)
-}
-
-/// The same for text of several lines; blank ones go.
-fn lines(
-    field: &str,
-    text: Option<&str>,
-    most: usize,
-    wrong: &mut impl FnMut(&str, &str),
-) -> Option<String> {
-    let lines: Vec<String> = text?
-        .lines()
-        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
-        .filter(|line| !line.is_empty())
-        .collect();
-    kept(field, lines.join("\n"), most, wrong)
-}
-
-/// An email address by its shape alone: nothing is sent to it.
-fn email(field: &str, text: Option<&str>, wrong: &mut impl FnMut(&str, &str)) -> Option<String> {
-    let email = line(field, text, 255, wrong)?;
-    let shaped = !email.contains(' ')
-        && email.split_once('@').is_some_and(|(name, domain)| {
-            !name.is_empty()
-                && !domain.contains('@')
-                && domain
-                    .split_once('.')
-                    .is_some_and(|(first, rest)| !first.is_empty() && !rest.is_empty())
-        });
-    if !shaped {
-        wrong(field, "Enter an email address, such as ana@example.com.");
-    }
-    shaped.then_some(email)
 }
 
 /// Whether `user`, who has `abilities`, may add and change Contacts: an
@@ -365,6 +290,44 @@ pub async fn list(
         None => 0,
     };
     Ok((rows, total))
+}
+
+/// A Contact to choose, by name.
+#[derive(Debug, Serialize, db::FromRow)]
+pub struct Choice {
+    pub id: Ulid,
+    pub name: String,
+    pub kind: String,
+}
+
+/// The first Contacts whose name holds `text`, those that begin with it
+/// first, for a form that asks for one (W6.2).
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn choices(tx: &mut Transaction<'_>, text: &str) -> laravel::Result<Vec<Choice>> {
+    db::query!(
+        tx,
+        "SELECT id, name, kind FROM contacts
+         WHERE deleted_at IS NULL AND strpos(lower(name), lower({text})) > 0
+         ORDER BY strpos(lower(name), lower({text})) > 1, lower(name), id
+         LIMIT 10"
+    )
+    .select_as::<Choice>()
+    .await
+}
+
+/// The name of the Contact `id`, a deleted one too; none when the company
+/// has none.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn name_of(tx: &mut Transaction<'_>, id: Ulid) -> laravel::Result<Option<String>> {
+    db::query!(tx, "SELECT name FROM contacts WHERE id = {id}")
+        .scalar()
+        .await
 }
 
 /// One Contact, for its page.
@@ -566,18 +529,20 @@ async fn warn_of_similar(
     invalid!(already_there => message);
 }
 
-/// Run `change` for someone who may change Contacts. Anyone else gets a
-/// 403, in the Security log once the transaction has rolled back (D-148).
-async fn changing<T>(
+/// Run `change` for someone who may change Contacts, and so Projects (W6.2).
+/// Anyone else gets a 403 that says `refusal`, in the Security log once the
+/// transaction has rolled back (D-148).
+pub(crate) async fn changing<T>(
     company: Ulid,
     (actor, abilities): (i64, Abilities),
+    refusal: &'static str,
     change: impl AsyncFnOnce(&mut Transaction<'_>) -> laravel::Result<T>,
 ) -> laravel::Result<T> {
     let mut refused = false;
     let changed = tenancy::within(company, async |tx| {
         if !may_change(tx, actor, abilities).await? {
             refused = true;
-            laravel::abort!(403, NOT_YOURS);
+            laravel::abort!(403, refusal);
         }
         change(tx).await
     })
@@ -614,7 +579,7 @@ pub async fn add(
     sent: &Sent<'_>,
     anyway: bool,
 ) -> laravel::Result<Ulid> {
-    changing(company, by, async |tx| {
+    changing(company, by, NOT_YOURS, async |tx| {
         let card = fitting(sent)?;
         if !anyway {
             warn_of_similar(tx, (Some(&card.name), card.tin.as_deref()), None).await?;
@@ -697,30 +662,6 @@ async fn insert_people(
     Ok(())
 }
 
-/// What one save changed, as its Activity log entry keeps it: the old and
-/// new values of only what changed.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
-pub struct Change {
-    pub old: Map<String, Value>,
-    pub new: Map<String, Value>,
-}
-
-impl Change {
-    fn between(old: &Card, new: &Card) -> Self {
-        let mut change = Self::default();
-        if let (Value::Object(old), Value::Object(new)) = (json!(old), json!(new)) {
-            for (name, value) in new {
-                let before = old.get(&name).cloned().unwrap_or_default();
-                if before != value {
-                    change.old.insert(name.clone(), before);
-                    change.new.insert(name, value);
-                }
-            }
-        }
-        change
-    }
-}
-
 /// Change Contact `id` to what `sent` describes, from a page that showed
 /// its `revision`. A save that changes nothing writes nothing.
 ///
@@ -737,7 +678,7 @@ pub async fn change(
     sent: &Sent<'_>,
     anyway: bool,
 ) -> laravel::Result<()> {
-    changing(company, by, async |tx| {
+    changing(company, by, NOT_YOURS, async |tx| {
         let before = row(tx, id, true).await?;
         if before.revision != revision {
             invalid!(revision => STALE);

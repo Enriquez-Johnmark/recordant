@@ -103,7 +103,7 @@ These come from decisions and are not repeated on each item.
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
 | 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1 and W5.4 are done, before Stage 3, by the owner's choice) |
-| 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | In progress (W6.1 is done; W6.1 and W6.2 come before Stage 3, by the owner's choice) |
+| 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | In progress (W6.1 and W6.2 are done, before Stage 3 by the owner's choice; W6.3 waits for W3.7) |
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 comes before Stage 3, by the owner's choice) |
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
 | 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | Pending |
@@ -299,7 +299,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
 | [W6.1](#w61--contacts) | Contacts | F6.1 | W1.2 | Done |
-| [W6.2](#w62--projects) | Projects | F6.2 | W6.1 | In progress |
+| [W6.2](#w62--projects) | Projects | F6.2 | W6.1 | Done |
 | [W6.3](#w63--labelled-links) | Labelled Links | F6.3, F6.5, F6.6 | W6.2, W3.7 | Pending |
 | [W6.4](#w64--contact-and-project-pages) | Contact and Project pages | F6.4, F6.7, F6.8 | W6.3, W2.9 | Pending |
 
@@ -1560,17 +1560,19 @@ Goal: Documents connected to clients and projects without copies. **Ends with:**
 
 #### W6.2 — Projects
 
-**Status:** In progress (D-164), built before Stage 3 by the owner's choice · **Features:** F6.2 · **Decisions:** D-120, D-164 · **Depends on:** W6.1
+**Status:** Done (built before Stage 3, by the owner's choice) · **Features:** F6.2 · **Decisions:** D-120, D-164 · **Depends on:** W6.1
 
 **Objective:** The work a company's Documents belong to.
 
 **Scope:** name, code, Contact, status and dates. The word for Project is set by industry packs (Matter, Case, Job, Loan) later (W13.1).
 
 **Acceptance criteria**
-- [ ] A Project belongs to at most one main Contact and can be filtered by status.
-- [ ] The display word can be changed per company without code changes.
+- [x] A Project belongs to at most one main Contact and can be filtered by status.
+- [x] The display word can be changed per company without code changes.
 
-**Tests:** feature tests.
+**Built:** `/projects` with search, a status filter that opens on those not closed, and pages of 50; a page per Project with its history; `/projects/deleted`; the word for Projects, chosen by an admin on that page and used on every page and in the Activity log; a Contact's Projects on its page; and `/contacts/find`, which gives Contacts to choose from by part of a name and which W6.3 can use (`src/projects.rs`, `src/forms.rs`; migration 0039). The Activity page names the Project an entry is about and has a kind for them, under the company's word.
+
+**Tests:** `tests/projects.rs`, the isolation sweep, `tests/schema.rs`, `tests/log_markers.rs`, `tests/activity_words.rs`; `resources/js/lib/projects.test.ts`; `tests/browser/projects-flow.cjs`.
 
 #### W6.3 — Labelled Links
 

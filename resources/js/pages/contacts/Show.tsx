@@ -8,22 +8,26 @@ import { ContactForm } from '@/components/contact-form';
 import { EntryPanel } from '@/components/entry-panel';
 import { FlashStatus } from '@/components/flash-status';
 import { InPlace, useOneOpen } from '@/components/in-place';
+import { ProjectStatusLabel, useProjectWord } from '@/components/project-parts';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { type Contact, type ContactPerson, kindLabel, tinLine } from '@/lib/contacts';
 import { type ActivityPanel, whoName } from '@/lib/document-page';
-import { formatDate } from '@/lib/format';
+import { formatCount, formatDate } from '@/lib/format';
+import { type ListedProject, projectsUrl } from '@/lib/projects';
 import type { SharedProps } from '@/types';
 
 type Props = {
     contact: Contact;
     can_change: boolean;
+    /** The first few of its Projects, those not closed first (W6.2). */
+    projects: { projects: ListedProject[]; total: number };
     /** Not there at all for someone who may only look. */
     activity?: ActivityPanel;
 };
 
-export default function Show({ contact, can_change: canChange, activity }: Props) {
+export default function Show({ contact, can_change: canChange, projects, activity }: Props) {
     const { auth } = usePage<SharedProps>().props;
     const heading = useRef<HTMLHeadingElement>(null);
     const { open, toggle, close } = useOneOpen<'edit' | 'delete'>(useCallback(() => heading.current, []));
@@ -62,7 +66,10 @@ export default function Show({ contact, can_change: canChange, activity }: Props
             <FlashStatus />
 
             <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
-                <People people={contact.people} />
+                <div className="grid min-w-0 gap-6">
+                    <People people={contact.people} />
+                    <Projects of={contact.id} projects={projects.projects} total={projects.total} />
+                </div>
                 <div className="min-w-0 lg:row-span-2"><Details contact={contact} /></div>
                 {/* Last, since it is the longest: on a phone the details come before it. */}
                 {activity && <EntryPanel page={`/contacts/${contact.id}`} about={contact.id} empty="Nothing has happened to this Contact yet." panel={activity} />}
@@ -119,6 +126,26 @@ function People({ people }: { people: ContactPerson[] }) {
                     ))}
                 </ul>
             )}
+        </Panel>
+    );
+}
+
+/** Its Projects, by the company's own word for them. */
+function Projects({ of, projects, total }: { of: string; projects: ListedProject[]; total: number }) {
+    const { many } = useProjectWord();
+    return (
+        <Panel id="projects-title" title={many}>
+            {projects.length === 0 ? <p className="mt-1 text-sm text-muted-foreground">None yet.</p> : (
+                <ul className="mt-3 divide-y border-t">
+                    {projects.map((project) => (
+                        <li key={project.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 py-3 text-sm last:pb-0">
+                            <p className="min-w-0 break-words"><Link href={`/projects/${project.id}`} className={link}>{project.name}</Link>{project.code && <span className="text-muted-foreground"> · {project.code}</span>}</p>
+                            <ProjectStatusLabel status={project.status} />
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {total > projects.length && <Link href={projectsUrl({ contact: of, status: 'all' })} className={`${link} mt-3 inline-block text-sm`}>See all {formatCount(total)}</Link>}
         </Panel>
     );
 }

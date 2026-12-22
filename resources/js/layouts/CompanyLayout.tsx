@@ -1,6 +1,7 @@
 import { usePage } from '@inertiajs/react';
-import { Activity, BookUser, CircleUserRound, FileStack, FolderTree, Inbox, Trash2, Users } from 'lucide-react';
+import { Activity, BookUser, BriefcaseBusiness, CircleUserRound, FileStack, FolderTree, Inbox, Trash2, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useProjectWord } from '@/components/project-parts';
 import ShellLayout from '@/layouts/ShellLayout';
 import type { SharedProps } from '@/types';
 
@@ -9,6 +10,7 @@ import type { SharedProps } from '@/types';
 // Folders is for everyone: each sees the Folders they can open (W2.7), and
 // a filed Document's page is reached from there (W2.13).
 // So is Contacts (W6.1, D-163): who may change them is up to the page.
+// So is Projects (W6.2, D-164), by the company's own word for them.
 // So is Trash: each sees what they may restore (W2.10, D-155).
 // Document types and Activity are for company admins too (W2.3, D-153;
 // W5.4, D-162).
@@ -25,7 +27,9 @@ const account = { label: 'Account', href: '/account', icon: CircleUserRound };
 
 export default function CompanyLayout({ bleed = false, children }: { bleed?: boolean; children: ReactNode }) {
     const { auth } = usePage<SharedProps>().props;
-    const sections = auth.can.admin ? [inbox, folders, contacts, trash, people, documentTypes, activity, account] : [inbox, folders, contacts, trash, account];
+    const { many } = useProjectWord();
+    const projects = { label: many, href: '/projects', icon: BriefcaseBusiness };
+    const sections = auth.can.admin ? [inbox, folders, contacts, projects, trash, people, documentTypes, activity, account] : [inbox, folders, contacts, projects, trash, account];
     return (
         <ShellLayout company={auth.company} label="Recordant" sections={sections} bleed={bleed}>
             {children}

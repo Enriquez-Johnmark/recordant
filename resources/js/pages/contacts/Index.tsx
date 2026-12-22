@@ -3,18 +3,17 @@
 // in the company sees it; "New Contact" is for those who can file
 // Documents, importing and the deleted ones for company admins.
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { type FormEvent, type ReactNode, useCallback, useRef, useState } from 'react';
+import { type FormEvent, useCallback, useRef, useState } from 'react';
 import { ContactForm } from '@/components/contact-form';
 import { FlashStatus } from '@/components/flash-status';
 import { InPlace, useOneOpen } from '@/components/in-place';
+import { Blank, ListPages } from '@/components/record-list';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { type AskedContacts, type ContactsPanel, contactsUrl, countOf, kindLabel, KINDS, type ListedContact, rolesOf, tinLine } from '@/lib/contacts';
-import { formatCount } from '@/lib/format';
 import type { SharedProps } from '@/types';
 
 /** A Select cannot hold an empty value, so "any" stands for none. */
@@ -86,7 +85,7 @@ function List({ panel }: { panel: ContactsPanel }) {
                 <>
                     <Rows contacts={contacts} />
                     <Stack contacts={contacts} />
-                    <Pages panel={panel} />
+                    <ListPages page={panel.page} perPage={panel.per_page} shown={contacts.length} total={total} url={(page) => contactsUrl(asked, page)} />
                 </>
             )}
         </section>
@@ -143,11 +142,6 @@ function Name({ contact }: { contact: ListedContact }) {
     return <Link href={`/contacts/${contact.id}`} className="rounded-sm font-medium break-words underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{contact.name}</Link>;
 }
 
-/** Nothing recorded, said once and quietly. */
-function Blank() {
-    return <span className="text-muted-foreground"><span aria-hidden>–</span><span className="sr-only">Not recorded</span></span>;
-}
-
 function Tin({ contact }: { contact: ListedContact }) {
     const line = tinLine(contact);
     if (line === null) return <Blank />;
@@ -200,24 +194,5 @@ function Stack({ contacts }: { contacts: ListedContact[] }) {
                 </li>
             ))}
         </ul>
-    );
-}
-
-function Pages({ panel }: { panel: ContactsPanel }) {
-    const { asked, contacts, page, per_page: perPage, total } = panel;
-    const pages = Math.ceil(total / perPage);
-    if (pages <= 1) return null;
-    const first = (page - 1) * perPage + 1;
-    const step = (label: string, to: number, content: ReactNode) => (to < 1 || to > pages
-        ? <Button variant="outline" size="sm" disabled key={label}>{content}</Button>
-        : <Button variant="outline" size="sm" asChild key={label}><Link href={contactsUrl(asked, to)} preserveState>{content}</Link></Button>);
-    return (
-        <nav aria-label="Pages of the list" className="flex flex-wrap items-center justify-between gap-3 border-t px-5 py-3 sm:px-6">
-            <p className="text-sm text-muted-foreground tabular-nums">{first} to {first + contacts.length - 1} of {formatCount(total)}<span className="sr-only">, page {page} of {pages}</span></p>
-            <div className="flex gap-2">
-                {step('Previous', page - 1, <><ChevronLeft aria-hidden />Previous</>)}
-                {step('Next', page + 1, <>Next<ChevronRight aria-hidden /></>)}
-            </div>
-        </nav>
     );
 }

@@ -54,6 +54,7 @@ fn names() -> (Names, [Ulid; 3]) {
             (2, Who::Former("Pia".to_owned())),
         ]
         .into(),
+        ..Names::default()
     };
     (names, folders)
 }
@@ -284,6 +285,48 @@ fn what_happens_to_people_and_settings_is_one_plain_sentence() {
         told("role.abilities_changed", &abilities, &Names::default()).changes,
         [changed("Can", Some("Work here"), Some("Work here, Export"))]
     );
+}
+
+#[test]
+fn what_happens_to_projects_is_one_plain_sentence() {
+    let words = |many: &str| json!({ "one": "x", "many": many });
+    for (action, values, sentence) in [
+        (
+            "project.added",
+            json!({ "name": "Audit" }),
+            "Maria added it",
+        ),
+        ("project.changed", Value::Null, "Maria changed it"),
+        ("project.deleted", Value::Null, "Maria deleted it"),
+        ("project.restored", Value::Null, "Maria restored it"),
+        (
+            "projects.renamed",
+            json!({ "old": words("Matters"), "new": words("Cases") }),
+            "Maria changed what Projects are called from Matters to Cases",
+        ),
+        (
+            "projects.renamed",
+            Value::Null,
+            "Maria changed what Projects are called",
+        ),
+    ] {
+        assert_eq!(said(action, values), sentence);
+    }
+    let values = json!({
+        "old": { "code": "7", "status": "on_hold", "contact": "Ana", "contact_id": str::ulid(), "ends_on": null },
+        "new": { "code": null, "status": "closed", "contact": "Ben", "contact_id": str::ulid(), "ends_on": "2026-12-22" },
+    });
+    for action in ["project.changed", "project.restored"] {
+        assert_eq!(
+            told(action, &values, &Names::default()).changes,
+            [
+                changed("Code", Some("7"), None),
+                changed("Contact", Some("Ana"), Some("Ben")),
+                changed("Status", Some("On hold"), Some("Closed")),
+                changed("End date", None, Some("Dec 22, 2026")),
+            ]
+        );
+    }
 }
 
 #[test]
@@ -551,7 +594,7 @@ fn notes_follow_the_sentence() {
         [
             "Person: Pia (no longer in the company)",
             "Kind: People and roles",
-            "Only about one Document, Folder or Contact",
+            "Only about one record",
             "From: Dec 1, 2026",
             "To: Dec 22, 2026",
         ]

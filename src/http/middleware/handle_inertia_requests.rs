@@ -4,6 +4,7 @@ use serde::Serialize;
 
 use crate::abilities::{self, Abilities};
 use crate::models::User;
+use crate::projects::{self, Word};
 use crate::tenancy::{self, Named};
 
 pub struct HandleInertiaRequests;
@@ -25,6 +26,8 @@ struct Working {
     id: laravel::str::Ulid,
     name: String,
     others: Vec<Named>,
+    /// What it calls its Projects (W6.2), for the sidebar and every page.
+    projects: Word,
 }
 
 impl inertia::Middleware for HandleInertiaRequests {
@@ -43,13 +46,19 @@ impl inertia::Middleware for HandleInertiaRequests {
         // with the others the person can switch to (W1.5, D-146).
         let session_for_company = request.session()?.clone();
         let company = inertia::lazy(async move || match user_id {
-            Some(user_id) => Ok(tenancy::working(&session_for_company, user_id).await?.map(
-                |(company, others)| Working {
+            Some(user_id) => {
+                let working = tenancy::working(&session_for_company, user_id).await?;
+                let Some((company, others)) = working else {
+                    return Ok(None);
+                };
+                Ok(Some(Working {
                     id: company.id,
                     name: company.name,
                     others,
-                },
-            )),
+                    projects: tenancy::within(company.id, async |tx| projects::word(tx).await)
+                        .await?,
+                }))
+            }
             None => Ok::<_, laravel::Error>(None),
         });
         let user = user.map(|user| SharedUser {

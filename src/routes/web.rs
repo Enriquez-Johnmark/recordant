@@ -4,8 +4,8 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     account, activity, auth, authenticator, console, contacts, document_types, documents, folders,
-    home, inbox, invitations, passkeys, passwords, people, reentry, saved_filters, switching,
-    trash, uploads, verification, versions,
+    home, inbox, invitations, passkeys, passwords, people, projects, reentry, saved_filters,
+    switching, trash, uploads, verification, versions,
 };
 use crate::http::middleware::{end_long_sessions, refuse_other_companies_tabs, require_staff};
 
@@ -159,6 +159,7 @@ pub fn routes(route: &mut Router) {
                 route.post("/suggested-folders", document_types::suggest_folder);
                 route.get("/contacts", contacts::index);
                 route.post("/contacts", contacts::store);
+                route.get("/contacts/find", contacts::find);
                 route.get("/contacts/deleted", contacts::deleted);
                 route.get("/contacts/import", contacts::import_page);
                 route.post("/contacts/import", contacts::import);
@@ -167,6 +168,14 @@ pub fn routes(route: &mut Router) {
                 route.post("/contacts/{contact}", contacts::update);
                 route.delete("/contacts/{contact}", contacts::destroy);
                 route.post("/contacts/{contact}/restore", contacts::restore);
+                route.get("/projects", projects::index);
+                route.post("/projects", projects::store);
+                route.get("/projects/deleted", projects::deleted);
+                route.post("/projects/word", projects::rename);
+                route.get("/projects/{project}", projects::show);
+                route.post("/projects/{project}", projects::update);
+                route.delete("/projects/{project}", projects::destroy);
+                route.post("/projects/{project}/restore", projects::restore);
                 route.get("/folders", folders::show);
                 route.post("/folders", folders::store);
                 // Saved filters of the Folder list (W2.12, D-160).

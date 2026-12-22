@@ -4,6 +4,7 @@
 //! is `contacts::may_change`, and a person's TIN is given only to those.
 
 use laravel::auth::Authenticated;
+use laravel::db::Transaction;
 use laravel::http::UploadedFile;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
@@ -13,15 +14,17 @@ use serde::Serialize;
 use crate::abilities::{self, Ability};
 use crate::activity::{self, DocumentEntry};
 use crate::contact_import::{self, Choice, Preview};
-use crate::contacts::{self, Asked, Contact, Kind, Listed, Role, Sent, SentPerson};
+use crate::contacts::{self, Asked, Kind, Listed, Role, Sent, SentPerson};
 use crate::models::User;
-use crate::tenancy;
+use crate::{projects, tenancy};
 
 /// How many Activity log entries a Contact's page shows at first, and how
 /// many "Show more" adds.
 const ENTRIES: i64 = 20;
 /// The most it shows.
 const MOST_ENTRIES: i64 = 1000;
+/// How many of its Projects a Contact's page shows.
+const PROJECTS: i64 = 10;
 
 /// The list's address. What does not fit is passed over.
 #[laravel::query]
@@ -35,11 +38,7 @@ pub struct Showing {
 impl Showing {
     fn asked(&self) -> Asked {
         Asked {
-            q: self
-                .q
-                .as_deref()
-                .map(|q| q.split_whitespace().collect::<Vec<_>>().join(" "))
-                .filter(|q| !q.is_empty() && !q.contains('\0') && q.chars().count() <= 200),
+            q: searched(self.q.as_deref()),
             kind: self.kind.as_deref().and_then(Kind::from_name),
             role: match self.role.as_deref() {
                 Some("client") => Some(Role::Client),
@@ -48,6 +47,20 @@ impl Showing {
             },
         }
     }
+}
+
+/// What a search box holds, tidy; none when it is blank or no name has it.
+pub(super) fn searched(text: Option<&str>) -> Option<String> {
+    text.map(|text| text.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|text| !text.is_empty() && !text.contains('\0') && text.chars().count() <= 200)
+}
+
+/// The page a list's address asks for: far enough for any company, and
+/// never past what the database counts.
+pub(super) fn page_number(page: Option<&str>) -> i64 {
+    page.and_then(|page| page.parse::<i64>().ok())
+        .unwrap_or(1)
+        .clamp(1, 1_000_000)
 }
 
 #[derive(Serialize)]
@@ -68,13 +81,7 @@ pub async fn index(
 ) -> laravel::Result<Page> {
     let access = abilities::require(&session, user.id, Ability::Use).await?;
     let asked = showing.asked();
-    // Far enough for any company, and never past what the database counts.
-    let page = showing
-        .page
-        .as_deref()
-        .and_then(|page| page.parse::<i64>().ok())
-        .unwrap_or(1)
-        .clamp(1, 1_000_000);
+    let page = page_number(showing.page.as_deref());
     let (panel, can_change) = tenancy::within(access.company, async |tx| {
         let can_change = contacts::may_change(tx, user.id, access.abilities).await?;
         let (mut page, (mut found, mut total)) =
@@ -107,15 +114,70 @@ pub async fn index(
 }
 
 #[laravel::query]
+pub struct Finding {
+    q: Option<String>,
+}
+
+/// The Contacts a form can choose from by part of a name (W6.2).
+pub async fn find(
+    user: Authenticated<User>,
+    session: Session,
+    Query(finding): Query<Finding>,
+) -> laravel::Result<Json<Vec<contacts::Choice>>> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let text = searched(finding.q.as_deref()).unwrap_or_default();
+    let found = tenancy::within(access.company, async |tx| {
+        contacts::choices(tx, &text).await
+    })
+    .await?;
+    Ok(Json(found))
+}
+
+#[laravel::query]
 pub struct Entries {
     entries: Option<String>,
 }
 
+impl Entries {
+    pub(super) fn limit(&self) -> i64 {
+        self.entries
+            .as_deref()
+            .and_then(|entries| entries.parse::<i64>().ok())
+            .unwrap_or(ENTRIES)
+            .clamp(ENTRIES, MOST_ENTRIES)
+    }
+}
+
+/// The history on a Contact's or a Project's page.
 #[derive(Serialize)]
-struct Activity {
+pub(super) struct Activity {
     entries: Vec<DocumentEntry>,
     /// How many to ask for next; none when these are all.
     more: Option<i64>,
+}
+
+impl Activity {
+    /// The newest `limit` entries about the `subject` with this id.
+    pub(super) async fn of(
+        tx: &mut Transaction<'_>,
+        subject: &'static str,
+        id: Ulid,
+        limit: i64,
+    ) -> laravel::Result<Self> {
+        let mut entries = activity::of_record(tx, subject, id, limit + 1).await?;
+        let more = i64::try_from(entries.len())? > limit;
+        entries.truncate(usize::try_from(limit)?);
+        let more = (more && limit < MOST_ENTRIES).then_some(limit + ENTRIES);
+        Ok(Self { entries, more })
+    }
+}
+
+/// A Contact's Projects, for its page: the first few, those not closed
+/// before the closed ones, and how many there are.
+#[derive(Serialize)]
+struct Projects {
+    projects: Vec<projects::Listed>,
+    total: i64,
 }
 
 pub async fn show(
@@ -125,31 +187,30 @@ pub async fn show(
     Query(showing): Query<Entries>,
 ) -> laravel::Result<Page> {
     let access = abilities::require(&session, user.id, Ability::Use).await?;
-    let limit = showing
-        .entries
-        .as_deref()
-        .and_then(|entries| entries.parse::<i64>().ok())
-        .unwrap_or(ENTRIES)
-        .clamp(ENTRIES, MOST_ENTRIES);
-    let (contact, activity): (Contact, Option<Activity>) =
-        tenancy::within(access.company, async |tx| {
-            let can_change = contacts::may_change(tx, user.id, access.abilities).await?;
-            let contact = contacts::find(tx, id, can_change).await?;
-            if !can_change {
-                return Ok((contact, None));
-            }
-            let mut entries = activity::of_contact(tx, id, limit + 1).await?;
-            let more = i64::try_from(entries.len())? > limit;
-            entries.truncate(usize::try_from(limit)?);
-            let more = (more && limit < MOST_ENTRIES).then_some(limit + ENTRIES);
-            Ok((contact, Some(Activity { entries, more })))
-        })
-        .await?;
+    let limit = showing.limit();
+    let (contact, projects, activity) = tenancy::within(access.company, async |tx| {
+        let can_change = contacts::may_change(tx, user.id, access.abilities).await?;
+        let contact = contacts::find(tx, id, can_change).await?;
+        let its = projects::Asked {
+            contact: Some(id),
+            status: projects::Shown::All,
+            q: None,
+        };
+        let (projects, total) = projects::list(tx, &its, 1, PROJECTS).await?;
+        let activity = if can_change {
+            Some(Activity::of(tx, "contact", id, limit).await?)
+        } else {
+            None
+        };
+        Ok((contact, Projects { projects, total }, activity))
+    })
+    .await?;
     let can_change = activity.is_some();
     Ok(inertia::render(
         "contacts/Show",
         props! {
             contact => contact,
+            projects => projects,
             can_change => can_change,
             // Left out by name, so nothing tells the others of a log.
             if let Some(activity) = activity {

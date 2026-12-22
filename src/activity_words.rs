@@ -21,8 +21,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::access::Level;
+use crate::projects::Word;
 use crate::trash::Category;
-use crate::{contacts, tin};
+use crate::{contacts, projects, tin};
 
 /// What the Activity page can be narrowed to (D-162).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -38,6 +39,8 @@ pub enum Kind {
     People,
     /// Contacts (W6.1).
     Contacts,
+    /// Projects, by the company's own word for them (W6.2).
+    Projects,
     /// Document types, labels and filters.
     Setup,
 }
@@ -83,6 +86,11 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("contact.deleted", Kind::Contacts),
     ("contact.restored", Kind::Contacts),
     ("contacts.imported", Kind::Contacts),
+    ("project.added", Kind::Projects),
+    ("project.changed", Kind::Projects),
+    ("project.deleted", Kind::Projects),
+    ("project.restored", Kind::Projects),
+    ("projects.renamed", Kind::Projects),
     ("document_type.created", Kind::Setup),
     ("document_type.changed", Kind::Setup),
     ("document_type.retired", Kind::Setup),
@@ -104,18 +112,21 @@ pub const ACTIONS: &[(&str, Kind)] = &[
 
 impl Kind {
     /// Every kind, in the order the page offers them.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Documents,
         Self::Access,
         Self::Folders,
         Self::People,
         Self::Contacts,
+        Self::Projects,
         Self::Setup,
     ];
 
+    /// What it is called where Projects are `projects`.
     #[must_use]
-    pub const fn label(self) -> &'static str {
+    pub fn label(self, projects: &Word) -> String {
         match self {
+            Self::Projects => return projects.many.clone(),
             Self::Documents => "Changes to Documents",
             Self::Access => "Views, downloads and exports",
             Self::Folders => "Folders and who can open them",
@@ -123,6 +134,7 @@ impl Kind {
             Self::Contacts => "Contacts",
             Self::Setup => "Types, labels and filters",
         }
+        .to_owned()
     }
 
     /// The actions of this kind.
@@ -176,6 +188,8 @@ pub struct Names {
     /// The people an entry can be about; none for a Document's page, whose
     /// entries are about nobody.
     pub people: HashMap<i64, Who>,
+    /// What the company calls its Projects (W6.2).
+    pub projects: Word,
 }
 
 impl Names {
@@ -240,6 +254,7 @@ pub fn tell(entry: &Telling<'_>, names: &Names) -> Told {
         "folder" => of_folder(entry, names),
         "member" | "role" | "invitation" => of_people(entry, names),
         "contact" | "contacts" => of_contact(entry),
+        "project" | "projects" => of_project(entry),
         "document_type" | "sensitivity" | "filter" => of_setup(entry, names),
         "activity" => exported(entry, names),
         _ => Said::did(NOT_WORDED),
@@ -598,6 +613,23 @@ fn of_contact(entry: &Telling<'_>) -> Said {
     }
 }
 
+/// Projects (W6.2, D-164), and what the company calls them.
+fn of_project(entry: &Telling<'_>) -> Said {
+    let (old, new) = (&entry.values["old"], &entry.values["new"]);
+    match entry.action {
+        "project.added" => Said::did("added it"),
+        "project.changed" => Said::changing("changed it", changes(old, new, &Value::Null)),
+        "project.deleted" => Said::did("deleted it"),
+        "project.restored" => Said::changing("restored it", changes(old, new, &Value::Null)),
+        "projects.renamed" => Said::did(format!(
+            "changed what Projects are called{}{}",
+            place("from", text(&old["many"])),
+            place("to", text(&new["many"])),
+        )),
+        _ => Said::did(NOT_WORDED),
+    }
+}
+
 /// An export of the log (D-162): how much, and by which filters.
 fn exported(entry: &Telling<'_>, names: &Names) -> Said {
     let values = entry.values;
@@ -614,11 +646,11 @@ fn exported(entry: &Telling<'_>, names: &Names) -> Said {
             .push(format!("Person: {}", names.person(&values["person"])));
     }
     if let Ok(kind) = Kind::deserialize(&values["kind"]) {
-        said.notes.push(format!("Kind: {}", kind.label()));
+        said.notes
+            .push(format!("Kind: {}", kind.label(&names.projects)));
     }
     if !values["about"].is_null() {
-        said.notes
-            .push("Only about one Document, Folder or Contact".to_owned());
+        said.notes.push("Only about one record".to_owned());
     }
     for (label, name) in [("From", "from"), ("To", "to")] {
         if let Some(day) = value_text(&values[name]) {
@@ -670,6 +702,7 @@ enum As {
     Filing,
     List,
     ContactKind,
+    ProjectStatus,
     Tin,
     /// A Contact's contact persons.
     People,
@@ -713,6 +746,12 @@ const VALUES: &[(&str, &str, As)] = &[
     ("email", "Email", As::Typed),
     ("phone", "Phone", As::Typed),
     ("people", "Contact persons", As::People),
+    // A Project (W6.2); its Contact by the name it had.
+    ("code", "Code", As::Typed),
+    ("contact", "Contact", As::Typed),
+    ("status", "Status", As::ProjectStatus),
+    ("starts_on", "Start date", As::Value),
+    ("ends_on", "End date", As::Value),
 ];
 
 /// What differs between two sets of values, the standard details first, then
@@ -736,6 +775,9 @@ fn changes(old: &Value, new: &Value, labels: &Value) -> Vec<Changed> {
             As::ContactKind => text(value)
                 .and_then(contacts::Kind::from_name)
                 .map(|kind| kind.label().to_owned()),
+            As::ProjectStatus => text(value)
+                .and_then(projects::Status::from_name)
+                .map(|status| status.label().to_owned()),
             As::Tin => text(value).map(tin::formatted),
             As::People => contact_people(value),
         };

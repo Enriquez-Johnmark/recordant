@@ -5,21 +5,12 @@ use laravel::auth::Authenticated;
 use laravel::http::{Download, Request};
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
-use serde::Serialize;
 
 use crate::abilities::{self, Ability};
 use crate::activity::{Origin, Reader};
 use crate::activity_list::{self, Asked, MOST_ROWS};
-use crate::activity_words::Kind;
 use crate::models::User;
 use crate::{reentry, tenancy};
-
-/// A kind of entry the list can be narrowed to.
-#[derive(Serialize)]
-pub struct KindChoice {
-    value: Kind,
-    label: &'static str,
-}
 
 pub async fn show(
     user: Authenticated<User>,
@@ -44,10 +35,7 @@ pub async fn show(
             people => page.people,
             older => page.older,
             newer => page.newer,
-            kinds => Kind::ALL.map(|kind| KindChoice {
-                value: kind,
-                label: kind.label(),
-            }),
+            kinds => page.kinds,
         },
     ))
 }

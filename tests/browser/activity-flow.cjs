@@ -171,7 +171,7 @@ function entry(by, action, kind, about, payload = {}, access = false) {
   await shot(p, '05-exported');
   await p.goto(`${base}/activity`); await settle(p);
   const newest = (await list(p))[0];
-  check(/exported the Activity log \(4 entries\)/.test(newest) && /Only about one Document, Folder or Contact/.test(newest), 'the export is in the list with its filters');
+  check(/exported the Activity log \(4 entries\)/.test(newest) && /Only about one record/.test(newest), 'the export is in the list with its filters');
 
   // 5. From the Document's page.
   await p.goto(`${base}/documents/${lease}`); await settle(p);

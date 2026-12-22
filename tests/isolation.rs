@@ -350,6 +350,7 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         ),
         Some(Ability::Use),
     ),
+    ("GET", "/contacts/find", Sweep::OnlyOwn, Some(Ability::Use)),
     (
         "GET",
         "/contacts/deleted",
@@ -399,6 +400,53 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     (
         "POST",
         "/contacts/{contact}/restore",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    ("GET", "/projects", Sweep::OnlyOwn, Some(Ability::Use)),
+    (
+        "POST",
+        "/projects",
+        Sweep::NoCompanyData(
+            "adds a Project to the signed-in company; its Contact is tested in tests/projects.rs",
+        ),
+        Some(Ability::Use),
+    ),
+    (
+        "GET",
+        "/projects/deleted",
+        Sweep::OnlyOwn,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/projects/word",
+        Sweep::NoCompanyData(
+            "changes the signed-in company's word for Projects; takes no id (tests/projects.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
+    (
+        "GET",
+        "/projects/{project}",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/projects/{project}",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "DELETE",
+        "/projects/{project}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/projects/{project}/restore",
         Sweep::ForeignIds,
         Some(Ability::Admin),
     ),
@@ -847,6 +895,13 @@ async fn call_as(
                 .json(json!({ "revision": 1, "name": "Taken over", "kind": "person" }))
                 .await
         }
+        ("POST", "/projects" | "/projects/{project}" | "/projects/{project}/restore" | "/projects/word") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .json(json!({ "revision": 1, "name": "Taken over", "status": "active", "one": "Job", "many": "Jobs" }))
+                .await
+        }
         ("POST", "/contacts/import" | "/contacts/import/check") => {
             let file = Attachment::from_data("Name,Kind\nTaken over,Person\n", "contacts.csv");
             app.post(uri)
@@ -1138,7 +1193,9 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         "/people" => a_ids.last().expect("A's invitation").to_string(),
         // The Folders page lists A's Contracts Folder.
         "/folders" => pair.a.folders[1].to_string(),
-        "/contacts" => pair.a.contacts[0].to_string(),
+        "/contacts" | "/contacts/find" => pair.a.contacts[0].to_string(),
+        "/projects" => pair.a.projects[0].to_string(),
+        "/projects/deleted" => pair.a.projects[1].to_string(),
         "/contacts/deleted" => pair.a.contacts[1].to_string(),
         // The Trash page lists A's Document in Trash (before the invitation
         // and the Version).
@@ -1177,6 +1234,8 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'filters', (SELECT json_agg(f ORDER BY f.id) FROM saved_filters f WHERE f.company_id = {company}),
             'contacts', (SELECT json_agg(c ORDER BY c.id) FROM contacts c WHERE c.company_id = {company}),
             'contact_people', (SELECT json_agg(p ORDER BY p.id) FROM contact_people p WHERE p.company_id = {company}),
+            'projects', (SELECT json_agg(p ORDER BY p.id) FROM projects p WHERE p.company_id = {company}),
+            'company', (SELECT row_to_json(c) FROM companies c WHERE c.id = {company}),
             'grants', (SELECT json_agg(g ORDER BY g.id) FROM folder_grants g WHERE g.company_id = {company}),
             'uploads', (SELECT json_agg(u ORDER BY u.id) FROM uploads u WHERE u.company_id = {company}),
             'log', (SELECT json_agg(l ORDER BY l.id) FROM activity_log l WHERE l.company_id = {company}),

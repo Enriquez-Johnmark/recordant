@@ -11,8 +11,9 @@ use std::net::{IpAddr, Ipv4Addr};
 
 use app::access::Level;
 use app::activity::{self, Access, By, Event, Grantee, Origin, RoleState, TwoStepRemoved};
-use app::contacts::{self, Card, ContactPerson, Kind};
+use app::contacts::{Card, ContactPerson, Kind};
 use app::details::{Change, Paper, PaperOriginal, Standard};
+use app::projects::{Card as Project, Status, Word};
 use app::security;
 use app::sensitivity::Sensitivity;
 use app::tenancy;
@@ -134,13 +135,27 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             phone: None,
         }],
     };
-    let mut contact_change = contacts::Change::default();
+    let mut contact_change = app::forms::Change::default();
     contact_change
         .old
         .insert("address".to_owned(), json!(PLACE));
     contact_change
         .new
         .insert("address".to_owned(), json!(REASON));
+    let project = Project {
+        name: NAME.to_owned(),
+        code: Some(DETAIL.to_owned()),
+        contact_id: Some(document),
+        contact: Some(KEEPER.to_owned()),
+        status: Status::Active,
+        starts_on: None,
+        ends_on: None,
+    };
+    let word = |many: &str| Word {
+        one: DETAIL.to_owned(),
+        many: many.to_owned(),
+    };
+    let (old_word, new_word) = (word(NAME), word(REASON));
     let events = [
         Event::UploadRejected {
             upload: str::ulid(),
@@ -252,6 +267,28 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             batch: document,
             contacts: 2,
             skipped: 0,
+        },
+        // Projects (W6.2), and the word for them.
+        Event::ProjectAdded {
+            project: document,
+            card: &project,
+        },
+        Event::ProjectChanged {
+            project: document,
+            change: &contact_change,
+        },
+        Event::ProjectDeleted {
+            project: document,
+            name: NAME,
+        },
+        Event::ProjectRestored {
+            project: document,
+            name: NAME,
+            change: &contact_change,
+        },
+        Event::ProjectWordChanged {
+            old: &old_word,
+            new: &new_word,
         },
         // Folders (W2.7): a Folder's and a role's names are typed.
         Event::FolderCreated {

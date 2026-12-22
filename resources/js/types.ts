@@ -13,7 +13,11 @@ export type Abilities = {
 export type Company = { id: string; name: string };
 
 /** The company being worked in and the others the person can switch to (D-146). */
-export type Working = Company & { others: Company[] };
+export type Working = Company & {
+    others: Company[];
+    /** What it calls its Projects (W6.2, D-164): Matter and Matters, for example. */
+    projects: { one: string; many: string };
+};
 
 export type SharedProps = {
     name: string;

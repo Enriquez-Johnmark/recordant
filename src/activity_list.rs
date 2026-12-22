@@ -1,6 +1,6 @@
 //! The Activity page and its CSV (W5.4, D-162): what happened across the
 //! company, for its admins, newest first, narrowed by who did it, the kind
-//! of thing, one Document, Folder or Contact, and days in Manila.
+//! of thing, one record, and days in Manila.
 //!
 //! `activity::read` decides which entries a person sees, and
 //! `src/activity_words.rs` what each says. The file holds every entry the
@@ -11,7 +11,7 @@
 //! page says so in one line that is always there, whether or not there are
 //! any, and nothing here counts them (D-056, D-152): that is also why
 //! another admin's export says neither how many entries it held nor that it
-//! was about one Document, Folder or Contact.
+//! was about one record.
 
 use laravel::db::Transaction;
 use laravel::str::Ulid;
@@ -24,7 +24,7 @@ use crate::activity::{self, Filter, From, Logged, Origin, Person, Reader, Row};
 use crate::activity_words::{self, Changed, Kind, Names, Telling, Told, Who};
 use crate::details::YEARS;
 use crate::reentry::Reentered;
-use crate::tenancy;
+use crate::{projects, tenancy};
 
 /// How many entries a page holds.
 pub const PER_PAGE: i64 = 50;
@@ -43,7 +43,7 @@ pub const ERASED: &str = "Details erased";
 pub struct Asked {
     pub person: Option<i64>,
     pub kind: Option<Kind>,
-    /// Everything about one Document, Folder or Contact. The page has it in its
+    /// Everything about one record. The page has it in its
     /// address and is told only its name.
     #[serde(skip_serializing)]
     pub about: Option<Ulid>,
@@ -112,7 +112,14 @@ pub struct Choice {
     pub name: String,
 }
 
-/// The Document, Folder or Contact the list is narrowed to.
+/// A kind of entry the list can be narrowed to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct KindChoice {
+    pub value: Kind,
+    pub label: String,
+}
+
+/// The record the list is narrowed to.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Narrowed {
     /// None when the reader cannot open it, whatever the reason.
@@ -124,9 +131,11 @@ pub struct Page {
     pub entries: Vec<Item>,
     /// The filters applied.
     pub asked: Asked,
-    /// What the entries are narrowed to, if to one Document, Folder or Contact.
+    /// What the entries are narrowed to, if to one record.
     pub about: Option<Narrowed>,
     pub people: Vec<Choice>,
+    /// The kinds of entry to choose from, in the company's own words.
+    pub kinds: Vec<KindChoice>,
     /// The entry the next older page starts after, if there is one.
     pub older: Option<Ulid>,
     /// The entry the next newer page ends before, if there is one.
@@ -167,6 +176,12 @@ pub async fn page(tx: &mut Transaction<'_>, reader: Reader, asked: Asked) -> lar
                 name: person.who().words(),
             })
             .collect(),
+        kinds: Kind::ALL
+            .map(|kind| KindChoice {
+                value: kind,
+                label: kind.label(&names.projects),
+            })
+            .into(),
         older,
         newer,
     })
@@ -224,6 +239,7 @@ async fn names(tx: &mut Transaction<'_>, reader: Reader) -> laravel::Result<(Nam
             .iter()
             .map(|person| (person.user_id, person.who()))
             .collect(),
+        projects: projects::word(tx).await?,
     };
     Ok((names, people))
 }
@@ -282,15 +298,16 @@ fn about(row: &Row, names: &Names) -> Option<About> {
             href: row.opens.then(|| format!("/documents/{id}")),
         });
     }
-    if row.subject_type.as_deref() == Some("contact") {
-        let id = row.subject_id?;
+    let page = match row.subject_type.as_deref() {
+        Some("contact") => Some("contacts"),
+        Some("project") => Some("projects"),
+        _ => None,
+    };
+    if let (Some(page), Some(id), Some(name)) = (page, row.subject_id, &row.record) {
         return Some(About {
             id,
-            name: row
-                .contact
-                .clone()
-                .unwrap_or_else(|| "A deleted Contact".to_owned()),
-            href: row.contact_listed.then(|| format!("/contacts/{id}")),
+            name: name.clone(),
+            href: row.record_listed.then(|| format!("/{page}/{id}")),
         });
     }
     if row.subject_type.as_deref() != Some("folder") {

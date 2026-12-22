@@ -421,6 +421,28 @@ pub mod fixtures {
         Ok(id)
     }
 
+    /// One of a company's Projects (W6.2).
+    ///
+    /// # Errors
+    ///
+    /// Returns the insert's error.
+    pub async fn project(
+        company: Ulid,
+        name: &str,
+        code: Option<&str>,
+        contact: Option<Ulid>,
+        created_by: i64,
+    ) -> laravel::Result<Ulid> {
+        let id = str::ulid();
+        db::query!(
+            "INSERT INTO projects (company_id, id, name, code, contact_id, created_by)
+             VALUES ({company}, {id}, {name}, {code}, {contact}, {created_by})"
+        )
+        .insert()
+        .await?;
+        Ok(id)
+    }
+
     /// Grant the company role named `role` a level (`view`, `contribute` or
     /// `manage`) on a Folder, and return the grant's id.
     ///
@@ -576,6 +598,9 @@ pub mod look_alike {
         pub document_types: Vec<Ulid>,
         /// Contacts (W6.1): Santos Hardware, and Old Supplier, deleted.
         pub contacts: Vec<Ulid>,
+        /// Projects (W6.2): Office renovation, for Santos Hardware, and Old
+        /// audit, deleted. Both have the code 2026-001.
+        pub projects: Vec<Ulid>,
     }
 
     impl Side {
@@ -591,6 +616,7 @@ pub mod look_alike {
                 .chain(&self.document_types)
                 .chain(&self.filters)
                 .chain(&self.contacts)
+                .chain(&self.projects)
                 .copied()
                 .collect()
         }
@@ -715,6 +741,19 @@ pub mod look_alike {
         .update()
         .await?;
 
+        // The deleted one first: it gives its code back.
+        let code = Some("2026-001");
+        let audit = fixtures::project(company, "Old audit", code, None, both.id).await?;
+        db::query!(
+            "UPDATE projects SET deleted_at = now() - interval '1 hour', deleted_by = {admin}
+             WHERE company_id = {company} AND id = {audit}"
+        )
+        .update()
+        .await?;
+        let santos = Some(contacts[0]);
+        let renovation =
+            fixtures::project(company, "Office renovation", code, santos, both.id).await?;
+
         Ok(Side {
             company,
             name,
@@ -728,6 +767,7 @@ pub mod look_alike {
             document_types: vec![waybill, driver],
             filters,
             contacts,
+            projects: vec![renovation, audit],
         })
     }
 }

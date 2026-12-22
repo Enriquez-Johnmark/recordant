@@ -128,6 +128,13 @@ CRITICAL = {
     "src/contact_import.rs": 98.0,
     "src/tin.rs": 100.0,
     "src/http/handlers/contacts.rs": 100.0,
+    # Projects and the typed-text rules shared with Contacts (W6.2, D-164),
+    # measured 2026-12-22. A gap here could let a Viewer change a Project or
+    # log a change wrong. The rest is a kind the database's check never
+    # allows and rows that vanish between two reads.
+    "src/projects.rs": 99.0,
+    "src/http/handlers/projects.rs": 100.0,
+    "src/forms.rs": 98.0,
     # Which Folder a sensitivity label suggests, and to whom (W2.6, D-157).
     # A gap here could name a Confidential Folder to someone. Measured 2026-12-22.
     "src/sensitivity.rs": 100.0,

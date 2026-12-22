@@ -38,7 +38,7 @@ use crate::activity_words::{self, Kind, Names, Telling, Told};
 use crate::sensitivity::Sensitivity;
 use crate::trash::{Category, DeletedVersion};
 use crate::versions::{Labels, State};
-use crate::{contacts, details, document_types, mfa, sessions, tenancy};
+use crate::{contacts, details, document_types, forms, mfa, projects, sessions, tenancy};
 
 pub use crate::activity_words::Who;
 
@@ -287,7 +287,7 @@ pub enum Event<'a> {
     /// A Contact changed: the old and new values of only what changed.
     ContactChanged {
         contact: Ulid,
-        change: &'a contacts::Change,
+        change: &'a forms::Change,
     },
     /// A Contact was deleted, or restored.
     ContactDeleted {
@@ -301,6 +301,29 @@ pub enum Event<'a> {
         batch: Ulid,
         contacts: usize,
         skipped: usize,
+    },
+    /// A Project was added (W6.2, D-164), with what it holds.
+    ProjectAdded {
+        project: Ulid,
+        card: &'a projects::Card,
+    },
+    /// A Project changed: the old and new values of only what changed.
+    ProjectChanged {
+        project: Ulid,
+        change: &'a forms::Change,
+    },
+    /// A Project was deleted.
+    ProjectDeleted { project: Ulid, name: &'a str },
+    /// A Project was restored; `change` holds its code when it got another.
+    ProjectRestored {
+        project: Ulid,
+        name: &'a str,
+        change: &'a forms::Change,
+    },
+    /// An admin chose what the company calls its Projects.
+    ProjectWordChanged {
+        old: &'a projects::Word,
+        new: &'a projects::Word,
     },
     /// A Folder was created (W2.7).
     FolderCreated {
@@ -639,6 +662,34 @@ impl Event<'_> {
                 "contact_import",
                 Some(*batch),
                 json!({ "contacts": contacts, "skipped": skipped }),
+            ),
+            Self::ProjectAdded { project, card } => {
+                ("project.added", "project", Some(*project), json!(card))
+            }
+            Self::ProjectChanged { project, change } => {
+                ("project.changed", "project", Some(*project), json!(change))
+            }
+            Self::ProjectDeleted { project, name } => (
+                "project.deleted",
+                "project",
+                Some(*project),
+                json!({ "name": name }),
+            ),
+            Self::ProjectRestored {
+                project,
+                name,
+                change,
+            } => (
+                "project.restored",
+                "project",
+                Some(*project),
+                json!({ "name": name, "old": change.old, "new": change.new }),
+            ),
+            Self::ProjectWordChanged { old, new } => (
+                "projects.renamed",
+                "project_word",
+                None,
+                json!({ "old": old, "new": new }),
             ),
             Self::FilterSaved { filter } => ("filter.saved", "filter", Some(*filter), json!({})),
             Self::FilterChanged { filter, shared } => (
@@ -1255,10 +1306,10 @@ pub struct Row {
     pub folder_gone: bool,
     /// The name of the Document type it is about, while it exists.
     pub type_name: Option<String>,
-    /// The name of the Contact it is about (W6.1), and whether it is in the
-    /// list.
-    pub contact: Option<String>,
-    pub contact_listed: bool,
+    /// The name of the Contact or Project it is about (W6.1, W6.2), and
+    /// whether it is in the list.
+    pub record: Option<String>,
+    pub record_listed: bool,
 }
 
 /// The entries of this company transaction's Activity log that `reader` may
@@ -1326,7 +1377,9 @@ pub async fn read(
                 END) AS document_id,
                 d.title, coalesce(d.status = 'filed' AND d.trashed_at IS NULL AND seen.level_rank >= 1, false) AS opens,
                 sf.id IS NULL AS folder_gone, dt.name AS type_name,
-                ct.name AS contact, ct.id IS NOT NULL AND ct.deleted_at IS NULL AS contact_listed
+                coalesce(ct.name, pj.name) AS record,
+                (ct.id IS NOT NULL AND ct.deleted_at IS NULL)
+                    OR (pj.id IS NOT NULL AND pj.deleted_at IS NULL) AS record_listed
          FROM activity_log l
          LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
          JOIN activity_chain c ON c.company_id = l.company_id AND c.entry_id = l.id
@@ -1334,6 +1387,8 @@ pub async fn read(
                 ON l.subject_type = 'document_type' AND dt.company_id = l.company_id AND dt.id = l.subject_id
          LEFT JOIN contacts ct
                 ON l.subject_type = 'contact' AND ct.company_id = l.company_id AND ct.id = l.subject_id
+         LEFT JOIN projects pj
+                ON l.subject_type = 'project' AND pj.company_id = l.company_id AND pj.id = l.subject_id
          LEFT JOIN versions sv
                 ON l.subject_type = 'version' AND sv.company_id = l.company_id AND sv.id = l.subject_id
          LEFT JOIN documents d
@@ -1506,8 +1561,8 @@ pub async fn people(tx: &mut Transaction<'_>) -> laravel::Result<Vec<Person>> {
 }
 
 /// The title of the Document `id`, for someone who can open its Folder, or
-/// the name of the Contact `id`, which everyone may know (W6.1); none for
-/// anything else, whatever the reason.
+/// the name of the Contact or Project `id`, which everyone may know (W6.1,
+/// W6.2); none for anything else, whatever the reason.
 ///
 /// # Errors
 ///
@@ -1522,14 +1577,16 @@ pub async fn title_of(
         "SELECT d.title FROM documents d
          JOIN folder_access({user_id}) a ON a.folder_id = d.folder_id
          WHERE d.id = {id}
-         UNION ALL SELECT c.name FROM contacts c WHERE c.id = {id}"
+         UNION ALL SELECT c.name FROM contacts c WHERE c.id = {id}
+         UNION ALL SELECT p.name FROM projects p WHERE p.id = {id}"
     )
     .scalar()
     .await
 }
 
 /// One entry about a Document or one of its Versions, for the Document's
-/// page (W2.13, D-158), or about a Contact, for its own (W6.1): who by name, and never an id the person could not
+/// page (W2.13, D-158), or about a Contact or Project, for its own (W6.1,
+/// W6.2): who by name, and never an id the person could not
 /// have, since only its words leave here.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct DocumentEntry {
@@ -1609,15 +1666,17 @@ pub async fn of_document(
         .map(Some)
 }
 
-/// The newest `limit` entries about Contact `contact` (W6.1, D-163), for
-/// someone who may change Contacts: the caller has checked that.
+/// The newest `limit` entries about Contact or Project `id`, as `subject`
+/// says (W6.1, W6.2), for someone who may change them: the caller has
+/// checked that.
 ///
 /// # Errors
 ///
 /// Returns the database's error.
-pub async fn of_contact(
+pub async fn of_record(
     tx: &mut Transaction<'_>,
-    contact: Ulid,
+    subject: &'static str,
+    id: Ulid,
     limit: i64,
 ) -> laravel::Result<Vec<DocumentEntry>> {
     let rows = db::query!(
@@ -1630,7 +1689,7 @@ pub async fn of_contact(
          LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
          LEFT JOIN users a ON a.id = l.actor_id
          LEFT JOIN activity_chain c ON c.company_id = l.company_id AND c.entry_id = l.id
-         WHERE l.subject_id = {contact} AND l.subject_type = 'contact'
+         WHERE l.subject_id = {id} AND l.subject_type = {subject}
          ORDER BY l.occurred_at DESC, c.position DESC, l.id DESC
          LIMIT {limit}"
     )

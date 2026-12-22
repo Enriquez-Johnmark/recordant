@@ -255,6 +255,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // Write-once: the file as received and its Version (W2.1, D-149).
         ("original_files", "INSERT,SELECT"),
         ("passkeys", rw),
+        // Projects are marked deleted, as Contacts are (W6.2, D-164).
+        ("projects", "INSERT,SELECT"),
         ("recovery_codes", rw),
         ("roles", rw),
         // Whose a saved filter is never changes: it moves through the columns
@@ -294,6 +296,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge folder_grants: DELETE,SELECT".to_owned(),
         "recordant_purge folders: DELETE,SELECT".to_owned(),
         "recordant_purge original_files: DELETE,SELECT".to_owned(),
+        "recordant_purge projects: DELETE,SELECT".to_owned(),
         "recordant_purge saved_filters: DELETE,SELECT".to_owned(),
         "recordant_purge sensitivity_folders: DELETE,SELECT".to_owned(),
         "recordant_purge uploads: DELETE,SELECT".to_owned(),
@@ -344,6 +347,38 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     assert_eq!(
         filter_columns,
         ["asked", "name", "private_to", "updated_at"]
+    );
+
+    // Who added a Project and when stay as they were; of the company itself
+    // only its word for Projects changes here (W6.2).
+    let columns = async |table: &str| -> laravel::Result<Vec<String>> {
+        let rows = db::query!(
+            "SELECT column_name::text AS v FROM information_schema.column_privileges
+             WHERE grantee = 'recordant_app' AND table_name = {table} AND privilege_type = 'UPDATE'
+             ORDER BY 1"
+        )
+        .select()
+        .await?;
+        rows.iter().map(|row| row.try_get("v")).collect()
+    };
+    assert_eq!(
+        columns("projects").await?,
+        [
+            "code",
+            "contact_id",
+            "deleted_at",
+            "deleted_by",
+            "ends_on",
+            "name",
+            "revision",
+            "starts_on",
+            "status",
+            "updated_at"
+        ]
+    );
+    assert_eq!(
+        columns("companies").await?,
+        ["project_word", "project_words"]
     );
 
     // Who added a Contact, when and in which import stay as they were (W6.1).

@@ -3,11 +3,12 @@
 // can share a TIN. A save from an older page is refused, and says so.
 import { useForm } from '@inertiajs/react';
 import { Plus, X } from 'lucide-react';
-import { type FormEvent, type InputHTMLAttributes, useEffect, useRef } from 'react';
+import { type FormEvent, useEffect, useRef } from 'react';
 import { FieldError } from '@/components/field-error';
+import { Field, wrong } from '@/components/form-field';
+import { SaveWarnings } from '@/components/save-warnings';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { FormButtons } from '@/components/version-actions';
 import { type Contact, contactForm, type ContactForm as Fields, emptyPerson, KINDS, type PersonForm } from '@/lib/contacts';
@@ -124,35 +125,9 @@ export function ContactForm({ contact, onClose, onStartAgain }: { contact: Conta
                 </Button>
             </fieldset>
 
-            {errors.already_there && (
-                <div role="alert" className="grid justify-items-start gap-2 rounded-md border border-warn/25 bg-warn-soft px-4 py-3 text-sm text-warn">
-                    <p className="break-words">{errors.already_there} Nothing was saved yet.</p>
-                    <Button type="button" variant="outline" size="sm" disabled={form.processing} onClick={() => send(true)}>Save anyway</Button>
-                </div>
-            )}
-            {errors.revision && (
-                <div role="alert" className="grid justify-items-start gap-2 rounded-md border border-warn/25 bg-warn-soft px-4 py-3 text-sm text-warn">
-                    <p>Someone changed this Contact while you were editing, so nothing was saved.</p>
-                    <Button type="button" variant="outline" size="sm" onClick={onStartAgain}>Start again from what is there now</Button>
-                </div>
-            )}
+            <SaveWarnings what="this Contact" alreadyThere={errors.already_there} stale={errors.revision} busy={form.processing} onAnyway={() => send(true)} onStartAgain={onStartAgain} />
             <FormButtons busy={form.processing} disabled={!!errors.revision} submitLabel={contact ? 'Save Contact' : 'Add Contact'} busyLabel="Saving…" onClose={onClose} />
         </form>
-    );
-}
-
-/** What an input says of its error or hint, which `Field` shows under it. */
-function wrong(id: string, error: string | undefined, hinted = false): Pick<InputHTMLAttributes<HTMLElement>, 'aria-invalid' | 'aria-describedby'> {
-    return { 'aria-invalid': error ? true : undefined, 'aria-describedby': error || hinted ? `${id}-note` : undefined };
-}
-
-function Field({ id, label, hint, error, children }: { id: string; label: string; hint?: string; error: string | undefined; children: React.ReactNode }) {
-    return (
-        <div className="grid min-w-0 content-start gap-1.5">
-            <Label htmlFor={id}>{label}</Label>
-            {children}
-            {(error ?? hint) && <div id={`${id}-note`}>{error ? <FieldError message={error} /> : <p className="text-xs text-muted-foreground">{hint}</p>}</div>}
-        </div>
     );
 }
 

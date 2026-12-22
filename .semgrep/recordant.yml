@@ -45,7 +45,7 @@ rules:
       # Test fixtures write as the test's connection on purpose, the way
       # provisioning would.
       exclude: ["/src/testing.rs"]
-    pattern-regex: 'db::query!\(\s*"(?:[^"\\]|\\.)*\b(companies|memberships|documents|versions|original_files|derived_files|folders|folder_grants|activity_log|activity_payloads|activity_chain|uploads|invitations|saved_filters|contacts|contact_people)\b'
+    pattern-regex: 'db::query!\(\s*"(?:[^"\\]|\\.)*\b(companies|memberships|documents|versions|original_files|derived_files|folders|folder_grants|activity_log|activity_payloads|activity_chain|uploads|invitations|saved_filters|contacts|contact_people|projects)\b'
 
   - id: recordant.activity-log-only-through-its-writer
     languages: [rust]
