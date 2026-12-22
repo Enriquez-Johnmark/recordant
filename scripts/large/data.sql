@@ -1,0 +1,164 @@
+-- A made-up company with 100,000 Documents, and a second one beside it with a
+-- tenth of that (Q5, D-174). Everything is invented and the same each time.
+-- It is written with every trigger on, so the database vouches for it: only
+-- what the app could have written gets in.
+--
+--   psql ... -v password_hash='...' -v documents=100000 -f scripts/large/data.sql
+\set ON_ERROR_STOP on
+SET synchronous_commit = off;
+
+-- An id that says what it is of: 01KC, two letters, twenty digits.
+CREATE FUNCTION pg_temp.made(kind text, n bigint) RETURNS varchar(26) LANGUAGE sql IMMUTABLE
+    AS $$ SELECT ('01KC' || kind || lpad(n::text, 20, '0'))::varchar(26) $$;
+-- One of `many`, spread evenly but not in order.
+CREATE FUNCTION pg_temp.one_of(n bigint, many bigint, salt bigint DEFAULT 1) RETURNS bigint LANGUAGE sql IMMUTABLE
+    AS $$ SELECT mod(abs(hashint8extended(n, salt)::numeric), many)::bigint $$;
+
+INSERT INTO companies (id, name, slug) VALUES
+    (pg_temp.made('CM', 1), 'Dela Cruz Trading Corp.', 'large'),
+    (pg_temp.made('CM', 2), 'Dela Cruz Trading Inc.', 'beside');
+
+CREATE PROCEDURE pg_temp.fill(c int, many int, password_hash text) LANGUAGE plpgsql AS $$
+DECLARE
+    company varchar(26) := pg_temp.made('CM', c);
+    -- Every id of this company starts here, so the two never meet.
+    base bigint := c * 1000000000::bigint;
+    people int := greatest(many / 500, 20);
+    folders int := greatest(many / 200, 20);
+    contacts int := many / 20;
+    first_user bigint;
+    types varchar(26)[];
+    step int := 1000;
+    lot int;
+BEGIN
+    PERFORM set_config('app.company_id', company, false);
+    PERFORM add_presets(company);
+    INSERT INTO roles (company_id, id, name, abilities)
+    SELECT company, pg_temp.made('RN', base + n), 'Team ' || n, ARRAY['use', 'download'] FROM generate_series(1, 10) n;
+
+    INSERT INTO users (name, email, password, email_verified_at, created_at, updated_at)
+    SELECT 'Person ' || n, 'person' || n || '@' || (SELECT slug FROM companies WHERE id = company) || '.test',
+           password_hash, now(), now(), now()
+    FROM generate_series(1, people) n ORDER BY n;
+    SELECT min(id) - 1 INTO first_user FROM users WHERE email LIKE 'person%@' || (SELECT slug FROM companies WHERE id = company) || '.test';
+    -- The first is an admin, the second has the Staff role, the rest a team.
+    INSERT INTO memberships (company_id, user_id, role_id)
+    SELECT company, first_user + n, CASE n
+               WHEN 1 THEN (SELECT id FROM roles WHERE company_id = company AND preset = 'admin')
+               WHEN 2 THEN (SELECT id FROM roles WHERE company_id = company AND preset = 'staff')
+               ELSE pg_temp.made('RN', base + 1 + mod(n, 10)) END
+    FROM generate_series(1, people) n;
+
+    -- One Folder in ten is at the top; the others are inside an earlier one.
+    FOR lot IN 1..folders LOOP
+        INSERT INTO folders (company_id, id, name, parent_id, restricted)
+        VALUES (company, pg_temp.made('FD', base + lot), 'Folder ' || lot,
+                CASE WHEN lot > 10 AND mod(lot, 10) <> 0 THEN pg_temp.made('FD', base + 1 + pg_temp.one_of(lot, lot / 2)) END,
+                lot > 10 AND mod(lot, 25) = 1);
+    END LOOP;
+    -- Each top Folder is open to three teams, and to Staff.
+    INSERT INTO folder_grants (company_id, id, folder_id, role_id, level)
+    SELECT company, new_ulid(), f.id, r.id, CASE WHEN r.preset = 'staff' THEN 'contribute' ELSE 'view' END
+    FROM (SELECT id, row_number() OVER (ORDER BY id) AS n FROM folders WHERE company_id = company AND acl_folder_id = id AND name <> 'General') f
+    JOIN (SELECT id, preset, row_number() OVER (ORDER BY id) AS n FROM roles WHERE company_id = company AND (preset IS NULL OR preset = 'staff')) r
+      ON r.preset = 'staff' OR mod(f.n + r.n, 4) = 0;
+    INSERT INTO folder_grants (company_id, id, folder_id, user_id, level)
+    SELECT DISTINCT ON (f.id, n) company, new_ulid(), f.id, first_user + n, 'manage'
+    FROM generate_series(3, people) n
+    JOIN LATERAL (SELECT id FROM folders WHERE company_id = company AND acl_folder_id = id
+                  ORDER BY hashtext(id || n) LIMIT 2) f ON true;
+
+    INSERT INTO contacts (company_id, id, name, kind, client, supplier, tin, email, created_by)
+    SELECT company, pg_temp.made('CN', base + n), (ARRAY['Santos', 'Reyes', 'Cruz', 'Bautista', 'Ocampo'])[1 + mod(n, 5)] || ' Supply ' || n,
+           'organisation', mod(n, 2) = 0, mod(n, 3) = 0, lpad(n::text, 9, '1'), 'office' || n || '@contact.test', first_user + 1
+    FROM generate_series(1, contacts) n;
+    INSERT INTO projects (company_id, id, name, code, contact_id, status, created_by)
+    SELECT company, pg_temp.made('PR', base + n), 'Works at Lot ' || n, 'P-' || n, pg_temp.made('CN', base + 1 + pg_temp.one_of(n, contacts)),
+           (ARRAY['active', 'on_hold', 'closed'])[1 + mod(n, 3)], first_user + 1
+    FROM generate_series(1, contacts / 2) n;
+
+    SELECT array_agg(id ORDER BY preset_key) INTO types FROM document_types WHERE company_id = company;
+
+    -- The Documents, a thousand to a transaction. One in twenty is in the
+    -- first Folder, so that one is long; the others are spread out.
+    FOR lot IN 0..(many - 1) / step LOOP
+        PERFORM set_config('app.company_id', company, false);
+        INSERT INTO documents (company_id, id, title, status, folder_id, document_type_id, reference, document_date,
+                               amount, currency, expiry_date, event_date, sensitivity, created_by, filed_by, created_at, filed_at)
+        SELECT company, pg_temp.made('DC', base + n),
+               (ARRAY['Lease of Unit', 'Sales invoice', 'Official receipt', 'Purchase order', 'Board resolution', 'Business permit'])[1 + pg_temp.one_of(n, 6, 2)] || ' ' || n,
+               'filed', pg_temp.made('FD', base + CASE WHEN mod(n, 20) = 0 THEN 1 ELSE 2 + pg_temp.one_of(n, folders - 1) END),
+               types[1 + pg_temp.one_of(n, array_length(types, 1), 3)],
+               CASE WHEN mod(n, 3) > 0 THEN 'REF-' || n END,
+               DATE '2020-01-01' + pg_temp.one_of(n, 2500, 4)::int,
+               CASE WHEN mod(n, 2) = 0 THEN 100 + pg_temp.one_of(n, 900000, 5) END, CASE WHEN mod(n, 2) = 0 THEN 'PHP' END,
+               CASE WHEN mod(n, 4) = 0 THEN DATE '2025-01-01' + pg_temp.one_of(n, 1500, 6)::int END,
+               CASE WHEN mod(n, 5) = 0 THEN DATE '2025-01-01' + pg_temp.one_of(n, 1500, 7)::int END,
+               CASE WHEN mod(n, 6) = 0 THEN 'internal' END,
+               first_user + 1 + pg_temp.one_of(n, people, 8), first_user + 1 + pg_temp.one_of(n, people, 8),
+               timestamptz '2024-01-01 00:00+08' + n * interval '7 minutes', timestamptz '2024-01-01 00:00+08' + n * interval '7 minutes'
+        FROM generate_series(lot * step + 1, least((lot + 1) * step, many)) n;
+
+        -- Every Document has one Version, and one in three has a second.
+        FOR turn IN 1..2 LOOP
+            INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
+            SELECT company, pg_temp.made('V' || turn, base + n), 'made-up/' || company || '/' || n || '/' || turn,
+                   encode(sha256((company || n || turn)::bytea), 'hex'), 100000 + n, 'application/pdf', 'scan-' || n || '.pdf'
+            FROM generate_series(lot * step + 1, least((lot + 1) * step, many)) n WHERE turn = 1 OR mod(n, 3) = 0;
+            INSERT INTO versions (company_id, id, document_id, created_by)
+            SELECT company, pg_temp.made('V' || turn, base + n), pg_temp.made('DC', base + n), first_user + 1 + pg_temp.one_of(n, people, 8)
+            FROM generate_series(lot * step + 1, least((lot + 1) * step, many)) n WHERE turn = 1 OR mod(n, 3) = 0;
+            -- Half of the second ones are still Drafts.
+            UPDATE version_states SET state = 'official'
+            WHERE company_id = company AND version_id IN (
+                SELECT pg_temp.made('V' || turn, base + n)
+                FROM generate_series(lot * step + 1, least((lot + 1) * step, many)) n WHERE turn = 1 OR mod(n, 6) = 0);
+        END LOOP;
+
+        INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, document_id, sha256)
+        SELECT company, pg_temp.made('VP', base + n), first_user + 1 + pg_temp.one_of(n, people, 8), 'scan-' || n || '.pdf', 'application/pdf',
+               100000 + n, 'made-up/' || n, 'gone', 'clean', pg_temp.made('DC', base + n), repeat('a', 64)
+        FROM generate_series(lot * step + 1, least((lot + 1) * step, many)) n;
+        COMMIT;
+
+        -- Three entries about each: uploaded, filed, and viewed by someone.
+        PERFORM set_config('app.company_id', company, false);
+        PERFORM activity_add(company, pg_temp.made('A' || e.k, base + n), first_user + 1 + pg_temp.one_of(n, people, CASE e.k WHEN 3 THEN 9 ELSE 8 END), e.action, 'document',
+                    pg_temp.made('DC', base + n), e.payload || jsonb_build_object(e.named, 'Paper ' || n),
+                    CASE e.k WHEN 3 THEN 1 END, CASE e.k WHEN 3 THEN inet '203.0.113.7' END, CASE e.k WHEN 3 THEN 'Chrome on Windows' END)
+        FROM generate_series(lot * step + 1, least((lot + 1) * step, many)) n,
+             (VALUES (1, 'document.uploaded', '{}'::jsonb, 'filename'),
+                     (2, 'document.filed', jsonb_build_object('folder_id', pg_temp.made('FD', base + 1), 'type', 'Contract / Agreement', 'file_as', 'official'), 'title'),
+                     (3, 'document.viewed', '{}'::jsonb, 'filename')) AS e (k, action, payload, named);
+        COMMIT;
+        -- The triggers' own queries are planned for tables this size.
+        IF lot IN (0, 3, 20) THEN
+            ANALYZE;
+        END IF;
+    END LOOP;
+    PERFORM set_config('app.company_id', company, false);
+
+    -- One in a hundred is in Trash, sixty wait in the Inbox, some are related.
+    UPDATE documents SET trashed_at = now() - interval '1 day', trashed_by = first_user + 1
+    WHERE company_id = company AND id IN (SELECT pg_temp.made('DC', base + n) FROM generate_series(50, many, 100) n);
+    INSERT INTO documents (company_id, id, title, status, created_by)
+    SELECT company, pg_temp.made('DW', base + n), 'Waiting ' || n, 'inbox', first_user + 1 + mod(n, 2) FROM generate_series(1, 60) n;
+    INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
+    SELECT company, pg_temp.made('VW', base + n), 'made-up/w' || n, repeat('b', 64), 1, 'application/pdf', 'waiting.pdf' FROM generate_series(1, 60) n;
+    INSERT INTO versions (company_id, id, document_id, created_by)
+    SELECT company, pg_temp.made('VW', base + n), pg_temp.made('DW', base + n), first_user + 1 FROM generate_series(1, 60) n;
+    INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, document_id, sha256)
+    SELECT company, pg_temp.made('VQ', base + n), first_user + 1 + mod(n, 2), 'waiting.pdf', 'application/pdf', 1, 'made-up/w' || n, 'gone', 'clean', pg_temp.made('DW', base + n), repeat('b', 64)
+    FROM generate_series(1, 60) n;
+    INSERT INTO document_relations (company_id, id, kind, from_id, to_id, created_by)
+    SELECT company, new_ulid(), 'attachment_of', pg_temp.made('DC', base + n), pg_temp.made('DC', base + n + 20), first_user + 1
+    FROM generate_series(1, many - 20, 20) n;
+    COMMIT;
+END
+$$;
+
+CALL pg_temp.fill(1, :documents, :'password_hash');
+CALL pg_temp.fill(2, :documents / 10, :'password_hash');
+INSERT INTO security_log (id, occurred_at, event, actor_id, company_id, ip, device)
+SELECT pg_temp.made('SG', n), now() - n * interval '5 minutes', 'login.succeeded', 1 + mod(n, 20), pg_temp.made('CM', 1), '203.0.113.7', 'Chrome on Windows'
+FROM generate_series(1, :documents) n;

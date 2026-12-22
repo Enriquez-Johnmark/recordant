@@ -1,0 +1,92 @@
+name: Large database
+
+# The main pages with 100,000 Documents in one company, new migrations on a
+# database that has them, and a backup that comes back whole (Q5, D-174). Too
+# slow for every push: it runs every week, on demand, and when what it
+# checks changes.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "database/**"
+      - "scripts/large/**"
+      - "scripts/large-database.sh"
+      - "src/access.rs"
+      - "src/activity.rs"
+      - "src/document_list.rs"
+      - "src/tenancy.rs"
+      - ".github/workflows/large-database.yml"
+  schedule:
+    # 01:20 in Manila on Mondays.
+    - cron: "20 17 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: large-database-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  large:
+    name: 100,000 Documents
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Build
+        run: |
+          npm ci
+          npx vite build
+          cargo build --locked --bin recordant
+          npx playwright install --with-deps chromium
+          cp .env.example .env
+          ./target/debug/recordant key:generate
+
+      # For the migrations written since the last run that passed.
+      - name: Fetch the last large database
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/large-database.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')"
+          if [[ -n "$last" ]]; then gh run download "$last" --name large-database --dir large-older || echo "it is no longer kept"; fi
+
+      - name: Fill, open, save and restore it
+        run: |
+          if [[ -f large-older/large.dump ]]; then export OLDER="$PWD/large-older/large.dump"; fi
+          LARGE_DIR="$PWD/large-results" scripts/large-database.sh
+          cat large-results/pages.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the database for the next run
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: large-database
+          path: large-results/large.dump
+          compression-level: 0
+          retention-days: 30
+
+      - name: Keep the plans and logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: large-results
+          path: |
+            large-results
+            !large-results/large.dump
+          retention-days: 30

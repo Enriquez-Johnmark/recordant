@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# The database with 100,000 Documents (ROADMAP Q5, D-174). On a PostgreSQL
+# server of its own, thrown away at the end, it
+#   1. applies the migrations to an older large database, when given one;
+#   2. fills a new one with made-up companies (scripts/large/data.sql);
+#   3. opens every main page of the app as its own database login, and fails
+#      if a query reads through a large table or a page takes over a second
+#      (scripts/large/pages.cjs);
+#   4. saves it, restores it under another name, and compares the two.
+#
+# Needs PostgreSQL 16's programs, a built app and front end, npm ci, .env.
+# Touches no other database.
+#
+# Usage: scripts/large-database.sh
+#        DOCUMENTS=5000 ...       a smaller one, to try a change
+#        LARGE_DIR=/tmp/x ...     where the plans, the report and the dump go
+#        OLDER=/tmp/old.dump ...  a dump this script made before
+#        KEEP=1 ...               leave the server running, and say where
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+documents="${DOCUMENTS:-100000}"
+out="$(realpath -m "${LARGE_DIR:-$(mktemp -d)}")"
+app="$PWD/target/debug/recordant"
+bin="${PG_BIN:-/usr/lib/postgresql/16/bin}"
+port="${LARGE_PORT:-5499}"
+password="correct horse battery"
+stop() { echo "large-database: $1" >&2; exit 1; }
+[[ -x "$bin/initdb" ]] || stop "no PostgreSQL programs in $bin (set PG_BIN)"
+[[ -x "$app" ]] || stop "build the app first: cargo build --locked"
+[[ -f public/build/manifest.json ]] || stop "build the front end first: npx vite build"
+mkdir -p "$out"
+
+# PostgreSQL refuses to run as root.
+as_server() { if [[ $EUID -eq 0 ]]; then runuser -u postgres -- "$@"; else "$@"; fi; }
+server="$(mktemp -d)"
+if [[ $EUID -eq 0 ]]; then chown postgres "$server"; fi
+web=""
+end() {
+  if [[ -n "$web" ]]; then kill "$web" 2>/dev/null || true; fi
+  if [[ -n "${KEEP:-}" ]]; then echo "still running: postgres://admin@127.0.0.1:$port/large, in $server"; return; fi
+  as_server "$bin/pg_ctl" -D "$server/data" -m immediate stop > /dev/null 2>&1 || true
+  rm -rf "$server"
+}
+trap end EXIT
+
+as_server "$bin/initdb" -D "$server/data" -U admin --auth=trust -E UTF8 --locale=C.UTF-8 > "$out/server.log"
+# Nothing here has to survive a power cut. The plan of every query, with what
+# it really read, goes to a log a program can read.
+cat <<CONF | as_server tee -a "$server/data/postgresql.conf" > /dev/null
+port = $port
+listen_addresses = '127.0.0.1'
+unix_socket_directories = '$server'
+fsync = off
+full_page_writes = off
+shared_buffers = 512MB
+maintenance_work_mem = 256MB
+max_wal_size = 4GB
+logging_collector = on
+log_directory = 'log'
+log_filename = 'plans'
+log_destination = 'jsonlog'
+log_file_mode = 0644
+CONF
+as_server "$bin/pg_ctl" -D "$server/data" -w -l "$server/start.log" start > /dev/null
+admin="postgres://admin@127.0.0.1:$port"
+ask() { "$bin/psql" -X -q -At -v ON_ERROR_STOP=1 "$admin/$1" "${@:2}"; }
+as_owner() { DATABASE_URL="postgres://recordant_owner@127.0.0.1:$port/$1" "$app" "${@:2}"; }
+as_app() { DATABASE_URL="postgres://recordant_app@127.0.0.1:$port/$1" "$app" "${@:2}"; }
+provision() { "$bin/psql" -X -q "$admin/postgres" -v owner=recordant_owner -v database="$1" -f database/provision.sql >> "$out/provision.log" 2>&1; }
+took() { echo "$1 (${SECONDS}s)"; SECONDS=0; }
+SECONDS=0
+
+if [[ -n "${OLDER:-}" ]]; then
+  provision older
+  "$bin/pg_restore" --exit-on-error -j 4 -d "$admin/older" "$OLDER"
+  took "ok: an older large database is back"
+  before=$(ask older -c "SELECT count(*) FROM migrations")
+  as_owner older migrate > "$out/migrate-older.log" 2>&1 || { tail -20 "$out/migrate-older.log" >&2; stop "a migration fails on a database with Documents in it"; }
+  took "ok: $(($(ask older -c "SELECT count(*) FROM migrations") - before)) new migrations ran on it"
+  ask postgres -c "DROP DATABASE older"
+fi
+
+provision large
+as_owner large migrate > "$out/migrate.log" 2>&1
+hash="$(node -e "console.log(require('bcryptjs').hashSync(process.argv[1], 10))" "$password")"
+"$bin/psql" -X -q "$admin/large" -v documents="$documents" -v password_hash="$hash" -f scripts/large/data.sql > /dev/null
+ask large -c "VACUUM ANALYZE" 
+took "ok: $documents Documents are in, with their Versions, files, uploads and log"
+
+# From here on, the plan of every query the app runs, inside functions too.
+ask postgres -c "ALTER DATABASE large SET session_preload_libraries = 'auto_explain'" \
+  -c "ALTER DATABASE large SET auto_explain.log_min_duration = 0" \
+  -c "ALTER DATABASE large SET auto_explain.log_analyze = on" \
+  -c "ALTER DATABASE large SET auto_explain.log_timing = off" \
+  -c "ALTER DATABASE large SET auto_explain.log_format = 'json'" \
+  -c "ALTER DATABASE large SET auto_explain.log_nested_statements = on"
+as_app large db:check-login > /dev/null || stop "the app is not using its own login"
+export LARGE_WEB_PORT="${LARGE_WEB_PORT:-8099}"
+# Two connections, so a statement soon runs often enough for PostgreSQL to
+# try the one plan it keeps for any values, as it does on a busy server.
+DATABASE_URL="postgres://recordant_app@127.0.0.1:$port/large" DB_MAX_CONNECTIONS=2 APP_URL="http://127.0.0.1:$LARGE_WEB_PORT" \
+  "$app" serve --port "$LARGE_WEB_PORT" > "$out/web.log" 2>&1 & web=$!
+for _ in $(seq 120); do curl -sfo /dev/null "http://127.0.0.1:$LARGE_WEB_PORT/login" && break; sleep 0.25; done
+LARGE_ADMIN="$admin/large" LARGE_LOG="$server/data/log/plans.json" LARGE_PSQL="$bin/psql" node scripts/large/pages.cjs "$out" ||
+  { tail -15 "$out/web.log" >&2; stop "the pages are not all quick enough"; }
+kill "$web"; wait "$web" 2>/dev/null || true; web=""
+took "ok: every main page finds its rows through an index, in time"
+ask postgres -c "ALTER DATABASE large RESET ALL"
+
+# A backup is worth what comes back from it.
+"$bin/pg_dump" -Fc -Z 6 -d "$admin/large" -f "$out/large.dump"
+provision restored
+"$bin/pg_restore" --exit-on-error -j 4 -d "$admin/restored" "$out/large.dump"
+# A restored database knows nothing of its tables' sizes, and is slow without.
+ask restored -c "ANALYZE"
+took "ok: saved and restored ($(du -h "$out/large.dump" | cut -f1))"
+for database in large restored; do
+  # The rules, but for the lines that name the moment or the server, and for
+  # brackets: PostgreSQL drops the ones a rule can do without once it is read
+  # back.
+  "$bin/pg_dump" --schema-only -d "$admin/$database" | grep -vE '^(--|\\(un)?restrict)' | tr -d '()' > "$out/$database.sql"
+  ask "$database" -f scripts/large/count.sql > "$out/$database.counts"
+done
+diff "$out/large.sql" "$out/restored.sql" > "$out/rules.diff" || { head -40 "$out/rules.diff" >&2; stop "the restored database has other rules"; }
+diff "$out/large.counts" "$out/restored.counts" >&2 || stop "the restored database holds something else"
+as_app restored db:check-login > /dev/null
+as_app restored activity:verify > "$out/verify.log" || { tail -5 "$out/verify.log" >&2; stop "the restored Activity log's chain is broken"; }
+took "ok: the same rules, rows and Activity log came back"
+echo "the plans and the report are in $out"
