@@ -733,13 +733,23 @@ async fn the_log_says_who_and_never_what_it_looks_for(app: Application) -> larav
 async fn only_the_first_few_saved_filters_are_counted(app: Application) -> laravel::Result<()> {
     let office = office().await?;
     let (a, pia) = (office.pair.a.company, &office.pia);
+    let mut saved = Vec::new();
     for n in 0..MOST {
-        let asked = json!({ "reference": format!("SI-{n}") });
-        fixtures::filter(a, pia.id, &format!("Filter {n:02}"), &asked, false).await?;
+        let (name, asked) = (
+            format!("Filter {n:02}"),
+            json!({ "reference": format!("SI-{n}") }),
+        );
+        let id = fixtures::filter(a, pia.id, &name, &asked, false).await?;
+        saved.push((id, name));
     }
+    // An id says when to the millisecond; two made within one sort by chance.
+    saved.sort();
     let seen = list(&app, &office, pia, office.general, "").await;
     // Hers in the order she saved them, then what colleagues share.
-    assert_eq!(names(&seen)[3..5], ["Filter 00", "Filter 01"]);
+    assert_eq!(
+        names(&seen)[3..5],
+        [saved[0].1.as_str(), saved[1].1.as_str()]
+    );
     assert_eq!(names(&seen).last(), Some(&"Our leases"));
     let counted = counts(&seen)
         .iter()
