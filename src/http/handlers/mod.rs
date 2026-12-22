@@ -3,6 +3,7 @@ pub mod activity;
 pub mod auth;
 pub mod authenticator;
 pub mod console;
+pub mod contacts;
 pub mod document_types;
 pub mod documents;
 pub mod folders;

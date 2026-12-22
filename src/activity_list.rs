@@ -282,6 +282,17 @@ fn about(row: &Row, names: &Names) -> Option<About> {
             href: row.opens.then(|| format!("/documents/{id}")),
         });
     }
+    if row.subject_type.as_deref() == Some("contact") {
+        let id = row.subject_id?;
+        return Some(About {
+            id,
+            name: row
+                .contact
+                .clone()
+                .unwrap_or_else(|| "A deleted Contact".to_owned()),
+            href: row.contact_listed.then(|| format!("/contacts/{id}")),
+        });
+    }
     if row.subject_type.as_deref() != Some("folder") {
         return None;
     }

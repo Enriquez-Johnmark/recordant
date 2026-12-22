@@ -1,0 +1,345 @@
+//! Contacts (W6.1, D-163): the list, a Contact's page, adding and changing
+//! one, and, for company admins, deleting, restoring and importing a CSV
+//! file. Everyone who works in the company sees them; who may change them
+//! is `contacts::may_change`, and a person's TIN is given only to those.
+
+use laravel::auth::Authenticated;
+use laravel::http::UploadedFile;
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use laravel::str::Ulid;
+use serde::Serialize;
+
+use crate::abilities::{self, Ability};
+use crate::activity::{self, DocumentEntry};
+use crate::contact_import::{self, Choice, Preview};
+use crate::contacts::{self, Asked, Contact, Kind, Listed, Role, Sent, SentPerson};
+use crate::models::User;
+use crate::tenancy;
+
+/// How many Activity log entries a Contact's page shows at first, and how
+/// many "Show more" adds.
+const ENTRIES: i64 = 20;
+/// The most it shows.
+const MOST_ENTRIES: i64 = 1000;
+
+/// The list's address. What does not fit is passed over.
+#[laravel::query]
+pub struct Showing {
+    q: Option<String>,
+    kind: Option<String>,
+    role: Option<String>,
+    page: Option<String>,
+}
+
+impl Showing {
+    fn asked(&self) -> Asked {
+        Asked {
+            q: self
+                .q
+                .as_deref()
+                .map(|q| q.split_whitespace().collect::<Vec<_>>().join(" "))
+                .filter(|q| !q.is_empty() && !q.contains('\0') && q.chars().count() <= 200),
+            kind: self.kind.as_deref().and_then(Kind::from_name),
+            role: match self.role.as_deref() {
+                Some("client") => Some(Role::Client),
+                Some("supplier") => Some(Role::Supplier),
+                _ => None,
+            },
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct Panel {
+    asked: Asked,
+    contacts: Vec<Listed>,
+    page: i64,
+    per_page: i64,
+    total: i64,
+    /// Whether the company has any Contact at all.
+    any: bool,
+}
+
+pub async fn index(
+    user: Authenticated<User>,
+    session: Session,
+    Query(showing): Query<Showing>,
+) -> laravel::Result<Page> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let asked = showing.asked();
+    // Far enough for any company, and never past what the database counts.
+    let page = showing
+        .page
+        .as_deref()
+        .and_then(|page| page.parse::<i64>().ok())
+        .unwrap_or(1)
+        .clamp(1, 1_000_000);
+    let (panel, can_change) = tenancy::within(access.company, async |tx| {
+        let can_change = contacts::may_change(tx, user.id, access.abilities).await?;
+        let (mut page, (mut found, mut total)) =
+            (page, contacts::list(tx, &asked, can_change, page).await?);
+        if found.is_empty() && page > 1 {
+            // Past the end: a page of the list that is gone.
+            page = 1;
+            (found, total) = contacts::list(tx, &asked, can_change, page).await?;
+        }
+        let any = total > 0
+            || contacts::list(tx, &Asked::default(), can_change, 1)
+                .await?
+                .1
+                > 0;
+        let panel = Panel {
+            asked,
+            contacts: found,
+            page,
+            per_page: contacts::PER_PAGE,
+            total,
+            any,
+        };
+        Ok((panel, can_change))
+    })
+    .await?;
+    Ok(inertia::render(
+        "contacts/Index",
+        props! { panel, can_change },
+    ))
+}
+
+#[laravel::query]
+pub struct Entries {
+    entries: Option<String>,
+}
+
+#[derive(Serialize)]
+struct Activity {
+    entries: Vec<DocumentEntry>,
+    /// How many to ask for next; none when these are all.
+    more: Option<i64>,
+}
+
+pub async fn show(
+    user: Authenticated<User>,
+    session: Session,
+    Params(id): Params<Ulid>,
+    Query(showing): Query<Entries>,
+) -> laravel::Result<Page> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let limit = showing
+        .entries
+        .as_deref()
+        .and_then(|entries| entries.parse::<i64>().ok())
+        .unwrap_or(ENTRIES)
+        .clamp(ENTRIES, MOST_ENTRIES);
+    let (contact, activity): (Contact, Option<Activity>) =
+        tenancy::within(access.company, async |tx| {
+            let can_change = contacts::may_change(tx, user.id, access.abilities).await?;
+            let contact = contacts::find(tx, id, can_change).await?;
+            if !can_change {
+                return Ok((contact, None));
+            }
+            let mut entries = activity::of_contact(tx, id, limit + 1).await?;
+            let more = i64::try_from(entries.len())? > limit;
+            entries.truncate(usize::try_from(limit)?);
+            let more = (more && limit < MOST_ENTRIES).then_some(limit + ENTRIES);
+            Ok((contact, Some(Activity { entries, more })))
+        })
+        .await?;
+    let can_change = activity.is_some();
+    Ok(inertia::render(
+        "contacts/Show",
+        props! {
+            contact => contact,
+            can_change => can_change,
+            // Left out by name, so nothing tells the others of a log.
+            if let Some(activity) = activity {
+                activity => activity,
+            }
+        },
+    ))
+}
+
+#[laravel::input]
+pub struct PersonForm {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    job: Option<String>,
+    #[serde(default)]
+    email: Option<String>,
+    #[serde(default)]
+    phone: Option<String>,
+}
+
+/// A Contact as its form sends it. What fits is `contacts::checked`'s to
+/// say, for the form and the import alike.
+#[laravel::input]
+#[validate(authenticated)]
+pub struct ContactForm {
+    /// The revision the form was drawn from; none for a new Contact.
+    #[serde(default)]
+    revision: Option<i32>,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    kind: Option<String>,
+    #[serde(default)]
+    client: bool,
+    #[serde(default)]
+    supplier: bool,
+    #[serde(default)]
+    tin: Option<String>,
+    #[serde(default)]
+    address: Option<String>,
+    #[serde(default)]
+    email: Option<String>,
+    #[serde(default)]
+    phone: Option<String>,
+    #[serde(default)]
+    people: Vec<PersonForm>,
+    /// Save although the name or TIN is already there.
+    #[serde(default)]
+    anyway: bool,
+}
+
+impl ContactForm {
+    fn sent(&self) -> Sent<'_> {
+        Sent {
+            name: self.name.as_deref(),
+            kind: self.kind.as_deref().and_then(Kind::from_name),
+            client: self.client,
+            supplier: self.supplier,
+            tin: self.tin.as_deref(),
+            address: self.address.as_deref(),
+            email: self.email.as_deref(),
+            phone: self.phone.as_deref(),
+            people: self
+                .people
+                .iter()
+                .map(|person| SentPerson {
+                    name: person.name.as_deref(),
+                    job: person.job.as_deref(),
+                    email: person.email.as_deref(),
+                    phone: person.phone.as_deref(),
+                })
+                .collect(),
+        }
+    }
+}
+
+pub async fn store(
+    user: Authenticated<User>,
+    session: Session,
+    Valid(form): Valid<ContactForm>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let by = (user.id, access.abilities);
+    let id = contacts::add(access.company, by, &form.sent(), form.anyway).await?;
+    inertia::flash("status", "Contact added.")?;
+    Ok(Redirect::to(format!("/contacts/{id}")))
+}
+
+pub async fn update(
+    user: Authenticated<User>,
+    session: Session,
+    Params(id): Params<Ulid>,
+    Valid(form): Valid<ContactForm>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let by = (user.id, access.abilities);
+    // Without a revision the form is no page of ours: treat it as an old one.
+    let revision = form.revision.unwrap_or_default();
+    contacts::change(access.company, by, id, revision, &form.sent(), form.anyway).await?;
+    inertia::flash("status", "Contact saved.")?;
+    Ok(Redirect::to(format!("/contacts/{id}")))
+}
+
+pub async fn destroy(
+    user: Authenticated<User>,
+    session: Session,
+    Params(id): Params<Ulid>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    let name = contacts::set_deleted(access.company, user.id, id, true).await?;
+    inertia::flash(
+        "status",
+        format!("“{name}” deleted. You can restore it from Deleted Contacts."),
+    )?;
+    Ok(Redirect::to("/contacts"))
+}
+
+pub async fn deleted(user: Authenticated<User>, session: Session) -> laravel::Result<Page> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    let contacts = tenancy::within(access.company, async |tx| contacts::deleted(tx).await).await?;
+    Ok(inertia::render("contacts/Deleted", props! { contacts }))
+}
+
+pub async fn restore(
+    user: Authenticated<User>,
+    session: Session,
+    Params(id): Params<Ulid>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    let name = contacts::set_deleted(access.company, user.id, id, false).await?;
+    inertia::flash("status", format!("“{name}” restored."))?;
+    Ok(Redirect::to("/contacts/deleted"))
+}
+
+pub async fn import_page(user: Authenticated<User>, session: Session) -> laravel::Result<Page> {
+    abilities::require(&session, user.id, Ability::Admin).await?;
+    Ok(inertia::render(
+        "contacts/Import",
+        props! { columns => contact_import::COLUMNS },
+    ))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct FileToCheck {
+    #[validate(required, extensions("csv"), max_kilobytes(2048))]
+    file: UploadedFile,
+}
+
+pub async fn check_import(
+    user: Authenticated<User>,
+    session: Session,
+    Valid(form): Valid<FileToCheck>,
+) -> laravel::Result<Json<Preview>> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    let file = form.file.bytes().await?;
+    Ok(Json(contact_import::check(access.company, &file).await?))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct FileToImport {
+    #[validate(required, extensions("csv"), max_kilobytes(2048))]
+    file: UploadedFile,
+    /// What to do with rows already there; asked for only when there are any.
+    #[serde(default)]
+    #[validate(one_of("skip", "add"))]
+    already_there: Option<String>,
+}
+
+pub async fn import(
+    user: Authenticated<User>,
+    session: Session,
+    Valid(form): Valid<FileToImport>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    let choice = form.already_there.as_deref().map(|choice| match choice {
+        "add" => Choice::AddAnyway,
+        _ => Choice::Skip,
+    });
+    let file = form.file.bytes().await?;
+    let (added, skipped) = contact_import::import(access.company, user.id, &file, choice).await?;
+    let mut status = match added {
+        1 => "1 Contact imported.".to_owned(),
+        _ => format!("{added} Contacts imported."),
+    };
+    if skipped > 0 {
+        status.push_str(&format!(" {skipped} skipped: already there."));
+    }
+    inertia::flash("status", status)?;
+    Ok(Redirect::to("/contacts"))
+}

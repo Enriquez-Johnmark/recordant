@@ -3,9 +3,9 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    account, activity, auth, authenticator, console, document_types, documents, folders, home,
-    inbox, invitations, passkeys, passwords, people, reentry, saved_filters, switching, trash,
-    uploads, verification, versions,
+    account, activity, auth, authenticator, console, contacts, document_types, documents, folders,
+    home, inbox, invitations, passkeys, passwords, people, reentry, saved_filters, switching,
+    trash, uploads, verification, versions,
 };
 use crate::http::middleware::{end_long_sessions, refuse_other_companies_tabs, require_staff};
 
@@ -157,6 +157,16 @@ pub fn routes(route: &mut Router) {
                 );
                 // The Folder a sensitivity label suggests (W2.6, D-157).
                 route.post("/suggested-folders", document_types::suggest_folder);
+                route.get("/contacts", contacts::index);
+                route.post("/contacts", contacts::store);
+                route.get("/contacts/deleted", contacts::deleted);
+                route.get("/contacts/import", contacts::import_page);
+                route.post("/contacts/import", contacts::import);
+                route.post("/contacts/import/check", contacts::check_import);
+                route.get("/contacts/{contact}", contacts::show);
+                route.post("/contacts/{contact}", contacts::update);
+                route.delete("/contacts/{contact}", contacts::destroy);
+                route.post("/contacts/{contact}/restore", contacts::restore);
                 route.get("/folders", folders::show);
                 route.post("/folders", folders::store);
                 // Saved filters of the Folder list (W2.12, D-160).

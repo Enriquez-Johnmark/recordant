@@ -450,7 +450,7 @@ async fn the_filters_narrow_the_list(app: Application) -> laravel::Result<()> {
             { "id": office.vera.id, "name": "Vera Cruz" },
         ])
     );
-    assert_eq!(shown["kinds"].as_array().map(Vec::len), Some(5));
+    assert_eq!(shown["kinds"].as_array().map(Vec::len), Some(6));
     Ok(())
 }
 

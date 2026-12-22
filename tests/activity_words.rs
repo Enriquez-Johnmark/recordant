@@ -287,6 +287,67 @@ fn what_happens_to_people_and_settings_is_one_plain_sentence() {
 }
 
 #[test]
+fn what_happens_to_contacts_is_one_plain_sentence() {
+    for (action, values, sentence) in [
+        ("contact.added", json!({ "name": "Ana" }), "Maria added it"),
+        ("contact.changed", Value::Null, "Maria changed it"),
+        (
+            "contact.deleted",
+            json!({ "name": "Ana" }),
+            "Maria deleted it",
+        ),
+        (
+            "contact.restored",
+            json!({ "name": "Ana" }),
+            "Maria restored it",
+        ),
+        (
+            "contacts.imported",
+            json!({ "contacts": 1, "skipped": 0 }),
+            "Maria imported 1 Contact from a CSV file",
+        ),
+        (
+            "contacts.imported",
+            json!({ "contacts": 1000, "skipped": 0 }),
+            "Maria imported 1,000 Contacts from a CSV file",
+        ),
+        (
+            "contacts.imported",
+            Value::Null,
+            "Maria imported Contacts from a CSV file",
+        ),
+    ] {
+        assert_eq!(said(action, values), sentence);
+    }
+    let notes = |skipped: i32| {
+        let values = json!({ "contacts": 2, "skipped": skipped });
+        told("contacts.imported", &values, &Names::default()).notes
+    };
+    assert_eq!(notes(3), ["Skipped because they were already there: 3"]);
+    assert!(notes(0).is_empty());
+    let values = json!({
+        "old": { "kind": "person", "client": false, "tin": "123456789", "address": null, "people": [] },
+        "new": { "kind": "agency", "client": true, "tin": null, "address": "2026-01-01", "people": [
+            { "name": "Liza Tan", "job": "Accounts", "email": null, "phone": "0917" }, { "name": "Bo" },
+        ] },
+    });
+    assert_eq!(
+        told("contact.changed", &values, &Names::default()).changes,
+        [
+            changed("Kind", Some("Person"), Some("Government agency")),
+            changed("Client", Some("No"), Some("Yes")),
+            changed("TIN", Some("123-456-789"), None),
+            changed("Address", None, Some("2026-01-01")),
+            changed(
+                "Contact persons",
+                None,
+                Some("Liza Tan, Accounts, 0917; Bo")
+            ),
+        ]
+    );
+}
+
+#[test]
 fn a_folder_the_reader_cannot_open_is_left_out_and_nothing_says_so() {
     let (names, [contracts, finance, hidden]) = names();
     let did = |action: &str, values: Value| told(action, &values, &names).did;
@@ -490,7 +551,7 @@ fn notes_follow_the_sentence() {
         [
             "Person: Pia (no longer in the company)",
             "Kind: People and roles",
-            "Only about one Document or Folder",
+            "Only about one Document, Folder or Contact",
             "From: Dec 1, 2026",
             "To: Dec 22, 2026",
         ]

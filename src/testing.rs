@@ -393,6 +393,34 @@ pub mod fixtures {
         Ok(id)
     }
 
+    /// An organisation among a company's Contacts (W6.1), with one contact
+    /// person.
+    ///
+    /// # Errors
+    ///
+    /// Returns the insert's error.
+    pub async fn contact(
+        company: Ulid,
+        name: &str,
+        tin: Option<&str>,
+        created_by: i64,
+    ) -> laravel::Result<Ulid> {
+        let (id, person) = (str::ulid(), str::ulid());
+        db::query!(
+            "INSERT INTO contacts (company_id, id, name, kind, supplier, tin, created_by)
+             VALUES ({company}, {id}, {name}, 'organisation', true, {tin}, {created_by})"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "INSERT INTO contact_people (company_id, id, contact_id, place, name, job)
+             VALUES ({company}, {person}, {id}, 1, 'Liza Tan', 'Accounts')"
+        )
+        .insert()
+        .await?;
+        Ok(id)
+    }
+
     /// Grant the company role named `role` a level (`view`, `contribute` or
     /// `manage`) on a Folder, and return the grant's id.
     ///
@@ -546,6 +574,8 @@ pub mod look_alike {
         /// A Document type of the company's own, Waybill, and its one field,
         /// Driver (W2.3).
         pub document_types: Vec<Ulid>,
+        /// Contacts (W6.1): Santos Hardware, and Old Supplier, deleted.
+        pub contacts: Vec<Ulid>,
     }
 
     impl Side {
@@ -560,6 +590,7 @@ pub mod look_alike {
                 .chain(&self.versions)
                 .chain(&self.document_types)
                 .chain(&self.filters)
+                .chain(&self.contacts)
                 .copied()
                 .collect()
         }
@@ -671,6 +702,19 @@ pub mod look_alike {
             fixtures::filter(company, colleague.id, "Our leases", &leases, true).await?,
         ];
 
+        let tin = Some("12345678900000");
+        let contacts = vec![
+            fixtures::contact(company, "Santos Hardware", tin, both.id).await?,
+            fixtures::contact(company, "Old Supplier", None, both.id).await?,
+        ];
+        let (gone, admin) = (contacts[1], both.id);
+        db::query!(
+            "UPDATE contacts SET deleted_at = now() - interval '1 hour', deleted_by = {admin}
+             WHERE company_id = {company} AND id = {gone}"
+        )
+        .update()
+        .await?;
+
         Ok(Side {
             company,
             name,
@@ -683,6 +727,7 @@ pub mod look_alike {
             ready_upload: ready_upload.expect("a clean upload by the shared person"),
             document_types: vec![waybill, driver],
             filters,
+            contacts,
         })
     }
 }

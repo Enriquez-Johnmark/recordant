@@ -6,6 +6,8 @@ pub mod activity_words;
 mod app;
 pub mod chain;
 pub mod console;
+pub mod contact_import;
+pub mod contacts;
 pub mod details;
 pub mod document_list;
 pub mod document_types;
@@ -32,6 +34,7 @@ pub mod signatures;
 pub mod storage;
 pub mod tenancy;
 pub mod testing;
+pub mod tin;
 pub mod trash;
 pub mod versions;
 

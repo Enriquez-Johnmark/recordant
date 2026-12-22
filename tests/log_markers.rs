@@ -11,6 +11,7 @@ use std::net::{IpAddr, Ipv4Addr};
 
 use app::access::Level;
 use app::activity::{self, Access, By, Event, Grantee, Origin, RoleState, TwoStepRemoved};
+use app::contacts::{self, Card, ContactPerson, Kind};
 use app::details::{Change, Paper, PaperOriginal, Standard};
 use app::security;
 use app::sensitivity::Sensitivity;
@@ -117,6 +118,29 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
         sha256: DETAIL.to_owned(),
         size: 1,
     };
+    let card = Card {
+        name: NAME.to_owned(),
+        kind: Kind::Organisation,
+        client: true,
+        supplier: false,
+        tin: None,
+        address: Some(PLACE.to_owned()),
+        email: Some(EMAIL.to_owned()),
+        phone: Some(DETAIL.to_owned()),
+        people: vec![ContactPerson {
+            name: KEEPER.to_owned(),
+            job: Some(TITLE.to_owned()),
+            email: None,
+            phone: None,
+        }],
+    };
+    let mut contact_change = contacts::Change::default();
+    contact_change
+        .old
+        .insert("address".to_owned(), json!(PLACE));
+    contact_change
+        .new
+        .insert("address".to_owned(), json!(REASON));
     let events = [
         Event::UploadRejected {
             upload: str::ulid(),
@@ -209,6 +233,25 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
         Event::FilterDeleted {
             filter: document,
             shared: Some(NAME),
+        },
+        // Contacts (W6.1): all a Contact holds is typed.
+        Event::ContactAdded {
+            contact: document,
+            card: &card,
+        },
+        Event::ContactChanged {
+            contact: document,
+            change: &contact_change,
+        },
+        Event::ContactDeleted {
+            contact: document,
+            name: NAME,
+            deleted: true,
+        },
+        Event::ContactsImported {
+            batch: document,
+            contacts: 2,
+            skipped: 0,
         },
         // Folders (W2.7): a Folder's and a role's names are typed.
         Event::FolderCreated {

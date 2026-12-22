@@ -20,6 +20,7 @@ use app::models::User;
 use app::testing::fixtures;
 use app::testing::look_alike::{self, Pair};
 use laravel::db;
+use laravel::http::client::Attachment;
 use laravel::str::Ulid;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -337,6 +338,67 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     (
         "DELETE",
         "/document-types/{type}/fields/{field}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    ("GET", "/contacts", Sweep::OnlyOwn, Some(Ability::Use)),
+    (
+        "POST",
+        "/contacts",
+        Sweep::NoCompanyData(
+            "adds a Contact to the signed-in company; takes no id (tests/contacts.rs)",
+        ),
+        Some(Ability::Use),
+    ),
+    (
+        "GET",
+        "/contacts/deleted",
+        Sweep::OnlyOwn,
+        Some(Ability::Admin),
+    ),
+    (
+        "GET",
+        "/contacts/import",
+        Sweep::NoCompanyData("the headings a CSV file may have (W6.1)"),
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/contacts/import",
+        Sweep::NoCompanyData(
+            "adds Contacts to the signed-in company; takes no id (tests/contact_import.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/contacts/import/check",
+        Sweep::NoCompanyData(
+            "compares a file with the signed-in company's Contacts; takes no id (tests/contact_import.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
+    (
+        "GET",
+        "/contacts/{contact}",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/contacts/{contact}",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "DELETE",
+        "/contacts/{contact}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/contacts/{contact}/restore",
         Sweep::ForeignIds,
         Some(Ability::Admin),
     ),
@@ -778,6 +840,21 @@ async fn call_as(
                 .form([("fields[]", company.to_string())])
                 .await
         }
+        ("POST", "/contacts" | "/contacts/{contact}") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .json(json!({ "revision": 1, "name": "Taken over", "kind": "person" }))
+                .await
+        }
+        ("POST", "/contacts/import" | "/contacts/import/check") => {
+            let file = Attachment::from_data("Name,Kind\nTaken over,Person\n", "contacts.csv");
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .attach("file", file)
+                .await
+        }
         ("POST", "/folders" | "/folders/{folder}/folders" | "/folders/{folder}/rename") => {
             app.post(uri)
                 .acting_as(person)
@@ -975,6 +1052,7 @@ async fn call_as(
             | "/console/companies/{company}/admin-invitation"
             | "/console/companies/{company}/admin-invitation/resend"
             | "/people/invitations/{invitation}/resend"
+            | "/contacts/{contact}/restore"
             | "/documents/{document}/trash"
             | "/versions/{version}/trash"
             | "/trash/documents/{document}/restore"
@@ -1060,6 +1138,8 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         "/people" => a_ids.last().expect("A's invitation").to_string(),
         // The Folders page lists A's Contracts Folder.
         "/folders" => pair.a.folders[1].to_string(),
+        "/contacts" => pair.a.contacts[0].to_string(),
+        "/contacts/deleted" => pair.a.contacts[1].to_string(),
         // The Trash page lists A's Document in Trash (before the invitation
         // and the Version).
         "/trash" => a_ids[a_ids.len() - 3].to_string(),
@@ -1095,6 +1175,8 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'fields', (SELECT json_agg(f ORDER BY f.id) FROM document_type_fields f WHERE f.company_id = {company}),
             'suggestions', (SELECT json_agg(s ORDER BY s.sensitivity) FROM sensitivity_folders s WHERE s.company_id = {company}),
             'filters', (SELECT json_agg(f ORDER BY f.id) FROM saved_filters f WHERE f.company_id = {company}),
+            'contacts', (SELECT json_agg(c ORDER BY c.id) FROM contacts c WHERE c.company_id = {company}),
+            'contact_people', (SELECT json_agg(p ORDER BY p.id) FROM contact_people p WHERE p.company_id = {company}),
             'grants', (SELECT json_agg(g ORDER BY g.id) FROM folder_grants g WHERE g.company_id = {company}),
             'uploads', (SELECT json_agg(u ORDER BY u.id) FROM uploads u WHERE u.company_id = {company}),
             'log', (SELECT json_agg(l ORDER BY l.id) FROM activity_log l WHERE l.company_id = {company}),

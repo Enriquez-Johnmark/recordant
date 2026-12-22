@@ -22,6 +22,7 @@ use serde_json::Value;
 
 use crate::access::Level;
 use crate::trash::Category;
+use crate::{contacts, tin};
 
 /// What the Activity page can be narrowed to (D-162).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -35,6 +36,8 @@ pub enum Kind {
     Folders,
     /// Members, roles and invitations.
     People,
+    /// Contacts (W6.1).
+    Contacts,
     /// Document types, labels and filters.
     Setup,
 }
@@ -75,6 +78,11 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("invitation.resent", Kind::People),
     ("invitation.cancelled", Kind::People),
     ("invitation.accepted", Kind::People),
+    ("contact.added", Kind::Contacts),
+    ("contact.changed", Kind::Contacts),
+    ("contact.deleted", Kind::Contacts),
+    ("contact.restored", Kind::Contacts),
+    ("contacts.imported", Kind::Contacts),
     ("document_type.created", Kind::Setup),
     ("document_type.changed", Kind::Setup),
     ("document_type.retired", Kind::Setup),
@@ -96,11 +104,12 @@ pub const ACTIONS: &[(&str, Kind)] = &[
 
 impl Kind {
     /// Every kind, in the order the page offers them.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Documents,
         Self::Access,
         Self::Folders,
         Self::People,
+        Self::Contacts,
         Self::Setup,
     ];
 
@@ -111,6 +120,7 @@ impl Kind {
             Self::Access => "Views, downloads and exports",
             Self::Folders => "Folders and who can open them",
             Self::People => "People and roles",
+            Self::Contacts => "Contacts",
             Self::Setup => "Types, labels and filters",
         }
     }
@@ -229,6 +239,7 @@ pub fn tell(entry: &Telling<'_>, names: &Names) -> Told {
         "document" | "version" | "upload" => of_document(entry, names),
         "folder" => of_folder(entry, names),
         "member" | "role" | "invitation" => of_people(entry, names),
+        "contact" | "contacts" => of_contact(entry),
         "document_type" | "sensitivity" | "filter" => of_setup(entry, names),
         "activity" => exported(entry, names),
         _ => Said::did(NOT_WORDED),
@@ -555,6 +566,38 @@ fn of_setup(entry: &Telling<'_>, names: &Names) -> Said {
     }
 }
 
+/// Contacts (W6.1, D-163). Every value is for someone who may change them.
+fn of_contact(entry: &Telling<'_>) -> Said {
+    let values = entry.values;
+    match entry.action {
+        "contact.added" => Said::did("added it"),
+        "contact.changed" => Said::changing(
+            "changed it",
+            changes(&values["old"], &values["new"], &Value::Null),
+        ),
+        "contact.deleted" => Said::did("deleted it"),
+        "contact.restored" => Said::did("restored it"),
+        "contacts.imported" => {
+            let mut said = Said::did(match values["contacts"].as_u64() {
+                Some(1) => "imported 1 Contact from a CSV file".to_owned(),
+                Some(contacts) => format!(
+                    "imported {} Contacts from a CSV file",
+                    thousands(&contacts.to_string())
+                ),
+                None => "imported Contacts from a CSV file".to_owned(),
+            });
+            if let Some(skipped) = values["skipped"].as_u64().filter(|skipped| *skipped > 0) {
+                said.notes.push(format!(
+                    "Skipped because they were already there: {}",
+                    thousands(&skipped.to_string())
+                ));
+            }
+            said
+        }
+        _ => Said::did(NOT_WORDED),
+    }
+}
+
 /// An export of the log (D-162): how much, and by which filters.
 fn exported(entry: &Telling<'_>, names: &Names) -> Said {
     let values = entry.values;
@@ -575,7 +618,7 @@ fn exported(entry: &Telling<'_>, names: &Names) -> Said {
     }
     if !values["about"].is_null() {
         said.notes
-            .push("Only about one Document or Folder".to_owned());
+            .push("Only about one Document, Folder or Contact".to_owned());
     }
     for (label, name) in [("From", "from"), ("To", "to")] {
         if let Some(day) = value_text(&values[name]) {
@@ -626,6 +669,10 @@ enum As {
     Paper,
     Filing,
     List,
+    ContactKind,
+    Tin,
+    /// A Contact's contact persons.
+    People,
 }
 
 /// The values an entry can hold the old and new of, in the order they show.
@@ -657,6 +704,15 @@ const VALUES: &[(&str, &str, As)] = &[
     ("issue_statuses", "Issue statuses", As::List),
     ("usually_on_paper", "Usually on paper", As::Value),
     ("usually_expires", "Usually expires", As::Value),
+    // A Contact (W6.1).
+    ("kind", "Kind", As::ContactKind),
+    ("client", "Client", As::Value),
+    ("supplier", "Supplier", As::Value),
+    ("tin", "TIN", As::Tin),
+    ("address", "Address", As::Typed),
+    ("email", "Email", As::Typed),
+    ("phone", "Phone", As::Typed),
+    ("people", "Contact persons", As::People),
 ];
 
 /// What differs between two sets of values, the standard details first, then
@@ -677,6 +733,11 @@ fn changes(old: &Value, new: &Value, labels: &Value) -> Vec<Changed> {
                 _ => Some("Draft".to_owned()),
             },
             As::List => list(value),
+            As::ContactKind => text(value)
+                .and_then(contacts::Kind::from_name)
+                .map(|kind| kind.label().to_owned()),
+            As::Tin => text(value).map(tin::formatted),
+            As::People => contact_people(value),
         };
         changed.extend(between(label, said(&old[*name]), said(&new[*name])));
     }
@@ -694,6 +755,22 @@ fn changes(old: &Value, new: &Value, labels: &Value) -> Vec<Changed> {
         ));
     }
     changed
+}
+
+/// "Liza Tan, Accounts, 0917 555 0100; Ben Cruz".
+fn contact_people(value: &Value) -> Option<String> {
+    let people: Vec<String> = value
+        .as_array()?
+        .iter()
+        .filter_map(|person| {
+            joined(
+                ["name", "job", "email", "phone"]
+                    .iter()
+                    .filter_map(|field| text(&person[*field])),
+            )
+        })
+        .collect();
+    (!people.is_empty()).then(|| people.join("; "))
 }
 
 fn sensitivity(value: &Value) -> Option<&str> {

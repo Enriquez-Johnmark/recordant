@@ -232,6 +232,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("cache", rw),
         ("cache_locks", rw),
         ("companies", "SELECT"),
+        // Contacts are marked deleted, never removed (W6.1, D-163).
+        ("contact_people", "DELETE,INSERT,SELECT"),
+        ("contacts", "INSERT,SELECT"),
         // Made again when a better one can be made, never changed (D-149).
         ("derived_files", "DELETE,INSERT,SELECT"),
         // Document types and their fields (W2.3, D-153): written through
@@ -281,6 +284,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge activity_log: DELETE,SELECT".to_owned(),
         // Blanks a payload on a client's instruction (D-061, D-147).
         "recordant_purge activity_payloads: DELETE,SELECT,UPDATE".to_owned(),
+        "recordant_purge contact_people: DELETE,SELECT".to_owned(),
+        "recordant_purge contacts: DELETE,SELECT".to_owned(),
         "recordant_purge derived_files: DELETE,SELECT".to_owned(),
         "recordant_purge document_type_fields: DELETE,SELECT".to_owned(),
         "recordant_purge document_types: DELETE,SELECT".to_owned(),
@@ -339,6 +344,31 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     assert_eq!(
         filter_columns,
         ["asked", "name", "private_to", "updated_at"]
+    );
+
+    // Who added a Contact, when and in which import stay as they were (W6.1).
+    let contact_columns = strings(
+        "SELECT column_name AS v FROM information_schema.column_privileges
+         WHERE grantee = 'recordant_app' AND table_name = 'contacts' AND privilege_type = 'UPDATE'
+         ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(
+        contact_columns,
+        [
+            "address",
+            "client",
+            "deleted_at",
+            "deleted_by",
+            "email",
+            "kind",
+            "name",
+            "phone",
+            "revision",
+            "supplier",
+            "tin",
+            "updated_at"
+        ]
     );
 
     // The app adds and changes Document types and fields through these

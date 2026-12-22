@@ -38,7 +38,7 @@ use crate::activity_words::{self, Kind, Names, Telling, Told};
 use crate::sensitivity::Sensitivity;
 use crate::trash::{Category, DeletedVersion};
 use crate::versions::{Labels, State};
-use crate::{details, document_types, mfa, sessions, tenancy};
+use crate::{contacts, details, document_types, mfa, sessions, tenancy};
 
 pub use crate::activity_words::Who;
 
@@ -278,6 +278,29 @@ pub enum Event<'a> {
     FilterDeleted {
         filter: Ulid,
         shared: Option<&'a str>,
+    },
+    /// A Contact was added (W6.1, D-163), with what it holds.
+    ContactAdded {
+        contact: Ulid,
+        card: &'a contacts::Card,
+    },
+    /// A Contact changed: the old and new values of only what changed.
+    ContactChanged {
+        contact: Ulid,
+        change: &'a contacts::Change,
+    },
+    /// A Contact was deleted, or restored.
+    ContactDeleted {
+        contact: Ulid,
+        name: &'a str,
+        deleted: bool,
+    },
+    /// Contacts came in from a CSV file: how many, and how many rows were
+    /// skipped because they were already there. Each of them names `batch`.
+    ContactsImported {
+        batch: Ulid,
+        contacts: usize,
+        skipped: usize,
     },
     /// A Folder was created (W2.7).
     FolderCreated {
@@ -586,6 +609,36 @@ impl Event<'_> {
                 "sensitivity",
                 None,
                 json!({ "sensitivity": sensitivity, "old_folder_id": old, "new_folder_id": new }),
+            ),
+            Self::ContactAdded { contact, card } => {
+                ("contact.added", "contact", Some(*contact), json!(card))
+            }
+            Self::ContactChanged { contact, change } => {
+                ("contact.changed", "contact", Some(*contact), json!(change))
+            }
+            Self::ContactDeleted {
+                contact,
+                name,
+                deleted,
+            } => (
+                if *deleted {
+                    "contact.deleted"
+                } else {
+                    "contact.restored"
+                },
+                "contact",
+                Some(*contact),
+                json!({ "name": name }),
+            ),
+            Self::ContactsImported {
+                batch,
+                contacts,
+                skipped,
+            } => (
+                "contacts.imported",
+                "contact_import",
+                Some(*batch),
+                json!({ "contacts": contacts, "skipped": skipped }),
             ),
             Self::FilterSaved { filter } => ("filter.saved", "filter", Some(*filter), json!({})),
             Self::FilterChanged { filter, shared } => (
@@ -1202,6 +1255,10 @@ pub struct Row {
     pub folder_gone: bool,
     /// The name of the Document type it is about, while it exists.
     pub type_name: Option<String>,
+    /// The name of the Contact it is about (W6.1), and whether it is in the
+    /// list.
+    pub contact: Option<String>,
+    pub contact_listed: bool,
 }
 
 /// The entries of this company transaction's Activity log that `reader` may
@@ -1268,12 +1325,15 @@ pub async fn read(
                     WHEN 'version.permanently_deleted' THEN p.payload ->> 'document_id'
                 END) AS document_id,
                 d.title, coalesce(d.status = 'filed' AND d.trashed_at IS NULL AND seen.level_rank >= 1, false) AS opens,
-                sf.id IS NULL AS folder_gone, dt.name AS type_name
+                sf.id IS NULL AS folder_gone, dt.name AS type_name,
+                ct.name AS contact, ct.id IS NOT NULL AND ct.deleted_at IS NULL AS contact_listed
          FROM activity_log l
          LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
          JOIN activity_chain c ON c.company_id = l.company_id AND c.entry_id = l.id
          LEFT JOIN document_types dt
                 ON l.subject_type = 'document_type' AND dt.company_id = l.company_id AND dt.id = l.subject_id
+         LEFT JOIN contacts ct
+                ON l.subject_type = 'contact' AND ct.company_id = l.company_id AND ct.id = l.subject_id
          LEFT JOIN versions sv
                 ON l.subject_type = 'version' AND sv.company_id = l.company_id AND sv.id = l.subject_id
          LEFT JOIN documents d
@@ -1445,8 +1505,9 @@ pub async fn people(tx: &mut Transaction<'_>) -> laravel::Result<Vec<Person>> {
     .await
 }
 
-/// The title of the Document `id`, for someone who can open its Folder; none
-/// for anything else, whatever the reason.
+/// The title of the Document `id`, for someone who can open its Folder, or
+/// the name of the Contact `id`, which everyone may know (W6.1); none for
+/// anything else, whatever the reason.
 ///
 /// # Errors
 ///
@@ -1460,14 +1521,15 @@ pub async fn title_of(
         tx,
         "SELECT d.title FROM documents d
          JOIN folder_access({user_id}) a ON a.folder_id = d.folder_id
-         WHERE d.id = {id}"
+         WHERE d.id = {id}
+         UNION ALL SELECT c.name FROM contacts c WHERE c.id = {id}"
     )
     .scalar()
     .await
 }
 
 /// One entry about a Document or one of its Versions, for the Document's
-/// page (W2.13, D-158): who by name, and never an id the person could not
+/// page (W2.13, D-158), or about a Contact, for its own (W6.1): who by name, and never an id the person could not
 /// have, since only its words leave here.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct DocumentEntry {
@@ -1542,33 +1604,69 @@ pub async fn of_document(
     .select_as::<DocumentRow>()
     .await?;
     rows.into_iter()
-        .map(|row| {
-            let payload = row
-                .payload
-                .map(|text| serde_json::from_str::<Value>(&text))
-                .transpose()?
-                .unwrap_or_default();
-            let by = Who::new(row.actor_id, row.actor);
-            let told = activity_words::tell(
-                &Telling {
-                    action: &row.action,
-                    by: &by,
-                    number: row.number,
-                    ip: row.ip.as_deref(),
-                    device: row.device.as_deref(),
-                    subject: None,
-                    values: &payload,
-                },
-                names,
-            );
-            Ok(DocumentEntry {
-                id: row.id,
-                at: row.at,
-                by,
-                action: row.action,
-                told,
-            })
-        })
+        .map(|row| row.told(names))
         .collect::<laravel::Result<Vec<_>>>()
         .map(Some)
+}
+
+/// The newest `limit` entries about Contact `contact` (W6.1, D-163), for
+/// someone who may change Contacts: the caller has checked that.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn of_contact(
+    tx: &mut Transaction<'_>,
+    contact: Ulid,
+    limit: i64,
+) -> laravel::Result<Vec<DocumentEntry>> {
+    let rows = db::query!(
+        tx,
+        "SELECT l.id,
+                to_char(l.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at,
+                l.actor_id, a.name AS actor, l.action, NULL::integer AS number,
+                NULL::text AS ip, NULL::text AS device, p.payload::text AS payload
+         FROM activity_log l
+         LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
+         LEFT JOIN users a ON a.id = l.actor_id
+         LEFT JOIN activity_chain c ON c.company_id = l.company_id AND c.entry_id = l.id
+         WHERE l.subject_id = {contact} AND l.subject_type = 'contact'
+         ORDER BY l.occurred_at DESC, c.position DESC, l.id DESC
+         LIMIT {limit}"
+    )
+    .select_as::<DocumentRow>()
+    .await?;
+    // Nothing in them names a Folder or a person of the company.
+    let names = Names::default();
+    rows.into_iter().map(|row| row.told(&names)).collect()
+}
+
+impl DocumentRow {
+    fn told(self, names: &Names) -> laravel::Result<DocumentEntry> {
+        let payload = self
+            .payload
+            .map(|text| serde_json::from_str::<Value>(&text))
+            .transpose()?
+            .unwrap_or_default();
+        let by = Who::new(self.actor_id, self.actor);
+        let told = activity_words::tell(
+            &Telling {
+                action: &self.action,
+                by: &by,
+                number: self.number,
+                ip: self.ip.as_deref(),
+                device: self.device.as_deref(),
+                subject: None,
+                values: &payload,
+            },
+            names,
+        );
+        Ok(DocumentEntry {
+            id: self.id,
+            at: self.at,
+            by,
+            action: self.action,
+            told,
+        })
+    }
 }

@@ -461,6 +461,23 @@ pub async fn level(
     rank.map(Level::from_rank).transpose()
 }
 
+/// Whether `user` can file a Document in at least one Folder of the company
+/// of the open transaction: who may add and change Contacts (W6.1, D-163).
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn can_file_somewhere(tx: &mut Transaction<'_>, user: i64) -> laravel::Result<bool> {
+    let needs = Level::Contribute.rank();
+    let can: Option<bool> = db::query!(
+        tx,
+        "SELECT EXISTS (SELECT 1 FROM folder_access({user}) WHERE level_rank >= {needs})"
+    )
+    .scalar()
+    .await?;
+    Ok(can.unwrap_or_default())
+}
+
 /// A Folder as one person sees it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Seen {
