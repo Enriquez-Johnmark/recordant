@@ -291,14 +291,20 @@ async fn nobody_learns_of_a_document_they_cannot_open(app: Application) -> larav
     remove(&app, &office, pia, lease, relation)
         .await
         .assert_not_found();
-    let nowhere = str::ulid();
+    let theirs = filed(
+        office.pair.b.company,
+        fixtures::general(office.pair.b.company).await?,
+        "Zamboanga lease",
+        maria.id,
+    )
+    .await?;
     let mut answers = Vec::new();
-    for other in [salaries, nowhere] {
+    for other in [salaries, theirs, str::ulid()] {
         let refused = relate(&app, &office, pia, lease, ("amended_by", other)).await;
         refused.assert_invalid_messages(&[("other", CHOOSE)]);
         answers.push(refused.text());
     }
-    assert_eq!(answers[0], answers[1]);
+    assert!(answers.iter().all(|answer| *answer == answers[0]));
     assert_eq!(kept(a).await?.len(), 2);
     assert!(
         offered(&app, &office, pia, lease, "zamboanga")
@@ -320,9 +326,19 @@ async fn nobody_learns_of_a_document_they_cannot_open(app: Application) -> larav
     assert_eq!(told(&app, &office, maria, lease).await.len(), 1);
     let log = get(&app, &office, maria, "/activity").await;
     log.assert_ok();
-    log.assert_see("Zamboanga salaries");
-    log.assert_dont_see("Zamboanga warning");
-    log.assert_dont_see(&warning.to_string());
+    let mut session = in_a(&office);
+    session["reentry.confirmed_at"] = json!(laravel::now().timestamp().as_second());
+    let file = app
+        .post("/activity/export")
+        .acting_as(maria)
+        .with_session(session)
+        .await;
+    file.assert_ok();
+    for told in [log, file] {
+        told.assert_see("Zamboanga salaries");
+        told.assert_dont_see("Zamboanga warning");
+        told.assert_dont_see(&warning.to_string());
+    }
     // The one who opens both has both.
     assert_eq!(
         shown(&app, &office, jose, lease)
