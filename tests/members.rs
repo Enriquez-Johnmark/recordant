@@ -343,6 +343,19 @@ async fn a_deactivated_person_is_offered_nowhere(app: Application) -> laravel::R
         .and_then(|grants| grants.iter().find(|grant| grant["email"] == email))
         .expect("Jose's grant");
     assert_eq!(grant["deactivated"], json!(true));
+    // Nor are they counted among those a role lets in: Staff has only Pia.
+    let page = app
+        .get(format!("/folders?folder={}&tab=access", office.contracts))
+        .acting_as(both)
+        .with_session(in_a(&office))
+        .await;
+    let inertia = page.assert_inertia();
+    let roles = &inertia.prop("access").expect("the access panel")["everyone"]["roles"];
+    let staff_in = roles
+        .as_array()
+        .and_then(|roles| roles.iter().find(|role| role["name"] == "Staff"))
+        .expect("Staff can open Contracts");
+    assert_eq!(staff_in["members"], json!(1));
     // A new grant to them is refused by the server too.
     change(
         &app,

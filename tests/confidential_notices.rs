@@ -41,7 +41,7 @@ fn told(mail: &MailFake) -> Vec<(String, Vec<String>)> {
                 "vera@delacruz.test",
             ]
             .into_iter()
-            .find(|address| queued.has_to(*address))
+            .find(|address| queued.has_to(address))
             .unwrap_or("someone else");
             let mut lines = vec![email.what.clone()];
             lines.extend(email.folders.clone());
