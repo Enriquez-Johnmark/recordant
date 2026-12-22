@@ -169,6 +169,12 @@ The People check (W7.1) adds a Staff colleague who alone manages a Confidential 
 node tests/browser/people-flow.cjs /tmp/recordant-people
 ```
 
+The related Documents check (W9.2) adds Finance, a Payroll only one Staff colleague opens, a Viewer and three Documents, with `psql`. With the keyboard alone the colleague says from an addendum that it amends the lease, finds it on the lease the other way round, and relates one in Payroll too, which the Viewer never sees; he removes the amendment again. The admin marks Version 2 of the lease Official, and Version 3 says it was based on Version 1. The page is checked for accessibility with axe, and on a phone. It needs the demo seed on a fresh database:
+
+```bash
+node tests/browser/related-flow.cjs /tmp/recordant-related
+```
+
 The switcher check (W1.5) adds a second company for the demo user with `psql`, then opens the switcher by mouse and by keyboard, confirms a switch with a wrong and then a right code, finds a tab left on the old company reloaded into the new one, and checks the switcher in the phone menu and Stay. It needs the demo seed on a fresh database:
 
 ```bash
@@ -251,6 +257,7 @@ node tests/browser/document-types-flow.cjs /tmp/recordant-types
 | `src/activity_words.rs`, `src/activity_list.rs`, `src/http/handlers/activity.rs` | The Activity page (W5.4, D-162): what each entry says, in the same words on a Document's page, on this page and in the CSV; the filters and pages; and the export, which needs `export` and a recent password and is itself logged |
 | `src/contacts.rs`, `src/contact_import.rs`, `src/tin.rs`, `src/http/handlers/contacts.rs` | Contacts (W6.1, D-163): the list, each Contact and its history, deleting and restoring, the CSV import that adds everything or nothing, and how a TIN is read and kept; a person's TIN is given only to those who may change Contacts |
 | `src/projects.rs`, `src/forms.rs`, `src/http/handlers/projects.rs` | Projects (W6.2, D-164): the list, each Project and its history, deleting and restoring, and the company's own word for them; the rules for typed text that Contacts and Projects share |
+| `src/relations.rs`, `src/http/handlers/relations.rs` | Related documents (W9.2, D-166): amends, replaces and attachment of, shown on both Documents to someone who can open both |
 | `src/members.rs`, `src/roles.rs`, `src/confidential.rs`, `src/company_settings.rs`, and `people.rs`, `roles.rs`, `company_settings.rs` in `src/http/handlers/` | People, roles and company settings (W7.1, D-165): deactivating and reactivating, the company's own roles, who is told when someone is let into a Confidential folder, and the idle time |
 | `src/security.rs` | Our Security log's writer (W2.4, D-147): typed events with ids only; the app adds rows but cannot read them |
 | `src/trash.rs`, `src/jobs/remove_files.rs` | Trash, permanent delete (W2.10, D-155) and the job that removes the files afterwards |

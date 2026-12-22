@@ -106,7 +106,7 @@ These come from decisions and are not repeated on each item.
 | 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | In progress (W6.1 and W6.2 are done, before Stage 3 by the owner's choice; W6.3 waits for W3.7) |
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice) |
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
-| 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | Pending |
+| 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | In progress (W9.2 is done, before Stage 3, by the owner's choice) |
 | 10 | Workflow | W10.1–W10.7 | Approvals, reminders, requests, scan-to-email | Pending |
 | 11 | Records management and evidence | W11.1–W11.7 | Retention, legal hold, disposal, evidence pack | Pending |
 | 12 | Sharing and client portal | W12.1–W12.3 | Share links and external users | Pending |
@@ -333,7 +333,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
 | [W9.1](#w91--support-access-workflow) | Support access workflow | F9.1 | W8.7 | Pending |
-| [W9.2](#w92--stale-draft-warning-and-related-documents) | Stale-draft warning and related documents | F9.2, F9.3 | W2.2 | Pending |
+| [W9.2](#w92--stale-draft-warning-and-related-documents) | Stale-draft warning and related documents | F9.2, F9.3 | W2.2 | Done |
 | [W9.3](#w93--include-history-and-search-trash) | Include history and Search Trash | F9.4 | W4.4, W2.10 | Pending |
 | [W9.4](#w94--taglish-synonyms-and-the-ocr-quality-flag) | Taglish synonyms and the OCR-quality flag | F9.5, F9.6 | W4.4, W4.2 | Pending |
 | [W9.5](#w95--searchable-pdfa-copy) | Searchable PDF/A copy | F9.7 | W4.1 | Pending |
@@ -1851,15 +1851,17 @@ Goal: what the second client needs. **Ends with:** the second-client gate (see �
 
 #### W9.2 — Stale-draft warning and related documents
 
-**Status:** Pending · **Features:** F9.2, F9.3 · **Decisions:** D-039, D-040, D-090 · **Depends on:** W2.2
+**Status:** Done (built before Stage 3, by the owner's choice) · **Features:** F9.2, F9.3 · **Decisions:** D-039, D-040, D-090, D-166 · **Depends on:** W2.2
 
 **Scope:** "Based on v1, but v2 is now official" on a stale Draft; Related documents with labelled relations ("amends", "replaces", "attachment of"), shown on both Documents.
 
 **Acceptance criteria**
-- [ ] A Draft based on a Superseded Version shows the warning.
-- [ ] An amendment linked with "amends" appears on the original's page, only for viewers who can open it.
+- [x] A Draft based on a Superseded Version shows the warning.
+- [x] An amendment linked with "amends" appears on the original's page, only for viewers who can open it.
 
-**Tests:** feature tests; leak test.
+**Built:** on the Document page, a "Related documents" panel with a form that finds the other Document by title or reference (`src/relations.rs`, migration 0041); each change is an entry on both Documents, and only someone who can open both sees the relation or the entries. A Draft whose base is no longer the Official says so on its row and where it is marked Official (`out_of_date` in `src/versions.rs`).
+
+**Tests:** `tests/related_documents.rs`, with the leak test; `tests/document_page.rs` for the Draft; the isolation sweep; `tests/browser/related-flow.cjs`.
 
 #### W9.3 — Include history and Search Trash
 

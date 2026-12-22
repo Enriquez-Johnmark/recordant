@@ -143,6 +143,11 @@ CRITICAL = {
     "src/company_settings.rs": 98.0,
     "src/http/handlers/roles.rs": 100.0,
     "src/http/handlers/company_settings.rs": 100.0,
+    # Related documents (W9.2, D-166), measured 2026-12-22. A gap here could
+    # name a Document to someone who cannot open it. The rest is a kind the
+    # database never allows and a relation that goes between two reads.
+    "src/relations.rs": 97.0,
+    "src/http/handlers/relations.rs": 100.0,
     # Which Folder a sensitivity label suggests, and to whom (W2.6, D-157).
     # A gap here could name a Confidential Folder to someone. Measured 2026-12-22.
     "src/sensitivity.rs": 100.0,

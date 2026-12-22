@@ -173,7 +173,7 @@ A labelled connection between a Document and a Contact or Project, such as "cont
 _Avoid_: Attachment, association
 
 **Related document**:
-A labelled connection between two Documents, such as an amendment that "amends" a contract.
+A labelled connection between two Documents, such as an amendment that "amends" a contract. It changes neither of them, and only someone who can open both sees it (D-166).
 _Avoid_: Linked document, child document
 
 ### Housekeeping
