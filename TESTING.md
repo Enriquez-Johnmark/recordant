@@ -300,6 +300,9 @@ Coverage floors are the coverage measured when each was set, rounded down. They 
 | `src/document_types.rs` | Document types and their fields, the values filing keeps, and every change admins make | 98% |
 | `src/details.rs` | A Document's details: what may be entered, who changes them, and each change logged | 99% (the rest is the 404 for a Document that vanishes during the check) |
 | `src/document_list.rs` | A Folder's list: its filters, order and pages | 100% |
+| `src/trash.rs` | Trash and permanent delete: who moves what there and back, and what a delete needs | 98% (the rest is the 404 for an item that vanishes during the check) |
+| `src/http/handlers/trash.rs` | The Trash page and its routes | 100% |
+| `src/jobs/remove_files.rs` | Removes a deleted Version's files, and only those no Version names | 96% |
 | `src/versions.rs` | Records each Version after its file is stored, and moves its state: one Official per Document, Manage only, each change logged | 98% |
 | `src/storage.rs` | Stores Original files and gives the receipt a Version needs | 98% |
 | `src/access.rs` | The Folder check: who may open, change or manage what | 98% |
