@@ -103,20 +103,21 @@ async fn every_answer_has_them(app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
-/// The scripts of a page carry the number, and it has no other.
+/// The page gives our scripts the number, and each one it has carries it.
+/// GitHub runs this without a built front end, so there may be none:
+/// `tests/browser/headers-flow.cjs` sees them run.
 #[laravel::test(app = app_with_storage)]
 async fn each_script_of_a_page_carries_the_number(app: Application) {
     let page = app.get("/login").await;
-    let (nonce, html) = (nonce(&page), page.text());
-    let scripts: Vec<&str> = html
-        .match_indices("<script")
-        .map(|(at, _)| html[at..].split_once('>').expect("a tag").0)
-        // Data for the page, which no browser runs.
-        .filter(|tag| !tag.contains("application/json"))
-        .collect();
-    assert!(!scripts.is_empty());
-    for script in scripts {
-        assert!(script.contains(&format!("nonce=\"{nonce}\"")), "{script}");
+    let html = page.text();
+    let carries = format!("nonce=\"{}\"", nonce(&page));
+    assert!(html.contains(&format!("<meta property=\"csp-nonce\" {carries}>")));
+    for (at, _) in html.match_indices("<script") {
+        let tag = html[at..].split_once('>').expect("a tag").0;
+        // Data for the page is no script: no browser runs it.
+        if !tag.contains("application/json") {
+            assert!(tag.contains(&carries), "{tag}");
+        }
     }
 }
 
