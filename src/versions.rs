@@ -60,17 +60,18 @@ pub async fn add(
     // while the company is set, and the file's reference to its Version is
     // checked at commit (migration 0021).
     let id = str::ulid();
-    let (key, sha256, size, media_type) = (
+    let (key, sha256, size, media_type, signed) = (
         original.key(),
         original.sha256(),
         original.size(),
         original.media_type(),
+        original.digitally_signed(),
     );
     hold_file(tx, key).await?;
     db::query!(
         tx,
-        "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
-         VALUES ({company}, {id}, {key}, {sha256}, {size}, {media_type}, {filename})"
+        "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename, digitally_signed)
+         VALUES ({company}, {id}, {key}, {sha256}, {size}, {media_type}, {filename}, {signed})"
     )
     .insert()
     .await?;

@@ -8,6 +8,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { UploadButton } from '@/components/upload-button';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { formatSize, formatTime } from '@/lib/format';
+import { signatureLine } from '@/lib/signatures';
 import { cn } from '@/lib/utils';
 import type { DocumentType, FolderChoice, InboxItem, SuggestedFolders } from '@/types';
 
@@ -89,6 +90,7 @@ export default function Inbox({ items, waiting, selected, document_types, folder
                                             Upload · {item.uploader} · {formatTime(item.created_at)} · {formatSize(item.size_bytes)}
                                             {item.status === 'quarantined' && ' · usually under a minute'}
                                         </p>
+                                        {item.signature && <p className="text-xs text-muted-foreground">{signatureLine(item.signature)}</p>}
                                         {item.reject_reason && <p className="text-xs text-destructive">{item.reject_reason}</p>}
                                     </div>
                                 </div>

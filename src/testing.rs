@@ -44,6 +44,7 @@ pub fn stored(sha256: &str, size: i64) -> crate::storage::Stored {
         sha256.to_owned(),
         size,
         "application/pdf",
+        Some(false),
     )
 }
 

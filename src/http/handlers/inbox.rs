@@ -57,6 +57,9 @@ pub struct InboxItem {
     reject_reason: Option<String>,
     uploader: String,
     sha256: Option<String>,
+    /// `signed` when the PDF holds a digital signature, `not_checked` when
+    /// nobody looked (W2.11, D-159).
+    signature: Option<String>,
 }
 
 #[laravel::query]
@@ -132,7 +135,10 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
             "SELECT u.id, u.document_id, u.filename, u.status, u.size_bytes,
                     coalesce(o.media_type, u.mime_type) AS mime_type,
                     to_char(u.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
-                    u.reject_reason, usr.name AS uploader, u.sha256
+                    u.reject_reason, usr.name AS uploader, u.sha256,
+                    CASE WHEN o.digitally_signed THEN 'signed'
+                         WHEN o.media_type = 'application/pdf' AND o.digitally_signed IS NULL THEN 'not_checked'
+                    END AS signature
              FROM uploads u
              JOIN users usr ON usr.id = u.user_id
              LEFT JOIN documents d ON d.company_id = u.company_id AND d.id = u.document_id

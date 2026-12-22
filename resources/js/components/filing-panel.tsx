@@ -1,5 +1,5 @@
 import { useForm } from '@inertiajs/react';
-import { CheckCircle2, Fingerprint } from 'lucide-react';
+import { CheckCircle2, Fingerprint, Signature } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { AmountInput } from '@/components/amount-input';
 import { FieldError } from '@/components/field-error';
@@ -13,6 +13,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { TypeFields } from '@/components/type-fields';
 import { TypePicker } from '@/components/type-picker';
 import { formatSize } from '@/lib/format';
+import { signatureLine } from '@/lib/signatures';
 import { placeForLabel, placeForType, SENSITIVITIES, sensitivityLabel } from '@/lib/sensitivity';
 import type { DocumentType, FolderChoice, InboxItem, Sensitivity, SuggestedFolders } from '@/types';
 
@@ -115,6 +116,7 @@ export function FilingPanel({ item, types, folders, suggested }: { item: InboxIt
                 <div className="flex flex-wrap gap-1.5 pt-1">
                     <Badge variant="secondary"><CheckCircle2 /> Checked</Badge>
                     <Badge variant="secondary" title={item.sha256 ?? ''}><Fingerprint /> Fingerprint recorded</Badge>
+                    {item.signature && <Badge variant="secondary"><Signature /> {signatureLine(item.signature)}</Badge>}
                 </div>
             </div>
 

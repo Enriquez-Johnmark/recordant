@@ -1,6 +1,7 @@
 //! Runs on the worker, never in the web process (D-122 criterion 2).
 //!
-//! Reads the quarantined file, hashes it, checks what it really is, then
+//! Reads the quarantined file, hashes it, checks what it really is and, for a
+//! PDF, whether it is digitally signed (W2.11), then
 //! copies it into the documents bucket (whose keys only the worker holds) and
 //! records the document, its first Version with its Original file (W2.1) and a
 //! log entry under the company guard. Rejected files stay in quarantine for review and expiry.
@@ -17,6 +18,7 @@ use tokio::io::AsyncWriteExt;
 
 use crate::activity::{self, Event};
 use crate::http::handlers::uploads::Upload;
+use crate::signatures;
 use crate::storage::{Storage, s3_error};
 use crate::tenancy;
 use crate::versions;
@@ -98,10 +100,12 @@ impl ScanUpload {
         let mut file = tokio::fs::File::create(temp.path()).await?;
         let mut hasher = Sha256::new();
         let mut head = Vec::with_capacity(8192);
+        let mut signature = signatures::Finder::default();
         let mut size: i64 = 0;
         while let Some(chunk) = object.body.next().await {
             let chunk = chunk.map_err(s3_error)?;
             hasher.update(&chunk);
+            signature.read(&chunk);
             if head.len() < 8192 {
                 let take = (8192 - head.len()).min(chunk.len());
                 head.extend_from_slice(&chunk[..take]);
@@ -146,8 +150,17 @@ impl ScanUpload {
         let clean_key = format!("{company}/{}/{sha256}", &sha256[..2]);
         // Object before row (D-075): the receipt exists only once the file
         // is stored, and the Version cannot be recorded without it.
+        // Only a PDF can be asked whether it is signed (W2.11, D-159).
+        let signed = (mime_type == "application/pdf").then(|| signature.found());
         let stored = storage
-            .put_original(clean_key, temp.path(), sha256.clone(), size, mime_type)
+            .put_original(
+                clean_key,
+                temp.path(),
+                sha256.clone(),
+                size,
+                mime_type,
+                signed,
+            )
             .await?;
 
         tenancy::within(company, async |tx| {

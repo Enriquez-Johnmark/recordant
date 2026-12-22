@@ -31,7 +31,11 @@ export type InboxItem = {
     reject_reason: string | null;
     uploader: string;
     sha256: string | null;
+    signature: Signature;
 };
+
+/** Whether a PDF holds a digital signature (W2.11, D-159); null when it holds none, and for other files. */
+export type Signature = 'signed' | 'not_checked' | null;
 
 /** The kinds of a Document type's fields (W2.3, D-153). */
 export type FieldKind = 'text' | 'number' | 'amount' | 'date' | 'choice' | 'yes_no';

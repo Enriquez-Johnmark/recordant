@@ -24,6 +24,7 @@ pub mod routes;
 pub mod security;
 pub mod sensitivity;
 pub mod sessions;
+pub mod signatures;
 pub mod storage;
 pub mod tenancy;
 pub mod testing;

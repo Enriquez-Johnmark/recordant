@@ -76,7 +76,7 @@ async fn a_document_is_deleted_with_everything_of_it(app: Application) -> larave
     let preview = str::ulid();
     db::query!(
         "INSERT INTO derived_files (company_id, id, version_id, kind, storage_key, sha256, size_bytes, media_type)
-         VALUES ({a}, {preview}, {v1}, 'preview', 'preview-k', repeat('b', 64), 5, 'application/pdf')"
+         VALUES ({a}, {preview}, {v1}, 'preview', 'preview-k', repeat('b', 64), 5, 'image/webp')"
     )
     .insert()
     .await?;
@@ -639,7 +639,14 @@ async fn put(storage: &Storage, key: &str) -> laravel::Result<app::storage::Stor
     let file = std::env::temp_dir().join(format!("recordant-{}", str::ulid()));
     std::fs::write(&file, b"%PDF-1.7").expect("a temporary file");
     let stored = storage
-        .put_original(key.to_owned(), &file, SHA.to_owned(), 8, "application/pdf")
+        .put_original(
+            key.to_owned(),
+            &file,
+            SHA.to_owned(),
+            8,
+            "application/pdf",
+            Some(false),
+        )
         .await;
     std::fs::remove_file(&file).ok();
     stored

@@ -128,6 +128,7 @@ pub struct Stored {
     sha256: String,
     size: i64,
     media_type: &'static str,
+    digitally_signed: Option<bool>,
 }
 
 impl Stored {
@@ -147,6 +148,12 @@ impl Stored {
         self.media_type
     }
 
+    /// Whether the PDF holds a digital signature (W2.11, D-159); `None` for
+    /// any other kind of file.
+    pub const fn digitally_signed(&self) -> Option<bool> {
+        self.digitally_signed
+    }
+
     /// For the tests' `stored` helper, which records Versions without a
     /// storage server; a Semgrep rule keeps it in tests.
     #[doc(hidden)]
@@ -155,19 +162,22 @@ impl Stored {
         sha256: String,
         size: i64,
         media_type: &'static str,
+        digitally_signed: Option<bool>,
     ) -> Self {
         Self {
             key,
             sha256,
             size,
             media_type,
+            digitally_signed,
         }
     }
 }
 
 impl Storage {
-    /// Put a Version's Original file in the documents bucket. The hash, size
-    /// and media type are the worker's own, read from the file itself.
+    /// Put a Version's Original file in the documents bucket. The hash, size,
+    /// media type and signature mark are the worker's own, read from the file
+    /// itself.
     ///
     /// # Errors
     ///
@@ -179,6 +189,7 @@ impl Storage {
         sha256: String,
         size: i64,
         media_type: &'static str,
+        digitally_signed: Option<bool>,
     ) -> laravel::Result<Stored> {
         self.documents()?
             .put_object()
@@ -194,6 +205,7 @@ impl Storage {
             sha256,
             size,
             media_type,
+            digitally_signed,
         })
     }
 
