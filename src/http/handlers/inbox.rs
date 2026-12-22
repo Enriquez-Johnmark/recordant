@@ -16,22 +16,18 @@ use laravel::prelude::*;
 use std::collections::BTreeMap;
 
 use laravel::str::{self, Ulid};
-use laravel::validation::invalid;
+use laravel::validation::{InvalidInput, invalid};
 use serde::Serialize;
 
 use crate::abilities::{self, Ability};
 use crate::access::{self, Level};
 use crate::activity::{self, Event};
 use crate::models::User;
-use crate::{document_types, tenancy, versions};
+use crate::{details, document_types, tenancy, versions};
 
 /// What a Folder the person cannot file into is told: the same whether it
 /// exists or not.
 const FOLDER_REFUSED: &str = "Choose a Folder you can file into.";
-
-/// What a type that is not offered is told: the same for another company's,
-/// a retired one or nonsense.
-const TYPE_REFUSED: &str = "Choose a document type from the list.";
 
 enum Filing {
     Filed,
@@ -41,7 +37,7 @@ enum Filing {
     /// Not one of the company's types offered for filing.
     TypeRefused,
     /// A value of the type's fields does not fit.
-    DetailsRefused(laravel::validation::InvalidInput),
+    DetailsRefused(InvalidInput),
 }
 
 #[derive(Serialize, db::FromRow)]
@@ -76,7 +72,20 @@ pub struct FileDocument {
     #[validate(max_length(255))]
     reference: Option<String>,
     #[serde(default)]
+    #[validate(max_length(30))]
     document_date: Option<String>,
+    #[serde(default)]
+    #[validate(max_length(30))]
+    amount: Option<String>,
+    #[serde(default)]
+    #[validate(max_length(3))]
+    currency: Option<String>,
+    #[serde(default)]
+    #[validate(max_length(30))]
+    expiry_date: Option<String>,
+    #[serde(default)]
+    #[validate(max_length(30))]
+    event_date: Option<String>,
     #[validate(required, max_length(26))]
     folder: String,
     #[serde(default)]
@@ -187,12 +196,27 @@ pub async fn file(
     let access = abilities::require(&session, user.id, Ability::Use).await?;
     let company = access.company;
     let reviewer = access.abilities.has(Ability::InboxReview);
-    let date = form.document_date.as_deref().filter(|d| !d.is_empty());
-    if let Some(date) = date
-        && date.parse::<laravel::time::civil::Date>().is_err()
-    {
-        invalid!(document_date => "Enter the date as YYYY-MM-DD.");
+    // The standard details, asked for on every type (W2.5, D-156).
+    let mut errors = InvalidInput::new();
+    let standard = details::Standard::default().with(
+        details::Sent {
+            reference: Some(form.reference.as_deref()),
+            document_date: Some(form.document_date.as_deref()),
+            amount: Some(form.amount.as_deref()),
+            currency: form.currency.as_deref(),
+            expiry_date: Some(form.expiry_date.as_deref()),
+            event_date: Some(form.event_date.as_deref()),
+        },
+        &mut errors,
+    );
+    if !errors.is_empty() {
+        return Err(errors.into());
     }
+    let (amount, currency) = standard
+        .amount
+        .as_ref()
+        .map(|a| (a.amount.as_str(), a.currency.as_str()))
+        .unzip();
 
     let Ok(folder) = form.folder.parse::<Ulid>() else {
         invalid!(folder => FOLDER_REFUSED);
@@ -222,7 +246,9 @@ pub async fn file(
             "UPDATE documents
              SET status = 'filed', document_type_id = {document_type.id},
                  type_details = {details}::jsonb, title = {form.title},
-                 reference = nullif({form.reference}::text, ''), document_date = {date}::date,
+                 reference = {standard.reference}, document_date = {standard.document_date},
+                 amount = {amount}::text::numeric, currency = {currency},
+                 expiry_date = {standard.expiry_date}, event_date = {standard.event_date},
                  folder_id = {folder}, paper_location = nullif({form.paper_location}::text, ''),
                  filed_by = {user.id}, filed_at = now(), updated_at = now()
              WHERE id = {document} AND status = 'inbox' AND (created_by = {user.id} OR {reviewer})"
@@ -240,6 +266,8 @@ pub async fn file(
                     type_name: &document_type.name,
                     file_as: &form.file_as,
                     folder,
+                    title: &form.title,
+                    standard: &standard,
                     details: &details,
                 },
             )
@@ -262,7 +290,7 @@ pub async fn file(
         Filing::Filed => {}
         Filing::NotFound => laravel::abort!(404),
         Filing::FolderRefused => invalid!(folder => FOLDER_REFUSED),
-        Filing::TypeRefused => invalid!(document_type => TYPE_REFUSED),
+        Filing::TypeRefused => invalid!(document_type => document_types::NOT_OFFERED),
         Filing::DetailsRefused(errors) => return Err(errors.into()),
     }
 

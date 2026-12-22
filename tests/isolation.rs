@@ -390,6 +390,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     (
         "POST",
+        "/documents/{document}/details",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
         "/versions/{version}/official",
         Sweep::ForeignIds,
         Some(Ability::Use),
@@ -725,6 +731,21 @@ async fn call_as(
                 .acting_as(person)
                 .with_session(session)
                 .form([("folder", general.to_string())])
+                .await
+        }
+        ("POST", "/documents/{document}/details") => {
+            let contract = fixtures::preset_type(company, "contract")
+                .await
+                .expect("a Contract type");
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([
+                    ("revision", "1".to_owned()),
+                    ("title", "Taken over".to_owned()),
+                    ("document_type", contract.to_string()),
+                    ("reference", "TAKEN".to_owned()),
+                ])
                 .await
         }
         ("POST", "/versions/{version}/official") => {

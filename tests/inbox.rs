@@ -687,3 +687,99 @@ async fn numbers_dates_and_text_are_checked_by_kind(app: Application) -> laravel
     );
     Ok(())
 }
+
+/// W2.5 (D-156): filing asks for the five standard details on every type,
+/// all optional; the amount is kept as an exact decimal with its currency,
+/// PHP unless chosen, and the entry that starts the details history holds
+/// them with the title.
+#[laravel::test]
+async fn filing_keeps_the_standard_details(app: Application) -> laravel::Result<()> {
+    let (alice, items, acme) = inbox_with("alice@acme.test", "acme", 2).await?;
+    let (first, second) = (items[0].1, items[1].1);
+    let general = fixtures::general(acme).await?;
+    let post = async |document: Ulid, details: &[(&'static str, &str)]| {
+        let mut form = filing(acme, general).await;
+        form.retain(|(key, _)| details.iter().all(|(sent, _)| sent != key));
+        form.extend(
+            details
+                .iter()
+                .map(|(key, value)| (*key, (*value).to_owned())),
+        );
+        app.post(format!("/inbox/{document}/file"))
+            .acting_as(&alice)
+            .from("/inbox")
+            .form(form)
+            .await
+    };
+
+    post(
+        first,
+        &[
+            ("document_date", "15/03/2026"),
+            ("amount", "1.234"),
+            ("expiry_date", "1899-12-31"),
+            ("event_date", "soon"),
+        ],
+    )
+    .await
+    .assert_invalid(&["document_date", "amount", "expiry_date", "event_date"]);
+    post(first, &[("amount", "12"), ("currency", "XAU")])
+        .await
+        .assert_invalid_messages(&[("currency", "Choose the currency from the list.")]);
+    app.assert_database_has("documents", json!({ "id": first, "status": "inbox" }))
+        .await;
+
+    post(
+        first,
+        &[
+            ("amount", "1,234.5"),
+            ("expiry_date", "2027-03-15"),
+            ("event_date", "2026-04-01"),
+        ],
+    )
+    .await
+    .assert_redirect();
+    let kept = async |document: Ulid| -> laravel::Result<Option<Value>> {
+        db::query!(
+            "SELECT jsonb_build_object('reference', reference, 'document_date', document_date,
+                        'amount', CASE WHEN amount IS NOT NULL
+                                       THEN jsonb_build_object('amount', amount::text, 'currency', currency) END,
+                        'expiry_date', expiry_date, 'event_date', event_date)
+             FROM documents WHERE id = {document} AND status = 'filed'"
+        )
+        .scalar()
+        .await
+    };
+    let expected = json!({
+        "reference": "MER-2026-03",
+        "document_date": "2026-03-15",
+        "amount": { "amount": "1234.50", "currency": "PHP" },
+        "expiry_date": "2027-03-15",
+        "event_date": "2026-04-01",
+    });
+    assert_eq!(kept(first).await?, Some(expected.clone()));
+    let payload: Option<Value> = db::query!(
+        "SELECT p.payload FROM activity_log l JOIN activity_payloads p ON p.entry_id = l.id
+         WHERE l.action = 'document.filed' AND l.subject_id = {first}"
+    )
+    .scalar()
+    .await?;
+    let payload = payload.expect("a payload");
+    assert_eq!(payload["title"], json!("Meralco March 2026"));
+    for (name, value) in expected.as_object().expect("an object") {
+        assert_eq!(&payload[name], value, "{name}");
+    }
+
+    // None of them is required.
+    post(second, &[("reference", ""), ("document_date", "")])
+        .await
+        .assert_redirect();
+    assert_eq!(
+        kept(second).await?,
+        Some(json!({
+            "reference": null, "document_date": null, "amount": null,
+            "expiry_date": null, "event_date": null,
+        }))
+    );
+    Ok(())
+}

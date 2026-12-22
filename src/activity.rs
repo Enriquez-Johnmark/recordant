@@ -30,7 +30,7 @@ use serde_json::{Value, json};
 use crate::abilities::{Abilities, Ability};
 use crate::access::Level;
 use crate::versions::State;
-use crate::{document_types, mfa, sessions, tenancy};
+use crate::{details, document_types, mfa, sessions, tenancy};
 
 /// Who sent or accepted an invitation, as its entry records it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,8 +104,18 @@ pub enum Event<'a> {
         type_name: &'a str,
         file_as: &'a str,
         folder: Ulid,
+        title: &'a str,
+        /// The standard details given at filing, where the details history
+        /// starts (W2.5, D-156).
+        standard: &'a details::Standard,
         /// The values of the type's fields given at filing (D-153).
         details: &'a Value,
+    },
+    /// A filed Document's title, details or type changed (W2.5, D-156):
+    /// the old and new values of only what changed.
+    DetailsChanged {
+        document: Ulid,
+        change: &'a details::Change,
     },
     /// A filed Document moved to another Folder (W2.7).
     DocumentMoved {
@@ -314,6 +324,8 @@ impl Event<'_> {
                 type_name,
                 file_as,
                 folder,
+                title,
+                standard,
                 details,
             } => (
                 "document.filed",
@@ -324,8 +336,20 @@ impl Event<'_> {
                     "type": type_name,
                     "file_as": file_as,
                     "folder_id": folder,
+                    "title": title,
+                    "reference": standard.reference,
+                    "document_date": standard.document_date,
+                    "amount": standard.amount,
+                    "expiry_date": standard.expiry_date,
+                    "event_date": standard.event_date,
                     "details": details,
                 }),
+            ),
+            Self::DetailsChanged { document, change } => (
+                "document.details_changed",
+                "document",
+                Some(*document),
+                json!(change),
             ),
             Self::DocumentMoved { document, from, to } => (
                 "document.moved",

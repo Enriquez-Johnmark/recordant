@@ -165,6 +165,8 @@ pub fn routes(route: &mut Router) {
                 route.post("/folders/{folder}/grants", folders::grant);
                 route.delete("/folders/{folder}/grants/{grant}", folders::revoke);
                 route.post("/documents/{document}/move", documents::move_to);
+                // Details after filing (W2.5, D-156): Contribute on the Folder.
+                route.post("/documents/{document}/details", documents::update_details);
 
                 // Version states (W2.2, D-150): Manage on the Document's
                 // Folder marks a Version Official or withdraws the Official.

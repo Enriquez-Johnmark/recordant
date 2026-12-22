@@ -22,7 +22,9 @@ use std::collections::HashMap;
 
 use laravel::db::{self, Transaction};
 use laravel::str::Ulid;
+use laravel::time::civil::Date;
 use serde::Serialize;
+use serde_json::{Map, Value};
 
 use crate::security::{self, Event, Reason};
 use crate::tenancy;
@@ -157,6 +159,50 @@ impl Gate {
         self.folder(tx, folder, needs).await?;
         Ok(folder)
     }
+}
+
+/// A filed Document's details as stored (W2.5). Check the person's level on
+/// its Folder with [`Gate::document`] first.
+#[derive(db::FromRow)]
+pub(crate) struct DetailsRow {
+    pub title: String,
+    pub document_type_id: Ulid,
+    pub reference: Option<String>,
+    pub document_date: Option<Date>,
+    /// An exact decimal with two places, as text.
+    pub amount: Option<String>,
+    pub currency: Option<String>,
+    pub expiry_date: Option<Date>,
+    pub event_date: Option<Date>,
+    #[db(json)]
+    pub type_details: Map<String, Value>,
+    pub details_revision: i32,
+}
+
+pub(crate) async fn details(
+    tx: &mut Transaction<'_>,
+    document: Ulid,
+) -> laravel::Result<Option<DetailsRow>> {
+    Ok(db::query!(
+        tx,
+        "SELECT title, document_type_id, reference, document_date, round(amount, 2)::text AS amount,
+                currency, expiry_date, event_date, type_details, details_revision
+         FROM documents WHERE id = {document} AND folder_id IS NOT NULL"
+    )
+    .select_as::<DetailsRow>()
+    .await?
+    .pop())
+}
+
+/// Hold `document` until the transaction ends, so changes to it take turns.
+pub(crate) async fn lock_document(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<()> {
+    db::query!(
+        tx,
+        "SELECT id FROM documents WHERE id = {document} FOR UPDATE"
+    )
+    .select()
+    .await?;
+    Ok(())
 }
 
 /// Run `callback` in `company`'s transaction with a [`Gate`] for `user`. A

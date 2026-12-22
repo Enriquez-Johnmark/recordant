@@ -9,6 +9,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use app::activity::{
     self, Access, DOWNLOAD_NOT_LOGGED, Event, Origin, VIEW_BUCKET_SECONDS, VIEW_NOT_LOGGED,
 };
+use app::details::Standard;
 use app::tenancy;
 use app::testing::fixtures;
 use laravel::db;
@@ -302,6 +303,8 @@ async fn each_person_sees_only_what_their_role_and_documents_allow(
             type_name: "Lease",
             file_as: "Lease, Unit 3B",
             folder: general,
+            title: "Lease, Unit 3B",
+            standard: &Standard::default(),
             details: &json!({}),
         };
         activity::record(tx, luzon, Some(rosa.id), &filing).await?;
@@ -340,6 +343,8 @@ async fn each_person_sees_only_what_their_role_and_documents_allow(
             type_name: "Payslip",
             file_as: "official",
             folder: payroll,
+            title: "Lease, Unit 3B",
+            standard: &Standard::default(),
             details: &json!({}),
         };
         activity::record(tx, luzon, Some(rosa.id), &payslip_filed).await?;

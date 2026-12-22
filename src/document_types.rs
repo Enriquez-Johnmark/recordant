@@ -192,6 +192,20 @@ pub async fn offered(tx: &mut Transaction<'_>) -> laravel::Result<Vec<DocumentTy
     Ok(types)
 }
 
+/// The type with this id in the company of `tx`, retired or not, with every
+/// field; none for another company's.
+///
+/// # Errors
+///
+/// Returns the query's error.
+pub async fn named(tx: &mut Transaction<'_>, id: Ulid) -> laravel::Result<Option<DocumentType>> {
+    Ok(load(tx, Some(id)).await?.pop())
+}
+
+/// What a type that is not offered is told: the same for another company's,
+/// a retired one or nonsense.
+pub const NOT_OFFERED: &str = "Choose a document type from the list.";
+
 /// The values of `document_type`'s fields from a filing form, as the JSON
 /// the Document keeps: `details` holds each field's value by field id, as
 /// typed, and `currencies` an amount's currency (PHP when none is chosen).
@@ -208,20 +222,57 @@ pub fn values(
     currencies: &BTreeMap<String, Option<String>>,
 ) -> Result<Value, InvalidInput> {
     let mut errors = InvalidInput::new();
-    let mut values = Map::new();
+    let values = revised(document_type, &Map::new(), details, currencies, &mut errors);
+    if errors.is_empty() {
+        Ok(Value::Object(values))
+    } else {
+        Err(errors)
+    }
+}
+
+/// `stored`, the values a Document of `document_type` has, as an edit form
+/// changes them (W2.5, D-156). A field the form leaves out keeps its value,
+/// and one sent blank is cleared. A value in a retired field, or a choice no
+/// longer offered, may be kept or cleared but not set anew. The messages for
+/// values that do not fit go to `errors`, as [`values`] says.
+#[must_use]
+pub fn revised(
+    document_type: &DocumentType,
+    stored: &Map<String, Value>,
+    details: &BTreeMap<String, Option<String>>,
+    currencies: &BTreeMap<String, Option<String>>,
+    errors: &mut InvalidInput,
+) -> Map<String, Value> {
+    let mut values = stored.clone();
     for (key, value) in details {
+        let before = stored.get(key);
         let Some(field) = document_type
             .fields
             .iter()
-            .find(|field| !field.retired && field.id.to_string() == *key)
+            .find(|field| field.id.to_string() == *key && (!field.retired || before.is_some()))
         else {
             errors.add("details", "Fill in the details of the chosen type again.");
             continue;
         };
         let Some(value) = value.as_deref().map(str::trim).filter(|v| !v.is_empty()) else {
+            values.remove(key);
             continue;
         };
-        let currency = currencies.get(key).and_then(Option::as_deref);
+        // An amount keeps its currency unless another is chosen.
+        let currency = currencies
+            .get(key)
+            .and_then(Option::as_deref)
+            .or_else(|| before.and_then(|b| b["currency"].as_str()));
+        if before.is_some_and(|before| unchanged(field, value, currency, before)) {
+            continue;
+        }
+        if field.retired {
+            errors.add(
+                format!("details.{key}"),
+                format!("{} is retired: keep its value or clear it.", field.label),
+            );
+            continue;
+        }
         match fit(field, value, currency) {
             Ok(fitted) => {
                 values.insert(key.clone(), fitted);
@@ -231,11 +282,42 @@ pub fn values(
             }
         }
     }
-    if errors.is_empty() {
-        Ok(Value::Object(values))
-    } else {
-        Err(errors)
+    values
+}
+
+/// Whether what was typed is the value the field already has, whatever its
+/// options are now: "1,234.50" is 1234.5.
+fn unchanged(field: &Field, value: &str, currency: Option<&str>, before: &Value) -> bool {
+    match field.kind {
+        Kind::Number => same_number(Some(value), before.as_str()),
+        Kind::Amount => {
+            currency == before["currency"].as_str()
+                && same_number(Some(value), before["amount"].as_str())
+        }
+        Kind::Choice => before.as_str() == Some(value),
+        Kind::Text | Kind::Date | Kind::YesNo => {
+            fit(field, value, currency).is_ok_and(|fitted| fitted == *before)
+        }
     }
+}
+
+fn same_number(typed: Option<&str>, stored: Option<&str>) -> bool {
+    let plain = |text: &str| {
+        decimal(text, 6).map(|number| {
+            let (sign, digits) = number
+                .strip_prefix('-')
+                .map_or(("", number.as_str()), |digits| ("-", digits));
+            let digits = digits.trim_start_matches('0');
+            let digits = if digits.contains('.') {
+                digits.trim_end_matches('0').trim_end_matches('.')
+            } else {
+                digits
+            };
+            format!("{sign}{digits}")
+        })
+    };
+    let typed = typed.and_then(plain);
+    typed.is_some() && typed == stored.and_then(plain)
 }
 
 /// One value as its field's kind keeps it, or what to tell the person.
@@ -293,7 +375,7 @@ fn fit(field: &Field, value: &str, currency: Option<&str>) -> Result<Value, Stri
 /// An exact decimal with at most `places` decimal places and 15 digits
 /// before the point, as text the database keeps (never floating point).
 /// Thousands separators are allowed: "1,234.50" is "1234.50".
-fn decimal(value: &str, places: usize) -> Option<String> {
+pub(crate) fn decimal(value: &str, places: usize) -> Option<String> {
     let plain: String = value.chars().filter(|c| *c != ',').collect();
     let digits = plain.strip_prefix('-').unwrap_or(&plain);
     let (whole, fraction) = match digits.split_once('.') {

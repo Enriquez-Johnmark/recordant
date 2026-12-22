@@ -11,6 +11,7 @@ use std::net::{IpAddr, Ipv4Addr};
 
 use app::access::Level;
 use app::activity::{self, Access, By, Event, Grantee, Origin, RoleState, TwoStepRemoved};
+use app::details::{Change, Standard};
 use app::security;
 use app::tenancy;
 use app::testing::{fixtures, reentered};
@@ -51,6 +52,10 @@ async fn rows_holding(table: &'static str, marker: &str) -> laravel::Result<i64>
     Ok(count.unwrap_or_default())
 }
 
+fn typed(value: serde_json::Value) -> serde_json::Map<String, serde_json::Value> {
+    value.as_object().cloned().unwrap_or_default()
+}
+
 #[laravel::test]
 async fn no_log_row_holds_a_title_filename_detail_or_name(
     _app: Application,
@@ -79,6 +84,15 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
     let invitation = str::ulid();
     // A value typed into a type field (W2.3).
     let details = json!({ str::ulid().to_string(): DETAIL });
+    let standard = Standard {
+        reference: Some(DETAIL.to_owned()),
+        ..Standard::default()
+    };
+    let change = Change {
+        old: typed(json!({ "title": TITLE, "reference": DETAIL })),
+        new: typed(json!({ "title": NAME, "details": details })),
+        labels: [(str::ulid().to_string(), REASON.to_owned())].into(),
+    };
     let events = [
         Event::UploadRejected {
             upload: str::ulid(),
@@ -98,7 +112,14 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             type_name: NAME,
             file_as: TITLE,
             folder: document,
+            title: TITLE,
+            standard: &standard,
             details: &details,
+        },
+        // Details after filing (W2.5): every old and new value is typed.
+        Event::DetailsChanged {
+            document,
+            change: &change,
         },
         // Version states (W2.2): the note and the reason are typed.
         Event::VersionMarkedOfficial {
