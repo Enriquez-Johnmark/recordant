@@ -71,12 +71,19 @@ pub fn check_file(
             "Files of type {} aren't accepted.",
             kind.mime_type()
         )),
-        None if std::str::from_utf8(head).is_ok()
-            || head.len() == 8192 && std::str::from_utf8(&head[..8188]).is_ok() =>
-        {
-            Ok("text/plain")
-        }
+        None if is_text(head, actual_size) => Ok("text/plain"),
         None => Err("This file's type wasn't recognised.".to_owned()),
+    }
+}
+
+/// Whether `head`, the start of a file of `size` bytes, is UTF-8 text. Where
+/// the file goes on, its last letter may be cut in the middle.
+fn is_text(head: &[u8], size: i64) -> bool {
+    match std::str::from_utf8(head) {
+        Ok(_) => true,
+        Err(error) => {
+            error.error_len().is_none() && usize::try_from(size).is_ok_and(|size| size > head.len())
+        }
     }
 }
 

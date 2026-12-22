@@ -271,6 +271,17 @@ fn file_checks_use_content_not_names() {
         "a short file is refused"
     );
     assert_eq!(check_file(b"Plain notes", 11, 11), Ok("text/plain"));
+    // The start of a longer file ends inside a letter: found by
+    // tests/properties.rs, which such a text was refused by (Q4).
+    let text = "契約書".repeat(2_000);
+    assert_eq!(
+        check_file(&text.as_bytes()[..8192], 18_000, 18_000),
+        Ok("text/plain")
+    );
+    assert!(
+        check_file(&text.as_bytes()[..8], 8, 8).is_err(),
+        "a whole file that ends inside a letter is not text"
+    );
 }
 
 /// A user who belongs to the company `company_id`.

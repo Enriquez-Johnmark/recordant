@@ -317,7 +317,6 @@ async fn what_does_not_fit_in_an_address_is_dropped(app: Application) -> laravel
         "&amount_from=much&amount_to=1.234".into(),
         "&amount_from=99999&currency=XXX".into(),
         "&currency=P%00P".into(),
-        "&reference=a%00b".into(),
         format!("&reference={long}"),
         "&sensitivity=secret&paper=maybe&expired=soon".into(),
         "&expires_within=0&official=maybe".into(),
@@ -330,6 +329,19 @@ async fn what_does_not_fit_in_an_address_is_dropped(app: Application) -> laravel
         let list = list(&app, &office, &office.jose, office.contracts, &query).await;
         assert_eq!(list, nothing, "{query}");
     }
+    // A NUL is no text at all: it is read as if it were not there (Q4).
+    let with = list(
+        &app,
+        &office,
+        &office.jose,
+        office.contracts,
+        "&reference=a%00b",
+    )
+    .await;
+    assert_eq!(with["asked"]["reference"], json!("ab"));
+    let query = format!("&type={invoice}&field={tin}&value=a%00b");
+    let with = list(&app, &office, &office.jose, office.contracts, &query).await;
+    assert_eq!(with["asked"]["value"], json!("ab"));
     // A type that fits stays when the field beside it does not.
     let typed = list(
         &app,
@@ -343,7 +355,6 @@ async fn what_does_not_fit_in_an_address_is_dropped(app: Application) -> laravel
     for query in [
         format!("&field={vat}"),
         format!("&field={vat}&value=much"),
-        format!("&field={tin}&value=a%00b"),
         format!("&field={e_invoice}&value=maybe"),
         format!("&field={their_vat}&value=1"),
     ] {

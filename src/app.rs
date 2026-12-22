@@ -4,7 +4,7 @@ use laravel::inertia;
 use laravel::model;
 use laravel::validation::PasswordRule;
 
-use crate::http::middleware::{HandleInertiaRequests, remember_origin, safe_headers};
+use crate::http::middleware::{HandleInertiaRequests, remember_origin, safe_headers, without_nul};
 use crate::models::User;
 use crate::{passwords, routes};
 
@@ -25,6 +25,8 @@ pub fn configure() -> ApplicationBuilder {
             routing.web(routes::web::routes);
         })
         .with_middleware(|middleware, _| {
+            // Before the framework trims text and empties blanks (Q4, D-167).
+            middleware.prepend(without_nul);
             // Every answer, error pages and files included (Q6, D-170).
             middleware.append(safe_headers);
             middleware.web(|web| {
