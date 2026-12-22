@@ -241,11 +241,11 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("document_links", "DELETE,INSERT,SELECT"),
         // Added and removed, never changed (W9.2, D-166).
         ("document_relations", "DELETE,INSERT,SELECT"),
-        // The Folder a type starts with: its Folder alone may change (W6.4).
-        ("document_type_folders", "DELETE,INSERT,SELECT"),
         // Document types and their fields (W2.3, D-153): written through
         // the columns below, so a preset key is never set by the app.
         ("document_type_fields", "DELETE,SELECT"),
+        // The Folder a type starts with: its Folder alone may change (W6.4).
+        ("document_type_folders", "DELETE,INSERT,SELECT"),
         ("document_types", "DELETE,SELECT"),
         ("documents", "INSERT,SELECT,UPDATE"),
         ("failed_jobs", rw),

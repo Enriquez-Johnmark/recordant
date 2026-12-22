@@ -158,11 +158,10 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
                  WHERE d.status = 'inbox' AND u.for_document_id IS NULL AND (u.user_id = {user_id} OR {reviewer})
                  UNION ALL
                  SELECT u.id FROM uploads u
-                 WHERE u.for_document_id IS NOT NULL AND u.user_id = {user_id} AND u.status = 'rejected'
-                 UNION ALL
-                 SELECT u.id FROM upload_attachments a
-                 JOIN uploads u ON u.company_id = a.company_id AND u.id = a.upload_id
-                 WHERE u.user_id = {user_id} AND u.status = 'rejected'
+                 WHERE u.document_id IS NULL AND u.user_id = {user_id} AND u.status = 'rejected'
+                   AND (u.for_document_id IS NOT NULL
+                        OR EXISTS (SELECT 1 FROM upload_attachments a
+                                   WHERE a.company_id = u.company_id AND a.upload_id = u.id))
              )
              SELECT u.id, u.document_id, u.filename, u.status, u.size_bytes,
                     coalesce(o.media_type, u.mime_type) AS mime_type,

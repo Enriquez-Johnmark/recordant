@@ -239,10 +239,15 @@ impl Gate {
              SELECT t.id, t.name, count(*) AS documents
              FROM (SELECT DISTINCT l.document_id FROM document_links l
                    WHERE l.contact_id = {contact} OR l.project_id = {project}) l
-             JOIN documents d ON d.id = l.document_id
+             -- One at a time by its key: a join reads every Document of the
+             -- company for a Contact with a few thousand (Q5, D-174).
+             CROSS JOIN LATERAL (
+                 SELECT d.company_id, d.folder_id, d.document_type_id FROM documents d
+                 WHERE d.id = l.document_id AND d.trashed_at IS NULL
+                 LIMIT 1
+             ) d
              JOIN a ON a.folder_id = d.folder_id
              JOIN document_types t ON t.company_id = d.company_id AND t.id = d.document_type_id
-             WHERE d.trashed_at IS NULL
              GROUP BY t.id, t.name
              ORDER BY lower(t.name), t.id"
         )
@@ -268,35 +273,42 @@ impl Gate {
         db::query!(
             tx,
             "WITH a AS MATERIALIZED (SELECT folder_id, level_rank FROM folder_access({user})),
-             l AS (SELECT l.document_id, array_to_string(array_agg(t.name ORDER BY lower(t.name)), ', ') AS link_types
-                   FROM document_links l
-                   JOIN link_types t ON t.company_id = l.company_id AND t.id = l.type_id
-                   WHERE l.contact_id = {contact} OR l.project_id = {project}
-                   GROUP BY l.document_id)
-             SELECT d.id, d.title, t.name AS type_name, l.link_types, d.folder_id, d.reference,
-                    d.document_date, k.day, coalesce(d.expiry_date < {today}, false) AS expired,
-                    v.official IS NOT NULL AS official,
+             p AS MATERIALIZED (
+                 SELECT d.*, k.day, a.level_rank
+                 FROM (SELECT DISTINCT l.document_id FROM document_links l
+                       WHERE l.contact_id = {contact} OR l.project_id = {project}) l
+                 -- By its key, as when counting.
+                 CROSS JOIN LATERAL (
+                     SELECT d.* FROM documents d WHERE d.id = l.document_id AND d.trashed_at IS NULL LIMIT 1
+                 ) d
+                 JOIN a ON a.folder_id = d.folder_id
+                 CROSS JOIN LATERAL (
+                     SELECT coalesce(d.document_date, (coalesce(d.filed_at, d.created_at) AT TIME ZONE 'Asia/Manila')::date) AS day
+                 ) k
+                 WHERE {document_type}::text IS NULL OR d.document_type_id = {document_type}
+                 ORDER BY k.day DESC, lower(d.title), d.id
+                 LIMIT {per_page} OFFSET {skip}
+             )
+             SELECT p.id, p.title, t.name AS type_name,
+                    (SELECT string_agg(o.name, ', ' ORDER BY lower(o.name))
+                     FROM document_links l
+                     JOIN link_types o ON o.company_id = l.company_id AND o.id = l.type_id
+                     WHERE l.document_id = p.id AND (l.contact_id = {contact} OR l.project_id = {project})) AS link_types,
+                    p.folder_id, p.reference, p.document_date, p.day,
+                    coalesce(p.expiry_date < {today}, false) AS expired, v.official IS NOT NULL AS official,
                     -- Only Contribute is told of a Draft (D-053, D-158).
-                    CASE WHEN a.level_rank >= {drafts_from} AND v.draft > coalesce(v.official, 0)
+                    CASE WHEN p.level_rank >= {drafts_from} AND v.draft > coalesce(v.official, 0)
                          THEN v.draft END AS waiting_draft
-             FROM l
-             JOIN documents d ON d.id = l.document_id
-             JOIN a ON a.folder_id = d.folder_id
-             JOIN document_types t ON t.company_id = d.company_id AND t.id = d.document_type_id
-             CROSS JOIN LATERAL (
-                 SELECT coalesce(d.document_date, (coalesce(d.filed_at, d.created_at) AT TIME ZONE 'Asia/Manila')::date) AS day
-             ) k
+             FROM p
+             JOIN document_types t ON t.company_id = p.company_id AND t.id = p.document_type_id
              CROSS JOIN LATERAL (
                  SELECT max(n.number) FILTER (WHERE s.state = 'official') AS official,
                         max(n.number) FILTER (WHERE s.state = 'draft') AS draft
                  FROM version_states s
                  JOIN versions n ON n.company_id = s.company_id AND n.id = s.version_id
-                 WHERE s.company_id = d.company_id AND s.document_id = d.id AND s.trashed_at IS NULL
+                 WHERE s.company_id = p.company_id AND s.document_id = p.id AND s.trashed_at IS NULL
              ) v
-             WHERE d.trashed_at IS NULL
-               AND ({document_type}::text IS NULL OR d.document_type_id = {document_type})
-             ORDER BY k.day DESC, lower(d.title), d.id
-             LIMIT {per_page} OFFSET {skip}"
+             ORDER BY p.day DESC, lower(p.title), p.id"
         )
         .select_as::<LinkedRow>()
         .await
