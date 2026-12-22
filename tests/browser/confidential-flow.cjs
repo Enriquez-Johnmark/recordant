@@ -65,9 +65,10 @@ async function signIn(p, email) {
   sql(`INSERT INTO folder_grants (company_id, id, folder_id, user_id, level)
        SELECT '${company}', '01KC00000000000000000GRK01', '${personnel}', id, 'manage' FROM users
        WHERE email = 'jose@acme.test' ON CONFLICT DO NOTHING`);
-  sql(`INSERT INTO documents (company_id, id, title, created_by, status, folder_id, filed_at)
-       SELECT '${company}', '01KC00000000000000000DCK01', 'Employment contract', u.id, 'filed', '${personnel}', now()
-       FROM users u WHERE u.email = 'jose@acme.test' ON CONFLICT DO NOTHING`);
+  sql(`INSERT INTO documents (company_id, id, title, created_by, status, folder_id, filed_at, document_type_id)
+       SELECT '${company}', '01KC00000000000000000DCK01', 'Employment contract', u.id, 'filed', '${personnel}', now(), t.id
+       FROM users u JOIN document_types t ON t.company_id = '${company}' AND t.preset_key = 'contract'
+       WHERE u.email = 'jose@acme.test' ON CONFLICT DO NOTHING`);
 
   const b = await chromium.launch();
   console.log('screenshots in', dir);

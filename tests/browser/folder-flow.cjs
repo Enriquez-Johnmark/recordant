@@ -69,9 +69,9 @@ async function signIn(p, email) {
   sql(`INSERT INTO folder_grants (company_id, id, folder_id, user_id, level)
        SELECT '${company}', '01KC00000000000000000GRC02', '01KC00000000000000000FDC03', id, 'manage' FROM users
        WHERE email = 'jose@acme.test' ON CONFLICT DO NOTHING`);
-  sql(`INSERT INTO documents (company_id, id, title, created_by, status, folder_id, filed_at)
-       SELECT '${company}', d.id, d.title, u.id, 'filed', '01KC00000000000000000FDC01', now()
-       FROM users u, (VALUES ('01KC00000000000000000DCC01', 'Office lease 2026'), ('01KC00000000000000000DCC02', 'Supply agreement')) AS d (id, title)
+  sql(`INSERT INTO documents (company_id, id, title, created_by, status, folder_id, filed_at, document_type_id)
+       SELECT '${company}', d.id, d.title, u.id, 'filed', '01KC00000000000000000FDC01', now(), t.id
+       FROM users u JOIN document_types t ON t.company_id = '${company}' AND t.preset_key = 'contract', (VALUES ('01KC00000000000000000DCC01', 'Office lease 2026'), ('01KC00000000000000000DCC02', 'Supply agreement')) AS d (id, title)
        WHERE u.email = 'demo@acme.test' ON CONFLICT DO NOTHING`);
 
   const b = await chromium.launch();
@@ -99,7 +99,7 @@ async function signIn(p, email) {
 
   // 2. Contracts: who can open it, and what it holds.
   check(await p.getByText('2 Documents filed here.').isVisible(), 'the Documents filed in it are counted');
-  check(await p.getByRole('heading', { name: 'Who can open it' }).isVisible(), 'an admin sees who can open it');
+  check(await p.getByRole('heading', { name: 'Who can open it', exact: true }).isVisible(), 'an admin sees who can open it');
   check(await p.getByRole('button', { name: 'Remove Staff' }).isVisible(), 'Staff are on its list');
 
   // 3. A new Folder at the top starts with no one on its list.
@@ -175,11 +175,11 @@ async function signIn(p, email) {
   check(await jose.getByRole('button', { name: 'New Folder', exact: true }).count() === 0, 'only admins create at the top');
   check(await tree(jose).getByRole('link', { name: /^Leases/ }).count() === 1, 'Leases, Restricted with a copy of Staff, is his to open');
   check(await jose.getByText('You can open this Folder and file Documents into it.').isVisible(), 'his level in Contracts is in words');
-  check(await jose.getByRole('heading', { name: 'Who can open it' }).count() === 0, 'he sees no list where he does not manage');
+  check(await jose.getByRole('heading', { name: 'Who can open it', exact: true }).count() === 0, 'he sees no list where he does not manage');
   await shot(jose, '09-staff');
   await tree(jose).getByRole('link', { name: /^Payroll/ }).click();
   await jose.getByRole('heading', { name: 'Payroll', level: 2 }).waitFor();
-  check(await jose.getByRole('heading', { name: 'Who can open it' }).isVisible(), 'where he manages, he sees the list');
+  check(await jose.getByRole('heading', { name: 'Who can open it', exact: true }).isVisible(), 'where he manages, he sees the list');
   check(await jose.getByText('Only someone who manages Contracts can stop restricting it.').isVisible(), 'lifting the restriction is not offered to him');
   await shot(jose, '10-staff-manages');
 
