@@ -238,6 +238,23 @@ pub async fn named(tx: &mut Transaction<'_>, id: Ulid) -> laravel::Result<Option
     Ok(load(tx, Some(id)).await?.pop())
 }
 
+/// Keep the type `id` and its fields as they are until the transaction ends,
+/// for a Document about to be given it (D-176). Read the type afterwards: it
+/// may be retired or gone already.
+///
+/// # Errors
+///
+/// Returns the query's error.
+pub async fn keep(tx: &mut Transaction<'_>, id: Ulid) -> laravel::Result<()> {
+    db::query!(
+        tx,
+        "SELECT id FROM document_types WHERE id = {id} FOR SHARE"
+    )
+    .select()
+    .await?;
+    Ok(())
+}
+
 /// What a type that is not offered is told: the same for another company's,
 /// a retired one or nonsense.
 pub const NOT_OFFERED: &str = "Choose a document type from the list.";
@@ -619,6 +636,13 @@ pub fn field_settings(
 /// The type `id` of the company of `tx`, with all its fields; 404 when the
 /// company has no such type.
 async fn one(tx: &mut Transaction<'_>, id: Ulid) -> laravel::Result<DocumentType> {
+    // Held for the change, against a Document being given this type (D-176).
+    db::query!(
+        tx,
+        "SELECT id FROM document_types WHERE id = {id} FOR UPDATE"
+    )
+    .select()
+    .await?;
     match load(tx, Some(id)).await?.pop() {
         Some(document_type) => Ok(document_type),
         None => laravel::abort!(404),

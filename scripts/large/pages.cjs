@@ -6,13 +6,11 @@
 // Called by scripts/large-database.sh, which made the database and the log.
 const { chromium } = require('playwright');
 const { execFileSync } = require('child_process');
-const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { ask, base, id, signIn } = require('./support.cjs');
 
 const out = process.argv[2];
-const base = `http://127.0.0.1:${process.env.LARGE_WEB_PORT}`;
-const ask = (query) => execFileSync(process.env.LARGE_PSQL, [process.env.LARGE_ADMIN, '-X', '-q', '-At', '-c', query]).toString().trim();
 
 // PostgreSQL plans a statement for its values five times, and may then keep
 // one plan for any values: each page is opened often enough to meet both.
@@ -22,7 +20,6 @@ const SLOWEST_MS = 1000;
 // search index (W4.4), and is held to the time alone.
 const READS_ALL = '/related?text=';
 
-const id = (kind, n, company = 1) => `01KC${kind}${String(company * 1e9 + n).padStart(20, '0')}`;
 const documents = Number(ask(`SELECT count(*) FROM documents WHERE company_id = '01KCCM${'1'.padStart(20, '0')}' AND status = 'filed'`));
 // In a small table, reading all of it is the right plan.
 const MOST_ROWS = Math.max(documents / 10, 5000);
@@ -73,32 +70,6 @@ const readers = {
   'person4@large.test': everyone(shared, sharedDocument).filter(([address]) => address !== '/inbox' && !address.includes('page=3')),
 };
 
-function totp(secret) {
-  const bits = [...secret].map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('');
-  const key = Buffer.from(bits.match(/.{8}/g).map((byte) => parseInt(byte, 2)));
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
-  const hash = crypto.createHmac('sha1', key).update(counter).digest();
-  return String((hash.readUInt32BE(hash[19] & 15) & 0x7fffffff) % 1e6).padStart(6, '0');
-}
-
-async function signIn(browser, email) {
-  const page = await (await browser.newContext()).newPage();
-  await page.goto(`${base}/login`);
-  await page.fill('#email', email);
-  await page.fill('#password', 'correct horse battery');
-  await page.click('button[type=submit]');
-  await page.waitForURL('**/mfa/setup');
-  await page.getByRole('button', { name: 'Use an authenticator app instead' }).click();
-  await page.fill('#code', totp((await page.textContent('code')).trim()));
-  await page.click('button[type=submit]');
-  await page.waitForURL('**/mfa/recovery-codes');
-  await page.check('#saved');
-  await page.click('button[type=submit]');
-  await page.waitForURL('**/inbox');
-  return page.context().request;
-}
-
 /** The plans PostgreSQL has written since the last call. */
 let readTo = 0;
 let asked = 0;
@@ -143,7 +114,7 @@ function readings(node, found = []) {
   const report = ['| Who | Page | Slowest | Queries | Most rows read of a large table |', '|---|---|---|---|---|'];
   const kept = [];
   for (const [email, pages] of Object.entries(readers)) {
-    const request = await signIn(browser, email);
+    const { request } = await signIn(browser, email);
     const who = email === 'person1@large.test' ? 'Admin' : 'Team';
     for (const [address, wanted] of pages) {
       await plans();

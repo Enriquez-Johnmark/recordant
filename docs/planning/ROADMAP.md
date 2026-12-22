@@ -2923,7 +2923,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 
 #### Q5 — Database verification
 
-**Status:** Partly done · **Starts in:** Stage 0 · **Decisions:** D-052, D-061, D-075, D-101, D-121, D-174; ADR 0008 · **Depends on:** Q1
+**Status:** Partly done · **Starts in:** Stage 0 · **Decisions:** D-052, D-061, D-075, D-101, D-121, D-174, D-176; ADR 0008 · **Depends on:** Q1
 
 **Objective:** The database schema, its protections and every migration are checked automatically, so a database mistake never reaches production.
 
@@ -2944,6 +2944,7 @@ This track makes sure bugs are caught before production: in the code, the featur
   - A migration that can't be undone says so, with a backup point taken first.
 - **Query checks:** the main queries (lists, search, access filter, log) are checked with `EXPLAIN` on realistic volumes, so a missing index fails a test rather than slowing production.
 - **Done on 22 December 2026 (D-174):** [`scripts/large-database.sh`](../../scripts/large-database.sh) with 100,000 made-up Documents: the plan of every query behind the main pages, a backup restored and compared, new migrations tried on the last large database; [`scripts/check-migrations.sh`](../../scripts/check-migrations.sh), the linter. It found that the Activity page stopped answering at that size, and four more pages that read whole tables; all fixed (migration 0043).
+- **Done on 22 December 2026 (D-176):** [`scripts/large/at-once.cjs`](../../scripts/large/at-once.cjs), the last step of the same script: three admins change the same things at the same moment through the real app, 24 ways. It found that a Folder made inside one being marked Confidential could stay open to admins without a grant, and several pairs of requests that ended in a server error; all fixed (migration 0044).
 - **Restore check in CI:** weekly, a backup is restored to a scratch database and the schema checks and a sample of row counts are run against it (complements W7.5).
 
 **Acceptance criteria**
@@ -2953,6 +2954,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 - [ ] Every migration has run on the anonymised data copy before it reaches production. *Until there is a production (CT-08), and so a copy, the weekly run tries new ones on 100,000 made-up Documents (D-174).*
 - [x] The migration linter runs in CI: `squawk`, on every migration from 0043 on (D-174).
 - [x] Before Gate A: query plans for the main queries recorded at 100,000 Documents, and checked weekly ([LARGE-DATABASE.md](LARGE-DATABASE.md), D-174).
+- [x] Before Gate A: people changing the same things at the same moment never get a server error or break a rule; checked weekly and when what it checks changes (added on 22 December 2026, D-176).
 
 **Tests:** database tests; migration tests; linter.
 

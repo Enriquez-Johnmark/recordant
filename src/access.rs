@@ -273,6 +273,11 @@ impl Gate {
         in_trash: bool,
         needs: Level,
     ) -> laravel::Result<Ulid> {
+        // Someone about to change it waits for a change under way, then sees
+        // the Document as that one left it (D-176).
+        if needs > Level::View {
+            lock_document(tx, document).await?;
+        }
         let folder: Option<Ulid> = db::query!(
             tx,
             "SELECT folder_id FROM documents
@@ -476,6 +481,18 @@ pub(crate) async fn lock_document(tx: &mut Transaction<'_>, document: Ulid) -> l
     db::query!(
         tx,
         "SELECT id FROM documents WHERE id = {document} FOR UPDATE"
+    )
+    .select()
+    .await?;
+    Ok(())
+}
+
+/// Keep `folder` from being deleted until the transaction ends, for something
+/// about to be put in it (D-176). Check it afterwards: it may be gone already.
+pub(crate) async fn keep_folder(tx: &mut Transaction<'_>, folder: Ulid) -> laravel::Result<()> {
+    db::query!(
+        tx,
+        "SELECT id FROM folders WHERE id = {folder} FOR KEY SHARE"
     )
     .select()
     .await?;

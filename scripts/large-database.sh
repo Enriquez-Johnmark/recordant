@@ -6,7 +6,9 @@
 #   3. opens every main page of the app as its own database login, and fails
 #      if a query reads through a large table or a page takes over a second
 #      (scripts/large/pages.cjs);
-#   4. saves it, restores it under another name, and compares the two.
+#   4. saves it, restores it under another name, and compares the two;
+#   5. has three admins change the same things of the restored one at the same
+#      moment (scripts/large/at-once.cjs, D-176).
 #
 # Needs PostgreSQL 16's programs, a built app and front end, npm ci, .env.
 # Touches no other database.
@@ -101,8 +103,10 @@ export LARGE_WEB_PORT="${LARGE_WEB_PORT:-8099}"
 # try the one plan it keeps for any values, as it does on a busy server.
 DATABASE_URL="postgres://recordant_app@127.0.0.1:$port/large" DB_MAX_CONNECTIONS=2 APP_URL="http://127.0.0.1:$LARGE_WEB_PORT" \
   "$app" serve --port "$LARGE_WEB_PORT" > "$out/web.log" 2>&1 & web=$!
-for _ in $(seq 120); do curl -sfo /dev/null "http://127.0.0.1:$LARGE_WEB_PORT/login" && break; sleep 0.25; done
-LARGE_ADMIN="$admin/large" LARGE_LOG="$server/data/log/plans.json" LARGE_PSQL="$bin/psql" node scripts/large/pages.cjs "$out" ||
+until_it_answers() { for _ in $(seq 120); do curl -sfo /dev/null "http://127.0.0.1:$LARGE_WEB_PORT/login" && break; sleep 0.25; done; }
+until_it_answers
+export LARGE_PSQL="$bin/psql"
+LARGE_ADMIN="$admin/large" LARGE_LOG="$server/data/log/plans.json" node scripts/large/pages.cjs "$out" ||
   { tail -15 "$out/web.log" >&2; stop "the pages are not all quick enough"; }
 kill "$web"; wait "$web" 2>/dev/null || true; web=""
 took "ok: every main page finds its rows through an index, in time"
@@ -125,6 +129,16 @@ done
 diff "$out/large.sql" "$out/restored.sql" > "$out/rules.diff" || { head -40 "$out/rules.diff" >&2; stop "the restored database has other rules"; }
 diff "$out/large.counts" "$out/restored.counts" >&2 || stop "the restored database holds something else"
 as_app restored db:check-login > /dev/null
+took "ok: the same rules, rows and Activity log entries came back"
+
+# As many connections as people sending at once, so that they really meet.
+DATABASE_URL="postgres://recordant_app@127.0.0.1:$port/restored" DB_MAX_CONNECTIONS=16 APP_URL="http://127.0.0.1:$LARGE_WEB_PORT" \
+  "$app" serve --port "$LARGE_WEB_PORT" > "$out/web-at-once.log" 2>&1 & web=$!
+until_it_answers
+LARGE_ADMIN="$admin/restored" node scripts/large/at-once.cjs || stop "people doing things at the same moment get errors, or break a rule"
+kill "$web"; wait "$web" 2>/dev/null || true; web=""
+took "ok: nothing breaks when three admins change the same things at once"
+
 as_app restored activity:verify > "$out/verify.log" || { tail -5 "$out/verify.log" >&2; stop "the restored Activity log's chain is broken"; }
-took "ok: the same rules, rows and Activity log came back"
+took "ok: the restored Activity log's chain holds, with what they did"
 echo "the plans and the report are in $out"

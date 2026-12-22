@@ -219,7 +219,8 @@ pub async fn send(
     let admin_id = admin.id;
 
     let (company_name, role_name) = abilities::within_requiring(company, admin_id, Ability::Admin, async |tx| {
-        let Some(role_name) = db::query!(tx, "SELECT name FROM roles WHERE id = {role}")
+        // Held, so the role is not deleted before the invitation is saved.
+        let Some(role_name) = db::query!(tx, "SELECT name FROM roles WHERE id = {role} FOR KEY SHARE")
             .scalar::<String>()
             .await?
         else {

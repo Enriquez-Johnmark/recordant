@@ -244,15 +244,12 @@ async fn record_move(
     activity::record(tx, company, Some(actor), &event).await
 }
 
-/// The title of a Document, its row held so that it cannot be restored
-/// while it is deleted.
-async fn held_title(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<String> {
-    let title: Option<String> = db::query!(
-        tx,
-        "SELECT title FROM documents WHERE id = {document} FOR UPDATE"
-    )
-    .scalar()
-    .await?;
+/// The title of a Document. The check has held its row, so it cannot be
+/// restored while it is deleted.
+async fn title_of(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<String> {
+    let title: Option<String> = db::query!(tx, "SELECT title FROM documents WHERE id = {document}")
+        .scalar()
+        .await?;
     match title {
         Some(title) => Ok(title),
         None => laravel::abort!(404),
@@ -280,7 +277,7 @@ pub async fn delete_document(
     abilities.require(Ability::Admin, actor, company).await?;
     let keys = access::within(company, actor, async |tx, gate| {
         let folder = gate.trashed_document(tx, document, Level::Manage).await?;
-        let title = held_title(tx, document).await?;
+        let title = title_of(tx, document).await?;
         let versions = db::query!(
             tx,
             "SELECT v.number, o.sha256, o.size_bytes AS size
@@ -333,7 +330,7 @@ pub async fn delete_version(
     let keys = access::within(company, actor, async |tx, gate| {
         let document = versions::document_of(tx, version, true).await?;
         let folder = gate.document(tx, document, Level::Manage).await?;
-        let title = held_title(tx, document).await?;
+        let title = title_of(tx, document).await?;
         let deleted = db::query!(
             tx,
             "SELECT v.number, o.sha256, o.size_bytes AS size

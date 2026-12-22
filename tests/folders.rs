@@ -128,6 +128,99 @@ async fn a_folder_never_goes_inside_itself(_app: Application) -> laravel::Result
     Ok(())
 }
 
+/// Whether this company's turn at its Folders is taken.
+async fn turn_taken(tx: &mut Transaction<'_>, company: Ulid) -> laravel::Result<bool> {
+    let taken: Option<bool> = db::query!(
+        tx,
+        "SELECT EXISTS (
+             SELECT FROM pg_locks
+             WHERE locktype = 'advisory' AND pid = pg_backend_pid() AND objsubid = 1
+               AND (classid::bigint << 32) + objid::bigint
+                   = hashtextextended('recordant.folders:' || {company}::text, 0))"
+    )
+    .scalar()
+    .await?;
+    Ok(taken == Some(true))
+}
+
+/// Each reads the Folder above it, so two at once in one company could leave
+/// a Folder on a list that no longer applies (D-176). That they then really
+/// wait for each other is shown by `scripts/large/at-once.cjs`: here there is
+/// only one transaction.
+#[laravel::test]
+async fn what_depends_on_the_folder_above_takes_turns(_app: Application) -> laravel::Result<()> {
+    let acme = fixtures::company("Acme Law", "acme").await?;
+    let bravo = fixtures::company("Acme Law Partners", "acme-partners").await?;
+    let jose = fixtures::user("José", "jose@acme.test").await?.id;
+    fixtures::member(acme, jose, "Staff").await?;
+    let clients = fixtures::folder(acme, None, "Clients", false).await?;
+    let leases = fixtures::folder(acme, None, "Leases", false).await?;
+
+    for (what, waits) in [
+        ("a new Folder at the top", false),
+        ("a rename", false),
+        ("a new Folder inside another", true),
+        ("a move", true),
+        ("the Restricted mark", true),
+        ("the Confidential mark", true),
+    ] {
+        let id = str::ulid();
+        let undone = tenancy::within(acme, async |tx| {
+            assert!(!turn_taken(tx, acme).await?, "{what}: taken before");
+            let changed = match what {
+                "a new Folder at the top" | "a new Folder inside another" => {
+                    let parent = waits.then_some(clients);
+                    db::query!(
+                        tx,
+                        "INSERT INTO folders (company_id, id, parent_id, name)
+                         VALUES ({acme}, {id}, {parent}, 'New')"
+                    )
+                    .update()
+                    .await?
+                }
+                "a rename" => {
+                    db::query!(
+                        tx,
+                        "UPDATE folders SET name = 'Old leases' WHERE id = {leases}"
+                    )
+                    .update()
+                    .await?
+                }
+                "a move" => move_to(tx, leases, Some(clients)).await?,
+                "the Restricted mark" => restrict(tx, leases, true).await?,
+                _ => {
+                    // It needs someone who manages the Folder.
+                    db::query!(
+                        tx,
+                        "INSERT INTO folder_grants (company_id, id, folder_id, user_id, level)
+                         VALUES ({acme}, {id}, {leases}, {jose}, 'manage')"
+                    )
+                    .insert()
+                    .await?;
+                    db::query!(
+                        tx,
+                        "UPDATE folders SET marked_confidential = true WHERE id = {leases}"
+                    )
+                    .update()
+                    .await?
+                }
+            };
+            assert_eq!(changed, 1, "{what}");
+            assert_eq!(turn_taken(tx, acme).await?, waits, "{what}");
+            assert!(
+                !turn_taken(tx, bravo).await?,
+                "{what}: another company waits"
+            );
+            // Undone, which gives the turn back.
+            Err::<(), _>(laravel::Error::msg("undone"))
+        })
+        .await;
+        refused(undone, "undone");
+    }
+
+    Ok(())
+}
+
 #[laravel::test]
 async fn folders_side_by_side_never_share_a_name(_app: Application) -> laravel::Result<()> {
     let acme = fixtures::company("Acme Law", "acme").await?;

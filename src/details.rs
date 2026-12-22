@@ -526,10 +526,13 @@ pub async fn change(
     form: &Changes,
 ) -> laravel::Result<()> {
     access::within(company, actor, async |tx, gate| {
+        // This holds the Document, so of two saves at once the second meets
+        // the first's revision.
         gate.document(tx, document, Level::Contribute).await?;
-        // Two saves at once take turns, so the second meets the first's
-        // revision.
-        access::lock_document(tx, document).await?;
+        let chosen = form.document_type.parse::<Ulid>().ok();
+        if let Some(chosen) = chosen {
+            document_types::keep(tx, chosen).await?;
+        }
         let (before, revision) = held(tx, document).await?;
         if form.revision != revision {
             invalid!(revision => STALE);
@@ -537,7 +540,6 @@ pub async fn change(
 
         let mut errors = InvalidInput::new();
         let standard = before.standard.with(form.standard(), &mut errors);
-        let chosen = form.document_type.parse::<Ulid>().ok();
         let same_type = chosen == Some(before.document_type.id);
         // The type it has may stay though retired; a new one must be offered.
         let document_type = if same_type {

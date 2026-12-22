@@ -1,7 +1,8 @@
 name: Large database
 
 # The main pages with 100,000 Documents in one company, new migrations on a
-# database that has them, and a backup that comes back whole (Q5, D-174). Too
+# database that has them, a backup that comes back whole (Q5, D-174), and
+# people changing the same things at the same moment (D-176). Too
 # slow for every push: it runs every week, on demand, and when what it
 # checks changes.
 on:
@@ -11,10 +12,8 @@ on:
       - "database/**"
       - "scripts/large/**"
       - "scripts/large-database.sh"
-      - "src/access.rs"
-      - "src/activity.rs"
-      - "src/document_list.rs"
-      - "src/tenancy.rs"
+      - "src/*.rs"
+      - "src/http/handlers/inbox.rs"
       - ".github/workflows/large-database.yml"
   schedule:
     # 01:20 in Manila on Mondays.

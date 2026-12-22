@@ -1,0 +1,350 @@
+// Several people doing things to the same record at the same moment, on the
+// running app (Q5, D-176). The Rust tests run each in one transaction, so
+// nothing ever waits for anything there; here three admins send their
+// requests together, and afterwards the database must still make sense.
+//
+// It fails when the app answers with an error of its own (500, a deadlock
+// among them), when a rule is broken, or when no request of a race went
+// through, which would prove nothing.
+//
+// Called by scripts/large-database.sh on the restored database, which it
+// changes. Names of races as arguments run those alone.
+const { chromium } = require('playwright');
+const crypto = require('crypto');
+const { ask, base, id, signIn } = require('./support.cjs');
+
+const company = id('CM', 1, 0);
+const admins = [1, 6, 7];
+const user = (n) => Number(ask(`SELECT id FROM users WHERE email = 'person${n}@large.test'`));
+const role = (preset) => ask(`SELECT id FROM roles WHERE company_id = '${company}' AND preset = '${preset}'`);
+const some = () => crypto.randomBytes(3).toString('hex');
+const count = (what) => Number(ask(`SELECT count(*) FROM ${what}`));
+const logged = (action, subject) => count(`activity_log WHERE company_id = '${company}' AND action = '${action}' AND subject_id = '${subject}'`);
+
+/** A session that sends what the pages send, without waiting for a page. */
+async function session(browser, email) {
+  const context = await signIn(browser, email);
+  const jar = await context.cookies();
+  const headers = {
+    cookie: jar.map((cookie) => `${cookie.name}=${cookie.value}`).join('; '),
+    'x-xsrf-token': decodeURIComponent(jar.find((cookie) => cookie.name === 'XSRF-TOKEN').value),
+    accept: 'application/json',
+    'content-type': 'application/json',
+    origin: base,
+    'sec-fetch-site': 'same-origin',
+  };
+  return async (method, path, body = {}) => {
+    const answer = await fetch(base + path, { method, redirect: 'manual', headers, body: method === 'GET' ? undefined : JSON.stringify(body) });
+    return { status: answer.status, text: (await answer.text()).slice(0, 400), path };
+  };
+}
+
+(async () => {
+  const [admin, staff] = [role('admin'), role('staff')];
+  const people = admins.map(user);
+  const theirs = `company_id = '${company}' AND user_id IN (${people})`;
+  const allAdmins = () => ask(`UPDATE memberships SET role_id = '${admin}', deactivated_at = NULL, deactivated_by = NULL WHERE ${theirs}`);
+  allAdmins();
+  ask(`DELETE FROM recovery_codes WHERE user_id IN (${people}); UPDATE users SET mfa_secret = NULL, mfa_confirmed_at = NULL WHERE id IN (${people}); DELETE FROM cache`);
+  const browser = await chromium.launch();
+  const at = [];
+  const signAllIn = async () => {
+    for (const [i, n] of admins.entries()) at[i] = await session(browser, `person${n}@large.test`);
+  };
+  await signAllIn();
+
+  /** Nine requests at once, three from each person. */
+  const nine = (send) => Promise.all(Array.from({ length: 9 }, (_, i) => send(at[i % 3], i)));
+  const done = async (answer) => {
+    const given = await answer;
+    if (given.status !== 302) throw new Error(`${given.path} answered ${given.status} ${given.text}`);
+  };
+  const folder = async (name, parent) => {
+    await done(at[0]('POST', parent ? `/folders/${parent}/folders` : '/folders', { name }));
+    return ask(`SELECT id FROM folders WHERE company_id = '${company}' AND name = '${name}'`);
+  };
+  const general = ask(`SELECT id FROM folders WHERE company_id = '${company}' AND name = 'General'`);
+  const documents = (most) => ask(`SELECT id FROM documents WHERE company_id = '${company}' AND status = 'filed' AND trashed_at IS NULL
+    AND NOT EXISTS (SELECT FROM versions v WHERE v.document_id = documents.id AND v.number > 1) ORDER BY random() LIMIT ${most}`).split('\n');
+  const anotherVersion = (document) => {
+    const version = `01KDVV${crypto.randomBytes(10).toString('hex').toUpperCase()}`;
+    ask(`BEGIN;
+      INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
+      VALUES ('${company}', '${version}', 'made-up', repeat('a', 64), 1, 'application/pdf', 'again.pdf');
+      INSERT INTO versions (company_id, id, document_id, created_by) VALUES ('${company}', '${version}', '${document}', ${people[0]});
+      COMMIT`);
+    return version;
+  };
+  const revision = (document) => Number(ask(`SELECT details_revision FROM documents WHERE id = '${document}'`));
+  const type = (document) => ask(`SELECT coalesce(document_type_id, '') FROM documents WHERE id = '${document}'`);
+  const wrongFolders = () => count(`folders c JOIN folders p ON p.company_id = c.company_id AND p.id = c.parent_id
+    WHERE c.confidential <> (c.marked_confidential OR p.confidential) OR c.acl_folder_id <> CASE WHEN c.restricted THEN c.id ELSE p.acl_folder_id END`);
+
+  // Each race gives the answers it got and what must be true after it.
+  const races = {
+    async 'one Contact saved nine times'() {
+      const contact = id('CN', 11);
+      const before = Number(ask(`SELECT revision FROM contacts WHERE id = '${contact}'`));
+      const entries = logged('contact.changed', contact);
+      const answers = await nine((send, i) => send('POST', `/contacts/${contact}`, { revision: before, name: `Saved ${i}`, kind: 'organisation' }));
+      return [answers, { 'one save counts': Number(ask(`SELECT revision FROM contacts WHERE id = '${contact}'`)) === before + 1, 'one is logged': logged('contact.changed', contact) === entries + 1 }];
+    },
+    async 'one Project code taken nine times'() {
+      const code = `R-${some()}`;
+      const answers = await nine((send, i) => send('POST', '/projects', { name: `${code} ${i}`, code, status: 'active' }));
+      return [answers, { 'one has it': count(`projects WHERE code = '${code}'`) === 1 }];
+    },
+    async 'one Folder name taken nine times'() {
+      const name = `Same ${some()}`;
+      const answers = await nine((send) => send('POST', '/folders', { name }));
+      return [answers, { 'one has it': count(`folders WHERE name = '${name}'`) === 1 }];
+    },
+    async 'three filters of one name shared'() {
+      const name = `Filter ${some()}`;
+      for (const send of at) await done(send('POST', '/saved-filters?reference=x', { name }));
+      const mine = people.map((person) => ask(`SELECT id FROM saved_filters WHERE name = '${name}' AND owner_id = ${person}`));
+      const answers = await Promise.all(at.map((send, i) => send('POST', `/saved-filters/${mine[i]}/shared`, { shared: 'yes' })));
+      return [answers, { 'one is': count(`saved_filters WHERE name = '${name}' AND private_to IS NULL`) === 1 }];
+    },
+    async 'one address invited nine times'() {
+      const email = `${some()}@new.test`;
+      const answers = await nine((send) => send('POST', '/people/invitations', { name: 'New', email, role: staff }));
+      return [answers, { 'one invitation': count(`invitations WHERE email = '${email}'`) === 1 }];
+    },
+    async 'two Folders moved into each other'() {
+      const answers = [];
+      let loops = 0;
+      for (let round = 0; round < 10; round++) {
+        const [one, two] = [await folder(`One ${some()}`), await folder(`Two ${some()}`)];
+        answers.push(...await Promise.all([at[0]('POST', `/folders/${one}/move`, { parent: two }), at[1]('POST', `/folders/${two}/move`, { parent: one })]));
+        loops += count(`folders a JOIN folders b ON b.id = a.parent_id AND a.id = b.parent_id WHERE a.id = '${one}'`);
+      }
+      return [answers, { 'no loop': loops === 0 }];
+    },
+    async 'a Folder made inside one being marked Confidential'() {
+      const answers = [];
+      for (let round = 0; round < 15; round++) {
+        const top = await folder(`Closing ${some()}`);
+        await done(at[0]('POST', `/folders/${top}/grants`, { grantee: `person:${people[0]}`, level: 'manage' }));
+        const middle = await folder(`Middle ${some()}`, top);
+        answers.push(...await Promise.all([
+          at[1]('POST', `/folders/${middle}/folders`, { name: 'a' }), at[2]('POST', `/folders/${top}/folders`, { name: 'b' }),
+          at[0]('POST', `/folders/${top}/confidential`, { confidential: 'yes' }),
+          at[1]('POST', `/folders/${middle}/folders`, { name: 'c' }), at[2]('POST', `/folders/${top}/folders`, { name: 'd' }),
+        ]));
+      }
+      return [answers, { 'every Folder follows the one above it': wrongFolders() === 0 }];
+    },
+    async 'a Folder moved while it or the one above is marked Restricted'() {
+      const answers = [];
+      for (let round = 0; round < 15; round++) {
+        const [one, two] = [await folder(`From ${some()}`), await folder(`To ${some()}`)];
+        const inside = await folder(`Inside ${some()}`, one);
+        const under = await folder(`Under ${some()}`, inside);
+        answers.push(...await Promise.all([
+          at[0]('POST', `/folders/${inside}/restricted`, { restricted: 'yes' }), at[1]('POST', `/folders/${one}/move`, { parent: two }),
+          at[2]('POST', `/folders/${under}/move`, { parent: two }), at[1]('POST', `/folders/${under}/folders`, { name: 'last' }),
+          at[0]('POST', `/folders/${two}/grants`, { grantee: `role:${staff}`, level: 'view' }),
+        ]));
+      }
+      return [answers, { 'every Folder follows the one above it': wrongFolders() === 0 }];
+    },
+    async 'a Folder deleted while things are put in it'() {
+      const answers = [];
+      for (const document of documents(10)) {
+        const gone = await folder(`Gone ${some()}`);
+        answers.push(...await Promise.all([at[0]('DELETE', `/folders/${gone}`), at[1]('POST', `/documents/${document}/move`, { folder: gone }), at[2]('POST', `/folders/${gone}/folders`, { name: 'in' })]));
+      }
+      return [answers, {}];
+    },
+    async 'three Versions marked Official at once'() {
+      const answers = [];
+      let wrong = 0;
+      for (const document of documents(10)) {
+        const versions = [1, 2, 3].map(() => anotherVersion(document));
+        answers.push(...await Promise.all(versions.map((version, i) => at[i]('POST', `/versions/${version}/official`))));
+        wrong += Number(count(`version_states WHERE document_id = '${document}' AND state = 'official'`) !== 1);
+      }
+      return [answers, { 'one Official each': wrong === 0 }];
+    },
+    async 'the last two Versions moved to Trash at once'() {
+      const answers = [];
+      let empty = 0;
+      for (const document of documents(8)) {
+        const versions = [anotherVersion(document), anotherVersion(document)];
+        // Version 1, Official in most, is withdrawn and goes there first.
+        const [first, state] = ask(`SELECT version_id, state FROM version_states WHERE document_id = '${document}' AND version_id NOT IN ('${versions.join("','")}')`).split('|');
+        if (state === 'official') await done(at[0]('POST', `/versions/${first}/withdraw`, { reason: 'error' }));
+        await done(at[0]('POST', `/versions/${first}/trash`));
+        answers.push(...await Promise.all(versions.map((version, i) => at[i]('POST', `/versions/${version}/trash`))));
+        empty += Number(count(`version_states WHERE document_id = '${document}' AND trashed_at IS NULL`) === 0);
+      }
+      return [answers, { 'one stays': empty === 0 }];
+    },
+    async 'one Document moved to Trash and back, nine times each'() {
+      const [document] = documents(1);
+      const there = await nine((send) => send('POST', `/documents/${document}/trash`));
+      const back = await nine((send) => send('POST', `/trash/documents/${document}/restore`));
+      return [[...there, ...back], { 'each logged once': logged('document.trashed', document) === 1 && logged('document.restored', document) === 1 }];
+    },
+    async 'a Document changed in every way while it goes to Trash'() {
+      const answers = [];
+      for (const document of documents(12)) {
+        const version = ask(`SELECT id FROM versions WHERE document_id = '${document}' LIMIT 1`);
+        answers.push(...await Promise.all([
+          at[0]('POST', `/documents/${document}/trash`),
+          at[1]('POST', `/documents/${document}/move`, { folder: general }),
+          at[1]('POST', `/versions/${version}/labels`, { revision_label: some() }),
+          at[2]('POST', `/versions/${version}/withdraw`, { reason: 'error' }),
+          at[0]('POST', `/documents/${document}/details`, { revision: revision(document), title: some(), document_type: type(document) }),
+        ]));
+      }
+      return [answers, {}];
+    },
+    async 'a Document deleted, restored and related at once'() {
+      const answers = [];
+      for (const document of documents(12)) {
+        await done(at[0]('POST', `/documents/${document}/trash`));
+        const [other] = documents(1);
+        answers.push(...await Promise.all([
+          at[0]('DELETE', `/trash/documents/${document}`, { category: 'clean_up', reason: 'made twice' }),
+          at[1]('POST', `/trash/documents/${document}/restore`),
+          at[2]('POST', `/documents/${other}/related`, { relation: 'amends', other: document }),
+        ]));
+      }
+      return [answers, {}];
+    },
+    async 'two Documents related from both sides'() {
+      const [one, two] = documents(2);
+      const answers = await nine((send, i) => (i % 2 ? send('POST', `/documents/${one}/related`, { relation: 'amends', other: two }) : send('POST', `/documents/${two}/related`, { relation: 'amends', other: one })));
+      return [answers, { 'one relation': count(`document_relations WHERE from_id IN ('${one}', '${two}') AND to_id IN ('${one}', '${two}')`) === 1 }];
+    },
+    async "one Document's details saved nine times"() {
+      const [document] = documents(1);
+      const before = revision(document);
+      const answers = await nine((send, i) => send('POST', `/documents/${document}/details`, { revision: before, title: `Saved ${i}`, document_type: type(document) }));
+      return [answers, { 'one save counts': revision(document) === before + 1, 'one is logged': logged('document.details_changed', document) === 1 }];
+    },
+    async 'one Inbox item filed three times'() {
+      const answers = [];
+      let wrong = 0;
+      const chosen = ask(`SELECT id FROM document_types WHERE company_id = '${company}' AND retired_at IS NULL LIMIT 1`);
+      for (const document of ask(`SELECT id FROM documents WHERE company_id = '${company}' AND status = 'inbox' LIMIT 6`).split('\n')) {
+        answers.push(...await Promise.all(at.map((send) => send('POST', `/inbox/${document}/file`, { document_type: chosen, file_as: 'official', title: some(), folder: general }))));
+        wrong += Number(logged('document.filed', document) !== 1);
+      }
+      return [answers, { 'filed once each': wrong === 0 }];
+    },
+    async 'a Document type deleted while it is given'() {
+      const answers = [];
+      for (const document of documents(8)) {
+        const name = `Type ${some()}`;
+        await done(at[0]('POST', '/document-types', { name, aliases: [], default_file_as: 'official', issue_statuses: [] }));
+        const chosen = ask(`SELECT id FROM document_types WHERE name = '${name}'`);
+        answers.push(...await Promise.all([
+          at[0]('DELETE', `/document-types/${chosen}`),
+          at[1]('POST', `/documents/${document}/details`, { revision: revision(document), title: some(), document_type: chosen }),
+          at[2]('POST', `/document-types/${chosen}/retired`, { retired: 'yes' }),
+        ]));
+      }
+      return [answers, {}];
+    },
+    async 'a Contact deleted while a Project takes it'() {
+      const answers = [];
+      for (const contact of ask(`SELECT id FROM contacts WHERE company_id = '${company}' AND deleted_at IS NULL ORDER BY random() LIMIT 10`).split('\n')) {
+        const now = Number(ask(`SELECT revision FROM contacts WHERE id = '${contact}'`));
+        answers.push(...await Promise.all([
+          at[0]('DELETE', `/contacts/${contact}`),
+          at[1]('POST', '/projects', { name: `With ${some()}`, contact, status: 'active' }),
+          at[2]('POST', `/contacts/${contact}`, { revision: now, name: `Late ${some()}`, kind: 'organisation' }),
+        ]));
+      }
+      return [answers, {}];
+    },
+    async 'a role deleted while it is given'() {
+      const answers = [];
+      for (let round = 0; round < 8; round++) {
+        const name = `Role ${some()}`;
+        await done(at[0]('POST', '/roles', { name, abilities: ['use'] }));
+        const given = ask(`SELECT id FROM roles WHERE name = '${name}'`);
+        const list = await folder(`For ${some()}`);
+        answers.push(...await Promise.all([
+          at[0]('DELETE', `/roles/${given}`),
+          at[1]('POST', `/people/${user(10 + round)}/role`, { role: given }),
+          at[2]('POST', '/people/invitations', { name: 'New', email: `${some()}@new.test`, role: given }),
+          at[1]('POST', `/folders/${list}/grants`, { grantee: `role:${given}`, level: 'view' }),
+        ]));
+      }
+      return [answers, {}];
+    },
+    async 'someone deactivated while they are given things'() {
+      const answers = [];
+      for (let n = 10; n < 16; n++) {
+        const list = await folder(`For ${some()}`);
+        answers.push(...await Promise.all([
+          at[0]('POST', `/people/${user(n)}/deactivated`, { deactivated: true }),
+          at[1]('POST', `/folders/${list}/grants`, { grantee: `person:${user(n)}`, level: 'view' }),
+          at[2]('POST', `/people/${user(n)}/role`, { role: staff }),
+        ]));
+      }
+      return [answers, {}];
+    },
+    async 'everything at once, 150 requests'() {
+      const few = documents(6);
+      const place = ask(`SELECT id FROM folders WHERE company_id = '${company}' AND id = '${id('FD', 1)}'`);
+      const answers = await Promise.all(Array.from({ length: 150 }, (_, i) => {
+        const send = at[i % 3];
+        const document = few[i % 6];
+        return [
+          () => send('POST', `/documents/${document}/move`, { folder: i % 2 ? general : place }),
+          () => send('GET', `/documents/${document}`),
+          () => send('GET', '/activity'),
+          () => send('POST', `/folders/${place}/rename`, { name: `Folder 1 ${i % 4}` }),
+          () => send('POST', '/contacts', { name: some(), kind: 'organisation' }),
+          () => send('POST', `/documents/${few[(i + 1) % 6]}/trash`),
+          () => send('POST', `/trash/documents/${document}/restore`),
+        ][i % 7]();
+      }));
+      return [answers, {}];
+    },
+    async 'three admins take away one another\'s role'() {
+      const answers = [];
+      let none = 0;
+      for (let round = 0; round < 8; round++) {
+        allAdmins();
+        answers.push(...await Promise.all(at.map((send, i) => send('POST', `/people/${people[(i + 1) % 3]}/role`, { role: staff }))));
+        none += Number(count(`memberships WHERE company_id = '${company}' AND role_id = '${admin}' AND deactivated_at IS NULL`) === 0);
+      }
+      allAdmins();
+      return [answers, { 'an admin is left': none === 0 }];
+    },
+    // Last: it signs them out.
+    async 'three admins deactivate one another'() {
+      const answers = await Promise.all(at.map((send, i) => send('POST', `/people/${people[(i + 1) % 3]}/deactivated`, { deactivated: true })));
+      const left = count(`memberships WHERE company_id = '${company}' AND role_id = '${admin}' AND deactivated_at IS NULL`);
+      allAdmins();
+      return [answers, { 'an admin is left': left > 0 }];
+    },
+  };
+
+  const chosen = process.argv.slice(2);
+  let failed = 0;
+  for (const [name, race] of Object.entries(races)) {
+    if (chosen.length && !chosen.includes(name)) continue;
+    const [answers, rules] = await race();
+    const wrong = Object.entries(rules).filter(([, kept]) => !kept).map(([rule]) => `not so: ${rule}`);
+    // 302 is done; 403, 404 and 422 are the app's own refusals.
+    for (const answer of answers.filter(({ status }) => ![200, 302, 403, 404, 422].includes(status)).slice(0, 2)) wrong.push(`${answer.path} answered ${answer.status} ${answer.text}`);
+    if (!answers.some(({ status }) => status === 302)) wrong.push(`nothing went through: ${answers[0]?.text}`);
+    const tally = Object.entries(Object.groupBy(answers, ({ status }) => status)).map(([status, those]) => `${those.length} × ${status}`).join(', ');
+    console.log(`${wrong.length ? 'FAILED' : 'ok'}: ${name} (${tally})`);
+    if (process.env.REFUSALS) for (const text of new Set(answers.filter(({ status }) => status > 399).map((answer) => `${answer.status} ${answer.text}`))) console.log(`    ${text}`);
+    for (const line of wrong) console.log(`    ${line}`);
+    failed += Number(wrong.length > 0);
+  }
+  await browser.close();
+  process.exit(failed ? 1 : 0);
+})().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

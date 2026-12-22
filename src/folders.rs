@@ -123,6 +123,21 @@ async fn place(tx: &mut Transaction<'_>, folder: Ulid) -> laravel::Result<Place>
     }
 }
 
+/// Wait for this company's other changes to where Folders sit: a new
+/// subfolder, a move, and the Restricted and Confidential marks. Each reads
+/// the Folder above it, so two at once could leave one on the wrong list
+/// (D-176). The database takes the same turn; taken here first, before any
+/// Folder's row, so that two changes never wait for each other.
+async fn take_turns(tx: &mut Transaction<'_>, company: Ulid) -> laravel::Result<()> {
+    db::query!(
+        tx,
+        "SELECT pg_advisory_xact_lock(hashtextextended('recordant.folders:' || {company}::text, 0))"
+    )
+    .select()
+    .await?;
+    Ok(())
+}
+
 /// Whether the error is the database refusing a name already used beside it.
 fn name_clash(error: &laravel::Error) -> bool {
     format!("{error:#}").contains("folders_one_name_per_parent")
@@ -149,6 +164,8 @@ pub async fn create(
     let id = str::ulid();
     let created = access::within(company, actor, async |tx, gate| {
         if let Some(parent) = parent {
+            take_turns(tx, company).await?;
+            access::keep_folder(tx, parent).await?;
             gate.folder(tx, parent, Level::Manage).await?;
         }
         db::query!(
@@ -353,12 +370,14 @@ pub async fn move_folder(
         abilities.require(Ability::Admin, actor, company).await?;
     }
     let moved = access::within(company, actor, async |tx, gate| {
+        take_turns(tx, company).await?;
         gate.folder(tx, folder, Level::Manage).await?;
         let before = place(tx, folder).await?;
         if before.parent_id == parent {
             return Ok(());
         }
         for involved in [before.parent_id, parent].into_iter().flatten() {
+            access::keep_folder(tx, involved).await?;
             gate.folder(tx, involved, Level::Manage).await?;
         }
         let had_own = before.acl_folder_id == folder;
@@ -413,6 +432,7 @@ pub async fn set_restricted(
     restricted: bool,
 ) -> laravel::Result<()> {
     access::within(company, actor, async |tx, gate| {
+        take_turns(tx, company).await?;
         gate.folder(tx, folder, Level::Manage).await?;
         let before = place(tx, folder).await?;
         if before.restricted == restricted {
@@ -472,6 +492,7 @@ pub async fn set_confidential(
     confidential: bool,
 ) -> laravel::Result<()> {
     access::within(company, actor, async |tx, gate| {
+        take_turns(tx, company).await?;
         gate.folder(tx, folder, Level::Manage).await?;
         let before = place(tx, folder).await?;
         if before.marked_confidential == confidential {
@@ -709,7 +730,7 @@ pub async fn set_grant(
         let role_name: Option<String> = match role {
             Some(role) => {
                 let name: Option<String> =
-                    db::query!(tx, "SELECT name FROM roles WHERE id = {role}")
+                    db::query!(tx, "SELECT name FROM roles WHERE id = {role} FOR KEY SHARE")
                         .scalar()
                         .await?;
                 if name.is_none() {
@@ -841,6 +862,7 @@ pub async fn move_document(
 ) -> laravel::Result<()> {
     access::within(company, actor, async |tx, gate| {
         let from = gate.document(tx, document, Level::Manage).await?;
+        access::keep_folder(tx, to).await?;
         if !can_file(tx, gate, to).await? {
             invalid!(folder => CANNOT_FILE_THERE);
         }

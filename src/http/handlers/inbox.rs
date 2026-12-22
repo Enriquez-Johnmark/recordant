@@ -284,13 +284,12 @@ pub async fn file(
 
     let filed = tenancy::within(company, async |tx| {
         // Another company's type, a retired one or none is not on the list.
+        let chosen = form.document_type.parse::<Ulid>().ok();
+        if let Some(chosen) = chosen {
+            document_types::keep(tx, chosen).await?;
+        }
         let offered = document_types::offered(tx).await?;
-        let Some(document_type) = form
-            .document_type
-            .parse::<Ulid>()
-            .ok()
-            .and_then(|id| document_types::find(&offered, id))
-        else {
+        let Some(document_type) = chosen.and_then(|id| document_types::find(&offered, id)) else {
             return Ok(Filing::TypeRefused);
         };
         let details = match document_types::values(document_type, &form.details, &form.currencies) {
@@ -302,6 +301,7 @@ pub async fn file(
         {
             return Ok(Filing::StatusRefused);
         }
+        access::keep_folder(tx, folder).await?;
         let level = access::level(tx, user.id, folder).await?;
         if level.is_none_or(|level| level < Level::Contribute) {
             return Ok(Filing::FolderRefused);
