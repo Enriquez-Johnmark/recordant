@@ -44,6 +44,7 @@ Commands below run from the repository root.
 
 - Everything CI runs: `scripts/check.sh` (`--fast` skips the dependency audits and Semgrep).
 - Proof that each check can fail: `scripts/check-the-checks.sh`.
+- Proof that the tests notice a wrong change to critical code: `scripts/mutants.sh <module>` (Q3, D-173). After changing a module it lists, run it on that one.
 - Tests: `cargo test --locked` (one file: `--test tenancy`). They need PostgreSQL, and the upload tests need the S3-compatible server; see `README.md`.
 - Rust: `cargo fmt`, `cargo clippy --locked --all-targets -- -D warnings`.
 - Browser flows: `scripts/browser-flows.sh [name ...]` (Q7, D-171); it empties the local database. A new screen gets its `tests/browser/<name>-flow.cjs`, which GitHub then runs with no other change; it opens its browser with `launch` from `tests/browser/support/browser.cjs`, which also checks the console, and takes its pictures with `pictured`, which checks accessibility (D-172).

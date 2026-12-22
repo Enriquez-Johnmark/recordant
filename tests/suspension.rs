@@ -2,7 +2,7 @@
 //! signed in loses its pages on the next request. Its data stays exactly as
 //! it was (`tests/companies.rs`), and reactivating gives everything back.
 
-use app::tenancy::SUSPENDED;
+use app::tenancy::{DEACTIVATED, SUSPENDED};
 use app::testing::{fixtures, look_alike};
 use laravel::db;
 use laravel::str::Ulid;
@@ -91,5 +91,31 @@ async fn a_suspension_ends_access_on_the_next_request(app: Application) -> larav
         response.text()
     );
 
+    Ok(())
+}
+
+/// Someone already signed in who has no company to work in is told which it
+/// is: their access was turned off, or they never had any.
+#[laravel::test]
+async fn someone_without_a_company_is_told_why(app: Application) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let jose = app::models::User::query()
+        .filter(app::models::User::email.eq(pair.a.colleague_email))
+        .first()
+        .await?
+        .expect("jose exists");
+    db::query!("UPDATE memberships SET deactivated_at = now(), deactivated_by = {jose.id} WHERE user_id = {jose.id}")
+        .update()
+        .await?;
+    let nobody = fixtures::user("Nobody", "nobody@nowhere.test").await?;
+    for (person, reason) in [
+        (jose, DEACTIVATED),
+        (nobody, "You don't belong to a company yet."),
+    ] {
+        let refused = app.get("/inbox").acting_as(&person).await;
+        refused.assert_status(403);
+        let told = refused.text().replace("&#x27;", "'").replace("&#39;", "'");
+        assert!(told.contains(reason), "{reason}");
+    }
     Ok(())
 }

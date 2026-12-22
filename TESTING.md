@@ -291,6 +291,7 @@ Other checks in `scripts/check.sh` and CI:
 | `scripts/check-criteria.py` | Every ticked acceptance box of a work item in the ROADMAP names a test, and the test is there (Q2, D-175) |
 | `scripts/check-agent-skills.py` | The agent skills in `.agents/skills/` are well formed, each is linked from `.claude/skills/` and listed in `AGENTS.md`, and every file, script and framework guide they name exists |
 | CodeQL (`.github/workflows/codeql.yml`) | Code scanning of Rust, TypeScript and workflows; any finding fails the run, except two reviewed false positives limited by file (D-138): made-up passwords in tests, and the one SHA-1 the breach check needs |
+| `scripts/mutants.sh` | Each small change to the critical code is noticed by a test (Q3, D-173); runs on what a push changed, and on all of it weekly |
 | `scripts/check-the-checks.sh` | Every check above fails on a planted break, for that reason: 33 breaks (runs weekly and when a check changes) |
 
 GitHub runs every browser flow on each push to `main`, and `scripts/browser-flows.sh` runs them here (Q7, D-171). A new `*-flow.cjs` joins by its name; it starts from a fresh database with the demo company and our staff account, and opens its browser with `launch` (`support/browser.cjs`), which fails it for any error in the console; a fault the flow makes itself is named in `launch({ expected })` (D-172). Take its pictures with `pictured` (`support/accessible.cjs`), which also runs axe on what is shown. To wait for focus, wait for what is drawn, never for a frame or a time; `support/slowly.cjs` plays a step on a computer 12 times slower, which is how a form that left focus behind was found.
@@ -320,6 +321,14 @@ A Rust test runs in one transaction, so nothing in it ever waits: two people cha
 A test that cannot fail is worse than none, because it gives false comfort. When a test guards a security or data rule, break the rule on purpose once and watch the test fail, then restore the code. For example, the Inbox test above was checked by listing uploads outside `tenancy::within` and without the user filter: it failed at `waiting` (5 instead of 2). The schema tests were checked with a throw-away migration that switched off forced row-level security, dropped a foreign key, added a column without a time zone and granted an extra right: exactly those four tests failed. Mutation testing (`cargo mutants`, Q3) will do this automatically for critical code.
 
 ## 7. Critical modules and coverage
+
+**Mutation testing (Q3, D-173).** Coverage says a line ran; `scripts/mutants.sh <module>` says whether a test would notice it being wrong. It changes `src/<module>.rs` in a throw-away copy, one change at a time, and runs the tests named beside the module in that script. A change that survives is a missing assertion: write it, never list it away. Three ways the first run found:
+
+- **A refusal that looks like success.** Both go back to the same page, so check what is stored too.
+- **Only the status of a refusal is checked,** so its words could be empty. Check one refusal's words for each kind.
+- **A limit is tried well inside and well outside.** Try it exactly at its edge: 60 characters, 15 minutes to the second.
+
+For a lock, compare the row's `xmax` before and after a refused change, as `tests/roles.rs` does.
 
 Coverage floors are the coverage measured when each was set, rounded down. They only go up (`scripts/check-coverage.py`). The target for critical code is 95% of lines (Q3).
 

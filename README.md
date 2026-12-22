@@ -277,6 +277,18 @@ The Document types check (W2.3) adds a Staff colleague with `psql`, then has the
 node tests/browser/document-types-flow.cjs /tmp/recordant-types
 ```
 
+Mutation testing changes the critical code on purpose and fails for each change no test notices (Q3, D-173). It needs what the tests need, and takes minutes for each module:
+
+```bash
+cargo install cargo-mutants --version 27.1.0 --locked
+```
+
+```bash
+scripts/mutants.sh access
+```
+
+GitHub runs it on what a push changed, and on all of it weekly: [`.github/workflows/mutants.yml`](.github/workflows/mutants.yml).
+
 ## Where things are in the code
 
 | Path | What |
