@@ -121,6 +121,11 @@ BEGIN
        OR (SELECT count(*) FROM pg_proc WHERE proname LIKE 'console\_%') <> 7 THEN
         RAISE EXCEPTION 'the seven console functions are not all owned by recordant_console';
     END IF;
+    IF (SELECT count(*) FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
+        WHERE p.proname IN ('blank_payloads', 'purge_trashed_document', 'purge_trashed_version')
+          AND r.rolname = 'recordant_purge') <> 3 THEN
+        RAISE EXCEPTION 'the permanent delete functions are not all owned by recordant_purge';
+    END IF;
     IF (SELECT count(*) FROM roles) <> 6 THEN
         RAISE EXCEPTION 'the console did not give both companies their three preset roles';
     END IF;
@@ -208,6 +213,7 @@ refused_as_app() {
 refused_as_app "no company is set" "SELECT count(*) FROM memberships"
 refused_as_app "permission denied to set role" "SET ROLE $OWNER"
 refused_as_app "permission denied to set role" "SET ROLE recordant_console"
+refused_as_app "permission denied to set role" "SET ROLE recordant_purge"
 refused_as_app "must be owner of table" "ALTER TABLE memberships NO FORCE ROW LEVEL SECURITY"
 refused_as_app "permission denied for table companies" "INSERT INTO companies (id, name, slug) VALUES ('01KC0000000000000000000XYZ', 'x', 'x')"
 seen=$(as_app -At -c "BEGIN" -c "SELECT set_config('app.company_id', '01KC0000000000000000000ACM', true)" -c "SELECT count(*) FROM memberships" -c "COMMIT" | sed -n 2p)
@@ -296,4 +302,38 @@ fi
 wait "$first"
 grep -q "another Document type is already called Waybill" <<<"$out" || { echo "The second type was refused for the wrong reason: $out" >&2; exit 1; }
 
-echo "Managed PostgreSQL check passed: provisioned roles, migrations as an ordinary user, isolation and sign-in lookup hold, users are scoped to their company, the console invites first admins, no company means an error, the app's login cannot escape, two Folder moves at once cannot make a loop, two markings at once leave one Official Version, and two types named alike at once are refused."
+# Trash and permanent delete (W2.10, D-155), as the app's login. Two people
+# moving a Document's last two Versions to Trash at the same moment: they
+# take turns, so the second is refused; without the turns, both would go.
+# Then the Document is purged through recordant_purge's function, which an
+# ordinary owner made, and only once it is in Trash.
+DOC2=01KC000000000000000000DCA2
+ALICE=$(admin_check_db -At -c "SELECT id FROM users WHERE email = 'alice@acme.test'")
+admin_check_db -c "INSERT INTO documents (company_id, id, title, status, folder_id, document_type_id) SELECT company_id, '$DOC2', 'Deed', status, folder_id, document_type_id FROM documents WHERE id = '$DOC'" >/dev/null
+for n in 4 5; do
+  in_acme -c "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename) VALUES ('$ACME', '01KC0000000000000000000VR$n', 'k$n', repeat('a', 64), 1, 'application/pdf', 'deed.pdf')" \
+    -c "INSERT INTO versions (company_id, id, document_id) VALUES ('$ACME', '01KC0000000000000000000VR$n', '$DOC2')" >/dev/null
+done
+trash_one() { in_acme -c "UPDATE version_states SET trashed_at = now(), trashed_by = $ALICE WHERE version_id = '01KC0000000000000000000VR$1'" "${@:2}"; }
+trash_one 4 -c "SELECT pg_sleep(2)" >/dev/null &
+first=$!
+sleep 0.5
+if out=$(trash_one 5 2>&1); then
+  wait "$first" || true
+  echo "Two moves to Trash at the same moment left a Document with no Version." >&2
+  exit 1
+fi
+wait "$first"
+grep -q "the last Version not in Trash stays" <<<"$out" || { echo "The second move to Trash was refused for the wrong reason: $out" >&2; exit 1; }
+purge() { in_acme -c "SELECT storage_key FROM purge_trashed_document('$DOC2', false)"; }
+if out=$(purge 2>&1); then
+  echo "A Document that is not in Trash was deleted permanently." >&2
+  exit 1
+fi
+grep -q "only what is in Trash can be deleted permanently" <<<"$out" || { echo "The permanent delete was refused for the wrong reason: $out" >&2; exit 1; }
+in_acme -c "UPDATE documents SET trashed_at = now(), trashed_by = $ALICE WHERE id = '$DOC2'" >/dev/null
+keys=$(purge | grep '^k' | sort | paste -sd,)
+left=$(admin_check_db -At -c "SELECT (SELECT count(*) FROM documents WHERE id = '$DOC2') + (SELECT count(*) FROM versions WHERE document_id = '$DOC2')")
+[[ "$keys" == "k4,k5" && "$left" == 0 ]] || { echo "The permanent delete as the app's login gave the files '$keys' and left $left rows" >&2; exit 1; }
+
+echo "Managed PostgreSQL check passed: provisioned roles, migrations as an ordinary user, isolation and sign-in lookup hold, users are scoped to their company, the console invites first admins, no company means an error, the app's login cannot escape, two Folder moves at once cannot make a loop, two markings at once leave one Official Version, two types named alike at once are refused, and only what is in Trash is deleted permanently, never a Document's last Version by two moves at once."

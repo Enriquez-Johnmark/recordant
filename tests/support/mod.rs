@@ -7,3 +7,4 @@ pub mod folders;
 pub mod passkey;
 pub mod security;
 pub mod switching;
+pub mod trash;

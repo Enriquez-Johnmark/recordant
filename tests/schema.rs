@@ -270,9 +270,12 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge derived_files: DELETE,SELECT".to_owned(),
         "recordant_purge document_type_fields: DELETE,SELECT".to_owned(),
         "recordant_purge document_types: DELETE,SELECT".to_owned(),
+        // Permanent delete from Trash (W2.10, D-155).
+        "recordant_purge documents: DELETE,SELECT".to_owned(),
         "recordant_purge folder_grants: DELETE,SELECT".to_owned(),
         "recordant_purge folders: DELETE,SELECT".to_owned(),
         "recordant_purge original_files: DELETE,SELECT".to_owned(),
+        "recordant_purge uploads: DELETE,SELECT".to_owned(),
         "recordant_purge version_states: DELETE,SELECT".to_owned(),
         "recordant_purge versions: DELETE,SELECT".to_owned(),
     ])
@@ -287,7 +290,17 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
          ORDER BY 1",
     )
     .await?;
-    assert_eq!(state_columns, ["changed_at", "reason", "state"]);
+    assert_eq!(
+        state_columns,
+        [
+            "changed_at",
+            "reason",
+            "state",
+            // The mark of being in Trash (W2.10).
+            "trashed_at",
+            "trashed_by"
+        ]
+    );
 
     // The app adds and changes Document types and fields through these
     // columns only: never a preset key, a field's type or its kind (W2.3).
@@ -468,6 +481,10 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "invitation_company(text)",
             // Pure checks a CHECK and a trigger call as the app (W2.3).
             "names_are_tidy(text[],integer)",
+            // Permanent delete of what is in Trash (W2.10, D-155), and not
+            // `blank_payloads`, which they call.
+            "purge_trashed_document(character varying,boolean)",
+            "purge_trashed_version(character varying,boolean)",
             "security_add(character varying,text,bigint,bigint,character varying,character varying,text,inet,text)",
             "type_detail_fits(text,text[],jsonb)",
             "user_companies(bigint)",
