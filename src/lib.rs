@@ -4,6 +4,7 @@ pub mod activity;
 mod app;
 pub mod console;
 pub mod details;
+pub mod document_list;
 pub mod document_types;
 pub mod factors;
 pub mod folders;

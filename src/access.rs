@@ -26,6 +26,7 @@ use laravel::time::civil::Date;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+use crate::document_list::{Filter, Listed, Order, PER_PAGE, Wanted};
 use crate::security::{self, Event, Reason};
 use crate::tenancy;
 
@@ -158,6 +159,84 @@ impl Gate {
         };
         self.folder(tx, folder, needs).await?;
         Ok(folder)
+    }
+
+    /// Page `page` (from 1) of the Documents filed directly in `folder` that
+    /// match, for someone who can View it (404 otherwise), each row with the
+    /// total (W2.5, D-156). `document_list::page` prepares the filter.
+    pub(crate) async fn documents(
+        &mut self,
+        tx: &mut Transaction<'_>,
+        folder: Ulid,
+        filter: &Filter,
+        wanted: &Wanted,
+        order: Order,
+        page: i64,
+    ) -> laravel::Result<Vec<Listed>> {
+        self.folder(tx, folder, Level::View).await?;
+        let user = self.user;
+        let (sort, descending) = (order.by.name(), order.descending);
+        let (dated, expiring, happening) =
+            (filter.document_date, filter.expiry_date, filter.event_date);
+        let in_currency = filter.amount.as_ref().map(|range| range.currency.as_str());
+        let least = filter.amount.as_ref().and_then(|range| range.from.as_ref());
+        let most = filter.amount.as_ref().and_then(|range| range.to.as_ref());
+        let skip = (page - 1) * PER_PAGE;
+        db::query!(
+            tx,
+            "SELECT d.id, d.title, t.id AS type_id, t.name AS type_name, d.reference, d.document_date,
+                    round(d.amount, 2)::text AS amount, d.currency, d.expiry_date, d.event_date,
+                    count(*) OVER () AS total
+             FROM documents d
+             JOIN folder_access({user}) a ON a.folder_id = d.folder_id
+             JOIN document_types t ON t.company_id = d.company_id AND t.id = d.document_type_id
+             CROSS JOIN LATERAL (
+                 SELECT CASE {sort}::text
+                            WHEN 'title' THEN lower(d.title)
+                            WHEN 'reference' THEN lower(d.reference)
+                        END AS by_text,
+                        CASE {sort}::text
+                            WHEN 'document_date' THEN d.document_date
+                            WHEN 'expiry_date' THEN d.expiry_date
+                            WHEN 'event_date' THEN d.event_date
+                        END AS by_date,
+                        CASE WHEN {sort}::text = 'amount' THEN d.currency END AS by_currency,
+                        CASE WHEN {sort}::text = 'amount' THEN d.amount END AS by_amount
+             ) k
+             WHERE d.folder_id = {folder}
+               AND ({filter.document_type}::text IS NULL OR d.document_type_id = {filter.document_type})
+               AND ({dated.from}::date IS NULL OR d.document_date >= {dated.from})
+               AND ({dated.to}::date IS NULL OR d.document_date <= {dated.to})
+               AND ({expiring.from}::date IS NULL OR d.expiry_date >= {expiring.from})
+               AND ({expiring.to}::date IS NULL OR d.expiry_date <= {expiring.to})
+               AND ({happening.from}::date IS NULL OR d.event_date >= {happening.from})
+               AND ({happening.to}::date IS NULL OR d.event_date <= {happening.to})
+               AND ({in_currency}::text IS NULL OR d.currency = {in_currency})
+               AND ({least}::numeric IS NULL OR d.amount >= {least})
+               AND ({most}::numeric IS NULL OR d.amount <= {most})
+               AND ({filter.reference}::text IS NULL
+                    OR position(lower({filter.reference}::text) IN lower(d.reference)) > 0)
+               AND ({wanted.text}::text IS NULL
+                    OR lower(d.type_details ->> {wanted.field}::text) = lower({wanted.text}::text))
+               AND ({wanted.currency}::text IS NULL
+                    OR d.type_details -> {wanted.field}::text ->> 'currency' = {wanted.currency})
+               AND ({wanted.number}::numeric IS NULL
+                    OR CASE jsonb_typeof(d.type_details -> {wanted.field}::text)
+                           WHEN 'object' THEN d.type_details -> {wanted.field}::text ->> 'amount'
+                           ELSE d.type_details ->> {wanted.field}::text
+                       END::numeric = {wanted.number})
+             ORDER BY k.by_currency <> 'PHP', k.by_currency,
+                      CASE WHEN NOT {descending} THEN k.by_amount END,
+                      CASE WHEN {descending} THEN k.by_amount END DESC NULLS LAST,
+                      CASE WHEN NOT {descending} THEN k.by_date END,
+                      CASE WHEN {descending} THEN k.by_date END DESC NULLS LAST,
+                      CASE WHEN NOT {descending} THEN k.by_text END,
+                      CASE WHEN {descending} THEN k.by_text END DESC NULLS LAST,
+                      lower(d.title), d.id
+             LIMIT {PER_PAGE} OFFSET {skip}"
+        )
+        .select_as::<Listed>()
+        .await
     }
 }
 
