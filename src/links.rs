@@ -156,19 +156,25 @@ fn ulid(typed: Option<&str>) -> Option<Ulid> {
 }
 
 /// Why a Link was not added, and the part of the form it is about.
-type Refusal = (&'static str, &'static str);
+pub(crate) type Refusal = (&'static str, &'static str);
 
-/// Link `document` as `chosen` says and log it. The caller has checked that
-/// `actor` may, and holds the Document, so nothing else changes its Links
-/// meanwhile.
-async fn link(
+/// The type and the Contact or Project `chosen` names, held so that neither
+/// is retired or deleted before the caller's transaction ends, or why it
+/// cannot be linked to.
+pub(crate) async fn fitting(
     tx: &mut Transaction<'_>,
-    company: Ulid,
-    actor: i64,
-    document: Ulid,
     chosen: &Chosen,
-) -> laravel::Result<Result<(), Refusal>> {
+) -> laravel::Result<Result<(LinkType, Ulid), Refusal>> {
     let wanted = ulid(chosen.link_type.as_deref());
+    // Held before it is read, as a Document type is (D-176).
+    if let Some(wanted) = wanted {
+        db::query!(
+            tx,
+            "SELECT id FROM link_types WHERE id = {wanted} FOR SHARE"
+        )
+        .select()
+        .await?;
+    }
     let offered = offered(tx).await?;
     let Some(link_type) = offered
         .into_iter()
@@ -179,7 +185,6 @@ async fn link(
     let Some(record) = ulid(chosen.id.as_deref()) else {
         return Ok(Err(("id", CHOOSE)));
     };
-    // Held, so that it is not deleted before this is saved.
     let found = match chosen.to {
         To::Contact => {
             db::query!(
@@ -197,6 +202,23 @@ async fn link(
     if found.select().await?.is_empty() {
         return Ok(Err(("id", CHOOSE)));
     }
+    Ok(Ok((link_type, record)))
+}
+
+/// Link `document` as `chosen` says and log it. The caller has checked that
+/// `actor` may, and holds the Document, so nothing else changes its Links
+/// meanwhile.
+async fn link(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    actor: i64,
+    document: Ulid,
+    chosen: &Chosen,
+) -> laravel::Result<Result<(), Refusal>> {
+    let (link_type, record) = match fitting(tx, chosen).await? {
+        Ok(fitting) => fitting,
+        Err(refusal) => return Ok(Err(refusal)),
+    };
     let (contact, project) = match chosen.to {
         To::Contact => (Some(record), None),
         To::Project => (None, Some(record)),

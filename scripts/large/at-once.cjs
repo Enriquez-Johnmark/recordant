@@ -226,6 +226,21 @@ async function session(browser, email) {
       const answers = await nine((send) => send('POST', `/documents/${document}/links`, { to: 'contact', id: contact, link_type }));
       return [answers, { 'one Link': count(`document_links WHERE document_id = '${document}' AND type_id = '${link_type}'`) === 1, 'one is logged': logged('document.linked', document) === 1 }];
     },
+    async 'a Contact deleted and a Link type retired while a Document takes them'() {
+      const answers = [];
+      for (const document of documents(8)) {
+        const name = some();
+        await done(at[0]('POST', '/contacts', { name, kind: 'organisation', client: true }));
+        await done(at[0]('POST', '/link-types', { name, for_contacts: true, for_projects: false }));
+        const [contact, link_type] = ['contacts', 'link_types'].map((table) => ask(`SELECT id FROM ${table} WHERE company_id = '${company}' AND name = '${name}'`));
+        answers.push(...await Promise.all([
+          at[0]('DELETE', `/contacts/${contact}`),
+          at[1]('POST', `/documents/${document}/links`, { to: 'contact', id: contact, link_type }),
+          at[2]('POST', `/link-types/${link_type}/retired`, { retired: 'yes' }),
+        ]));
+      }
+      return [answers, {}];
+    },
     async "one Document's details saved nine times"() {
       const [document] = documents(1);
       const before = revision(document);
