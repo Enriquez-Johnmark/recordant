@@ -364,8 +364,8 @@ function DeleteFolder({ folder, onCancel }: { folder: TreeRow; onCancel: () => v
             <p className="text-sm font-medium">Delete {folder.name}?</p>
             <p className="max-w-prose text-sm text-muted-foreground">
                 {empty
-                    ? 'It is empty. Deleting it cannot be undone, and its list of who can open it goes with it.'
-                    : 'Only an empty Folder can be deleted. Move what is in it first.'}
+                    ? 'Nothing is filed in it. It can be deleted once nothing from it is in Trash either. That cannot be undone, and its list of who can open it goes with it.'
+                    : 'Only an empty Folder can be deleted. Move what is in it first; what is in Trash counts too.'}
             </p>
             <FieldError message={problem ?? undefined} />
             <div className="flex gap-2">

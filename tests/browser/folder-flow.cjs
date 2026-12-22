@@ -156,7 +156,7 @@ async function signIn(p, email) {
   await shot(p, '07-name-taken');
   await p.getByRole('button', { name: 'Cancel', exact: true }).click();
   await p.getByRole('button', { name: 'Delete', exact: true }).click();
-  check(await p.getByText('Only an empty Folder can be deleted. Move what is in it first.').isVisible(), 'a Folder that holds something cannot be deleted');
+  check(await p.getByText('Only an empty Folder can be deleted. Move what is in it first; what is in Trash counts too.').isVisible(), 'a Folder that holds something cannot be deleted');
   await p.getByRole('button', { name: 'Keep it' }).click();
 
   // 8. Taxes is empty: it can go.
