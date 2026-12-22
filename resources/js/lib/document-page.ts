@@ -58,10 +58,10 @@ export type Versions = { official: OfficialVersion | null } | { all: VersionRow[
 
 export type OfficialVersion = { number: number; labels: VersionLabels; added_at: string; signature: Signature };
 
-/** The person's own new Version, being checked or refused lately. */
-export type Arriving = { id: string; filename: string; status: 'quarantined' | 'rejected'; reject_reason: string | null };
+/** The person's own file, being checked or refused lately. One attached to a Contact or Project (W6.4) that could not be filed there waits in the `inbox`. */
+export type Arriving = { id: string; filename: string; status: 'quarantined' | 'rejected' | 'inbox'; reject_reason: string | null };
 
-/** The files that were being checked and are now Versions: a refused one stays on the list. */
+/** The files that were being checked and are now where they were sent: a refused one stays on the list. */
 export function arrived(before: Arriving[], now: Arriving[]): string[] {
     return before.filter((upload) => upload.status === 'quarantined' && !now.some(({ id }) => id === upload.id)).map((upload) => upload.filename);
 }

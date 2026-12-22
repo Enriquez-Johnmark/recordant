@@ -4,11 +4,13 @@
 // its name, aliases, default file-as and fields. A type or field that
 // Documents use is retired, never deleted; a preset is never deleted. No
 // password re-entry: a type changes nobody's access. Below, the Folder each
-// sensitivity label suggests (W2.6, D-157).
+// sensitivity label suggests (W2.6, D-157); each type has the Folder it
+// starts with when a file is attached to a Contact or Project (W6.4, D-180).
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowDown, ArrowUp, CircleCheck, FileText, Plus } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { FieldError } from '@/components/field-error';
+import { useProjectWord } from '@/components/project-parts';
 import { TypeTabs } from '@/components/type-tabs';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,7 +23,14 @@ import { KINDS, kindLabel, moved, splitAliases, splitOptions } from '@/lib/docum
 import { COMMON_STATUSES, SENSITIVITIES, sensitivityLabel } from '@/lib/sensitivity';
 import type { DocumentType, Sensitivity, Suggestion, SuggestionChoice, TypeField } from '@/types';
 
-type Props = { document_types: DocumentType[]; selected: string | null; folders: SuggestionChoice[]; suggestions: Suggestion[] };
+type Props = {
+    document_types: DocumentType[];
+    selected: string | null;
+    folders: SuggestionChoice[];
+    suggestions: Suggestion[];
+    /** By type, only for one that has it: null is a Folder this admin may not know. */
+    default_folders: Record<string, string | null>;
+};
 
 /** "Nothing chosen" in a select, which cannot be blank there. */
 const NONE = 'none';
@@ -32,7 +41,7 @@ function fieldsLine(type: DocumentType) {
     return count === 1 ? 'Filing asks for 1 field of its own, all optional.' : `Filing asks for ${count} fields of its own, all optional.`;
 }
 
-export default function Index({ document_types, selected, folders, suggestions }: Props) {
+export default function Index({ document_types, selected, folders, suggestions, default_folders: defaults }: Props) {
     const flash = usePage().flash as { status?: unknown } | undefined;
     const status = typeof flash?.status === 'string' ? flash.status : null;
     const offered = document_types.filter((type) => !type.retired);
@@ -86,7 +95,7 @@ export default function Index({ document_types, selected, folders, suggestions }
                         </details>
                     )}
                 </div>
-                {current && <TypeDetail key={current.id} type={current} />}
+                {current && <TypeDetail key={current.id} type={current} folders={folders} folder={defaults[current.id]} />}
             </div>
 
             <SuggestedFolders folders={folders} suggestions={suggestions} />
@@ -143,14 +152,24 @@ function SuggestedFolders({ folders, suggestions }: { folders: SuggestionChoice[
 const HIDDEN = 'hidden';
 
 function SuggestedFolder({ suggestion, folders }: { suggestion: Suggestion; folders: SuggestionChoice[] }) {
+    const id = `suggested-${suggestion.sensitivity}`;
+    return (
+        <li className="grid gap-2 px-4 py-3 sm:grid-cols-[15rem_minmax(0,1fr)] sm:items-center">
+            <Label htmlFor={id}>{sensitivityLabel(suggestion.sensitivity)}</Label>
+            <FolderChoice id={id} folder={suggestion.folder} hidden={suggestion.hidden} none="No suggestion" folders={folders} url="/suggested-folders" more={{ sensitivity: suggestion.sensitivity }} />
+        </li>
+    );
+}
+
+/** One Folder or none, saved as soon as it is chosen. */
+function FolderChoice({ id, folder, hidden, none, folders, url, more = {} }: { id: string; folder: string | null; hidden: boolean; none: string; folders: SuggestionChoice[]; url: string; more?: Record<string, string> }) {
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState<string | undefined>();
-    const id = `suggested-${suggestion.sensitivity}`;
 
     function choose(value: string) {
         setBusy(true);
         setProblem(undefined);
-        router.post('/suggested-folders', { sensitivity: suggestion.sensitivity, folder: value === NONE ? '' : value }, {
+        router.post(url, { ...more, folder: value === NONE ? '' : value }, {
             preserveScroll: true,
             preserveState: true,
             onError: (errors) => setProblem(errors.folder ?? Object.values(errors)[0]),
@@ -159,22 +178,19 @@ function SuggestedFolder({ suggestion, folders }: { suggestion: Suggestion; fold
     }
 
     return (
-        <li className="grid gap-2 px-4 py-3 sm:grid-cols-[15rem_minmax(0,1fr)] sm:items-center">
-            <Label htmlFor={id}>{sensitivityLabel(suggestion.sensitivity)}</Label>
-            <div className="grid min-w-0 gap-1.5">
-                <Select value={suggestion.hidden ? HIDDEN : (suggestion.folder ?? NONE)} disabled={busy} onValueChange={choose}>
-                    <SelectTrigger id={id} className="w-full min-w-0 sm:max-w-md" aria-invalid={problem ? true : undefined}><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value={NONE}>No suggestion</SelectItem>
-                        {suggestion.hidden && <SelectItem value={HIDDEN} disabled>A Folder you can’t see</SelectItem>}
-                        {folders.map((folder) => (
-                            <SelectItem key={folder.id} value={folder.id}>{folder.path}{folder.closed && ' (Confidential, you can’t open it)'}</SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-                <FieldError message={problem} />
-            </div>
-        </li>
+        <div className="grid min-w-0 gap-1.5">
+            <Select value={hidden ? HIDDEN : (folder ?? NONE)} disabled={busy} onValueChange={choose}>
+                <SelectTrigger id={id} className="w-full min-w-0 sm:max-w-md" aria-invalid={problem ? true : undefined}><SelectValue /></SelectTrigger>
+                <SelectContent>
+                    <SelectItem value={NONE}>{none}</SelectItem>
+                    {hidden && <SelectItem value={HIDDEN} disabled>A Folder you can’t see</SelectItem>}
+                    {folders.map((one) => (
+                        <SelectItem key={one.id} value={one.id}>{one.path}{one.closed && ' (Confidential, you can’t open it)'}</SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
+            <FieldError message={problem} />
+        </div>
     );
 }
 
@@ -195,7 +211,8 @@ function Pill({ tone = 'neutral', children }: { tone?: 'neutral' | 'warn'; child
 
 type TypeMode = 'edit' | 'retire' | 'delete' | 'field' | null;
 
-function TypeDetail({ type }: { type: DocumentType }) {
+function TypeDetail({ type, folders, folder }: { type: DocumentType; folders: SuggestionChoice[]; /** Its default Folder: not there for none, null for a hidden one. */ folder: string | null | undefined }) {
+    const { one } = useProjectWord();
     const [mode, setMode] = useState<TypeMode>(null);
     const toggle = (next: TypeMode) => setMode((now) => (now === next ? null : next));
     const order = type.fields.map((field) => field.id);
@@ -260,6 +277,14 @@ function TypeDetail({ type }: { type: DocumentType }) {
                     />
                 )}
             </div>
+
+            <section aria-labelledby="folder-title" className="border-t p-5 sm:p-6">
+                <h3 id="folder-title" className="text-base font-semibold"><label htmlFor="default-folder">Default Folder</label></h3>
+                <p className="mt-1 mb-3 max-w-prose text-sm text-muted-foreground">
+                    Where a file of this type goes when it is attached on a Contact’s or {one}’s page. It is offered only to people who can file there, and they can choose another.
+                </p>
+                <FolderChoice id="default-folder" folder={folder ?? null} hidden={folder === null} none="None" folders={folders} url={`/document-types/${type.id}/folder`} />
+            </section>
 
             <section aria-labelledby="fields-title" className="border-t p-5 sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">

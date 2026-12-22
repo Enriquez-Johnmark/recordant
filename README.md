@@ -127,7 +127,7 @@ Set `TRUSTED_PROXIES` to the load balancer's addresses: the sign-in limits and b
 REQUIRE_STORAGE=1 cargo test --locked
 ```
 
-622 Rust tests, 107 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
+632 Rust tests, 113 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -267,6 +267,12 @@ The Links check (W6.3) adds the same two people, a lease, two Contacts and a Pro
 node tests/browser/links-flow.cjs /tmp/recordant-links
 ```
 
+The attaching check (W6.4) adds the same two people, two Folders, a Contact with four Documents, one of them in a Folder only the admin opens, and a Project. The admin gives permits their default Folder. The colleague reads the three he can open, narrows them to one type, and attaches a permit with the keyboard alone, told first what is missing; it is filed with its Link once it is checked. A program named `.pdf` is refused, and a file he may no longer file when the checks finish waits in his Inbox. He attaches one to the Project on a phone, and the Viewer only reads. Every page is checked for accessibility with axe. It needs the scan worker and the demo seed on a fresh database:
+
+```bash
+node tests/browser/attaching-flow.cjs /tmp/recordant-attaching
+```
+
 The Confidential folders check (W2.8) adds a Staff colleague who alone manages a Personnel Folder, with a Folder and a filed Document inside, with `psql`. He marks it Confidential, confirming in place; the demo admin then finds it only among "Confidential folders you can't open", by name and list with nothing from inside, also on a phone, and adds herself with View, which is logged and queues his email. It needs the demo seed on a fresh database:
 
 ```bash
@@ -322,6 +328,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/contacts.rs`, `src/contact_import.rs`, `src/tin.rs`, `src/http/handlers/contacts.rs` | Contacts (W6.1, D-163): the list, each Contact and its history, deleting and restoring, the CSV import that adds everything or nothing, and how a TIN is read and kept; a person's TIN is given only to those who may change Contacts |
 | `src/projects.rs`, `src/forms.rs`, `src/http/handlers/projects.rs` | Projects (W6.2, D-164): the list, each Project and its history, deleting and restoring, and the company's own word for them; the rules for typed text that Contacts and Projects share |
 | `src/links.rs`, and `links.rs`, `link_types.rs` in `src/http/handlers/` | Links (W6.3, D-179): a Document joined to Contacts and Projects, chosen while filing or on its page, each with a type from the company's own list, and the page where admins keep that list |
+| `src/attaching.rs`, `src/http/handlers/files.rs` | Attaching a file on a Contact's or a Project's page (W6.4, D-180): filed directly once it is checked, with its Document type, Folder and Link; the Documents that page lists; and the Folder each type starts with there |
 | `src/relations.rs`, `src/http/handlers/relations.rs` | Related documents (W9.2, D-166): amends, replaces and attachment of, shown on both Documents to someone who can open both |
 | `src/members.rs`, `src/roles.rs`, `src/confidential.rs`, `src/company_settings.rs`, and `people.rs`, `roles.rs`, `company_settings.rs` in `src/http/handlers/` | People, roles and company settings (W7.1, D-165): deactivating and reactivating, the company's own roles, who is told when someone is let into a Confidential folder, and the idle time |
 | `src/security.rs` | Our Security log's writer (W2.4, D-147): typed events with ids only; the app adds rows but cannot read them |

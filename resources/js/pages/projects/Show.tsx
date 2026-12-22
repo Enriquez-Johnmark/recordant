@@ -8,11 +8,13 @@ import { FlashStatus } from '@/components/flash-status';
 import { InPlace, useOneOpen } from '@/components/in-place';
 import { ProjectForm } from '@/components/project-form';
 import { ProjectStatusLabel, useProjectWord } from '@/components/project-parts';
+import { RecordDocuments } from '@/components/record-documents';
 import { Button } from '@/components/ui/button';
 import CompanyLayout from '@/layouts/CompanyLayout';
-import { type ActivityPanel, whoName } from '@/lib/document-page';
+import { type ActivityPanel, type Arriving, whoName } from '@/lib/document-page';
 import { formatDate, formatDay } from '@/lib/format';
 import type { Project } from '@/lib/projects';
+import type { Attach, RecordDocuments as List } from '@/lib/record-documents';
 import type { SharedProps } from '@/types';
 
 type Props = {
@@ -20,11 +22,15 @@ type Props = {
     can_change: boolean;
     /** The day in Manila. */
     today: string;
+    /** The Documents linked to it that the reader can open (W6.4). */
+    documents: List;
+    attach: Attach | null;
+    arriving: Arriving[];
     /** None for someone who may only look. */
     activity: ActivityPanel | null;
 };
 
-export default function Show({ project, can_change: canChange, today, activity }: Props) {
+export default function Show({ project, can_change: canChange, today, documents, attach, arriving, activity }: Props) {
     const { auth } = usePage<SharedProps>().props;
     const { one, many } = useProjectWord();
     const heading = useRef<HTMLHeadingElement>(null);
@@ -58,8 +64,9 @@ export default function Show({ project, can_change: canChange, today, activity }
             {open === 'delete' && <InPlace as="h2" title={`Delete this ${one}?`} hint={`It leaves the list for everyone. Company admins can restore it from Deleted ${many}.`} onClose={close}><ConfirmDelete project={project} onClose={close} /></InPlace>}
             <FlashStatus />
 
-            <div className={activity ? 'mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]' : 'mt-8 max-w-xl'}>
-                <div className="min-w-0 lg:order-last"><Details project={project} /></div>
+            <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
+                <RecordDocuments path={`/projects/${project.id}`} documents={documents} attach={attach} arriving={arriving} />
+                <div className="min-w-0 lg:row-span-2"><Details project={project} /></div>
                 {activity && <EntryPanel page={`/projects/${project.id}`} about={project.id} empty="Nothing has happened to it yet." panel={activity} />}
             </div>
         </CompanyLayout>

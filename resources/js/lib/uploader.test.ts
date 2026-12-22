@@ -10,7 +10,7 @@ type Sent = { part: number; text: string };
 
 /** The server and storage, as the uploader sees them. */
 class World {
-    uploads = new Map<string, { name: string; size: number; parts: Map<number, string>; status: string; document: string | null }>();
+    uploads = new Map<string, { name: string; size: number; parts: Map<number, string>; status: string; document: string | null; more: unknown }>();
     calls: string[] = [];
     sent: Sent[] = [];
     /** Parts whose connection drops, and how often. */
@@ -29,11 +29,11 @@ class World {
         assert.equal(headers['X-XSRF-TOKEN'], 'a token=', 'every request carries the token');
         if (this.refusal) return Response.json(this.refusal.body, { status: this.refusal.status });
         const body = init.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
-        const starts = /^(?:\/documents\/(\w+)\/versions|\/uploads)$/.exec(url);
+        const starts = /^(?:\/documents\/(\w+)\/versions|\/uploads|\/contacts\/\w+\/files)$/.exec(url);
         if (method === 'POST' && starts) {
             const id = `up${this.uploads.size + 1}`;
             const size = Number(body['size']);
-            this.uploads.set(id, { name: String(body['filename']), size, parts: new Map(), status: 'uploading', document: starts[1] ?? null });
+            this.uploads.set(id, { name: String(body['filename']), size, parts: new Map(), status: 'uploading', document: starts[1] ?? null, more: body['folder'] });
             return Response.json({ id, part_size: PART, part_count: Math.ceil(size / PART) });
         }
         const [, id = '', step] = /^\/uploads\/(\w+)(?:\/(\w+))?$/.exec(url) ?? [];
@@ -110,7 +110,7 @@ const TEXT = 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRS'; // 55 by
 const file = (name = 'lease.pdf', text = TEXT) => new File([text], name, { type: 'application/pdf', lastModified: 1 });
 const send = (of: File, document: string | null = null, signal = new AbortController().signal) => {
     const seen: UploadProgress[] = [];
-    return { seen, done: uploadFile(of, (progress) => seen.push(progress), signal, document) };
+    return { seen, done: uploadFile(of, (progress) => seen.push(progress), signal, document ? { url: `/documents/${document}/versions` } : null) };
 };
 const starts = () => world.calls.filter((call) => call === 'POST /uploads').length;
 
@@ -233,4 +233,20 @@ test('a refusal says why, and nothing is sent', async () => {
     world.refusal = { status: 500, body: null };
     await assert.rejects(send(file()).done, /The server answered 500/);
     assert.deepEqual(world.sent, []);
+});
+
+const attach = (folder: string) => uploadFile(file(), () => {}, new AbortController().signal, { url: '/contacts/c1/files', more: { document_type: 't1', folder } });
+
+test('a file for a Contact says where it is filed, and another choice is another upload', async () => {
+    world.drops.set(6, 1);
+    await assert.rejects(attach('f1'), /dropped/);
+    const again = await attach('f1');
+    assert.equal(again, 'up1', 'the same choice carries on');
+    assert.equal(world.uploads.get(again)?.more, 'f1');
+
+    world.drops.set(6, 1);
+    await assert.rejects(attach('f1'), /dropped/);
+    const other = await attach('f2');
+    assert.equal(world.uploads.get(other)?.more, 'f2', 'never filed where it was not sent');
+    assert.equal(world.uploads.size, 3);
 });

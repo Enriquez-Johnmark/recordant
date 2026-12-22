@@ -103,7 +103,7 @@ These come from decisions and are not repeated on each item.
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
 | 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1 and W5.4 are done, and the retention half of W5.5, before Stage 3, by the owner's choice) |
-| 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | In progress (W6.1 and W6.2 are done, before Stage 3 by the owner's choice; W6.3 is built except its search filters, which wait for W4.6) |
+| 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | In progress (W6.1 and W6.2 are done, before Stage 3 by the owner's choice; W6.3 is built except its search filters, which wait for W4.6; W6.4 is built, and its virus scan waits for W3.3) |
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice) |
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
 | 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | In progress (W9.2 is done, before Stage 3, by the owner's choice) |
@@ -301,7 +301,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W6.1](#w61--contacts) | Contacts | F6.1 | W1.2 | Done |
 | [W6.2](#w62--projects) | Projects | F6.2 | W6.1 | Done |
 | [W6.3](#w63--labelled-links) | Labelled Links | F6.3, F6.5, F6.6 | W6.2, W3.7 | Partly done |
-| [W6.4](#w64--contact-and-project-pages) | Contact and Project pages | F6.4, F6.7, F6.8 | W6.3, W2.9 | Pending |
+| [W6.4](#w64--contact-and-project-pages) | Contact and Project pages | F6.4, F6.7, F6.8 | W6.3, W2.9 | Partly done |
 
 ### Stage 7 — Admin, export, backup and operations → Gate A
 
@@ -1600,7 +1600,7 @@ Goal: Documents connected to clients and projects without copies. **Ends with:**
 
 #### W6.4 — Contact and Project pages
 
-**Status:** Pending · **Features:** F6.4, F6.7, F6.8 · **Decisions:** D-056, D-093, D-113, D-120 · **Depends on:** W6.3, W2.9
+**Status:** Partly done (built before Stage 3; only the virus scan waits, for W3.3) · **Features:** F6.4, F6.7, F6.8 · **Decisions:** D-056, D-093, D-113, D-120, D-180 · **Depends on:** W6.3, W2.9
 
 **Objective:** See everything about a client or project in one place, but only what you may open.
 
@@ -1611,10 +1611,12 @@ Goal: Documents connected to clients and projects without copies. **Ends with:**
 - Company admins set a default Folder per Document type, used when attaching (D-113; moved from W7.1, D-165).
 
 **Acceptance criteria**
-- [ ] The panel count equals the Documents the viewer can open.
-- [ ] A file attached on a Project page goes through the virus scan and is filed with the Link.
+- [x] The panel count equals the Documents the viewer can open. Test: `a_page_lists_and_counts_only_what_its_reader_can_open`.
+- [ ] A file attached on a Project page goes through the virus scan and is filed with the Link. (It is filed with its Link after the checks every upload gets; the virus scan joins those checks with W3.3. Test: `an_attached_file_is_filed_directly_with_its_link`.)
 
-**Tests:** feature tests; leak test.
+**Built:** on each Contact's and Project's page, the Documents linked to it that the reader can open, newest first under each year, narrowed to one Document type, 50 to a page; "Attach a file", which asks for the file, its Document type, how it belongs and the Folder, and files it once it is checked; and on the Document types page, the Folder each type starts with there (`src/attaching.rs`; `links::documents`; migration 0046). A file that can no longer be filed where it was sent waits in its uploader's Inbox.
+
+**Tests:** `tests/attaching.rs`, the isolation sweep, `tests/schema.rs`, `tests/activity_words.rs`; `resources/js/lib/record-documents.test.ts`; `tests/browser/attaching-flow.cjs`.
 
 ---
 
@@ -2887,7 +2889,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 
 **Done in W0.8:** `cargo llvm-cov` runs the tests in CI and `scripts/check.sh`; [`scripts/check-coverage.py`](../../scripts/check-coverage.py) fails the build below the floors. Lines: 94.6% overall; tenancy 98.0%, sign-in 96.6%, Inbox 96.7%, uploads 95.6%, scanning 95.5%, MFA 93.6% (its remaining lines map library errors that cannot be triggered). Writing the tests that raised these numbers from 89.2% found that brute-force lockout, sign-out and upload ownership had no tests.
 
-**Done (D-173):** `scripts/mutants.sh` changes the 24 critical modules one small change at a time, and a test must notice each. GitHub does it for what a push changed, and for all of it weekly (`.github/workflows/mutants.yml`). The first full run made over 700 changes and led to nine new tests and stronger checks in others: among them that failed sign-ins are counted for each address apart, that role changes and Version records take turns, and that a signed part address lasts 15 minutes. Three changes that cannot alter what the code does are listed with their reason. **Open:** branch coverage, which needs a nightly Rust compiler, and the critical code of later stages (search, Facts, the purge ledger), which joins as it is built.
+**Done (D-173):** `scripts/mutants.sh` changes the 25 critical modules one small change at a time, and a test must notice each. GitHub does it for what a push changed, and for all of it weekly (`.github/workflows/mutants.yml`). The first full run made over 700 changes and led to nine new tests and stronger checks in others: among them that failed sign-ins are counted for each address apart, that role changes and Version records take turns, and that a signed part address lasts 15 minutes. Three changes that cannot alter what the code does are listed with their reason. **Open:** branch coverage, which needs a nightly Rust compiler, and the critical code of later stages (search, Facts, the purge ledger), which joins as it is built.
 
 **Acceptance criteria**
 - [x] Coverage report in CI; thresholds enforced; the build fails below them (lines; branch coverage still to add).

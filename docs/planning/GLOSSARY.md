@@ -174,6 +174,9 @@ _Avoid_: Attachment, association
 
 **Link type**:
 What a Link says, from the Company's own list, which its admins keep. One is retired, never deleted (D-179).
+
+**Default Folder**:
+The Folder a Document type starts with when a file is attached on a Contact's or a Project's page. The person can choose another, and it gives nobody access (D-180).
 _Avoid_: Label, relation
 
 **Related document**:

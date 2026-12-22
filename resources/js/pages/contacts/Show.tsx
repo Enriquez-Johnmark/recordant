@@ -9,13 +9,15 @@ import { EntryPanel } from '@/components/entry-panel';
 import { FlashStatus } from '@/components/flash-status';
 import { InPlace, useOneOpen } from '@/components/in-place';
 import { ProjectStatusLabel, useProjectWord } from '@/components/project-parts';
+import { RecordDocuments } from '@/components/record-documents';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { type Contact, type ContactPerson, kindLabel, tinLine } from '@/lib/contacts';
-import { type ActivityPanel, whoName } from '@/lib/document-page';
+import { type ActivityPanel, type Arriving, whoName } from '@/lib/document-page';
 import { formatCount, formatDate } from '@/lib/format';
 import { type ListedProject, projectsUrl } from '@/lib/projects';
+import type { Attach, RecordDocuments as List } from '@/lib/record-documents';
 import type { SharedProps } from '@/types';
 
 type Props = {
@@ -23,11 +25,15 @@ type Props = {
     can_change: boolean;
     /** The first few of its Projects, those not closed first (W6.2). */
     projects: { projects: ListedProject[]; total: number };
+    /** The Documents linked to it that the reader can open (W6.4). */
+    documents: List;
+    attach: Attach | null;
+    arriving: Arriving[];
     /** Not there at all for someone who may only look. */
     activity?: ActivityPanel;
 };
 
-export default function Show({ contact, can_change: canChange, projects, activity }: Props) {
+export default function Show({ contact, can_change: canChange, projects, documents, attach, arriving, activity }: Props) {
     const { auth } = usePage<SharedProps>().props;
     const heading = useRef<HTMLHeadingElement>(null);
     const { open, toggle, close } = useOneOpen<'edit' | 'delete'>(useCallback(() => heading.current, []));
@@ -67,6 +73,7 @@ export default function Show({ contact, can_change: canChange, projects, activit
 
             <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
                 <div className="grid min-w-0 gap-6">
+                    <RecordDocuments path={`/contacts/${contact.id}`} documents={documents} attach={attach} arriving={arriving} />
                     <People people={contact.people} />
                     <Projects of={contact.id} projects={projects.projects} total={projects.total} />
                 </div>

@@ -23,7 +23,7 @@ export function useNewVersion(document: string) {
         setSending({ name: file.name, progress: null, error: null });
         try {
             // A part still in flight may report after a failure: the failure stays.
-            const id = await uploadFile(file, (progress) => setSending((now) => ({ name: file.name, error: now?.error ?? null, progress })), new AbortController().signal, document);
+            const id = await uploadFile(file, (progress) => setSending((now) => ({ name: file.name, error: now?.error ?? null, progress })), new AbortController().signal, { url: `/documents/${document}/versions` });
             router.reload({ only: CHANGED, onFinish: () => {
                 setSending(null);
                 // After the page is up to date: a small file may be checked already.

@@ -38,9 +38,12 @@ async function api<T>(method: string, url: string, body?: unknown): Promise<T> {
     return response.json() as Promise<T>;
 }
 
-/** The same file sent to the Inbox and to a Document are two uploads. */
-function fingerprint(file: File, document: string | null) {
-    return ['recordant-upload', file.name, file.size, file.lastModified, ...(document ? [document] : [])].join(':');
+/** Where a file goes: the address that starts the upload, and what it is told besides the file. */
+export type Destination = { url: string; more?: Record<string, string> };
+
+/** The same file sent to the Inbox and to a Document are two uploads, and so are two choices for a Contact. */
+function fingerprint(file: File, to: Destination | null) {
+    return ['recordant-upload', file.name, file.size, file.lastModified, ...(to ? [to.url, ...Object.values(to.more ?? {})] : [])].join(':');
 }
 
 function putPart(url: string, blob: Blob, onProgress: (sent: number) => void, signal: AbortSignal): Promise<void> {
@@ -56,9 +59,9 @@ function putPart(url: string, blob: Blob, onProgress: (sent: number) => void, si
     });
 }
 
-/** Send `file` to the Inbox, or as a new Version of `document` (W2.13). */
-export async function uploadFile(file: File, onProgress: (progress: UploadProgress) => void, signal: AbortSignal, document: string | null = null): Promise<string> {
-    const key = fingerprint(file, document);
+/** Send `file` to the Inbox, or where `to` says: a Document (W2.13), a Contact or a Project (W6.4). */
+export async function uploadFile(file: File, onProgress: (progress: UploadProgress) => void, signal: AbortSignal, to: Destination | null = null): Promise<string> {
+    const key = fingerprint(file, to);
     let state: UploadState | null = null;
     let resumed = false;
 
@@ -78,7 +81,8 @@ export async function uploadFile(file: File, onProgress: (progress: UploadProgre
     }
 
     if (!state) {
-        state = await api<UploadState>('POST', document ? `/documents/${document}/versions` : '/uploads', {
+        state = await api<UploadState>('POST', to?.url ?? '/uploads', {
+            ...to?.more,
             filename: file.name,
             mime_type: file.type || 'application/octet-stream',
             size: file.size,
