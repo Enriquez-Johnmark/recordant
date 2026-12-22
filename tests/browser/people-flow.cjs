@@ -7,7 +7,7 @@ const crypto = require('crypto');
 // sign-in refused with the reason, and reactivates him. She adds a role from
 // Viewer, renames it, is refused a taken name, and deletes it. She shortens
 // the idle time. All of it is checked with axe, by keyboard and on a phone.
-// Run by hand, like folder-flow.cjs (see README). Needs the web server on a
+// Needs the web server on a
 // fresh database with the demo seed; the check adds people and a Folder with
 // `psql`.
 // Usage: node tests/browser/people-flow.cjs <screenshot-dir>

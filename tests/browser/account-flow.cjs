@@ -3,8 +3,8 @@ const crypto = require('crypto');
 // Browser check of the Account page (W1.7, D-141): staff signed in on two
 // devices see both, sign out the other behind their password (a wrong one is
 // refused), and change their password; a company user reaches the same page
-// from the Inbox, and it fits a phone, where the sidebar opens from Menu. Run by hand, like console-flow.cjs (see
-// README). Needs a fresh database with the staff account of console-flow.cjs
+// from the Inbox, and it fits a phone, where the sidebar opens from Menu.
+// Needs a fresh database with the staff account of console-flow.cjs
 // and the demo seed's demo@acme.test, both with the password below.
 // Usage: node tests/browser/account-flow.cjs <screenshot-dir>
 const fs = require('fs');

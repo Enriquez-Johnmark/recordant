@@ -6,7 +6,7 @@ const crypto = require('crypto');
 // a Folder that is not empty cannot be deleted and a name is taken, and
 // deletes an empty one. A Staff member sees only what they can open, at
 // their level, and no access list where they do not manage. The page is
-// checked on a phone too. Run by hand, like console-flow.cjs (see README).
+// checked on a phone too.
 // Needs the web server on a fresh database with the demo seed (README); the
 // check adds Folders, a colleague and filed Documents with `psql`.
 // Usage: node tests/browser/folder-flow.cjs <screenshot-dir>

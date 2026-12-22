@@ -6,8 +6,8 @@ const crypto = require('crypto');
 // choosing a category and a reason, with her password asked for in between
 // and nothing typed twice. Jose, Staff, manages the Folder: he may restore
 // but gets no Delete permanently. Vera, a Viewer, gets the same page as for
-// an empty Trash. The page and its dialog are checked on a phone. Run by
-// hand, like folder-flow.cjs (see README). Needs the web server on a fresh
+// an empty Trash. The page and its dialog are checked on a phone.
+// Needs the web server on a fresh
 // database with the demo seed; the check adds the people, the Folder and
 // what is in Trash with `psql` (the Move to Trash buttons come with W2.13).
 // Usage: node tests/browser/trash-flow.cjs <screenshot-dir>

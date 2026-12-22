@@ -6,7 +6,7 @@ const crypto = require('crypto');
 // each role and each person, and how they get in. Vera, a Viewer, reads why
 // but gets no list of people, and sees nothing of the Restricted Folder in
 // Finance: not its name, not its Document, not in the count. Both panels are
-// checked on a phone. Run by hand, like folder-flow.cjs (see README). Needs
+// checked on a phone. Needs
 // the web server on a fresh database with the demo seed; the check adds
 // Jose, Vera, Finance and what is in it with `psql`.
 // Usage: node tests/browser/access-flow.cjs <screenshot-dir>

@@ -8,7 +8,7 @@ const crypto = require('crypto');
 // amendment again. Then the demo admin marks Version 2 of the lease Official,
 // and Version 3, based on Version 1, says it is out of date, on its row and
 // where it would be marked Official. axe finds no serious issue, and the page
-// is read on a phone. Run by hand, like folder-flow.cjs (see README). Needs
+// is read on a phone. Needs
 // the web server on a fresh database with the demo seed; the check adds the
 // people, the Folders and the Documents with `psql`.
 // Usage: node tests/browser/related-flow.cjs <screenshot-dir>

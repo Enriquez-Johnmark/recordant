@@ -7,8 +7,8 @@ const crypto = require('crypto');
 // rest under "More". Vera, a Viewer, uses the shared one, cannot change it,
 // and sees only what she may open counted. Jose deletes it. Names already
 // taken are explained, focus follows what opens, and a phone shows it all
-// without scrolling sideways. Run by hand, like folder-list-flow.cjs (see
-// README). Needs the web server on a fresh database with the demo seed; the
+// without scrolling sideways.
+// Needs the web server on a fresh database with the demo seed; the
 // check adds Jose, Vera, Finance and what is in it with `psql`.
 // Usage: node tests/browser/saved-filters-flow.cjs <screenshot-dir>
 const { execFileSync } = require('child_process');

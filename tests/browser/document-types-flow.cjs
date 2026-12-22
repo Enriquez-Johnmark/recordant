@@ -8,7 +8,7 @@ const crypto = require('crypto');
 // type, and deletes it once nothing uses it; a preset offers no Delete. The
 // Folder a sensitivity label suggests is chosen and cleared. A
 // Staff member has no link and gets a 403. The page is checked on a phone
-// too. Run by hand, like folder-flow.cjs (see README).
+// too.
 // Needs the web server on a fresh database with the demo seed (README); the
 // check adds a Staff colleague with `psql`.
 // Usage: node tests/browser/document-types-flow.cjs <screenshot-dir>

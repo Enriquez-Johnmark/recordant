@@ -3,7 +3,7 @@ const crypto = require('crypto');
 // Browser check of the staff console (W1.1, D-139): sign in as staff, the
 // empty state, the New company form and its errors, creating companies,
 // sorting, suspending behind its confirmation, password re-entry before a
-// suspend (W1.9), reactivating, the keyboard path, and the phone layout. Run by hand, like inbox-flow.cjs (see README).
+// suspend (W1.9), reactivating, the keyboard path, and the phone layout.
 // Needs a fresh database with one staff account and no companies:
 //   ./target/debug/recordant migrate:fresh
 //   ./target/debug/recordant staff:create ops@recordant.test "Maria Santos"

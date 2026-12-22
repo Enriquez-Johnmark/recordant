@@ -5,7 +5,7 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowLeft, CircleCheck, Download } from 'lucide-react';
 import { cn } from 'cn';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { FieldError } from '@/components/field-error';
 import { Button } from '@/components/ui/button';
 import CompanyLayout from '@/layouts/CompanyLayout';
@@ -23,6 +23,11 @@ export default function Import({ columns }: { columns: string[] }) {
     const [refused, setRefused] = useState<string | null>(null);
     const [checked, setChecked] = useState<{ file: File; preview: Preview } | null>(null);
 
+    // Once it is drawn, which on a slow computer is later than the next frame.
+    useEffect(() => {
+        if (checked) result.current?.focus();
+    }, [checked]);
+
     async function check(file: File | undefined) {
         if (!file) return;
         setChecking(true);
@@ -30,7 +35,6 @@ export default function Import({ columns }: { columns: string[] }) {
         setChecked(null);
         try {
             setChecked({ file, preview: await checkFile(file) });
-            requestAnimationFrame(() => result.current?.focus());
         } catch (error) {
             setRefused(error instanceof Error ? error.message : 'The file could not be checked.');
         }

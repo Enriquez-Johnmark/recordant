@@ -5,8 +5,7 @@ const { chromium } = require('playwright');
 // signs in with it; a passkey prompt that fails says so and leaves the other
 // ways in; on the Account page, another passkey is added after a password
 // re-entry, an app is set up, and each is removed, never the last way in;
-// and the phone layout of these pages. Run by hand, like the other
-// checks (see README).
+// and the phone layout of these pages.
 // Needs a fresh database with one staff account (as console-flow.cjs), and
 // the server on http://localhost:8000 with APP_URL set to that address:
 // passkeys belong to a domain name, never an IP address.

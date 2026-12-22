@@ -4,8 +4,8 @@ const crypto = require('crypto');
 // opens the switcher in the sidebar (by mouse and by keyboard), confirms the
 // switch with a code, lands on the other company's Inbox, and finds a tab
 // left open on the old company reloaded into the new one. The switcher is
-// checked in the phone menu too. Run by hand, like console-flow.cjs (see
-// README). Needs the web server on a fresh database with the demo seed
+// checked in the phone menu too.
+// Needs the web server on a fresh database with the demo seed
 // (README); the check adds the second company with `psql`.
 // Usage: node tests/browser/switch-flow.cjs <screenshot-dir>
 const { execFileSync } = require('child_process');

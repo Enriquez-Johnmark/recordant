@@ -7,7 +7,7 @@ const crypto = require('crypto');
 // Back to the list he had. Vera, a Viewer, is told of no Draft. The same is
 // read on a phone, where the tree is a button and each Document is stacked.
 // axe finds no serious issue on either, and Jose does it all again with the
-// keyboard alone. Run by hand, like folder-flow.cjs (see README). Needs the web server on a
+// keyboard alone. Needs the web server on a
 // fresh database with the demo seed; the check adds Jose, Vera, Finance and
 // what is in it with `psql`.
 // Usage: node tests/browser/folder-list-flow.cjs <screenshot-dir>

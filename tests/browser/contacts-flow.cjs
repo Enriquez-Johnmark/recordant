@@ -8,7 +8,7 @@ const crypto = require('crypto');
 // each told by its row and column, then the corrected one, skipping who is
 // already there; searches, filters and pages the list; deletes a Contact
 // and restores it. axe runs on every page, and a phone shows them all
-// without scrolling sideways. Run by hand (see README). Needs the web
+// without scrolling sideways. Needs the web
 // server on a fresh database with the demo seed; the check adds Jose, Vera
 // and Finance with `psql`.
 // Usage: node tests/browser/contacts-flow.cjs <screenshot-dir>
@@ -17,6 +17,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { accessible, reach } = require('./support/accessible.cjs');
+const { slowly } = require('./support/slowly.cjs');
 const dir = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'recordant-contacts-'));
 fs.mkdirSync(dir, { recursive: true });
 const scale = Number(process.env.SCALE || 1);
@@ -82,7 +83,6 @@ function csv(name, text) {
     return page;
   };
   const shot = (page, name) => page.screenshot({ path: path.join(dir, `${name}.png`), fullPage: true });
-  const focused = (page) => page.evaluate(() => document.activeElement?.id || document.activeElement?.textContent?.trim());
   const noScroll = async (page, what) => check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${what} does not scroll sideways`);
   const desktop = { width: 1440, height: 900 };
 
@@ -114,8 +114,10 @@ function csv(name, text) {
   await jose.waitForFunction(() => document.activeElement?.id === 'person-0-name');
   await jose.keyboard.type('Ben Cruz'); await jose.keyboard.press('Tab'); await jose.keyboard.type('Assistant');
   await jose.keyboard.press('Tab'); await jose.keyboard.type('ben@');
-  await jose.keyboard.press('Enter');
-  await jose.waitForFunction(() => document.activeElement?.id === 'contact-tin');
+  await slowly(jose, async () => {
+    await jose.keyboard.press('Enter');
+    await jose.waitForFunction(() => document.activeElement?.id === 'contact-tin');
+  });
   check(true, 'focus goes to the first thing to put right');
   check((await jose.getByRole('alert').allTextContents()).length === 2, 'each problem is said by its field');
   await accessible(jose, 'the form with its errors');
@@ -197,9 +199,12 @@ function csv(name, text) {
   const good = `${template}${rows.join('\r\n')}\r\nANA REYES,Person,,,,,,,,,,\r\n`;
   await demo.getByTestId('contacts-csv').setInputFiles(csv('notes.csv', 'Name,Notes\nAna,x\n'));
   await demo.getByText('“Notes” in row 1 is not a heading from the template.').waitFor();
-  await demo.getByTestId('contacts-csv').setInputFiles(csv('contacts.csv', good.replace('100000003000', '12345').replace('shop5@example.test', 'shop5').replace('ANA REYES,Person', 'ANA REYES,Human')));
+  await slowly(demo, async () => {
+    await demo.getByTestId('contacts-csv').setInputFiles(csv('contacts.csv', good.replace('100000003000', '12345').replace('shop5@example.test', 'shop5').replace('ANA REYES,Person', 'ANA REYES,Human')));
+    await demo.waitForFunction(() => document.activeElement?.id === 'result-title');
+  });
   await demo.getByText('3 of 61 rows have something to put right').waitFor();
-  check(await focused(demo) === 'result-title', 'focus goes to what was found');
+  check(true, 'focus goes to what was found');
   check((await demo.locator('tbody tr').allTextContents()).map((row) => row.replace(/^(\d+)(TIN|Email|Kind).*/, '$1 $2')).join() === '4 TIN,6 Email,62 Kind', 'each mistake has its row and column');
   await accessible(demo, 'a file with mistakes');
   await shot(demo, '05-import-problems');

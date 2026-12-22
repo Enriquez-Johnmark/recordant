@@ -6,8 +6,7 @@ const crypto = require('crypto');
 // in once at the code step; the Account page counts the codes left, warns
 // when few are left, and makes new ones behind a password re-entry (W1.9);
 // the authenticator app is replaced in place; and the phone layout, signed
-// in with the new app. Run by hand, like the
-// other checks (see README).
+// in with the new app.
 // Needs a fresh database with one staff account (as console-flow.cjs).
 // Usage: node tests/browser/two-step-flow.cjs <screenshot-dir>
 // DATABASE_URL (default: the README's local database) lets the check clear

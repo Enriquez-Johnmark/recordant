@@ -7,7 +7,7 @@ const crypto = require('crypto');
 // change it. The demo admin calls Projects Matters, and every page does;
 // filters the list by status; deletes one and restores it with another
 // code. axe runs on every page, and a phone shows them all without
-// scrolling sideways. Run by hand (see README). Needs the web server on a
+// scrolling sideways. Needs the web server on a
 // fresh database with the demo seed; the check adds Jose, Vera, Finance and
 // two Contacts with `psql`.
 // Usage: node tests/browser/projects-flow.cjs <screenshot-dir>
@@ -16,6 +16,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { accessible, reach } = require('./support/accessible.cjs');
+const { slowly } = require('./support/slowly.cjs');
 const dir = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'recordant-projects-'));
 fs.mkdirSync(dir, { recursive: true });
 const scale = Number(process.env.SCALE || 1);
@@ -100,9 +101,11 @@ async function signIn(p, email) {
   await jose.keyboard.type('nobody');
   await jose.getByText('No Contact has this in its name.').waitFor();
   await reach(jose, jose.getByRole('button', { name: 'Add Project' }), 'Add Project');
-  await jose.keyboard.press('Enter');
-  await jose.getByText('Choose a Contact from the list, or leave this empty.').waitFor();
-  await jose.waitForFunction(() => document.activeElement?.id === 'project-contact');
+  await slowly(jose, async () => {
+    await jose.keyboard.press('Enter');
+    await jose.getByText('Choose a Contact from the list, or leave this empty.').waitFor();
+    await jose.waitForFunction(() => document.activeElement?.id === 'project-contact');
+  });
   check(true, 'what is no Contact is refused, never dropped, and focus goes there');
   await accessible(jose, 'the form with its error');
   await shot(jose, '01-form-error');

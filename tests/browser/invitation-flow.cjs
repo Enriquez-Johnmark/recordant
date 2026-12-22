@@ -4,7 +4,7 @@ const crypto = require('crypto');
 // first admin from the console; she opens the link, chooses a password and
 // sets up two-step sign-in; on the People page she invites, re-sends and
 // cancels; someone with an account signs in to join; a used link and a staff
-// address are explained. Run by hand, like console-flow.cjs (see README).
+// address are explained.
 // Needs the web server on a fresh database with the staff account of the
 // console check and the demo seed (README). Only a hash of a link's token is
 // stored, and the email is not read here, so the check gives each invitation

@@ -5,7 +5,7 @@ import { useForm } from '@inertiajs/react';
 import { Plus, X } from 'lucide-react';
 import { type FormEvent, useEffect, useRef } from 'react';
 import { FieldError } from '@/components/field-error';
-import { Field, wrong } from '@/components/form-field';
+import { Field, useFirstWrong, wrong } from '@/components/form-field';
 import { SaveWarnings } from '@/components/save-warnings';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -25,6 +25,8 @@ export function ContactForm({ contact, onClose, onStartAgain }: { contact: Conta
     const name = useRef<HTMLInputElement>(null);
     const nextKey = useRef(data.people.length);
 
+    const toFirstWrong = useFirstWrong(element);
+
     useEffect(() => name.current?.focus(), []);
 
     function send(anyway: boolean) {
@@ -33,7 +35,7 @@ export function ContactForm({ contact, onClose, onStartAgain }: { contact: Conta
             preserveScroll: true,
             onSuccess: onClose,
             // The form is long: go to the first thing to put right.
-            onError: () => requestAnimationFrame(() => element.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()),
+            onError: toFirstWrong,
         });
     }
 

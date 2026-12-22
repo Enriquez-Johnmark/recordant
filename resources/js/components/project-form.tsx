@@ -6,7 +6,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { ContactPicker } from '@/components/contact-picker';
 import { DateDetail } from '@/components/date-detail';
 import { FieldError } from '@/components/field-error';
-import { Field, wrong } from '@/components/form-field';
+import { Field, useFirstWrong, wrong } from '@/components/form-field';
 import { useProjectWord } from '@/components/project-parts';
 import { SaveWarnings } from '@/components/save-warnings';
 import { Input } from '@/components/ui/input';
@@ -23,6 +23,8 @@ export function ProjectForm({ project, today, onClose, onStartAgain }: { project
     const element = useRef<HTMLFormElement>(null);
     const name = useRef<HTMLInputElement>(null);
 
+    const toFirstWrong = useFirstWrong(element);
+
     useEffect(() => name.current?.focus(), []);
 
     function send(anyway: boolean) {
@@ -30,7 +32,7 @@ export function ProjectForm({ project, today, onClose, onStartAgain }: { project
         form.post(project ? `/projects/${project.id}` : '/projects', {
             preserveScroll: true,
             onSuccess: onClose,
-            onError: () => requestAnimationFrame(() => element.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()),
+            onError: toFirstWrong,
         });
     }
 

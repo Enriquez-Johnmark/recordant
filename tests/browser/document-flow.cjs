@@ -15,8 +15,8 @@ const crypto = require('crypto');
 // named .pdf is refused, and one whose Document he may no longer change when
 // the checks finish is told in his Inbox. axe finds no serious issue on the
 // page of any of them, or with a form open, and the details are changed and a
-// Version marked with the keyboard alone. Run by hand, like folder-flow.cjs
-// (see README). Needs the web server and the scan worker on a fresh database
+// Version marked with the keyboard alone.
+// Needs the web server and the scan worker on a fresh database
 // with the demo seed; the check adds the people, Finance and what is in it
 // with `psql`.
 // Usage: node tests/browser/document-flow.cjs <screenshot-dir>

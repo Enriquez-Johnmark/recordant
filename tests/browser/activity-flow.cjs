@@ -7,7 +7,7 @@ const crypto = require('crypto');
 // list. Nothing of a Confidential folder she cannot open is there, and the
 // page says so whatever there is. She gets here from a Document's page too.
 // Jose, Staff, has no such page. A phone shows it all without scrolling
-// sideways. Run by hand, like folder-list-flow.cjs (see README). Needs the
+// sideways. Needs the
 // web server on a fresh database with the demo seed; the check adds Jose,
 // Finance, Personnel and what happened in them with `psql`.
 // Usage: node tests/browser/activity-flow.cjs <screenshot-dir>

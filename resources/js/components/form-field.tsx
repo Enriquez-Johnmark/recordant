@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes, ReactNode } from 'react';
+import { type InputHTMLAttributes, type ReactNode, type RefObject, useEffect, useState } from 'react';
 import { FieldError } from '@/components/field-error';
 import { Label } from '@/components/ui/label';
 
@@ -15,4 +15,17 @@ export function Field({ id, label, hint, error, children }: { id: string; label:
             {(error ?? hint) && <div id={`${id}-note`}>{error ? <FieldError message={error} /> : <p className="text-xs text-muted-foreground">{hint}</p>}</div>}
         </div>
     );
+}
+
+/**
+ * For a long form: what to call when it is refused, to go to the first
+ * thing to put right. It waits until the errors are drawn, which on a slow
+ * computer is later than the next frame.
+ */
+export function useFirstWrong(form: RefObject<HTMLFormElement | null>) {
+    const [refusals, setRefusals] = useState(0);
+    useEffect(() => {
+        if (refusals > 0) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    }, [form, refusals]);
+    return () => setRefusals((now) => now + 1);
 }

@@ -5,8 +5,8 @@ const crypto = require('crypto');
 // demo admin then no longer finds it among her Folders: she sees it only in
 // "Confidential folders you can't open", with its name and who can open it,
 // and nothing of what is in it. She adds herself with View, and the email to
-// Jose is queued. The closed section is checked on a phone too. Run by hand,
-// like folder-flow.cjs (see README). Needs the web server on a fresh database
+// Jose is queued. The closed section is checked on a phone too.
+// Needs the web server on a fresh database
 // with the demo seed; the check adds Jose, Personnel, a Folder inside it and
 // a filed Document with `psql`.
 // Usage: node tests/browser/confidential-flow.cjs <screenshot-dir>
