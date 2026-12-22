@@ -163,6 +163,12 @@ The invitations check (W1.4) has staff invite a new company's first admin from t
 node tests/browser/invitation-flow.cjs /tmp/recordant-invitations
 ```
 
+The People check (W7.1) adds a Staff colleague who alone manages a Confidential Board, a Viewer and a third person, with `psql`. The admin gives the Viewer another role by keyboard, her password asked for in between, resets her two-step sign-in, is warned before she deactivates the colleague, finds his open window signed out and his sign-in refused with the reason, and reactivates him. On the Roles page she adds a role from Viewer, meets a taken name, renames it and deletes it; on Company settings she shortens the idle time. Every page is checked for accessibility with axe, and on a phone. It needs the demo seed on a fresh database:
+
+```bash
+node tests/browser/people-flow.cjs /tmp/recordant-people
+```
+
 The switcher check (W1.5) adds a second company for the demo user with `psql`, then opens the switcher by mouse and by keyboard, confirms a switch with a wrong and then a right code, finds a tab left on the old company reloaded into the new one, and checks the switcher in the phone menu and Stay. It needs the demo seed on a fresh database:
 
 ```bash
@@ -245,6 +251,7 @@ node tests/browser/document-types-flow.cjs /tmp/recordant-types
 | `src/activity_words.rs`, `src/activity_list.rs`, `src/http/handlers/activity.rs` | The Activity page (W5.4, D-162): what each entry says, in the same words on a Document's page, on this page and in the CSV; the filters and pages; and the export, which needs `export` and a recent password and is itself logged |
 | `src/contacts.rs`, `src/contact_import.rs`, `src/tin.rs`, `src/http/handlers/contacts.rs` | Contacts (W6.1, D-163): the list, each Contact and its history, deleting and restoring, the CSV import that adds everything or nothing, and how a TIN is read and kept; a person's TIN is given only to those who may change Contacts |
 | `src/projects.rs`, `src/forms.rs`, `src/http/handlers/projects.rs` | Projects (W6.2, D-164): the list, each Project and its history, deleting and restoring, and the company's own word for them; the rules for typed text that Contacts and Projects share |
+| `src/members.rs`, `src/roles.rs`, `src/confidential.rs`, `src/company_settings.rs`, and `people.rs`, `roles.rs`, `company_settings.rs` in `src/http/handlers/` | People, roles and company settings (W7.1, D-165): deactivating and reactivating, the company's own roles, who is told when someone is let into a Confidential folder, and the idle time |
 | `src/security.rs` | Our Security log's writer (W2.4, D-147): typed events with ids only; the app adds rows but cannot read them |
 | `src/trash.rs`, `src/jobs/remove_files.rs` | Trash, permanent delete (W2.10, D-155) and the job that removes the files afterwards |
 | `src/details.rs`, `src/document_list.rs` | A Document's details and every change to them (W2.5, D-156), each one Activity log entry; and a Folder's list, filtered and sorted by details |

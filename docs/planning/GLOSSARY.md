@@ -26,6 +26,10 @@ _Avoid_: Log in to another company, impersonate, change account
 An emailed link that brings a person into one Company with one role, sent by that Company's admin, or by Recordant staff for a new Company's first admin. It works once, for 7 days; re-sending replaces the link. A person who already has an account signs in to accept it (D-145).
 _Avoid_: Sign-up, registration, invite code
 
+**Deactivated person**:
+Someone whose access to one Company an admin there has ended. They keep their place, role and Folder access for when they are reactivated, their name stays on what they did, and other Companies are not affected (D-165).
+_Avoid_: Deleted user, removed member, disabled account, suspended (that is a Company)
+
 **Suspended company**:
 A Company whose people cannot sign in, set by Recordant staff. Every record is kept, and reactivating it restores access unchanged.
 _Avoid_: Deleted company, disabled company, closed account

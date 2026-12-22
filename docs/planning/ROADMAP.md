@@ -104,7 +104,7 @@ These come from decisions and are not repeated on each item.
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
 | 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1 and W5.4 are done, before Stage 3, by the owner's choice) |
 | 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | In progress (W6.1 and W6.2 are done, before Stage 3 by the owner's choice; W6.3 waits for W3.7) |
-| 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 comes before Stage 3, by the owner's choice) |
+| 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice) |
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
 | 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | Pending |
 | 10 | Workflow | W10.1–W10.7 | Approvals, reminders, requests, scan-to-email | Pending |
@@ -307,7 +307,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
-| [W7.1](#w71--company-settings-and-user-admin) | Company settings and user admin | F7.1, F7.2 | W1.8 | In progress |
+| [W7.1](#w71--company-settings-and-user-admin) | Company settings and user admin | F7.1, F7.2 | W1.8 | Done |
 | [W7.2](#w72--usage-page) | Usage page | F7.3 | W4.3, W3.1 | Pending |
 | [W7.3](#w73--company-export-and-exit) | Company export and exit | F7.4, F7.5 | W6.3, W5.4 | Pending |
 | [W7.4](#w74--purge-ledger-restore-marker-and-delete-categories) | Purge ledger, restore marker and delete categories | F7.6, F7.7 | W2.10, W3.1 | Pending |
@@ -649,7 +649,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 **Objective:** Each client organisation is a company, created by our staff, who can manage companies but never see their documents.
 
 **Scope**
-- Company record (name, legal name, TIN, status, settings) with a ULID. Done (migration `0009`) except settings, which come with the first setting (W7.1).
+- Company record (name, legal name, TIN, status, settings) with a ULID. Done (migration `0009`) with the first setting, the idle time, chosen by its admins since W7.1.
 - Staff console: create, suspend and reactivate companies; see usage numbers (storage, OCR pages, users). Done for storage and people; OCR pages are counted once OCR exists (W4.1).
 - Staff accounts are separate from company users and always need MFA. Done: a staff account is a `users` row marked staff (the framework has one sign-in guard), made only by `staff:create`; the database refuses to let it belong to a company, or a member become staff; it signs in through the same two steps, the authenticator code included.
 - No route in the console returns document names, details, text or files.
@@ -719,7 +719,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 **Objective:** Company admins bring users in by email.
 
 **Scope**
-- A minimal People page for admins: members and their roles, pending invitations, Invite, Re-send and Cancel (D-145). Role changes and deactivation stay with W7.1.
+- A minimal People page for admins: members and their roles, pending invitations, Invite, Re-send and Cancel (D-145). Role changes and deactivation came with W7.1.
 - Invite by email with a name and a role, with a password re-entry; the link works once, for 7 days; re-sending replaces it; one pending invitation per address per company; at most 50 pending per company and 20 sends an hour per admin.
 - The invited person checks their name and sets a password, then sets up two-step sign-in; someone who already has an account signs in to join, and the admin is never told which.
 - Our staff invite a new company's first admin from the console.
@@ -764,7 +764,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 - Two-step sign-in for everyone, from the first sign-in (D-144): a passkey (recommended) or an authenticator app (TOTP, from the spike), as the second step after the password.
 - Ten one-time recovery codes, shown once after the first setup; an email when one is used.
 - The Account page's Two-step sign-in section: the app, named passkeys, recovery codes; every change needs a password re-entry; the last way in cannot be removed.
-- Resets: `factors::reset_member` for company admins (the page comes with W7.1), and `mfa:reset <email>` for operators.
+- Resets: `factors::reset_member` for company admins (on the People page since W7.1), and `mfa:reset <email>` for operators.
 
 **Acceptance criteria**
 - [x] A passkey and an authenticator app can both be enrolled and used: at the first sign-in either one, and both from the Account page (`tests/passkey_sign_in.rs`, `tests/account_passkeys.rs`, `tests/browser/passkey-flow.cjs`).
@@ -788,7 +788,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 
 **Acceptance criteria**
 - [x] Idle and absolute limits enforced (time-travel tests): 60 idle minutes in `tests/auth.rs` and `tests/time.rs`, 12 hours from sign-in in `tests/sessions.rs`.
-- [x] A company's shorter idle time applies to its users (`tests/sessions.rs`; the setting screen comes in W7.1, D-141).
+- [x] A company's shorter idle time applies to its users (`tests/sessions.rs`; the setting screen came with W7.1, D-141).
 - [x] Changing a password ends every other session: on the Account page (`tests/account.rs`), as the reset already did (`tests/passwords.rs`). The page also lists the person's signed-in devices and signs out the others behind their password (D-141).
 
 **Tests:** feature tests.
@@ -1620,7 +1620,7 @@ Goal: everything needed to run our own company on Recordant. **Ends with:** Gate
 
 #### W7.1 — Company settings and user admin
 
-**Status:** In progress (before Stage 3, by the owner's choice) · **Features:** F7.1, F7.2 · **Decisions:** D-033, D-054, D-058, D-092, D-165 · **Depends on:** W1.8
+**Status:** Done (built before Stage 3, by the owner's choice) · **Features:** F7.1, F7.2 · **Decisions:** D-033, D-054, D-058, D-092, D-165 · **Depends on:** W1.8
 
 **Objective:** Company admins run their own company.
 
@@ -1630,11 +1630,13 @@ Goal: everything needed to run our own company on Recordant. **Ends with:** Gate
 - Users: deactivate, roles, abilities, Inbox reviewers, on the People page that W1.4 starts with members and invitations (D-145).
 
 **Acceptance criteria**
-- [ ] Each setting takes effect and is logged with old and new values.
-- [ ] A deactivated user is signed out at once.
-- [ ] The role pages change roles only through `src/roles.rs` (admins only, logged, never the last admin; W1.8) and need password re-entry (W1.9). An admin can copy a preset role, rename it and change what it allows.
+- [x] Each setting takes effect and is logged with old and new values.
+- [x] A deactivated user is signed out at once.
+- [x] The role pages change roles only through `src/roles.rs` (admins only, logged, never the last admin; W1.8) and need password re-entry (W1.9). An admin can copy a preset role, rename it and change what it allows.
 
-**Tests:** feature tests.
+**Built:** on `/people`, "Manage" on a member's row: another role, a reset of their two-step sign-in, deactivate and reactivate (`src/members.rs`). `/roles`: what each role allows and who has it, adding one from an existing one, changing and deleting (`src/roles.rs`). `/company-settings`: the idle time and the company's record (`src/company_settings.rs`). When any of this lets a person into a Confidential folder, those who manage it are told by email (`src/confidential.rs`). Migration 0040 marks deactivated memberships and leaves them out of every lookup and of Folder access, and keeps the preset roles. Every query on `memberships` says what it does with deactivated people; Semgrep checks it.
+
+**Tests:** `tests/members.rs`, `tests/roles.rs`, `tests/roles_page.rs`, `tests/company_settings.rs`, `tests/confidential_notices.rs`; the isolation sweep; `tests/browser/people-flow.cjs`.
 
 #### W7.2 — Usage page
 
