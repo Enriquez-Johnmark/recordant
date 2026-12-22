@@ -65,7 +65,7 @@ start() {
 }
 
 run() {
-  prepare "$1" && start "$1" && timeout 300 node "tests/browser/$1-flow.cjs" "$out/$1"
+  prepare "$1" && start "$1" && timeout --kill-after=10 300 node "tests/browser/$1-flow.cjs" "$out/$1"
 }
 
 flows=("$@")

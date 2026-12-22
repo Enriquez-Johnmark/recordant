@@ -22,6 +22,14 @@ async function accessible(p, what, within = null, ifOpen = false) {
   console.log(`ok: ${what} has no serious accessibility issue`);
 }
 
+/** Fails when the page scrolls sideways, and names what is too wide for it. */
+async function noScroll(p, what) {
+  const wide = await p.evaluate(() => (document.documentElement.scrollWidth <= innerWidth ? null : [...document.querySelectorAll('body *')]
+    .filter((element) => element.getBoundingClientRect().right > innerWidth).map((element) => element.outerHTML.slice(0, 200))));
+  if (wide) throw new Error(`failed: ${what} scrolls sideways\n${wide.slice(-5).join('\n')}`);
+  console.log(`ok: ${what} does not scroll sideways`);
+}
+
 /** Whether where the focus is can be seen: an outline or a ring. */
 const shown = () => {
   const { outlineStyle, outlineWidth, boxShadow } = getComputedStyle(document.activeElement);
@@ -62,4 +70,4 @@ async function pictured(p, file, options = {}) {
   await accessible('page' in p ? p.page() : p, path.basename(file, '.png'), OVER, true);
 }
 
-module.exports = { accessible, pictured, reach };
+module.exports = { accessible, pictured, reach, noScroll };

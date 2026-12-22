@@ -1,4 +1,4 @@
-const { launch } = require('./support/browser.cjs');
+const { launch, withTheApp } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of Document types (W2.3, D-153): a company admin opens the
 // page from the sidebar, adds a type with aliases, is told a name another
@@ -45,7 +45,7 @@ async function signIn(p, email) {
   await p.goto(`${base}/login`);
   await p.fill('#email', email); await p.fill('#password', password);
   await p.click('button[type=submit]'); await p.waitForURL('**/mfa/setup');
-  await p.getByRole('button', { name: 'Use an authenticator app instead' }).click();
+  await withTheApp(p);
   const secret = (await p.textContent('code')).trim();
   await p.fill('#code', totp(secret)); await p.click('button[type=submit]');
   await p.waitForURL('**/mfa/recovery-codes'); await p.check('#saved'); await p.click('button[type=submit]');

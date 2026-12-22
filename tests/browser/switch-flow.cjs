@@ -1,4 +1,4 @@
-const { launch } = require('./support/browser.cjs');
+const { launch, withTheApp } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of several companies (W1.5, D-146): someone in two companies
 // opens the switcher in the sidebar (by mouse and by keyboard), confirms the
@@ -66,7 +66,7 @@ function sql(query) { return execFileSync('psql', [db, '-At', '-c', query]).toSt
   await p.goto(`${base}/login`);
   await p.fill('#email', 'demo@acme.test'); await p.fill('#password', password);
   await p.click('button[type=submit]'); await p.waitForURL('**/mfa/setup');
-  await p.getByRole('button', { name: 'Use an authenticator app instead' }).click();
+  await withTheApp(p);
   const secret = (await p.textContent('code')).trim();
   await p.fill('#code', totp(secret)); await p.click('button[type=submit]');
   await p.waitForURL('**/mfa/recovery-codes'); await p.check('#saved'); await p.click('button[type=submit]');

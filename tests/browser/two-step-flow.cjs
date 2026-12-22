@@ -1,4 +1,4 @@
-const { launch, browser } = require('./support/browser.cjs');
+const { launch, browser, withTheApp } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of two-step sign-in (W1.6, D-144): the first sign-in
 // enrols an authenticator and shows ten recovery codes once (copy,
@@ -65,7 +65,7 @@ async function shownCodes(p) {
   // First sign-in: enrol, then the codes, shown once.
   await passwordStep(p); await p.waitForURL('**/mfa/setup');
   // A passkey is offered first (W1.6); this check uses the app.
-  await p.getByRole('button', { name: 'Use an authenticator app instead' }).click();
+  await withTheApp(p);
   let secret = (await p.textContent('code')).trim();
   await p.fill('#code', totp(secret)); await p.click('button[type=submit]');
   await p.waitForURL('**/mfa/recovery-codes'); await p.waitForLoadState('networkidle');

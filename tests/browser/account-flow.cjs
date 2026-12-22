@@ -1,4 +1,4 @@
-const { launch } = require('./support/browser.cjs');
+const { launch, withTheApp } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of the Account page (W1.7, D-141): staff signed in on two
 // devices see both, sign out the other behind their password (a wrong one is
@@ -52,7 +52,7 @@ async function signIn(p, email, secret) {
   const first = !secret;
   if (first) {
     // A passkey is offered first (W1.6); this check uses the app.
-    await p.getByRole('button', { name: 'Use an authenticator app instead' }).click();
+    await withTheApp(p);
     secret = (await p.textContent('code')).trim();
   }
   await p.fill('#code', totp(secret)); await p.click('button[type=submit]');

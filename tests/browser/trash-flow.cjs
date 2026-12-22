@@ -1,4 +1,4 @@
-const { launch } = require('./support/browser.cjs');
+const { launch, withTheApp } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of Trash and permanent delete (W2.10, D-155): the demo admin
 // finds a trashed Document and one Version of another on the Trash page and
@@ -47,7 +47,7 @@ async function signIn(p, email) {
   await p.goto(`${base}/login`);
   await p.fill('#email', email); await p.fill('#password', password);
   await p.click('button[type=submit]'); await p.waitForURL('**/mfa/setup');
-  await p.getByRole('button', { name: 'Use an authenticator app instead' }).click();
+  await withTheApp(p);
   const secret = (await p.textContent('code')).trim();
   await p.fill('#code', totp(secret)); await p.click('button[type=submit]');
   await p.waitForURL('**/mfa/recovery-codes'); await p.check('#saved'); await p.click('button[type=submit]');

@@ -1,4 +1,4 @@
-const { launch } = require('./support/browser.cjs');
+const { launch, withTheApp } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of related Documents and the out-of-date Draft (W9.2, D-166).
 // Jose, Staff, who contributes to Finance and manages Payroll, says from an
@@ -50,7 +50,7 @@ async function signIn(p, email) {
   await p.goto(`${base}/login`);
   await p.fill('#email', email); await p.fill('#password', password);
   await p.click('button[type=submit]'); await p.waitForURL('**/mfa/setup');
-  await p.getByRole('button', { name: 'Use an authenticator app instead' }).click();
+  await withTheApp(p);
   const secret = (await p.textContent('code')).trim();
   await p.fill('#code', totp(secret)); await p.click('button[type=submit]');
   await p.waitForURL('**/mfa/recovery-codes'); await p.check('#saved'); await p.click('button[type=submit]');

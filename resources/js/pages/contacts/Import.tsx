@@ -5,7 +5,7 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowLeft, CircleCheck, Download } from 'lucide-react';
 import { cn } from 'cn';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { FieldError } from '@/components/field-error';
 import { Button } from '@/components/ui/button';
 import CompanyLayout from '@/layouts/CompanyLayout';
@@ -129,6 +129,13 @@ function Problems({ preview }: { preview: Preview }) {
     );
 }
 
+/** A TIN that may go on to a second line between its groups: not every browser breaks after a hyphen. */
+function Tin({ digits }: { digits: string }) {
+    return formatTin(digits).split('-').map((group, at) => (
+        <Fragment key={at}>{at > 0 && <>-<wbr /></>}{group}</Fragment>
+    ));
+}
+
 function Ready({ file, preview, onCheckAgain }: { file: File; preview: Preview; onCheckAgain: () => void }) {
     const { already_there: there, sample, rows } = preview;
     const form = useForm<{ file: File; already_there: '' | 'skip' | 'add' }>({ file, already_there: '' });
@@ -174,7 +181,7 @@ function Ready({ file, preview, onCheckAgain }: { file: File; preview: Preview; 
                         <td className={cn(CELL, 'font-medium [overflow-wrap:anywhere]')}>{contact.name}</td>
                         <td className={CELL}>{kindLabel(contact.kind)}</td>
                         <td className={cn(CELL, WIDE)}>{rolesOf(contact)}</td>
-                        <td className={cn(CELL, 'font-mono text-[0.8125rem] sm:whitespace-nowrap')}>{contact.tin && formatTin(contact.tin)}</td>
+                        <td className={cn(CELL, 'font-mono text-[0.8125rem] sm:whitespace-nowrap')}>{contact.tin && <Tin digits={contact.tin} />}</td>
                         <td className={cn(CELL, WIDE, '[overflow-wrap:anywhere]')}>{contact.people[0]?.name}</td>
                     </tr>
                 ))}

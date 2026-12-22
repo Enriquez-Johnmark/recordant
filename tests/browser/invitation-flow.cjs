@@ -1,4 +1,4 @@
-const { launch } = require('./support/browser.cjs');
+const { launch, withTheApp } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of invitations (W1.4, D-145): staff invite a new company's
 // first admin from the console; she opens the link, chooses a password and
@@ -53,7 +53,7 @@ async function firstSignIn(p, email, to) {
   await enrol(p, to);
 }
 async function enrol(p, to) {
-  await p.getByRole('button', { name: 'Use an authenticator app instead' }).click();
+  await withTheApp(p);
   const secret = (await p.textContent('code')).trim();
   await p.fill('#code', totp(secret)); await p.click('button[type=submit]');
   await p.waitForURL('**/mfa/recovery-codes'); await p.check('#saved'); await p.click('button[type=submit]');

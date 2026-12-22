@@ -3,7 +3,7 @@
 //
 //   node tests/browser/headers-flow.cjs
 const http = require('node:http');
-const { launch } = require('./support/browser.cjs');
+const { launch, browser } = require('./support/browser.cjs');
 
 const app = process.env.APP_URL || 'http://localhost:8000';
 const check = (fine, what) => { if (!fine) throw new Error(`failed: ${what}`); console.log(`ok: ${what}`); };
@@ -42,15 +42,20 @@ const check = (fine, what) => { if (!fine) throw new Error(`failed: ${what}`); c
   await p.getByLabel('Password', { exact: true }).waitFor();
   const ran = await p.evaluate(() => [window.ranInline, window.ranElsewhere, window.ranHandler]);
   check(ran.every((it) => it === undefined), 'no script without the number runs, ours or from elsewhere');
-  check(!asked.includes('/script.js'), 'nor is it asked for');
+  // WebKit asks for scripts while it is still reading the page, before it
+  // looks at the policy, and then does not run them.
+  if (browser !== 'webkit') check(!asked.includes('/script.js'), 'nor is it asked for');
 
   const sent = await p.evaluate((url) => fetch(url).then(() => 'sent', () => 'refused'), `${elsewhere}/take`);
   check(sent === 'refused' && !asked.includes('/take'), 'a page sends nothing to another site');
 
-  await p.goto(`${elsewhere}/frame`);
-  const frame = p.frames()[1];
-  await frame.waitForLoadState();
-  check(await frame.getByLabel('Password').count() === 0, 'another site cannot show ours in a frame');
+  // Asked of what the frame loads and not of the frame: Firefox never answers
+  // for one it has blocked.
+  await p.unrouteAll();
+  const framed = [];
+  p.on('request', (request) => { if (request.url().startsWith(app)) framed.push(new URL(request.url()).pathname); });
+  await p.goto(`${elsewhere}/frame`, { waitUntil: 'networkidle' });
+  check(framed.join() === '/login', 'another site cannot show ours in a frame');
 
   await b.close();
   other.close();

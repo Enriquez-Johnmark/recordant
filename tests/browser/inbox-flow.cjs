@@ -1,4 +1,4 @@
-const { launch } = require('./support/browser.cjs');
+const { launch, withTheApp } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // End-to-end check of D-122 criteria 1-4 in a real browser, against a running
 // web server, a separate queue worker and an S3-compatible server.
@@ -40,7 +40,7 @@ function totp(secret, t = Date.now()) {
   await p.fill('#email', 'demo@acme.test'); await p.fill('#password', 'correct horse battery');
   await p.click('button[type=submit]'); await p.waitForURL('**/mfa/setup');
   // A passkey is offered first (W1.6); this check uses the app.
-  await p.getByRole('button', { name: 'Use an authenticator app instead' }).click();
+  await withTheApp(p);
   const secret = (await p.textContent('code')).trim();
   await p.fill('#code', totp(secret)); await p.click('button[type=submit]');
   // First sign-in: save the recovery codes (W1.6).

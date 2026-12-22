@@ -1,4 +1,4 @@
-const { launch } = require('./support/browser.cjs');
+const { launch, withTheApp } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of Projects (W6.2, D-164): Jose, Staff, adds one with the
 // keyboard alone, choosing its Contact by part of the name, puts right what
@@ -15,7 +15,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { accessible, reach } = require('./support/accessible.cjs');
+const { accessible, reach, noScroll } = require('./support/accessible.cjs');
 const { slowly } = require('./support/slowly.cjs');
 const dir = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'recordant-projects-'));
 fs.mkdirSync(dir, { recursive: true });
@@ -46,7 +46,7 @@ async function signIn(p, email) {
   await p.goto(`${base}/login`);
   await p.fill('#email', email); await p.fill('#password', password);
   await p.click('button[type=submit]'); await p.waitForURL('**/mfa/setup');
-  await p.getByRole('button', { name: 'Use an authenticator app instead' }).click();
+  await withTheApp(p);
   const secret = (await p.textContent('code')).trim();
   await p.fill('#code', totp(secret)); await p.click('button[type=submit]');
   await p.waitForURL('**/mfa/recovery-codes'); await p.check('#saved'); await p.click('button[type=submit]');
@@ -77,7 +77,6 @@ async function signIn(p, email) {
     return page;
   };
   const shot = (page, name) => page.screenshot({ path: path.join(dir, `${name}.png`), fullPage: true });
-  const noScroll = async (page, what) => check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${what} does not scroll sideways`);
   const desktop = { width: 1440, height: 900 };
 
   sql(`INSERT INTO contacts (company_id, id, name, kind, created_by)
