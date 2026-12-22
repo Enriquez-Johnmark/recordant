@@ -779,6 +779,58 @@ async fn logged_exports(
     .collect()
 }
 
+/// The file gives the old and new values as the page does, and a Folder that
+/// is gone keeps the name its last entry has, with no page to open.
+#[laravel::test]
+async fn changed_values_and_deleted_folders_are_told_in_both(
+    app: Application,
+) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, &office.pair.both);
+    let (lease, _, _) = lease(&office);
+    let old_plans = folders::create(a, maria.id, admin(), None, "Old plans").await?;
+    folders::delete(a, maria.id, old_plans).await?;
+    let (id, by) = (str::ulid(), maria.id);
+    let payload = json!({
+        "old": { "title": "Lease", "reference": null, "expiry_date": "2027-01-31" },
+        "new": { "title": "Lease contract", "reference": "LC-1", "expiry_date": null },
+        "labels": {},
+    })
+    .to_string();
+    tenancy::within(a, async |tx| {
+        db::query!(
+            tx,
+            "SELECT activity_add({a}, {id}, {by}, 'document.details_changed', 'document', {lease}, {payload}::jsonb)"
+        )
+        .statement()
+        .await
+    })
+    .await?;
+
+    let shown = page(&app, &office, maria, "").await;
+    let seen = entries(&shown);
+    assert_eq!(
+        seen[0]["changes"],
+        json!([
+            { "label": "Title", "from": "Lease", "to": "Lease contract" },
+            { "label": "Reference", "from": null, "to": "LC-1" },
+            { "label": "Expiry date", "from": "Jan 31, 2027", "to": null },
+        ])
+    );
+    assert_eq!(seen[1]["did"], json!("deleted it"));
+    assert_eq!(
+        seen[1]["about"],
+        json!({ "id": old_plans, "name": "Old plans", "href": null })
+    );
+    let file = cells(&export(&app, &office, maria, "").await.text());
+    assert_eq!(
+        file[1][4],
+        "Title: Lease → Lease contract; Reference: added LC-1; Expiry date: removed Jan 31, 2027"
+    );
+    assert_eq!(file[2][2..4], ["deleted it", "Old plans"]);
+    Ok(())
+}
+
 /// A title is typed by anyone: in a spreadsheet it must stay text.
 #[laravel::test]
 async fn no_cell_is_a_formula(app: Application) -> laravel::Result<()> {
