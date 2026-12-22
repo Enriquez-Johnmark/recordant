@@ -100,6 +100,9 @@ fn each_unsafe_setting_is_named() {
     // The last one is the one that counts.
     let twice: &'static str =
         Box::leak(format!("{URL}?sslmode=verify-full&sslmode=disable").into_boxed_str());
+    // The driver reads this spelling too.
+    let spelled: &'static str =
+        Box::leak(format!("{URL}?sslmode=verify-full&ssl-mode=disable").into_boxed_str());
     for (name, value, start) in [
         ("APP_ENV", "local", "APP_ENV"),
         ("APP_ENV", "testing", "APP_ENV"),
@@ -132,6 +135,7 @@ fn each_unsafe_setting_is_named() {
         ("DATABASE_URL", URL, "DATABASE_URL"),
         ("DATABASE_URL", require, "DATABASE_URL"),
         ("DATABASE_URL", twice, "DATABASE_URL"),
+        ("DATABASE_URL", spelled, "DATABASE_URL"),
         (
             "STORAGE_ENDPOINT",
             "http://storage.recordant.test",

@@ -244,7 +244,8 @@ fn noisy(levels: &str) -> bool {
 }
 
 /// Whether nobody between us and the database can read along or pretend to
-/// be it.
+/// be it. A database set up in code instead of by `DATABASE_URL` is not
+/// ours, so it counts as unsafe.
 fn is_private(source: &Source) -> bool {
     match source {
         Source::Url(url) => Url::parse(url).is_ok_and(|url| {
@@ -253,7 +254,6 @@ fn is_private(source: &Source) -> bool {
                 .last()
                 .is_some_and(|(_, mode)| matches!(mode.parse(), Ok(SslMode::VerifyFull)))
         }),
-        Source::Postgres(options) => options.ssl_mode == SslMode::VerifyFull,
         _ => false,
     }
 }
