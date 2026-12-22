@@ -18,6 +18,9 @@
 --   recordant_chain (the Activity log's hash chain, W5.1), which never log
 --   in.
 --
+-- The administrator needs CREATEROLE and CREATEDB, not SUPERUSER: managed
+-- PostgreSQL gives nobody that.
+--
 -- Safe to run again: it only creates what is missing and resets the powers of
 -- what exists. Migrations create the Recordant roles themselves when the
 -- migrating user may (development); in production they find them here.
@@ -26,19 +29,28 @@
 
 SELECT format('CREATE ROLE %I LOGIN', :'owner')
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'owner') \gexec
-ALTER ROLE :"owner" NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB;
-
-SELECT 'CREATE ROLE recordant_app'
+SELECT 'CREATE ROLE recordant_app LOGIN'
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'recordant_app') \gexec
-ALTER ROLE recordant_app LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB;
-
 SELECT format('CREATE ROLE %I', name)
 FROM unnest(ARRAY['recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain']) AS name
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = name) \gexec
-ALTER ROLE recordant_purge NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB;
-ALTER ROLE recordant_lookup NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB;
-ALTER ROLE recordant_console NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB;
-ALTER ROLE recordant_chain NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB;
+
+-- Takes away every power these roles should not have. Only what is wrong is
+-- changed: on managed PostgreSQL even the administrator is no superuser, and
+-- may not name SUPERUSER at all, not even to say NOSUPERUSER. Should a role
+-- have that power there, this stops with an error.
+SELECT format('ALTER ROLE %I %s', r.rolname, power.taken)
+FROM pg_roles r
+CROSS JOIN LATERAL (VALUES
+    ('NOSUPERUSER', r.rolsuper),
+    ('NOBYPASSRLS', r.rolbypassrls),
+    ('NOCREATEROLE', r.rolcreaterole),
+    ('NOCREATEDB', r.rolcreatedb),
+    ('LOGIN', r.rolname = 'recordant_app' AND NOT r.rolcanlogin),
+    ('NOLOGIN', r.rolname NOT IN (:'owner', 'recordant_app') AND r.rolcanlogin)
+) AS power (taken, wrong)
+WHERE power.wrong
+  AND r.rolname IN (:'owner', 'recordant_app', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain') \gexec
 
 -- The owner hands the sign-in lookup functions to recordant_lookup, the
 -- staff console's functions to recordant_console, permanent delete's to
@@ -50,9 +62,17 @@ GRANT recordant_console TO :"owner" WITH INHERIT FALSE, SET TRUE;
 GRANT recordant_purge TO :"owner" WITH INHERIT FALSE, SET TRUE;
 GRANT recordant_chain TO :"owner" WITH INHERIT FALSE, SET TRUE;
 
+-- An administrator who is no superuser must belong to the owner to give it a
+-- database and set who may connect. Taken back at the end.
+SELECT format('GRANT %I TO CURRENT_USER WITH INHERIT TRUE, SET TRUE', :'owner')
+WHERE NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) \gexec
+
 SELECT format('CREATE DATABASE %I OWNER %I', :'database', :'owner')
 WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'database') \gexec
 
 -- Only the owner and the app may connect.
 REVOKE ALL ON DATABASE :"database" FROM PUBLIC;
 GRANT CONNECT ON DATABASE :"database" TO :"owner", recordant_app;
+
+SELECT format('REVOKE %I FROM CURRENT_USER', :'owner')
+WHERE NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) \gexec

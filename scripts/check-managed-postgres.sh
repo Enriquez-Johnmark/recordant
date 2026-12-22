@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs every migration the way production will, on managed PostgreSQL:
-# an administrator provisions the roles (database/provision.sql), an ORDINARY
+# an administrator who is NO SUPERUSER, as on any managed server, provisions
+# the roles (database/provision.sql), an ORDINARY
 # owner runs the migrations (no SUPERUSER, BYPASSRLS, CREATEROLE or
 # CREATEDB), and the app logs in as recordant_app itself. Then it checks that
 # company isolation, the sign-in lookup and the app's login all hold.
@@ -10,7 +11,7 @@
 # migration 2026_12_10_000000) passes every test. This check catches it.
 #
 # Needs: psql, and DATABASE_URL (from the shell or .env) for a superuser on
-# the test server. It creates and then removes one role and one database, and
+# the test server. It creates and then removes two roles and one database, and
 # gives recordant_app a login for the run, then puts it back as it was.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -21,13 +22,17 @@ fi
 ADMIN_URL=$DATABASE_URL
 SERVER=$(sed -E 's#^postgres(ql)?://[^@]*@([^/]+)/.*$#\2#' <<<"$ADMIN_URL")
 OWNER=recordant_managed_owner
+PROVISIONER=recordant_managed_admin
 DB=recordant_managed_check
 APP_PASSWORD=recordant_managed_app
+PROVISIONER_URL="postgres://$PROVISIONER:$PROVISIONER@$SERVER/postgres"
 OWNER_URL="postgres://$OWNER:$OWNER@$SERVER/$DB"
 APP_URL="postgres://recordant_app:$APP_PASSWORD@$SERVER/$DB"
 
 admin() { psql -X -q -v ON_ERROR_STOP=1 "$ADMIN_URL" "$@"; }
-# The administrator, connected to the check database.
+# Who provisions: CREATEROLE and CREATEDB, never SUPERUSER.
+provisioner() { psql -X -q -v ON_ERROR_STOP=1 "$PROVISIONER_URL" "$@"; }
+# The superuser, connected to the check database.
 admin_check_db() { psql -X -q -v ON_ERROR_STOP=1 "${ADMIN_URL%/*}/$DB" "$@"; }
 # The app's own login, connected to the check database.
 as_app() { psql -X -q -v ON_ERROR_STOP=1 "$APP_URL" "$@"; }
@@ -43,7 +48,7 @@ APP_BEFORE=$(admin -At -c "SELECT CASE WHEN rolcanlogin THEN 'LOGIN' ELSE 'NOLOG
                            FROM pg_authid WHERE rolname = 'recordant_app'")
 
 cleanup() {
-  admin -c "DROP DATABASE IF EXISTS $DB WITH (FORCE)" -c "DROP ROLE IF EXISTS $OWNER" >/dev/null 2>&1 || true
+  admin -c "DROP DATABASE IF EXISTS $DB WITH (FORCE)" -c "DROP ROLE IF EXISTS $OWNER" -c "DROP ROLE IF EXISTS $PROVISIONER" >/dev/null 2>&1 || true
   if [[ -n "$APP_BEFORE" ]]; then
     admin -c "ALTER ROLE recordant_app $APP_BEFORE" >/dev/null 2>&1 || true
   fi
@@ -51,16 +56,23 @@ cleanup() {
 trap cleanup EXIT
 
 cleanup
-admin -c "CREATE ROLE $OWNER LOGIN PASSWORD '$OWNER'"
-provision() { admin -v owner="$OWNER" -v database="$DB" -f database/provision.sql >/dev/null; }
+admin -c "CREATE ROLE $PROVISIONER LOGIN CREATEROLE CREATEDB PASSWORD '$PROVISIONER'"
+# Roles belong to the whole server, and the tests may have made ours already:
+# give the administrator the hold on them that it has on those it creates.
+admin <<SQL
+SELECT format('GRANT %I TO $PROVISIONER WITH ADMIN TRUE, INHERIT FALSE, SET FALSE', rolname) FROM pg_roles
+WHERE rolname IN ('recordant_app', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain') \gexec
+SQL
+provisioner -c "CREATE ROLE $OWNER LOGIN PASSWORD '$OWNER'"
+provision() { provisioner -v owner="$OWNER" -v database="$DB" -f database/provision.sql >/dev/null; }
 
-echo "Provisioning as the administrator (database/provision.sql)..."
+echo "Provisioning as an administrator without SUPERUSER (database/provision.sql)..."
 provision
-admin -c "ALTER ROLE recordant_app PASSWORD '$APP_PASSWORD'"
+provisioner -c "ALTER ROLE recordant_app PASSWORD '$APP_PASSWORD'"
 
 # Without its grant on recordant_lookup, the owner cannot hand the sign-in
 # lookup over: the migration must refuse, saying exactly what to run.
-admin -c "REVOKE recordant_lookup FROM $OWNER"
+provisioner -c "REVOKE recordant_lookup FROM $OWNER"
 if out=$(DATABASE_URL=$OWNER_URL cargo run --locked --quiet -- migrate 2>&1); then
   echo "The migration should have refused without the grant on recordant_lookup." >&2
   exit 1
@@ -69,6 +81,7 @@ grep -q "recordant_lookup was created by another user" <<<"$out" || { echo "$out
 echo "Without its grant the migration refused, with instructions. Provisioning again..."
 admin -c "DROP DATABASE $DB WITH (FORCE)"
 provision
+[[ $(admin -At -c "SELECT pg_has_role('$PROVISIONER', '$OWNER', 'USAGE')") == f ]] || { echo "The administrator still belongs to the schema owner after provisioning." >&2; exit 1; }
 echo "Migrating as $OWNER (no SUPERUSER, no BYPASSRLS)..."
 DATABASE_URL=$OWNER_URL cargo run --locked --quiet -- migrate
 
@@ -372,4 +385,4 @@ if out=$(DATABASE_URL=$APP_URL cargo run --locked --quiet -- activity:verify "$A
 fi
 grep -q "BROKEN at entry 1 (01KC00000000000000000CHN01): it was changed" <<<"$out" || { echo "activity:verify failed for the wrong reason: $out" >&2; exit 1; }
 
-echo "Managed PostgreSQL check passed: provisioned roles, migrations as an ordinary user, isolation and sign-in lookup hold, users are scoped to their company, the console invites first admins, no company means an error, the app's login cannot escape, two Folder moves at once cannot make a loop, two markings at once leave one Official Version, two types named alike at once are refused, and only what is in Trash is deleted permanently, never a Document's last Version by two moves at once, and every Activity log entry is linked to its company's hash chain, one at a time."
+echo "Managed PostgreSQL check passed: roles provisioned without a superuser, migrations as an ordinary user, isolation and sign-in lookup hold, users are scoped to their company, the console invites first admins, no company means an error, the app's login cannot escape, two Folder moves at once cannot make a loop, two markings at once leave one Official Version, two types named alike at once are refused, and only what is in Trash is deleted permanently, never a Document's last Version by two moves at once, and every Activity log entry is linked to its company's hash chain, one at a time."

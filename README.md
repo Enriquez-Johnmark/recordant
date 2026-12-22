@@ -95,7 +95,7 @@ Before the pilot, and whenever in doubt, list the admins without two-step sign-i
 
 ## Database roles outside development
 
-In development the migrations create the roles they need, because the development user may create roles. Every other environment is set up once by an administrator, then migrated by an ordinary owner, and the app logs in as `recordant_app` (W1.2):
+In development the migrations create the roles they need, because the development user may create roles. Every other environment is set up once by an administrator, then migrated by an ordinary owner, and the app logs in as `recordant_app` (W1.2). The administrator needs the rights to create roles and databases, not superuser, which managed PostgreSQL gives nobody:
 
 ```bash
 psql "$ADMIN_URL" -v owner=recordant_owner -v database=recordant -f database/provision.sql
