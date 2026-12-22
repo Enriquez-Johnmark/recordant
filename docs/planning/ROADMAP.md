@@ -99,7 +99,7 @@ These come from decisions and are not repeated on each item.
 |---|---|---|---|---|
 | 0 | Framework spike and skeleton | W0.1–W0.8 | **Gate 0:** spike passed or fallback chosen | **Gate 0 passed** (D-133); W0.3 partly done; W0.8 done except staging (CT-08) |
 | 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Done: W1.1–W1.12 |
-| 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | In progress: W2.1, W2.2, W2.3, W2.4, W2.5, W2.7, W2.8 and W2.9 done |
+| 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | In progress: W2.1, W2.2, W2.3, W2.4, W2.5, W2.7, W2.8, W2.9 and W2.10 done |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
 | 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | Pending |
@@ -250,7 +250,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W2.7](#w27--folders-and-access-levels) | Folders and access levels | F2.15, F2.16 | W2.1, W1.8 | Done |
 | [W2.8](#w28--confidential-folders) | Confidential folders | F2.17 | W2.7, W2.4 | Done |
 | [W2.9](#w29--why-can-i-see-this-who-can-see-this-and-no-hints) | "Why can I see this?", "Who can see this?" and no hints | F2.18, F2.19 | W2.7, W2.8 | Done |
-| [W2.10](#w210--trash-and-permanent-delete) | Trash and permanent delete | F2.13 | W2.2, W1.9 | In progress |
+| [W2.10](#w210--trash-and-permanent-delete) | Trash and permanent delete | F2.13 | W2.2, W1.9 | Done |
 | [W2.11](#w211--signed-pdfs-left-untouched) | Signed PDFs left untouched | F2.14 | W2.1 | Pending |
 | [W2.12](#w212--saved-filters) | Saved filters | F2.20 | W2.5 | Pending |
 | [W2.13](#w213--document-page-and-folder-list-screens) | Document page and Folder list screens | F2.21 | W2.2, W2.5, W2.9 | Pending |
@@ -1056,7 +1056,7 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 
 #### W2.10 — Trash and permanent delete
 
-**Status:** In progress (D-155) · **Features:** F2.13 · **Decisions:** D-041, D-082, D-155 · **Depends on:** W2.2, W1.9
+**Status:** Done (D-155) · **Features:** F2.13 · **Decisions:** D-041, D-082, D-155 · **Depends on:** W2.2, W1.9
 
 **Objective:** Mistakes can be undone, and permanent deletion is rare and on record.
 
@@ -1066,13 +1066,13 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 - An Official Version can't be deleted, only withdrawn.
 
 **Acceptance criteria**
-- [ ] A trashed Document can be restored with its Versions and details.
-- [ ] Nothing leaves Trash without an admin action.
-- [ ] Permanent delete without a reason and category is refused.
-- [ ] Deleting an Official Version is refused with a message to withdraw it instead.
-- [ ] Permanent delete without a recent password re-entry is refused (W1.9, D-143).
+- [x] A trashed Document can be restored with its Versions and details. (The Move to Trash routes exist; their buttons come with the Document page, W2.13.)
+- [x] Nothing leaves Trash without an admin action.
+- [x] Permanent delete without a reason and category is refused.
+- [x] Deleting an Official Version is refused with a message to withdraw it instead.
+- [x] Permanent delete without a recent password re-entry is refused (W1.9, D-143).
 
-**Tests:** feature tests.
+**Tests:** feature tests. Built as `tests/trash_rules.rs` (what the database refuses, as the app), `tests/trash.rs` (to Trash and back, in look-alike companies), `tests/permanent_delete.rs` (the delete, its entry, the erasure and the file job), a sweep line for every route, the page's words in `resources/js/lib/trash.test.ts`, the permanent delete and two moves at once as the app's own login in `scripts/check-managed-postgres.sh`, and the browser check `tests/browser/trash-flow.cjs`.
 
 #### W2.11 — Signed PDFs left untouched
 

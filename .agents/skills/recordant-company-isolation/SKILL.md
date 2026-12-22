@@ -17,6 +17,7 @@ Recordant keeps many client companies in one database. One company seeing anothe
 - With no company set, a company query raises `no company is set for this transaction`. Never "fix" that by setting a company somewhere else. Find out why the guard was skipped.
 - `users` has no `company_id`. Inside `tenancy::within`, row-level security shows only the current company's members; outside it (sign-in) every user is visible, so only sign-in code (`src/http/handlers/auth.rs`, `src/models/`) may query `users` there. Semgrep enforces this (`recordant.users-outside-the-guard-only-for-sign-in`). Never call `app_company_id()` in a policy subquery: the planner evaluates it while planning, before `CASE` can skip it; put the check in a PL/pgSQL function as `app_user_visible()` does.
 - The sign-in lookup `user_company_ids()` is the one way to read memberships before a company is chosen. It is a narrow security-definer function owned by `recordant_lookup`.
+- Documents and Versions are deleted only through `purge_trashed_document()` and `purge_trashed_version()`, owned by `recordant_purge`, from `src/trash.rs` (W2.10, D-155). A new table with rows about a Document or Version is emptied there too, in a new migration.
 
 ## Keys and references
 

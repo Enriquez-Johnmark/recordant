@@ -7,7 +7,7 @@ This repository is the application, in the Laravel for Rust layout (D-136), with
 | | |
 |---|---|
 | **Stack** | Laravel for Rust (`laravel-rust =0.3.0`), Inertia with React 19 and TypeScript, Tailwind CSS 4, shadcn/ui, PostgreSQL 16 (D-116, D-121, D-129) |
-| **Where we are** | **Gate 0 passed:** the framework spike passes all six criteria and the owner chose to go on with Laravel for Rust (D-133). The spike code is now the production app. W0.8 is done except staging, which waits for a host (CT-08). Every Stage 1 item (W1.1 to W1.12) is done. Stage 2 has started: W2.1 (the core Document model), W2.4 (the Activity log writer), W2.7 (Folders and access levels), W2.2 (Version states), W2.8 (Confidential folders), W2.3 (Document types), W2.5 (details and their history) and W2.9 (why a Folder opens, everyone who can open it, and no hints) are done. Every push runs CI: 369 Rust tests and 36 front-end unit tests, schema and privilege checks, coverage floors, linting, CodeQL, Semgrep and dependency checks, and each check is proven able to fail ([ROADMAP.md §13](docs/planning/ROADMAP.md#13-quality-and-verification-track), [TESTING.md](TESTING.md)) |
+| **Where we are** | **Gate 0 passed:** the framework spike passes all six criteria and the owner chose to go on with Laravel for Rust (D-133). The spike code is now the production app. W0.8 is done except staging, which waits for a host (CT-08). Every Stage 1 item (W1.1 to W1.12) is done. Stage 2 has started: W2.1 (the core Document model), W2.4 (the Activity log writer), W2.7 (Folders and access levels), W2.2 (Version states), W2.8 (Confidential folders), W2.3 (Document types), W2.5 (details and their history), W2.9 (why a Folder opens, everyone who can open it, and no hints) and W2.10 (Trash and permanent delete) are done. Every push runs CI: 389 Rust tests and 38 front-end unit tests, schema and privilege checks, coverage floors, linting, CodeQL, Semgrep and dependency checks, and each check is proven able to fail ([ROADMAP.md §13](docs/planning/ROADMAP.md#13-quality-and-verification-track), [TESTING.md](TESTING.md)) |
 | **Scope** | 221 features in 17 stages, from zero to final ([FEATURES.md](docs/planning/FEATURES.md), D-126) |
 | **Work plan** | 159 work items with acceptance criteria, gates and dependencies ([ROADMAP.md](docs/planning/ROADMAP.md)) |
 | **Dates** | None. Progress is tracked by stage and gate (D-123) |
@@ -186,6 +186,12 @@ The access check (W2.9) adds a Staff colleague who manages Finance through a gra
 node tests/browser/access-flow.cjs /tmp/recordant-access
 ```
 
+The Trash check (W2.10) adds a Staff colleague who manages Leases, a Viewer, a Document in Trash and one Version of another, with `psql`. The admin restores the Version, then deletes the Document permanently from the keyboard with a category and a reason, her password asked for in between; the colleague may restore and gets no permanent delete; the Viewer gets the page of an empty Trash. The page and its dialog are checked on a phone. It needs the demo seed on a fresh database:
+
+```bash
+node tests/browser/trash-flow.cjs /tmp/recordant-trash
+```
+
 The Document types check (W2.3) adds a Staff colleague with `psql`, then has the demo admin open the Document types page from the sidebar, meet a name another type uses as an alias, add a type with aliases, add a text field and a choice, move a field and change a choice's options, retire a field, retire and restore the type, and delete it once nothing uses it, with every change in the Activity log. The page is checked on a phone, and the colleague has no link and gets a 403. It needs the demo seed on a fresh database:
 
 ```bash
@@ -200,6 +206,7 @@ node tests/browser/document-types-flow.cjs /tmp/recordant-types
 | `src/sessions.rs` | How long a session lasts: 60 idle minutes (the session lifetime) or the company's shorter idle time, and 12 hours from sign-in (W1.7, D-141) |
 | `src/activity.rs` | The Activity log's one writer (W2.4, D-147): typed events (`activity::record`), access entries with the `Logged` receipt that serving a file needs (`activity::record_access`), and reading the log as each person may see it (`activity::entries`) |
 | `src/security.rs` | Our Security log's writer (W2.4, D-147): typed events with ids only; the app adds rows but cannot read them |
+| `src/trash.rs`, `src/jobs/remove_files.rs` | Trash, permanent delete (W2.10, D-155) and the job that removes the files afterwards |
 | `src/details.rs`, `src/document_list.rs` | A Document's details and every change to them (W2.5, D-156), each one Activity log entry; and a Folder's list, filtered and sorted by details |
 | `src/reentry.rs`, `src/http/handlers/reentry.rs` | Password re-entry (W1.9, D-143): a dangerous action needs the password typed in the last 10 minutes (`reentry::require`); `POST /confirm-password` checks it; role changes take its proof |
 | `src/passwords.rs`, `src/lockout.rs` | What a new password must be (12 to 64 characters, not common, not the account, not breached), and the sign-in lockout (per address, per IP address, lifted by a reset) |
