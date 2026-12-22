@@ -154,6 +154,8 @@ pub fn routes(route: &mut Router) {
                     "/document-types/{type}/fields/{field}",
                     document_types::destroy_field,
                 );
+                // The Folder a sensitivity label suggests (W2.6, D-157).
+                route.post("/suggested-folders", document_types::suggest_folder);
                 route.get("/folders", folders::show);
                 route.post("/folders", folders::store);
                 route.post("/folders/{folder}/folders", folders::store_inside);
@@ -173,6 +175,8 @@ pub fn routes(route: &mut Router) {
                 // Folder marks a Version Official or withdraws the Official.
                 route.post("/versions/{version}/official", versions::mark_official);
                 route.post("/versions/{version}/withdraw", versions::withdraw);
+                // Its revision label and issue status (W2.6, D-157).
+                route.post("/versions/{version}/labels", versions::label);
 
                 // Trash (W2.10, D-155): moving a Document or one Version
                 // there and back; deleting it permanently is for admins, with

@@ -937,6 +937,8 @@ async fn view_reads_the_details_and_contribute_also_the_history(
             "amount": { "amount": "80000.00", "currency": "USD" },
             "expiry_date": "2027-06-30",
             "event_date": "2026-02-01",
+            "paper": { "original": null, "location": null, "keeper": null },
+            "sensitivity": null,
         })
     );
     assert_eq!(seen["fields"][0]["label"], json!("Parties"));

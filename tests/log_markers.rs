@@ -11,12 +11,13 @@ use std::net::{IpAddr, Ipv4Addr};
 
 use app::access::Level;
 use app::activity::{self, Access, By, Event, Grantee, Origin, RoleState, TwoStepRemoved};
-use app::details::{Change, Standard};
+use app::details::{Change, Paper, PaperOriginal, Standard};
 use app::security;
+use app::sensitivity::Sensitivity;
 use app::tenancy;
 use app::testing::{fixtures, reentered};
 use app::trash::{Category, DeletedVersion};
-use app::versions::State;
+use app::versions::{Labels, State};
 use laravel::db;
 use laravel::mail;
 use laravel::str::{self, Ulid};
@@ -28,7 +29,12 @@ const DETAIL: &str = "MARKER-DETAIL-Q7";
 const REASON: &str = "MARKER-REASON-Q7";
 const NAME: &str = "MARKER-NAME-Q7";
 const EMAIL: &str = "marker-email-q7@luzon.test";
-const MARKERS: [&str; 6] = [TITLE, FILENAME, DETAIL, REASON, NAME, EMAIL];
+const PLACE: &str = "MARKER-PLACE-Q7";
+const KEEPER: &str = "MARKER-KEEPER-Q7";
+const REVISION: &str = "MARKER-REVISION-Q7";
+const MARKERS: [&str; 9] = [
+    TITLE, FILENAME, DETAIL, REASON, NAME, EMAIL, PLACE, KEEPER, REVISION,
+];
 
 /// How many rows of `table` hold `marker` in any column.
 async fn rows_holding(table: &'static str, marker: &str) -> laravel::Result<i64> {
@@ -87,6 +93,13 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
     let details = json!({ str::ulid().to_string(): DETAIL });
     let standard = Standard {
         reference: Some(DETAIL.to_owned()),
+        // The paper original (W2.6): its place and its keeper are typed.
+        paper: Paper {
+            original: Some(PaperOriginal::Kept),
+            location: Some(PLACE.to_owned()),
+            keeper: Some(KEEPER.to_owned()),
+        },
+        sensitivity: Some(Sensitivity::SensitivePersonal),
         ..Standard::default()
     };
     let change = Change {
@@ -94,6 +107,11 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
         new: typed(json!({ "title": NAME, "details": details })),
         labels: [(str::ulid().to_string(), REASON.to_owned())].into(),
     };
+    let labels = Labels {
+        revision_label: Some(REVISION.to_owned()),
+        issue_status: Some(DETAIL.to_owned()),
+    };
+    let unlabelled = Labels::default();
     let deleted = DeletedVersion {
         number: 1,
         sha256: DETAIL.to_owned(),
@@ -121,6 +139,14 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             title: TITLE,
             standard: &standard,
             details: &details,
+            labels: &labels,
+        },
+        // A Version's labels (W2.6): the revision label is typed.
+        Event::VersionLabelsChanged {
+            version: document,
+            number: 2,
+            old: &unlabelled,
+            new: &labels,
         },
         // Details after filing (W2.5): every old and new value is typed.
         Event::DetailsChanged {
@@ -257,7 +283,7 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
         );
     }
     // The values are in the payloads, so the markers were planted.
-    for marker in [TITLE, FILENAME, DETAIL, REASON, NAME, EMAIL] {
+    for marker in MARKERS {
         assert!(
             rows_holding("activity_payloads", marker).await? > 0,
             "no payload holds {marker}: the marker was not planted"

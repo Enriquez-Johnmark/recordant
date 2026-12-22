@@ -22,8 +22,11 @@ use serde::Serialize;
 use crate::abilities::{self, Ability};
 use crate::access::{self, Level};
 use crate::activity::{self, Event};
+use crate::details::{self, PaperOriginal};
 use crate::models::User;
-use crate::{details, document_types, tenancy, versions};
+use crate::sensitivity::{self, Sensitivity};
+use crate::versions::{self, Labels};
+use crate::{document_types, tenancy};
 
 /// What a Folder the person cannot file into is told: the same whether it
 /// exists or not.
@@ -36,6 +39,8 @@ enum Filing {
     FolderRefused,
     /// Not one of the company's types offered for filing.
     TypeRefused,
+    /// Not one of the issue statuses the type has (W2.6).
+    StatusRefused,
     /// A value of the type's fields does not fit.
     DetailsRefused(InvalidInput),
 }
@@ -88,9 +93,27 @@ pub struct FileDocument {
     event_date: Option<String>,
     #[validate(required, max_length(26))]
     folder: String,
+    /// The paper original (W2.6, D-157): kept, none, or blank when nobody
+    /// has said; where it is and who keeps it only when it is kept.
+    #[serde(default)]
+    paper_original: Option<PaperOriginal>,
     #[serde(default)]
     #[validate(max_length(255))]
     paper_location: Option<String>,
+    #[serde(default)]
+    #[validate(max_length(255))]
+    paper_keeper: Option<String>,
+    /// The label as chosen: blank leaves the Document without one, whatever
+    /// its type starts with.
+    #[serde(default)]
+    sensitivity: Option<Sensitivity>,
+    /// Version 1's labels.
+    #[serde(default)]
+    #[validate(max_length(50))]
+    revision_label: Option<String>,
+    #[serde(default)]
+    #[validate(max_length(100))]
+    issue_status: Option<String>,
     /// The values of the type's fields, by field id, as typed (D-153).
     #[serde(default)]
     #[validate(each(max_length(1000)))]
@@ -160,9 +183,12 @@ pub async fn show(
                 .map(|item| item.id)
         });
 
-    // Where the person may file (W2.7).
-    let folders = tenancy::within(company, async |tx| {
-        access::folders(tx, user.id, Level::Contribute).await
+    // Where the person may file (W2.7), and which of those Folders a
+    // sensitivity label suggests (W2.6).
+    let (folders, suggested) = tenancy::within(company, async |tx| {
+        let folders = access::folders(tx, user.id, Level::Contribute).await?;
+        let suggested = sensitivity::suggested(tx, &folders).await?;
+        Ok((folders, suggested))
     })
     .await?;
     let folders: Vec<_> = folders
@@ -182,6 +208,7 @@ pub async fn show(
             selected => selected,
             document_types => types,
             folders => folders,
+            suggested_folders => suggested,
         },
     )
     .into_response())
@@ -206,6 +233,10 @@ pub async fn file(
             currency: form.currency.as_deref(),
             expiry_date: Some(form.expiry_date.as_deref()),
             event_date: Some(form.event_date.as_deref()),
+            paper_original: Some(form.paper_original),
+            paper_location: Some(form.paper_location.as_deref()),
+            paper_keeper: Some(form.paper_keeper.as_deref()),
+            sensitivity: Some(form.sensitivity),
         },
         &mut errors,
     );
@@ -217,6 +248,11 @@ pub async fn file(
         .as_ref()
         .map(|a| (a.amount.as_str(), a.currency.as_str()))
         .unzip();
+    let paper = &standard.paper;
+    let labels = Labels {
+        revision_label: form.revision_label,
+        issue_status: form.issue_status,
+    };
 
     let Ok(folder) = form.folder.parse::<Ulid>() else {
         invalid!(folder => FOLDER_REFUSED);
@@ -237,6 +273,11 @@ pub async fn file(
             Ok(details) => details,
             Err(errors) => return Ok(Filing::DetailsRefused(errors)),
         };
+        if let Some(status) = &labels.issue_status
+            && !document_type.issue_statuses.contains(status)
+        {
+            return Ok(Filing::StatusRefused);
+        }
         let level = access::level(tx, user.id, folder).await?;
         if level.is_none_or(|level| level < Level::Contribute) {
             return Ok(Filing::FolderRefused);
@@ -249,7 +290,9 @@ pub async fn file(
                  reference = {standard.reference}, document_date = {standard.document_date},
                  amount = {amount}::text::numeric, currency = {currency},
                  expiry_date = {standard.expiry_date}, event_date = {standard.event_date},
-                 folder_id = {folder}, paper_location = nullif({form.paper_location}::text, ''),
+                 folder_id = {folder}, paper_original = {paper.original},
+                 paper_location = {paper.location}, paper_keeper = {paper.keeper},
+                 sensitivity = {standard.sensitivity},
                  filed_by = {user.id}, filed_at = now(), updated_at = now()
              WHERE id = {document} AND status = 'inbox' AND (created_by = {user.id} OR {reviewer})"
         )
@@ -269,9 +312,11 @@ pub async fn file(
                     title: &form.title,
                     standard: &standard,
                     details: &details,
+                    labels: &labels,
                 },
             )
             .await?;
+            versions::file_with_labels(tx, document, &labels).await?;
             // Filed as Official, Version 1 is the Official one (D-036,
             // D-150); filed as a Draft it stays one.
             if form.file_as == "official" {
@@ -291,6 +336,7 @@ pub async fn file(
         Filing::NotFound => laravel::abort!(404),
         Filing::FolderRefused => invalid!(folder => FOLDER_REFUSED),
         Filing::TypeRefused => invalid!(document_type => document_types::NOT_OFFERED),
+        Filing::StatusRefused => invalid!(issue_status => versions::NO_SUCH_STATUS),
         Filing::DetailsRefused(errors) => return Err(errors.into()),
     }
 

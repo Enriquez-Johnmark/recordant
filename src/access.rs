@@ -30,8 +30,10 @@ use laravel::time::civil::Date;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use crate::document_list::{Filter, Listed, Order, PER_PAGE, Wanted};
+use crate::details::{self, PaperOriginal};
+use crate::document_list::{Filter, Listed, Order, PER_PAGE, Recorded, Wanted};
 use crate::security::{self, Event, Reason};
+use crate::sensitivity::Sensitivity;
 use crate::tenancy;
 
 /// What a person may do in a Folder.
@@ -214,11 +216,19 @@ impl Gate {
         let in_currency = filter.amount.as_ref().map(|range| range.currency.as_str());
         let least = filter.amount.as_ref().and_then(|range| range.from.as_ref());
         let most = filter.amount.as_ref().and_then(|range| range.to.as_ref());
+        let (any_label, any_paper) = (
+            filter.sensitivity.is_none(),
+            filter.paper_original.is_none(),
+        );
+        let label = filter.sensitivity.and_then(Recorded::answer);
+        let paper = filter.paper_original.and_then(Recorded::answer);
+        let today = details::today()?;
         let skip = (page - 1) * PER_PAGE;
         db::query!(
             tx,
             "SELECT d.id, d.title, t.id AS type_id, t.name AS type_name, d.reference, d.document_date,
                     round(d.amount, 2)::text AS amount, d.currency, d.expiry_date, d.event_date,
+                    d.sensitivity, d.paper_original, coalesce(d.expiry_date < {today}, false) AS expired,
                     count(*) OVER () AS total
              FROM documents d
              JOIN folder_access({user}) a ON a.folder_id = d.folder_id
@@ -247,6 +257,10 @@ impl Gate {
                AND ({in_currency}::text IS NULL OR d.currency = {in_currency})
                AND ({least}::numeric IS NULL OR d.amount >= {least})
                AND ({most}::numeric IS NULL OR d.amount <= {most})
+               AND ({any_label}::boolean OR d.sensitivity IS NOT DISTINCT FROM {label}::text)
+               AND ({any_paper}::boolean OR d.paper_original IS NOT DISTINCT FROM {paper}::text)
+               AND ({filter.expired}::boolean IS NULL
+                    OR coalesce(d.expiry_date < {today}, false) = {filter.expired})
                AND ({filter.reference}::text IS NULL
                     OR position(lower({filter.reference}::text) IN lower(d.reference)) > 0)
                AND ({wanted.text}::text IS NULL
@@ -286,6 +300,10 @@ pub(crate) struct DetailsRow {
     pub currency: Option<String>,
     pub expiry_date: Option<Date>,
     pub event_date: Option<Date>,
+    pub paper_original: Option<PaperOriginal>,
+    pub paper_location: Option<String>,
+    pub paper_keeper: Option<String>,
+    pub sensitivity: Option<Sensitivity>,
     #[db(json)]
     pub type_details: Map<String, Value>,
     pub details_revision: i32,
@@ -298,7 +316,8 @@ pub(crate) async fn details(
     Ok(db::query!(
         tx,
         "SELECT title, document_type_id, reference, document_date, round(amount, 2)::text AS amount,
-                currency, expiry_date, event_date, type_details, details_revision
+                currency, expiry_date, event_date, paper_original, paper_location, paper_keeper,
+                sensitivity, type_details, details_revision
          FROM documents
          WHERE id = {document} AND folder_id IS NOT NULL AND trashed_at IS NULL"
     )

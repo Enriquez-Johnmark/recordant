@@ -29,8 +29,9 @@ use serde_json::{Value, json};
 
 use crate::abilities::{Abilities, Ability};
 use crate::access::Level;
+use crate::sensitivity::Sensitivity;
 use crate::trash::{Category, DeletedVersion};
-use crate::versions::State;
+use crate::versions::{Labels, State};
 use crate::{details, document_types, mfa, sessions, tenancy};
 
 /// Who sent or accepted an invitation, as its entry records it.
@@ -111,6 +112,8 @@ pub enum Event<'a> {
         standard: &'a details::Standard,
         /// The values of the type's fields given at filing (D-153).
         details: &'a Value,
+        /// Version 1's labels (W2.6, D-157).
+        labels: &'a Labels,
     },
     /// A filed Document's title, details or type changed (W2.5, D-156):
     /// the old and new values of only what changed.
@@ -142,6 +145,13 @@ pub enum Event<'a> {
         number: i32,
         reason: &'a str,
         note: Option<&'a str>,
+    },
+    /// A Version's revision label or issue status changed (W2.6, D-157).
+    VersionLabelsChanged {
+        version: Ulid,
+        number: i32,
+        old: &'a Labels,
+        new: &'a Labels,
     },
     /// A Document was moved to Trash, or back (W2.10, D-155).
     DocumentTrashed { document: Ulid, trashed: bool },
@@ -223,6 +233,14 @@ pub enum Event<'a> {
         document_type: Ulid,
         old: Vec<String>,
         new: Vec<String>,
+    },
+    /// The Folder a sensitivity label suggests when filing was chosen,
+    /// changed or cleared (W2.6, D-157). By id alone: an admin may not know
+    /// the name of a Confidential folder another admin chose.
+    SuggestedFolderChanged {
+        sensitivity: Sensitivity,
+        old: Option<Ulid>,
+        new: Option<Ulid>,
     },
     /// A Folder was created (W2.7).
     FolderCreated {
@@ -357,6 +375,7 @@ impl Event<'_> {
                 title,
                 standard,
                 details,
+                labels,
             } => (
                 "document.filed",
                 "document",
@@ -372,6 +391,12 @@ impl Event<'_> {
                     "amount": standard.amount,
                     "expiry_date": standard.expiry_date,
                     "event_date": standard.event_date,
+                    "paper_original": standard.paper.original,
+                    "paper_location": standard.paper.location,
+                    "paper_keeper": standard.paper.keeper,
+                    "sensitivity": standard.sensitivity,
+                    "revision_label": labels.revision_label,
+                    "issue_status": labels.issue_status,
                     "details": details,
                 }),
             ),
@@ -424,6 +449,17 @@ impl Event<'_> {
                     "reason": reason,
                     "note": note,
                 }),
+            ),
+            Self::VersionLabelsChanged {
+                version,
+                number,
+                old,
+                new,
+            } => (
+                "version.labels_changed",
+                "version",
+                Some(*version),
+                json!({ "number": number, "old": old, "new": new }),
             ),
             Self::DocumentTrashed { document, trashed } => (
                 if *trashed {
@@ -490,6 +526,16 @@ impl Event<'_> {
                     "sha256": deleted.sha256,
                     "size": deleted.size,
                 }),
+            ),
+            Self::SuggestedFolderChanged {
+                sensitivity,
+                old,
+                new,
+            } => (
+                "sensitivity.suggested_folder_changed",
+                "sensitivity",
+                None,
+                json!({ "sensitivity": sensitivity, "old_folder_id": old, "new_folder_id": new }),
             ),
             Self::DocumentTypeCreated {
                 document_type,

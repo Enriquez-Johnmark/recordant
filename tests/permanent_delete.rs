@@ -545,6 +545,15 @@ async fn a_versions_erasure_blanks_only_its_own_entries(app: Application) -> lar
         .await
     })
     .await?;
+    // Revision labels are typed too, and go with their Version (W2.6).
+    for (version, label) in [(v1, "Rev KEPT"), (v3.id, "Rev ERASED")] {
+        app.post(format!("/versions/{version}/labels"))
+            .acting_as(maria)
+            .with_session(in_a(&office))
+            .form([("revision_label", label)])
+            .await
+            .assert_redirect();
+    }
     for version in [v1, v3.id] {
         app.post(format!(
             "/versions/{version}/{}",
@@ -576,6 +585,10 @@ async fn a_versions_erasure_blanks_only_its_own_entries(app: Application) -> lar
     assert!(
         !text.contains("juan-dela-cruz"),
         "the file's name is still in the log: {text}"
+    );
+    assert!(
+        !text.contains("Rev ERASED") && text.contains("Rev KEPT"),
+        "one label goes, the other stays: {text}"
     );
     assert!(
         text.contains("lease.pdf"),

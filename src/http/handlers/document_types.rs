@@ -2,7 +2,8 @@
 //! retired ones too, and adds, renames, retires, restores and deletes types
 //! and their fields. Admins only (403 for anyone else); another company's
 //! type or field is not found (404). No password re-entry: a type changes
-//! nobody's access.
+//! nobody's access. The Folder each sensitivity label suggests when filing
+//! is chosen here too (W2.6, D-157).
 
 use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
@@ -13,6 +14,7 @@ use laravel::validation::invalid;
 use crate::abilities::{self, Ability};
 use crate::document_types::{self, Kind};
 use crate::models::User;
+use crate::sensitivity::{self, Sensitivity};
 use crate::tenancy;
 
 #[laravel::query]
@@ -27,7 +29,13 @@ pub async fn index(
     Query(selection): Query<Selection>,
 ) -> laravel::Result<Page> {
     let access = abilities::require(&session, user.id, Ability::Admin).await?;
-    let types = tenancy::within(access.company, async |tx| document_types::all(tx).await).await?;
+    let (types, folders, suggestions) = tenancy::within(access.company, async |tx| {
+        let types = document_types::all(tx).await?;
+        let folders = sensitivity::choices(tx, user.id).await?;
+        let suggestions = sensitivity::suggestions(tx, &folders).await?;
+        Ok((types, folders, suggestions))
+    })
+    .await?;
     // A type the company does not have is passed over, as if not asked for.
     let selected = selection
         .selected
@@ -38,6 +46,8 @@ pub async fn index(
             document_types => types,
             selected => selected,
             currencies => document_types::CURRENCIES,
+            folders => folders,
+            suggestions => suggestions,
         },
     ))
 }
@@ -52,15 +62,29 @@ pub struct TypeForm {
     aliases: Vec<String>,
     #[validate(required, one_of("official", "draft"))]
     default_file_as: String,
+    /// The sensitivity label filing starts with (W2.6, D-157).
+    #[serde(default)]
+    default_sensitivity: Option<Sensitivity>,
+    #[serde(default)]
+    #[validate(each(max_length(1000)))]
+    issue_statuses: Vec<String>,
+    #[serde(default)]
+    usually_on_paper: bool,
+    #[serde(default)]
+    usually_expires: bool,
 }
 
 impl TypeForm {
-    fn settings(&self) -> laravel::Result<document_types::Settings> {
-        Ok(document_types::settings(
-            &self.name,
-            &self.aliases,
-            &self.default_file_as,
-        )?)
+    fn settings(self) -> laravel::Result<document_types::Settings> {
+        Ok(document_types::settings(&document_types::Settings {
+            name: self.name,
+            aliases: self.aliases,
+            default_file_as: self.default_file_as,
+            default_sensitivity: self.default_sensitivity,
+            issue_statuses: self.issue_statuses,
+            usually_on_paper: self.usually_on_paper,
+            usually_expires: self.usually_expires,
+        })?)
     }
 }
 
@@ -251,4 +275,31 @@ pub async fn reorder_fields(
     document_types::reorder_fields(access.company, user.id, id, &order).await?;
     inertia::flash("status", "Fields reordered.")?;
     Ok(to_type(id))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct SuggestedFolder {
+    sensitivity: Sensitivity,
+    /// The Folder to suggest; blank for none.
+    #[serde(default)]
+    #[validate(max_length(26))]
+    folder: Option<String>,
+}
+
+/// The Folder a sensitivity label suggests when filing (W2.6, D-157).
+pub async fn suggest_folder(
+    user: Authenticated<User>,
+    session: Session,
+    Valid(form): Valid<SuggestedFolder>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    let folder = match form.folder.as_deref().map(str::parse::<Ulid>) {
+        None => None,
+        Some(Ok(folder)) => Some(folder),
+        Some(Err(_)) => invalid!(folder => sensitivity::NOT_A_CHOICE),
+    };
+    sensitivity::suggest(access.company, user.id, form.sensitivity, folder).await?;
+    inertia::flash("status", "Suggested Folder saved.")?;
+    Ok(Redirect::back())
 }

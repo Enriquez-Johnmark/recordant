@@ -17,18 +17,24 @@
 use std::collections::BTreeMap;
 
 use laravel::db::{self, Transaction};
+use laravel::prelude::*;
 use laravel::str::Ulid;
 use laravel::time::civil::Date;
 use laravel::validation::{InvalidInput, Sometimes, invalid};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::access::{self, Level};
 use crate::activity::{self, Event};
 use crate::document_types::{self, CURRENCIES, DocumentType, Field};
+use crate::sensitivity::Sensitivity;
 
 /// What a save from an older page is told.
 pub const STALE: &str = "Someone changed these details meanwhile. Reload the page and try again.";
+
+/// What a place or a keeper is told without a paper original to go with it.
+pub const PAPER_NOT_KEPT: &str =
+    "Say that the paper original is kept to record where it is or who keeps it.";
 
 /// The years a date may be in: far enough for any record, and close enough
 /// to catch a year typed as 0206 (D-156).
@@ -42,6 +48,27 @@ pub struct Amount {
     pub currency: String,
 }
 
+/// Whether the company keeps the paper a Document was scanned from (D-026,
+/// D-157).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum PaperOriginal {
+    Kept,
+    /// The company does not have one.
+    None,
+}
+
+/// What is known of a Document's paper original. Nobody has said, when
+/// `original` is none.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Paper {
+    pub original: Option<PaperOriginal>,
+    /// Where it is, for one that is kept.
+    pub location: Option<String>,
+    /// Who keeps it: any name, as they may have no account.
+    pub keeper: Option<String>,
+}
+
 /// The details every Document can have, whatever its type (D-071).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Standard {
@@ -50,6 +77,9 @@ pub struct Standard {
     pub amount: Option<Amount>,
     pub expiry_date: Option<Date>,
     pub event_date: Option<Date>,
+    /// The paper original and the sensitivity label (W2.6, D-157).
+    pub paper: Paper,
+    pub sensitivity: Option<Sensitivity>,
 }
 
 /// The standard details as a form sent them: `None` for one it left out,
@@ -63,12 +93,16 @@ pub struct Sent<'a> {
     pub currency: Option<&'a str>,
     pub expiry_date: Option<Option<&'a str>>,
     pub event_date: Option<Option<&'a str>>,
+    pub paper_original: Option<Option<PaperOriginal>>,
+    pub paper_location: Option<Option<&'a str>>,
+    pub paper_keeper: Option<Option<&'a str>>,
+    pub sensitivity: Option<Option<Sensitivity>>,
 }
 
 impl Standard {
     /// These details with what the form sent: a detail it left out stays as
     /// it is, one sent blank is cleared. A message for each that does not fit
-    /// goes to `errors` under its own name. The reference's length is the
+    /// goes to `errors` under its own name. How long a text may be is the
     /// form's rule.
     #[must_use]
     pub fn with(&self, sent: Sent<'_>, errors: &mut InvalidInput) -> Self {
@@ -112,8 +146,50 @@ impl Standard {
                 sent.event_date,
                 errors,
             ),
+            paper: self.paper.with(sent, errors),
+            sensitivity: sent.sensitivity.unwrap_or(self.sensitivity),
         }
     }
+}
+
+impl Paper {
+    fn with(&self, sent: Sent<'_>, errors: &mut InvalidInput) -> Self {
+        let original = sent.paper_original.unwrap_or(self.original);
+        let (location, keeper) = (
+            sent.paper_location.and_then(filled),
+            sent.paper_keeper.and_then(filled),
+        );
+        if original != Some(PaperOriginal::Kept) {
+            // Only a paper that is kept is somewhere, or with someone. Where
+            // it was goes with the answer; anything typed now is not dropped
+            // without a word.
+            if location.or(keeper).is_some() {
+                errors.add("paper_original", PAPER_NOT_KEPT);
+            }
+            return Self {
+                original,
+                ..Self::default()
+            };
+        }
+        let text = |sent: Option<_>, typed: Option<&str>, before: &Option<String>| match sent {
+            None => before.clone(),
+            Some(_) => typed.map(str::to_owned),
+        };
+        Self {
+            original,
+            location: text(sent.paper_location, location, &self.location),
+            keeper: text(sent.paper_keeper, keeper, &self.keeper),
+        }
+    }
+}
+
+/// Today's date in Manila (D-063).
+///
+/// # Errors
+///
+/// Returns an error when the time zone is not known.
+pub(crate) fn today() -> laravel::Result<Date> {
+    Ok(laravel::now().in_tz("Asia/Manila")?.date())
 }
 
 fn filled(text: Option<&str>) -> Option<&str> {
@@ -193,6 +269,12 @@ pub struct Changes {
     expiry_date: Sometimes<Option<String>>,
     #[validate(max_length(30))]
     event_date: Sometimes<Option<String>>,
+    paper_original: Sometimes<Option<PaperOriginal>>,
+    #[validate(max_length(255))]
+    paper_location: Sometimes<Option<String>>,
+    #[validate(max_length(255))]
+    paper_keeper: Sometimes<Option<String>>,
+    sensitivity: Sometimes<Option<Sensitivity>>,
     /// The values of the type's fields, by field id, as typed (D-153).
     #[serde(default)]
     #[validate(each(max_length(1000)))]
@@ -215,6 +297,10 @@ impl Changes {
             currency: self.currency.as_deref(),
             expiry_date: sent(&self.expiry_date),
             event_date: sent(&self.event_date),
+            paper_original: self.paper_original.present().copied(),
+            paper_location: sent(&self.paper_location),
+            paper_keeper: sent(&self.paper_keeper),
+            sensitivity: self.sensitivity.present().copied(),
         }
     }
 }
@@ -255,6 +341,26 @@ impl Change {
             json!(new.expiry_date),
         );
         change.note("event_date", json!(old.event_date), json!(new.event_date));
+        change.note(
+            "paper_original",
+            json!(old.paper.original),
+            json!(new.paper.original),
+        );
+        change.note(
+            "paper_location",
+            json!(old.paper.location),
+            json!(new.paper.location),
+        );
+        change.note(
+            "paper_keeper",
+            json!(old.paper.keeper),
+            json!(new.paper.keeper),
+        );
+        change.note(
+            "sensitivity",
+            json!(old.sensitivity),
+            json!(new.sensitivity),
+        );
         let (from, to) = (&before.document_type, &after.document_type);
         if from.id != to.id {
             change.note("type_id", json!(from.id), json!(to.id));
@@ -310,6 +416,9 @@ pub struct Details {
     pub type_id: Ulid,
     pub type_name: String,
     pub standard: Standard,
+    /// Whether its expiry date has passed (D-038, D-157): from the day after
+    /// it, in Manila. Worked out when read, and apart from the Version state.
+    pub expired: bool,
     /// The type's fields in order: those still asked for, and a retired one
     /// only where the Document has a value for it.
     pub fields: Vec<FieldValue>,
@@ -331,6 +440,7 @@ pub async fn of(company: Ulid, user: i64, document: Ulid) -> laravel::Result<Det
             standard,
             values,
         } = held;
+        let today = today()?;
         Ok(Details {
             document,
             revision,
@@ -338,6 +448,7 @@ pub async fn of(company: Ulid, user: i64, document: Ulid) -> laravel::Result<Det
             title,
             type_id: document_type.id,
             type_name: document_type.name,
+            expired: standard.expiry_date.is_some_and(|expiry| expiry < today),
             standard,
             fields: document_type
                 .fields
@@ -373,6 +484,12 @@ async fn held(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<(Held
                 .map(|(amount, currency)| Amount { amount, currency }),
             expiry_date: row.expiry_date,
             event_date: row.event_date,
+            paper: Paper {
+                original: row.paper_original,
+                location: row.paper_location,
+                keeper: row.paper_keeper,
+            },
+            sensitivity: row.sensitivity,
         },
         values: row.type_details,
     };
@@ -460,6 +577,7 @@ async fn save(tx: &mut Transaction<'_>, document: Ulid, held: &Held) -> laravel:
         .map(|a| (a.amount.as_str(), a.currency.as_str()))
         .unzip();
     let values = json!(held.values);
+    let paper = &standard.paper;
     db::query!(
         tx,
         "UPDATE documents
@@ -467,7 +585,9 @@ async fn save(tx: &mut Transaction<'_>, document: Ulid, held: &Held) -> laravel:
              type_details = {values}::jsonb, reference = {standard.reference},
              document_date = {standard.document_date}, amount = {amount}::text::numeric,
              currency = {currency}, expiry_date = {standard.expiry_date},
-             event_date = {standard.event_date}, updated_at = now()
+             event_date = {standard.event_date}, paper_original = {paper.original},
+             paper_location = {paper.location}, paper_keeper = {paper.keeper},
+             sensitivity = {standard.sensitivity}, updated_at = now()
          WHERE id = {document}"
     )
     .update()

@@ -215,8 +215,12 @@ async fn a_change_in_one_company_leaves_the_other_alone(app: Application) -> lar
     assert_eq!(
         changed[0].2,
         json!({
-            "old": { "name": "Invoice (purchase)", "aliases": [], "default_file_as": "official" },
-            "new": { "name": "Supplier invoice", "aliases": ["SI", "Bill"], "default_file_as": "draft" },
+            "old": { "name": "Invoice (purchase)", "aliases": [], "default_file_as": "official",
+                     "default_sensitivity": "confidential", "issue_statuses": [],
+                     "usually_on_paper": false, "usually_expires": false },
+            "new": { "name": "Supplier invoice", "aliases": ["SI", "Bill"], "default_file_as": "draft",
+                     "default_sensitivity": null, "issue_statuses": [],
+                     "usually_on_paper": false, "usually_expires": false },
         })
     );
     assert!(logged(b, "document_type.changed").await?.is_empty());
@@ -311,7 +315,9 @@ async fn names_and_aliases_are_checked_with_a_message(app: Application) -> larav
         vec![(
             id,
             pair.both.id,
-            json!({ "name": "Delivery note", "aliases": ["DN", "Packing list"], "default_file_as": "official" })
+            json!({ "name": "Delivery note", "aliases": ["DN", "Packing list"], "default_file_as": "official",
+                    "default_sensitivity": null, "issue_statuses": [],
+                    "usually_on_paper": false, "usually_expires": false })
         )]
     );
     // A rename may not take another type's alias either.
@@ -764,10 +770,26 @@ async fn names_and_lists_are_tidied(_app: Application) -> laravel::Result<()> {
             .map(|item| (*item).to_owned())
             .collect::<Vec<_>>()
     };
-    let settings = app::document_types::settings(" Waybill ", &list(&[" DN ", "", "  "]), "draft")
-        .map_err(laravel::Error::from)?;
+    let settings = app::document_types::settings(&app::document_types::Settings {
+        name: " Waybill ".to_owned(),
+        aliases: list(&[" DN ", "", "  "]),
+        default_file_as: "draft".to_owned(),
+        default_sensitivity: Some(app::sensitivity::Sensitivity::Internal),
+        issue_statuses: list(&[" For Approval", " ", "As-Built "]),
+        usually_on_paper: true,
+        usually_expires: false,
+    })
+    .map_err(laravel::Error::from)?;
     assert_eq!(settings.name, "Waybill");
     assert_eq!(settings.aliases, vec!["DN".to_owned()]);
+    assert_eq!(settings.issue_statuses, list(&["For Approval", "As-Built"]));
+    // The rest is as it was typed.
+    assert_eq!(settings.default_file_as, "draft");
+    assert_eq!(
+        settings.default_sensitivity,
+        Some(app::sensitivity::Sensitivity::Internal)
+    );
+    assert!(settings.usually_on_paper && !settings.usually_expires);
     let field = app::document_types::field_settings(
         " Route ",
         app::document_types::Kind::Choice,
@@ -776,5 +798,117 @@ async fn names_and_lists_are_tidied(_app: Application) -> laravel::Result<()> {
     .map_err(laravel::Error::from)?;
     assert_eq!(field.label, "Route");
     assert_eq!(field.options, list(&["North", "South"]));
+    Ok(())
+}
+
+/// W2.6 (D-157): a type's default sensitivity label, issue statuses and two
+/// hints are set with its other settings, checked with a message, and logged
+/// with them.
+#[laravel::test]
+async fn a_type_sets_its_label_issue_statuses_and_hints(app: Application) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let a = pair.a.company;
+    let waybill = pair.a.document_types[0];
+    let save = async |uri: String, fields: Vec<(&'static str, String)>| {
+        let mut form = vec![
+            ("name", "Drawing".to_owned()),
+            ("default_file_as", "official".to_owned()),
+        ];
+        form.extend(fields);
+        app.post(uri)
+            .acting_as(&pair.both)
+            .with_session(working_in(a))
+            .from("/document-types")
+            .form(form)
+            .await
+    };
+    let stored = async |id: Ulid| -> laravel::Result<Option<Value>> {
+        db::query!(
+            "SELECT jsonb_build_array(default_sensitivity, issue_statuses, usually_on_paper, usually_expires)
+             FROM document_types WHERE id = {id}"
+        )
+        .scalar()
+        .await
+    };
+    let to_type = |id: Ulid| format!("/document-types/{id}");
+    // A type of the company's own starts with none of them.
+    assert_eq!(
+        stored(waybill).await?,
+        Some(json!([null, [], false, false]))
+    );
+
+    save(
+        to_type(waybill),
+        vec![
+            ("default_sensitivity", "internal".to_owned()),
+            ("issue_statuses[]", " For Approval ".to_owned()),
+            ("issue_statuses[]", "As-Built".to_owned()),
+            ("usually_on_paper", "true".to_owned()),
+            ("usually_expires", "true".to_owned()),
+        ],
+    )
+    .await
+    .assert_redirect_to(format!("/document-types?type={waybill}"));
+    let set = json!(["internal", ["For Approval", "As-Built"], true, true]);
+    assert_eq!(stored(waybill).await?, Some(set.clone()));
+    let entries = logged(a, "document_type.changed").await?;
+    assert_eq!(entries.len(), 1);
+    let (old, new) = (&entries[0].2["old"], &entries[0].2["new"]);
+    assert_eq!(old["default_sensitivity"], Value::Null);
+    assert_eq!(new["default_sensitivity"], json!("internal"));
+    assert_eq!(new["issue_statuses"], json!(["For Approval", "As-Built"]));
+    assert_eq!(new["usually_on_paper"], json!(true));
+    assert_eq!(new["usually_expires"], json!(true));
+
+    // A new type takes them as well.
+    save(
+        "/document-types".to_owned(),
+        vec![
+            ("name", "Plan set".to_owned()),
+            ("default_sensitivity", "sensitive_personal".to_owned()),
+            ("issue_statuses[]", "For Information".to_owned()),
+            ("usually_expires", "true".to_owned()),
+        ],
+    )
+    .await
+    .assert_redirect();
+    let plan = type_named(a, "Plan set").await?;
+    assert_eq!(
+        stored(plan.expect("the new type")).await?,
+        Some(json!([
+            "sensitive_personal",
+            ["For Information"],
+            false,
+            true
+        ]))
+    );
+
+    // What does not fit is told, and nothing is saved.
+    let status = |text: String| ("issue_statuses[]", text);
+    let many = (0..21).map(|i| status(format!("Status {i}"))).collect();
+    for (fields, key, message) in [
+        (many, "issue_statuses", "Give at most 20 issue statuses."),
+        (
+            vec![status("s".repeat(101))],
+            "issue_statuses",
+            "Keep each issue status to 100 characters.",
+        ),
+        (
+            vec![status("As-Built".into()), status("as-built".into())],
+            "issue_statuses",
+            "“as-built” is listed twice.",
+        ),
+    ] {
+        save(to_type(waybill), fields)
+            .await
+            .assert_invalid_messages(&[(key, message)]);
+    }
+    save(
+        to_type(waybill),
+        vec![("default_sensitivity", "secret".to_owned())],
+    )
+    .await
+    .assert_invalid(&["default_sensitivity"]);
+    assert_eq!(stored(waybill).await?, Some(set));
     Ok(())
 }

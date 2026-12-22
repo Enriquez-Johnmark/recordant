@@ -783,3 +783,121 @@ async fn filing_keeps_the_standard_details(app: Application) -> laravel::Result<
     );
     Ok(())
 }
+
+/// W2.6 (D-157): filing keeps the paper original, the sensitivity label and
+/// Version 1's labels, and its entry holds them. The label is what the
+/// person chose, never the type's default put in for them.
+#[laravel::test]
+async fn filing_keeps_the_paper_original_and_labels(app: Application) -> laravel::Result<()> {
+    let (alice, items, acme) = inbox_with("alice@acme.test", "acme", 3).await?;
+    let general = fixtures::general(acme).await?;
+    let (drawing, _) = fixtures::custom_type(acme, "Drawing", "Sheet").await?;
+    db::query!(
+        "UPDATE document_types SET default_sensitivity = 'internal',
+                issue_statuses = ARRAY['For Approval', 'As-Built'] WHERE id = {drawing}"
+    )
+    .update()
+    .await?;
+    let post = async |document: Ulid, fields: &[(&'static str, &str)]| {
+        let mut form = filing(acme, general).await;
+        form[0].1 = drawing.to_string();
+        form.retain(|(key, _)| fields.iter().all(|(sent, _)| sent != key));
+        form.extend(
+            fields
+                .iter()
+                .map(|(key, value)| (*key, (*value).to_owned())),
+        );
+        app.post(format!("/inbox/{document}/file"))
+            .acting_as(&alice)
+            .from("/inbox")
+            .form(form)
+            .await
+    };
+    let kept = async |document: Ulid| -> laravel::Result<Option<Value>> {
+        db::query!(
+            "SELECT jsonb_build_object('paper_original', d.paper_original, 'paper_location', d.paper_location,
+                        'paper_keeper', d.paper_keeper, 'sensitivity', d.sensitivity,
+                        'revision_label', s.revision_label, 'issue_status', s.issue_status)
+             FROM documents d JOIN version_states s ON s.document_id = d.id
+             WHERE d.id = {document} AND d.status = 'filed'"
+        )
+        .scalar()
+        .await
+    };
+    let (first, second, third) = (items[0].1, items[1].1, items[2].1);
+
+    let invoice = fixtures::preset_type(acme, "purchase_invoice")
+        .await?
+        .to_string();
+    let long = "x".repeat(51);
+    for (fields, key) in [
+        (vec![("issue_status", "For Construction")], "issue_status"),
+        // The purchase invoice has no issue statuses.
+        (
+            vec![
+                ("document_type", invoice.as_str()),
+                ("issue_status", "As-Built"),
+            ],
+            "issue_status",
+        ),
+        (vec![("revision_label", long.as_str())], "revision_label"),
+        (vec![("paper_original", "lost")], "paper_original"),
+        (vec![("paper_location", "Cabinet B")], "paper_original"),
+        (
+            vec![("paper_original", "none"), ("paper_keeper", "Ana")],
+            "paper_original",
+        ),
+        (vec![("sensitivity", "secret")], "sensitivity"),
+    ] {
+        post(first, &fields).await.assert_invalid(&[key]);
+    }
+    app.assert_database_has("documents", json!({ "id": first, "status": "inbox" }))
+        .await;
+
+    post(
+        first,
+        &[
+            ("paper_original", "kept"),
+            ("paper_location", " Cabinet B, drawer 2 "),
+            ("paper_keeper", "Ana Reyes"),
+            ("sensitivity", "sensitive_personal"),
+            ("revision_label", "Rev A"),
+            ("issue_status", "For Approval"),
+        ],
+    )
+    .await
+    .assert_redirect();
+    let expected = json!({
+        "paper_original": "kept", "paper_location": "Cabinet B, drawer 2",
+        "paper_keeper": "Ana Reyes", "sensitivity": "sensitive_personal",
+        "revision_label": "Rev A", "issue_status": "For Approval",
+    });
+    assert_eq!(kept(first).await?, Some(expected.clone()));
+    assert_eq!(first_version(first).await?.0, "official");
+    let payload: Option<Value> = db::query!(
+        "SELECT p.payload FROM activity_log l JOIN activity_payloads p ON p.entry_id = l.id
+         WHERE l.action = 'document.filed' AND l.subject_id = {first}"
+    )
+    .scalar()
+    .await?;
+    let payload = payload.expect("a payload");
+    for (name, value) in expected.as_object().expect("an object") {
+        assert_eq!(&payload[name], value, "{name}");
+    }
+
+    // None of them is required, and a label left blank stays blank though
+    // the type has a default.
+    let nothing = json!({
+        "paper_original": null, "paper_location": null, "paper_keeper": null,
+        "sensitivity": null, "revision_label": null, "issue_status": null,
+    });
+    post(second, &[("sensitivity", "")]).await.assert_redirect();
+    assert_eq!(kept(second).await?, Some(nothing.clone()));
+    let mut without = nothing;
+    without["paper_original"] = json!("none");
+    post(third, &[("paper_original", "none")])
+        .await
+        .assert_redirect();
+    assert_eq!(kept(third).await?, Some(without));
+    Ok(())
+}

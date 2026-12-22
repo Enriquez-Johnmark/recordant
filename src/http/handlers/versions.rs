@@ -1,13 +1,14 @@
 //! Version states (W2.2, D-150): marking a Version Official, which also
 //! restores a Superseded or Withdrawn one, and withdrawing the Official with
-//! a reason. Both need Manage on the Document's Folder; the buttons come
-//! with the Document page (W2.13).
+//! a reason. Both need Manage on the Document's Folder. A Version's revision
+//! label and issue status (W2.6, D-157) need Contribute for a Draft and
+//! Manage for any other. The buttons come with the Document page (W2.13).
 
 use laravel::auth::Authenticated;
 use laravel::inertia;
 use laravel::prelude::*;
 use laravel::str::Ulid;
-use laravel::validation::invalid;
+use laravel::validation::{Sometimes, invalid};
 
 use crate::abilities::{self, Ability};
 use crate::models::User;
@@ -62,5 +63,31 @@ pub async fn withdraw(
     let note = form.note.as_deref();
     let folder = versions::withdraw(access.company, user.id, version, reason, note).await?;
     inertia::flash("status", "Version withdrawn.")?;
+    Ok(Redirect::to(format!("/folders?folder={folder}")))
+}
+
+/// A label the form leaves out stays; one it sends blank is cleared.
+#[laravel::input]
+#[validate(authenticated)]
+pub struct Labelling {
+    #[validate(max_length(50))]
+    revision_label: Sometimes<Option<String>>,
+    #[validate(max_length(100))]
+    issue_status: Sometimes<Option<String>>,
+}
+
+pub async fn label(
+    user: Authenticated<User>,
+    session: Session,
+    Params(version): Params<Ulid>,
+    Valid(form): Valid<Labelling>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let labels = versions::SentLabels {
+        revision_label: form.revision_label.present().map(Option::as_deref),
+        issue_status: form.issue_status.present().map(Option::as_deref),
+    };
+    let folder = versions::label(access.company, user.id, version, labels).await?;
+    inertia::flash("status", "Version labels saved.")?;
     Ok(Redirect::to(format!("/folders?folder={folder}")))
 }

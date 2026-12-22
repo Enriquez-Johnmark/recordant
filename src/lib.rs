@@ -22,6 +22,7 @@ pub mod reentry;
 pub mod roles;
 pub mod routes;
 pub mod security;
+pub mod sensitivity;
 pub mod sessions;
 pub mod storage;
 pub mod tenancy;

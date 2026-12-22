@@ -10,6 +10,9 @@
 //! entry in the same transaction. A later Version starts as a Draft and
 //! records the number of the Official it was added against (`based_on`).
 //!
+//! Its revision label and issue status live beside it too (W2.6, D-157):
+//! [`label`] changes them, and they say nothing about its state.
+//!
 //! A Version that is not Official can go to Trash and back (W2.10, D-155),
 //! keeping its state; in Trash it is a 404 to everything else here.
 //! `src/trash.rs` lists what is in Trash and deletes it permanently.
@@ -24,9 +27,11 @@
 use laravel::db::{self, Transaction};
 use laravel::str::{self, Ulid};
 use laravel::validation::invalid;
+use serde::Serialize;
 
 use crate::access::{self, Level};
 use crate::activity::{self, Event};
+use crate::document_types;
 use crate::storage::Stored;
 
 /// A Version just recorded.
@@ -152,10 +157,26 @@ pub const OFFICIAL_STAYS: &str =
 /// What moving a Document's last Version to Trash alone is told (D-155).
 pub const LAST_STAYS: &str = "This is the only Version of the Document that is not in Trash. Move the whole Document to Trash instead.";
 
+/// What a Version is marked with (W2.6, D-157, D-035). Neither label has to
+/// do with its state.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Labels {
+    /// The company's own name for this revision, such as "Rev B".
+    pub revision_label: Option<String>,
+    /// One of the issue statuses its Document type has, such as "For
+    /// Construction".
+    pub issue_status: Option<String>,
+}
+
+/// What an issue status the Document's type does not have is told.
+pub const NO_SUCH_STATUS: &str = "Choose the issue status from the list.";
+
 #[derive(db::FromRow)]
 struct StateRow {
     version_id: Ulid,
     number: i32,
+    revision_label: Option<String>,
+    issue_status: Option<String>,
     state: String,
     in_trash: bool,
     created_by: Option<i64>,
@@ -165,6 +186,7 @@ struct StateRow {
 struct Held {
     number: i32,
     state: State,
+    labels: Labels,
     in_trash: bool,
     created_by: Option<i64>,
     /// Another Version of the Document is outside Trash.
@@ -179,7 +201,7 @@ struct Held {
 async fn hold(tx: &mut Transaction<'_>, document: Ulid, version: Ulid) -> laravel::Result<Held> {
     let rows = db::query!(
         tx,
-        "SELECT s.version_id, v.number, s.state, s.trashed_at IS NOT NULL AS in_trash, v.created_by
+        "SELECT s.version_id, v.number, s.revision_label, s.issue_status, s.state, s.trashed_at IS NOT NULL AS in_trash, v.created_by
          FROM version_states s
          JOIN versions v ON v.company_id = s.company_id AND v.id = s.version_id
          WHERE s.document_id = {document}
@@ -202,6 +224,10 @@ async fn hold(tx: &mut Transaction<'_>, document: Ulid, version: Ulid) -> larave
     Ok(Held {
         number: row.number,
         state,
+        labels: Labels {
+            revision_label: row.revision_label.clone(),
+            issue_status: row.issue_status.clone(),
+        },
         in_trash: row.in_trash,
         created_by: row.created_by,
         others: rows
@@ -399,6 +425,123 @@ pub async fn withdraw(
         Ok(folder)
     })
     .await
+}
+
+/// Labels as a form sent them: `None` for one it left out, which stays, and
+/// `Some(None)` for one it sent blank, which is cleared.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SentLabels<'a> {
+    pub revision_label: Option<Option<&'a str>>,
+    pub issue_status: Option<Option<&'a str>>,
+}
+
+/// Change the labels of `version`. One Activity log entry holds the old and
+/// new ones; a save that changes nothing writes nothing. Returns the Folder
+/// the Document is in.
+///
+/// # Errors
+///
+/// 404 when the person cannot open the Document, or the Version is in Trash;
+/// 403 unless they contribute to its Folder, and manage it when the Version
+/// is no longer a Draft; a validation error on `issue_status` for one the
+/// Document's type does not have, unless the Version has it already; or the
+/// database's error.
+pub async fn label(
+    company: Ulid,
+    actor: i64,
+    version: Ulid,
+    sent: SentLabels<'_>,
+) -> laravel::Result<Ulid> {
+    access::within(company, actor, async |tx, gate| {
+        let document = document_of(tx, version, false).await?;
+        let folder = gate.document(tx, document, Level::Contribute).await?;
+        let held = hold(tx, document, version).await?;
+        if held.in_trash {
+            laravel::abort!(404)
+        }
+        if held.state != State::Draft {
+            gate.folder(tx, folder, Level::Manage).await?;
+        }
+        let old = held.labels;
+        let changed = |sent: Option<Option<&str>>, before: &Option<String>| match sent {
+            None => before.clone(),
+            Some(text) => text.map(str::to_owned),
+        };
+        let new = Labels {
+            revision_label: changed(sent.revision_label, &old.revision_label),
+            issue_status: changed(sent.issue_status, &old.issue_status),
+        };
+        if new == old {
+            return Ok(folder);
+        }
+        // One it has may stay though the type no longer has it.
+        if new.issue_status != old.issue_status
+            && let Some(status) = &new.issue_status
+            && !statuses(tx, document).await?.contains(status)
+        {
+            invalid!(issue_status => NO_SUCH_STATUS);
+        }
+        db::query!(
+            tx,
+            "UPDATE version_states
+             SET revision_label = {new.revision_label}, issue_status = {new.issue_status}
+             WHERE version_id = {version}"
+        )
+        .update()
+        .await?;
+        let event = Event::VersionLabelsChanged {
+            version,
+            number: held.number,
+            old: &old,
+            new: &new,
+        };
+        activity::record(tx, company, Some(actor), &event).await?;
+        Ok(folder)
+    })
+    .await
+}
+
+/// The issue statuses the type of the filed Document `document` has.
+async fn statuses(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<Vec<String>> {
+    let document_type = match access::details(tx, document).await? {
+        Some(details) => document_types::named(tx, details.document_type_id).await?,
+        None => None,
+    };
+    Ok(document_type.map_or_else(Vec::new, |t| t.issue_statuses))
+}
+
+/// Label Version 1 of `document` as it is filed (W2.6), in the filing's
+/// transaction, after the Document is marked filed. The filing's own entry
+/// holds the labels.
+///
+/// # Errors
+///
+/// An error when the Document has no Version 1 that is a Draft, or the
+/// database's error; either way the filing rolls back.
+pub async fn file_with_labels(
+    tx: &mut Transaction<'_>,
+    document: Ulid,
+    labels: &Labels,
+) -> laravel::Result<()> {
+    if *labels == Labels::default() {
+        return Ok(());
+    }
+    let labelled = db::query!(
+        tx,
+        "UPDATE version_states s
+         SET revision_label = {labels.revision_label}, issue_status = {labels.issue_status}
+         FROM versions v
+         WHERE v.company_id = s.company_id AND v.id = s.version_id
+           AND s.document_id = {document} AND v.number = 1 AND s.state = 'draft'"
+    )
+    .update()
+    .await?;
+    if labelled != 1 {
+        return Err(laravel::Error::msg(
+            "the Document has no Version 1 to label",
+        ));
+    }
+    Ok(())
 }
 
 /// Make Version 1 of `document` Official as it is filed (D-036, D-150), in

@@ -306,6 +306,7 @@ async fn each_person_sees_only_what_their_role_and_documents_allow(
             title: "Lease, Unit 3B",
             standard: &Standard::default(),
             details: &json!({}),
+            labels: &app::versions::Labels::default(),
         };
         activity::record(tx, luzon, Some(rosa.id), &filing).await?;
         for (document, by) in [(sams_item, sam.id), (rosas_item, rosa.id)] {
@@ -346,6 +347,7 @@ async fn each_person_sees_only_what_their_role_and_documents_allow(
             title: "Lease, Unit 3B",
             standard: &Standard::default(),
             details: &json!({}),
+            labels: &app::versions::Labels::default(),
         };
         activity::record(tx, luzon, Some(rosa.id), &payslip_filed).await?;
         let renamed = Event::FolderRenamed {

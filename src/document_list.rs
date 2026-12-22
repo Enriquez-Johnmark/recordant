@@ -1,7 +1,8 @@
 //! A Folder's list of Documents (W2.5, D-156, D-071): filtered by type, by
 //! a range of each standard date or of amounts in one currency, by reference
-//! and by the exact value of one of the chosen type's fields, and sorted by
-//! a standard detail. The Folder list page draws it with W2.13, and saved
+//! and by the exact value of one of the chosen type's fields, by its
+//! sensitivity label, its paper original and whether it has expired (W2.6,
+//! D-157), and sorted by a standard detail. The Folder list page draws it with W2.13, and saved
 //! filters (W2.12) keep a [`Filter`].
 //!
 //! It holds the Documents directly in the Folder, as the Folder's count does
@@ -16,7 +17,9 @@ use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::access::Gate;
+use crate::details::PaperOriginal;
 use crate::document_types::{self, Kind};
+use crate::sensitivity::Sensitivity;
 
 /// How many Documents a page of the list holds.
 pub const PER_PAGE: i64 = 50;
@@ -47,6 +50,23 @@ pub struct FieldIs {
     pub currency: Option<String>,
 }
 
+/// Documents with this answer, or those nobody has given one for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Recorded<T> {
+    Is(T),
+    Nothing,
+}
+
+impl<T> Recorded<T> {
+    /// The answer to compare with; none when nothing is recorded.
+    pub(crate) fn answer(self) -> Option<T> {
+        match self {
+            Self::Is(answer) => Some(answer),
+            Self::Nothing => None,
+        }
+    }
+}
+
 /// Which Documents of the Folder to list; every one by default.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Filter {
@@ -57,6 +77,11 @@ pub struct Filter {
     pub amount: Option<Amounts>,
     /// Text the reference contains, whatever its capitals.
     pub reference: Option<String>,
+    pub sensitivity: Option<Recorded<Sensitivity>>,
+    pub paper_original: Option<Recorded<PaperOriginal>>,
+    /// Whether the expiry date has passed, in Manila; a Document without one
+    /// has not expired.
+    pub expired: Option<bool>,
     /// Needs `document_type`: a field belongs to one type.
     pub field: Option<FieldIs>,
 }
@@ -118,6 +143,9 @@ pub struct Listed {
     pub currency: Option<String>,
     pub expiry_date: Option<Date>,
     pub event_date: Option<Date>,
+    pub sensitivity: Option<Sensitivity>,
+    pub paper_original: Option<PaperOriginal>,
+    pub expired: bool,
     /// How many Documents match in all, on every row.
     #[serde(skip)]
     pub(crate) total: i64,

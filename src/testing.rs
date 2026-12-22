@@ -354,6 +354,21 @@ pub mod fixtures {
         Ok(())
     }
 
+    /// Have a sensitivity label suggest a Folder when filing (W2.6).
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn suggest(company: Ulid, sensitivity: &str, folder: Ulid) -> laravel::Result<()> {
+        db::query!(
+            "INSERT INTO sensitivity_folders (company_id, sensitivity, folder_id)
+             VALUES ({company}, {sensitivity}, {folder})"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    }
+
     /// Grant the company role named `role` a level (`view`, `contribute` or
     /// `manage`) on a Folder, and return the grant's id.
     ///
@@ -611,6 +626,8 @@ pub mod look_alike {
         let personnel = fixtures::folder(company, None, "Personnel", false).await?;
         grants.push(fixtures::grant_person(company, personnel, colleague.id, "manage").await?);
         fixtures::confidential(company, personnel).await?;
+        // A sensitivity label that suggests a Folder (W2.6).
+        fixtures::suggest(company, "confidential", contracts).await?;
 
         let filed = fixtures::document(company, "Lease contract", both.id).await?;
         fixtures::file(company, filed, contracts).await?;

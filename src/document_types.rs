@@ -16,6 +16,7 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use crate::activity::{self, Event};
+use crate::sensitivity::Sensitivity;
 use crate::tenancy;
 
 /// The kinds of a type field.
@@ -88,6 +89,13 @@ pub struct DocumentType {
     pub name: String,
     pub aliases: Vec<String>,
     pub default_file_as: String,
+    /// The sensitivity label filing starts with (W2.6, D-157).
+    pub default_sensitivity: Option<Sensitivity>,
+    /// The issue statuses its Versions may have, in order; none for most.
+    pub issue_statuses: Vec<String>,
+    /// Hints for the person filing, which never fill anything in.
+    pub usually_on_paper: bool,
+    pub usually_expires: bool,
     /// The preset it is, which never changes; none for an added type.
     pub preset_key: Option<String>,
     pub retired: bool,
@@ -101,6 +109,11 @@ struct TypeRow {
     #[db(json)]
     aliases: Vec<String>,
     default_file_as: String,
+    default_sensitivity: Option<Sensitivity>,
+    #[db(json)]
+    issue_statuses: Vec<String>,
+    usually_on_paper: bool,
+    usually_expires: bool,
     preset_key: Option<String>,
     retired: bool,
 }
@@ -132,7 +145,8 @@ pub async fn all(tx: &mut Transaction<'_>) -> laravel::Result<Vec<DocumentType>>
 async fn load(tx: &mut Transaction<'_>, only: Option<Ulid>) -> laravel::Result<Vec<DocumentType>> {
     let types = db::query!(
         tx,
-        "SELECT t.id, t.name, to_jsonb(t.aliases) AS aliases, t.default_file_as, t.preset_key,
+        "SELECT t.id, t.name, to_jsonb(t.aliases) AS aliases, t.default_file_as, t.default_sensitivity,
+                to_jsonb(t.issue_statuses) AS issue_statuses, t.usually_on_paper, t.usually_expires, t.preset_key,
                 t.retired_at IS NOT NULL AS retired
          FROM document_types t
          WHERE t.id = coalesce({only}, t.id)
@@ -171,6 +185,10 @@ async fn load(tx: &mut Transaction<'_>, only: Option<Ulid>) -> laravel::Result<V
             name: row.name,
             aliases: row.aliases,
             default_file_as: row.default_file_as,
+            default_sensitivity: row.default_sensitivity,
+            issue_statuses: row.issue_statuses,
+            usually_on_paper: row.usually_on_paper,
+            usually_expires: row.usually_expires,
             preset_key: row.preset_key,
             retired: row.retired,
         })
@@ -411,6 +429,10 @@ pub struct Settings {
     pub name: String,
     pub aliases: Vec<String>,
     pub default_file_as: String,
+    pub default_sensitivity: Option<Sensitivity>,
+    pub issue_statuses: Vec<String>,
+    pub usually_on_paper: bool,
+    pub usually_expires: bool,
 }
 
 /// What a company admin sets on a field: its label, and a choice's options
@@ -423,6 +445,7 @@ pub struct FieldSettings {
 
 const MOST_ALIASES: usize = 10;
 const MOST_OPTIONS: usize = 50;
+const MOST_STATUSES: usize = 20;
 const LONGEST_NAME: usize = 100;
 
 pub const NAME_TAKEN: &str = "Another Document type already uses one of these names.";
@@ -442,6 +465,10 @@ impl DocumentType {
             name: self.name.clone(),
             aliases: self.aliases.clone(),
             default_file_as: self.default_file_as.clone(),
+            default_sensitivity: self.default_sensitivity,
+            issue_statuses: self.issue_statuses.clone(),
+            usually_on_paper: self.usually_on_paper,
+            usually_expires: self.usually_expires,
         }
     }
 }
@@ -474,20 +501,19 @@ fn repeated(items: &[String]) -> Option<&String> {
     })
 }
 
-/// A type's settings from the form, or what to tell the admin. The name is
-/// required and at most 100 characters already (the form's rules).
+/// A type's settings as typed into the form, tidied, or what to tell the
+/// admin. The name is required and at most 100 characters already (the
+/// form's rules).
 ///
 /// # Errors
 ///
 /// Returns a message under `aliases` for too many, too long or repeated
-/// aliases, or one that repeats the name.
-pub fn settings(
-    name: &str,
-    aliases: &[String],
-    default_file_as: &str,
-) -> Result<Settings, InvalidInput> {
-    let name = name.trim().to_owned();
-    let aliases = tidy(aliases);
+/// aliases, or one that repeats the name, and under `issue_statuses` for too
+/// many, too long or repeated issue statuses.
+pub fn settings(typed: &Settings) -> Result<Settings, InvalidInput> {
+    let name = typed.name.trim().to_owned();
+    let aliases = tidy(&typed.aliases);
+    let issue_statuses = tidy(&typed.issue_statuses);
     let mut errors = InvalidInput::new();
     if aliases.len() > MOST_ALIASES {
         errors.add("aliases", format!("Give at most {MOST_ALIASES} aliases."));
@@ -504,11 +530,28 @@ pub fn settings(
     {
         errors.add("aliases", format!("“{alias}” is already this type's name."));
     }
+    if issue_statuses.len() > MOST_STATUSES {
+        errors.add(
+            "issue_statuses",
+            format!("Give at most {MOST_STATUSES} issue statuses."),
+        );
+    } else if issue_statuses
+        .iter()
+        .any(|s| s.chars().count() > LONGEST_NAME)
+    {
+        errors.add(
+            "issue_statuses",
+            format!("Keep each issue status to {LONGEST_NAME} characters."),
+        );
+    } else if let Some(status) = repeated(&issue_statuses) {
+        errors.add("issue_statuses", format!("“{status}” is listed twice."));
+    }
     if errors.is_empty() {
         Ok(Settings {
             name,
             aliases,
-            default_file_as: default_file_as.to_owned(),
+            issue_statuses,
+            ..typed.clone()
         })
     } else {
         Err(errors)
@@ -650,20 +693,18 @@ fn translate(error: laravel::Error) -> laravel::Error {
 /// 200 types; or the database's error.
 pub async fn create(company: Ulid, actor: i64, settings: &Settings) -> laravel::Result<Ulid> {
     let id = str::ulid();
-    let Settings {
-        name,
-        aliases,
-        default_file_as,
-    } = settings;
-    let aliases = json!(aliases);
+    let (aliases, statuses) = (json!(settings.aliases), json!(settings.issue_statuses));
     tenancy::within(company, async |tx| {
         refuse_clashes(tx, None, settings).await?;
         db::query!(
             tx,
-            "INSERT INTO document_types (company_id, id, name, aliases, default_file_as, created_by)
-             VALUES ({company}, {id}, {name},
+            "INSERT INTO document_types (company_id, id, name, aliases, default_file_as, default_sensitivity,
+                                         issue_statuses, usually_on_paper, usually_expires, created_by)
+             VALUES ({company}, {id}, {settings.name},
                      ARRAY(SELECT jsonb_array_elements_text({aliases}::jsonb)),
-                     {default_file_as}, {actor})"
+                     {settings.default_file_as}, {settings.default_sensitivity},
+                     ARRAY(SELECT jsonb_array_elements_text({statuses}::jsonb)),
+                     {settings.usually_on_paper}, {settings.usually_expires}, {actor})"
         )
         .insert()
         .await?;
@@ -678,7 +719,9 @@ pub async fn create(company: Ulid, actor: i64, settings: &Settings) -> laravel::
     Ok(id)
 }
 
-/// Change a type's name, aliases or default file-as.
+/// Change a type's settings: its name, aliases, defaults, issue statuses and
+/// hints. A Version keeps an issue status taken out of the list, and a filed
+/// Document its label.
 ///
 /// # Errors
 ///
@@ -690,12 +733,7 @@ pub async fn update(
     id: Ulid,
     settings: &Settings,
 ) -> laravel::Result<()> {
-    let Settings {
-        name,
-        aliases,
-        default_file_as,
-    } = settings;
-    let aliases = json!(aliases);
+    let (aliases, statuses) = (json!(settings.aliases), json!(settings.issue_statuses));
     tenancy::within(company, async |tx| {
         let old = one(tx, id).await?.settings();
         if old == *settings {
@@ -705,8 +743,12 @@ pub async fn update(
         db::query!(
             tx,
             "UPDATE document_types
-             SET name = {name}, aliases = ARRAY(SELECT jsonb_array_elements_text({aliases}::jsonb)),
-                 default_file_as = {default_file_as}, updated_at = now()
+             SET name = {settings.name}, aliases = ARRAY(SELECT jsonb_array_elements_text({aliases}::jsonb)),
+                 default_file_as = {settings.default_file_as},
+                 default_sensitivity = {settings.default_sensitivity},
+                 issue_statuses = ARRAY(SELECT jsonb_array_elements_text({statuses}::jsonb)),
+                 usually_on_paper = {settings.usually_on_paper},
+                 usually_expires = {settings.usually_expires}, updated_at = now()
              WHERE id = {id}"
         )
         .update()

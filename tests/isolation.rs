@@ -276,6 +276,14 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     (
         "POST",
+        "/suggested-folders",
+        Sweep::NoCompanyData(
+            "sets a label's suggestion in the signed-in company; its form refuses another company's Folder (tests/sensitivity.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
         "/document-types/{type}",
         Sweep::ForeignIds,
         Some(Ability::Admin),
@@ -406,6 +414,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     (
         "POST",
         "/versions/{version}/withdraw",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/versions/{version}/labels",
         Sweep::ForeignIds,
         Some(Ability::Use),
     ),
@@ -802,6 +816,20 @@ async fn call_as(
                 .form([("reason", "Signed in error"), ("note", "See the new one")])
                 .await
         }
+        ("POST", "/versions/{version}/labels") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("revision_label", "Taken over")])
+                .await
+        }
+        ("POST", "/suggested-folders") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("sensitivity", "public"), ("folder", "")])
+                .await
+        }
         ("POST", "/uploads/{upload}/parts") => {
             app.post(uri)
                 .acting_as(person)
@@ -986,6 +1014,7 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'folders', (SELECT json_agg(f ORDER BY f.id) FROM folders f WHERE f.company_id = {company}),
             'types', (SELECT json_agg(t ORDER BY t.id) FROM document_types t WHERE t.company_id = {company}),
             'fields', (SELECT json_agg(f ORDER BY f.id) FROM document_type_fields f WHERE f.company_id = {company}),
+            'suggestions', (SELECT json_agg(s ORDER BY s.sensitivity) FROM sensitivity_folders s WHERE s.company_id = {company}),
             'grants', (SELECT json_agg(g ORDER BY g.id) FROM folder_grants g WHERE g.company_id = {company}),
             'uploads', (SELECT json_agg(u ORDER BY u.id) FROM uploads u WHERE u.company_id = {company}),
             'log', (SELECT json_agg(l ORDER BY l.id) FROM activity_log l WHERE l.company_id = {company}),

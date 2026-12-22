@@ -7,7 +7,11 @@
 mod support;
 
 use app::access;
-use app::document_list::{self, Amounts, Dates, FieldIs, Filter, Order, PER_PAGE, Page, Sort};
+use app::details::PaperOriginal;
+use app::document_list::{
+    self, Amounts, Dates, FieldIs, Filter, Order, PER_PAGE, Page, Recorded, Sort,
+};
+use app::sensitivity::Sensitivity;
 use app::testing::fixtures;
 use laravel::db;
 use laravel::str::Ulid;
@@ -454,5 +458,87 @@ async fn a_long_list_comes_in_pages_with_its_total(_app: Application) -> laravel
     };
     let page = list(&office, maria, general, &few, titled, 4).await?;
     assert_eq!((page.total, page.page), (0, 1));
+    Ok(())
+}
+
+/// W2.6 (D-157): a list is filtered by sensitivity label and by paper
+/// original, each also by "not recorded", and by whether the expiry date has
+/// passed in Manila, which each row says too.
+#[laravel::test]
+async fn a_list_is_filtered_by_label_paper_and_expiry(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    shelves(&office).await?;
+    for (title, sensitivity, paper) in [
+        ("Alpha", "internal", "kept"),
+        ("bravo", "confidential", "kept"),
+        ("Charlie", "confidential", "none"),
+    ] {
+        db::query!(
+            "UPDATE documents SET sensitivity = {sensitivity}, paper_original = {paper} WHERE title = {title}"
+        )
+        .update()
+        .await?;
+    }
+    // 1 February 2027 in Manila, still 31 January in UTC: Alpha expired
+    // yesterday, bravo expires today.
+    app.travel_to("2027-01-31T16:00:00Z".parse::<laravel::time::Timestamp>()?);
+    let labelled = |label| Filter {
+        sensitivity: Some(label),
+        ..Filter::default()
+    };
+    let paper = |answer| Filter {
+        paper_original: Some(answer),
+        ..Filter::default()
+    };
+    let expired = |expired| Filter {
+        expired: Some(expired),
+        ..Filter::default()
+    };
+    let rest = vec!["Delta", "Echo", "Foxtrot"];
+    for (filter, expected) in [
+        (
+            labelled(Recorded::Is(Sensitivity::Confidential)),
+            vec!["bravo", "Charlie"],
+        ),
+        (labelled(Recorded::Is(Sensitivity::Public)), vec![]),
+        (labelled(Recorded::Nothing), rest.clone()),
+        (
+            paper(Recorded::Is(PaperOriginal::Kept)),
+            vec!["Alpha", "bravo"],
+        ),
+        (paper(Recorded::Is(PaperOriginal::None)), vec!["Charlie"]),
+        (paper(Recorded::Nothing), rest),
+        (expired(true), vec!["Alpha"]),
+        // A Document without an expiry date has not expired.
+        (
+            expired(false),
+            vec!["bravo", "Charlie", "Delta", "Echo", "Foxtrot"],
+        ),
+    ] {
+        assert_eq!(
+            titles(&office, &filter, by(Sort::Title, false)).await?,
+            expected,
+            "{filter:?}"
+        );
+    }
+
+    let page = list(
+        &office,
+        office.pair.both.id,
+        office.general,
+        &Filter::default(),
+        by(Sort::Title, false),
+        1,
+    )
+    .await?;
+    let rows = json!(page.documents);
+    let row = |index: usize| {
+        let row = &rows[index];
+        json!([row["sensitivity"], row["paper_original"], row["expired"]])
+    };
+    assert_eq!(row(0), json!(["internal", "kept", true]));
+    assert_eq!(row(1), json!(["confidential", "kept", false]));
+    assert_eq!(row(2), json!(["confidential", "none", false]));
+    assert_eq!(row(3), json!([null, null, false]));
     Ok(())
 }

@@ -253,11 +253,13 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("roles", rw),
         // Our Security log: the app adds rows and never reads them (D-147).
         ("security_log", "INSERT"),
+        // The Folder a label suggests (W2.6): its Folder alone may change.
+        ("sensitivity_folders", "DELETE,INSERT,SELECT"),
         ("sessions", rw),
         ("uploads", rw),
         ("users", rw),
         // A Version's state: added as a Draft with each Version, then moved
-        // only through its state columns, never deleted (W2.2, D-150).
+        // only through its state and label columns, never deleted (W2.2, D-150).
         ("version_states", "INSERT,SELECT"),
         ("versions", "INSERT,SELECT"),
     ]
@@ -275,6 +277,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge folder_grants: DELETE,SELECT".to_owned(),
         "recordant_purge folders: DELETE,SELECT".to_owned(),
         "recordant_purge original_files: DELETE,SELECT".to_owned(),
+        "recordant_purge sensitivity_folders: DELETE,SELECT".to_owned(),
         "recordant_purge uploads: DELETE,SELECT".to_owned(),
         "recordant_purge version_states: DELETE,SELECT".to_owned(),
         "recordant_purge versions: DELETE,SELECT".to_owned(),
@@ -294,7 +297,10 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         state_columns,
         [
             "changed_at",
+            // Its labels (W2.6, D-157).
+            "issue_status",
             "reason",
+            "revision_label",
             "state",
             // The mark of being in Trash (W2.10).
             "trashed_at",
@@ -329,10 +335,14 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "document_types.company_id: INSERT",
             "document_types.created_by: INSERT",
             "document_types.default_file_as: INSERT,UPDATE",
+            "document_types.default_sensitivity: INSERT,UPDATE",
             "document_types.id: INSERT",
+            "document_types.issue_statuses: INSERT,UPDATE",
             "document_types.name: INSERT,UPDATE",
             "document_types.retired_at: UPDATE",
-            "document_types.updated_at: UPDATE"
+            "document_types.updated_at: UPDATE",
+            "document_types.usually_expires: INSERT,UPDATE",
+            "document_types.usually_on_paper: INSERT,UPDATE"
         ]
     );
 
@@ -408,9 +418,12 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "document_type_fields.type_id: INSERT",
             "document_types.aliases: INSERT",
             "document_types.company_id: INSERT",
+            "document_types.default_sensitivity: INSERT",
             "document_types.id: INSERT",
             "document_types.name: INSERT",
             "document_types.preset_key: INSERT",
+            "document_types.usually_expires: INSERT",
+            "document_types.usually_on_paper: INSERT",
             "folder_grants.company_id: INSERT",
             "folder_grants.folder_id: INSERT",
             "folder_grants.id: INSERT",
@@ -486,6 +499,8 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "purge_trashed_document(character varying,boolean)",
             "purge_trashed_version(character varying,boolean)",
             "security_add(character varying,text,bigint,bigint,character varying,character varying,text,inet,text)",
+            // The same kind of check for a typed text (W2.6).
+            "text_is_tidy(text,integer)",
             "type_detail_fits(text,text[],jsonb)",
             "user_companies(bigint)",
             "user_company_ids(bigint)",
