@@ -933,6 +933,10 @@ async fn view_reads_the_details_and_contribute_also_the_history(
         "Not Found",
     );
     fixtures::grant_person(a, office.contracts, office.vera.id, "view").await?;
+    // Reading takes no lock: nobody waits for someone who only looks (D-176).
+    let unlocked = locked_by(document).await?;
+    details::of(a, office.vera.id, document).await?;
+    assert_eq!(locked_by(document).await?, unlocked, "a reader took a lock");
     save(
         &app,
         &office,
