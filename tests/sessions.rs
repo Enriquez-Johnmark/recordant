@@ -127,6 +127,9 @@ async fn a_companys_shorter_idle_time_signs_its_people_out(
     let pair = look_alike::create().await?;
     set_idle_minutes(pair.b.company, 15).await?;
     let colleague = find(pair.b.colleague_email).await?;
+    // Time stands still from here: a second that passed between the sign-in
+    // and the first step would make fifteen minutes one second too long.
+    app.freeze_time();
     let mut last = fixtures::sign_in(&app, &colleague, fixtures::PASSWORD).await?;
 
     // Each page within 15 minutes, to the second, keeps the session going.
