@@ -84,8 +84,9 @@ seed_sql()       { append src/tenancy.rs $'pub fn planted_sql(name: &str) -> lar
 seed_semgrep()   { append src/tenancy.rs $'pub fn planted_clock() -> std::time::SystemTime {\n    std::time::SystemTime::now()\n}'; }
 seed_skills()    { rm .claude/skills/inertia-frontend; }
 seed_unit()      { sed -i "/timeZone: 'Asia\/Manila',/d" resources/js/lib/format.ts; }
-seed_isolation() { sed -i '/SET LOCAL ROLE recordant_app/,+2d' src/tenancy.rs; }
+seed_isolation() { sed -i 's/SET LOCAL ROLE recordant_app/RESET ROLE/' src/tenancy.rs; }
 seed_sweep()     { sed -i 's|        route.post("/logout", auth::logout);|&\n        route.get("/inbox/{document}", inbox::show);|' src/routes/web.rs; }
+seed_worker()    { append src/jobs/remove_files.rs $'pub async fn planted_job(company: laravel::str::Ulid) -> laravel::Result<()> {\n    crate::tenancy::within(company, async |_| Ok(())).await\n}'; }
 seed_users()     { append src/http/handlers/home.rs $'pub async fn planted_users() -> laravel::Result<()> {\n    laravel::db::query!("SELECT email FROM users").select().await?;\n    Ok(())\n}'; }
 seed_staff()     { append src/http/handlers/home.rs 'pub const PLANTED_STAFF: &str = "UPDATE users SET is_staff = true WHERE id = $1";'; }
 seed_ability()   { append src/http/handlers/home.rs $'pub async fn planted_company(session: laravel::prelude::Session) -> laravel::Result<()> {\n    crate::tenancy::current_company(&session, 1).await?;\n    Ok(())\n}'; }
@@ -136,6 +137,7 @@ check "Coverage floors"            "below 100.0%"                           seed
 check "Licence check (AGPL)"       "AGPL-3.0-only"                          seed_licence   cargo deny check licenses
 check "Semgrep project rules"      "recordant.time-from-the-app-clock"      seed_semgrep   semgrep_run
 check "Company guard rule"         "recordant.company-tables-only-through-the-guard" seed_guard semgrep_run
+check "Worker guard rule"          "recordant.jobs-run-as-the-worker" seed_worker semgrep_run
 check "Users guard rule"           "recordant.users-outside-the-guard-only-for-sign-in" seed_users semgrep_run
 check "Deactivated people rule"    "recordant.memberships-say-who-is-deactivated" seed_members semgrep_run
 check "Log writer rule"           "recordant.activity-log-only-through-its-writer" seed_logwrite semgrep_run

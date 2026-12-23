@@ -43,7 +43,8 @@ async function stop(file, what) {
 }
 // Left running for scripts/browser-flows.sh, which ends it by its file.
 function start(file, log, command, args) {
-  const started = spawn(path.join(root, command), args, { cwd: root, detached: true, stdio: ['ignore', fs.openSync(log, 'a'), fs.openSync(log, 'a')] });
+  const said = fs.openSync(log, 'a');
+  const started = spawn(path.join(root, command), args, { cwd: root, detached: true, stdio: ['ignore', said, said] });
   started.unref();
   fs.writeFileSync(file, String(started.pid));
 }
