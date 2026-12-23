@@ -65,7 +65,7 @@ async fn get(app: &Application, office: &Office, user: &User, version: Of) -> Te
     let Of {
         document, number, ..
     } = version;
-    app.get(&format!("/documents/{document}/versions/{number}/download"))
+    app.get(format!("/documents/{document}/versions/{number}/download"))
         .acting_as(user)
         .with_session(in_a(office))
         .await
