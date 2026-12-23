@@ -363,7 +363,7 @@ Coverage floors are the coverage measured when each was set, rounded down. They 
 | `src/jobs/scan_upload.rs` | Decides whether a file is safe | 95% |
 | `src/formats.rs`, `src/formats/` | What a file is, and what we do with it (W3.4) | 96% |
 | `src/tools.rs` | The containers that open files (W3.4) | 98% |
-| `src/antivirus.rs` | Asks the virus scanner; nothing but its "OK" is clean (W3.4) | 95% |
+| `src/antivirus.rs` | Asks the virus scanner; nothing but its "OK" is clean (W3.4) | 97% |
 | `src/signatures.rs` | Decides whether a PDF is signed, so that nothing rewrites it | 100% |
 | `src/mfa.rs` | Authenticator codes and secrets | 93% (the rest maps library errors that cannot be triggered) |
 | `src/console/database_login.rs` | Refuses a database login that could escape isolation | 92% (the rest is the success message, reached only by a real `recordant_app` login in `scripts/check-managed-postgres.sh`) |
