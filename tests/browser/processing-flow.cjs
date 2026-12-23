@@ -97,7 +97,9 @@ const answers = () => fetch('http://127.0.0.1:8000/login').then(answer => answer
 
   start(WEB_PID_FILE, WEB_LOG, 'target/debug/recordant', ['serve']);
   await until('the web server answers', answers);
-  await p.goto('http://127.0.0.1:8000/inbox');
+  // Under the attacks (scripts/attack.sh) a proxy stands between: it may
+  // still hold the connection of the server that stopped, and say 502 once.
+  await until('the page opens again', async () => (await p.goto('http://127.0.0.1:8000/inbox')).ok());
   await p.getByText('Lease_2026.pdf').first().waitFor();
   await pictured(p, `${dir}/both-again.png`, { fullPage: false });
   await b.close();
