@@ -260,7 +260,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 |---|---|---|---|---|
 | [W3.1](#w31--storage-layout-and-original-file-versioning) | Storage layout and Original-file versioning | F3.16, F3.17 | W2.1 | Partly done |
 | [W3.2](#w32--browser-and-phone-upload) | Browser and phone upload | F3.1, F3.2 | W3.1, W0.2 | Done |
-| [W3.3](#w33--fail-closed-pipeline-and-failure-handling) | Fail-closed pipeline and failure handling | F3.3, F3.4, F3.5 | W3.2, W3.5 | Pending |
+| [W3.3](#w33--fail-closed-pipeline-and-failure-handling) | Fail-closed pipeline and failure handling | F3.3, F3.4, F3.5 | W3.2, W3.5 | In progress |
 | [W3.4](#w34--file-tools-in-isolation-and-file-formats) | File tools in isolation and file formats | F3.6, F3.8 | W3.5 | In progress |
 | [W3.5](#w35--processing-server) | Processing server | F3.7 | W0.3 | Partly done |
 | [W3.6](#w36--previews-and-downloads) | Previews and downloads | F3.9, F3.10 | W3.4, W2.4 | In progress |
@@ -1166,7 +1166,7 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 
 #### W3.3 — Fail-closed pipeline and failure handling
 
-**Status:** Pending · **Features:** F3.3, F3.4, F3.5 · **Decisions:** D-047, D-048 · **Depends on:** W3.2, W3.5
+**Status:** In progress (D-193) · **Features:** F3.3, F3.4, F3.5 · **Decisions:** D-047, D-048, D-193 · **Depends on:** W3.2, W3.5
 
 **Objective:** Every file is checked before anyone can see it, and every failure ends safely.
 
