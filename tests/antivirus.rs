@@ -135,9 +135,12 @@ async fn only_ok_is_clean(_app: Application) -> laravel::Result<()> {
     let limit = b"stream: Heuristics.Limits.Exceeded.MaxFileSize FOUND\0";
     let scanner = says(limit, folder.path()).await?;
     assert_eq!(asked(&scanner, b"Plain notes").await?, Verdict::Unfinished);
-    let folder = tempfile::tempdir()?;
-    let scanner = says(b"ClamAV 1.5.5\0", folder.path()).await?;
-    assert!(antivirus::signatures_made(&scanner).await.is_err());
+    // A scanner without signatures, as it says it itself or by half.
+    for answer in [&b"ClamAV 1.5.5\0"[..], b"ClamAV 1.5.5//\0"] {
+        let folder = tempfile::tempdir()?;
+        let scanner = says(answer, folder.path()).await?;
+        assert!(antivirus::signatures_made(&scanner).await.is_err());
+    }
     Ok(())
 }
 

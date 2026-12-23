@@ -103,10 +103,11 @@ fn first_element(text: &str) -> Option<String> {
                 return Some("!doctype".to_owned());
             }
             // Its own declarations, which hold angle brackets, are in square ones.
-            let bracket = rest
-                .find('[')
-                .filter(|at| rest.find('>').is_none_or(|end| *at < end));
-            (rest, if bracket.is_some() { "]>" } else { ">" })
+            let own = rest
+                .split('>')
+                .next()
+                .is_some_and(|first| first.contains('['));
+            (rest, if own { "]>" } else { ">" })
         } else {
             let name: String = rest
                 .chars()

@@ -335,8 +335,38 @@ fn a_zip_of_any_shape_is_read_to_its_end() {
     assert_eq!(judged("a.zip", &commented), archive());
     assert_eq!(judged("a.zip", &zip(&[("", ""); 0])), archive());
 
-    // The record it names is not one, or is cut short.
+    // Found before the longest comment, too.
+    let mut commented = large_zip(&files);
+    let length = commented.len();
+    commented[length - 2..].copy_from_slice(&[0xFF, 0xFF]);
+    commented.extend([b' '; 65_535]);
+    assert_eq!(judged("a.zip", &commented), program());
+
+    // One count that does not fit is enough to look there, and with none it
+    // is not looked at: other readers would not either.
     let good = large_zip(&files);
+    let end = good.len() - 22;
+    let plain = zip(&files);
+    let own = &plain[plain.len() - 22..];
+    for (counts, starts) in [(true, false), (false, true), (false, false)] {
+        let mut some = good.clone();
+        if !counts {
+            some[end + 8..end + 12].copy_from_slice(&own[8..12]);
+        }
+        if !starts {
+            some[end + 16..end + 20].copy_from_slice(&own[16..20]);
+        }
+        assert_eq!(judged("a.zip", &some), program());
+        some[end - 20 - 56] = b'X';
+        let unread = if counts || starts {
+            damaged()
+        } else {
+            program()
+        };
+        assert_eq!(judged("a.zip", &some), unread, "{counts} {starts}");
+    }
+
+    // The record it names is not one, or is cut short.
     let record = good.len() - 22 - 20 - 56;
     let mut other = good.clone();
     other[record] = b'X';
@@ -348,6 +378,23 @@ fn a_zip_of_any_shape_is_read_to_its_end() {
     let mut alone = good;
     alone[record + 56] = b'X';
     assert_eq!(judged("a.zip", &alone), damaged());
+    let mut short = large_zip(&files);
+    let [end, named] = [22, 34].map(|before| short.len() - before);
+    let at = u32::try_from(end + 22).expect("small");
+    short[named..named + 4].copy_from_slice(&at.to_le_bytes());
+    short.extend(b"PK\x06\x06 and no more");
+    assert_eq!(judged("a.zip", &short), damaged());
+    // Its list is not one, or would start where the file ends.
+    let mut listed = zip(&files);
+    let list = listed
+        .windows(4)
+        .position(|four| four == b"PK\x01\x02")
+        .expect("its list of contents");
+    listed[list] = b'X';
+    assert_eq!(judged("a.zip", &listed), damaged());
+    let mut outside = zip(&[("", ""); 0]);
+    outside[16] = 22;
+    assert_eq!(judged("a.zip", &outside), damaged());
     // The start of a file, and nothing after it.
     assert_eq!(judged("a.zip", &zip(&files)[..40]), damaged());
     let mut cut = zip(&files);
@@ -376,6 +423,19 @@ fn an_office_file_whose_list_cannot_be_read_is_damaged() {
     let mut elsewhere = good.clone();
     elsewhere[list + 42] = 1;
     assert_eq!(judged("a.docx", &elsewhere), damaged());
+    let mut short = good.clone();
+    let end = u32::try_from(good.len()).expect("small");
+    short[list + 42..list + 46].copy_from_slice(&end.to_le_bytes());
+    short.extend(b"PK\x03\x04 and no more");
+    assert_eq!(judged("a.docx", &short), damaged());
+    // Its name is followed by times or other notes that some programs add.
+    let mut noted = good.clone();
+    let start = noted.len() - 6;
+    noted[start] += 5;
+    noted[28] = 5;
+    let name = 30 + "[Content_Types].xml".len();
+    noted.splice(name..name, *b"notes");
+    assert_eq!(judged("a.docx", &noted), full(DOCX));
     let mut past = good;
     past[list + 45] = 0x70;
     assert_eq!(judged("a.docx", &past), damaged());
@@ -416,6 +476,15 @@ fn a_text_is_told_apart_to_its_last_rule() {
     for start in ["<!-- a note", "<?xml", "<!DOCTYPE svg", "<", "< 5 years"] {
         assert_eq!(text("a.txt", start), full("text/plain"), "{start}");
     }
+    // A part of a page is one.
+    let page = Err("Web pages aren't accepted. Save it as a PDF and send that.".to_owned());
+    assert_eq!(text("a.txt", "<div>Hello</div>"), page);
+    // Letters of an old kind among plain ones; mostly others is no text.
+    let old = |plain: usize, other: usize| {
+        judged("a.txt", &[vec![b'a'; plain], vec![0xF1; other]].concat())
+    };
+    assert_eq!(old(70, 30), full("text/plain"));
+    assert!(old(69, 31).is_err());
     // An element that is no page and no picture.
     assert_eq!(
         text("a.txt", "<ana@example.com> wrote:"),

@@ -29,26 +29,29 @@ const XLSM: &str = "application/vnd.ms-excel.sheet.macroenabled.12";
 const PPTM: &str = "application/vnd.ms-powerpoint.presentation.macroenabled.12";
 const VSDM: &str = "application/vnd.ms-visio.drawing.macroenabled.12";
 
-/// The most we read of the list that says what an Office file holds.
-const MOST_OF_A_LIST: u64 = 1024 * 1024;
+/// The most we read of the list that says what an Office file holds: 1 MB.
+const MOST_OF_A_LIST: u64 = 1_048_576;
 /// The most entries of a zip we look through. An Office file has some
 /// hundreds.
 const MOST_ENTRIES: u64 = 200_000;
 /// Files of the older kind larger than this are refused: their list has to
-/// be held in memory.
-const MOST_OF_AN_OLE: u64 = 256 * 1024 * 1024;
+/// be held in memory. 256 MB.
+const MOST_OF_AN_OLE: u64 = 268_435_456;
+/// The longest end a zip can have: its last record, of 22 bytes, the longest
+/// comment after it, and the 20 bytes before it of a very large zip.
+const LONGEST_END: u64 = 65_577;
 
 fn number(bytes: &[u8]) -> u64 {
     bytes
         .iter()
         .rev()
-        .fold(0, |sum, byte| sum << 8 | u64::from(*byte))
+        .fold(0, |sum, byte| sum * 256 + u64::from(*byte))
 }
 
 /// Where the zip's list of contents starts, and how many entries it has.
 fn directory(file: &mut (impl Read + Seek), size: u64) -> io::Result<Option<(u64, u64)>> {
     // The record at the end of the file, after which only a comment comes.
-    let tail = size.min(22 + 65_535 + 20);
+    let tail = size.min(LONGEST_END);
     file.seek(SeekFrom::Start(size - tail))?;
     let mut end = Vec::new();
     file.by_ref().take(tail).read_to_end(&mut end)?;

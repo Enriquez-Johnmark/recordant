@@ -40,7 +40,7 @@ pub enum Verdict {
 }
 
 /// How much of the file goes in one piece.
-const PIECE: usize = 64 * 1024;
+const PIECE: usize = 65_536;
 /// The longest answer: a line with the virus's name.
 const LONGEST_ANSWER: u64 = 4096;
 
