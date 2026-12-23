@@ -28,7 +28,7 @@ There is no production yet (AWS Singapore is chosen, but no account is opened ye
 | A file | Whatever its maker put in it | The scan worker, and whoever downloads it |
 | Our own staff | The console, and the servers for some | The console, commands, the database |
 
-The lines nothing crosses unchecked: browser to app; app to database, as `recordant_app` with row-level security forced; browser to quarantine storage, with signed addresses; quarantine to the documents bucket, by the scan worker alone; app to mail provider.
+The lines nothing crosses unchecked: browser to app; app to database, as `recordant_app` with row-level security forced; scan worker to database, as `recordant_worker`, with fewer rights and the same security (D-189); browser to quarantine storage, with signed addresses; quarantine to the documents bucket, by the scan worker alone; app to mail provider.
 
 ## 3. What could go wrong, and what stops it
 
@@ -80,6 +80,7 @@ The lines nothing crosses unchecked: browser to app; app to database, as `record
 | Threat | What stops it | Proof |
 |---|---|---|
 | A program sent as a PDF | The worker looks at the file itself, not at its name; it stays in quarantine until then | `tests/uploads.rs` |
+| A file that takes over the program reading it | The worker holds no key of the web server's, and its database login reads no password, session, name or title, and no queue but its own. It can still reach each company's files, one company at a time, because it checks them all; tools in containers of their own come with W3.4 | `each_unsafe_setting_of_the_worker_is_named`, `the_worker_reads_nothing_that_signs_people_in`, `the_worker_sees_its_own_queue_alone`, `tests/browser/processing-flow.cjs` |
 | Filling our storage | A signed address takes one part of its exact size, for 15 minutes; a file has a largest size | `an_address_is_for_a_part_of_its_own_size` |
 | A file changed after it was checked | Originals never change and keep their SHA-256; the web server has no keys to them | `tests/versions.rs`, `each_unsafe_setting_is_named` |
 | A signed PDF broken by us | It is never rewritten | `tests/signatures.rs` |

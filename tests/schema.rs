@@ -217,7 +217,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "SELECT grantee || ' ' || table_name || ': ' || string_agg(privilege_type, ',' ORDER BY privilege_type) AS v
          FROM information_schema.role_table_grants
          WHERE table_schema = 'public'
-           AND grantee IN ('PUBLIC', 'recordant_app', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain')
+           AND grantee IN ('PUBLIC', 'recordant_app', 'recordant_worker', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain')
          GROUP BY grantee, table_name
          ORDER BY 1",
     )
@@ -321,6 +321,22 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge uploads: DELETE,SELECT".to_owned(),
         "recordant_purge version_states: DELETE,SELECT".to_owned(),
         "recordant_purge versions: DELETE,SELECT".to_owned(),
+        // What the scan worker's jobs use (W3.5, D-189); where it is fewer
+        // columns, they are in `the_worker_has_the_columns_its_jobs_use`.
+        "recordant_worker activity_log: INSERT".to_owned(),
+        "recordant_worker activity_payloads: INSERT".to_owned(),
+        "recordant_worker derived_files: SELECT".to_owned(),
+        "recordant_worker document_links: INSERT".to_owned(),
+        "recordant_worker document_type_fields: SELECT".to_owned(),
+        "recordant_worker document_types: SELECT".to_owned(),
+        format!("recordant_worker failed_jobs: {rw}"),
+        format!("recordant_worker jobs: {rw}"),
+        "recordant_worker link_types: SELECT".to_owned(),
+        "recordant_worker original_files: INSERT,SELECT".to_owned(),
+        "recordant_worker upload_attachments: SELECT".to_owned(),
+        "recordant_worker uploads: SELECT".to_owned(),
+        "recordant_worker version_states: INSERT,SELECT".to_owned(),
+        "recordant_worker versions: INSERT,SELECT".to_owned(),
     ])
     .collect();
     assert_eq!(grants, expected);
@@ -712,6 +728,75 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
     Ok(())
 }
 
+/// The scan worker's rights on single columns, where it has no more than
+/// those (W3.5, D-189): it asks for a Document, a Folder, a person's role, a
+/// Contact or a Project by id, and never reads its name.
+#[laravel::test]
+async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::Result<()> {
+    let columns = strings(
+        "SELECT c.table_name || ' ' || c.privilege_type || ': ' || string_agg(c.column_name, ',' ORDER BY c.column_name) AS v
+         FROM information_schema.column_privileges c
+         WHERE c.table_schema = 'public' AND c.grantee = 'recordant_worker'
+           AND NOT EXISTS (SELECT 1 FROM information_schema.role_table_grants t
+                           WHERE t.table_schema = 'public' AND t.grantee = c.grantee
+                             AND t.table_name = c.table_name AND t.privilege_type = c.privilege_type)
+         GROUP BY c.table_name, c.privilege_type
+         ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(
+        columns,
+        [
+            "contacts SELECT: company_id,deleted_at,id",
+            // Of `company_id` alone, which the policy keeps as it is: the
+            // right to hold the row until the commit (D-176).
+            "contacts UPDATE: company_id",
+            "document_types UPDATE: company_id",
+            "documents INSERT: company_id,created_by,id,title",
+            "documents SELECT: company_id,document_type_id,folder_id,id,status,trashed_at,versions_made",
+            "documents UPDATE: document_type_id,filed_at,filed_by,folder_id,sensitivity,status,updated_at,versions_made",
+            "folder_grants SELECT: company_id,folder_id,level,role_id,user_id",
+            "folders SELECT: acl_folder_id,company_id,confidential,id,parent_id",
+            "folders UPDATE: company_id",
+            "link_types UPDATE: company_id",
+            "memberships SELECT: company_id,deactivated_at,role_id,user_id",
+            "projects SELECT: company_id,deleted_at,id",
+            "projects UPDATE: company_id",
+            "roles SELECT: abilities,company_id,id",
+            "uploads UPDATE: document_id,reject_reason,sha256,status,updated_at",
+            "version_states UPDATE: changed_at,state",
+        ]
+    );
+
+    let functions = strings(
+        "SELECT p.oid::regprocedure::text AS v
+         FROM pg_proc p
+         JOIN pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = 'public' AND has_function_privilege('recordant_worker', p.oid, 'EXECUTE')
+         ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(
+        functions,
+        [
+            "activity_add(character varying,character varying,bigint,text,text,character varying,jsonb,integer,inet,text,timestamp with time zone)",
+            "app_company_id()",
+            "app_user_visible(bigint)",
+            "block_changes()",
+            "chain_new_entries()",
+            "folder_access(bigint)",
+            "folder_access_paths(bigint)",
+            "folder_role_paths()",
+            // Pure checks of what a row holds, called as whoever writes it.
+            "names_are_tidy(text[],integer)",
+            "text_is_tidy(text,integer)",
+            "type_detail_fits(text,text[],jsonb)"
+        ]
+    );
+
+    Ok(())
+}
+
 /// One database function adds to each log (W2.4, D-147): `activity_add()`
 /// to the Activity log and its payloads, called by the app's typed writer
 /// and the console's functions, and `security_add()` to our Security log.
@@ -740,15 +825,16 @@ async fn only_one_function_adds_to_each_log(_app: Application) -> laravel::Resul
 }
 
 /// No Recordant role can bypass isolation or create roles or databases. Only
-/// the web app's role may ever be given LOGIN (by provisioning, not here).
+/// the web app's role and the scan worker's may ever be given LOGIN (by
+/// provisioning, not here).
 #[laravel::test]
 async fn roles_have_no_special_powers(_app: Application) -> laravel::Result<()> {
     let roles = strings(
         "SELECT rolname || ':' || CASE WHEN rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb
-                                        OR (rolcanlogin AND rolname <> 'recordant_app')
+                                        OR (rolcanlogin AND rolname NOT IN ('recordant_app', 'recordant_worker'))
                                    THEN ' TOO POWERFUL' ELSE ' ok' END AS v
          FROM pg_roles
-         WHERE rolname IN ('recordant_app', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain')
+         WHERE rolname IN ('recordant_app', 'recordant_worker', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain')
          ORDER BY 1",
     )
     .await?;
@@ -760,7 +846,8 @@ async fn roles_have_no_special_powers(_app: Application) -> laravel::Result<()> 
             "recordant_chain: ok",
             "recordant_console: ok",
             "recordant_lookup: ok",
-            "recordant_purge: ok"
+            "recordant_purge: ok",
+            "recordant_worker: ok"
         ]
     );
 

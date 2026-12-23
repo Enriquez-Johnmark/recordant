@@ -31,9 +31,27 @@ const WEB: [(&str, &str); 18] = [
     ("TRUSTED_PROXIES", "10.0.0.5, 10.1.0.0/16"),
 ];
 
+/// What the processing server is given (W3.5, D-189): nothing of the web
+/// server's but the way to storage.
+const WORKER: [(&str, &str); 9] = [
+    ("APP_ENV", "production"),
+    ("APP_DEBUG", "false"),
+    ("LOG_LEVEL", "info"),
+    ("QUEUE_CONNECTION", "database"),
+    ("STORAGE_ENDPOINT", "https://storage.recordant.test"),
+    ("QUARANTINE_ACCESS_KEY_ID", "a-key"),
+    ("QUARANTINE_SECRET_ACCESS_KEY", "SECRET-Q6"),
+    ("DOCUMENTS_ACCESS_KEY_ID", "a-key"),
+    ("DOCUMENTS_SECRET_ACCESS_KEY", "SECRET-Q6"),
+];
+
 /// The problems found with `changed` in place of the safe settings.
 fn found(changed: &[(&'static str, &'static str)], worker: bool) -> Vec<String> {
-    let mut settings = BTreeMap::from(WEB);
+    let mut settings: BTreeMap<_, _> = if worker {
+        WORKER.into_iter().collect()
+    } else {
+        WEB.into_iter().collect()
+    };
     settings.extend(changed.iter().copied());
     let env = laravel::config::Env::from_iter(settings);
     let mut config = laravel::config::Config::from_env(&env);
@@ -63,15 +81,8 @@ const KEY: (&str, &str) = (
 fn a_server_set_up_right_has_no_problem() {
     assert_eq!(found(&[DATABASE, KEY], false), Vec::<String>::new());
 
-    let worker = [
-        DATABASE,
-        KEY,
-        ("DOCUMENTS_ACCESS_KEY_ID", "a-key"),
-        ("DOCUMENTS_SECRET_ACCESS_KEY", "SECRET-Q6"),
-        // Nobody calls the worker, so nothing stands in front of it.
-        ("TRUSTED_PROXIES", ""),
-    ];
-    assert_eq!(found(&worker, true), Vec::<String>::new());
+    // Nobody signs in on the worker, calls it or gets mail from it.
+    assert_eq!(found(&[DATABASE], true), Vec::<String>::new());
 
     // Its own storage, and AWS, which needs no address.
     for safe in [
@@ -166,19 +177,51 @@ fn each_unsafe_setting_is_named() {
             "{name}={value}: {problems:?}"
         );
     }
+}
 
-    // The worker needs both keys to the documents bucket.
-    for missing in ["DOCUMENTS_ACCESS_KEY_ID", "DOCUMENTS_SECRET_ACCESS_KEY"] {
-        let mut keys = vec![
-            DATABASE,
-            KEY,
-            ("DOCUMENTS_ACCESS_KEY_ID", "a-key"),
-            ("DOCUMENTS_SECRET_ACCESS_KEY", "SECRET-Q6"),
-        ];
-        keys.push((missing, ""));
-        let problems = found(&keys, true);
-        assert_eq!(problems.len(), 1, "{missing}: {problems:?}");
-        assert!(problems[0].contains("must be set"), "{problems:?}");
+/// The same for the worker: what it lacks, and what of the web server's it
+/// must not hold (W3.5, D-189).
+#[test]
+fn each_unsafe_setting_of_the_worker_is_named() {
+    for (name, value, start) in [
+        ("APP_ENV", "local", "APP_ENV"),
+        ("APP_DEBUG", "true", "APP_DEBUG"),
+        ("LOG_LEVEL", "debug", "LOG_LEVEL"),
+        ("QUEUE_CONNECTION", "sync", "QUEUE_CONNECTION"),
+        (
+            "DATABASE_URL",
+            "postgres://recordant_worker:SECRET-Q6@db.recordant.test/recordant",
+            "DATABASE_URL",
+        ),
+        (
+            "STORAGE_ENDPOINT",
+            "http://storage.recordant.test",
+            "STORAGE_ENDPOINT",
+        ),
+        ("QUARANTINE_ACCESS_KEY_ID", "", "QUARANTINE_ACCESS_KEY_ID"),
+        (
+            "DOCUMENTS_ACCESS_KEY_ID",
+            "",
+            "DOCUMENTS_ACCESS_KEY_ID and DOCUMENTS_SECRET_ACCESS_KEY must be set",
+        ),
+        (
+            "DOCUMENTS_SECRET_ACCESS_KEY",
+            "",
+            "DOCUMENTS_ACCESS_KEY_ID and DOCUMENTS_SECRET_ACCESS_KEY must be set",
+        ),
+        ("APP_KEY", KEY.1, "APP_KEY"),
+        ("APP_PREVIOUS_KEYS", KEY.1, "APP_KEY"),
+        ("MAIL_MAILER", "resend", "MAIL_MAILER"),
+        ("MAIL_MAILER", "ses", "MAIL_MAILER"),
+        ("RESEND_API_KEY", "a-key", "MAIL_MAILER"),
+        ("CACHE_STORE", "database", "CACHE_STORE"),
+    ] {
+        let problems = found(&[DATABASE, (name, value)], true);
+        assert_eq!(problems.len(), 1, "{name}={value}: {problems:?}");
+        assert!(
+            problems[0].starts_with(start),
+            "{name}={value}: {problems:?}"
+        );
     }
 }
 
@@ -210,7 +253,9 @@ async fn the_command_fails_on_unsafe_settings_and_shows_no_value(app: Applicatio
     worker
         .assert_exit_code(1)
         .assert_error_output_contains("APP_DEBUG must be false")
+        .assert_error_output_contains("APP_KEY and APP_PREVIOUS_KEYS must not be here")
         .assert_error_output_missing("DOCUMENTS_ACCESS_KEY_ID")
+        .assert_error_output_missing("SECRET-Q6")
         .assert_error_output_missing("TRUSTED_PROXIES");
 }
 

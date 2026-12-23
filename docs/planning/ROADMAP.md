@@ -262,7 +262,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W3.2](#w32--browser-and-phone-upload) | Browser and phone upload | F3.1, F3.2 | W3.1, W0.2 | Pending |
 | [W3.3](#w33--fail-closed-pipeline-and-failure-handling) | Fail-closed pipeline and failure handling | F3.3, F3.4, F3.5 | W3.2, W3.5 | Pending |
 | [W3.4](#w34--file-tools-in-isolation-and-file-formats) | File tools in isolation and file formats | F3.6, F3.8 | W3.5 | Pending |
-| [W3.5](#w35--processing-server) | Processing server | F3.7 | W0.3 | In progress |
+| [W3.5](#w35--processing-server) | Processing server | F3.7 | W0.3 | Partly done |
 | [W3.6](#w36--previews-and-downloads) | Previews and downloads | F3.9, F3.10 | W3.4, W2.4 | Pending |
 | [W3.7](#w37--inbox-filing-and-capture-record) | Inbox, filing and capture record | F3.11, F3.12, F3.13, F3.15 | W3.3, W2.2, W2.7 | Pending |
 | [W3.8](#w38--duplicates) | Duplicates | F3.14 | W3.3 | Pending |
@@ -533,7 +533,7 @@ Goal: prove that Laravel for Rust can carry Recordant before anything else is bu
 - [x] Worker runs as a separate process from its own settings file.
 - [x] The web process has no keys for the documents bucket (tested).
 - [ ] Worker runs on a **second server** with no web secrets (moved to W3.5).
-- [ ] Worker has its **own database login** with only the rights it needs (moved to W3.5).
+- [x] Worker has its **own database login** with only the rights it needs (moved to W3.5: `the_worker_has_the_columns_its_jobs_use`).
 - [ ] Storage **refuses** the web key on the documents bucket, on real storage (moved to W3.1).
 
 **Tests:** feature test; infrastructure check on real servers.
@@ -1204,16 +1204,18 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 
 #### W3.5 — Processing server
 
-**Status:** In progress · **Features:** F3.7 · **Decisions:** D-077, D-099, D-189 · **Depends on:** W0.3
+**Status:** Partly done: all that needs no second server (D-187) · **Features:** F3.7 · **Decisions:** D-077, D-099, D-189 · **Depends on:** W0.3
 
 **Objective:** Workers run on their own server, with their own settings and a limited database login (spike follow-up 1).
 
 **Scope:** a separate server; its own settings file with no web secrets; a database login with only the rights the jobs need; network rules so the web server can't reach it directly.
 
 **Acceptance criteria**
-- [ ] The processing server holds no web session or app keys.
-- [ ] The worker's database login can't read users' password hashes or MFA secrets.
-- [ ] Stopping the web server doesn't stop processing, and the reverse.
+- [ ] The processing server holds no web session or app keys. *(Open until there is a server: the settings for it have none, `production:check --worker` refuses one, `each_unsafe_setting_of_the_worker_is_named`, and the worker is run without any in `tests/browser/processing-flow.cjs`. Ticked when that check passes on the server itself, W7.7.)*
+- [x] The worker's database login can't read users' password hashes or MFA secrets. (`the_worker_reads_nothing_that_signs_people_in`; with a real login in `scripts/check-managed-postgres.sh`)
+- [x] Stopping the web server doesn't stop processing, and the reverse. (`tests/browser/processing-flow.cjs`)
+
+**Still open:** the server itself and the network rules between the two, with W7.7.
 
 **Tests:** infrastructure checks; written record.
 

@@ -6,6 +6,9 @@
 //! when the pool connected as a more powerful user. Both settings are
 //! transaction-local, so they can never leak to the next request on the same
 //! pooled connection.
+//!
+//! The jobs of the processing server run inside [`within_for_worker`], the
+//! same guard with that server's own role.
 
 use laravel::db::{self, Transaction};
 use laravel::str::Ulid;
@@ -19,6 +22,36 @@ use crate::security;
 /// Returns the callback's error after rolling its writes back.
 pub async fn within<T>(
     company_id: Ulid,
+    callback: impl AsyncFnOnce(&mut Transaction<'_>) -> laravel::Result<T>,
+) -> laravel::Result<T> {
+    guarded(company_id, Role::App, callback).await
+}
+
+/// The same, as `recordant_worker` (W3.5, D-189): for the jobs of the
+/// processing server, which logs in as that role and cannot take the app's.
+/// They run as it on every machine and in every test, so a right it lacks is
+/// missed there and not first in production.
+///
+/// # Errors
+///
+/// Returns the callback's error after rolling its writes back.
+pub async fn within_for_worker<T>(
+    company_id: Ulid,
+    callback: impl AsyncFnOnce(&mut Transaction<'_>) -> laravel::Result<T>,
+) -> laravel::Result<T> {
+    guarded(company_id, Role::Worker, callback).await
+}
+
+/// Whose rights a company's transaction has.
+#[derive(Clone, Copy)]
+enum Role {
+    App,
+    Worker,
+}
+
+async fn guarded<T>(
+    company_id: Ulid,
+    role: Role,
     callback: impl AsyncFnOnce(&mut Transaction<'_>) -> laravel::Result<T>,
 ) -> laravel::Result<T> {
     db::transaction(async move |tx| {
@@ -35,9 +68,12 @@ pub async fn within<T>(
         )
         .select()
         .await?;
-        db::query!(tx, "SET LOCAL ROLE recordant_app")
-            .statement()
-            .await?;
+        match role {
+            Role::App => db::query!(tx, "SET LOCAL ROLE recordant_app"),
+            Role::Worker => db::query!(tx, "SET LOCAL ROLE recordant_worker"),
+        }
+        .statement()
+        .await?;
 
         let result = callback(tx).await?;
 

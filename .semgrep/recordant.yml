@@ -236,6 +236,18 @@ rules:
       exclude: ["/src/tenancy.rs", "/src/abilities.rs"]
     pattern-regex: '\b(?:tenancy::)?(?:current_company|chosen_company)\s*\('
 
+  - id: recordant.jobs-run-as-the-worker
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      A job runs on the processing server, which logs in as recordant_worker
+      and cannot take the app's role (W3.5, D-189). Use
+      tenancy::within_for_worker(company, ...), and give that role what the
+      job needs in a new migration.
+    paths:
+      include: ["/src/jobs/"]
+    pattern-regex: '\b(?:tenancy|access)::within\s*\(|\babilities::within_requiring\s*\('
+
   - id: recordant.test-helpers-stay-in-tests
     languages: [rust]
     severity: ERROR

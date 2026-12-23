@@ -151,7 +151,9 @@ async fn new_document(
 impl ScanUpload {
     async fn handle(self, storage: Section<Storage>) -> laravel::Result<()> {
         let company = self.company_id;
-        let Some(upload) = Upload::find(company, self.upload_id).await? else {
+        let found =
+            tenancy::within_for_worker(company, async |tx| Upload::found(tx, self.upload_id).await);
+        let Some(upload) = found.await? else {
             return Ok(());
         };
         if upload.status != "quarantined" {
@@ -192,7 +194,7 @@ impl ScanUpload {
         let mime_type = match check_file(&head, size, upload.size_bytes) {
             Ok(mime_type) => mime_type,
             Err(reason) => {
-                tenancy::within(company, async |tx| {
+                tenancy::within_for_worker(company, async |tx| {
                     if !waits(tx, upload.id).await? {
                         return Ok(());
                     }
@@ -221,7 +223,7 @@ impl ScanUpload {
             )
             .await?;
 
-        tenancy::within(company, async |tx| {
+        tenancy::within_for_worker(company, async |tx| {
             // The Document first, as everything that changes one holds it.
             let refused = match upload.for_document_id {
                 Some(document) => access::cannot_add_version(tx, upload.user_id, document).await?,

@@ -61,17 +61,23 @@ moto_server -H 127.0.0.1 -p 9000 &
 python3 scripts/s3-setup.py
 ```
 
-Run the web server and, separately, the worker with its own environment:
+The scan worker signs in to the database as `recordant_worker`, with the few rights its jobs need (W3.5). Give it a password on your machine once:
+
+```bash
+psql postgres://recordant:recordant@127.0.0.1/recordant -c "ALTER ROLE recordant_worker LOGIN PASSWORD 'recordant_worker'"
+```
+
+Run the web server and, separately, the worker with its own environment and nothing of `.env`:
 
 ```bash
 ./target/debug/recordant serve
 ```
 
 ```bash
-(set -a; . ./.env.worker; set +a; ./target/debug/recordant queue:work --queue=scan)
+scripts/worker.sh
 ```
 
-The web server's `.env` has keys for the quarantine bucket only. The worker's `.env.worker` adds the documents bucket keys, so only the worker can write checked files.
+The web server's `.env` has keys for the quarantine bucket only. The worker's `.env.worker` adds the documents bucket keys, so only the worker can write checked files. It has no `APP_KEY` and nothing else that opens a session or sends an email (D-189).
 
 Email (password reset links) goes out from its own queue, with the web server's environment:
 
@@ -93,7 +99,7 @@ Before the pilot, and whenever in doubt, list the admins without two-step sign-i
 ./target/debug/recordant mfa:check
 ```
 
-When a company asks for all its records (W7.3), export them on the worker, which has the keys of the documents bucket. It needs the company's id, a folder that is empty or not there yet, the email address of the admin who asked, and why. It ends with an error, and names the files, if one is missing or is not the file that was accepted:
+When a company asks for all its records (W7.3), export them on the worker, which has the keys of the documents bucket. It reads far more than the worker's own login may: for this one command, set `DATABASE_URL` to the `recordant_app` login (D-189). It needs the company's id, a folder that is empty or not there yet, the email address of the admin who asked, and why. It ends with an error, and names the files, if one is missing or is not the file that was accepted:
 
 ```bash
 ./target/debug/recordant company:export 01JX... /mnt/exports/reyes-law admin@example.com "Leaving on 31 January"
@@ -101,7 +107,7 @@ When a company asks for all its records (W7.3), export them on the worker, which
 
 ## Database roles outside development
 
-In development the migrations create the roles they need, because the development user may create roles. Every other environment is set up once by an administrator, then migrated by an ordinary owner, and the app logs in as `recordant_app` (W1.2). The administrator needs the rights to create roles and databases, not superuser, which managed PostgreSQL gives nobody:
+In development the migrations create the roles they need, because the development user may create roles. Every other environment is set up once by an administrator, then migrated by an ordinary owner, and the app logs in as `recordant_app` (W1.2), the scan worker as `recordant_worker` (W3.5). The administrator needs the rights to create roles and databases, not superuser, which managed PostgreSQL gives nobody:
 
 ```bash
 psql "$ADMIN_URL" -v owner=recordant_owner -v database=recordant -f database/provision.sql
@@ -111,15 +117,25 @@ psql "$ADMIN_URL" -v owner=recordant_owner -v database=recordant -f database/pro
 psql "$ADMIN_URL" -c '\password recordant_app'
 ```
 
-Run `migrate` with `DATABASE_URL` set to the owner, then set the web server's and the worker's `DATABASE_URL` to `recordant_app`. Before starting them, check that the login cannot escape row-level security; it fails, and says why, for a superuser, a login that can bypass row-level security or create roles or databases, a member of another role, or a login that owns anything:
+```bash
+psql "$ADMIN_URL" -c '\password recordant_worker'
+```
+
+Run `migrate` with `DATABASE_URL` set to the owner, then set the web server's `DATABASE_URL` to `recordant_app` (its mail worker and the scheduler use the same settings) and the scan worker's to `recordant_worker`. Before starting them, check that the login cannot escape row-level security; it fails, and says why, for a superuser, a login that can bypass row-level security or create roles or databases, a member of another role, or a login that owns anything:
 
 ```bash
 ./target/debug/recordant db:check-login
 ```
 
+On the scan worker, whose login must not be the web server's:
+
+```bash
+./target/debug/recordant db:check-login --worker
+```
+
 `scripts/check-managed-postgres.sh` runs this whole sequence on every CI run.
 
-Then check that the server's settings are safe for clients (Q6, D-177). It fails, and names each one that is not, for a developer's settings such as error pages with the code in them, mail written to the log or a database connection without TLS; it never shows a value. The scan worker's own settings are checked with `--worker`:
+Then check that the server's settings are safe for clients (Q6, D-177). It fails, and names each one that is not, for a developer's settings such as error pages with the code in them, mail written to the log or a database connection without TLS; it never shows a value. The scan worker's own settings are checked with `--worker`, which also refuses the web server's secrets there:
 
 ```bash
 ./target/debug/recordant production:check

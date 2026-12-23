@@ -37,7 +37,7 @@ impl RemoveFiles {
                     "a file to remove is not this company's",
                 ));
             }
-            tenancy::within(company, async |tx| {
+            tenancy::within_for_worker(company, async |tx| {
                 versions::hold_file(tx, key).await?;
                 let named: Option<bool> = db::query!(
                     tx,

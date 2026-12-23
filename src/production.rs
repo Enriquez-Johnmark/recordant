@@ -84,77 +84,54 @@ fn is_address(one: &str) -> bool {
 pub enum Server {
     /// Answers people. It must not be able to write checked files.
     Web,
-    /// Checks files. The only one with keys to the documents bucket.
+    /// Checks files. The only one with keys to the documents bucket, and
+    /// with none of the web server's secrets (W3.5, D-189): the files it
+    /// opens may be made to break the program that reads them.
     ScanWorker,
+}
+
+/// What the settings are asked, each with what one must be.
+#[derive(Default)]
+struct Asked(Vec<&'static str>);
+
+impl Asked {
+    fn wrong(&mut self, unsafe_now: bool, what: &'static str) {
+        if unsafe_now {
+            self.0.push(what);
+        }
+    }
 }
 
 /// The settings that are not safe for clients, each named with what it must
 /// be. Empty when all are.
 #[must_use]
 pub fn problems(config: &Config, server: Server) -> Vec<&'static str> {
-    let mut found = Vec::new();
-    let mut wrong = |unsafe_now: bool, what: &'static str| {
-        if unsafe_now {
-            found.push(what);
-        }
-    };
+    let mut asked = Asked::default();
+    any_server(config, &mut asked);
+    match server {
+        Server::Web => web_server(config, &mut asked),
+        Server::ScanWorker => scan_worker(config, &mut asked),
+    }
+    asked.0
+}
 
-    let app = &config.app;
-    wrong(
-        !matches!(app.env, Environment::Production | Environment::Staging),
+fn any_server(config: &Config, asked: &mut Asked) {
+    asked.wrong(
+        !matches!(
+            config.app.env,
+            Environment::Production | Environment::Staging
+        ),
         "APP_ENV must be production, or staging: elsewhere the app answers for any host name.",
     );
-    wrong(
-        app.debug,
+    asked.wrong(
+        config.app.debug,
         "APP_DEBUG must be false: error pages would show the code and the request.",
     );
-    wrong(
-        app.key.as_deref().is_none_or(str::is_empty),
-        "APP_KEY must be set, to a key no other place uses.",
-    );
-    wrong(
-        !is_public_https(&app.url),
-        "APP_URL must be the site's own https address: links in emails, secure cookies and HTTPS alone depend on it.",
-    );
-    wrong(
+    asked.wrong(
         noisy(config.logging.level.as_str()),
         "LOG_LEVEL must not be debug or trace: such lines hold the addresses of links that sign people in or up.",
     );
-
-    let session = &config.session;
-    wrong(
-        !matches!(session.driver, Driver::Database),
-        "SESSION_DRIVER must be database: signing someone out everywhere deletes their sessions there.",
-    );
-    wrong(
-        session.lifetime > 60.minutes(),
-        "SESSION_LIFETIME must be 60 or less, in minutes.",
-    );
-    wrong(
-        session.secure == Some(false) || !session.http_only,
-        "SESSION_SECURE_COOKIE and SESSION_HTTP_ONLY must not be false.",
-    );
-    wrong(
-        matches!(session.same_site, SameSite::None),
-        "SESSION_SAME_SITE must be lax or strict: other sites could act as the person signed in.",
-    );
-    wrong(
-        session.domain.is_some(),
-        "SESSION_DOMAIN must stay unset: the cookie would go to every other site on the domain.",
-    );
-    wrong(
-        config.hashing.rounds < 12,
-        "BCRYPT_ROUNDS must be 12 or more.",
-    );
-
-    wrong(
-        !matches!(
-            config.cache.stores.get(&config.cache.default),
-            Some(StoreConfig::Database(_) | StoreConfig::Redis(_))
-        ),
-        "CACHE_STORE must be database or redis: lockouts and reset links are kept there, for every server.",
-    );
-    wrong(
+    asked.wrong(
         !matches!(
             config.queue.connections.get(&config.queue.default),
             Some(
@@ -165,18 +142,7 @@ pub fn problems(config: &Config, server: Server) -> Vec<&'static str> {
         ),
         "QUEUE_CONNECTION must be database, redis or sqs: files are checked by the separate worker.",
     );
-    wrong(
-        !matches!(
-            config.mail.mailers.get(&config.mail.default),
-            Some(MailerConfig::Resend(_) | MailerConfig::Ses(_))
-        ),
-        "MAIL_MAILER must be a real provider: `log` writes sign-in links to the log and sends nothing.",
-    );
-    wrong(
-        config.mail.from.email().ends_with("example.com"),
-        "MAIL_FROM_ADDRESS must be an address of ours.",
-    );
-    wrong(
+    asked.wrong(
         !config
             .database
             .connections
@@ -184,44 +150,121 @@ pub fn problems(config: &Config, server: Server) -> Vec<&'static str> {
             .all(|connection| is_private(&connection.source)),
         "DATABASE_URL must have sslmode=verify-full: the database holds every company's data.",
     );
-
     let storage = config.section::<Storage>();
-    wrong(
+    asked.wrong(
         storage
             .endpoint
             .as_deref()
             .is_some_and(|endpoint| !endpoint.is_empty() && !is_public_https(endpoint)),
         "STORAGE_ENDPOINT must be an https address, or unset for AWS.",
     );
-    wrong(
+    asked.wrong(
         !has_key(
             storage.quarantine_key.as_ref(),
             storage.quarantine_secret.as_ref(),
         ),
         "QUARANTINE_ACCESS_KEY_ID and QUARANTINE_SECRET_ACCESS_KEY must be set.",
     );
-    let documents = has_key(
-        storage.documents_key.as_ref(),
-        storage.documents_secret.as_ref(),
-    );
-    match server {
-        Server::Web => {
-            wrong(
-                storage.documents_key.is_some() || storage.documents_secret.is_some(),
-                "DOCUMENTS_ACCESS_KEY_ID and DOCUMENTS_SECRET_ACCESS_KEY must not be here: only the scan worker may write checked files.",
-            );
-            wrong(
-                config.section::<Proxies>().addresses.is_empty(),
-                "TRUSTED_PROXIES must hold the load balancer's addresses: the sign-in limits would count everyone as one visitor.",
-            );
-        }
-        Server::ScanWorker => wrong(
-            !documents,
-            "DOCUMENTS_ACCESS_KEY_ID and DOCUMENTS_SECRET_ACCESS_KEY must be set.",
-        ),
-    }
+}
 
-    found
+fn web_server(config: &Config, asked: &mut Asked) {
+    asked.wrong(
+        config.app.key.as_deref().is_none_or(str::is_empty),
+        "APP_KEY must be set, to a key no other place uses.",
+    );
+    asked.wrong(
+        !is_public_https(&config.app.url),
+        "APP_URL must be the site's own https address: links in emails, secure cookies and HTTPS alone depend on it.",
+    );
+
+    let session = &config.session;
+    asked.wrong(
+        !matches!(session.driver, Driver::Database),
+        "SESSION_DRIVER must be database: signing someone out everywhere deletes their sessions there.",
+    );
+    asked.wrong(
+        session.lifetime > 60.minutes(),
+        "SESSION_LIFETIME must be 60 or less, in minutes.",
+    );
+    asked.wrong(
+        session.secure == Some(false) || !session.http_only,
+        "SESSION_SECURE_COOKIE and SESSION_HTTP_ONLY must not be false.",
+    );
+    asked.wrong(
+        matches!(session.same_site, SameSite::None),
+        "SESSION_SAME_SITE must be lax or strict: other sites could act as the person signed in.",
+    );
+    asked.wrong(
+        session.domain.is_some(),
+        "SESSION_DOMAIN must stay unset: the cookie would go to every other site on the domain.",
+    );
+    asked.wrong(
+        config.hashing.rounds < 12,
+        "BCRYPT_ROUNDS must be 12 or more.",
+    );
+    asked.wrong(
+        !matches!(
+            config.cache.stores.get(&config.cache.default),
+            Some(StoreConfig::Database(_) | StoreConfig::Redis(_))
+        ),
+        "CACHE_STORE must be database or redis: lockouts and reset links are kept there, for every server.",
+    );
+    asked.wrong(
+        !sends_mail(config),
+        "MAIL_MAILER must be a real provider: `log` writes sign-in links to the log and sends nothing.",
+    );
+    asked.wrong(
+        config.mail.from.email().ends_with("example.com"),
+        "MAIL_FROM_ADDRESS must be an address of ours.",
+    );
+
+    let storage = config.section::<Storage>();
+    asked.wrong(
+        storage.documents_key.is_some() || storage.documents_secret.is_some(),
+        "DOCUMENTS_ACCESS_KEY_ID and DOCUMENTS_SECRET_ACCESS_KEY must not be here: only the scan worker may write checked files.",
+    );
+    asked.wrong(
+        config.section::<Proxies>().addresses.is_empty(),
+        "TRUSTED_PROXIES must hold the load balancer's addresses: the sign-in limits would count everyone as one visitor.",
+    );
+}
+
+fn scan_worker(config: &Config, asked: &mut Asked) {
+    let storage = config.section::<Storage>();
+    asked.wrong(
+        !has_key(
+            storage.documents_key.as_ref(),
+            storage.documents_secret.as_ref(),
+        ),
+        "DOCUMENTS_ACCESS_KEY_ID and DOCUMENTS_SECRET_ACCESS_KEY must be set.",
+    );
+    asked.wrong(
+        config.app.key.as_deref().is_some_and(|key| !key.is_empty())
+            || config.app.previous_keys.iter().any(|key| !key.is_empty()),
+        "APP_KEY and APP_PREVIOUS_KEYS must not be here: they open people's sessions, and a file could be made to take over this worker.",
+    );
+    asked.wrong(
+        sends_mail(config)
+            || config.mail.mailers.values().any(
+                |mailer| matches!(mailer, MailerConfig::Resend(resend) if !resend.key.is_empty()),
+            ),
+        "MAIL_MAILER and RESEND_API_KEY must not be here: only the web server's own worker sends mail.",
+    );
+    asked.wrong(
+        !matches!(
+            config.cache.stores.get(&config.cache.default),
+            Some(StoreConfig::Memory)
+        ),
+        "CACHE_STORE must be memory: the lockouts are in the shared one, and this worker's login cannot open it.",
+    );
+}
+
+/// Whether emails go out through a real provider.
+fn sends_mail(config: &Config) -> bool {
+    matches!(
+        config.mail.mailers.get(&config.mail.default),
+        Some(MailerConfig::Resend(_) | MailerConfig::Ses(_))
+    )
 }
 
 /// An https address that is not this computer's own.

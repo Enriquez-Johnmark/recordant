@@ -3,16 +3,20 @@
 --
 --   psql "$ADMIN_URL" -v owner=recordant_owner -v database=recordant -f database/provision.sql
 --
--- Afterwards, set the app's password (never on the command line):
+-- Afterwards, set each login's password (never on the command line):
 --   psql "$ADMIN_URL" -c '\password recordant_app'
+--   psql "$ADMIN_URL" -c '\password recordant_worker'
 --
 -- It creates:
 -- - the schema owner (:owner), which runs migrations. Ordinary: no SUPERUSER,
 --   BYPASSRLS, CREATEROLE or CREATEDB. It owns the database and its tables,
 --   and forced row-level security keeps it out of company rows.
--- - recordant_app, the ONLY role the web app and worker log in as. It owns
---   nothing, belongs to no other role, and every company table holds it to
---   row-level security. `cargo run -- db:check-login` verifies this.
+-- - recordant_app, the ONLY role the web app logs in as. It owns nothing,
+--   belongs to no other role, and every company table holds it to row-level
+--   security. `cargo run -- db:check-login` verifies this.
+-- - recordant_worker, the ONLY role the scan worker logs in as (W3.5, D-189):
+--   the same, with the few rights its jobs need.
+--   `cargo run -- db:check-login --worker` verifies this.
 -- - recordant_purge (permanent delete, W2.10), recordant_lookup,
 --   recordant_console (the staff console's functions, W1.1) and
 --   recordant_chain (the Activity log's hash chain, W5.1), which never log
@@ -29,8 +33,9 @@
 
 SELECT format('CREATE ROLE %I LOGIN', :'owner')
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'owner') \gexec
-SELECT 'CREATE ROLE recordant_app LOGIN'
-WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'recordant_app') \gexec
+SELECT format('CREATE ROLE %I LOGIN', name)
+FROM unnest(ARRAY['recordant_app', 'recordant_worker']) AS name
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = name) \gexec
 SELECT format('CREATE ROLE %I', name)
 FROM unnest(ARRAY['recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain']) AS name
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = name) \gexec
@@ -46,17 +51,18 @@ CROSS JOIN LATERAL (VALUES
     ('NOBYPASSRLS', r.rolbypassrls),
     ('NOCREATEROLE', r.rolcreaterole),
     ('NOCREATEDB', r.rolcreatedb),
-    ('LOGIN', r.rolname = 'recordant_app' AND NOT r.rolcanlogin),
-    ('NOLOGIN', r.rolname NOT IN (:'owner', 'recordant_app') AND r.rolcanlogin)
+    ('LOGIN', r.rolname IN ('recordant_app', 'recordant_worker') AND NOT r.rolcanlogin),
+    ('NOLOGIN', r.rolname NOT IN (:'owner', 'recordant_app', 'recordant_worker') AND r.rolcanlogin)
 ) AS power (taken, wrong)
 WHERE power.wrong
-  AND r.rolname IN (:'owner', 'recordant_app', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain') \gexec
+  AND r.rolname IN (:'owner', 'recordant_app', 'recordant_worker', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain') \gexec
 
 -- What the app was told is saved is on the disk: a server may be set to answer
 -- before that (OVHcloud's managed PostgreSQL is), and a crash would then lose
 -- Documents and log entries people had seen saved (D-182).
 ALTER ROLE :"owner" SET synchronous_commit = on;
 ALTER ROLE recordant_app SET synchronous_commit = on;
+ALTER ROLE recordant_worker SET synchronous_commit = on;
 
 -- The owner hands the sign-in lookup functions to recordant_lookup, the
 -- staff console's functions to recordant_console, permanent delete's to
@@ -76,9 +82,9 @@ WHERE NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) \gexec
 SELECT format('CREATE DATABASE %I OWNER %I', :'database', :'owner')
 WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'database') \gexec
 
--- Only the owner and the app may connect.
+-- Only the owner, the app and the scan worker may connect.
 REVOKE ALL ON DATABASE :"database" FROM PUBLIC;
-GRANT CONNECT ON DATABASE :"database" TO :"owner", recordant_app;
+GRANT CONNECT ON DATABASE :"database" TO :"owner", recordant_app, recordant_worker;
 
 SELECT format('REVOKE %I FROM CURRENT_USER', :'owner')
 WHERE NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) \gexec

@@ -30,7 +30,7 @@ db="$(setting DATABASE_URL)"
 export DATABASE_URL="$db"
 [[ -x "$app" ]] || stop "build the app first: cargo build --locked"
 [[ -f public/build/manifest.json ]] || stop "build the front end first: npx vite build"
-[[ -f .env.worker ]] || stop "no .env.worker (cp .env.worker.example .env.worker)"
+grep -q '^DATABASE_URL=postgres://recordant_worker:recordant_worker@' .env.worker 2>/dev/null || stop "no .env.worker with the worker's own login (cp .env.worker.example .env.worker)"
 [[ ! -e public/hot ]] || stop "stop the Vite development server first: its pages run without our content policy"
 listens() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 listens 9000 || stop "no S3-compatible server on 127.0.0.1:9000"
@@ -38,10 +38,20 @@ if listens 8000; then stop "something already runs on port 8000"; fi
 
 hash="$(node -e "console.log(require('bcryptjs').hashSync(process.argv[1], 10))" "$password")"
 
-web="" worker=""
+# Which programs run, in files: a flow may stop one and start it again
+# (processing-flow.cjs), and says so there.
+export WEB_PID_FILE="$out/web.pid" WORKER_PID_FILE="$out/worker.pid"
+rm -f "$WEB_PID_FILE" "$WORKER_PID_FILE"
 end() {
-  for program in $web $worker; do kill "$program" 2>/dev/null || true; wait "$program" 2>/dev/null || true; done
-  web="" worker=""
+  local file program
+  for file in "$WEB_PID_FILE" "$WORKER_PID_FILE"; do
+    [[ -f "$file" ]] || continue
+    program="$(<"$file")"
+    kill "$program" 2>/dev/null || true
+    # One a flow started is not ours to `wait` for.
+    while kill -0 "$program" 2>/dev/null; do wait "$program" 2>/dev/null || sleep 0.1; done
+    rm "$file"
+  done
 }
 trap end EXIT
 
@@ -49,14 +59,16 @@ trap end EXIT
 # except where the flow is about a console with no company yet.
 prepare() {
   "$app" migrate:fresh &&
+    psql -q "$db" -v ON_ERROR_STOP=1 -c "ALTER ROLE recordant_worker LOGIN PASSWORD 'recordant_worker'" &&
     { [[ "$1" == console ]] || psql -q "$db" -v ON_ERROR_STOP=1 -v password_hash="$hash" -f scripts/demo-seed.sql; } &&
     "$app" staff:create "$staff" "Maria Santos" &&
     psql -q "$db" -v ON_ERROR_STOP=1 -c "UPDATE users SET password = '$hash', email_verified_at = now() WHERE email = '$staff'"
 }
 
 start() {
-  "$app" serve > "$out/$1-web.log" 2>&1 & web=$!
-  (set -a; . ./.env.worker; set +a; exec "$app" queue:work --queue=scan) > "$out/$1-worker.log" 2>&1 & worker=$!
+  export WEB_LOG="$out/$1-web.log" WORKER_LOG="$out/$1-worker.log"
+  "$app" serve > "$WEB_LOG" 2>&1 & echo $! > "$WEB_PID_FILE"
+  scripts/worker.sh > "$WORKER_LOG" 2>&1 & echo $! > "$WORKER_PID_FILE"
   for _ in $(seq 120); do
     if curl -sfo /dev/null http://127.0.0.1:8000/login; then return; fi
     sleep 0.25
@@ -100,6 +112,8 @@ for flow in "${flows[@]}"; do
     tail -n 40 "$out/$flow.log"
     echo "-- the web server's last lines"
     tail -n 15 "$out/$flow-web.log" 2>/dev/null || true
+    echo "-- the worker's last lines"
+    tail -n 15 "$out/$flow-worker.log" 2>/dev/null || true
     echo "-- the browser's last lines"
     tail -n 15 "$out/$flow-browser.log" 2>/dev/null | cut -c1-300 || true
   fi

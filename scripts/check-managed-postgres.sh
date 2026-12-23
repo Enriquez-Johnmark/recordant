@@ -3,8 +3,9 @@
 # an administrator who is NO SUPERUSER, as on any managed server, provisions
 # the roles (database/provision.sql), an ORDINARY
 # owner runs the migrations (no SUPERUSER, BYPASSRLS, CREATEROLE or
-# CREATEDB), and the app logs in as recordant_app itself. Then it checks that
-# company isolation, the sign-in lookup and the app's login all hold.
+# CREATEDB), and the app logs in as recordant_app itself, the scan worker as
+# recordant_worker (W3.5). Then it checks that company isolation, the sign-in
+# lookup and both logins hold.
 #
 # Why: the tests connect as a superuser, and a superuser skips row-level
 # security. A bug that appears only under an ordinary owner (as in
@@ -12,7 +13,8 @@
 #
 # Needs: psql, and DATABASE_URL (from the shell or .env) for a superuser on
 # the test server. It creates and then removes two roles and one database, and
-# gives recordant_app a login for the run, then puts it back as it was.
+# gives recordant_app and recordant_worker a login for the run, then puts them
+# back as they were.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -25,9 +27,11 @@ OWNER=recordant_managed_owner
 PROVISIONER=recordant_managed_admin
 DB=recordant_managed_check
 APP_PASSWORD=recordant_managed_app
+WORKER_PASSWORD=recordant_managed_worker
 PROVISIONER_URL="postgres://$PROVISIONER:$PROVISIONER@$SERVER/postgres"
 OWNER_URL="postgres://$OWNER:$OWNER@$SERVER/$DB"
 APP_URL="postgres://recordant_app:$APP_PASSWORD@$SERVER/$DB"
+WORKER_URL="postgres://recordant_worker:$WORKER_PASSWORD@$SERVER/$DB"
 
 admin() { psql -X -q -v ON_ERROR_STOP=1 "$ADMIN_URL" "$@"; }
 # Who provisions: CREATEROLE and CREATEDB, never SUPERUSER.
@@ -36,21 +40,30 @@ provisioner() { psql -X -q -v ON_ERROR_STOP=1 "$PROVISIONER_URL" "$@"; }
 admin_check_db() { psql -X -q -v ON_ERROR_STOP=1 "${ADMIN_URL%/*}/$DB" "$@"; }
 # The app's own login, connected to the check database.
 as_app() { psql -X -q -v ON_ERROR_STOP=1 "$APP_URL" "$@"; }
+# The scan worker's own login, connected to the check database.
+as_worker() { psql -X -q -v ON_ERROR_STOP=1 "$WORKER_URL" "$@"; }
 
 if [[ $(admin -At -c "SELECT rolsuper FROM pg_roles WHERE rolname = current_user") != t ]]; then
   echo "DATABASE_URL must name a superuser on the test server (it creates a role and a database)." >&2
   exit 1
 fi
 
-# recordant_app is shared by every database on this server: note how it is
+# Both logins are shared by every database on this server: note how each is
 # now (login, password hash), so the cleanup can put it back exactly.
-APP_BEFORE=$(admin -At -c "SELECT CASE WHEN rolcanlogin THEN 'LOGIN' ELSE 'NOLOGIN' END || ' PASSWORD ' || coalesce(quote_literal(rolpassword), 'NULL')
-                           FROM pg_authid WHERE rolname = 'recordant_app'")
+login_now() {
+  admin -At -c "SELECT CASE WHEN rolcanlogin THEN 'LOGIN' ELSE 'NOLOGIN' END || ' PASSWORD ' || coalesce(quote_literal(rolpassword), 'NULL')
+                FROM pg_authid WHERE rolname = '$1'"
+}
+APP_BEFORE=$(login_now recordant_app)
+WORKER_BEFORE=$(login_now recordant_worker)
 
 cleanup() {
   admin -c "DROP DATABASE IF EXISTS $DB WITH (FORCE)" -c "DROP ROLE IF EXISTS $OWNER" -c "DROP ROLE IF EXISTS $PROVISIONER" >/dev/null 2>&1 || true
   if [[ -n "$APP_BEFORE" ]]; then
     admin -c "ALTER ROLE recordant_app $APP_BEFORE" >/dev/null 2>&1 || true
+  fi
+  if [[ -n "$WORKER_BEFORE" ]]; then
+    admin -c "ALTER ROLE recordant_worker $WORKER_BEFORE" >/dev/null 2>&1 || true
   fi
 }
 trap cleanup EXIT
@@ -61,14 +74,14 @@ admin -c "CREATE ROLE $PROVISIONER LOGIN CREATEROLE CREATEDB PASSWORD '$PROVISIO
 # give the administrator the hold on them that it has on those it creates.
 admin <<SQL
 SELECT format('GRANT %I TO $PROVISIONER WITH ADMIN TRUE, INHERIT FALSE, SET FALSE', rolname) FROM pg_roles
-WHERE rolname IN ('recordant_app', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain') \gexec
+WHERE rolname IN ('recordant_app', 'recordant_worker', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain') \gexec
 SQL
 provisioner -c "CREATE ROLE $OWNER LOGIN PASSWORD '$OWNER'"
 provision() { provisioner -v owner="$OWNER" -v database="$DB" -f database/provision.sql >/dev/null; }
 
 echo "Provisioning as an administrator without SUPERUSER (database/provision.sql)..."
 provision
-provisioner -c "ALTER ROLE recordant_app PASSWORD '$APP_PASSWORD'"
+provisioner -c "ALTER ROLE recordant_app PASSWORD '$APP_PASSWORD'" -c "ALTER ROLE recordant_worker PASSWORD '$WORKER_PASSWORD'"
 
 # Without its grant on recordant_lookup, the owner cannot hand the sign-in
 # lookup over: the migration must refuse, saying exactly what to run.
@@ -246,6 +259,41 @@ seen=$(as_app -At -c "BEGIN" -c "SELECT set_config('app.company_id', '01KC000000
 # sooner, as OVHcloud's is (D-182).
 admin -c "ALTER DATABASE $DB SET synchronous_commit = off"
 [[ $(as_app -At -c "SHOW synchronous_commit") == on ]] || { echo "The app's login would be told a save is done before it is on the disk." >&2; exit 1; }
+
+# The scan worker's own login (W3.5, D-189): safe, not the app's, held to one
+# company at a time, and with no way to what signs people in.
+echo "Checking the scan worker's database login..."
+DATABASE_URL=$WORKER_URL cargo run --locked --quiet -- db:check-login --worker
+if out=$(DATABASE_URL=$APP_URL cargo run --locked --quiet -- db:check-login --worker 2>&1); then
+  echo "db:check-login accepted the app's login as the scan worker's." >&2
+  exit 1
+fi
+grep -q "is not recordant_worker" <<<"$out" || { echo "$out" >&2; exit 1; }
+refused_as_worker() {
+  local reason=$1 sql=$2 out
+  if out=$(as_worker -c "$sql" 2>&1); then
+    echo "As the scan worker's login this should have been refused ($reason): $sql" >&2
+    exit 1
+  fi
+  grep -q "$reason" <<<"$out" || { echo "Refused for the wrong reason (expected $reason): $out" >&2; exit 1; }
+}
+refused_as_worker "permission denied for table users" "SELECT password FROM users"
+refused_as_worker "permission denied for table users" "SELECT mfa_secret FROM users"
+refused_as_worker "permission denied for table sessions" "SELECT payload FROM sessions"
+refused_as_worker "permission denied for function user_company_ids" "SELECT user_company_ids(1)"
+refused_as_worker "permission denied to set role" "SET ROLE recordant_app"
+refused_as_worker "permission denied to set role" "SET ROLE $OWNER"
+refused_as_worker "must be owner of table" "ALTER TABLE jobs DISABLE ROW LEVEL SECURITY"
+refused_as_worker "no company is set" "SELECT count(user_id) FROM memberships"
+seen=$(as_worker -At -c "BEGIN" -c "SELECT set_config('app.company_id', '01KC0000000000000000000ACM', true)" -c "SELECT count(user_id) FROM memberships" -c "COMMIT" | sed -n 2p)
+[[ "$seen" == 1 ]] || { echo "As the scan worker's login in Acme, expected Acme's 1 membership, saw $seen" >&2; exit 1; }
+as_app -c "INSERT INTO jobs (queue, payload, available_at, created_at) VALUES ('scan', 'a file', now(), now()), ('mail', 'a link', now(), now())"
+seen=$(as_worker -At -c "SELECT string_agg(payload, ',') FROM jobs")
+[[ "$seen" == "a file" ]] || { echo "The scan worker's login should see its own queue alone, saw '$seen'" >&2; exit 1; }
+seen=$(as_app -At -c "SELECT count(*) FROM jobs")
+[[ "$seen" == 2 ]] || { echo "The app's login should see both queues, saw $seen jobs" >&2; exit 1; }
+as_app -c "DELETE FROM jobs"
+[[ $(as_worker -At -c "SHOW synchronous_commit") == on ]] || { echo "The scan worker's login would be told a save is done before it is on the disk." >&2; exit 1; }
 
 # users (W1.11): sign-in finds anyone before a company is chosen; inside a
 # company only its members are visible.

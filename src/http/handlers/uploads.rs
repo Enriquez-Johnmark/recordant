@@ -122,16 +122,22 @@ impl Upload {
     ///
     /// Returns the query's error.
     pub async fn find(company: Ulid, id: Ulid) -> laravel::Result<Option<Upload>> {
-        tenancy::within(company, async |tx| {
-            db::query!(
-                tx,
-                "SELECT id, user_id, filename, mime_type, size_bytes, part_size,
-                        storage_key, s3_upload_id, status, for_document_id
-                 FROM uploads WHERE id = {id}"
-            )
-            .select_one_as::<Upload>()
-            .await
-        })
+        tenancy::within(company, async |tx| Self::found(tx, id).await).await
+    }
+
+    /// The same, inside the company's transaction.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn found(tx: &mut Transaction<'_>, id: Ulid) -> laravel::Result<Option<Upload>> {
+        db::query!(
+            tx,
+            "SELECT id, user_id, filename, mime_type, size_bytes, part_size,
+                    storage_key, s3_upload_id, status, for_document_id
+             FROM uploads WHERE id = {id}"
+        )
+        .select_one_as::<Upload>()
         .await
     }
 }

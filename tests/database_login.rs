@@ -3,13 +3,36 @@
 //! starts; these tests show what it accepts and what it refuses. The managed
 //! PostgreSQL check also runs it with a real recordant_app login.
 
-use app::console::database_login::login_problems;
+use app::console::database_login::{APP_ROLE, WORKER_ROLE, login_problems};
 use laravel::db;
 use laravel::testing::prelude::*;
 
 #[laravel::test]
 async fn the_app_role_is_an_acceptable_login(_app: Application) -> laravel::Result<()> {
-    assert_eq!(login_problems("recordant_app").await?, Vec::<String>::new());
+    assert_eq!(
+        login_problems(APP_ROLE, APP_ROLE).await?,
+        Vec::<String>::new()
+    );
+
+    Ok(())
+}
+
+/// The scan worker has a login of its own (W3.5, D-189), and neither may
+/// have the other's: the app's would open every password hash to it.
+#[laravel::test]
+async fn the_worker_role_is_the_scan_workers_login_alone(_app: Application) -> laravel::Result<()> {
+    assert_eq!(
+        login_problems(WORKER_ROLE, WORKER_ROLE).await?,
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        login_problems(APP_ROLE, WORKER_ROLE).await?,
+        ["is not recordant_worker"]
+    );
+    assert_eq!(
+        login_problems(WORKER_ROLE, APP_ROLE).await?,
+        ["is not recordant_app"]
+    );
 
     Ok(())
 }
@@ -21,7 +44,7 @@ async fn a_superuser_login_is_refused(_app: Application) -> laravel::Result<()> 
         .await?
         .expect("a login");
 
-    let problems = login_problems(&me).await?;
+    let problems = login_problems(&me, APP_ROLE).await?;
 
     assert!(
         problems.contains(&"is not recordant_app".to_owned()),
@@ -65,7 +88,7 @@ async fn every_way_out_is_reported(_app: Application) -> laravel::Result<()> {
     .await;
     // The role is created inside the test's transaction, which rolls back.
     let name = problems?;
-    let problems = login_problems(&name).await?;
+    let problems = login_problems(&name, APP_ROLE).await?;
 
     assert_eq!(
         problems,
@@ -79,7 +102,7 @@ async fn every_way_out_is_reported(_app: Application) -> laravel::Result<()> {
         ]
     );
     assert_eq!(
-        login_problems("no_such_role").await?,
+        login_problems("no_such_role", APP_ROLE).await?,
         ["does not exist", "is not recordant_app"]
     );
 
@@ -94,4 +117,9 @@ async fn the_command_fails_for_the_test_login(app: Application) {
         .assert_failed()
         .assert_error_output_contains("is a superuser")
         .assert_error_output_contains("Not safe to run the app");
+    app.command_args(["db:check-login", "--worker"])
+        .await
+        .assert_failed()
+        .assert_error_output_contains("is not recordant_worker")
+        .assert_error_output_contains("Not safe to run the scan worker");
 }
