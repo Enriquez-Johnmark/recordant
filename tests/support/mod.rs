@@ -10,3 +10,4 @@ pub mod security;
 pub mod storage;
 pub mod switching;
 pub mod trash;
+pub mod zips;

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="200" height="100" viewBox="0 0 200 100" onload="alert(1)">
+  <script>alert(document.domain)</script>
+  <rect width="200" height="100" fill="#ffffff"/>
+  <image xlink:href="http://example.com/seen.png" width="10" height="10"/>
+  <image xlink:href="file:///etc/passwd" width="10" height="10"/>
+  <a xlink:href="javascript:alert(2)"><rect x="20" y="20" width="60" height="60" fill="#0000ff"/></a>
+  <foreignObject width="50" height="50"><body xmlns="http://www.w3.org/1999/xhtml"><iframe src="http://example.com/"/></body></foreignObject>
+</svg>

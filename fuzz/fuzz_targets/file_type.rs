@@ -3,26 +3,32 @@
 //! cut into pieces.
 #![no_main]
 
-use app::jobs::check_file;
+use std::io::Cursor;
+
+use app::formats::{Format, judge};
 use app::signatures::Finder;
 use libfuzzer_sys::fuzz_target;
 
 /// What the worker reads of a file before it judges it.
 const HEAD: usize = 8192;
 
-fuzz_target!(|file: &[u8]| {
-    let head = &file[..file.len().min(HEAD)];
+fn judged(file: &[u8]) -> Result<Format, String> {
     let size = i64::try_from(file.len()).expect("a small file");
-    let judged = check_file(head, size, size);
-    assert!(check_file(head, size, size + 1).is_err(), "a short file");
-    if std::str::from_utf8(file).is_ok() && !file.is_empty() {
+    judge(&mut Cursor::new(file), "a.txt", size).expect("read from memory")
+}
+
+fuzz_target!(|file: &[u8]| {
+    let answer = judged(file);
+    let size = i64::try_from(file.len()).expect("a small file");
+    let short = judge(&mut Cursor::new(file), "a.txt", size + 1).expect("read from memory");
+    assert!(short.is_err(), "a short file");
+    let written = |c: char| !c.is_control() || c == '\n';
+    if std::str::from_utf8(file).is_ok_and(|text| !text.is_empty() && text.chars().all(written)) {
         // Text is never "not recognised", wherever its start is cut: so also
         // when it goes on past that.
-        let text = file.repeat(HEAD / file.len() + 2);
-        let size = i64::try_from(text.len()).expect("a small file");
         let unknown = Err("This file's type wasn't recognised.".to_owned());
-        assert_ne!(judged, unknown);
-        assert_ne!(check_file(&text[..HEAD], size, size), unknown);
+        assert_ne!(answer, unknown);
+        assert_ne!(judged(&file.repeat(HEAD / file.len() + 2)), unknown);
     }
 
     let mut whole = Finder::default();

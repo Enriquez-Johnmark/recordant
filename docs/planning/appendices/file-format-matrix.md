@@ -17,13 +17,14 @@
 | TIFF (multi-page) | **Full** | Per page | OCR | Common scanner output |
 | HEIC / HEIF | **Full** | Converted to JPEG | OCR | iPhone photos |
 | EML (email) | **Full** (scan-to-email) | Safe headers and plain body | Extracted | Attachments processed separately |
-| MSG (Outlook) | Later | — | — | |
+| MSG (Outlook) | **Store-only** for now (D-190) | — | — | Reading it comes later |
 | ZIP / 7z / RAR | **Store-only** | — | — | Never unpacked in the MVP |
 | DWG / DXF (CAD) | **Store-only** | — | — | Ask for the PDF plot too |
 | Audio / video | **Store-only** | — | — | No conversion |
 | Macro-enabled Office files | **Store-only** + warning | — | — | |
 | SVG | **Accept** (D-186) | A PNG made from it after cleaning, never the SVG itself | — | Can carry harmful code |
 | Visio, draw.io | **Accept** (D-186) | — | Text is read for search | |
-| EXE, scripts, HTML | **Reject** | — | — | No business need; attack risk |
+| EXE, scripts, HTML | **Reject** | — | — | No business need; attack risk. Also by the name alone, such as `.bat` (D-190) |
+| Other XML, GIF, BMP, OpenDocument | **Reject** (D-190) | — | — | Save as PDF, an Office file or a photo |
 
 **Size limits** (proposed): up to **1 GB per file** by browser upload (agreed floor ≥ 100 MB, D-026). Email intake is limited to about **35–40 MB per message** by the email services (R13 §7).

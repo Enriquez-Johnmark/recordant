@@ -1,0 +1,21 @@
+Received: from mail.example.com by mx.example.com; Tue, 22 Dec 2026 09:00:00 +0800
+From: Ana Santos <ana@example.com>
+To: records@example.com
+Subject: Signed lease
+Date: Tue, 22 Dec 2026 09:00:00 +0800
+Message-ID: <118@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b1"
+
+--b1
+Content-Type: text/plain; charset=utf-8
+
+The signed lease is attached.
+
+--b1
+Content-Type: application/pdf; name="lease.pdf"
+Content-Disposition: attachment; filename="lease.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQK
+--b1--

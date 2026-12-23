@@ -18,6 +18,7 @@ pub mod document_types;
 pub mod export;
 pub mod factors;
 pub mod folders;
+pub mod formats;
 pub mod forms;
 pub mod http;
 pub mod invitations;

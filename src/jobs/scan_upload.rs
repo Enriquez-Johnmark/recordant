@@ -14,6 +14,8 @@
 //! Not in the spike: the antivirus scan (ClamAV) and OCR. They slot in here,
 //! between hashing and the copy, in Stage 2 and Stage 4.
 
+use std::io::BufReader;
+
 use laravel::config::Section;
 use laravel::db::{self, Transaction};
 use laravel::queue::{Queueable, job};
@@ -24,6 +26,7 @@ use tokio::io::AsyncWriteExt;
 use crate::access;
 use crate::activity::{self, Event};
 use crate::attaching;
+use crate::formats;
 use crate::http::handlers::uploads::Upload;
 use crate::jobs::RemoveFiles;
 use crate::signatures;
@@ -35,59 +38,6 @@ use crate::versions;
 pub struct ScanUpload {
     pub company_id: Ulid,
     pub upload_id: Ulid,
-}
-
-/// File types the spike accepts, by their real content (not their name).
-const ALLOWED: &[&str] = &[
-    "application/pdf",
-    "image/jpeg",
-    "image/png",
-    "image/tiff",
-    "image/webp",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-];
-
-/// What the file really is, judged from its first bytes, or why it's refused.
-///
-/// # Errors
-///
-/// Returns the reason to show the uploader when the file is refused.
-pub fn check_file(
-    head: &[u8],
-    actual_size: i64,
-    declared_size: i64,
-) -> Result<&'static str, String> {
-    if actual_size != declared_size {
-        return Err(format!(
-            "The file is {actual_size} bytes, but {declared_size} were expected."
-        ));
-    }
-    if actual_size == 0 {
-        return Err("The file is empty.".to_owned());
-    }
-
-    match infer::get(head) {
-        Some(kind) if ALLOWED.contains(&kind.mime_type()) => Ok(kind.mime_type()),
-        Some(kind) => Err(format!(
-            "Files of type {} aren't accepted.",
-            kind.mime_type()
-        )),
-        None if is_text(head, actual_size) => Ok("text/plain"),
-        None => Err("This file's type wasn't recognised.".to_owned()),
-    }
-}
-
-/// Whether `head`, the start of a file of `size` bytes, is UTF-8 text. Where
-/// the file goes on, its last letter may be cut in the middle.
-fn is_text(head: &[u8], size: i64) -> bool {
-    match std::str::from_utf8(head) {
-        Ok(_) => true,
-        Err(error) => {
-            error.error_len().is_none() && usize::try_from(size).is_ok_and(|size| size > head.len())
-        }
-    }
 }
 
 /// Whether the upload still waits for its check, held until the transaction
@@ -173,17 +123,12 @@ impl ScanUpload {
         let temp = tempfile::NamedTempFile::new()?;
         let mut file = tokio::fs::File::create(temp.path()).await?;
         let mut hasher = Sha256::new();
-        let mut head = Vec::with_capacity(8192);
         let mut signature = signatures::Finder::default();
         let mut size: i64 = 0;
         while let Some(chunk) = object.body.next().await {
             let chunk = chunk.map_err(s3_error)?;
             hasher.update(&chunk);
             signature.read(&chunk);
-            if head.len() < 8192 {
-                let take = (8192 - head.len()).min(chunk.len());
-                head.extend_from_slice(&chunk[..take]);
-            }
             size += i64::try_from(chunk.len()).unwrap_or(i64::MAX);
             file.write_all(&chunk).await?;
         }
@@ -191,8 +136,15 @@ impl ScanUpload {
         drop(file);
         let sha256 = hex::encode(hasher.finalize());
 
-        let mime_type = match check_file(&head, size, upload.size_bytes) {
-            Ok(mime_type) => mime_type,
+        // What it really is (W3.4), away from the threads that serve others:
+        // the lists in a large archive are read from the disk.
+        let copy = std::fs::File::open(temp.path())?;
+        let (name, declared) = (upload.filename.clone(), upload.size_bytes);
+        let judged = tokio::task::spawn_blocking(move || {
+            formats::judge(&mut BufReader::new(copy), &name, declared)
+        });
+        let mime_type = match judged.await?? {
+            Ok(format) => format.media_type,
             Err(reason) => {
                 tenancy::within_for_worker(company, async |tx| {
                     if !waits(tx, upload.id).await? {

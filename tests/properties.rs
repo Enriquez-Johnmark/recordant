@@ -5,11 +5,12 @@
 mod support;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Cursor;
 
 use app::access::{self, Level};
 use app::activity::{self, Event};
 use app::folders::{self, GranteeId};
-use app::jobs::check_file;
+use app::formats;
 use app::signatures::Finder;
 use app::testing::{fixtures, look_alike, reentered};
 use app::{abilities, chain, contact_import, contacts, tenancy, tin, versions};
@@ -638,10 +639,9 @@ async fn a_text_file_is_one_wherever_its_start_is_cut(_app: Application) -> lara
     let letters = vec(select(vec!["a", "ñ", "契", "🖊", " ", "\n"]), 1..12);
     hold(500, letters, async |letters| {
         let text = letters.concat().repeat(9_000);
-        // What the worker reads of a file before it judges it.
-        let head = &text.as_bytes()[..text.len().min(8192)];
         let size = i64::try_from(text.len())?;
-        let judged = check_file(head, size, size);
+        let judged = formats::judge(&mut Cursor::new(&text), "a.txt", size)?;
+        let judged = judged.map(|format| format.media_type);
         ensure(judged == Ok("text/plain"), || format!("{judged:?}"))
     })
     .await;

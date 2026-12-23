@@ -9,7 +9,7 @@ mod support;
 
 use std::sync::LazyLock;
 
-use app::jobs::{ScanUpload, check_file};
+use app::jobs::ScanUpload;
 use app::models::User;
 use app::storage::Storage;
 use app::testing::fixtures;
@@ -585,31 +585,6 @@ fn the_web_process_cannot_write_clean_files(_app: Application) {
     // The default test env, like the web env, has no documents keys.
     let config = laravel::config();
     assert!(config.section::<Storage>().originals().is_err());
-}
-
-#[laravel::test]
-fn file_checks_use_content_not_names() {
-    assert_eq!(check_file(b"%PDF-1.7\n....", 13, 13), Ok("application/pdf"));
-    assert!(
-        check_file(b"MZ\x90\x00", 4, 4).is_err(),
-        "Windows programs are refused"
-    );
-    assert!(
-        check_file(b"%PDF-1.7", 8, 9).is_err(),
-        "a short file is refused"
-    );
-    assert_eq!(check_file(b"Plain notes", 11, 11), Ok("text/plain"));
-    // The start of a longer file ends inside a letter: found by
-    // tests/properties.rs, which such a text was refused by (Q4).
-    let text = "契約書".repeat(2_000);
-    assert_eq!(
-        check_file(&text.as_bytes()[..8192], 18_000, 18_000),
-        Ok("text/plain")
-    );
-    assert!(
-        check_file(&text.as_bytes()[..8], 8, 8).is_err(),
-        "a whole file that ends inside a letter is not text"
-    );
 }
 
 /// A user who belongs to the company `company_id`.
