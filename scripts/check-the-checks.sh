@@ -37,7 +37,7 @@ check() {
   printf '\n==> %s\n' "$name"
   reset
   if ! "$@" >"$LOG" 2>&1; then
-    echo "   the clean copy already fails; cannot judge this check:"; tail -20 "$LOG"
+    echo "   the clean copy already fails; cannot judge this check:"; tail -60 "$LOG"
     missed+=("$name (fails on clean code)"); return
   fi
   "$seed"
@@ -108,8 +108,12 @@ seed_threats()   { sed -i 's/`a_reset_link_works_once`/`a_threat_test_that_was_r
 seed_migration() { printf 'ALTER TABLE documents ADD COLUMN planted timestamptz NOT NULL DEFAULT clock_timestamp();\n' > database/sql/9999_planted.sql; }
 
 coverage_run() {
-  cargo llvm-cov --locked --json --summary-only --output-path "$WORK/coverage.json" >/dev/null 2>&1 &&
-    python3 scripts/check-coverage.py "$WORK/coverage.json"
+  # The tests' own output is long: only what failed is worth reading.
+  if ! cargo llvm-cov --locked --json --summary-only --output-path "$WORK/coverage.json" >"$WORK/tests" 2>&1; then
+    grep -E '^test .*FAILED|panicked at|^error' -A2 "$WORK/tests" | head -60
+    return 1
+  fi
+  python3 scripts/check-coverage.py "$WORK/coverage.json"
 }
 semgrep_run() { semgrep scan --metrics=off --error --quiet --config .semgrep/recordant.yml --exclude node_modules --exclude target --exclude public/build .; }
 
