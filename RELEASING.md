@@ -2,7 +2,7 @@
 
 One pass through this list for every release (ROADMAP Q8). Copy it into the release's record, tick each line as it is done, and write down who did it, when, and the commit. A line that cannot be ticked stops the release.
 
-There is no production yet: hosting is on hold (CT-08, D-182). Lines marked **(host)** get their exact commands then, and the first full pass is the Gate A release.
+There is no production yet: AWS Singapore is chosen, but no account is opened yet (CT-08, D-187). Lines marked **(host)** get their exact commands then, and the first full pass is the Gate A release.
 
 ## 1. Before
 

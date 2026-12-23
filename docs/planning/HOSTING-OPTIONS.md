@@ -1,8 +1,12 @@
 # Hosting options (CT-08)
 
-**Decided 22 December 2026: OVHcloud Asia, in Singapore (D-182), by the project owner.** What follows first is how OVHcloud meets the requirements of [Section 14 §6.1](sections/14-storage-and-server-requirements.md) (D-125). It was not among the options first compared; that comparison is kept below. Nothing is signed up for or bought.
+**Decided 23 December 2026: Amazon Web Services (AWS), in Singapore (D-187), by the project owner.** Nothing is signed up for or bought, and no account is opened. Stage 3 is built on free tools until its code is ready to be tried on AWS.
 
-**On hold since the same day:** the owner will discuss hosting later. Until then nothing is built on this choice, the four points below stay open, and Stage 3 stays closed.
+- **Still to decide:** where the locked copies go (Tokyo is proposed), the monthly limit, the two domain names, who answers alerts, and whether government clients wait for the lawyer.
+- **What AWS gives new accounts** (read as search results on 23 December 2026, to check again before signing up): $100 in credits and up to $100 more, on a free plan that ends after 6 months or when they are used up. A self-funded startup can apply for $1,000 in credits; that needs a company website and an account on the paid plan. Whether a Philippine company qualifies was not confirmed.
+- **First cost after that:** staging alone, about $77 a month. The live servers can wait until just before Gate A.
+
+The AWS comparison and its prices are in [the comparison made before the choice](#the-comparison-made-before-the-choice). OVHcloud, chosen on 22 December (D-182) and replaced the day after, comes first below and is kept for the record.
 
 ## OVHcloud Singapore against the requirements
 
@@ -47,7 +51,7 @@ US dollars a month from OVHcloud's price list for Asia, before tax, at ₱64.25.
 
 30 days of history instead of 14 costs about $88 a month more at the pilot, and $167 at 20 companies. The pilot costs more than on AWS mostly because its database has a standby. Traffic out of Singapore is free up to 1 TB a month. The price list shows a 9% tax for Asia; whether that or Philippine VAT applies to us is a question for OVHcloud and the accountant.
 
-### Waiting for the owner
+### What OVHcloud would have needed from the owner
 
 1. **Database history:** 14 days to the minute, and beside it a locked copy of each day for 35 days and of each month for 120. Changes D-081. *(Recommendation)*
 2. **Locked copies:** in Sydney, under a second OVHcloud account. Changes "Tokyo" in D-080. *(Recommendation)*

@@ -10,7 +10,7 @@ Set out **what Recordant needs from its hosting**: servers, database, file stora
 
 ## 3. Executive Summary
 
-- **No provider is chosen.** Any provider that meets the requirements in §6.1 can host Recordant. *(D-125)*
+- **AWS Singapore is chosen (D-187)**, and nothing is bought yet. Any provider that meets the requirements in §6.1 could host Recordant. *(D-125)*
 - **The requirements stay** *(D-125)*:
   - S3-compatible file storage with versioning, lifecycle rules and compliance-mode object lock;
   - managed PostgreSQL with point-in-time restore (D-121);

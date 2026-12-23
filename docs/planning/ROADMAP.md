@@ -100,7 +100,7 @@ These come from decisions and are not repeated on each item.
 | 0 | Framework spike and skeleton | W0.1–W0.8 | **Gate 0:** spike passed or fallback chosen | **Gate 0 passed** (D-133); W0.3 partly done; W0.8 done except staging (CT-08) |
 | 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Done: W1.1–W1.12 |
 | 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | Done: W2.1–W2.13 |
-| 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | Pending |
+| 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | In progress: open since 2026-12-23, on free tools (D-187). What needs real AWS storage, a separate server or staging waits |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
 | 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1 and W5.4 are done, and the retention half of W5.5, before Stage 3, by the owner's choice) |
 | 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | In progress (W6.1 and W6.2 are done, before Stage 3 by the owner's choice; W6.3 is built except its search filters, which wait for W4.6; W6.4 is built, and its virus scan waits for W3.3) |
@@ -258,11 +258,11 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
-| [W3.1](#w31--storage-layout-and-original-file-versioning) | Storage layout and Original-file versioning | F3.16, F3.17 | W2.1, CT-08 | Pending |
+| [W3.1](#w31--storage-layout-and-original-file-versioning) | Storage layout and Original-file versioning | F3.16, F3.17 | W2.1 | Pending |
 | [W3.2](#w32--browser-and-phone-upload) | Browser and phone upload | F3.1, F3.2 | W3.1, W0.2 | Pending |
 | [W3.3](#w33--fail-closed-pipeline-and-failure-handling) | Fail-closed pipeline and failure handling | F3.3, F3.4, F3.5 | W3.2, W3.5 | Pending |
 | [W3.4](#w34--file-tools-in-isolation-and-file-formats) | File tools in isolation and file formats | F3.6, F3.8 | W3.5 | Pending |
-| [W3.5](#w35--processing-server) | Processing server | F3.7 | W0.3, CT-08 | Pending |
+| [W3.5](#w35--processing-server) | Processing server | F3.7 | W0.3 | Pending |
 | [W3.6](#w36--previews-and-downloads) | Previews and downloads | F3.9, F3.10 | W3.4, W2.4 | Pending |
 | [W3.7](#w37--inbox-filing-and-capture-record) | Inbox, filing and capture record | F3.11, F3.12, F3.13, F3.15 | W3.3, W2.2, W2.7 | Pending |
 | [W3.8](#w38--duplicates) | Duplicates | F3.14 | W3.3 | Pending |
@@ -1124,9 +1124,11 @@ Goal: Documents can be created, versioned and protected. The log writer (W2.4) i
 
 Goal: upload → scan → Inbox → filed → preview, with nothing visible before a clean virus verdict (D-047). **Ends with:** the full capture path works on real storage and a separate processing server.
 
+Built on free tools first (D-187): development machines, GitHub and a stand-in for S3 storage. A box that needs real AWS storage, a separate server or staging stays open until there is an AWS account.
+
 #### W3.1 — Storage layout and Original-file versioning
 
-**Status:** Pending · **Features:** F3.16, F3.17 · **Decisions:** D-073, D-075, D-098c, D-100 · **Depends on:** W2.1, CT-08
+**Status:** Pending · **Features:** F3.16, F3.17 · **Decisions:** D-073, D-075, D-098c, D-100 · **Depends on:** W2.1
 
 **Objective:** Files are stored safely, separately by class, and an accidental delete can be undone.
 
@@ -1202,7 +1204,7 @@ Goal: upload → scan → Inbox → filed → preview, with nothing visible befo
 
 #### W3.5 — Processing server
 
-**Status:** Pending · **Features:** F3.7 · **Decisions:** D-077, D-099 · **Depends on:** W0.3, CT-08
+**Status:** Pending · **Features:** F3.7 · **Decisions:** D-077, D-099 · **Depends on:** W0.3
 
 **Objective:** Workers run on their own server, with their own settings and a limited database login (spike follow-up 1).
 
@@ -1725,7 +1727,7 @@ Goal: everything needed to run our own company on Recordant. **Ends with:** Gate
 
 #### W7.7 — Infrastructure as code and hosting
 
-**Status:** Pending · **Features:** F7.12, F7.13 · **Decisions:** D-125, D-182, R20 9.12 · **Depends on:** CT-08
+**Status:** Pending · **Features:** F7.12, F7.13 · **Decisions:** D-125, D-187, R20 9.12 · **Depends on:** CT-08
 
 **Objective:** The production environment can be rebuilt from code, on hosting that meets D-125.
 
@@ -2718,7 +2720,7 @@ These are not developer work, but work items depend on them. Owners and timing f
 | CT-05 | A lawyer reads the cancelled Officetul agreement | Owner, lawyer | Before contacting former Officetul clients | OQ-032, RK-90 | Pending |
 | CT-06 | Data processing addendum with 24-hour breach notice; published sub-processor list; written incident procedure; tabletop exercise | Owner, lawyer, on-call | Gate B (W8.7) | D-032, D-087 | Pending |
 | CT-07 | Lawyer review of the claims list, or open items recorded as accepted risks | Lawyer, owner | Gate B (W8.7) | D-029 | Pending |
-| CT-08 | Choose hosting that meets the requirements; settle the backup region | Owner, developers | W3.1, W3.5, W7.7, Gate A | D-125, OQ-030 | On hold: OVHcloud Singapore named (D-182), to be discussed with the owner later |
+| CT-08 | Choose hosting that meets the requirements; settle the backup region | Owner, developers | Staging, W7.7, Gate A | D-125, D-187, OQ-030 | **AWS Singapore chosen (D-187).** Nothing bought and no account opened yet; the backup region and the rest are on hold |
 | CT-09 | Name the on-call person and backup; prepare the runbook and break-glass kit | Owner | W7.6, Gate A | D-087 | Pending |
 | CT-10 | Gather the OCR benchmark page set (240 pages, no client documents); owner calibration session | Owner and staff | W4.8 | D-050 | Pending |
 | CT-11 | Trademark (IPOPHL) and domain checks for **Recordant** | Owner | Gate B, W15.6 | D-132, OQ-033 | Pending |
