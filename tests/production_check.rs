@@ -33,7 +33,7 @@ const WEB: [(&str, &str); 18] = [
 
 /// What the processing server is given (W3.5, D-189): nothing of the web
 /// server's but the way to storage.
-const WORKER: [(&str, &str); 9] = [
+const WORKER: [(&str, &str); 13] = [
     ("APP_ENV", "production"),
     ("APP_DEBUG", "false"),
     ("LOG_LEVEL", "info"),
@@ -43,6 +43,8 @@ const WORKER: [(&str, &str); 9] = [
     ("QUARANTINE_SECRET_ACCESS_KEY", "SECRET-Q6"),
     ("ORIGINALS_ACCESS_KEY_ID", "a-key"),
     ("ORIGINALS_SECRET_ACCESS_KEY", "SECRET-Q6"),
+    ("TOOLS_ENGINE", "podman"),
+    ("ANTIVIRUS_SOCKET", "/run/recordant/clamd.sock"),
 ];
 
 /// The problems found with `changed` in place of the safe settings.
@@ -215,6 +217,15 @@ fn each_unsafe_setting_of_the_worker_is_named() {
         ("MAIL_MAILER", "ses", "MAIL_MAILER"),
         ("RESEND_API_KEY", "a-key", "MAIL_MAILER"),
         ("CACHE_STORE", "database", "CACHE_STORE"),
+        ("TOOLS_ENGINE", "docker", "TOOLS_ENGINE"),
+        ("TOOLS_ENGINE", "/usr/bin/docker", "TOOLS_ENGINE"),
+        ("ANTIVIRUS_SOCKET", "/tmp/a/clamd.sock", "ANTIVIRUS_SOCKET"),
+        (
+            "ANTIVIRUS_SOCKET",
+            "/var/tmp/clamd.sock",
+            "ANTIVIRUS_SOCKET",
+        ),
+        ("ANTIVIRUS_SOCKET", "clamd.sock", "ANTIVIRUS_SOCKET"),
     ] {
         let problems = found(&[DATABASE, (name, value)], true);
         assert_eq!(problems.len(), 1, "{name}={value}: {problems:?}");

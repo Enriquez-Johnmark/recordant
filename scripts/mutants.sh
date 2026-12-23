@@ -38,6 +38,10 @@ recovery      | recovery
 factors       | factors
 passkeys      | passkeys passkey_sign_in account_passkeys
 security      | security_log log_retention sign_in_log console_log
+antivirus     | antivirus
+formats       | formats
+formats/text  | formats
+formats/containers | formats
 chain         | hash_chain
 activity      | activity activity_page activity_words document_page access_log roles factors invitations sign_in_log contacts
 versions      | versions version_states version_marking version_labels new_versions trash permanent_delete document_page inbox

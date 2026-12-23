@@ -32,6 +32,14 @@ CRITICAL = {
     "src/http/handlers/inbox.rs": 96.0,
     "src/http/handlers/uploads.rs": 95.0,
     "src/jobs/scan_upload.rs": 95.0,
+    # What a file is, and the containers that open one (W3.4), measured
+    # 2026-12-23.
+    "src/formats.rs": 96.0,
+    "src/formats/text.rs": 96.0,
+    "src/formats/containers.rs": 96.0,
+    "src/tools.rs": 98.0,
+    # Asking the virus scanner (W3.4), measured 2026-12-23.
+    "src/antivirus.rs": 95.0,
     # The uncovered lines map errors from the TOTP and QR libraries that
     # cannot be triggered from outside; corrupt secrets are tested.
     "src/mfa.rs": 93.0,

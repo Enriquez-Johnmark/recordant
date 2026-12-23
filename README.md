@@ -40,6 +40,7 @@ This repository is the application, in the Laravel for Rust layout (D-136), with
 - Node 22 or newer
 - PostgreSQL 16 or newer, with a user that may create databases (the tests make one copy per parallel test)
 - For the upload tests and the browser flows, a stand-in for S3: `scripts/storage-server.py`, which runs [moto](https://github.com/getmoto/moto) (`pip install "moto[server]==5.2.7"`) with our buckets and holds each key to what it may do, as AWS would.
+- Docker, for the tools that open files (W3.4). `scripts/tools-image.sh` makes their image, about 1 GB, once and again when `containers/tools/` changes. `scripts/clamav.sh start` runs the virus scanner, which takes about 1 GB of memory; the tests need it, the app does not yet (W3.3).
 - For `scripts/check.sh`: `cargo install --locked cargo-deny cargo-audit cargo-llvm-cov`, `pip install semgrep==1.189.0 squawk-cli==2.75.0`, `psql`, and Python 3
 
 ## Run it
@@ -145,10 +146,10 @@ Set `TRUSTED_PROXIES` to the load balancer's addresses: the sign-in limits and b
 ## Test it
 
 ```bash
-REQUIRE_STORAGE=1 cargo test --locked
+REQUIRE_STORAGE=1 REQUIRE_TOOLS=1 REQUIRE_ANTIVIRUS=1 cargo test --locked
 ```
 
-663 Rust tests, 113 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
+686 Rust tests, 113 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -372,6 +373,9 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/storage.rs`, `src/http/handlers/uploads.rs` | Where files are kept and what they are called (W3.1, D-188), with a key for each bucket and role; resumable multipart upload |
 | `scripts/storage_layout.py`, `scripts/storage-server.py` | Every bucket, what it keeps and what each key may do; and the stand-in for S3 that holds the keys to it |
 | `src/jobs/sweep_storage.rs`, `src/console/storage_sweep.rs` | `storage:sweep [company] [--report-only]`, every night: files in storage that no Version names (W3.1) |
+| `src/formats.rs` | What a file really is, and whether we show, only keep or refuse it (W3.4, D-190) |
+| `src/antivirus.rs` | Asks the virus scanner about a file; only its "OK" is clean (W3.4) |
+| `src/tools.rs` | Runs LibreOffice, Poppler and the others on one file, in a container that can reach nothing (W3.4) |
 | `src/jobs/scan_upload.rs` | The worker's job: hash, check the real file type, move to the originals bucket, record |
 | `src/http/middleware/headers.rs` | What every answer tells the browser to refuse (Q6, D-170): scripts that are not ours, sending to other sites, frames, and keeping a copy |
 | `src/console/mod.rs`, `src/console/retention.rs` | What runs every night, and `security:forget-old`, which deletes Security log rows past their 2 years (W5.5, D-168) |

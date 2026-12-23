@@ -1,0 +1,42 @@
+# The virus scanner and its updater (W3.4, D-110): that new signatures can be
+# fetched, and that the scanner finds a virus with them. CI runs the same
+# tests with the signatures that came with the image.
+name: Virus scanner
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - containers/clamav/**
+      - scripts/clamav.sh
+      - .github/workflows/virus-scanner.yml
+  schedule:
+    # Weekly, away from the others.
+    - cron: "37 4 * * 4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: virus-scanner-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  update:
+    name: New signatures, and a scanner that uses them
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Start the scanner with the signatures of its image
+        run: scripts/clamav.sh start
+
+      - name: Fetch new ones
+        run: scripts/clamav.sh update
+
+      - name: The scanner loads them, and finds a virus with them
+        run: python3 scripts/clamav-check.py

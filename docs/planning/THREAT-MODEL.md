@@ -79,8 +79,9 @@ The lines nothing crosses unchecked: browser to app; app to database, as `record
 
 | Threat | What stops it | Proof |
 |---|---|---|
-| A program sent as a PDF | The worker looks at the file itself, not at its name; it stays in quarantine until then | `tests/uploads.rs` |
-| A file that takes over the program reading it | The worker holds no key of the web server's, and its database login reads no password, session, name or title, and no queue but its own. It can still reach each company's files, one company at a time, because it checks them all; tools in containers of their own come with W3.4 | `each_unsafe_setting_of_the_worker_is_named`, `the_worker_reads_nothing_that_signs_people_in`, `the_worker_sees_its_own_queue_alone`, `tests/browser/processing-flow.cjs` |
+| A program sent as a PDF | The worker looks at the file itself, not at its name; it stays in quarantine until then | `tests/uploads.rs`, `programs_scripts_and_web_pages_are_refused` |
+| A file made to use up the machine | Each tool has a limit on time, memory, processes and what it hands back | `a_tool_that_hangs_is_stopped_at_the_limit`, `a_tool_that_takes_too_much_is_stopped` |
+| A file that takes over the program reading it | The worker holds no key of the web server's, and its database login reads no password, session, name or title, and no queue but its own. It can still reach each company's files, one company at a time, because it checks them all. The tools that open files run in a container for each file, with no network, no rights and nothing of any other file (W3.4) | `a_tool_can_reach_nothing`, `each_unsafe_setting_of_the_worker_is_named`, `the_worker_reads_nothing_that_signs_people_in`, `the_worker_sees_its_own_queue_alone`, `tests/browser/processing-flow.cjs` |
 | Filling our storage | A signed address takes one part of its exact size, for 15 minutes; a file has a largest size | `an_address_is_for_a_part_of_its_own_size` |
 | A file changed after it was checked | Originals never change and keep their SHA-256; the web server has no keys to them | `tests/versions.rs`, `each_unsafe_setting_is_named` |
 | Someone who takes over the web app reads or plants files | Its key only starts uploads: it opens no file, not even an unchecked one | `the_web_apps_key_starts_uploads_and_nothing_else` |

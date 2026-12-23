@@ -261,7 +261,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W3.1](#w31--storage-layout-and-original-file-versioning) | Storage layout and Original-file versioning | F3.16, F3.17 | W2.1 | Partly done |
 | [W3.2](#w32--browser-and-phone-upload) | Browser and phone upload | F3.1, F3.2 | W3.1, W0.2 | In progress |
 | [W3.3](#w33--fail-closed-pipeline-and-failure-handling) | Fail-closed pipeline and failure handling | F3.3, F3.4, F3.5 | W3.2, W3.5 | Pending |
-| [W3.4](#w34--file-tools-in-isolation-and-file-formats) | File tools in isolation and file formats | F3.6, F3.8 | W3.5 | Pending |
+| [W3.4](#w34--file-tools-in-isolation-and-file-formats) | File tools in isolation and file formats | F3.6, F3.8 | W3.5 | In progress |
 | [W3.5](#w35--processing-server) | Processing server | F3.7 | W0.3 | Partly done |
 | [W3.6](#w36--previews-and-downloads) | Previews and downloads | F3.9, F3.10 | W3.4, W2.4 | Pending |
 | [W3.7](#w37--inbox-filing-and-capture-record) | Inbox, filing and capture record | F3.11, F3.12, F3.13, F3.15 | W3.3, W2.2, W2.7 | Pending |
@@ -1186,7 +1186,7 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 
 #### W3.4 — File tools in isolation and file formats
 
-**Status:** Pending · **Features:** F3.6, F3.8 · **Decisions:** D-044, D-051, D-110f, D-186 · **Depends on:** W3.5
+**Status:** In progress (cloud-2): the formats, the containers and the virus scanner are built; showing and marking files come with W3.6 · **Features:** F3.6, F3.8 · **Decisions:** D-044, D-051, D-110f, D-186, D-190 · **Depends on:** W3.5
 
 **Objective:** Risky file tools can't reach anything if a file attacks them, and every format has a defined treatment.
 
@@ -1195,10 +1195,10 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 - Format matrix from D-044: full support for PDF, scans, Office, images (including HEIC and multi-page TIFF) and email; store-only for archives, CAD, audio/video and macro files; others rejected. SVG is accepted and shown only as a cleaned PNG; the text of Visio and draw.io files is read (D-186).
 
 **Acceptance criteria**
-- [ ] A tool container has no network (connection attempt fails in a test).
-- [ ] A file that makes a tool hang is stopped at the time limit and marked failed.
-- [ ] Each format in the matrix has a test file with the expected result.
-- [ ] An SVG with a script in it is shown only as a picture, and the SVG itself never opens in the browser (D-186).
+- [x] A tool container has no network (connection attempt fails in a test). (`a_tool_can_reach_nothing`)
+- [ ] A file that makes a tool hang is stopped at the time limit and marked failed. *(Stopped: `a_tool_that_hangs_is_stopped_at_the_limit`. Marked, once the first job uses a tool: W3.6.)*
+- [x] Each format in the matrix has a test file with the expected result. (`every_format_of_the_matrix_is_treated_as_agreed`)
+- [ ] An SVG with a script in it is shown only as a picture, and the SVG itself never opens in the browser (D-186). *(The picture: `a_drawing_becomes_a_picture_and_none_of_its_code`. No page shows or gives a file yet; that is W3.6.)*
 
 **Tests:** container tests; format test set.
 

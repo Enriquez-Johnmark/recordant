@@ -7,6 +7,7 @@
 //! writes a setting's value: some are secrets.
 
 use std::net::IpAddr;
+use std::path::Path;
 use std::str::FromStr;
 
 use laravel::config::app::Environment;
@@ -20,7 +21,9 @@ use laravel::cookie::SameSite;
 use laravel::prelude::*;
 use webauthn_rs::prelude::Url;
 
+use crate::antivirus::Antivirus;
 use crate::storage::Storage;
+use crate::tools::Tools;
 
 /// The load balancer in front of the app. Requests from these addresses
 /// alone say whose request they pass on and that it came over HTTPS; the
@@ -256,6 +259,15 @@ fn scan_worker(config: &Config, asked: &mut Asked) {
             Some(StoreConfig::Memory)
         ),
         "CACHE_STORE must be memory: the lockouts are in the shared one, and this worker's login cannot open it.",
+    );
+    asked.wrong(
+        Path::new(&config.section::<Tools>().engine).file_name() != Some("podman".as_ref()),
+        "TOOLS_ENGINE must be podman, run as the worker's own user: whoever may start a container with Docker is the administrator of this server.",
+    );
+    let scanner = &config.section::<Antivirus>().socket;
+    asked.wrong(
+        !scanner.is_absolute() || scanner.starts_with("/tmp") || scanner.starts_with("/var/tmp"),
+        "ANTIVIRUS_SOCKET must be in a folder of the worker's own, never /tmp, where another program could answer in the scanner's place.",
     );
 }
 

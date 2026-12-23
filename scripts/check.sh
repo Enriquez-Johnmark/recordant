@@ -2,9 +2,11 @@
 # Runs the same checks as CI (.github/workflows/ci.yml), in the same
 # order, and stops at the first failure. Run it before every push to main.
 #
-# Needs: PostgreSQL (DATABASE_URL in .env, a superuser), psql, and
-# scripts/storage-server.py running. Upload tests do
-# not skip here: REQUIRE_STORAGE=1 makes a missing server a failure.
+# Needs: PostgreSQL (DATABASE_URL in .env, a superuser), psql,
+# scripts/storage-server.py running, Docker with the image of the file tools
+# (scripts/tools-image.sh), and the virus scanner (scripts/clamav.sh start).
+# The tests that need them do not skip here: REQUIRE_STORAGE=1,
+# REQUIRE_TOOLS=1 and REQUIRE_ANTIVIRUS=1 make a missing one a failure.
 #
 # Usage: scripts/check.sh            all checks
 #        scripts/check.sh --fast     skip the dependency and advisory checks
@@ -36,7 +38,7 @@ python3 scripts/check-criteria.py
 
 step "Rust tests (storage required), with coverage"
 coverage="$(mktemp)"
-REQUIRE_STORAGE=1 cargo llvm-cov --locked --json --summary-only --output-path "$coverage"
+REQUIRE_STORAGE=1 REQUIRE_TOOLS=1 REQUIRE_ANTIVIRUS=1 cargo llvm-cov --locked --json --summary-only --output-path "$coverage"
 
 step "Coverage floors"
 python3 scripts/check-coverage.py "$coverage"

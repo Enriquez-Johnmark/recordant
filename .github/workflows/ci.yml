@@ -49,6 +49,9 @@ jobs:
       DATABASE_URL: postgres://recordant:recordant@127.0.0.1/recordant
       # Upload tests must run, never skip (tests/uploads.rs).
       REQUIRE_STORAGE: "1"
+      # And those of the file tools and the virus scanner.
+      REQUIRE_TOOLS: "1"
+      REQUIRE_ANTIVIRUS: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -72,6 +75,12 @@ jobs:
             sleep 1
           done
           grep -q "Storage is ready" "$RUNNER_TEMP/storage.log" || { cat "$RUNNER_TEMP/storage.log"; exit 1; }
+
+      - name: The image of the file tools (W3.4)
+        run: scripts/tools-image.sh
+
+      - name: The virus scanner (W3.4)
+        run: scripts/clamav.sh start
 
       - name: Environment file
         run: cp .env.example .env

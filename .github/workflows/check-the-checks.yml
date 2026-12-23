@@ -92,5 +92,11 @@ jobs:
           npm ci
           cp .env.example .env
 
+      - name: The image of the file tools (W3.4)
+        run: scripts/tools-image.sh
+
+      - name: The virus scanner (W3.4)
+        run: scripts/clamav.sh start
+
       - name: Plant a break for each check and require it to fail
         run: scripts/check-the-checks.sh

@@ -3,6 +3,7 @@
 
 #![allow(dead_code)]
 
+pub mod antivirus;
 pub mod cases;
 pub mod folders;
 pub mod passkey;
