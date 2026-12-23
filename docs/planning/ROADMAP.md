@@ -259,7 +259,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
 | [W3.1](#w31--storage-layout-and-original-file-versioning) | Storage layout and Original-file versioning | F3.16, F3.17 | W2.1 | Partly done |
-| [W3.2](#w32--browser-and-phone-upload) | Browser and phone upload | F3.1, F3.2 | W3.1, W0.2 | Pending |
+| [W3.2](#w32--browser-and-phone-upload) | Browser and phone upload | F3.1, F3.2 | W3.1, W0.2 | In progress |
 | [W3.3](#w33--fail-closed-pipeline-and-failure-handling) | Fail-closed pipeline and failure handling | F3.3, F3.4, F3.5 | W3.2, W3.5 | Pending |
 | [W3.4](#w34--file-tools-in-isolation-and-file-formats) | File tools in isolation and file formats | F3.6, F3.8 | W3.5 | Pending |
 | [W3.5](#w35--processing-server) | Processing server | F3.7 | W0.3 | Partly done |
@@ -1148,7 +1148,7 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 
 #### W3.2 — Browser and phone upload
 
-**Status:** Pending · **Features:** F3.1, F3.2 · **Decisions:** D-016, D-045, D-046, D-098g · **Depends on:** W3.1, W0.2
+**Status:** In progress (D-191) · **Features:** F3.1, F3.2 · **Decisions:** D-016, D-045, D-046, D-098g, D-191 · **Depends on:** W3.1, W0.2
 
 **Objective:** Anyone can capture from a browser or a phone, without installing anything.
 
