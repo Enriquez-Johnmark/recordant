@@ -263,7 +263,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W3.3](#w33--fail-closed-pipeline-and-failure-handling) | Fail-closed pipeline and failure handling | F3.3, F3.4, F3.5 | W3.2, W3.5 | Pending |
 | [W3.4](#w34--file-tools-in-isolation-and-file-formats) | File tools in isolation and file formats | F3.6, F3.8 | W3.5 | In progress |
 | [W3.5](#w35--processing-server) | Processing server | F3.7 | W0.3 | Partly done |
-| [W3.6](#w36--previews-and-downloads) | Previews and downloads | F3.9, F3.10 | W3.4, W2.4 | Pending |
+| [W3.6](#w36--previews-and-downloads) | Previews and downloads | F3.9, F3.10 | W3.4, W2.4 | In progress |
 | [W3.7](#w37--inbox-filing-and-capture-record) | Inbox, filing and capture record | F3.11, F3.12, F3.13, F3.15 | W3.3, W2.2, W2.7 | Pending |
 | [W3.8](#w38--duplicates) | Duplicates | F3.14 | W3.3 | Pending |
 | [W3.9](#w39--scanner-guide) | Scanner guide | F3.18 | W3.2 | Pending |
@@ -1221,7 +1221,7 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 
 #### W3.6 — Previews and downloads
 
-**Status:** Pending · **Features:** F3.9, F3.10 · **Decisions:** D-044, D-054, D-103 · **Depends on:** W3.4, W2.4
+**Status:** In progress (cloud-2) · **Features:** F3.9, F3.10 · **Decisions:** D-044, D-054, D-103, D-192 · **Depends on:** W3.4, W2.4
 
 **Objective:** Users see files safely in the browser and download them only when allowed.
 
