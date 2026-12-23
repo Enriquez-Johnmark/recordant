@@ -747,6 +747,8 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
     assert_eq!(
         columns,
         [
+            // The name of the company's folder in storage (W3.1, D-188).
+            "companies SELECT: id,storage_folder",
             "contacts SELECT: company_id,deleted_at,id",
             // Of `company_id` alone, which the policy keeps as it is: the
             // right to hold the row until the commit (D-176).

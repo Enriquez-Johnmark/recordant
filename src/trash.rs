@@ -14,7 +14,7 @@
 //!   A data-subject erasure also blanks every earlier entry's old and new
 //!   values, and its own entry holds no title.
 //! - The files go last (row before object, D-075), by a job on the worker,
-//!   which alone holds the documents bucket's keys.
+//!   which alone holds the originals bucket's keys.
 
 use std::collections::HashMap;
 
@@ -308,7 +308,8 @@ pub async fn delete_document(
         Ok(keys)
     })
     .await?;
-    remove_files(company, keys).await;
+    let every_copy = category != Category::CleanUp;
+    remove_files(company, keys, every_copy, every_copy.then_some(document)).await;
     Ok(())
 }
 
@@ -365,7 +366,7 @@ pub async fn delete_version(
         Ok(keys)
     })
     .await?;
-    remove_files(company, keys).await;
+    remove_files(company, keys, category != Category::CleanUp, None).await;
     Ok(())
 }
 
@@ -376,11 +377,20 @@ struct FileKey {
 }
 
 /// Queue the removal of the files the deleted rows named, now that the
-/// deletion is saved.
-async fn remove_files(company: Ulid, keys: Vec<FileKey>) {
+/// deletion is saved. A mistake can be undone for 35 days; after a disposal
+/// or an erasure no copy stays, nor one of a Version deleted from the same
+/// Document before (D-188).
+async fn remove_files(
+    company: Ulid,
+    keys: Vec<FileKey>,
+    every_copy: bool,
+    erased_document: Option<Ulid>,
+) {
     let job = RemoveFiles {
         company_id: company,
         keys: keys.into_iter().map(|key| key.storage_key).collect(),
+        every_copy,
+        erased_document,
     };
     if let Err(error) = job.dispatch().await {
         laravel::report(error);

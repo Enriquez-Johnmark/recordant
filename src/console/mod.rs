@@ -8,6 +8,7 @@ pub mod database_login;
 pub mod production_settings;
 pub mod retention;
 pub mod staff;
+pub mod storage_sweep;
 pub mod two_step;
 
 /// The server runs `schedule:run` every minute. Times are UTC: Manila is
@@ -18,5 +19,10 @@ fn schedule(schedule: &mut Schedule) {
     schedule
         .command("security:forget-old")
         .daily_at("18:20")
+        .on_one_runner();
+    // 03:10 in Manila (W3.1, D-188).
+    schedule
+        .command("storage:sweep")
+        .daily_at("19:10")
         .on_one_runner();
 }

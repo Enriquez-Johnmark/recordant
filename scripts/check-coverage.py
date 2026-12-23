@@ -176,6 +176,8 @@ CRITICAL = {
     "src/trash.rs": 98.0,
     "src/http/handlers/trash.rs": 100.0,
     "src/jobs/remove_files.rs": 96.0,
+    # Files no Version names (W3.1, D-188): it removes on its own at night.
+    "src/jobs/sweep_storage.rs": 95.0,
 }
 
 

@@ -2,7 +2,7 @@
 //! D-033, D-181).
 //!
 //! For whoever operates the servers, on the worker: it alone has the keys of
-//! the documents bucket. An admin of the company must have asked, and the
+//! the originals bucket. An admin of the company must have asked, and the
 //! company's Activity log says who and why. How the folder reaches them is
 //! settled with hosting (CT-08); until then it stays on an encrypted disk
 //! and is deleted once handed over.

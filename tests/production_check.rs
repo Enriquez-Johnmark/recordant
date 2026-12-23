@@ -26,8 +26,8 @@ const WEB: [(&str, &str); 18] = [
     ("STORAGE_ENDPOINT", "https://storage.recordant.test"),
     ("QUARANTINE_ACCESS_KEY_ID", "a-key"),
     ("QUARANTINE_SECRET_ACCESS_KEY", "SECRET-Q6"),
-    ("DOCUMENTS_ACCESS_KEY_ID", ""),
-    ("DOCUMENTS_SECRET_ACCESS_KEY", ""),
+    ("ORIGINALS_ACCESS_KEY_ID", ""),
+    ("ORIGINALS_SECRET_ACCESS_KEY", ""),
     ("TRUSTED_PROXIES", "10.0.0.5, 10.1.0.0/16"),
 ];
 
@@ -41,8 +41,8 @@ const WORKER: [(&str, &str); 9] = [
     ("STORAGE_ENDPOINT", "https://storage.recordant.test"),
     ("QUARANTINE_ACCESS_KEY_ID", "a-key"),
     ("QUARANTINE_SECRET_ACCESS_KEY", "SECRET-Q6"),
-    ("DOCUMENTS_ACCESS_KEY_ID", "a-key"),
-    ("DOCUMENTS_SECRET_ACCESS_KEY", "SECRET-Q6"),
+    ("ORIGINALS_ACCESS_KEY_ID", "a-key"),
+    ("ORIGINALS_SECRET_ACCESS_KEY", "SECRET-Q6"),
 ];
 
 /// The problems found with `changed` in place of the safe settings.
@@ -159,14 +159,14 @@ fn each_unsafe_setting_is_named() {
             "QUARANTINE_ACCESS_KEY_ID",
         ),
         (
-            "DOCUMENTS_ACCESS_KEY_ID",
+            "ORIGINALS_ACCESS_KEY_ID",
             "a-key",
-            "DOCUMENTS_ACCESS_KEY_ID",
+            "ORIGINALS_ACCESS_KEY_ID",
         ),
         (
-            "DOCUMENTS_SECRET_ACCESS_KEY",
+            "ORIGINALS_SECRET_ACCESS_KEY",
             "a-key",
-            "DOCUMENTS_ACCESS_KEY_ID",
+            "ORIGINALS_ACCESS_KEY_ID",
         ),
         ("TRUSTED_PROXIES", "", "TRUSTED_PROXIES"),
     ] {
@@ -200,14 +200,14 @@ fn each_unsafe_setting_of_the_worker_is_named() {
         ),
         ("QUARANTINE_ACCESS_KEY_ID", "", "QUARANTINE_ACCESS_KEY_ID"),
         (
-            "DOCUMENTS_ACCESS_KEY_ID",
+            "ORIGINALS_ACCESS_KEY_ID",
             "",
-            "DOCUMENTS_ACCESS_KEY_ID and DOCUMENTS_SECRET_ACCESS_KEY must be set",
+            "ORIGINALS_ACCESS_KEY_ID and ORIGINALS_SECRET_ACCESS_KEY must be set",
         ),
         (
-            "DOCUMENTS_SECRET_ACCESS_KEY",
+            "ORIGINALS_SECRET_ACCESS_KEY",
             "",
-            "DOCUMENTS_ACCESS_KEY_ID and DOCUMENTS_SECRET_ACCESS_KEY must be set",
+            "ORIGINALS_ACCESS_KEY_ID and ORIGINALS_SECRET_ACCESS_KEY must be set",
         ),
         ("APP_KEY", KEY.1, "APP_KEY"),
         ("APP_PREVIOUS_KEYS", KEY.1, "APP_KEY"),
@@ -230,8 +230,8 @@ fn unsafe_server() -> Application {
         .with_envs([
             ("QUARANTINE_ACCESS_KEY_ID", "KEY-Q6"),
             ("QUARANTINE_SECRET_ACCESS_KEY", "SECRET-Q6"),
-            ("DOCUMENTS_ACCESS_KEY_ID", "KEY-Q6"),
-            ("DOCUMENTS_SECRET_ACCESS_KEY", "SECRET-Q6"),
+            ("ORIGINALS_ACCESS_KEY_ID", "KEY-Q6"),
+            ("ORIGINALS_SECRET_ACCESS_KEY", "SECRET-Q6"),
         ])
         .create()
 }
@@ -244,7 +244,7 @@ async fn the_command_fails_on_unsafe_settings_and_shows_no_value(app: Applicatio
     web.assert_exit_code(1)
         .assert_error_output_contains("APP_DEBUG must be false")
         .assert_error_output_contains(
-            "DOCUMENTS_ACCESS_KEY_ID and DOCUMENTS_SECRET_ACCESS_KEY must not be here",
+            "ORIGINALS_ACCESS_KEY_ID and ORIGINALS_SECRET_ACCESS_KEY must not be here",
         )
         .assert_error_output_missing("KEY-Q6")
         .assert_error_output_missing("SECRET-Q6");
@@ -254,7 +254,7 @@ async fn the_command_fails_on_unsafe_settings_and_shows_no_value(app: Applicatio
         .assert_exit_code(1)
         .assert_error_output_contains("APP_DEBUG must be false")
         .assert_error_output_contains("APP_KEY and APP_PREVIOUS_KEYS must not be here")
-        .assert_error_output_missing("DOCUMENTS_ACCESS_KEY_ID")
+        .assert_error_output_missing("ORIGINALS_ACCESS_KEY_ID")
         .assert_error_output_missing("SECRET-Q6")
         .assert_error_output_missing("TRUSTED_PROXIES");
 }

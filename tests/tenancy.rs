@@ -354,7 +354,7 @@ async fn an_upload_cannot_point_at_another_companys_document(
         db::query!(
             tx,
             "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, document_id)
-             VALUES ({f.acme}, {upload}, {f.alice}, 'a.pdf', 'application/pdf', 1, 'k', 'u', 'clean', {bravo_doc})"
+             VALUES ({f.acme}, {upload}, {f.alice}, 'a.pdf', 'application/pdf', 1, (SELECT storage_folder || '/k' FROM companies WHERE id = {f.acme}), 'u', 'clean', {bravo_doc})"
         )
         .insert()
         .await
@@ -380,7 +380,7 @@ async fn versions_and_original_files_are_write_once(_app: Application) -> larave
         db::query!(
             tx,
             "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
-             VALUES ({f.acme}, {version}, 'k', {hash}, 1, 'application/pdf', 'permit.pdf')"
+             VALUES ({f.acme}, {version}, (SELECT storage_folder || '/k' FROM companies WHERE id = {f.acme}), {hash}, 1, 'application/pdf', 'permit.pdf')"
         )
         .insert()
         .await?;

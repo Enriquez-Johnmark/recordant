@@ -2,7 +2,7 @@
 //!
 //! Reads the quarantined file, hashes it, checks what it really is and, for a
 //! PDF, whether it is digitally signed (W2.11), then
-//! copies it into the documents bucket (whose keys only the worker holds) and
+//! copies it into the originals bucket (whose keys only the worker holds) and
 //! records the document, its first Version with its Original file (W2.1) and a
 //! log entry under the company guard. Rejected files stay in quarantine for review and expiry.
 //!
@@ -27,7 +27,7 @@ use crate::attaching;
 use crate::http::handlers::uploads::Upload;
 use crate::jobs::RemoveFiles;
 use crate::signatures;
-use crate::storage::{Storage, s3_error};
+use crate::storage::{Folder, Storage, s3_error};
 use crate::tenancy;
 use crate::versions;
 
@@ -135,16 +135,16 @@ async fn reject(
 async fn new_document(
     tx: &mut Transaction<'_>,
     company: Ulid,
+    document: Ulid,
     upload: &Upload,
-) -> laravel::Result<Ulid> {
-    let document = str::ulid();
+) -> laravel::Result<()> {
     db::query!(
         tx,
         "INSERT INTO documents (company_id, id, title, created_by) VALUES ({company}, {document}, {upload.filename}, {upload.user_id})"
     )
     .insert()
     .await?;
-    Ok(document)
+    Ok(())
 }
 
 #[job(name = "uploads.scan", queue = "scan", tries = 3)]
@@ -205,16 +205,19 @@ impl ScanUpload {
             }
         };
 
-        // Content-addressed inside the company, so a retry writes the same key.
-        // The key's format changes with W3.1 (D-149).
-        let clean_key = format!("{company}/{}/{sha256}", &sha256[..2]);
+        // Its Document is known before the file is stored, whose name says
+        // which files belong together (W3.1, D-188). An attempt that fails
+        // from here on leaves a file that the nightly sweep takes away.
+        let document = upload.for_document_id.unwrap_or_else(str::ulid);
+        let folder =
+            tenancy::within_for_worker(company, async |tx| Folder::of(tx, company).await).await?;
         // Object before row (D-075): the receipt exists only once the file
         // is stored, and the Version cannot be recorded without it.
         // Only a PDF can be asked whether it is signed (W2.11, D-159).
         let signed = (mime_type == "application/pdf").then(|| signature.found());
         let stored = storage
             .put_original(
-                clean_key,
+                (&folder, document),
                 temp.path(),
                 sha256.clone(),
                 size,
@@ -234,21 +237,22 @@ impl ScanUpload {
                 if let (true, Some(reason)) = (waiting, refused) {
                     reject(tx, company, &upload, &sha256, reason).await?;
                 }
-                // No row names the file just stored, unless another Version
-                // holds the same one: the job looks (D-075).
+                // No row names the file just stored. It never was a record,
+                // and its Document may just have been erased: no copy stays.
                 RemoveFiles {
                     company_id: company,
                     keys: vec![stored.key().to_owned()],
+                    every_copy: true,
+                    erased_document: None,
                 }
                 .dispatch()
                 .await?;
                 return Ok(());
             }
 
-            let document = match upload.for_document_id {
-                Some(document) => document,
-                None => new_document(tx, company, &upload).await?,
-            };
+            if upload.for_document_id.is_none() {
+                new_document(tx, company, document, &upload).await?;
+            }
             let version = versions::add(
                 tx,
                 company,

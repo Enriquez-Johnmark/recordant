@@ -74,7 +74,7 @@ async function signIn(p, email) {
        WHERE u.email = 'demo@acme.test'`);
   sql(`BEGIN;
     INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
-      VALUES ('${company}', '01KC0000000000000000VRK100', 'kL1', repeat('a', 64), 10, 'application/pdf', 'scan.pdf');
+      VALUES ('${company}', '01KC0000000000000000VRK100', (SELECT storage_folder || '/kL1' FROM companies WHERE id = '${company}'), repeat('a', 64), 10, 'application/pdf', 'scan.pdf');
     INSERT INTO versions (company_id, id, document_id, created_by) SELECT '${company}', '01KC0000000000000000VRK100', '${lease}', id FROM users WHERE email = 'jose@acme.test';
     UPDATE version_states SET state = 'official' WHERE version_id = '01KC0000000000000000VRK100'; COMMIT`);
   sql(`INSERT INTO contacts (company_id, id, name, kind, created_by)

@@ -70,7 +70,7 @@ async function session(browser, email) {
     const version = `01KDVV${crypto.randomBytes(10).toString('hex').toUpperCase()}`;
     ask(`BEGIN;
       INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
-      VALUES ('${company}', '${version}', 'made-up', repeat('a', 64), 1, 'application/pdf', 'again.pdf');
+      VALUES ('${company}', '${version}', (SELECT storage_folder || '/made-up' FROM companies WHERE id = '${company}'), repeat('a', 64), 1, 'application/pdf', 'again.pdf');
       INSERT INTO versions (company_id, id, document_id, created_by) VALUES ('${company}', '${version}', '${document}', ${people[0]});
       COMMIT`);
     return version;

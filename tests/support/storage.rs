@@ -6,30 +6,33 @@ use laravel::testing::prelude::*;
 
 pub const ENDPOINT: &str = "http://127.0.0.1:9000";
 
+/// One process plays the web app and the worker here, so its key to
+/// quarantine may do what either may. `tests/storage.rs` tries each on its
+/// own, and the browser flows run the two apart.
 pub fn app_with_storage() -> Application {
     app::testing::configure()
         .with_envs([
             ("STORAGE_ENDPOINT", ENDPOINT),
-            ("QUARANTINE_ACCESS_KEY_ID", "test"),
-            ("QUARANTINE_SECRET_ACCESS_KEY", "test"),
-            ("DOCUMENTS_ACCESS_KEY_ID", "test"),
-            ("DOCUMENTS_SECRET_ACCESS_KEY", "test"),
+            ("QUARANTINE_ACCESS_KEY_ID", "dev-tests-quarantine"),
+            ("QUARANTINE_SECRET_ACCESS_KEY", "dev-tests-quarantine"),
+            ("ORIGINALS_ACCESS_KEY_ID", "dev-worker-originals"),
+            ("ORIGINALS_SECRET_ACCESS_KEY", "dev-worker-originals"),
             ("UPLOAD_PART_MIB", "5"),
         ])
         .create()
 }
 
-/// The same storage, but a documents bucket that does not exist: every
+/// The same storage, but an originals bucket that does not exist: every
 /// write of a clean file fails, and every reading of one.
-pub fn app_without_a_documents_bucket() -> Application {
+pub fn app_without_originals() -> Application {
     app::testing::configure()
         .with_envs([
             ("STORAGE_ENDPOINT", ENDPOINT),
-            ("QUARANTINE_ACCESS_KEY_ID", "test"),
-            ("QUARANTINE_SECRET_ACCESS_KEY", "test"),
-            ("DOCUMENTS_ACCESS_KEY_ID", "test"),
-            ("DOCUMENTS_SECRET_ACCESS_KEY", "test"),
-            ("DOCUMENTS_BUCKET", "recordant-no-such-bucket"),
+            ("QUARANTINE_ACCESS_KEY_ID", "dev-tests-quarantine"),
+            ("QUARANTINE_SECRET_ACCESS_KEY", "dev-tests-quarantine"),
+            ("ORIGINALS_ACCESS_KEY_ID", "dev-worker-originals"),
+            ("ORIGINALS_SECRET_ACCESS_KEY", "dev-worker-originals"),
+            ("ORIGINALS_BUCKET", "recordant-no-such-bucket"),
             ("UPLOAD_PART_MIB", "5"),
         ])
         .create()

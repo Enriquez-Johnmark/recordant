@@ -14,17 +14,15 @@ use app::models::User;
 use app::storage::Storage;
 use app::testing::fixtures;
 use aws_sdk_s3::types::{CompletedMultipartUpload, CompletedPart};
-use hmac::{Hmac, Mac};
 use laravel::db;
+use laravel::http::client;
 use laravel::queue;
 use laravel::str::Ulid;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use support::storage::{
-    ENDPOINT, app_with_storage, app_without_a_documents_bucket, pdf, put_part, storage_running,
-};
+use support::storage::{app_with_storage, app_without_originals, pdf, put_part, storage_running};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const MIB: usize = 1024 * 1024;
@@ -54,44 +52,8 @@ async fn sign(app: &Application, user: &User, id: &str, parts: &[i32]) -> Vec<St
         .collect()
 }
 
-/// What storage works out for a part of `length` bytes sent to `url`, with
-/// the tests' secret key: it takes the part when the address carries this.
-fn signature(url: &str, length: usize) -> String {
-    let sign = |key: &[u8], text: &str| {
-        let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("any length will do");
-        mac.update(text.as_bytes());
-        mac.finalize().into_bytes().to_vec()
-    };
-    let (address, query) = url.split_once('?').expect("a query");
-    let path = address.strip_prefix(ENDPOINT).expect("our storage");
-    let host = ENDPOINT.strip_prefix("http://").expect("http");
-    let mut query: Vec<&str> = query
-        .split('&')
-        .filter(|one| !one.starts_with("X-Amz-Signature="))
-        .collect();
-    query.sort_unstable();
-    let time = query
-        .iter()
-        .find_map(|one| one.strip_prefix("X-Amz-Date="))
-        .expect("a time");
-    let request = format!(
-        "PUT\n{path}\n{}\ncontent-length:{length}\nhost:{host}\n\ncontent-length;host\nUNSIGNED-PAYLOAD",
-        query.join("&")
-    );
-    let day = &time[..8];
-    let text = format!(
-        "AWS4-HMAC-SHA256\n{time}\n{day}/us-east-1/s3/aws4_request\n{}",
-        hex::encode(Sha256::digest(request))
-    );
-    let key = ["us-east-1", "s3", "aws4_request"]
-        .iter()
-        .fold(sign(b"AWS4test", day), |key, part| sign(&key, part));
-    hex::encode(sign(&key, &text))
-}
-
 /// A part's address takes that part's bytes and no more, so nobody fills
-/// our storage with one (Q6, D-177). The test's storage checks no
-/// signature, so this does.
+/// our storage with one (Q6, D-177).
 #[laravel::test(app = app_with_storage)]
 async fn an_address_is_for_a_part_of_its_own_size(app: Application) -> laravel::Result<()> {
     if !storage_running() {
@@ -107,8 +69,13 @@ async fn an_address_is_for_a_part_of_its_own_size(app: Application) -> laravel::
 
     let urls = sign(&app, &alice, &id, &[1, 2, 3]).await;
     for (url, length) in urls.iter().zip([5 * MIB, 5 * MIB, MIB]) {
-        let ours = format!("X-Amz-Signature={}", signature(url, length));
-        assert!(url.contains(&ours), "{length} bytes: {url}");
+        for wrong in [length + 1, length - 1] {
+            let refused = client::put(url)
+                .body(pdf(wrong), "application/octet-stream")
+                .await?;
+            assert_eq!(refused.status(), 403, "{wrong} bytes: {url}");
+        }
+        put_part(url, pdf(length)).await?;
     }
     Ok(())
 }
@@ -191,14 +158,14 @@ async fn an_interrupted_upload_resumes_and_becomes_a_document(
     assert_eq!(row.try_get::<String>("filename")?, "retainer.pdf");
     assert_eq!(row.try_get::<String>("title")?, "retainer.pdf");
 
-    // The clean copy is in the documents bucket, byte for byte.
+    // The clean copy is in the originals bucket, byte for byte.
     let config = laravel::config();
     let storage = config.section::<Storage>();
     let key: String = row.try_get("storage_key")?;
     let clean = storage
-        .documents()?
+        .originals()?
         .get_object()
-        .bucket(&storage.documents_bucket)
+        .bucket(&storage.originals_bucket)
         .key(&key)
         .send()
         .await
@@ -308,8 +275,8 @@ fn app_with_storage_that_has_cleared_up() -> Application {
     app::testing::configure()
         .with_envs([
             ("STORAGE_ENDPOINT", format!("http://{address}").as_str()),
-            ("QUARANTINE_ACCESS_KEY_ID", "test"),
-            ("QUARANTINE_SECRET_ACCESS_KEY", "test"),
+            ("QUARANTINE_ACCESS_KEY_ID", "dev-tests-quarantine"),
+            ("QUARANTINE_SECRET_ACCESS_KEY", "dev-tests-quarantine"),
             ("UPLOAD_PART_MIB", "5"),
         ])
         .create()
@@ -326,18 +293,21 @@ async fn storage_that_has_cleared_up(upload: Ulid) -> laravel::Result<()> {
         while !asked.windows(4).any(|end| end == b"\r\n\r\n") {
             stream.read_buf(&mut asked).await?;
         }
-        let (status, body) = if asked.starts_with(b"GET") {
+        let lists_the_bucket = asked
+            .windows(b"list-type=2".len())
+            .any(|part| part == b"list-type=2");
+        let (status, body) = if lists_the_bucket {
+            db::query!("UPDATE uploads SET status = 'clean' WHERE id = {upload}")
+                .update()
+                .await?;
+            ("200 OK", "<ListBucketResult></ListBucketResult>")
+        } else if asked.starts_with(b"GET") {
             (
                 "200 OK",
                 "<ListPartsResult><Part><PartNumber>1</PartNumber><ETag>a</ETag><Size>10</Size></Part></ListPartsResult>",
             )
-        } else if asked.starts_with(b"POST") {
-            ("404 Not Found", "<Error><Code>NoSuchUpload</Code></Error>")
         } else {
-            db::query!("UPDATE uploads SET status = 'clean' WHERE id = {upload}")
-                .update()
-                .await?;
-            ("404 Not Found", "")
+            ("404 Not Found", "<Error><Code>NoSuchUpload</Code></Error>")
         };
         let length = body.len();
         let answer = format!(
@@ -408,6 +378,18 @@ async fn an_upload_storage_finished_and_we_did_not_goes_on(
         .await
         .expect("storage finishes");
 
+    // A file of another size than was announced is not the one we wait for.
+    for (size, found) in [(4097, false), (4096, true)] {
+        db::query!("UPDATE uploads SET size_bytes = {size} WHERE id = {id}")
+            .update()
+            .await?;
+        let seen = app
+            .get(format!("/uploads/{id}"))
+            .acting_as(&alice)
+            .header("accept", "application/json")
+            .await;
+        assert_eq!(seen.status() == 200, found, "{size} bytes");
+    }
     app.get(format!("/uploads/{id}"))
         .acting_as(&alice)
         .header("accept", "application/json")
@@ -539,7 +521,7 @@ async fn a_file_refused_by_two_runs_is_refused_once(app: Application) -> laravel
 /// Object before row (D-075, D-149): when storage refuses the clean file,
 /// no Version, Original file or Document is recorded, and the upload stays
 /// in quarantine for the job to try again.
-#[laravel::test(app = app_without_a_documents_bucket)]
+#[laravel::test(app = app_without_originals)]
 async fn a_file_storage_refuses_is_never_recorded(app: Application) -> laravel::Result<()> {
     if !storage_running() {
         return Ok(());
@@ -602,7 +584,7 @@ async fn a_user_without_a_company_cannot_use_uploads(app: Application) -> larave
 fn the_web_process_cannot_write_clean_files(_app: Application) {
     // The default test env, like the web env, has no documents keys.
     let config = laravel::config();
-    assert!(config.section::<Storage>().documents().is_err());
+    assert!(config.section::<Storage>().originals().is_err());
 }
 
 #[laravel::test]

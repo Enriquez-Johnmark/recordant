@@ -39,7 +39,7 @@ This repository is the application, in the Laravel for Rust layout (D-136), with
 - Rust 1.100.1 (pinned in `rust-toolchain.toml`; `rustup` installs it on first use)
 - Node 22 or newer
 - PostgreSQL 16 or newer, with a user that may create databases (the tests make one copy per parallel test)
-- An S3-compatible server for the upload tests and the browser check. Local development uses [moto](https://github.com/getmoto/moto) (`pip install "moto[server]"`); MinIO or real S3 also work.
+- For the upload tests and the browser flows, a stand-in for S3: `scripts/storage-server.py`, which runs [moto](https://github.com/getmoto/moto) (`pip install "moto[server]==5.2.7"`) with our buckets and holds each key to what it may do, as AWS would.
 - For `scripts/check.sh`: `cargo install --locked cargo-deny cargo-audit cargo-llvm-cov`, `pip install semgrep==1.189.0 squawk-cli==2.75.0`, `psql`, and Python 3
 
 ## Run it
@@ -54,11 +54,10 @@ cargo build
 ./target/debug/recordant migrate
 ```
 
-Start storage and create the buckets:
+Start storage. It has the buckets and keys of `scripts/storage_layout.py`, and keeps nothing on disk:
 
 ```bash
-moto_server -H 127.0.0.1 -p 9000 &
-python3 scripts/s3-setup.py
+python3 scripts/storage-server.py &
 ```
 
 The scan worker signs in to the database as `recordant_worker`, with the few rights its jobs need (W3.5). Give it a password on your machine once:
@@ -77,7 +76,7 @@ Run the web server and, separately, the worker with its own environment and noth
 scripts/worker.sh
 ```
 
-The web server's `.env` has keys for the quarantine bucket only. The worker's `.env.worker` adds the documents bucket keys, so only the worker can write checked files. It has no `APP_KEY` and nothing else that opens a session or sends an email (D-189).
+The web server's `.env` has keys for the quarantine bucket only. The worker's `.env.worker` adds the originals bucket keys, so only the worker can write checked files. It has no `APP_KEY` and nothing else that opens a session or sends an email (D-189).
 
 Email (password reset links) goes out from its own queue, with the web server's environment:
 
@@ -99,7 +98,7 @@ Before the pilot, and whenever in doubt, list the admins without two-step sign-i
 ./target/debug/recordant mfa:check
 ```
 
-When a company asks for all its records (W7.3), export them on the worker, which has the keys of the documents bucket. It reads far more than the worker's own login may: for this one command, set `DATABASE_URL` to the `recordant_app` login (D-189). It needs the company's id, a folder that is empty or not there yet, the email address of the admin who asked, and why. It ends with an error, and names the files, if one is missing or is not the file that was accepted:
+When a company asks for all its records (W7.3), export them on the worker, which has the keys of the originals bucket. It reads far more than the worker's own login may: for this one command, set `DATABASE_URL` to the `recordant_app` login (D-189). It needs the company's id, a folder that is empty or not there yet, the email address of the admin who asked, and why. It ends with an error, and names the files, if one is missing or is not the file that was accepted:
 
 ```bash
 ./target/debug/recordant company:export 01JX... /mnt/exports/reyes-law admin@example.com "Leaving on 31 January"
@@ -149,7 +148,7 @@ Set `TRUSTED_PROXIES` to the load balancer's addresses: the sign-in limits and b
 REQUIRE_STORAGE=1 cargo test --locked
 ```
 
-649 Rust tests, 113 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
+663 Rust tests, 113 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing S3 server is a failure, not a skip. CI always sets it.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -370,8 +369,10 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/invitations.rs`, `src/http/handlers/people.rs`, `src/http/handlers/invitations.rs` | Invitations (W1.4, D-145): admins invite people by email from the People page (`/people`); the link (`/invitations/{token}`) works once, for 7 days, and lets a new person set a password and go on to two-step setup, or someone with an account sign in and join |
 | `src/http/handlers/switching.rs`, `src/http/middleware/company_tabs.rs` | Several companies (W1.5, D-146): the switch step at `/companies/{company}/switch` asks for a fresh passkey or app code before working in another company; every page sends the company it was drawn for, and a request from a tab still on another company is refused |
 | `src/mfa.rs`, `src/http/handlers/auth.rs` | Two-step sign-in with an authenticator app |
-| `src/storage.rs`, `src/http/handlers/uploads.rs` | Two buckets with separate keys; resumable multipart upload |
-| `src/jobs/scan_upload.rs` | The worker's job: hash, check the real file type, move to the documents bucket, record |
+| `src/storage.rs`, `src/http/handlers/uploads.rs` | Where files are kept and what they are called (W3.1, D-188), with a key for each bucket and role; resumable multipart upload |
+| `scripts/storage_layout.py`, `scripts/storage-server.py` | Every bucket, what it keeps and what each key may do; and the stand-in for S3 that holds the keys to it |
+| `src/jobs/sweep_storage.rs`, `src/console/storage_sweep.rs` | `storage:sweep [company] [--report-only]`, every night: files in storage that no Version names (W3.1) |
+| `src/jobs/scan_upload.rs` | The worker's job: hash, check the real file type, move to the originals bucket, record |
 | `src/http/middleware/headers.rs` | What every answer tells the browser to refuse (Q6, D-170): scripts that are not ours, sending to other sites, frames, and keeping a copy |
 | `src/console/mod.rs`, `src/console/retention.rs` | What runs every night, and `security:forget-old`, which deletes Security log rows past their 2 years (W5.5, D-168) |
 | `src/chain.rs`, `src/console/activity_chain.rs` | The Activity log's hash chain (W5.1, D-161): the database links each entry to the one before it, and `activity:verify [company]` checks one company's chain, or every company's, names the first entry that was changed, removed or added, and ends with 1 |

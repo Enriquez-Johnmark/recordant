@@ -90,7 +90,7 @@ async function signIn(p, email) {
     const id = `01KC000000000000000VR${n}`.padEnd(26, '0').slice(0, 26);
     sql(`BEGIN;
       INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
-        VALUES ('${company}', '${id}', 'k${n}', repeat('a', 64), 10, 'application/pdf', 'scan.pdf');
+        VALUES ('${company}', '${id}', (SELECT storage_folder || '/k${n}' FROM companies WHERE id = '${company}'), repeat('a', 64), 10, 'application/pdf', 'scan.pdf');
       INSERT INTO versions (company_id, id, document_id, created_by) SELECT '${company}', '${id}', '${document}', id FROM users WHERE email = '${email}';
       ${changes.map(change => `UPDATE version_states SET ${change} WHERE version_id = '${id}';`).join(' ')} COMMIT`);
     return id;

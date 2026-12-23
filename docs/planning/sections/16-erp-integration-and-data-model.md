@@ -158,10 +158,10 @@ The current company and current user are set **per transaction** (Section 13 §6
 The buckets and their versioning, lock and clean-up rules are in [Section 14](14-storage-and-server-requirements.md) §6.3.
 
 **Rules:**
-- Keys hold only random IDs: no file names, no fingerprints, no company names.
+- Keys hold only random names, inside a random folder of the company's own (D-188): no file names, no fingerprints, no company names or IDs.
 - **Object before row, row before delete.** A file is stored before its database row is written. Its bytes are deleted only after the commit that removes the last row pointing at them. A shared stored copy (D-070) is deleted only when no Version uses it.
 - Moving a file from Quarantine to Originals can safely run twice.
-- A **daily orphan sweep**, company by company, finds stored files with no row and raises an alert.
+- A **daily orphan sweep**, company by company, finds stored files with no row. It removes those older than 7 days, which can be brought back for 35 days, and stops and reports when one company has more than 100 (D-188).
 
 ### 6.7 Integrations: public API and webhooks later *(D-120; FEATURES Stage 15, F15.1–F15.3)*
 

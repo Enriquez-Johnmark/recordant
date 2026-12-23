@@ -10,14 +10,14 @@ use app::abilities::Abilities;
 use app::activity;
 use app::jobs::ScanUpload;
 use app::models::User;
-use app::storage::Storage;
+use app::storage::{Folder, Storage};
+use app::tenancy;
 use app::testing::fixtures;
 use laravel::db;
 use laravel::str::{self, Ulid};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use support::folders::{Office, in_a, logged, office, refused};
 use support::storage::{app_with_storage, pdf, put_part, storage_running};
 use support::trash::{filed, lease, trash_document};
@@ -127,24 +127,29 @@ async fn versions_of(document: Ulid) -> laravel::Result<Option<i64>> {
         .await
 }
 
-/// Whether the documents bucket holds `file` for company A.
-async fn kept(office: &Office, file: &[u8]) -> bool {
-    let sha256 = hex::encode(Sha256::digest(file));
+/// Whether the originals bucket holds `file` for company A.
+async fn kept(office: &Office, file: &[u8]) -> laravel::Result<bool> {
+    let company = office.pair.a.company;
+    let folder = tenancy::within(company, async |tx| Folder::of(tx, company).await).await?;
     let config = laravel::config();
     let storage = config.section::<Storage>();
-    storage
-        .documents()
-        .expect("documents bucket")
-        .head_object()
-        .bucket(&storage.documents_bucket)
-        .key(format!(
-            "{}/{}/{sha256}",
-            office.pair.a.company,
-            &sha256[..2]
-        ))
+    let copies = storage
+        .originals()?
+        .list_object_versions()
+        .bucket(&storage.originals_bucket)
+        .prefix(folder.prefix())
         .send()
         .await
-        .is_ok()
+        .expect("the copies");
+    // What never became a Version leaves no copy to bring back (D-188).
+    assert!(copies.delete_markers().is_empty(), "only removed");
+    for found in storage.files_in(&folder, None).await?.0 {
+        let held = storage.original(&found.key).await?.expect("just listed");
+        if held.collect().await.expect("its body").into_bytes() == file {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// A new Version being checked, without a storage server.
@@ -152,7 +157,7 @@ async fn checking(office: &Office, user: &User, document: Ulid) -> laravel::Resu
     let (company, id) = (office.pair.a.company, str::ulid());
     db::query!(
         "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, for_document_id)
-         VALUES ({company}, {id}, {user.id}, 'Lease rev B.pdf', 'application/pdf', 10, 'k', 'u', 'quarantined', {document})"
+         VALUES ({company}, {id}, {user.id}, 'Lease rev B.pdf', 'application/pdf', 10, (SELECT storage_folder || '/k' FROM companies WHERE id = {company}), 'u', 'quarantined', {document})"
     )
     .insert()
     .await?;
@@ -207,7 +212,7 @@ async fn a_new_version_arrives_as_a_draft_of_its_document(app: Application) -> l
     assert_eq!(json!(written[0].0), newest["id"]);
     assert_eq!(written[0].1, office.pia.id);
     assert_eq!(logged(a, "document.uploaded").await?, vec![]);
-    assert!(kept(&office, SIGNED).await);
+    assert!(kept(&office, SIGNED).await?);
 
     // It is a Version and nothing else, and View is not told of it.
     let now: Option<i64> = db::query!("SELECT count(*) FROM documents")
@@ -343,7 +348,7 @@ async fn the_right_to_add_it_is_checked_again_when_the_checks_finish(
         let added = i64::from(told.is_none());
         assert_eq!(versions_of(document).await?, Some(1 + added), "{change:?}");
         // The file goes too when nothing names it (D-075).
-        assert_eq!(kept(&office, &file).await, told.is_none(), "{change:?}");
+        assert_eq!(kept(&office, &file).await?, told.is_none(), "{change:?}");
         if let Some(reason) = told {
             let entries = logged(a, "upload.rejected").await?;
             let (_, by, payload) = entries.last().expect("an entry");

@@ -107,10 +107,10 @@ fn app_with_storage() -> Application {
     app::testing::configure()
         .with_envs([
             ("STORAGE_ENDPOINT", ENDPOINT),
-            ("QUARANTINE_ACCESS_KEY_ID", "test"),
-            ("QUARANTINE_SECRET_ACCESS_KEY", "test"),
-            ("DOCUMENTS_ACCESS_KEY_ID", "test"),
-            ("DOCUMENTS_SECRET_ACCESS_KEY", "test"),
+            ("QUARANTINE_ACCESS_KEY_ID", "dev-tests-quarantine"),
+            ("QUARANTINE_SECRET_ACCESS_KEY", "dev-tests-quarantine"),
+            ("ORIGINALS_ACCESS_KEY_ID", "dev-worker-originals"),
+            ("ORIGINALS_SECRET_ACCESS_KEY", "dev-worker-originals"),
         ])
         .create()
 }
@@ -192,10 +192,10 @@ async fn in_storage(key: &str) -> Vec<u8> {
     let config = laravel::config();
     let storage = config.section::<Storage>();
     storage
-        .documents()
-        .expect("documents bucket")
+        .originals()
+        .expect("originals bucket")
         .get_object()
-        .bucket(&storage.documents_bucket)
+        .bucket(&storage.originals_bucket)
         .key(key)
         .send()
         .await
@@ -215,7 +215,7 @@ async fn derive(company: Ulid, version: Ulid, kind: &str, media_type: &str) -> l
         db::query!(
             tx,
             "INSERT INTO derived_files (company_id, id, version_id, kind, storage_key, sha256, size_bytes, media_type)
-             VALUES ({company}, {id}, {version}, {kind}, 'd', repeat('b', 64), 5, {media_type})"
+             VALUES ({company}, {id}, {version}, {kind}, (SELECT storage_folder || '/d' FROM companies WHERE id = {company}), repeat('b', 64), 5, {media_type})"
         )
         .insert()
         .await?;
@@ -298,7 +298,7 @@ async fn no_pdf_is_made_from_a_signed_or_unchecked_pdf(_app: Application) -> lar
         let id = str::ulid();
         db::query!(
             "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename, digitally_signed)
-             VALUES ({company}, {id}, 'k', repeat('a', 64), 10, {media_type}, 'lease', {mark})"
+             VALUES ({company}, {id}, (SELECT storage_folder || '/k' FROM companies WHERE id = {company}), repeat('a', 64), 10, {media_type}, 'lease', {mark})"
         )
         .insert()
         .await?;
@@ -384,7 +384,7 @@ async fn the_mark_never_changes(_app: Application) -> laravel::Result<()> {
         db::query!(
             tx,
             "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename, digitally_signed)
-             VALUES ({acme}, {id}, 'k', repeat('a', 64), 10, 'image/png', 'scan.png', false)"
+             VALUES ({acme}, {id}, (SELECT storage_folder || '/k' FROM companies WHERE id = {acme}), repeat('a', 64), 10, 'image/png', 'scan.png', false)"
         )
         .insert()
         .await
@@ -415,7 +415,7 @@ async fn the_inbox_says_a_signature_is_there(app: Application) -> laravel::Resul
         let version = str::ulid();
         db::query!(
             "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename, digitally_signed)
-             VALUES ({acme}, {version}, 'k', repeat('a', 64), 10, {media_type}, {name}, {mark})"
+             VALUES ({acme}, {version}, (SELECT storage_folder || '/k' FROM companies WHERE id = {acme}), repeat('a', 64), 10, {media_type}, {name}, {mark})"
         )
         .insert()
         .await?;
@@ -428,7 +428,7 @@ async fn the_inbox_says_a_signature_is_there(app: Application) -> laravel::Resul
         let upload = str::ulid();
         db::query!(
             "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, document_id, created_at)
-             VALUES ({acme}, {upload}, {alice.id}, {name}, {media_type}, 10, 'q', 'u', 'clean', {document}, now() + make_interval(mins => {minute}))"
+             VALUES ({acme}, {upload}, {alice.id}, {name}, {media_type}, 10, (SELECT storage_folder || '/q' FROM companies WHERE id = {acme}), 'u', 'clean', {document}, now() + make_interval(mins => {minute}))"
         )
         .insert()
         .await?;

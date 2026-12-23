@@ -32,7 +32,7 @@ use crate::attaching::{self, Place};
 use crate::jobs::ScanUpload;
 use crate::links::{Chosen, To};
 use crate::models::User;
-use crate::storage::{PART_URL_LIFETIME, Storage, s3_error};
+use crate::storage::{Folder, PART_URL_LIFETIME, Storage, s3_error};
 use crate::{contacts, projects, tenancy};
 
 const GONE: &str = "Storage no longer has this file. Send it again.";
@@ -160,18 +160,18 @@ fn no_such_upload<E: ProvideErrorMetadata, R>(error: &SdkError<E, R>) -> bool {
 
 /// Whether storage has assembled the parts into the whole file.
 async fn assembled(storage: &Storage, upload: &Upload) -> laravel::Result<bool> {
-    let object = storage
+    // Asked of the list: the web app's key may not open a file (W3.1).
+    let named = storage
         .quarantine()?
-        .head_object()
+        .list_objects_v2()
         .bucket(&storage.quarantine_bucket)
-        .key(&upload.storage_key)
+        .prefix(&upload.storage_key)
         .send()
-        .await;
-    match object {
-        Ok(object) => Ok(object.content_length() == Some(upload.size_bytes)),
-        Err(error) if error.as_service_error().is_some_and(|e| e.is_not_found()) => Ok(false),
-        Err(error) => Err(s3_error(error)),
-    }
+        .await
+        .map_err(s3_error)?;
+    Ok(named.contents().iter().any(|file| {
+        file.key() == Some(upload.storage_key.as_str()) && file.size() == Some(upload.size_bytes)
+    }))
 }
 
 /// Every part storage holds for this upload: (part number, etag, size). None
@@ -346,7 +346,9 @@ async fn open(
     }
     let part_size = storage.part_size();
     let id = str::ulid();
-    let key = format!("{company}/{id}");
+    let key = tenancy::within(company, async |tx| Folder::of(tx, company).await)
+        .await?
+        .new_upload();
 
     let created = storage
         .quarantine()?

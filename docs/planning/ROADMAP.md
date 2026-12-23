@@ -258,7 +258,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
-| [W3.1](#w31--storage-layout-and-original-file-versioning) | Storage layout and Original-file versioning | F3.16, F3.17 | W2.1 | In progress |
+| [W3.1](#w31--storage-layout-and-original-file-versioning) | Storage layout and Original-file versioning | F3.16, F3.17 | W2.1 | Partly done |
 | [W3.2](#w32--browser-and-phone-upload) | Browser and phone upload | F3.1, F3.2 | W3.1, W0.2 | Pending |
 | [W3.3](#w33--fail-closed-pipeline-and-failure-handling) | Fail-closed pipeline and failure handling | F3.3, F3.4, F3.5 | W3.2, W3.5 | Pending |
 | [W3.4](#w34--file-tools-in-isolation-and-file-formats) | File tools in isolation and file formats | F3.6, F3.8 | W3.5 | Pending |
@@ -1128,7 +1128,7 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 
 #### W3.1 — Storage layout and Original-file versioning
 
-**Status:** In progress · **Features:** F3.16, F3.17 · **Decisions:** D-073, D-075, D-098c, D-100, D-188 · **Depends on:** W2.1
+**Status:** Partly done (built and tried on the stand-in for S3; three checks wait for an AWS account, D-187) · **Features:** F3.16, F3.17 · **Decisions:** D-073, D-075, D-098c, D-100, D-188 · **Depends on:** W2.1
 
 **Objective:** Files are stored safely, separately by class, and an accidental delete can be undone.
 
@@ -1139,10 +1139,10 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 - Versioning on the originals bucket: accidental delete or overwrite recoverable for 35 days.
 
 **Acceptance criteria**
-- [ ] On the chosen storage, the web key is refused on the originals bucket.
-- [ ] An object key reveals nothing about the company or file.
-- [ ] A deleted original can be recovered within 35 days (tested on real storage).
-- [ ] The orphan sweep finds a planted orphan.
+- [ ] On the chosen storage, the web key is refused on the originals bucket. (It is on the stand-in, which holds each key to `scripts/storage_layout.py` as AWS would: `the_web_apps_key_starts_uploads_and_nothing_else` in `tests/storage.rs`. The same, and CORS, wait for an AWS account.)
+- [x] An object key reveals nothing about the company or file. Test: `a_name_in_storage_says_nothing` in `tests/storage.rs`.
+- [ ] A deleted original can be recovered within 35 days (tested on real storage). (It is on the stand-in, whose bucket keeps the 35 days: `a_file_deleted_by_mistake_can_be_brought_back` in `tests/storage.rs`. Waits for an AWS account.)
+- [x] The orphan sweep finds a planted orphan. Test: `the_sweep_removes_what_no_version_names` in `tests/storage.rs`.
 
 **Tests:** infrastructure tests on real storage; feature tests.
 

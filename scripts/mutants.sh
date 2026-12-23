@@ -41,7 +41,9 @@ security      | security_log log_retention sign_in_log console_log
 chain         | hash_chain
 activity      | activity activity_page activity_words document_page access_log roles factors invitations sign_in_log contacts
 versions      | versions version_states version_marking version_labels new_versions trash permanent_delete document_page inbox
-storage       | uploads versions signatures headers permanent_delete company_export
+storage       | storage uploads versions signatures headers permanent_delete company_export
+jobs/sweep_storage | storage
+jobs/remove_files  | storage permanent_delete new_versions
 trash         | trash trash_rules permanent_delete activity_words
 production    | production_check
 invitations   | invitations invitation_links invitation_records confidential_notices
@@ -107,6 +109,7 @@ for module in "${modules[@]}"; do
     bad+=("$module")
     continue
   fi
+  mkdir -p "$(dirname "$WORK/$module")"
   result=0
   cargo mutants --in-place --no-shuffle --colors never --minimum-test-timeout 60 \
     --file "src/$module.rs" --output "$WORK/$module" --cargo-arg=--locked "${chosen[@]}" || result=$?

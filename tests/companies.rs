@@ -121,7 +121,7 @@ async fn the_console_lists_companies_with_members_and_storage(
     let version = laravel::str::ulid();
     db::query!(
         "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
-         VALUES ({a}, {version}, 'k1', repeat('a', 64), 4000, 'application/pdf', 'lease.pdf')"
+         VALUES ({a}, {version}, (SELECT storage_folder || '/k1' FROM companies WHERE id = {a}), repeat('a', 64), 4000, 'application/pdf', 'lease.pdf')"
     )
     .insert()
     .await?;
@@ -133,7 +133,7 @@ async fn the_console_lists_companies_with_members_and_storage(
     let preview = laravel::str::ulid();
     db::query!(
         "INSERT INTO derived_files (company_id, id, version_id, kind, storage_key, sha256, size_bytes, media_type)
-         VALUES ({a}, {preview}, {version}, 'preview', 'p1', repeat('b', 64), 900, 'image/png')"
+         VALUES ({a}, {preview}, {version}, 'preview', (SELECT storage_folder || '/p1' FROM companies WHERE id = {a}), repeat('b', 64), 900, 'image/png')"
     )
     .insert()
     .await?;

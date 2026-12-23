@@ -244,9 +244,9 @@ async fn the_browser_may_send_where_parts_go(_app: Application) -> laravel::Resu
             quarantine_bucket: "recordant-quarantine".to_owned(),
             quarantine_key: Some("test".to_owned()),
             quarantine_secret: Some("test".to_owned()),
-            documents_bucket: "recordant-documents".to_owned(),
-            documents_key: None,
-            documents_secret: None,
+            originals_bucket: "recordant-originals".to_owned(),
+            originals_key: None,
+            originals_secret: None,
             part_mib: 5,
             max_mib: 10,
         };

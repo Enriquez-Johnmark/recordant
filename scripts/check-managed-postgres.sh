@@ -346,7 +346,7 @@ placed=$(admin_check_db -At -c "SELECT string_agg(name || ':' || coalesce(parent
 DOC=01KC000000000000000000DCA1
 admin_check_db -c "INSERT INTO documents (company_id, id, title, status, folder_id, document_type_id) SELECT '$ACME', '$DOC', 'Lease', 'filed', '01KC000000000000000000FDRA', t.id FROM document_types t WHERE t.company_id = '$ACME' AND t.preset_key = 'contract'" >/dev/null
 for n in 1 2 3; do
-  in_acme -c "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename) VALUES ('$ACME', '01KC0000000000000000000VR$n', 'k', repeat('a', 64), 1, 'application/pdf', 'lease.pdf')" \
+  in_acme -c "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename) VALUES ('$ACME', '01KC0000000000000000000VR$n', (SELECT storage_folder || '/k' FROM companies WHERE id = '$ACME'), repeat('a', 64), 1, 'application/pdf', 'lease.pdf')" \
     -c "INSERT INTO versions (company_id, id, document_id) VALUES ('$ACME', '01KC0000000000000000000VR$n', '$DOC')" >/dev/null
 done
 mark() { in_acme -c "UPDATE version_states SET state = 'official' WHERE version_id = '01KC0000000000000000000VR$1'" "${@:2}"; }
@@ -387,7 +387,7 @@ DOC2=01KC000000000000000000DCA2
 ALICE=$(admin_check_db -At -c "SELECT id FROM users WHERE email = 'alice@acme.test'")
 admin_check_db -c "INSERT INTO documents (company_id, id, title, status, folder_id, document_type_id) SELECT company_id, '$DOC2', 'Deed', status, folder_id, document_type_id FROM documents WHERE id = '$DOC'" >/dev/null
 for n in 4 5; do
-  in_acme -c "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename) VALUES ('$ACME', '01KC0000000000000000000VR$n', 'k$n', repeat('a', 64), 1, 'application/pdf', 'deed.pdf')" \
+  in_acme -c "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename) VALUES ('$ACME', '01KC0000000000000000000VR$n', (SELECT storage_folder || '/k$n' FROM companies WHERE id = '$ACME'), repeat('a', 64), 1, 'application/pdf', 'deed.pdf')" \
     -c "INSERT INTO versions (company_id, id, document_id) VALUES ('$ACME', '01KC0000000000000000000VR$n', '$DOC2')" >/dev/null
 done
 trash_one() { in_acme -c "UPDATE version_states SET trashed_at = now(), trashed_by = $ALICE WHERE version_id = '01KC0000000000000000000VR$1'" "${@:2}"; }
@@ -408,9 +408,9 @@ if out=$(purge 2>&1); then
 fi
 grep -q "only what is in Trash can be deleted permanently" <<<"$out" || { echo "The permanent delete was refused for the wrong reason: $out" >&2; exit 1; }
 in_acme -c "UPDATE documents SET trashed_at = now(), trashed_by = $ALICE WHERE id = '$DOC2'" >/dev/null
-keys=$(purge | grep '^k' | sort | paste -sd,)
+keys=$(purge | grep -oE '/k[0-9]$' | sort | paste -sd,)
 left=$(admin_check_db -At -c "SELECT (SELECT count(*) FROM documents WHERE id = '$DOC2') + (SELECT count(*) FROM versions WHERE document_id = '$DOC2')")
-[[ "$keys" == "k4,k5" && "$left" == 0 ]] || { echo "The permanent delete as the app's login gave the files '$keys' and left $left rows" >&2; exit 1; }
+[[ "$keys" == "/k4,/k5" && "$left" == 0 ]] || { echo "The permanent delete as the app's login gave the files '$keys' and left $left rows" >&2; exit 1; }
 
 # The hash chain (W5.1, D-161), with real commits as the app's login. Two
 # people writing to one company's log at the same moment take turns, so each

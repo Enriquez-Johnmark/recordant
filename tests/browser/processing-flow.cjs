@@ -58,7 +58,7 @@ const answers = () => fetch('http://127.0.0.1:8000/login').then(answer => answer
   for (const secret of ['APP_KEY', 'APP_PREVIOUS_KEYS', 'RESEND_API_KEY', 'MAIL_MAILER', 'SESSION_DRIVER']) {
     if (names.includes(secret)) throw new Error(`failed: the worker was given ${secret}`);
   }
-  if (!names.includes('DOCUMENTS_SECRET_ACCESS_KEY')) throw new Error('failed: that is not the worker');
+  if (!names.includes('ORIGINALS_SECRET_ACCESS_KEY')) throw new Error('failed: that is not the worker');
   await until('the worker is signed in to the database', () => asked("SELECT count(*) FROM pg_stat_activity WHERE usename = 'recordant_worker'") !== '0');
   console.log('the worker runs as recordant_worker, with', names.length, 'settings and no web secret');
 

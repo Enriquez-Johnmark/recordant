@@ -3,9 +3,9 @@
 # fresh database with the demo data, our web server and the scan worker, and
 # fails if any of them does. A new *-flow.cjs runs with no change here.
 #
-# EMPTIES the local database of .env each time. Needs PostgreSQL, psql, an
-# S3-compatible server on 127.0.0.1:9000 with the buckets of
-# scripts/s3-setup.py, .env, .env.worker, a built front end and a built app.
+# EMPTIES the local database of .env each time. Needs PostgreSQL, psql,
+# scripts/storage-server.py running, .env, .env.worker, a built front end and
+# a built app.
 #
 # Usage: scripts/browser-flows.sh            every flow
 #        scripts/browser-flows.sh inbox ...  only those

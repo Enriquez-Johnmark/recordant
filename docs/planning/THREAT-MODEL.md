@@ -28,7 +28,7 @@ There is no production yet (AWS Singapore is chosen, but no account is opened ye
 | A file | Whatever its maker put in it | The scan worker, and whoever downloads it |
 | Our own staff | The console, and the servers for some | The console, commands, the database |
 
-The lines nothing crosses unchecked: browser to app; app to database, as `recordant_app` with row-level security forced; scan worker to database, as `recordant_worker`, with fewer rights and the same security (D-189); browser to quarantine storage, with signed addresses; quarantine to the documents bucket, by the scan worker alone; app to mail provider.
+The lines nothing crosses unchecked: browser to app; app to database, as `recordant_app` with row-level security forced; scan worker to database, as `recordant_worker`, with fewer rights and the same security (D-189); browser to quarantine storage, with signed addresses; quarantine to the originals bucket, by the scan worker alone; app to mail provider.
 
 ## 3. What could go wrong, and what stops it
 
@@ -83,6 +83,10 @@ The lines nothing crosses unchecked: browser to app; app to database, as `record
 | A file that takes over the program reading it | The worker holds no key of the web server's, and its database login reads no password, session, name or title, and no queue but its own. It can still reach each company's files, one company at a time, because it checks them all; tools in containers of their own come with W3.4 | `each_unsafe_setting_of_the_worker_is_named`, `the_worker_reads_nothing_that_signs_people_in`, `the_worker_sees_its_own_queue_alone`, `tests/browser/processing-flow.cjs` |
 | Filling our storage | A signed address takes one part of its exact size, for 15 minutes; a file has a largest size | `an_address_is_for_a_part_of_its_own_size` |
 | A file changed after it was checked | Originals never change and keep their SHA-256; the web server has no keys to them | `tests/versions.rs`, `each_unsafe_setting_is_named` |
+| Someone who takes over the web app reads or plants files | Its key only starts uploads: it opens no file, not even an unchecked one | `the_web_apps_key_starts_uploads_and_nothing_else` |
+| A row that names another company's file | The database refuses it: a file is inside its company's own folder | `a_row_names_a_file_of_its_own_company` |
+| A list of our storage gets out | Names are random and say nothing of a company or a file | `a_name_in_storage_says_nothing` |
+| Copies left after an erasure | Every stored copy goes, of Versions deleted before too | `what_is_erased_leaves_no_copy` |
 | A signed PDF broken by us | It is never rewritten | `tests/signatures.rs` |
 
 ### Our side
@@ -103,7 +107,7 @@ Each belongs to the item that builds it, and is checked in Gate A.
 | What | Why | Item |
 |---|---|---|
 | The balancer overwrites, or adds to the end of, `X-Forwarded-For`, and sends `X-Forwarded-Proto` | The app believes what it says | W7.7 |
-| Nobody reaches the app, the database or the documents bucket past the balancer | Every check in front of them would be skipped | W7.7 |
+| Nobody reaches the app, the database or the originals bucket past the balancer | Every check in front of them would be skipped | W7.7 |
 | Access logs leave out the addresses under `/invitations/` and `/reset-password/` | Such an address is the key itself until it is used | W7.7 |
 | A limit on requests for each address, before the app | Pages for signed-in people have no limit of their own | W7.7 |
 | Parts of files nobody finished are deleted | They fill quarantine otherwise | W3.3 |

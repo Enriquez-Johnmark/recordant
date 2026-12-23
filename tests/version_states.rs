@@ -59,15 +59,8 @@ async fn two_companies() -> laravel::Result<Two> {
 /// Record the next Version of `document` as the app does.
 async fn add(company: Ulid, document: Ulid, user: i64) -> laravel::Result<Version> {
     tenancy::within(company, async |tx| {
-        versions::add(
-            tx,
-            company,
-            document,
-            &stored(&"a".repeat(64), 10),
-            "lease.pdf",
-            Some(user),
-        )
-        .await
+        let file = stored(tx, company, &"a".repeat(64), 10).await?;
+        versions::add(tx, company, document, &file, "lease.pdf", Some(user)).await
     })
     .await
 }
@@ -169,7 +162,7 @@ async fn a_version_starts_as_a_draft_and_records_what_it_was_based_on(
             db::query!(
                 tx,
                 "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
-                 VALUES ({acme}, {id}, 'k', repeat('a', 64), 10, 'application/pdf', 'lease.pdf')"
+                 VALUES ({acme}, {id}, (SELECT storage_folder || '/k' FROM companies WHERE id = {acme}), repeat('a', 64), 10, 'application/pdf', 'lease.pdf')"
             )
             .insert()
             .await?;

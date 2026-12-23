@@ -50,15 +50,8 @@ async fn two_companies() -> laravel::Result<Two> {
 /// Record the next Version of `document` as the app does.
 async fn add(company: Ulid, document: Ulid, user: i64) -> laravel::Result<Version> {
     tenancy::within(company, async |tx| {
-        versions::add(
-            tx,
-            company,
-            document,
-            &stored(&"a".repeat(64), 10),
-            "lease.pdf",
-            Some(user),
-        )
-        .await
+        let file = stored(tx, company, &"a".repeat(64), 10).await?;
+        versions::add(tx, company, document, &file, "lease.pdf", Some(user)).await
     })
     .await
 }
@@ -81,7 +74,7 @@ async fn derived(
     db::query!(
         tx,
         "INSERT INTO derived_files (company_id, id, version_id, kind, storage_key, sha256, size_bytes, media_type)
-         VALUES ({company}, {id}, {version}, {kind}, 'd', repeat('b', 64), 5, 'image/png')"
+         VALUES ({company}, {id}, {version}, {kind}, (SELECT storage_folder || '/d' FROM companies WHERE id = {company}), repeat('b', 64), 5, 'image/png')"
     )
     .insert()
     .await?;
@@ -197,7 +190,7 @@ async fn a_version_and_its_original_file_come_together(_app: Application) -> lar
         db::query!(
             tx,
             "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
-             VALUES ({company}, {id}, 'k', repeat('a', 64), 1, 'application/pdf', 'lease.pdf')"
+             VALUES ({company}, {id}, (SELECT storage_folder || '/k' FROM companies WHERE id = {company}), repeat('a', 64), 1, 'application/pdf', 'lease.pdf')"
         )
         .insert()
         .await?;
@@ -259,7 +252,7 @@ async fn a_derived_file_names_a_version_of_its_own_company(
         db::query!(
             tx,
             "INSERT INTO derived_files (company_id, id, kind, storage_key, sha256, size_bytes, media_type)
-             VALUES ({company}, {id}, 'text', 'd', repeat('b', 64), 5, 'text/plain')"
+             VALUES ({company}, {id}, 'text', (SELECT storage_folder || '/d' FROM companies WHERE id = {company}), repeat('b', 64), 5, 'text/plain')"
         )
         .insert()
         .await

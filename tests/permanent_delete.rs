@@ -10,7 +10,7 @@ mod support;
 use app::http::handlers::trash::{CATEGORY_NEEDED, REASON_NEEDED};
 use app::jobs::RemoveFiles;
 use app::models::User;
-use app::storage::Storage;
+use app::storage::{Folder, Storage};
 use app::testing::{fixtures, reentered};
 use app::{abilities, activity, details, folders, reentry};
 use laravel::db;
@@ -70,7 +70,7 @@ async fn a_document_is_deleted_with_everything_of_it(app: Application) -> larave
     let preview = str::ulid();
     db::query!(
         "INSERT INTO derived_files (company_id, id, version_id, kind, storage_key, sha256, size_bytes, media_type)
-         VALUES ({a}, {preview}, {v1}, 'preview', 'preview-k', repeat('b', 64), 5, 'image/webp')"
+         VALUES ({a}, {preview}, {v1}, 'preview', (SELECT storage_folder || '/preview-k' FROM companies WHERE id = {a}), repeat('b', 64), 5, 'image/webp')"
     )
     .insert()
     .await?;
@@ -113,9 +113,14 @@ async fn a_document_is_deleted_with_everything_of_it(app: Application) -> larave
     // The files go by a job on the worker, once the rows are gone.
     queue.assert_pushed_times::<RemoveFiles>(1);
     queue.assert_pushed_where::<RemoveFiles>(|job| {
-        let mut keys = job.keys.clone();
-        keys.sort();
-        job.company_id == a && keys == ["k", "preview-k"] && job.queue() == "scan"
+        let mut names: Vec<_> = job.keys.iter().filter_map(|k| k.split_once('/')).collect();
+        names.sort_unstable_by_key(|(_, name)| *name);
+        // A mistake can be undone, so no copy goes for good (D-188).
+        job.company_id == a
+            && names.iter().map(|(_, name)| *name).eq(["k", "preview-k"])
+            && !job.every_copy
+            && job.erased_document.is_none()
+            && job.queue() == "scan"
     });
 
     // A second time there is nothing to delete.
@@ -528,15 +533,8 @@ async fn a_versions_erasure_blanks_only_its_own_entries(app: Application) -> lar
             };
             activity::record(tx, a, Some(maria.id), &event).await?;
         }
-        app::versions::add(
-            tx,
-            a,
-            document,
-            &app::testing::stored(&"c".repeat(64), 10),
-            "juan-dela-cruz.pdf",
-            Some(maria.id),
-        )
-        .await
+        let file = app::testing::stored(tx, a, &"c".repeat(64), 10).await?;
+        app::versions::add(tx, a, document, &file, "juan-dela-cruz.pdf", Some(maria.id)).await
     })
     .await?;
     // Revision labels are typed too, and go with their Version (W2.6).
@@ -610,8 +608,8 @@ fn worker() -> Application {
     app::testing::configure()
         .with_envs([
             ("STORAGE_ENDPOINT", ENDPOINT),
-            ("DOCUMENTS_ACCESS_KEY_ID", "test"),
-            ("DOCUMENTS_SECRET_ACCESS_KEY", "test"),
+            ("ORIGINALS_ACCESS_KEY_ID", "dev-worker-originals"),
+            ("ORIGINALS_SECRET_ACCESS_KEY", "dev-worker-originals"),
         ])
         .create()
 }
@@ -628,13 +626,15 @@ fn storage_running() -> bool {
     up
 }
 
-/// Put a small file at `key` and give a receipt for it.
-async fn put(storage: &Storage, key: &str) -> laravel::Result<app::storage::Stored> {
+/// Put a small file of a made-up Document of `company` in storage and give a
+/// receipt for it.
+async fn put(storage: &Storage, company: Ulid) -> laravel::Result<app::storage::Stored> {
+    let folder = app::tenancy::within(company, async |tx| Folder::of(tx, company).await).await?;
     let file = std::env::temp_dir().join(format!("recordant-{}", str::ulid()));
     std::fs::write(&file, b"%PDF-1.7").expect("a temporary file");
     let stored = storage
         .put_original(
-            key.to_owned(),
+            (&folder, str::ulid()),
             &file,
             SHA.to_owned(),
             8,
@@ -659,14 +659,9 @@ async fn the_job_removes_the_files_no_version_names(app: Application) -> laravel
     let config = laravel::config();
     let storage = config.section::<Storage>();
     let (document, ..) = lease(&office);
-    let [gone, shared, theirs] = [
-        format!("{a}/aa/gone"),
-        format!("{a}/aa/shared"),
-        format!("{b}/aa/theirs"),
-    ];
-    let gone_file = put(storage, &gone).await?;
-    let shared_file = put(storage, &shared).await?;
-    let their_file = put(storage, &theirs).await?;
+    let gone_file = put(storage, a).await?;
+    let shared_file = put(storage, a).await?;
+    let their_file = put(storage, b).await?;
     // Another Version still names the shared file.
     app::tenancy::within(a, async |tx| {
         app::versions::add(
@@ -684,7 +679,9 @@ async fn the_job_removes_the_files_no_version_names(app: Application) -> laravel
     for _ in 0..2 {
         app.job(RemoveFiles {
             company_id: a,
-            keys: vec![gone.clone(), shared.clone()],
+            keys: vec![gone_file.key().to_owned(), shared_file.key().to_owned()],
+            every_copy: false,
+            erased_document: None,
         })
         .await
         .assert_succeeded();
@@ -697,7 +694,9 @@ async fn the_job_removes_the_files_no_version_names(app: Application) -> laravel
 
     app.job(RemoveFiles {
         company_id: a,
-        keys: vec![theirs.clone()],
+        keys: vec![their_file.key().to_owned()],
+        every_copy: false,
+        erased_document: None,
     })
     .await
     .assert_failed();
@@ -707,7 +706,7 @@ async fn the_job_removes_the_files_no_version_names(app: Application) -> laravel
 
 /// Rows before files (D-075): the deletion stands when the files cannot be
 /// removed, and the job is what fails and is tried again. Here the process
-/// has no keys to the documents bucket, as the web app never does.
+/// has no keys to the originals bucket, as the web app never does.
 #[laravel::test]
 async fn a_failed_removal_never_brings_the_rows_back(app: Application) -> laravel::Result<()> {
     let office = office().await?;
@@ -728,9 +727,12 @@ async fn a_failed_removal_never_brings_the_rows_back(app: Application) -> larave
     .await?;
     assert_eq!(left_of(document, &[v1, v2]).await?, 0);
 
+    let folder = app::tenancy::within(a, async |tx| Folder::of(tx, a).await).await?;
     app.job(RemoveFiles {
         company_id: a,
-        keys: vec![format!("{a}/aa/gone")],
+        keys: vec![folder.new_file(document)],
+        every_copy: false,
+        erased_document: None,
     })
     .await
     .assert_failed();

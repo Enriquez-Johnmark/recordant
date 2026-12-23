@@ -72,12 +72,12 @@ jobs:
       - name: Start S3-compatible storage and create the buckets
         run: |
           python -m pip install --quiet "moto[server]==5.2.7"
-          moto_server -H 127.0.0.1 -p 9000 > "$RUNNER_TEMP/moto.log" 2>&1 &
+          python scripts/storage-server.py > "$RUNNER_TEMP/storage.log" 2>&1 &
           for i in $(seq 1 30); do
             python -c "import socket; socket.create_connection(('127.0.0.1', 9000), 1)" 2>/dev/null && break
             sleep 1
           done
-          python scripts/s3-setup.py
+          grep -q "Storage is ready" "$RUNNER_TEMP/storage.log" || { cat "$RUNNER_TEMP/storage.log"; exit 1; }
 
       - name: Environment file
         run: cp .env.example .env

@@ -84,7 +84,7 @@ fn is_address(one: &str) -> bool {
 pub enum Server {
     /// Answers people. It must not be able to write checked files.
     Web,
-    /// Checks files. The only one with keys to the documents bucket, and
+    /// Checks files. The only one with keys to the originals bucket, and
     /// with none of the web server's secrets (W3.5, D-189): the files it
     /// opens may be made to break the program that reads them.
     ScanWorker,
@@ -220,8 +220,8 @@ fn web_server(config: &Config, asked: &mut Asked) {
 
     let storage = config.section::<Storage>();
     asked.wrong(
-        storage.documents_key.is_some() || storage.documents_secret.is_some(),
-        "DOCUMENTS_ACCESS_KEY_ID and DOCUMENTS_SECRET_ACCESS_KEY must not be here: only the scan worker may write checked files.",
+        storage.originals_key.is_some() || storage.originals_secret.is_some(),
+        "ORIGINALS_ACCESS_KEY_ID and ORIGINALS_SECRET_ACCESS_KEY must not be here: only the scan worker may write checked files.",
     );
     asked.wrong(
         config.section::<Proxies>().addresses.is_empty(),
@@ -233,10 +233,10 @@ fn scan_worker(config: &Config, asked: &mut Asked) {
     let storage = config.section::<Storage>();
     asked.wrong(
         !has_key(
-            storage.documents_key.as_ref(),
-            storage.documents_secret.as_ref(),
+            storage.originals_key.as_ref(),
+            storage.originals_secret.as_ref(),
         ),
-        "DOCUMENTS_ACCESS_KEY_ID and DOCUMENTS_SECRET_ACCESS_KEY must be set.",
+        "ORIGINALS_ACCESS_KEY_ID and ORIGINALS_SECRET_ACCESS_KEY must be set.",
     );
     asked.wrong(
         config.app.key.as_deref().is_some_and(|key| !key.is_empty())

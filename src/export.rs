@@ -504,7 +504,7 @@ pub async fn run(
     reason: &str,
 ) -> laravel::Result<Result<Exported, Refusal>> {
     // Asked before anything is logged: without its keys nothing can be read.
-    storage.documents()?;
+    storage.originals()?;
     match begin(company, folder, asked_by, reason).await? {
         Ok(begun) => Ok(Ok(finish(begun, storage).await?)),
         Err(refusal) => Ok(Err(refusal)),

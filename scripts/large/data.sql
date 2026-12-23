@@ -28,11 +28,13 @@ DECLARE
     contacts int := many / 20;
     first_user bigint;
     types varchar(26)[];
+    folder text;
     step int := 1000;
     lot int;
 BEGIN
     PERFORM set_config('app.company_id', company, false);
     PERFORM add_presets(company);
+    SELECT storage_folder INTO folder FROM companies WHERE id = company;
     INSERT INTO roles (company_id, id, name, abilities)
     SELECT company, pg_temp.made('RN', base + n), 'Team ' || n, ARRAY['use', 'download'] FROM generate_series(1, 10) n;
 
@@ -102,7 +104,7 @@ BEGIN
         -- Every Document has one Version, and one in three has a second.
         FOR turn IN 1..2 LOOP
             INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
-            SELECT company, pg_temp.made('V' || turn, base + n), 'made-up/' || company || '/' || n || '/' || turn,
+            SELECT company, pg_temp.made('V' || turn, base + n), folder || '/' || n || '/' || turn,
                    encode(sha256((company || n || turn)::bytea), 'hex'), 100000 + n, 'application/pdf', 'scan-' || n || '.pdf'
             FROM generate_series(lot * step + 1, least((lot + 1) * step, many)) n WHERE turn = 1 OR mod(n, 3) = 0;
             INSERT INTO versions (company_id, id, document_id, created_by)
@@ -117,7 +119,7 @@ BEGIN
 
         INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, document_id, sha256)
         SELECT company, pg_temp.made('VP', base + n), first_user + 1 + pg_temp.one_of(n, people, 8), 'scan-' || n || '.pdf', 'application/pdf',
-               100000 + n, 'made-up/' || n, 'gone', 'clean', pg_temp.made('DC', base + n), repeat('a', 64)
+               100000 + n, folder || '/' || n || '/upload', 'gone', 'clean', pg_temp.made('DC', base + n), repeat('a', 64)
         FROM generate_series(lot * step + 1, least((lot + 1) * step, many)) n;
         COMMIT;
 
@@ -144,11 +146,11 @@ BEGIN
     INSERT INTO documents (company_id, id, title, status, created_by)
     SELECT company, pg_temp.made('DW', base + n), 'Waiting ' || n, 'inbox', first_user + 1 + mod(n, 2) FROM generate_series(1, 60) n;
     INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
-    SELECT company, pg_temp.made('VW', base + n), 'made-up/w' || n, repeat('b', 64), 1, 'application/pdf', 'waiting.pdf' FROM generate_series(1, 60) n;
+    SELECT company, pg_temp.made('VW', base + n), folder || '/w' || n, repeat('b', 64), 1, 'application/pdf', 'waiting.pdf' FROM generate_series(1, 60) n;
     INSERT INTO versions (company_id, id, document_id, created_by)
     SELECT company, pg_temp.made('VW', base + n), pg_temp.made('DW', base + n), first_user + 1 FROM generate_series(1, 60) n;
     INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, document_id, sha256)
-    SELECT company, pg_temp.made('VQ', base + n), first_user + 1 + mod(n, 2), 'waiting.pdf', 'application/pdf', 1, 'made-up/w' || n, 'gone', 'clean', pg_temp.made('DW', base + n), repeat('b', 64)
+    SELECT company, pg_temp.made('VQ', base + n), first_user + 1 + mod(n, 2), 'waiting.pdf', 'application/pdf', 1, folder || '/w' || n, 'gone', 'clean', pg_temp.made('DW', base + n), repeat('b', 64)
     FROM generate_series(1, 60) n;
     INSERT INTO document_relations (company_id, id, kind, from_id, to_id, created_by)
     SELECT company, new_ulid(), 'attachment_of', pg_temp.made('DC', base + n), pg_temp.made('DC', base + n + 20), first_user + 1

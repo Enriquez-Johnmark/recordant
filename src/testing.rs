@@ -52,14 +52,24 @@ pub fn reentered() -> crate::reentry::Reentered {
 
 /// A storage receipt for tests that record Versions without a storage
 /// server (W2.1). The key and hash are made up; only tests may use it.
-pub fn stored(sha256: &str, size: i64) -> crate::storage::Stored {
-    crate::storage::Stored::minted_for_tests(
-        format!("test/{}", laravel::str::ulid()),
+///
+/// # Errors
+///
+/// Returns the query's error.
+pub async fn stored(
+    tx: &mut laravel::db::Transaction<'_>,
+    company: laravel::str::Ulid,
+    sha256: &str,
+    size: i64,
+) -> laravel::Result<crate::storage::Stored> {
+    let folder = crate::storage::Folder::of(tx, company).await?;
+    Ok(crate::storage::Stored::minted_for_tests(
+        folder.new_file(laravel::str::ulid()),
         sha256.to_owned(),
         size,
         "application/pdf",
         Some(false),
-    )
+    ))
 }
 
 /// Test fixtures. They write as the test's database connection, outside the
@@ -537,7 +547,7 @@ pub mod fixtures {
         let id = str::ulid();
         db::query!(
             "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
-             VALUES ({company}, {id}, 'k', repeat('a', 64), 10, 'application/pdf', 'permit-2026.pdf')"
+             VALUES ({company}, {id}, (SELECT storage_folder || '/k' FROM companies WHERE id = {company}), repeat('a', 64), 10, 'application/pdf', 'permit-2026.pdf')"
         )
         .insert()
         .await?;
@@ -566,7 +576,7 @@ pub mod fixtures {
         let id = str::ulid();
         db::query!(
             "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, document_id)
-             VALUES ({company}, {id}, {user}, {filename}, 'application/pdf', 10, 'k', 'u', {status}, {document})"
+             VALUES ({company}, {id}, {user}, {filename}, 'application/pdf', 10, (SELECT storage_folder || '/k' FROM companies WHERE id = {company}), 'u', {status}, {document})"
         )
         .insert()
         .await?;

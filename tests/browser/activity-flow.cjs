@@ -78,7 +78,7 @@ function entry(by, action, kind, about, payload = {}, access = false) {
          WHERE u.email = 'jose@acme.test' AND t.company_id = '${company}' AND t.preset_key = 'contract'`);
     const version = `01KC000000000000000VRA000${n}`;
     sql(`BEGIN; INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
-           VALUES ('${company}', '${version}', 'ka${n}', repeat('a', 64), 10, 'application/pdf', 'scan.pdf');
+           VALUES ('${company}', '${version}', (SELECT storage_folder || '/ka${n}' FROM companies WHERE id = '${company}'), repeat('a', 64), 10, 'application/pdf', 'scan.pdf');
          INSERT INTO versions (company_id, id, document_id, created_by) SELECT '${company}', '${version}', '${doc}', id FROM users WHERE email = 'jose@acme.test'; COMMIT`);
   }
   // Sixty renames first, then a day's work, some of it in Personnel.

@@ -87,7 +87,7 @@ async function signIn(p, email) {
          FROM users u JOIN document_types t ON t.company_id = '${company}' AND t.preset_key = '${type}' WHERE u.email = 'demo@acme.test'`);
     sql(`BEGIN;
       INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
-        VALUES ('${company}', '${version}', 'kA${n}', repeat('a', 64), 10, 'application/pdf', 'scan.pdf');
+        VALUES ('${company}', '${version}', (SELECT storage_folder || '/kA${n}' FROM companies WHERE id = '${company}'), repeat('a', 64), 10, 'application/pdf', 'scan.pdf');
       INSERT INTO versions (company_id, id, document_id, created_by) SELECT '${company}', '${version}', '${document}', id FROM users WHERE email = 'jose@acme.test';
       UPDATE version_states SET state = 'official' WHERE version_id = '${version}'; COMMIT`);
     sql(`INSERT INTO document_links (company_id, id, document_id, type_id, contact_id, created_by)

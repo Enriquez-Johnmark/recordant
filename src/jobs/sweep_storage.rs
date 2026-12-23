@@ -1,0 +1,104 @@
+//! Runs on the worker, for one company at a time: the files in its folder of
+//! the originals bucket that no row names (W3.1, D-075, D-188). An upload
+//! that stopped half-way leaves one, and so does a removal that failed.
+//!
+//! Those older than 7 days are removed, and can be brought back for 35 days.
+//! More than 100 in one company is no accident of that kind: it looks like
+//! rows that were lost, as after a restore of the database, so then nothing
+//! is removed and we are told.
+
+use laravel::config::Section;
+use laravel::db;
+use laravel::queue::{Queueable, job};
+use laravel::str::Ulid;
+
+use super::remove_files::unless_named;
+use crate::storage::{Folder, Storage};
+use crate::tenancy;
+
+/// How old a file must be: longer than anything takes that stores a file
+/// before its row.
+const DAYS: i64 = 7;
+
+/// The most that are removed from one company in one night.
+const MOST: usize = 100;
+
+#[derive(Queueable)]
+pub struct SweepStorage {
+    pub company_id: Ulid,
+    /// Say what would be removed and remove nothing, as after a restore.
+    pub report_only: bool,
+}
+
+#[job(name = "storage.sweep", queue = "scan", tries = 1, timeout = 30.minutes())]
+impl SweepStorage {
+    async fn handle(self, storage: Section<Storage>) -> laravel::Result<()> {
+        let company = self.company_id;
+        let folder =
+            tenancy::within_for_worker(company, async |tx| Folder::of(tx, company).await).await?;
+        let unnamed = unnamed(&storage, company, &folder).await?;
+        let found = unnamed.len();
+        if found == 0 {
+            return Ok(());
+        }
+        if self.report_only {
+            tracing::warn!(%company, found, first = %unnamed[0], "Files in storage that no Version names; nothing was removed");
+            return Ok(());
+        }
+        if found > MOST {
+            return Err(laravel::Error::msg(format!(
+                "{found} files of company {company} in storage have no Version, too many to be leftovers: \
+                 nothing was removed. Find out whether rows were lost."
+            )));
+        }
+        let mut removed = 0;
+        for key in &unnamed {
+            let gone = tenancy::within_for_worker(company, async |tx| {
+                unless_named(tx, key, async || storage.remove(key).await).await
+            })
+            .await?;
+            removed += usize::from(gone);
+        }
+        tracing::warn!(%company, removed, "Removed files from storage that no Version named");
+        Ok(())
+    }
+}
+
+/// The files in `folder` that are old enough and that no row names.
+async fn unnamed(
+    storage: &Storage,
+    company: Ulid,
+    folder: &Folder,
+) -> laravel::Result<Vec<String>> {
+    let before = laravel::now().timestamp().as_second() - DAYS * 24 * 60 * 60;
+    let mut unnamed = Vec::new();
+    let mut from = None;
+    loop {
+        let (files, next) = storage.files_in(folder, from).await?;
+        let old: Vec<String> = files
+            .into_iter()
+            .filter(|file| file.since.as_second() < before)
+            .map(|file| file.key)
+            .collect();
+        let old = serde_json::to_value(old)?;
+        let found = tenancy::within_for_worker(company, async |tx| {
+            db::query!(
+                tx,
+                "SELECT key FROM jsonb_array_elements_text({old}::jsonb) AS key
+                 WHERE NOT EXISTS (SELECT 1 FROM original_files o WHERE o.storage_key = key)
+                   AND NOT EXISTS (SELECT 1 FROM derived_files f WHERE f.storage_key = key)"
+            )
+            .select()
+            .await?
+            .iter()
+            .map(|row| row.try_get("key"))
+            .collect::<laravel::Result<Vec<String>>>()
+        })
+        .await?;
+        unnamed.extend(found);
+        from = next;
+        if from.is_none() {
+            return Ok(unnamed);
+        }
+    }
+}

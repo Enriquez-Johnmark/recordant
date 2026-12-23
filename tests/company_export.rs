@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use app::export::{self, Exported, LISTS, Refusal};
-use app::storage::Storage;
+use app::storage::{Folder, Storage};
 use app::testing::fixtures;
 use app::testing::look_alike::{self, Pair};
 use app::{abilities, activity, tenancy, trash, versions};
@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use support::folders::logged;
 use support::security::{CHROME_ON_WINDOWS, rows};
-use support::storage::{app_with_storage, app_without_a_documents_bucket, pdf, storage_running};
+use support::storage::{app_with_storage, app_without_originals, pdf, storage_running};
 use support::trash::trash_document;
 use tempfile::TempDir;
 
@@ -43,10 +43,11 @@ async fn accept(
     let file = folder.path().join("file");
     std::fs::write(&file, bytes)?;
     let config = laravel::config();
+    let name = tenancy::within(company, async |tx| Folder::of(tx, company).await).await?;
     let stored = config
         .section::<Storage>()
         .put_original(
-            format!("test/{}", str::ulid()),
+            (&name, document),
             &file,
             sha256(bytes),
             i64::try_from(bytes.len()).expect("a size"),
@@ -230,20 +231,17 @@ async fn what_is_missing_or_different_is_named_and_stops_nothing(
         db::query!("SELECT storage_key FROM original_files WHERE version_id = {changed}")
             .scalar()
             .await?;
-    let other = TempDir::new()?;
     let mut swapped = pdf(50);
     swapped[49] = b'y';
-    std::fs::write(other.path().join("x"), &swapped)?;
     storage
-        .put_original(
-            key.expect("its key"),
-            &other.path().join("x"),
-            String::new(),
-            50,
-            "application/pdf",
-            None,
-        )
-        .await?;
+        .originals()?
+        .put_object()
+        .bucket(&storage.originals_bucket)
+        .key(key.expect("its key"))
+        .body(swapped.clone().into())
+        .send()
+        .await
+        .expect("storage takes it");
 
     let folder = TempDir::new()?;
     let folder = folder.path().join("made by it");
@@ -498,6 +496,8 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ("security_log", &["*"]),
     // Our own keys, and what would open an account.
     ("original_files", &["storage_key", "created_at"]),
+    // Where our storage keeps the company's files (D-188).
+    ("companies", &["storage_folder"]),
     ("invitations", &["token_hash"]),
     // Which filters are private: none of those is here (D-160).
     ("saved_filters", &["private_to"]),
@@ -779,7 +779,7 @@ fn a_file_name_is_one_every_computer_takes() {
 
 /// Storage that refuses is no missing file: the export stops, and nobody is
 /// told that a company's files are gone.
-#[laravel::test(app = app_without_a_documents_bucket)]
+#[laravel::test(app = app_without_originals)]
 async fn an_export_stops_when_storage_refuses(_app: Application) -> laravel::Result<()> {
     if !storage_running() {
         return Ok(());
@@ -796,7 +796,7 @@ async fn an_export_stops_when_storage_refuses(_app: Application) -> laravel::Res
         panic!("it went on without the files");
     };
     assert!(
-        format!("{refused:?}").contains("NoSuchBucket"),
+        format!("{refused:?}").contains("AccessDenied"),
         "{refused:?}"
     );
     assert!(!folder.path().join("manifest.json").exists());

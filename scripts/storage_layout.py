@@ -1,0 +1,123 @@
+"""Our storage: the buckets, what each keeps, and what each key may do
+(W3.1, D-075, D-098c, D-100, D-188).
+
+One description for every place: `storage-server.py` applies it to the
+stand-in for S3 on a development machine and on GitHub, and it is what gets
+applied to AWS once there is an account (D-187). The app never creates or
+changes a bucket: none of its keys may.
+"""
+
+import json
+
+DAYS_TO_UNDO = 35
+
+# What is cleaned up here is a backstop: the app does its own cleaning first.
+BUCKETS = {
+    # Files as they arrive, unchecked. The browser sends parts straight here.
+    "recordant-quarantine": {"expire": 30, "browser": True},
+    # The Original files. What is deleted or overwritten stays 35 days.
+    "recordant-originals": {"versions": True, "old_versions": DAYS_TO_UNDO},
+    # Previews and text, which can be made again (W3.4, W3.6).
+    "recordant-derived": {},
+    "recordant-exports": {"expire": 7},
+    # Fingerprints of the Activity log (W5.2), kept 10 years (D-062).
+    "recordant-digests": {"versions": True, "lock": {"Years": 10}},
+    # What was permanently deleted (W7.4), locked 120 days (D-100).
+    "recordant-ledger": {"versions": True, "lock": {"Days": 120}},
+}
+
+# One key per bucket and role: who holds it, and all it may do. A bucket
+# without a key here has nothing that uses it yet; its work item adds it.
+KEYS = {
+    # Starts uploads and signs the addresses of their parts. It may see that
+    # a file arrived and its size, never read one.
+    "web-quarantine": {
+        "recordant-quarantine": ["ListBucket"],
+        "recordant-quarantine/*": ["PutObject", "AbortMultipartUpload", "ListMultipartUploadParts"],
+    },
+    "worker-quarantine": {
+        "recordant-quarantine/*": ["GetObject", "DeleteObject"],
+    },
+    "worker-originals": {
+        # Also reads how long the bucket keeps what is removed.
+        "recordant-originals": [
+            "ListBucket",
+            "ListBucketVersions",
+            "GetBucketVersioning",
+            "GetLifecycleConfiguration",
+        ],
+        "recordant-originals/*": ["PutObject", "GetObject", "DeleteObject", "DeleteObjectVersion"],
+    },
+}
+
+
+def policy(may):
+    """What a key may do, in AWS's words."""
+    return {
+        "Version": "2012-10-17",
+        "Statement": [
+            {
+                "Effect": "Allow",
+                "Action": [f"s3:{action}" for action in actions],
+                "Resource": f"arn:aws:s3:::{resource}",
+            }
+            for resource, actions in may.items()
+        ],
+    }
+
+
+def lifecycle(rules):
+    """What storage removes by itself."""
+    found = [{"ID": "unfinished-uploads", "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 7}}]
+    if days := rules.get("expire"):
+        found.append({"ID": "expire", "Expiration": {"Days": days}})
+    if days := rules.get("old_versions"):
+        found.append({"ID": "old-versions", "NoncurrentVersionExpiration": {"NoncurrentDays": days}})
+        found.append({"ID": "marks-of-nothing", "Expiration": {"ExpiredObjectDeleteMarker": True}})
+    return [{"Status": "Enabled", "Filter": {"Prefix": ""}, **rule} for rule in found]
+
+
+def apply(s3, iam, region, origins):
+    """Make the buckets and the keys' owners. `origins` are the app's own
+    addresses, from which a browser may send parts."""
+    for name, rules in BUCKETS.items():
+        where = {} if region == "us-east-1" else {"CreateBucketConfiguration": {"LocationConstraint": region}}
+        s3.create_bucket(Bucket=name, ObjectLockEnabledForBucket="lock" in rules, **where)
+        s3.put_public_access_block(
+            Bucket=name,
+            PublicAccessBlockConfiguration={
+                "BlockPublicAcls": True,
+                "IgnorePublicAcls": True,
+                "BlockPublicPolicy": True,
+                "RestrictPublicBuckets": True,
+            },
+        )
+        if rules.get("versions"):
+            s3.put_bucket_versioning(Bucket=name, VersioningConfiguration={"Status": "Enabled"})
+        if lock := rules.get("lock"):
+            s3.put_object_lock_configuration(
+                Bucket=name,
+                ObjectLockConfiguration={
+                    "ObjectLockEnabled": "Enabled",
+                    "Rule": {"DefaultRetention": {"Mode": "COMPLIANCE", **lock}},
+                },
+            )
+        s3.put_bucket_lifecycle_configuration(Bucket=name, LifecycleConfiguration={"Rules": lifecycle(rules)})
+        if rules.get("browser"):
+            s3.put_bucket_cors(
+                Bucket=name,
+                CORSConfiguration={
+                    "CORSRules": [
+                        {
+                            "AllowedOrigins": origins,
+                            "AllowedMethods": ["PUT"],
+                            "AllowedHeaders": ["*"],
+                            "ExposeHeaders": ["ETag"],
+                            "MaxAgeSeconds": 3600,
+                        }
+                    ]
+                },
+            )
+    for key, may in KEYS.items():
+        iam.create_user(UserName=key)
+        iam.put_user_policy(UserName=key, PolicyName="storage", PolicyDocument=json.dumps(policy(may)))

@@ -77,7 +77,7 @@ async function signIn(p, email) {
       const version = `${id.slice(0, 21)}VR${id.slice(-1)}M${n}`;
       sql(`BEGIN;
            INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
-             VALUES ('${company}', '${version}', '${company}/aa/${version}', repeat('a', 64), 10, 'application/pdf', 'scan.pdf');
+             VALUES ('${company}', '${version}', (SELECT storage_folder || '/trash-${version}' FROM companies WHERE id = '${company}'), repeat('a', 64), 10, 'application/pdf', 'scan.pdf');
            INSERT INTO versions (company_id, id, document_id, created_by)
              SELECT '${company}', '${version}', '${id}', id FROM users WHERE email = 'demo@acme.test';
            COMMIT`);

@@ -117,15 +117,8 @@ async fn what_is_in_trash_stays_as_it_was(_app: Application) -> laravel::Result<
     // No Version is added to it, and none of its Versions changes.
     refused(
         tenancy::within(a, async |tx| {
-            versions::add(
-                tx,
-                a,
-                document,
-                &stored(&"b".repeat(64), 1),
-                "new.pdf",
-                Some(maria),
-            )
-            .await
+            let file = stored(tx, a, &"b".repeat(64), 1).await?;
+            versions::add(tx, a, document, &file, "new.pdf", Some(maria)).await
         })
         .await,
         DOCUMENT_STAYS,
@@ -303,7 +296,7 @@ async fn a_purged_version_takes_its_upload_with_it(_app: Application) -> laravel
         let sha = sha.repeat(64);
         db::query!(
             "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, document_id, sha256)
-             VALUES ({a}, {id}, {maria}, 'lease.pdf', 'application/pdf', 10, 'k', 'u', 'clean', {document}, {sha})"
+             VALUES ({a}, {id}, {maria}, 'lease.pdf', 'application/pdf', 10, (SELECT storage_folder || '/k' FROM companies WHERE id = {a}), 'u', 'clean', {document}, {sha})"
         )
         .insert()
         .await?;
@@ -324,15 +317,8 @@ async fn a_purged_version_takes_its_upload_with_it(_app: Application) -> laravel
 
     // Version 3's file is its own: its upload, and its name, go with it.
     let v3 = tenancy::within(a, async |tx| {
-        versions::add(
-            tx,
-            a,
-            document,
-            &stored(&"c".repeat(64), 1),
-            "new.pdf",
-            Some(maria),
-        )
-        .await
+        let file = stored(tx, a, &"c".repeat(64), 1).await?;
+        versions::add(tx, a, document, &file, "new.pdf", Some(maria)).await
     })
     .await?;
     trash_version(a, v3.id, maria).await?;

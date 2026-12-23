@@ -1,9 +1,16 @@
-//! Two buckets with two sets of keys (D-122 criteria 1 and 2).
+//! Where files are kept (W3.1, D-188). `scripts/storage_layout.py` describes
+//! every bucket and what each key may do; the app uses two so far:
 //!
 //! * Quarantine: the web app may create multipart uploads and sign part URLs
-//!   for the browser; the worker may read and delete. Nothing here is trusted.
-//! * Documents: only the worker has these keys. The web app's environment
-//!   leaves them empty, so a compromised web process cannot write clean files.
+//!   for the browser, and never read a file; the worker may read and delete.
+//!   Nothing here is trusted.
+//! * Originals: only the worker has a key (D-122). The web app's environment
+//!   leaves it empty, so a compromised web process cannot write clean files.
+//!   What is removed or overwritten here can be brought back for 35 days,
+//!   unless every copy is removed on purpose.
+//!
+//! What a file is called says nothing about the company or the file
+//! ([`Folder`]).
 
 use std::time::Duration;
 
@@ -15,6 +22,10 @@ use aws_sdk_s3::error::SdkError;
 use aws_sdk_s3::primitives::ByteStream;
 use aws_smithy_http_client::tls::{Provider, rustls_provider::CryptoMode};
 use laravel::config::Section;
+use laravel::db::{self, Transaction};
+use laravel::str::{self, Ulid};
+use laravel::time::Timestamp;
+use sha2::{Digest, Sha256};
 
 #[derive(Clone, Section)]
 pub struct Storage {
@@ -34,14 +45,14 @@ pub struct Storage {
     #[env("QUARANTINE_SECRET_ACCESS_KEY")]
     pub quarantine_secret: Option<String>,
 
-    #[env("DOCUMENTS_BUCKET", default = "recordant-documents")]
-    pub documents_bucket: String,
+    #[env("ORIGINALS_BUCKET", default = "recordant-originals")]
+    pub originals_bucket: String,
 
-    #[env("DOCUMENTS_ACCESS_KEY_ID")]
-    pub documents_key: Option<String>,
+    #[env("ORIGINALS_ACCESS_KEY_ID")]
+    pub originals_key: Option<String>,
 
-    #[env("DOCUMENTS_SECRET_ACCESS_KEY")]
-    pub documents_secret: Option<String>,
+    #[env("ORIGINALS_SECRET_ACCESS_KEY")]
+    pub originals_secret: Option<String>,
 
     /// Size of each uploaded part in MiB (S3's minimum is 5).
     #[env("UPLOAD_PART_MIB", default = 8)]
@@ -92,12 +103,12 @@ impl Storage {
         )
     }
 
-    /// Only the worker's environment has these keys.
-    pub fn documents(&self) -> laravel::Result<Client> {
+    /// Only the worker's environment has this key.
+    pub fn originals(&self) -> laravel::Result<Client> {
         self.client(
-            "documents",
-            self.documents_key.as_deref(),
-            self.documents_secret.as_deref(),
+            "originals",
+            self.originals_key.as_deref(),
+            self.originals_secret.as_deref(),
         )
     }
 
@@ -137,7 +148,75 @@ impl Storage {
     }
 }
 
-/// Proof that a Version's Original file is in the documents bucket ("object
+/// A company's own folder in every bucket: a random name, made with the
+/// company and kept only in our database (D-188). Everything a job stores,
+/// removes or looks through for a company is inside it, and the database
+/// refuses a row that names a file anywhere else.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Folder(String);
+
+impl Folder {
+    /// The folder of `company`, inside its transaction.
+    ///
+    /// # Errors
+    ///
+    /// Returns the database's error, or one when there is no such company.
+    pub async fn of(tx: &mut Transaction<'_>, company: Ulid) -> laravel::Result<Self> {
+        let folder: Option<String> = db::query!(
+            tx,
+            "SELECT storage_folder FROM companies WHERE id = {company}"
+        )
+        .scalar()
+        .await?;
+        folder
+            .map(Self)
+            .ok_or_else(|| laravel::Error::msg("this company has no folder in storage"))
+    }
+
+    /// A name for a file on its way in, in quarantine.
+    #[must_use]
+    pub fn new_upload(&self) -> String {
+        format!("{}/{}", self.0, str::random(32))
+    }
+
+    /// A name for a file of `document`: one of its own, so removing one
+    /// Version's file can never touch another's.
+    #[must_use]
+    pub fn new_file(&self, document: Ulid) -> String {
+        format!("{}{}", self.of_document(document), str::random(32))
+    }
+
+    /// What the names of all files of `document` start with, so that they can
+    /// be found when it is erased, those of Versions deleted before it too.
+    /// Not its id, which holds the time it was made.
+    #[must_use]
+    pub fn of_document(&self, document: Ulid) -> String {
+        let hash = hex::encode(Sha256::digest(format!("{}/{document}", self.0)));
+        format!("{}/{}/", self.0, &hash[..32])
+    }
+
+    /// What the names of all the company's files start with.
+    #[must_use]
+    pub fn prefix(&self) -> String {
+        format!("{}/", self.0)
+    }
+
+    /// Whether `key` names a file of this company.
+    #[must_use]
+    pub fn holds(&self, key: &str) -> bool {
+        key.strip_prefix(&self.0)
+            .is_some_and(|rest| rest.starts_with('/'))
+    }
+}
+
+/// A file found in storage.
+#[derive(Debug)]
+pub struct Found {
+    pub key: String,
+    pub since: Timestamp,
+}
+
+/// Proof that a Version's Original file is in the originals bucket ("object
 /// before row", D-075, D-149). Only [`Storage::put_original`] makes one, after
 /// the bucket has taken the file, and [`crate::versions::add`] will not record
 /// a Version without it: a row can never name a file that was never stored.
@@ -194,7 +273,8 @@ impl Stored {
 }
 
 impl Storage {
-    /// Put a Version's Original file in the documents bucket. The hash, size,
+    /// Put a Version's Original file in the originals bucket, under a new
+    /// name in the company's folder. The hash, size,
     /// media type and signature mark are the worker's own, read from the file
     /// itself.
     ///
@@ -203,16 +283,17 @@ impl Storage {
     /// Returns the storage error: no receipt, so no Version.
     pub async fn put_original(
         &self,
-        key: String,
+        (folder, document): (&Folder, Ulid),
         file: &std::path::Path,
         sha256: String,
         size: i64,
         media_type: &'static str,
         digitally_signed: Option<bool>,
     ) -> laravel::Result<Stored> {
-        self.documents()?
+        let key = folder.new_file(document);
+        self.originals()?
             .put_object()
-            .bucket(&self.documents_bucket)
+            .bucket(&self.originals_bucket)
             .key(&key)
             .content_type(media_type)
             .body(ByteStream::from_path(file).await.map_err(s3_error)?)
@@ -230,19 +311,17 @@ impl Storage {
 
     /// Check that a Version's Original file is still in the documents
     /// bucket. The scan asks once its rows are written and their file is
-    /// held ([`crate::versions::add`]): until W3.1 gives every file a key of
-    /// its own, the same file captured twice shares one, and a permanent
-    /// delete of the other may have removed it since it was put there
-    /// (W2.10, D-155).
+    /// held ([`crate::versions::add`]), so that no Version is ever recorded
+    /// without its file (D-075).
     ///
     /// # Errors
     ///
     /// Returns the storage error, such as when it is gone: the scan rolls
     /// back and is tried again, which puts the file back.
     pub async fn still_there(&self, stored: &Stored) -> laravel::Result<()> {
-        self.documents()?
+        self.originals()?
             .head_object()
-            .bucket(&self.documents_bucket)
+            .bucket(&self.originals_bucket)
             .key(&stored.key)
             .send()
             .await
@@ -250,7 +329,7 @@ impl Storage {
         Ok(())
     }
 
-    /// A Version's Original file from the documents bucket; none when it is
+    /// A Version's Original file from the originals bucket; none when it is
     /// not there. For the export of a company's records (W7.3).
     ///
     /// # Errors
@@ -258,9 +337,9 @@ impl Storage {
     /// Returns the storage error.
     pub async fn original(&self, key: &str) -> laravel::Result<Option<ByteStream>> {
         let answer = self
-            .documents()?
+            .originals()?
             .get_object()
-            .bucket(&self.documents_bucket)
+            .bucket(&self.originals_bucket)
             .key(key)
             .send()
             .await;
@@ -271,22 +350,102 @@ impl Storage {
         }
     }
 
-    /// Remove a file from the documents bucket; one already gone is not an
-    /// error. Only the job that follows a permanent delete does this, once
-    /// no Version names the file (row before object, D-075).
+    /// Remove a file from the originals bucket; one already gone is not an
+    /// error. It can be brought back for 35 days (D-098c). Only the jobs
+    /// that follow a permanent delete and sweep up do this, once no Version
+    /// names the file (row before object, D-075).
     ///
     /// # Errors
     ///
     /// Returns the storage error.
     pub async fn remove(&self, key: &str) -> laravel::Result<()> {
-        self.documents()?
+        self.originals()?
             .delete_object()
-            .bucket(&self.documents_bucket)
+            .bucket(&self.originals_bucket)
             .key(key)
             .send()
             .await
             .map_err(s3_error)?;
         Ok(())
+    }
+
+    /// Remove every stored copy of what is named `prefix` or starts with it,
+    /// for good: the files, those removed or overwritten before, and the
+    /// marks removal leaves (D-188).
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error; what is left is found by the next attempt.
+    pub async fn remove_every_copy(&self, prefix: &str) -> laravel::Result<()> {
+        let client = self.originals()?;
+        loop {
+            // Always from the start: what was on a page is gone after it.
+            let page = client
+                .list_object_versions()
+                .bucket(&self.originals_bucket)
+                .prefix(prefix)
+                .send()
+                .await
+                .map_err(s3_error)?;
+            let files = page.versions().iter().map(|v| (v.key(), v.version_id()));
+            let marks = page
+                .delete_markers()
+                .iter()
+                .map(|m| (m.key(), m.version_id()));
+            let mut found = false;
+            for (key, version) in files.chain(marks) {
+                found = true;
+                client
+                    .delete_object()
+                    .bucket(&self.originals_bucket)
+                    .set_key(key.map(ToOwned::to_owned))
+                    .set_version_id(version.map(ToOwned::to_owned))
+                    .send()
+                    .await
+                    .map_err(s3_error)?;
+            }
+            if !found {
+                return Ok(());
+            }
+        }
+    }
+
+    /// One page of the files in `folder` of the originals bucket, and where
+    /// the next one starts; none when this was the last.
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error.
+    pub async fn files_in(
+        &self,
+        folder: &Folder,
+        from: Option<String>,
+    ) -> laravel::Result<(Vec<Found>, Option<String>)> {
+        let page = self
+            .originals()?
+            .list_objects_v2()
+            .bucket(&self.originals_bucket)
+            .prefix(folder.prefix())
+            .set_continuation_token(from)
+            .send()
+            .await
+            .map_err(s3_error)?;
+        let files = page
+            .contents()
+            .iter()
+            .map(|file| {
+                let (Some(key), Some(since)) = (file.key(), file.last_modified()) else {
+                    return Err(laravel::Error::msg(
+                        "storage listed a file without its name or time",
+                    ));
+                };
+                Ok(Found {
+                    key: key.to_owned(),
+                    since: Timestamp::from_second(since.secs())?,
+                })
+            })
+            .collect::<laravel::Result<_>>()?;
+        Ok((files, page.next_continuation_token().map(ToOwned::to_owned)))
     }
 }
 
