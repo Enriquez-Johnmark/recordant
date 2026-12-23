@@ -33,7 +33,7 @@ const WEB: [(&str, &str); 18] = [
 
 /// What the processing server is given (W3.5, D-189): nothing of the web
 /// server's but the way to storage.
-const WORKER: [(&str, &str); 13] = [
+const WORKER: [(&str, &str); 11] = [
     ("APP_ENV", "production"),
     ("APP_DEBUG", "false"),
     ("LOG_LEVEL", "info"),

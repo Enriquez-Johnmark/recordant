@@ -97,7 +97,7 @@ cd "$WORK/repo"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target/mutants}"
 # Small and quick to link: nobody debugs these builds.
 export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=1
-export REQUIRE_STORAGE=1
+export REQUIRE_STORAGE=1 REQUIRE_ANTIVIRUS=1
 
 bad=()
 for module in "${modules[@]}"; do

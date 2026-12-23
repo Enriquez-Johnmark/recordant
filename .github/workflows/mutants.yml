@@ -79,6 +79,9 @@ jobs:
           done
           grep -q "Storage is ready" "$RUNNER_TEMP/storage.log" || { cat "$RUNNER_TEMP/storage.log"; exit 1; }
 
+      - name: Start the virus scanner (W3.4)
+        run: scripts/clamav.sh start
+
       - name: Environment file
         run: cp .env.example .env
 
