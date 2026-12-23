@@ -392,6 +392,19 @@ fn a_zip_of_any_shape_is_read_to_its_end() {
         .expect("its list of contents");
     listed[list] = b'X';
     assert_eq!(judged("a.zip", &listed), damaged());
+    let mut short = zip(&files);
+    let end = short.len();
+    let at = u32::try_from(end).expect("small");
+    short[end - 6..end - 2].copy_from_slice(&at.to_le_bytes());
+    short.extend(b"PK\x01\x02 and no more");
+    assert_eq!(judged("a.zip", &short), damaged());
+    // Notes and a comment after a file's name are passed over.
+    let mut noted = zip(&files);
+    noted[list + 30] = 2;
+    noted[list + 32] = 3;
+    let after = list + 46 + "a.txt".len();
+    noted.splice(after..after, *b"12345");
+    assert_eq!(judged("a.zip", &noted), program());
     let mut outside = zip(&[("", ""); 0]);
     outside[16] = 22;
     assert_eq!(judged("a.zip", &outside), damaged());
@@ -431,10 +444,11 @@ fn an_office_file_whose_list_cannot_be_read_is_damaged() {
     // Its name is followed by times or other notes that some programs add.
     let mut noted = good.clone();
     let start = noted.len() - 6;
-    noted[start] += 5;
-    noted[28] = 5;
+    let moved = u32::try_from(list + 26).expect("small");
+    noted[start..start + 4].copy_from_slice(&moved.to_le_bytes());
+    noted[28] = 26;
     let name = 30 + "[Content_Types].xml".len();
-    noted.splice(name..name, *b"notes");
+    noted.splice(name..name, *b"notes longer than the name");
     assert_eq!(judged("a.docx", &noted), full(DOCX));
     let mut past = good;
     past[list + 45] = 0x70;
@@ -453,9 +467,13 @@ fn an_office_file_whose_list_cannot_be_read_is_damaged() {
 fn an_old_office_file_too_large_to_look_into_is_refused() -> laravel::Result<()> {
     let mut file = tempfile::tempfile()?;
     file.write_all(&ole(&["WordDocument"]))?;
-    let size = 256 * 1024 * 1024 + 1;
-    file.set_len(size)?;
-    let judged = judge(&mut file, "a.doc", i64::try_from(size)?)?;
+    let most = 256 * 1024 * 1024;
+    file.set_len(most)?;
+    let judged = judge(&mut file, "a.doc", i64::try_from(most)?)?;
+    assert_eq!(judged, full("application/msword"));
+
+    file.set_len(most + 1)?;
+    let judged = judge(&mut file, "a.doc", i64::try_from(most + 1)?)?;
     let reason = "This file is too large for its old format. Save it in a newer one, or as a PDF.";
     assert_eq!(judged, Err(reason.to_owned()));
     Ok(())
