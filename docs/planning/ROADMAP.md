@@ -258,7 +258,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
-| [W3.1](#w31--storage-layout-and-original-file-versioning) | Storage layout and Original-file versioning | F3.16, F3.17 | W2.1 | Pending |
+| [W3.1](#w31--storage-layout-and-original-file-versioning) | Storage layout and Original-file versioning | F3.16, F3.17 | W2.1 | In progress |
 | [W3.2](#w32--browser-and-phone-upload) | Browser and phone upload | F3.1, F3.2 | W3.1, W0.2 | Pending |
 | [W3.3](#w33--fail-closed-pipeline-and-failure-handling) | Fail-closed pipeline and failure handling | F3.3, F3.4, F3.5 | W3.2, W3.5 | Pending |
 | [W3.4](#w34--file-tools-in-isolation-and-file-formats) | File tools in isolation and file formats | F3.6, F3.8 | W3.5 | Pending |
@@ -1128,7 +1128,7 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 
 #### W3.1 — Storage layout and Original-file versioning
 
-**Status:** Pending · **Features:** F3.16, F3.17 · **Decisions:** D-073, D-075, D-098c, D-100 · **Depends on:** W2.1
+**Status:** In progress · **Features:** F3.16, F3.17 · **Decisions:** D-073, D-075, D-098c, D-100, D-188 · **Depends on:** W2.1
 
 **Objective:** Files are stored safely, separately by class, and an accidental delete can be undone.
 
