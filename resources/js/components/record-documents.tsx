@@ -7,15 +7,15 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Field, useFirstWrong, wrong } from '@/components/form-field';
 import { ListPages } from '@/components/record-list';
 import { StatusLabel } from '@/components/status-label';
+import { UploadRow, useUploadsHere } from '@/components/upload-row';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
-import { Progress } from '@/components/ui/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { type Arriving, arrived } from '@/lib/document-page';
 import { standing, totalLine } from '@/lib/folder-list';
 import { formatDay } from '@/lib/format';
 import { type Attach, byYear, documentsUrl, firstPlace, type Place, placeProblems, type RecordDocument, type RecordDocuments as List, withType } from '@/lib/record-documents';
-import { uploadFile, type UploadProgress } from '@/lib/uploader';
+import { startUpload, stopUpload, type Upload } from '@/lib/uploads';
 
 /** What a finished check changes on the page. */
 const CHANGED = ['documents', 'arriving'];
@@ -31,10 +31,17 @@ export function RecordDocuments({ path, documents: list, attach, arriving }: {
 }) {
     const [open, setOpen] = useState(false);
     const [sent, setSent] = useState<Arriving | null>(null);
+    /** The upload the open form has started, which it shows itself. */
+    const [own, setOwn] = useState<string | null>(null);
     const button = useRef<HTMLButtonElement>(null);
+    const sending = useUploadsHere(path, CHANGED, ({ key, id, name }) => {
+        if (id) setSent({ id, filename: name, status: 'quarantined', reject_reason: null });
+        if (key === own) close();
+    });
 
     function close() {
         setOpen(false);
+        setOwn(null);
         button.current?.focus();
     }
 
@@ -47,18 +54,18 @@ export function RecordDocuments({ path, documents: list, attach, arriving }: {
                         {list.total > 0 ? `${totalLine(list.total, list.document_type !== null)}, newest first.` : <>None yet. {attach && 'Attach a file, or add a link on a Document’s own page.'}</>}
                     </p>
                 </div>
-                {attach && <Button ref={button} variant="outline" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}><Paperclip aria-hidden /> Attach a file</Button>}
+                {attach && <Button ref={button} variant="outline" size="sm" aria-expanded={open} onClick={() => {
+                    setOpen(!open);
+                    setOwn(null);
+                }}><Paperclip aria-hidden /> Attach a file</Button>}
             </div>
 
             {open && attach && (
                 <section aria-label="Attach a file" className="border-t p-5">
-                    <AttachForm path={path} attach={attach} onClose={close} onSent={(file) => {
-                        setSent(file);
-                        close();
-                    }} />
+                    <AttachForm path={path} attach={attach} upload={sending.find(({ key }) => key === own) ?? null} onClose={close} onStart={setOwn} />
                 </section>
             )}
-            <OnTheWay arriving={arriving} sent={sent} />
+            <OnTheWay sending={sending.filter(({ key }) => key !== own)} arriving={arriving} sent={sent} />
 
             {list.types.length > 1 && (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t px-5 py-3">
@@ -104,13 +111,11 @@ function Row({ document }: { document: RecordDocument }) {
     );
 }
 
-function AttachForm({ path, attach, onClose, onSent }: { path: string; attach: Attach; onClose: () => void; onSent: (file: Arriving) => void }) {
+function AttachForm({ path, attach, upload, onClose, onStart }: { path: string; attach: Attach; upload: Upload | null; onClose: () => void; onStart: (key: string) => void }) {
     const [place, setPlace] = useState(() => firstPlace(attach));
     const [file, setFile] = useState<File | null>(null);
     const [problems, setProblems] = useState<ReturnType<typeof placeProblems>>({});
-    const [progress, setProgress] = useState<UploadProgress | null>(null);
-    const [busy, setBusy] = useState(false);
-    const [failure, setFailure] = useState<string | null>(null);
+    const busy = upload !== null && upload.state !== 'failed';
     const input = useRef<HTMLInputElement>(null);
     const form = useRef<HTMLFormElement>(null);
     const toFirstWrong = useFirstWrong(form);
@@ -121,7 +126,7 @@ function AttachForm({ path, attach, onClose, onSent }: { path: string; attach: A
         setProblems({});
     }
 
-    async function submit(event: FormEvent) {
+    function submit(event: FormEvent) {
         event.preventDefault();
         const missing = placeProblems(file, place);
         setProblems(missing);
@@ -129,19 +134,12 @@ function AttachForm({ path, attach, onClose, onSent }: { path: string; attach: A
             toFirstWrong();
             return;
         }
-        setBusy(true);
-        setFailure(null);
-        try {
-            const id = await uploadFile(file, setProgress, new AbortController().signal, { url: `${path}/files`, more: place });
-            // After the page is up to date: a small file may be filed already.
-            router.reload({ only: CHANGED, onFinish: () => onSent({ id, filename: file.name, status: 'quarantined', reject_reason: null }) });
-        } catch (error) {
-            setFailure(error instanceof Error ? error.message : 'The upload failed.');
-            setBusy(false);
-        }
+        const key = startUpload(file, path, { url: `${path}/files`, more: place });
+        // One that failed, for another place or another file.
+        if (upload && upload.key !== key) stopUpload(upload.key);
+        onStart(key);
     }
 
-    const percent = progress ? Math.round((progress.loaded / Math.max(progress.total, 1)) * 100) : 0;
     const chosen = attach.document_types.find((type) => type.id === place.document_type);
     const choice = (name: keyof Place, label: string, hint: string | undefined, options: { id: string; text: string }[], onChoose: (id: string) => void) => (
         <Field id={`attach-${name}`} label={label} error={problems[name]} hint={hint}>
@@ -165,22 +163,20 @@ function AttachForm({ path, attach, onClose, onSent }: { path: string; attach: A
             {choice('link_type', 'How it belongs', attach.link_types.length === 0 ? 'No Link type is for this. A company admin can add one.' : undefined, attach.link_types.map(({ id, name }) => ({ id, text: name })), (id) => change({ ...place, link_type: id }))}
             {choice('folder', 'Folder', undefined, attach.folders.map(({ id, path: text }) => ({ id, text })), (id) => change({ ...place, folder: id }))}
             <p className="text-xs text-muted-foreground">It is filed under its file name after a security check. Fill in its details on its own page.</p>
-            {(busy || failure) && (
-                <div aria-live="polite" className="grid gap-2 text-sm">
-                    <Progress value={percent} aria-label={`Uploading ${file?.name ?? ''}`} />
-                    {failure && <p className="text-destructive">{failure} Press Attach to try again.</p>}
-                </div>
-            )}
+            <div aria-live="polite" className="empty:hidden">{upload && <UploadRow upload={upload} />}</div>
             <div className="flex flex-wrap gap-2">
                 <Button type="submit" disabled={busy}>{busy ? 'Attaching…' : 'Attach'}</Button>
-                <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>Cancel</Button>
+                <Button type="button" variant="ghost" disabled={busy} onClick={() => {
+                    if (upload) stopUpload(upload.key);
+                    onClose();
+                }}>Cancel</Button>
             </div>
         </form>
     );
 }
 
 /** The person's own files that are being checked, refused, or wait in the Inbox. */
-function OnTheWay({ arriving, sent }: { arriving: Arriving[]; sent: Arriving | null }) {
+function OnTheWay({ sending, arriving, sent }: { sending: Upload[]; arriving: Arriving[]; sent: Arriving | null }) {
     const checking = arriving.some((file) => file.status === 'quarantined');
     const { start, stop } = usePoll(2000, { only: CHANGED }, { autoStart: false });
     const before = useRef(arriving);
@@ -204,6 +200,7 @@ function OnTheWay({ arriving, sent }: { arriving: Arriving[]; sent: Arriving | n
 
     return (
         <div aria-live="polite" className="empty:hidden">
+            {sending.map((upload) => <div key={upload.key} className="border-t px-5 py-3"><UploadRow upload={upload} /></div>)}
             {arriving.map((file) => (
                 <div key={file.id} className="border-t px-5 py-3 text-sm">
                     <p className="break-words">{file.filename}</p>

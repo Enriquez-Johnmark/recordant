@@ -1,50 +1,37 @@
 // Uploading a new Version of a Document (W2.13, D-158). It is checked like
 // any upload and arrives as a Draft; until then only the person who sent it
 // sees it here.
-import { router, usePoll } from '@inertiajs/react';
+import { usePoll } from '@inertiajs/react';
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { Progress } from '@/components/ui/progress';
+import { UploadRow, useUploadsHere } from '@/components/upload-row';
 import { type Arriving, arrived } from '@/lib/document-page';
-import { uploadFile, type UploadProgress } from '@/lib/uploader';
+import { startUpload, type Upload } from '@/lib/uploads';
 
 /** What a finished check changes on the page. */
 const CHANGED = ['arriving', 'versions', 'activity'];
 
-export type Sending = { name: string; progress: UploadProgress | null; error: string | null };
-
 export function useNewVersion(document: string) {
     const input = useRef<HTMLInputElement>(null);
-    const [sending, setSending] = useState<Sending | null>(null);
     const [sent, setSent] = useState<Arriving | null>(null);
+    const home = `/documents/${document}`;
+    const sending = useUploadsHere(home, CHANGED, ({ id, name }) => id && setSent({ id, filename: name, status: 'quarantined', reject_reason: null }));
 
-    async function send(files: FileList | null) {
+    function send(files: FileList | null) {
         const file = files?.[0];
         if (!file) return;
-        setSending({ name: file.name, progress: null, error: null });
-        try {
-            // A part still in flight may report after a failure: the failure stays.
-            const id = await uploadFile(file, (progress) => setSending((now) => ({ name: file.name, error: now?.error ?? null, progress })), new AbortController().signal, { url: `/documents/${document}/versions` });
-            router.reload({ only: CHANGED, onFinish: () => {
-                setSending(null);
-                // After the page is up to date: a small file may be checked already.
-                setSent({ id, filename: file.name, status: 'quarantined', reject_reason: null });
-            } });
-        } catch (error) {
-            const message = error instanceof Error ? error.message : 'The upload failed.';
-            setSending((now) => ({ name: file.name, progress: now?.progress ?? null, error: message }));
-        }
-        // The same file can be chosen again, which carries on where it stopped.
+        startUpload(file, home, { url: `${home}/versions` });
+        // So that the same file can be chosen again.
         if (input.current) input.current.value = '';
     }
 
-    return { input, sending, sent, send, choose: () => input.current?.click(), busy: sending !== null && sending.error === null };
+    return { input, sending, sent, send, choose: () => input.current?.click(), busy: sending.some((upload) => upload.state !== 'failed') };
 }
 
 export function VersionInput({ input, onChoose }: { input: RefObject<HTMLInputElement | null>; onChoose: (files: FileList | null) => void }) {
     return <input ref={input} type="file" hidden aria-label="The new Version’s file" data-testid="version-input" onChange={(e) => onChoose(e.target.files)} />;
 }
 
-export function OnTheWay({ sending, sent, arriving }: { sending: Sending | null; sent: Arriving | null; arriving: Arriving[] }) {
+export function OnTheWay({ sending, sent, arriving }: { sending: Upload[]; sent: Arriving | null; arriving: Arriving[] }) {
     const checking = arriving.some((upload) => upload.status === 'quarantined');
     const { start, stop } = usePoll(2000, { only: CHANGED }, { autoStart: false });
     const before = useRef(arriving);
@@ -66,21 +53,9 @@ export function OnTheWay({ sending, sent, arriving }: { sending: Sending | null;
         if (sent && arrived([sent], before.current).length > 0) setAdded([sent.filename]);
     }, [sent]);
 
-    const percent = sending?.progress ? Math.round((sending.progress.loaded / Math.max(sending.progress.total, 1)) * 100) : 0;
-
     return (
         <div aria-live="polite" className="empty:hidden">
-            {sending && (
-                <div className="border-t px-5 py-4 text-sm">
-                    <p className="flex justify-between gap-3">
-                        <span className="min-w-0 break-words">{sending.name}</span>
-                        {/* Read once, not at every step. */}
-                        <span className="shrink-0 text-muted-foreground tabular-nums" aria-hidden>{percent}%</span>
-                    </p>
-                    <Progress value={percent} aria-label={`Uploading ${sending.name}`} className="mt-2" />
-                    {sending.error && <p className="mt-2 text-destructive">{sending.error} Choose the file again to resume.</p>}
-                </div>
-            )}
+            {sending.map((upload) => <div key={upload.key} className="border-t px-5 py-4"><UploadRow upload={upload} /></div>)}
             {arriving.map((upload) => (
                 <div key={upload.id} className="border-t px-5 py-4 text-sm">
                     <p className="break-words">{upload.filename}</p>
@@ -91,7 +66,7 @@ export function OnTheWay({ sending, sent, arriving }: { sending: Sending | null;
                     )}
                 </div>
             ))}
-            {added.length > 0 && !checking && !sending && <p className="border-t px-5 py-4 text-sm break-words text-ok">{added.join(', ')} was added as a Draft.</p>}
+            {added.length > 0 && !checking && sending.length === 0 && <p className="border-t px-5 py-4 text-sm break-words text-ok">{added.join(', ')} was added as a Draft.</p>}
         </div>
     );
 }

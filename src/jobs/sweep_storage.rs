@@ -51,15 +51,17 @@ impl SweepStorage {
                  nothing was removed. Find out whether rows were lost."
             )));
         }
-        let mut removed = 0;
+        let mut removed = Vec::new();
         for key in &unnamed {
-            let gone = tenancy::within_for_worker(company, async |tx| {
+            if tenancy::within_for_worker(company, async |tx| {
                 unless_named(tx, key, async || storage.remove(key).await).await
             })
-            .await?;
-            removed += usize::from(gone);
+            .await?
+            {
+                removed.push(key);
+            }
         }
-        tracing::warn!(%company, removed, "Removed files from storage that no Version named");
+        tracing::warn!(%company, removed = removed.len(), "Removed files from storage that no Version named");
         Ok(())
     }
 }
@@ -70,14 +72,14 @@ async fn unnamed(
     company: Ulid,
     folder: &Folder,
 ) -> laravel::Result<Vec<String>> {
-    let before = laravel::now().timestamp().as_second() - DAYS * 24 * 60 * 60;
+    let now = laravel::now().timestamp().as_second();
     let mut unnamed = Vec::new();
     let mut from = None;
     loop {
         let (files, next) = storage.files_in(folder, from).await?;
         let old: Vec<String> = files
             .into_iter()
-            .filter(|file| file.since.as_second() < before)
+            .filter(|file| is_old(file.since.as_second(), now))
             .map(|file| file.key)
             .collect();
         let old = serde_json::to_value(old)?;
@@ -100,5 +102,22 @@ async fn unnamed(
         if from.is_none() {
             return Ok(unnamed);
         }
+    }
+}
+
+/// Whether a file there `since` then has been without a row for too long:
+/// more than `DAYS`, in seconds.
+fn is_old(since: i64, now: i64) -> bool {
+    now - since > DAYS * 24 * 60 * 60
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_old;
+
+    #[test]
+    fn a_file_is_old_after_seven_whole_days() {
+        assert!(!is_old(1000, 1000 + 604_800));
+        assert!(is_old(1000, 1000 + 604_801));
     }
 }

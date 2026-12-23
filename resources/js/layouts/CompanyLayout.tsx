@@ -2,6 +2,7 @@ import { usePage } from '@inertiajs/react';
 import { Activity, BookUser, BriefcaseBusiness, CircleUserRound, FileStack, FolderTree, Inbox, Settings, Trash2, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useProjectWord } from '@/components/project-parts';
+import { UploadsPanel } from '@/components/uploads-panel';
 import ShellLayout from '@/layouts/ShellLayout';
 import type { SharedProps } from '@/types';
 
@@ -36,6 +37,7 @@ export default function CompanyLayout({ bleed = false, children }: { bleed?: boo
     return (
         <ShellLayout company={auth.company} label="Recordant" sections={sections} bleed={bleed}>
             {children}
+            <UploadsPanel />
         </ShellLayout>
     );
 }

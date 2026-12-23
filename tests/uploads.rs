@@ -80,6 +80,82 @@ async fn an_address_is_for_a_part_of_its_own_size(app: Application) -> laravel::
     Ok(())
 }
 
+/// A file of 1 GB is taken, and one a byte larger is refused before anything
+/// is sent (D-045, W3.2), wherever it is for.
+#[laravel::test(app = app_with_storage)]
+async fn a_file_over_1_gb_is_refused_before_it_is_sent(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let alice = member().await?;
+    let start = async |size: usize| {
+        app.post("/uploads")
+            .acting_as(&alice)
+            .json(json!({ "filename": "plans.pdf", "mime_type": "application/pdf", "size": size }))
+            .await
+    };
+    let refused = start(1024 * MIB + 1).await;
+    refused.assert_invalid(&["size"]);
+    assert_eq!(
+        refused.json()["errors"]["size"][0],
+        "This file is too large. A file can be up to 1 GB."
+    );
+    app.assert_database_count("uploads", 0).await;
+
+    let started = start(1024 * MIB).await;
+    started.assert_ok();
+    // The tests send parts of 5 MB.
+    assert_eq!(started.json()["part_count"], 205);
+    Ok(())
+}
+
+/// One person cannot fill storage with uploads they never finish (D-191).
+/// What a colleague began does not count, nor what storage dropped by now.
+#[laravel::test(app = app_with_storage)]
+async fn a_person_has_at_most_50_unfinished_uploads(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let alice = member().await?;
+    let bob = fixtures::user("Bob", "bob@acme.test").await?;
+    let company: Ulid = db::query!("SELECT id FROM companies")
+        .scalar()
+        .await?
+        .expect("the company");
+    fixtures::member(company, bob.id, "Admin").await?;
+    let start = async |who: &User| {
+        app.post("/uploads")
+            .acting_as(who)
+            .json(json!({ "filename": "a.pdf", "mime_type": "application/pdf", "size": 9 }))
+            .await
+    };
+    start(&alice).await.assert_ok();
+    start(&bob).await.assert_ok();
+    let more = async |status: &'static str, days: i32, many: i32| {
+        db::query!(
+            "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, created_at)
+             SELECT company_id, new_ulid(), user_id, filename, mime_type, size_bytes, storage_key || {status} || {days} || n, 'x', {status}, now() - make_interval(days => {days})
+             FROM uploads, generate_series(1, {many}) n
+             WHERE user_id = {alice.id} AND s3_upload_id <> 'x'"
+        )
+        .insert()
+        .await
+    };
+    more("uploading", 8, 60).await?;
+    more("rejected", 0, 60).await?;
+    more("uploading", 6, 48).await?;
+    start(&alice).await.assert_ok();
+
+    let refused = start(&alice).await;
+    refused.assert_invalid(&["size"]);
+    assert_eq!(
+        refused.json()["errors"]["size"][0],
+        "Too many of your uploads are not finished. Finish or stop one first."
+    );
+    start(&bob).await.assert_ok();
+    Ok(())
+}
+
 #[laravel::test(app = app_with_storage)]
 async fn an_interrupted_upload_resumes_and_becomes_a_document(
     app: Application,

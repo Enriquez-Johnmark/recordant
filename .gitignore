@@ -10,3 +10,4 @@ __pycache__/
 .env
 .env.testing
 .env.worker
+__pycache__/

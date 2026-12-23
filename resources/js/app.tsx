@@ -3,8 +3,15 @@ import { createInertiaApp, http, router } from '@inertiajs/react';
 import type { ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import { companyHeaders, drawnForPage } from '@/lib/company';
+import { askBeforeLeaving, uploadsBelongTo } from '@/lib/uploads';
 
 const pages = import.meta.glob<{ default: ComponentType }>('./pages/**/*.tsx');
+
+// The uploads of whoever is signed in go on from page to page (W3.2).
+function show(page: Parameters<typeof drawnForPage>[0]): void {
+    drawnForPage(page);
+    uploadsBelongTo((page.props as { auth?: { user?: { id: number } | null } } | undefined)?.auth?.user?.id ?? null);
+}
 
 createInertiaApp({
     title: (title) => (title ? `${title} · Recordant` : 'Recordant'),
@@ -15,8 +22,9 @@ createInertiaApp({
     },
     setup({ el, App, props }) {
         // Every request names the company its page was drawn for (W1.5, D-146).
-        drawnForPage(props.initialPage);
-        router.on('navigate', (event) => drawnForPage(event.detail.page));
+        show(props.initialPage);
+        router.on('navigate', (event) => show(event.detail.page));
+        window.addEventListener('beforeunload', askBeforeLeaving);
         http.onRequest((config) => ({ ...config, headers: { ...config.headers, ...companyHeaders() } }));
         if (el) createRoot(el).render(<App {...props} />);
     },

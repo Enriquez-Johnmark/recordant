@@ -71,8 +71,8 @@ pub struct Storage {
     #[env("UPLOAD_PART_MIB", default = 8)]
     pub part_mib: i64,
 
-    /// Largest file accepted, in MiB.
-    #[env("UPLOAD_MAX_MIB", default = 2048)]
+    /// Largest file accepted, in MiB: 1 GB (D-045).
+    #[env("UPLOAD_MAX_MIB", default = 1024)]
     pub max_mib: i64,
 }
 
@@ -88,6 +88,15 @@ impl Storage {
 
     pub fn max_size(&self) -> i64 {
         self.max_mib * MIB
+    }
+
+    /// The same, as people say it.
+    pub fn max_size_said(&self) -> String {
+        if self.max_mib % 1024 == 0 {
+            format!("{} GB", self.max_mib / 1024)
+        } else {
+            format!("{} MB", self.max_mib)
+        }
     }
 
     /// Where the signed part addresses point, as the browser names it: the

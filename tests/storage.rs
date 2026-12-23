@@ -358,6 +358,16 @@ async fn a_name_is_in_a_folder_only_with_all_of_it(_app: Application) -> laravel
     Ok(())
 }
 
+/// The largest file, as a person is told it.
+#[laravel::test(app = web)]
+async fn the_largest_file_is_said_in_gb_or_mb(_app: Application) -> laravel::Result<()> {
+    let mut storage = storage();
+    assert_eq!(storage.max_size_said(), "1 GB");
+    storage.max_mib = 1500;
+    assert_eq!(storage.max_size_said(), "1500 MB");
+    Ok(())
+}
+
 /// Nobody learns the look-alike company's folder, by its id either: not the
 /// app, not the scan worker.
 #[laravel::test]

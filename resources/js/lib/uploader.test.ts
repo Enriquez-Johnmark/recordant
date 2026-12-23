@@ -3,131 +3,18 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 
-import { uploadFile, type UploadProgress } from './uploader.ts';
+import { drawnForPage } from './company.ts';
+import { file, newWorld, PART, saved, TEXT, until, world } from './testing/upload-world.ts';
+import { Dropped, uploadFile, type UploadProgress } from './uploader.ts';
 
-const PART = 10;
-type Sent = { part: number; text: string };
-
-/** The server and storage, as the uploader sees them. */
-class World {
-    uploads = new Map<string, { name: string; size: number; parts: Map<number, string>; status: string; document: string | null; more: unknown }>();
-    calls: string[] = [];
-    sent: Sent[] = [];
-    /** Parts whose connection drops, and how often. */
-    drops = new Map<number, number>();
-    /** Parts storage holds back until they are let go. */
-    held = new Map<number, () => void>();
-    hold = new Set<number>();
-    atOnce = 0;
-    mostAtOnce = 0;
-    refusal: { status: number; body: unknown } | null = null;
-
-    fetch = async (url: string, init: RequestInit = {}): Promise<Response> => {
-        const method = init.method ?? 'GET';
-        this.calls.push(`${method} ${url}`);
-        const headers = init.headers as Record<string, string>;
-        assert.equal(headers['X-XSRF-TOKEN'], 'a token=', 'every request carries the token');
-        if (this.refusal) return Response.json(this.refusal.body, { status: this.refusal.status });
-        const body = init.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
-        const starts = /^(?:\/documents\/(\w+)\/versions|\/uploads|\/contacts\/\w+\/files)$/.exec(url);
-        if (method === 'POST' && starts) {
-            const id = `up${this.uploads.size + 1}`;
-            const size = Number(body['size']);
-            this.uploads.set(id, { name: String(body['filename']), size, parts: new Map(), status: 'uploading', document: starts[1] ?? null, more: body['folder'] });
-            return Response.json({ id, part_size: PART, part_count: Math.ceil(size / PART) });
-        }
-        const [, id = '', step] = /^\/uploads\/(\w+)(?:\/(\w+))?$/.exec(url) ?? [];
-        const upload = this.uploads.get(id);
-        if (!upload) return Response.json({ message: 'Not found.' }, { status: 404 });
-        if (step === 'parts') {
-            const parts = body['parts'] as number[];
-            assert.ok(parts.length <= 10, 'at most ten addresses are asked for at once');
-            return Response.json({ parts: parts.map((part) => ({ part, url: `storage/${id}/${part}` })) });
-        }
-        if (step === 'complete') {
-            if (upload.parts.size < Math.ceil(upload.size / PART)) return Response.json({ message: 'Some parts are missing.' }, { status: 409 });
-            upload.status = 'scanning';
-            return Response.json({});
-        }
-        return Response.json({ id, status: upload.status, part_size: PART, part_count: Math.ceil(upload.size / PART), uploaded: [...upload.parts.keys()] });
-    };
-
-    async put(url: string, blob: Blob): Promise<number | 'dropped'> {
-        const [, id = '', part = ''] = url.split('/');
-        const number = Number(part);
-        this.atOnce += 1;
-        this.mostAtOnce = Math.max(this.mostAtOnce, this.atOnce);
-        try {
-            const text = await blob.text();
-            if (this.hold.has(number)) await new Promise<void>((resolve) => this.held.set(number, resolve));
-            const drops = this.drops.get(number) ?? 0;
-            if (drops > 0) {
-                this.drops.set(number, drops - 1);
-                return 'dropped';
-            }
-            this.sent.push({ part: number, text });
-            this.uploads.get(id)?.parts.set(number, text);
-            return 200;
-        } finally {
-            this.atOnce -= 1;
-        }
-    }
-
-    /** The file as storage has it. */
-    stored(id: string): string {
-        return [...(this.uploads.get(id)?.parts ?? [])].toSorted(([a], [b]) => a - b).map(([, text]) => text).join('');
-    }
-}
-
-let world: World;
-let saved: Map<string, string>;
-
-class FakeRequest extends EventTarget {
-    upload = new EventTarget();
-    status = 0;
-    #url = '';
-    #over = false;
-
-    open(_method: string, url: string) {
-        this.#url = url;
-    }
-
-    async send(blob: Blob) {
-        const answer = await world.put(this.#url, blob);
-        if (this.#over) return;
-        this.#over = true;
-        if (answer !== 'dropped') this.status = answer;
-        this.dispatchEvent(new Event(answer === 'dropped' ? 'error' : 'load'));
-    }
-
-    abort() {
-        this.#over = true;
-        this.dispatchEvent(new Event('abort'));
-    }
-}
-
-const TEXT = 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRS'; // 55 bytes: 6 parts, the last a short one
-const file = (name = 'lease.pdf', text = TEXT) => new File([text], name, { type: 'application/pdf', lastModified: 1 });
 const send = (of: File, document: string | null = null, signal = new AbortController().signal) => {
     const seen: UploadProgress[] = [];
     return { seen, done: uploadFile(of, (progress) => seen.push(progress), signal, document ? { url: `/documents/${document}/versions` } : null) };
 };
 const starts = () => world.calls.filter((call) => call === 'POST /uploads').length;
+const asked = () => world.calls.filter((call) => call.endsWith('/parts')).length;
 
-beforeEach(() => {
-    world = new World();
-    saved = new Map();
-    Object.assign(globalThis, {
-        fetch: world.fetch,
-        XMLHttpRequest: FakeRequest,
-        document: { cookie: 'other=1; XSRF-TOKEN=a%20token%3D' },
-        localStorage: {
-            getItem: (key: string) => saved.get(key) ?? null,
-            setItem: (key: string, value: string) => saved.set(key, value),
-            removeItem: (key: string) => saved.delete(key),
-        },
-    });
-});
+beforeEach(newWorld);
 
 test('a file arrives whole, three parts at a time, and is forgotten once it has', async () => {
     const { seen, done } = send(file());
@@ -172,7 +59,6 @@ test('parts already on their way finish when another drops, and no new one start
 
 test('addresses are asked for ten at a time, and for no more after a dropped part', async () => {
     const long = TEXT + TEXT + TEXT; // 17 parts
-    const asked = () => world.calls.filter((call) => call.endsWith('/parts')).length;
     world.drops.set(10, 1);
     await assert.rejects(send(file('long.pdf', long)).done, /dropped/);
     assert.equal(asked(), 1);
@@ -249,4 +135,48 @@ test('a file for a Contact says where it is filed, and another choice is another
     const other = await attach('f2');
     assert.equal(world.uploads.get(other)?.more, 'f2', 'never filed where it was not sent');
     assert.equal(world.uploads.size, 3);
+});
+
+test('without a signal the upload it had begun is kept, and goes on later', async () => {
+    world.drops.set(6, 1);
+    await assert.rejects(send(file()).done, Dropped);
+    world.offline = true;
+    await assert.rejects(send(file()).done, (error) => error instanceof Dropped && !error.answered);
+    world.offline = false;
+    await send(file()).done;
+    assert.equal(starts(), 1);
+});
+
+test('what may pass is told apart from an answer that stays', async () => {
+    const refusals: [number, boolean][] = [[503, true], [429, true], [500, true], [422, false], [409, false], [401, false]];
+    for (const [status, passes] of refusals) {
+        world.refusal = { status, body: null };
+        await assert.rejects(send(file()).done, (error) => error instanceof Dropped === passes && (!passes || (error as Dropped).answered), `${status}`);
+    }
+    world.refusal = null;
+    world.storageSays = 403;
+    await assert.rejects(send(file()).done, (error) => error instanceof Dropped && error.answered);
+});
+
+test('a part that says nothing for a minute has dropped', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    world.hold = new Set([1, 2, 3, 4, 5, 6]);
+    const { done } = send(file());
+    const refused = assert.rejects(done, Dropped);
+    await until(() => world.held.size === 3);
+    t.mock.timers.tick(60_000);
+    await refused;
+});
+
+test('an upload stays in the company it was started in', async () => {
+    drawnForPage({ props: { auth: { company: { id: 'A' } } } });
+    world.hold = new Set([1]);
+    const { done } = send(file());
+    await until(() => world.held.size === 1);
+    drawnForPage({ props: { auth: { company: { id: 'B' } } } });
+    world.held.get(1)?.();
+    await done;
+    drawnForPage({});
+    assert.ok(world.companies.length > 2);
+    assert.deepEqual(new Set(world.companies), new Set(['A']));
 });

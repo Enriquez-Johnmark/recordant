@@ -97,7 +97,8 @@ async fn new_document(
     Ok(())
 }
 
-#[job(name = "uploads.scan", queue = "scan", tries = 3)]
+// A 1 GB file is read from one bucket and written to another (W3.2).
+#[job(name = "uploads.scan", queue = "scan", tries = 3, timeout = 30.minutes())]
 impl ScanUpload {
     async fn handle(self, storage: Section<Storage>) -> laravel::Result<()> {
         let company = self.company_id;

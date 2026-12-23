@@ -35,6 +35,10 @@ use crate::models::User;
 use crate::storage::{Folder, PART_URL_LIFETIME, Storage, s3_error};
 use crate::{contacts, projects, tenancy};
 
+/// How many uploads one person may have begun and not finished (D-191), so
+/// that nobody fills storage with parts.
+const MOST_UNFINISHED: i64 = 50;
+
 const GONE: &str = "Storage no longer has this file. Send it again.";
 
 #[laravel::input]
@@ -342,13 +346,28 @@ async fn open(
     goes: For<'_>,
 ) -> laravel::Result<Json<Value>> {
     if form.size > storage.max_size() {
-        invalid!(size => "This file is too large.");
+        invalid!(size => format!("This file is too large. A file can be up to {}.", storage.max_size_said()));
     }
     let part_size = storage.part_size();
     let id = str::ulid();
-    let key = tenancy::within(company, async |tx| Folder::of(tx, company).await)
-        .await?
-        .new_upload();
+    // Storage keeps the parts of an unfinished upload for 7 days (D-188). Two
+    // requests at once may pass a little over the limit, which harms nothing.
+    let (folder, unfinished) = tenancy::within(company, async |tx| {
+        let unfinished: Option<i64> = db::query!(
+            tx,
+            "SELECT count(*) FROM uploads
+             WHERE user_id = {user} AND status = 'uploading' AND document_id IS NULL
+               AND created_at > now() - interval '7 days'"
+        )
+        .scalar()
+        .await?;
+        Ok((Folder::of(tx, company).await?, unfinished))
+    })
+    .await?;
+    if unfinished.unwrap_or(0) >= MOST_UNFINISHED {
+        invalid!(size => "Too many of your uploads are not finished. Finish or stop one first.");
+    }
+    let key = folder.new_upload();
 
     let created = storage
         .quarantine()?

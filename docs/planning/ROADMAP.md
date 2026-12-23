@@ -259,7 +259,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
 | [W3.1](#w31--storage-layout-and-original-file-versioning) | Storage layout and Original-file versioning | F3.16, F3.17 | W2.1 | Partly done |
-| [W3.2](#w32--browser-and-phone-upload) | Browser and phone upload | F3.1, F3.2 | W3.1, W0.2 | In progress |
+| [W3.2](#w32--browser-and-phone-upload) | Browser and phone upload | F3.1, F3.2 | W3.1, W0.2 | Done |
 | [W3.3](#w33--fail-closed-pipeline-and-failure-handling) | Fail-closed pipeline and failure handling | F3.3, F3.4, F3.5 | W3.2, W3.5 | Pending |
 | [W3.4](#w34--file-tools-in-isolation-and-file-formats) | File tools in isolation and file formats | F3.6, F3.8 | W3.5 | In progress |
 | [W3.5](#w35--processing-server) | Processing server | F3.7 | W0.3 | Partly done |
@@ -1148,7 +1148,7 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 
 #### W3.2 — Browser and phone upload
 
-**Status:** In progress (D-191) · **Features:** F3.1, F3.2 · **Decisions:** D-016, D-045, D-046, D-098g, D-191 · **Depends on:** W3.1, W0.2
+**Status:** Done (D-191). `resources/js/lib/uploads.ts`, the uploads panel, the limits in `src/http/handlers/uploads.rs` · **Features:** F3.1, F3.2 · **Decisions:** D-016, D-045, D-046, D-098g, D-191 · **Depends on:** W3.1, W0.2
 
 **Objective:** Anyone can capture from a browser or a phone, without installing anything.
 
@@ -1158,9 +1158,9 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 - A phone-friendly upload page; HEIC accepted; the phone's own scanner app is used for capture.
 
 **Acceptance criteria**
-- [ ] A 1 GB file uploads on a throttled connection and resumes after a drop (spike follow-up 4).
-- [ ] A file over 1 GB is refused before upload starts.
-- [ ] A HEIC photo from a phone uploads and reaches the Inbox.
+- [x] A 1 GB file uploads on a throttled connection and resumes after a drop (spike follow-up 4). (`tests/browser/uploads-flow.cjs`: by itself, and no part that had arrived is sent again; the file in storage is the same, byte for byte.)
+- [x] A file over 1 GB is refused before upload starts. (`a_file_over_1_gb_is_refused_before_it_is_sent`)
+- [x] A HEIC photo from a phone uploads and reaches the Inbox. (`tests/browser/uploads-flow.cjs`, at a phone's size; the Stage 3 check tries real phones, W3.10.)
 
 **Tests:** browser tests on desktop and phone sizes; worker tests.
 

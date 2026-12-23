@@ -12,30 +12,67 @@ type UploadState = { id: string; status: string; part_size: number; part_count: 
 
 const CONCURRENCY = 3;
 const SIGN_BATCH = 10;
+/** A phone that lost its signal may leave a part hanging and say nothing. */
+const SILENCE = 60_000;
+
+/**
+ * What stopped the upload may pass: the connection, or a server that is
+ * busy or starting again. Any other error is an answer, and asking again
+ * gives the same one.
+ */
+export class Dropped extends Error {
+    /** Something answered: a server, not a lost signal. */
+    readonly answered: boolean;
+
+    constructor(message: string, answered = false) {
+        super(message);
+        this.name = 'Dropped';
+        this.answered = answered;
+    }
+}
+
+/** The file or its place is refused, and will be again (422). */
+export class Refused extends Error {}
+
+/** The server no longer has the upload. */
+class Gone extends Error {}
 
 function xsrfToken(): string {
     const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/);
     return match?.[1] ? decodeURIComponent(match[1]) : '';
 }
 
-async function api<T>(method: string, url: string, body?: unknown): Promise<T> {
-    const response = await fetch(url, {
-        method,
-        credentials: 'same-origin',
-        headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-            'X-XSRF-TOKEN': xsrfToken(),
-            ...companyHeaders(),
-        },
-        body: body === undefined ? null : JSON.stringify(body),
-    });
-    if (!response.ok) {
-        const detail = await response.json().catch(() => null);
-        const message = detail?.errors ? Object.values(detail.errors).flat().join(' ') : detail?.message;
-        throw new Error(message || `The server answered ${response.status}.`);
-    }
-    return response.json() as Promise<T>;
+type Api = <T>(method: string, url: string, body?: unknown) => Promise<T>;
+
+/**
+ * Requests for one upload, all in the company it was started in: after a
+ * switch to another one they are refused, and never act there (D-146).
+ */
+function asker(company: Record<string, string>, signal: AbortSignal | null): Api {
+    return async <T,>(method: string, url: string, body?: unknown): Promise<T> => {
+        const response = await fetch(url, {
+            method,
+            credentials: 'same-origin',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-XSRF-TOKEN': xsrfToken(),
+                ...company,
+            },
+            body: body === undefined ? null : JSON.stringify(body),
+            signal,
+        }).catch((error: unknown) => {
+            throw signal?.aborted ? error : new Dropped('The connection dropped.');
+        });
+        if (!response.ok) {
+            const detail = await response.json().catch(() => null);
+            const message = (detail?.errors ? Object.values(detail.errors).flat().join(' ') : detail?.message) || `The server answered ${response.status}.`;
+            if (response.status === 404) throw new Gone(message);
+            if (response.status === 422) throw new Refused(message);
+            throw response.status >= 500 || response.status === 429 ? new Dropped(message, true) : new Error(message);
+        }
+        return response.json() as Promise<T>;
+    };
 }
 
 /** Where a file goes: the address that starts the upload, and what it is told besides the file. */
@@ -49,18 +86,54 @@ function fingerprint(file: File, to: Destination | null) {
 function putPart(url: string, blob: Blob, onProgress: (sent: number) => void, signal: AbortSignal): Promise<void> {
     return new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
+        const dropped = () => reject(new Dropped('The connection to storage dropped.'));
+        let silence: ReturnType<typeof setTimeout>;
+        const heard = () => {
+            clearTimeout(silence);
+            silence = setTimeout(() => {
+                dropped();
+                xhr.abort();
+            }, SILENCE);
+        };
+        const stop = () => xhr.abort();
         xhr.open('PUT', url);
-        xhr.upload.addEventListener('progress', (event) => onProgress(event.loaded));
-        xhr.addEventListener('load', () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`Storage refused a part (${xhr.status}).`))));
-        xhr.addEventListener('error', () => reject(new Error('The connection to storage dropped.')));
-        xhr.addEventListener('abort', () => reject(new DOMException('Upload paused', 'AbortError')));
-        signal.addEventListener('abort', () => xhr.abort(), { once: true });
+        xhr.upload.addEventListener('progress', (event) => {
+            heard();
+            onProgress(event.loaded);
+        });
+        // A refusal passes too: the address was signed for 15 minutes, and
+        // the next try gets a new one.
+        xhr.addEventListener('load', () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Dropped(`Storage refused a part (${xhr.status}).`, true))));
+        xhr.addEventListener('error', dropped);
+        xhr.addEventListener('abort', () => reject(new DOMException('Upload stopped', 'AbortError')));
+        for (const over of ['load', 'error', 'abort']) {
+            xhr.addEventListener(over, () => {
+                clearTimeout(silence);
+                signal.removeEventListener('abort', stop);
+            });
+        }
+        signal.addEventListener('abort', stop);
+        heard();
         xhr.send(blob);
     });
 }
 
-/** Send `file` to the Inbox, or where `to` says: a Document (W2.13), a Contact or a Project (W6.4). */
-export async function uploadFile(file: File, onProgress: (progress: UploadProgress) => void, signal: AbortSignal, to: Destination | null = null): Promise<string> {
+/** Give up on `file`: what storage has of it is dropped, and it starts afresh next time. */
+export async function cancelUpload(file: File, to: Destination | null, company: Record<string, string>): Promise<void> {
+    const key = fingerprint(file, to);
+    const id = localStorage.getItem(key);
+    localStorage.removeItem(key);
+    // Without an answer it goes by itself, after 7 days (D-188).
+    if (id) await asker(company, null)('DELETE', `/uploads/${id}`).catch(() => {});
+}
+
+/**
+ * Send `file` to the Inbox, or where `to` says: a Document (W2.13), a Contact
+ * or a Project (W6.4). It stops at the first thing that goes wrong; called
+ * again it carries on. `lib/uploads.ts` does that (D-191).
+ */
+export async function uploadFile(file: File, onProgress: (progress: UploadProgress) => void, signal: AbortSignal, to: Destination | null = null, company: Record<string, string> = companyHeaders()): Promise<string> {
+    const api = asker(company, signal);
     const key = fingerprint(file, to);
     let state: UploadState | null = null;
     let resumed = false;
@@ -74,7 +147,9 @@ export async function uploadFile(file: File, onProgress: (progress: UploadProgre
                 localStorage.removeItem(key);
                 return state.id;
             }
-        } catch {
+        } catch (error) {
+            // Only when it is gone: without a signal nobody can say.
+            if (!(error instanceof Gone)) throw error;
             localStorage.removeItem(key);
             state = null;
         }

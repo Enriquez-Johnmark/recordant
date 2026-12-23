@@ -64,10 +64,8 @@ export default function Inbox({ items, waiting, selected, document_types, folder
                             <h1 className="text-xl font-semibold">Inbox</h1>
                             <p className="text-sm text-muted-foreground">Captured files waiting to be filed. Only you can see the files you captured.</p>
                         </div>
-                        <div className="flex items-start justify-between gap-3">
-                            <UploadButton />
-                            <span className="pt-2 text-sm text-muted-foreground">{waiting} waiting · oldest first</span>
-                        </div>
+                        <UploadButton />
+                        <p className="text-sm text-muted-foreground">{waiting} waiting · oldest first</p>
                     </header>
                     <ul className="flex-1 overflow-y-auto" aria-label="Inbox items">
                         {items.length === 0 && (

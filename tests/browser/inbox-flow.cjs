@@ -46,30 +46,33 @@ function totp(secret, t = Date.now()) {
   await p.waitForURL('**/inbox'); await p.waitForLoadState('networkidle');
   await shot('inbox-empty');
 
-  // Resumable upload: storage "drops" part 3 on the first try.
-  let blocked = 0;
-  await p.route(/recordant-quarantine.*partNumber=3/, async route => {
-    if (blocked++ === 0) return route.abort('connectionreset');
-    return route.continue();
-  });
+  // Resumable upload: storage takes no part 3 until the page was opened again.
+  let blocked = true;
+  await p.route(/recordant-quarantine.*partNumber=3/, async route => (blocked ? route.abort('connectionreset') : route.continue()));
   const big = path.join(files, 'Meralco_Mar2026.pdf');
   await p.setInputFiles('[data-testid=upload-input]', big);
-  await p.getByText(/Paused/).waitFor({ timeout: 30000 }); await p.waitForTimeout(1500);
-  await shot('upload-paused');
+  await p.getByText(/Waiting for the connection/).waitFor({ timeout: 30000 });
+  await shot('upload-waiting');
   const partsBefore = await p.evaluate(async () => {
     const id = Object.entries(localStorage).find(([k]) => k.startsWith('recordant-upload:'))[1];
     const r = await fetch(`/uploads/${id}`, { headers: { Accept: 'application/json' } }); return r.json();
   });
   console.log('after drop, storage holds parts', JSON.stringify(partsBefore.uploaded), 'of', partsBefore.part_count);
 
+  // The browser asks before it closes a page that is sending (W3.2).
+  const asked = [];
+  p.on('dialog', async dialog => { asked.push(dialog.type()); await dialog.accept(); });
+  await p.reload(); await p.waitForLoadState('networkidle');
+  if (asked.join() !== 'beforeunload') throw new Error(`failed: leaving an upload asked ${JSON.stringify(asked)}`);
+  blocked = false;
+
   // Choose the same file again: only the missing part is sent.
   const puts = [];
   p.on('request', r => r.method() === 'PUT' && r.url().includes('recordant-quarantine') && puts.push(new URL(r.url()).searchParams.get('partNumber')));
-  await p.setInputFiles('[data-testid=upload-input]', []);
   await p.setInputFiles('[data-testid=upload-input]', big);
-  await p.getByText('Meralco_Mar2026.pdf').first().waitFor();
   await p.locator('li', { hasText: 'Meralco_Mar2026.pdf' }).getByText(/Security check|Ready/).waitFor({ timeout: 30000 });
-  console.log('parts sent on resume:', JSON.stringify(puts));
+  if (JSON.stringify(partsBefore.uploaded) !== '[1,2]' || JSON.stringify(puts) !== '["3"]') throw new Error(`failed: parts sent on resume: ${JSON.stringify(puts)}`);
+  console.log('ok: after the page was closed, only the missing part was sent');
 
   // Two more files at once: a normal PDF and a program named .pdf.
   await p.setInputFiles('[data-testid=upload-input]', [path.join(files, 'ABC_Invoice_1043.pdf'), path.join(files, 'payment_details.pdf')]);
