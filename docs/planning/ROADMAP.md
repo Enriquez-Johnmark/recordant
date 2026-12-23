@@ -262,7 +262,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W3.2](#w32--browser-and-phone-upload) | Browser and phone upload | F3.1, F3.2 | W3.1, W0.2 | Pending |
 | [W3.3](#w33--fail-closed-pipeline-and-failure-handling) | Fail-closed pipeline and failure handling | F3.3, F3.4, F3.5 | W3.2, W3.5 | Pending |
 | [W3.4](#w34--file-tools-in-isolation-and-file-formats) | File tools in isolation and file formats | F3.6, F3.8 | W3.5 | Pending |
-| [W3.5](#w35--processing-server) | Processing server | F3.7 | W0.3 | Pending |
+| [W3.5](#w35--processing-server) | Processing server | F3.7 | W0.3 | In progress |
 | [W3.6](#w36--previews-and-downloads) | Previews and downloads | F3.9, F3.10 | W3.4, W2.4 | Pending |
 | [W3.7](#w37--inbox-filing-and-capture-record) | Inbox, filing and capture record | F3.11, F3.12, F3.13, F3.15 | W3.3, W2.2, W2.7 | Pending |
 | [W3.8](#w38--duplicates) | Duplicates | F3.14 | W3.3 | Pending |
@@ -1204,7 +1204,7 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 
 #### W3.5 — Processing server
 
-**Status:** Pending · **Features:** F3.7 · **Decisions:** D-077, D-099 · **Depends on:** W0.3
+**Status:** In progress · **Features:** F3.7 · **Decisions:** D-077, D-099, D-189 · **Depends on:** W0.3
 
 **Objective:** Workers run on their own server, with their own settings and a limited database login (spike follow-up 1).
 
