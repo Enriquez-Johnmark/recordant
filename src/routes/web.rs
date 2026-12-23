@@ -230,6 +230,13 @@ pub fn routes(route: &mut Router) {
                 route.post("/versions/{version}/withdraw", versions::withdraw);
                 // Its revision label and issue status (W2.6, D-157).
                 route.post("/versions/{version}/labels", versions::label);
+                // The file itself (W3.6, D-192), for a role with `download`.
+                // By the Version's number: someone with View is never told
+                // its key.
+                route.get(
+                    "/documents/{document}/versions/{number}/download",
+                    versions::download,
+                );
 
                 // Trash (W2.10, D-155): moving a Document or one Version
                 // there and back; deleting it permanently is for admins, with

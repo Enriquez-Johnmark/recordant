@@ -18,6 +18,7 @@ import { StatusLabel } from '@/components/status-label';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmTrash, type OpenForm, VersionActions } from '@/components/version-actions';
+import { VersionFile } from '@/components/version-file';
 import { type Everyone, EveryoneList, WhyCanIOpen } from '@/components/who-can-open';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import {
@@ -146,10 +147,10 @@ export default function Show({ document, folder, versions, types, activity, targ
             </output>
 
             <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
-                {'all' in versions ? <AllVersions versions={versions.all} official={official?.number ?? null} onTheWay={arriving && <OnTheWay sending={sending} sent={sent} arriving={arriving} />}>{(version) => (
+                {'all' in versions ? <AllVersions document={document.document} versions={versions.all} official={official?.number ?? null} onTheWay={arriving && <OnTheWay sending={sending} sent={sent} arriving={arriving} />}>{(version) => (
                     <VersionActions version={version} official={official?.number ?? null} issueStatuses={types?.find((type) => type.id === document.type_id)?.issue_statuses ?? []}
                         main={version.id === waiting?.id} open={open} onToggle={toggle} onClose={close} />
-                )}</AllVersions> : <OnlyOfficial official={versions.official} />}
+                )}</AllVersions> : <OnlyOfficial document={document.document} official={versions.official} />}
                 <div className="grid min-w-0 gap-6 lg:row-span-2">
                     <Details document={document} />
                     {(links.length > 0 || link_types) && (
@@ -208,7 +209,7 @@ function Panel({ id, title, children }: { id: string; title: string; children: R
 }
 
 /** The one Version someone with View knows of. */
-function OnlyOfficial({ official }: { official: OfficialVersion | null }) {
+function OnlyOfficial({ document, official }: { document: string; official: OfficialVersion | null }) {
     return (
         <Panel id="version-title" title="Official Version">
             {official ? (
@@ -216,6 +217,7 @@ function OnlyOfficial({ official }: { official: OfficialVersion | null }) {
                     <p className="font-medium">{versionName(official.number, official.labels)}</p>
                     <p className="mt-1 text-sm text-muted-foreground">Added {formatDate(official.added_at)}</p>
                     <SignatureNote signature={official.signature} />
+                    <VersionFile document={document} number={official.number} file={official.file} />
                 </div>
             ) : (
                 <p className="mt-1 text-sm text-muted-foreground">This Document has no Official Version now.</p>
@@ -229,7 +231,7 @@ function SignatureNote({ signature }: { signature: Signature }) {
     return signature && <Badge variant="secondary" className="mt-2"><SignatureIcon /> {signatureLine(signature)}</Badge>;
 }
 
-function AllVersions({ versions, official, onTheWay, children }: { versions: VersionRow[]; official: number | null; onTheWay: ReactNode; children: (version: VersionRow) => ReactNode }) {
+function AllVersions({ document, versions, official, onTheWay, children }: { document: string; versions: VersionRow[]; official: number | null; onTheWay: ReactNode; children: (version: VersionRow) => ReactNode }) {
     return (
         <section aria-labelledby="versions-title" className="min-w-0 rounded-lg border bg-card">
             <div className="p-5 pb-4">
@@ -238,13 +240,13 @@ function AllVersions({ versions, official, onTheWay, children }: { versions: Ver
             </div>
             {onTheWay}
             <ol className="divide-y border-t">
-                {versions.map((version) => <VersionItem key={version.id} version={version} official={official}>{children(version)}</VersionItem>)}
+                {versions.map((version) => <VersionItem key={version.id} document={document} version={version} official={official}>{children(version)}</VersionItem>)}
             </ol>
         </section>
     );
 }
 
-function VersionItem({ version, official, children }: { version: VersionRow; official: number | null; children: ReactNode }) {
+function VersionItem({ document, version, official, children }: { document: string; version: VersionRow; official: number | null; children: ReactNode }) {
     const { marked, reason } = version;
     const state = STATES[version.state];
     const base = basedOn(version, official);
@@ -267,6 +269,7 @@ function VersionItem({ version, official, children }: { version: VersionRow; off
             )}
             {reason && <p className="mt-1 text-sm break-words whitespace-pre-line">Reason: {reason}</p>}
             {marked?.note && <p className="mt-1 text-sm break-words whitespace-pre-line">Note: {marked.note}</p>}
+            <VersionFile document={document} number={version.number} file={version.file} />
             {children}
         </li>
     );

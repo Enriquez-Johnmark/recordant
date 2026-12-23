@@ -4,16 +4,22 @@
 //! label and issue status (W2.6, D-157) need Contribute for a Draft and
 //! Manage for any other. Each is done on the Document page and returns to it
 //! (W2.13, D-158).
+//!
+//! Downloading one (W3.6, D-192) needs the `download` ability and View.
 
 use laravel::auth::Authenticated;
+use laravel::config::Section;
+use laravel::http::Download;
 use laravel::inertia;
 use laravel::prelude::*;
 use laravel::str::Ulid;
 use laravel::validation::{Sometimes, invalid};
 
 use crate::abilities::{self, Ability};
+use crate::activity::Origin;
 use crate::models::User;
-use crate::versions;
+use crate::storage::Storage;
+use crate::{serving, versions};
 
 /// What a withdrawal without a reason is told.
 pub const REASON_NEEDED: &str = "Say why this Version is withdrawn.";
@@ -91,4 +97,26 @@ pub async fn label(
     let document = versions::label(access.company, user.id, version, labels).await?;
     inertia::flash("status", "Version labels saved.")?;
     Ok(Redirect::to(format!("/documents/{document}")))
+}
+
+/// The Original file of a Version, unchanged. The browser saves it and never
+/// opens it as a page of ours, whatever it holds: `attachment`, the kind we
+/// found in it and not the one it may look like, and no rights if it is
+/// opened after all (D-103).
+pub async fn download(
+    user: Authenticated<User>,
+    session: Session,
+    storage: Section<Storage>,
+    Params((document, number)): Params<(Ulid, i32)>,
+    request: Request,
+) -> laravel::Result<Download> {
+    let access = abilities::require(&session, user.id, Ability::Download).await?;
+    let origin = Origin::of(&request);
+    let version = (document, number);
+    let file = serving::original(&storage, access.company, user.id, version, &origin).await?;
+    Ok(Download::try_stream(file.name, file.content)
+        .content_type(file.media_type)
+        .with_header("content-length", file.size.to_string())
+        .with_header("x-content-type-options", "nosniff")
+        .with_header("content-security-policy", "sandbox; default-src 'none'"))
 }

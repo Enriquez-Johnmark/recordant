@@ -17,6 +17,8 @@ pub fn app_with_storage() -> Application {
             ("QUARANTINE_SECRET_ACCESS_KEY", "dev-tests-quarantine"),
             ("ORIGINALS_ACCESS_KEY_ID", "dev-worker-originals"),
             ("ORIGINALS_SECRET_ACCESS_KEY", "dev-worker-originals"),
+            ("ORIGINALS_READ_ACCESS_KEY_ID", "dev-web-originals"),
+            ("ORIGINALS_READ_SECRET_ACCESS_KEY", "dev-web-originals"),
             ("UPLOAD_PART_MIB", "5"),
         ])
         .create()
@@ -32,6 +34,8 @@ pub fn app_without_originals() -> Application {
             ("QUARANTINE_SECRET_ACCESS_KEY", "dev-tests-quarantine"),
             ("ORIGINALS_ACCESS_KEY_ID", "dev-worker-originals"),
             ("ORIGINALS_SECRET_ACCESS_KEY", "dev-worker-originals"),
+            ("ORIGINALS_READ_ACCESS_KEY_ID", "dev-web-originals"),
+            ("ORIGINALS_READ_SECRET_ACCESS_KEY", "dev-web-originals"),
             ("ORIGINALS_BUCKET", "recordant-no-such-bucket"),
             ("UPLOAD_PART_MIB", "5"),
         ])

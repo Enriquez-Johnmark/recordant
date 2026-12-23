@@ -77,7 +77,7 @@ Run the web server and, separately, the worker with its own environment and noth
 scripts/worker.sh
 ```
 
-The web server's `.env` has keys for the quarantine bucket only. The worker's `.env.worker` adds the originals bucket keys, so only the worker can write checked files. It has no `APP_KEY` and nothing else that opens a session or sends an email (D-189).
+The web server's `.env` has a key that starts uploads and one that reads a checked file for a download (W3.6). The worker's `.env.worker` has the keys that write, so only the worker can add checked files. It has no `APP_KEY` and nothing else that opens a session or sends an email (D-189).
 
 Email (password reset links) goes out from its own queue, with the web server's environment:
 
@@ -149,7 +149,7 @@ Set `TRUSTED_PROXIES` to the load balancer's addresses: the sign-in limits and b
 REQUIRE_STORAGE=1 REQUIRE_TOOLS=1 REQUIRE_ANTIVIRUS=1 cargo test --locked
 ```
 
-686 Rust tests, 113 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
+692 Rust tests, 113 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -376,6 +376,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/formats.rs` | What a file really is, and whether we show, only keep or refuse it (W3.4, D-190) |
 | `src/antivirus.rs` | Asks the virus scanner about a file; only its "OK" is clean (W3.4) |
 | `src/tools.rs` | Runs LibreOffice, Poppler and the others on one file, in a container that can reach nothing (W3.4) |
+| `src/serving.rs` | Gives a file to someone who may have it: looks at their access and writes the log entry on every request (W3.6, D-192) |
 | `src/jobs/scan_upload.rs` | The worker's job: hash, check the real file type, move to the originals bucket, record |
 | `src/http/middleware/headers.rs` | What every answer tells the browser to refuse (Q6, D-170): scripts that are not ours, sending to other sites, frames, and keeping a copy |
 | `src/console/mod.rs`, `src/console/retention.rs` | What runs every night, and `security:forget-old`, which deletes Security log rows past their 2 years (W5.5, D-168) |

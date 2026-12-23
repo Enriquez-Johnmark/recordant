@@ -578,10 +578,20 @@ pub async fn file_as_official(
     activity::record(tx, company, Some(actor), &event).await
 }
 
+/// The Original file of a Version, as the Document page names it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct OriginalFile {
+    pub name: String,
+    /// In bytes.
+    pub size: i64,
+    pub media_type: String,
+}
+
 /// The Official Version, as someone with View sees it (D-053, D-158):
 /// nothing that tells of another Version.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Official {
+    pub file: OriginalFile,
     pub number: i32,
     pub labels: Labels,
     /// When it was added, in UTC (`2026-12-22T09:00:00Z`).
@@ -595,6 +605,7 @@ pub struct Official {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Row {
     pub id: Ulid,
+    pub file: OriginalFile,
     pub number: i32,
     pub state: String,
     pub labels: Labels,
@@ -656,6 +667,9 @@ pub struct Marked {
 #[derive(db::FromRow)]
 struct SeenRow {
     id: Ulid,
+    filename: String,
+    size_bytes: i64,
+    media_type: String,
     number: i32,
     state: String,
     revision_label: Option<String>,
@@ -685,6 +699,11 @@ pub(crate) async fn official_of(
     Ok(official
         .filter(|row| row.state == State::Official.name())
         .map(|row| Official {
+            file: OriginalFile {
+                name: row.filename,
+                size: row.size_bytes,
+                media_type: row.media_type,
+            },
             number: row.number,
             labels: Labels {
                 revision_label: row.revision_label,
@@ -720,6 +739,11 @@ pub(crate) async fn all_of(
             can: Can::new(level, &row.state, row.created_by == Some(actor), others),
             out_of_date: row.state == State::Draft.name() && row.based_on != official,
             id: row.id,
+            file: OriginalFile {
+                name: row.filename,
+                size: row.size_bytes,
+                media_type: row.media_type,
+            },
             number: row.number,
             state: row.state,
             labels: Labels {
@@ -746,7 +770,7 @@ pub(crate) async fn all_of(
 async fn seen(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<Vec<SeenRow>> {
     db::query!(
         tx,
-        "SELECT v.id, v.number, s.state, s.revision_label, s.issue_status,
+        "SELECT v.id, o.filename, o.size_bytes, o.media_type, v.number, s.state, s.revision_label, s.issue_status,
                 to_char(v.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS added_at,
                 v.created_by, u.name AS added_by, v.based_on, s.reason,
                 to_char(m.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS marked_at,

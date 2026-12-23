@@ -34,10 +34,14 @@ export type Who = { kind: 'member'; name: string } | { kind: 'left' } | { kind: 
 
 export type VersionLabels = { revision_label: string | null; issue_status: string | null };
 
+/** The file of a Version as it was sent, which is never changed. */
+export type OriginalFile = { name: string; size: number; media_type: string };
+
 export type VersionState = 'draft' | 'official' | 'superseded' | 'withdrawn';
 
 export type VersionRow = {
     id: string;
+    file: OriginalFile;
     number: number;
     state: VersionState;
     labels: VersionLabels;
@@ -56,7 +60,7 @@ export type VersionRow = {
 /** With View, the Official Version alone; from Contribute, all of them. */
 export type Versions = { official: OfficialVersion | null } | { all: VersionRow[] };
 
-export type OfficialVersion = { number: number; labels: VersionLabels; added_at: string; signature: Signature };
+export type OfficialVersion = { file: OriginalFile; number: number; labels: VersionLabels; added_at: string; signature: Signature };
 
 /** The person's own file, being checked or refused lately. One attached to a Contact or Project (W6.4) that could not be filed there waits in the `inbox`. */
 export type Arriving = { id: string; filename: string; status: 'quarantined' | 'rejected' | 'inbox'; reject_reason: string | null };

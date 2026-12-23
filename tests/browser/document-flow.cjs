@@ -171,6 +171,7 @@ async function signIn(p, email) {
   const vera = await page();
   await signIn(vera, 'vera@acme.test'); await open(vera, lease);
   await has(panel(vera, 'Official Version'), 'v1 · Signed copy', 'Vera gets the Official Version');
+  check(await vera.getByRole('link', { name: 'Download' }).count() === 0, 'and no button to download it, which her role does not allow');
   const hers = await vera.content();
   const sign = hers.match(/.{0,40}(?:Draft|Rev B|Activity|based_on|superseded).{0,40}/i);
   if (sign) console.log('a sign:', sign[0]);
@@ -275,6 +276,12 @@ async function signIn(p, email) {
   const newest = await panel(jose, 'Versions').getByRole('listitem').first().innerText();
   check(/v2/.test(newest) && /Draft/.test(newest) && /Added by Jose Reyes/.test(newest) && /Contains a digital signature/.test(newest) && !/valid/i.test(newest), 'Version 2, by Jose, with its digital signature told');
   await has(panel(jose, 'Activity'), 'added v2 from agreement-rev-b.pdf', 'and in the Activity log');
+  // The file itself (W3.6, D-192), the same as he sent.
+  const saving = jose.waitForEvent('download');
+  await jose.getByRole('link', { name: 'Download, v2' }).focus(); await jose.keyboard.press('Enter');
+  const saved = await saving;
+  check(saved.suggestedFilename() === 'agreement-rev-b.pdf' && fs.readFileSync(await saved.path()).equals(fs.readFileSync(path.join(__dirname, '../files/signed.pdf'))), 'he downloads it, unchanged and under its own name');
+  check(sql(`SELECT count(*) FROM activity_log WHERE action = 'document.downloaded' AND subject_id = '${permit}' AND version = 2`) === '1', 'and that is in the log once');
   await upload(file('payment.pdf', Buffer.concat([Buffer.from([0x4d, 0x5a, 0x90, 0x00, 0x03]), Buffer.alloc(5000)])));
   await jose.getByText(/^Not added\. /).waitFor({ timeout: 30000 }); check(true, 'a program named .pdf is refused, with the reason');
   check(await panel(jose, 'Versions').getByRole('listitem').count() === 2, 'and adds no Version');

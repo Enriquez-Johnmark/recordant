@@ -4201,6 +4201,7 @@ dependencies = [
  "async-trait",
  "aws-sdk-s3",
  "aws-smithy-http-client",
+ "bytes",
  "cfb",
  "encoding_rs",
  "flate2",

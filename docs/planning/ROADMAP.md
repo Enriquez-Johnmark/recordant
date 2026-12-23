@@ -1221,7 +1221,7 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 
 #### W3.6 — Previews and downloads
 
-**Status:** In progress (cloud-2) · **Features:** F3.9, F3.10 · **Decisions:** D-044, D-054, D-103, D-192 · **Depends on:** W3.4, W2.4
+**Status:** In progress (cloud-2): downloads are built; the pictures next · **Features:** F3.9, F3.10 · **Decisions:** D-044, D-054, D-103, D-192 · **Depends on:** W3.4, W2.4
 
 **Objective:** Users see files safely in the browser and download them only when allowed.
 
@@ -1230,12 +1230,12 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 - Downloads from a separate download domain through a CDN, with 5-minute signed links, forced download and safe headers; permission and logging checked on every request.
 
 **Acceptance criteria**
-- [ ] A signed link stops working after 5 minutes.
-- [ ] A user who loses access can't use a link issued before.
-- [ ] Downloaded files come with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`.
-- [ ] Each download writes a log entry first (W2.4).
-- [ ] With the log table made unwritable in a test, a download returns an error and no file (moved from W2.4, D-147).
-- [ ] A user without `download` gets no download button (`auth.can.download`) and a 403 on the download route, through `abilities::require` (moved from W1.8).
+- [ ] A signed link stops working after 5 minutes. Waits for the CDN, and that for an account (D-187, D-192); until then no link stands alone.
+- [x] A user who loses access can't use a link issued before. (`tests/downloads.rs`; again with the CDN)
+- [x] Downloaded files come with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. (`tests/downloads.rs`)
+- [x] Each download writes a log entry first (W2.4). (`tests/downloads.rs`)
+- [x] With the log table made unwritable in a test, a download returns an error and no file (moved from W2.4, D-147). (`tests/downloads.rs`)
+- [x] A user without `download` gets no download button (`auth.can.download`) and a 403 on the download route, through `abilities::require` (moved from W1.8). (`tests/downloads.rs`, `tests/browser/document-flow.cjs`)
 
 **Tests:** feature tests; header checks.
 

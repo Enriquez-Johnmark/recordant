@@ -1,0 +1,31 @@
+// The file of a Version on the Document page (W3.6, D-192): what it is called,
+// how large it is, and the button that saves it. The button is there only for
+// someone whose role downloads; the server checks each time, whoever asks.
+import { usePage } from '@inertiajs/react';
+import { Download } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import type { OriginalFile } from '@/lib/document-page';
+import { formatSize } from '@/lib/format';
+import type { SharedProps } from '@/types';
+
+export function VersionFile({ document, number, file }: { document: string; number: number; file: OriginalFile }) {
+    const { auth } = usePage<SharedProps>().props;
+    return (
+        <div className="mt-3">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <p className="min-w-0 text-sm break-words">
+                    {file.name} <span className="whitespace-nowrap text-muted-foreground tabular-nums">{formatSize(file.size)}</span>
+                </p>
+                {auth.can.download && (
+                    <Button asChild variant="outline" size="sm">
+                        {/* The browser saves what comes and stays on the page. */}
+                        <a href={`/documents/${document}/versions/${number}/download`} aria-label={`Download, v${number}`}><Download aria-hidden /> Download</a>
+                    </Button>
+                )}
+            </div>
+            {auth.can.download && file.media_type === 'text/csv' && (
+                <p className="mt-2 text-xs text-muted-foreground">A CSV file can hold formulas that run when a spreadsheet opens it. Open it only if you trust who sent it.</p>
+            )}
+        </div>
+    );
+}

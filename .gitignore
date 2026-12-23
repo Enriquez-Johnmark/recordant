@@ -1,6 +1,7 @@
 .DS_Store
 /target
 /node_modules
+__pycache__/
 /public/build
 /public/hot
 /bootstrap/ssr

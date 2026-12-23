@@ -227,6 +227,13 @@ fn web_server(config: &Config, asked: &mut Asked) {
         "ORIGINALS_ACCESS_KEY_ID and ORIGINALS_SECRET_ACCESS_KEY must not be here: only the scan worker may write checked files.",
     );
     asked.wrong(
+        !has_key(
+            storage.originals_read_key.as_ref(),
+            storage.originals_read_secret.as_ref(),
+        ),
+        "ORIGINALS_READ_ACCESS_KEY_ID and ORIGINALS_READ_SECRET_ACCESS_KEY must be set: without them nobody can download a file.",
+    );
+    asked.wrong(
         config.section::<Proxies>().addresses.is_empty(),
         "TRUSTED_PROXIES must hold the load balancer's addresses: the sign-in limits would count everyone as one visitor.",
     );

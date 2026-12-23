@@ -705,6 +705,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::ForeignIds,
         Some(Ability::Use),
     ),
+    (
+        "GET",
+        "/documents/{document}/versions/{number}/download",
+        Sweep::ForeignIds,
+        Some(Ability::Download),
+    ),
     ("GET", "/trash", Sweep::OnlyOwn, Some(Ability::Use)),
     (
         "POST",
@@ -1346,10 +1352,12 @@ async fn call_as(
     }
 }
 
-/// Fill every `{parameter}` of a route with `id`.
+/// Fill every `{parameter}` of a route with `id`, but a Version's number,
+/// which every Document has a first of.
 fn with_id(route: &str, id: Ulid) -> String {
+    let route = route.replace("{number}", "1");
     let mut uri = String::new();
-    let mut rest = route;
+    let mut rest = route.as_str();
     while let Some(start) = rest.find('{') {
         let end = rest[start..].find('}').expect("closing brace") + start;
         uri.push_str(&rest[..start]);
@@ -1814,6 +1822,11 @@ const LEVELS: &[(&str, &str, Level)] = &[
     ("POST", "/versions/{version}/official", Level::Manage),
     ("POST", "/versions/{version}/withdraw", Level::Manage),
     ("POST", "/versions/{version}/labels", Level::Contribute),
+    (
+        "GET",
+        "/documents/{document}/versions/{number}/download",
+        Level::View,
+    ),
     ("POST", "/versions/{version}/trash", Level::Manage),
     ("POST", "/trash/documents/{document}/restore", Level::Manage),
     ("POST", "/trash/versions/{version}/restore", Level::Manage),
@@ -1896,6 +1909,8 @@ impl Vault {
             .replace("{link}", &self.link.to_string())
             .replace("{document}", &document.to_string())
             .replace("{version}", &version.to_string())
+            // The Official one, which someone with View may have.
+            .replace("{number}", "1")
     }
 }
 
@@ -1912,6 +1927,12 @@ async fn vault(pair: &Pair, name: &str) -> laravel::Result<Vault> {
     fixtures::confidential(company, folder).await?;
     let grant = fixtures::grant_role(company, folder, "Viewer", "view").await?;
     let document = filed(company, folder, "Pay scale", jose).await?;
+    let official: Option<Ulid> =
+        db::query!("SELECT id FROM versions WHERE document_id = {document}")
+            .scalar()
+            .await?;
+    let official = official.expect("its first Version");
+    fixtures::state(company, official, "official").await?;
     let draft = fixtures::version(company, document, jose).await?;
     let trashed_version = fixtures::version(company, document, jose).await?;
     trash_version(company, trashed_version, jose).await?;
@@ -1935,12 +1956,12 @@ async fn vault(pair: &Pair, name: &str) -> laravel::Result<Vault> {
 /// `role` being Admin or, with only `use`, Clerk: the refusal's status, or
 /// `None` when the check lets them through.
 fn refused_with(method: &str, route: &str, role: &str, level: Option<Level>) -> Option<u16> {
-    let needs_admin = ROUTES
+    let needs_more = ROUTES
         .iter()
-        .any(|(m, r, _, ability)| (*m, *r) == (method, route) && *ability == Some(Ability::Admin))
+        .any(|(m, r, _, ability)| (*m, *r) == (method, route) && *ability != Some(Ability::Use))
         // The sweep moves it to the top, where only an admin puts Folders.
         || route == "/folders/{folder}/move";
-    if needs_admin && role == "Clerk" {
+    if needs_more && role == "Clerk" {
         return Some(403);
     }
     let (.., needs) = LEVELS
@@ -2029,7 +2050,10 @@ async fn each_level_reaches_what_it_allows_and_no_more(app: Application) -> lara
             let sent_away = to
                 .and_then(|to| to.to_str().ok())
                 .is_some_and(|to| to.contains("login") || to.contains("verify-email"));
-            if !(200..400).contains(&status) || sent_away {
+            // A 503 is storage's: these Versions have no file there. It
+            // comes after the check (tests/downloads.rs has the file).
+            let no_file = route.ends_with("/download") && status == 503;
+            if !((200..400).contains(&status) || no_file) || sent_away {
                 wrong.push(format!(
                     "{method} {route}: {role} with {level:?} was not let through: {status}"
                 ));

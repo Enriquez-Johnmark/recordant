@@ -247,6 +247,8 @@ async fn the_browser_may_send_where_parts_go(_app: Application) -> laravel::Resu
             originals_bucket: "recordant-originals".to_owned(),
             originals_key: None,
             originals_secret: None,
+            originals_read_key: None,
+            originals_read_secret: None,
             part_mib: 5,
             max_mib: 10,
         };

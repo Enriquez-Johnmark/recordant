@@ -42,6 +42,7 @@ pub mod routes;
 pub mod saved_filters;
 pub mod security;
 pub mod sensitivity;
+pub mod serving;
 pub mod sessions;
 pub mod signatures;
 pub mod storage;

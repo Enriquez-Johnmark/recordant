@@ -38,6 +38,11 @@ KEYS = {
     "worker-quarantine": {
         "recordant-quarantine/*": ["GetObject", "DeleteObject"],
     },
+    # Gives a file to someone who may download it (W3.6, D-192), and can
+    # neither list what is there nor change any of it.
+    "web-originals": {
+        "recordant-originals/*": ["GetObject"],
+    },
     "worker-originals": {
         # Also reads how long the bucket keeps what is removed.
         "recordant-originals": [

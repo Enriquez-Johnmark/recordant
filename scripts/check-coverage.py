@@ -89,6 +89,8 @@ CRITICAL = {
     # for a Version the database gave no number or no known state, which its
     # triggers and checks never allow.
     "src/versions.rs": 98.0,
+    # Giving files to people (W3.6), measured 2026-12-23.
+    "src/serving.rs": 100.0,
     "src/storage.rs": 98.0,
     # Finds a digital signature in a PDF (W2.11, D-159), measured 2026-12-22.
     "src/signatures.rs": 100.0,

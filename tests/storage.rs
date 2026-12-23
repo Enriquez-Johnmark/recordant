@@ -27,7 +27,7 @@ use support::trash::{trash_document, trash_version};
 const ORIGINALS: &str = "recordant-originals";
 const QUARANTINE: &str = "recordant-quarantine";
 
-/// The web app's own keys, and none to the originals bucket.
+/// The web app's own keys, and none that writes to the originals bucket.
 fn web() -> Application {
     app::testing::configure()
         .with_envs([
@@ -36,6 +36,8 @@ fn web() -> Application {
             ("QUARANTINE_SECRET_ACCESS_KEY", "dev-web-quarantine"),
             ("ORIGINALS_ACCESS_KEY_ID", ""),
             ("ORIGINALS_SECRET_ACCESS_KEY", ""),
+            ("ORIGINALS_READ_ACCESS_KEY_ID", "dev-web-originals"),
+            ("ORIGINALS_READ_SECRET_ACCESS_KEY", "dev-web-originals"),
         ])
         .create()
 }
@@ -189,16 +191,23 @@ const OTHERS: [&str; 4] = [
 ];
 
 /// D-122 criterion 2: someone who takes over the web app cannot put a file
-/// among the checked ones, read one, or read what is still unchecked.
+/// among the checked ones, change or list them, or read what is still
+/// unchecked. It reads a checked one by its name, for a download (W3.6).
 #[laravel::test(app = web)]
-async fn the_web_apps_key_starts_uploads_and_nothing_else(
+async fn the_web_apps_keys_start_uploads_read_checked_files_and_nothing_else(
     _app: Application,
 ) -> laravel::Result<()> {
     if !storage_running() {
         return Ok(());
     }
     let storage = storage();
-    assert!(storage.originals().is_err(), "it has no such key at all");
+    assert!(storage.originals().is_err(), "it has no key that writes");
+    let reader = storage.originals_reader()?;
+    may_do_nothing_in(&reader, ORIGINALS, &["get"]).await;
+    may_do_nothing_in(&reader, QUARANTINE, &[]).await;
+    for bucket in OTHERS {
+        may_do_nothing_in(&reader, bucket, &[]).await;
+    }
     let key = storage.quarantine()?;
     may_do_nothing_in(&key, ORIGINALS, &[]).await;
     may_do_nothing_in(&key, QUARANTINE, &["put", "start", "list"]).await;

@@ -41,12 +41,16 @@ pub async fn safe_headers(storage: Section<Storage>, request: Request, next: Nex
             "camera=(), geolocation=(), microphone=(), payment=(), usb=()".to_owned(),
         ),
     ];
-    headers.extend((!from_vite(app.debug, Path::new("public/hot"))).then(|| {
-        (
-            "content-security-policy",
-            policy(&nonce, &storage.upload_origin()),
-        )
-    }));
+    // A person's file has a stricter one of its own (W3.6, D-192).
+    let own = response.headers().contains_key("content-security-policy");
+    headers.extend(
+        (!own && !from_vite(app.debug, Path::new("public/hot"))).then(|| {
+            (
+                "content-security-policy",
+                policy(&nonce, &storage.upload_origin()),
+            )
+        }),
+    );
     if app.url.starts_with("https://") {
         headers.push(("strict-transport-security", "max-age=31536000".to_owned()));
     }

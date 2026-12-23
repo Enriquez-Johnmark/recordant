@@ -4,8 +4,9 @@
 //! * Quarantine: the web app may create multipart uploads and sign part URLs
 //!   for the browser, and never read a file; the worker may read and delete.
 //!   Nothing here is trusted.
-//! * Originals: only the worker has a key (D-122). The web app's environment
-//!   leaves it empty, so a compromised web process cannot write clean files.
+//! * Originals: only the worker has a key that writes (D-122), so a
+//!   compromised web process cannot add clean files or change one. The web
+//!   app's own key reads a file it names, for a download (W3.6, D-192).
 //!   What is removed or overwritten here can be brought back for 35 days,
 //!   unless every copy is removed on purpose.
 //!
@@ -21,11 +22,15 @@ use aws_sdk_s3::config::{
 use aws_sdk_s3::error::SdkError;
 use aws_sdk_s3::primitives::ByteStream;
 use aws_smithy_http_client::tls::{Provider, rustls_provider::CryptoMode};
+use bytes::Bytes;
 use laravel::config::Section;
 use laravel::db::{self, Transaction};
 use laravel::str::{self, Ulid};
+use laravel::stream::{Stream, stream};
 use laravel::time::Timestamp;
 use sha2::{Digest, Sha256};
+
+use crate::activity::Logged;
 
 #[derive(Clone, Section)]
 pub struct Storage {
@@ -53,6 +58,14 @@ pub struct Storage {
 
     #[env("ORIGINALS_SECRET_ACCESS_KEY")]
     pub originals_secret: Option<String>,
+
+    /// The web server's own key: it reads a file it is asked for by name and
+    /// does nothing else there (W3.6, D-192).
+    #[env("ORIGINALS_READ_ACCESS_KEY_ID")]
+    pub originals_read_key: Option<String>,
+
+    #[env("ORIGINALS_READ_SECRET_ACCESS_KEY")]
+    pub originals_read_secret: Option<String>,
 
     /// Size of each uploaded part in MiB (S3's minimum is 5).
     #[env("UPLOAD_PART_MIB", default = 8)]
@@ -109,6 +122,19 @@ impl Storage {
             "originals",
             self.originals_key.as_deref(),
             self.originals_secret.as_deref(),
+        )
+    }
+
+    /// Client for the originals bucket that can only read a file by its name.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when this process has no such keys.
+    pub fn originals_reader(&self) -> laravel::Result<Client> {
+        self.client(
+            "originals reading",
+            self.originals_read_key.as_deref(),
+            self.originals_read_secret.as_deref(),
         )
     }
 
@@ -350,6 +376,24 @@ impl Storage {
         }
     }
 
+    /// An Original file, opened for someone who downloads it. Nothing of it
+    /// goes out before [`Opened::give`] has the receipt of its log entry.
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error, also when the file is not there.
+    pub async fn open_original(&self, key: &str) -> laravel::Result<Opened> {
+        let object = self
+            .originals_reader()?
+            .get_object()
+            .bucket(&self.originals_bucket)
+            .key(key)
+            .send()
+            .await
+            .map_err(s3_error)?;
+        Ok(Opened(object.body))
+    }
+
     /// Remove a file from the originals bucket; one already gone is not an
     /// error. It can be brought back for 35 days (D-098c). Only the jobs
     /// that follow a permanent delete and sweep up do this, once no Version
@@ -446,6 +490,22 @@ impl Storage {
             })
             .collect::<laravel::Result<_>>()?;
         Ok((files, page.next_continuation_token().map(ToOwned::to_owned)))
+    }
+}
+
+/// A stored file that waits to be given out (W3.6).
+pub struct Opened(ByteStream);
+
+impl Opened {
+    /// Its content, piece by piece: no file is held in memory. Takes the
+    /// proof that the access is in the Activity log ("no log, no access",
+    /// D-060).
+    pub fn give(mut self, _logged: Logged) -> impl Stream<Item = laravel::Result<Bytes>> + Send {
+        stream! {
+            while let Some(piece) = self.0.next().await {
+                yield piece.map_err(s3_error);
+            }
+        }
     }
 }
 
