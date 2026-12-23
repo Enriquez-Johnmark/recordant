@@ -47,6 +47,7 @@ pub mod storage;
 pub mod tenancy;
 pub mod testing;
 pub mod tin;
+pub mod tools;
 pub mod trash;
 pub mod versions;
 

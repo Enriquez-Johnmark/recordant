@@ -248,6 +248,18 @@ rules:
       include: ["/src/jobs/"]
     pattern-regex: '\b(?:tenancy|access)::within\s*\(|\babilities::within_requiring\s*\('
 
+  - id: recordant.programs-only-in-the-tools
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      A program is started only by src/tools.rs, in a container that can
+      reach nothing (W3.4, D-051, D-190). One started by the app itself has
+      all the app may do, and a file made to take it over then has it too.
+    paths:
+      include: ["/src/"]
+      exclude: ["/src/tools.rs"]
+    pattern-regex: '\bprocess::(?:Command|run|start|pipe|pool)\b|\bCommand::new\s*\('
+
   - id: recordant.test-helpers-stay-in-tests
     languages: [rust]
     severity: ERROR
