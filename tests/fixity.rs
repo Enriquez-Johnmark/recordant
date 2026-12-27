@@ -293,7 +293,7 @@ async fn a_missing_file_is_found(app: Application) -> laravel::Result<()> {
 
 /// The second criterion: no file waits more than 90 days, and the report
 /// says so. Twenty of any are checked each night besides.
-#[laravel::test(app = app_with_storage)]
+#[laravel::test(app = app_that_tells_us)]
 async fn every_file_is_checked_within_90_days(app: Application) -> laravel::Result<()> {
     if !storage_running() {
         return Ok(());
@@ -334,6 +334,14 @@ async fn every_file_is_checked_within_90_days(app: Application) -> laravel::Resu
     app.job(night(a)).await.assert_succeeded();
     assert_eq!(checked().await?, 80);
     assert_eq!(report().await?.oldest, first.oldest);
+    // Once in a run, not in each of its turns.
+    app.travel(1.minutes());
+    let later = CheckFiles {
+        since: Some(fixity::now()),
+        ..night(a)
+    };
+    app.job(later).await.assert_succeeded();
+    assert_eq!(checked().await?, 80);
 
     // The other forty are due soon after.
     app.travel(2.days());
@@ -365,6 +373,13 @@ async fn every_file_is_checked_within_90_days(app: Application) -> laravel::Resu
         .await
         .assert_exit_code(1)
         .assert_output_contains("60 files, 60 not checked for more than 90 days");
+    // And we are told, of the checks alone.
+    let mail = mail::fake();
+    app.command("fixity:watch").await.assert_successful();
+    mail.assert_queued_times::<Alert>(1);
+    mail.assert_queued_where::<Alert>(|email| {
+        email.mailable().subject == "Stored files are not being checked"
+    });
     Ok(())
 }
 
@@ -389,7 +404,8 @@ async fn a_shared_file_counts_for_each_of_its_versions(app: Application) -> lara
     assert_eq!(same.key(), two.key);
     let second = of(a, copy, jose, &same).await?;
 
-    overwrite(&two.key, b"other").await?;
+    // As long as it was, so that only the check can tell.
+    overwrite(&two.key, b"the Lease of 2025").await?;
     app.job(night(a)).await.assert_succeeded();
     assert_eq!(found(two.version).await?, ["changed"]);
     assert_eq!(found(second).await?, ["changed"]);
