@@ -31,7 +31,7 @@ hex = "0.4"
 hmac = "0.12"
 infer = "0.19"
 # Pinned on purpose: the framework is beta (0.x) and upgrades are deliberate (D-122).
-laravel-rust = { version = "=0.3.0", features = ["database-postgres", "s3"] }
+laravel-rust = { version = "=0.3.0", features = ["database-postgres", "s3", "ses"] }
 # How full a server's disk is (W7.6); already built for the framework.
 rustix = { version = "1", features = ["fs"] }
 serde = { version = "1", features = ["derive"] }

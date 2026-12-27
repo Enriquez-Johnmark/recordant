@@ -238,6 +238,20 @@ async fn a_monitor_hears_whether_recordant_works(app: Application) -> laravel::R
     Ok(())
 }
 
+/// The load balancer asks each server by its address (W7.7). On a server the
+/// app refuses every name but its own, so this answer comes before that
+/// check: scripts/infrastructure-server.sh asks a real one.
+#[laravel::test]
+async fn the_load_balancer_can_ask_a_server(app: Application) -> laravel::Result<()> {
+    let up = app.get("/up").header("host", "10.20.0.5:8000").await;
+    up.assert_ok();
+    // Nothing of ours has touched it: this header is on every other answer.
+    assert!(up.headers().get("content-security-policy").is_none());
+    let other = app.get("/health").await;
+    assert!(other.headers().get("content-security-policy").is_some());
+    Ok(())
+}
+
 /// Every five minutes each server says how it is, and someone who looks
 /// after them can read it.
 #[laravel::test]

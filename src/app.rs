@@ -25,7 +25,10 @@ pub fn configure() -> ApplicationBuilder {
         .with_routing(|routing, _| {
             routing
                 .web(routes::web::routes)
-                .routes(routes::monitoring::routes);
+                .routes(routes::monitoring::routes)
+                // The load balancer asks each server by its address, a name
+                // the app answers for nothing else (W7.7, D-209).
+                .health("/up");
         })
         .with_errors(|errors, _| {
             // What someone searches for is kept nowhere, also when the form
