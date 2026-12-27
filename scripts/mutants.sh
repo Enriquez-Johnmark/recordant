@@ -23,7 +23,7 @@ cd "$ROOT"
 
 # module | the test files that belong to it
 TESTS="
-tenancy       | tenancy switching hash_chain suspension members company_settings
+tenancy       | tenancy switching hash_chain suspension members company_settings leaving restore
 abilities     | abilities access_log roles activity_words
 access        | folder_pages confidential_folders related_documents document_page folder_list_page trash new_versions contacts details folders folder_model folder_changes attaching same_file
 confidential  | confidential_notices confidential_pages people
@@ -40,12 +40,12 @@ passkeys      | passkeys passkey_sign_in account_passkeys
 security      | security_log log_retention security_copy sign_in_log console_log
 antivirus     | antivirus quarantine
 quarantine    | quarantine
-alerts        | quarantine
+alerts        | quarantine fixity digests security_copy restore leaving
 duplicates    | duplicates same_file permanent_delete
 fixity        | fixity
 jobs/check_files | fixity
-reading       | reading
-jobs/read_version | reading
+reading       | reading reading_queue
+jobs/read_version | reading reading_queue
 jobs/scan_upload | quarantine uploads attaching new_versions signatures same_file
 jobs/clear_quarantine | quarantine
 formats       | formats

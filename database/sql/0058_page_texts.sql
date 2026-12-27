@@ -2,8 +2,9 @@
 -- D-201). It is made from the Original file, which it never touches, and can
 -- be made again; it goes with its Version.
 --
--- squawk-ignore-file prefer-text-field
--- Ids are the framework's ULIDs, 26 characters like everywhere else.
+-- squawk-ignore-file prefer-text-field, prefer-bigint-over-int, prefer-bigint-over-smallint
+-- Ids are the framework's ULIDs, 26 characters like everywhere else. No file
+-- has two thousand million pages, and hundredths end at 100.
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '10min';
 

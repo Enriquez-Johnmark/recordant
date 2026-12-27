@@ -217,6 +217,9 @@ async fn what_was_erased_after_the_backup_is_erased_again(app: Application) -> l
     queue.assert_pushed_where::<RemoveFiles>(|job| {
         job.company_id == a && job.every_copy && job.erased_document == Some(erased)
     });
+    queue.assert_pushed_where::<RemoveFiles>(|job| {
+        job.company_id == a && job.every_copy && job.erased_document.is_none()
+    });
 
     // Once more finds nothing to do, and says nothing twice.
     app.command(&format!(
