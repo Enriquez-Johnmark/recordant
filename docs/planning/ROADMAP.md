@@ -106,7 +106,7 @@ These come from decisions and are not repeated on each item.
 | 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | Done 2026-12-27 (W6.1 to W6.4) |
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice, and W7.2 and W7.4, and W7.6 and W7.7 in part) |
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
-| 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | In progress (W9.2, W9.3 and W9.7 are done, before their stage) |
+| 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | In progress (W9.2, W9.3, W9.4 and W9.7 are done, before their stage) |
 | 10 | Workflow | W10.1–W10.7 | Approvals, reminders, requests, scan-to-email | Pending |
 | 11 | Records management and evidence | W11.1–W11.7 | Retention, legal hold, disposal, evidence pack | Pending |
 | 12 | Sharing and client portal | W12.1–W12.3 | Share links and external users | Pending |
@@ -334,7 +334,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W9.1](#w91--support-access-workflow) | Support access workflow | F9.1 | W8.7 | Pending |
 | [W9.2](#w92--stale-draft-warning-and-related-documents) | Stale-draft warning and related documents | F9.2, F9.3 | W2.2 | Done |
 | [W9.3](#w93--include-history-and-search-trash) | Include history and Search Trash | F9.4 | W4.4, W2.10 | Done |
-| [W9.4](#w94--taglish-synonyms-and-the-ocr-quality-flag) | Taglish synonyms and the OCR-quality flag | F9.5, F9.6 | W4.4, W4.2 | Pending |
+| [W9.4](#w94--taglish-synonyms-and-the-ocr-quality-flag) | Taglish synonyms and the OCR-quality flag | F9.5, F9.6 | W4.4, W4.2 | Done |
 | [W9.5](#w95--searchable-pdfa-copy) | Searchable PDF/A copy | F9.7 | W4.1 | Pending |
 | [W9.6](#w96--self-service-export) | Self-service export | F9.8 | W7.3 | Pending |
 | [W9.7](#w97--range-filters) | Range filters | F9.9 (dropped, D-184), F9.10 | W6.3, W2.5 | Done |
@@ -1447,7 +1447,7 @@ The reading engine is PaddleOCR, on our own servers (D-185, D-201). Docling join
 
 **Acceptance criteria**
 - [ ] Benchmark run and scored; the result recorded against the owner's pass bar.
-- [ ] Search test passes its written cases. On made-up pages it does (`pages_are_read_and_found_again`): Taglish words, names and numbers however they are written. Open: the same on the benchmark's pages, and typing mistakes, which wait for W9.4.
+- [ ] Search test passes its written cases. On made-up pages it does (`pages_are_read_and_found_again`): Taglish words, names and numbers however they are written. Typing mistakes are answered with what was meant (W9.4). Open: the same on the benchmark's pages.
 - [x] Leak test passes: the same results, counts, page and time (`what_is_closed_looks_like_what_is_nowhere`, `a_closed_word_gives_the_page_of_a_word_that_is_nowhere`, `an_answer_leaves_at_whole_steps`).
 
 **Built:** `scripts/benchmark.sh`, which reads a folder of pages and scores them, with [how to gather the pages](OCR-BENCHMARK.md); and answers of Search that leave at whole quarters of a second.
@@ -1924,15 +1924,17 @@ Goal: what the second client needs. **Ends with:** the second-client gate (see �
 
 #### W9.4 — Taglish synonyms and the OCR-quality flag
 
-**Status:** Pending · **Features:** F9.5, F9.6 · **Decisions:** D-090 · **Depends on:** W4.4, W4.2
+**Status:** Done 2026-12-27 (D-211) · **Features:** F9.5, F9.6 · **Decisions:** D-090, D-211 · **Depends on:** W4.4, W4.2
 
 **Scope:** a synonym list (*resibo* → receipt, and similar), maintained as setup data; "OCR quality low" flag from page confidence, with a prompt to rescan.
 
 **Acceptance criteria**
-- [ ] "resibo" finds a Document that says "receipt".
-- [ ] A page below the confidence threshold shows the flag.
+- [x] "resibo" finds a Document that says "receipt". Test: `a_word_finds_what_says_it_in_the_other_language`.
+- [x] A page below the confidence threshold shows the flag. Tests: `a_page_that_was_hard_to_read_is_told`, `a_file_that_was_hard_to_read_says_so`.
 
-**Tests:** search tests; pipeline tests.
+**Built:** the list of words (`src/search/meanings.rs`), "Did you mean" for typing mistakes, which W4.4 left to this item (`src/search/nearest.rs`), and "Hard to read" on the Document page and in the Inbox (`reading::how_read`). Migrations 0065 and 0066.
+
+**Tests:** `tests/search.rs`, `tests/reading.rs`, `tests/reading_queue.rs`; `tests/browser/search-flow.cjs`.
 
 #### W9.5 — Searchable PDF/A copy
 
