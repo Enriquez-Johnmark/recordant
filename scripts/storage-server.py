@@ -25,6 +25,7 @@ from botocore.awsrequest import AWSRequest
 from moto import settings
 from moto.core import DEFAULT_ACCOUNT_ID
 from moto.core.authorization import ActionAuthenticatorMixin
+from moto.core.model_instances import model_data
 from moto.iam.access_control import S3IAMRequest
 from moto.iam.models import iam_backends
 from moto.s3.exceptions import S3AccessDeniedError
@@ -96,6 +97,20 @@ def in_turn(method):
 for name, method in list(vars(S3Backend).items()):
     if inspect.isfunction(method) and not name.startswith("__"):
         setattr(S3Backend, name, in_turn(method))
+
+
+class Forgets(list):
+    """moto keeps a list of all it ever made, for a screen we do not use, and
+    so everything stays in memory: 6.5 GB after some hours of tests. Without
+    the list it was 0.7 GB after a full check."""
+
+    def append(self, made):
+        pass
+
+
+for models in model_data.values():
+    for model in models.values():
+        model.instances_tracked = Forgets()
 
 # Set up on a port of its own; both serve the same storage.
 setup = ThreadedMotoServer(ip_address="127.0.0.1", port=0, verbose=False)
