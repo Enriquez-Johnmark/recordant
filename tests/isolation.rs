@@ -88,6 +88,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     (
         "GET",
+        "/health",
+        Sweep::NoCompanyData("a yes or no for the outside monitor (tests/servers.rs)"),
+        None,
+    ),
+    (
+        "GET",
         "/",
         Sweep::NoCompanyData("the public welcome page"),
         None,

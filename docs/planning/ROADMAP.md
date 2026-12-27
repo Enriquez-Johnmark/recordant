@@ -104,7 +104,7 @@ These come from decisions and are not repeated on each item.
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | In progress (W4.1 to W4.7 are done, on free tools; W4.8 waits for the benchmark pages) |
 | 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1, W5.3, W5.4 and W5.5 are done, and W5.2 but for real storage) |
 | 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | Done 2026-12-27 (W6.1 to W6.4) |
-| 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice, and W7.2 and W7.4) |
+| 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice, and W7.2 and W7.4, and W7.6 in part) |
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
 | 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | In progress (W9.2 is done, before Stage 3, by the owner's choice) |
 | 10 | Workflow | W10.1–W10.7 | Approvals, reminders, requests, scan-to-email | Pending |
@@ -311,7 +311,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W7.3](#w73--company-export-and-exit) | Company export and exit | F7.4, F7.5 | W6.3, W5.4 | Done |
 | [W7.4](#w74--purge-ledger-restore-marker-and-delete-categories) | Purge ledger, restore marker and delete categories | F7.6, F7.7 | W2.10, W3.1 | Done |
 | [W7.5](#w75--backups-and-restore-checks) | Backups and restore checks | F7.8, F7.9 | W7.4, W7.7 | Pending |
-| [W7.6](#w76--alerts-and-on-call) | Alerts and on-call | F7.10, F7.11 | W3.3, W5.2, CT-09 | Pending |
+| [W7.6](#w76--alerts-and-on-call) | Alerts and on-call | F7.10, F7.11 | W3.3, W5.2, CT-09 | Partly done |
 | [W7.7](#w77--infrastructure-as-code-and-hosting) | Infrastructure as code and hosting | F7.12, F7.13 | CT-08 | Pending |
 | [W7.8](#w78--gate-a-review) | Gate A review | F7.14 | W7.1–W7.7, all of Stages 1–6 | Pending |
 
@@ -1738,7 +1738,7 @@ Leaving (D-200): our staff end the contract in the console, and until 30 days la
 
 #### W7.6 — Alerts and on-call
 
-**Status:** Pending · **Features:** F7.10, F7.11 · **Decisions:** D-087 · **Depends on:** W3.3, W5.2, CT-09
+**Status:** Partly done 2026-12-27 (D-208); waits for the people (CT-09), the monitor (W7.7) and backups (W7.5) · **Features:** F7.10, F7.11 · **Decisions:** D-087, D-208 · **Depends on:** W3.3, W5.2, CT-09
 
 **Objective:** Problems reach a named person quickly.
 
@@ -1747,6 +1747,10 @@ Leaving (D-200): our staff end the contract in the console, and until 30 days la
 **Acceptance criteria**
 - [ ] Each alert fires in a test and reaches the on-call person.
 - [ ] The break-glass kit is written, stored safely and checked.
+
+**Built:** every alert but backup health fires in a test, is told again every day while it lasts, and goes to each address in `ALERTS_TO` (`src/alerts.rs`, `src/servers.rs`; `we_are_told_of_servers_and_queues_in_trouble`, `emails_that_wait_are_told_without_the_queue`, `what_lasts_is_told_again_every_day`). `/health` answers a monitor outside. [ON-CALL.md](ON-CALL.md) has what to do and what goes in the kit.
+
+**Still open:** the first box needs the person on call and a test that reaches them (`alerts:try`), and backup health; the second needs the accounts and keys that the kit is to hold.
 
 **Tests:** alert tests; written record.
 

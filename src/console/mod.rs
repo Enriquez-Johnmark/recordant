@@ -11,6 +11,7 @@ pub mod production_settings;
 pub mod restore;
 pub mod retention;
 pub mod search;
+pub mod servers;
 pub mod staff;
 pub mod storage_sweep;
 pub mod text;
@@ -30,6 +31,12 @@ fn schedule(schedule: &mut Schedule) {
     schedule
         .command("scanner:ask")
         .every_five_minutes()
+        .on_one_runner();
+    // W7.6, D-208.
+    schedule
+        .command("server:watch")
+        .every_five_minutes()
+        .without_overlapping()
         .on_one_runner();
     // 04:20 in Manila.
     schedule

@@ -1,8 +1,8 @@
 //! What we are told by email when the checks of files are in trouble (W3.3,
 //! D-193), a stored file is not what was stored (W5.3, D-196) or an Activity
-//! log is not as it was (W5.2, D-197), until W7.6 brings on-call and the
-//! rest: once when something starts and once when it is over. No company and
-//! no file is named.
+//! log is not as it was (W5.2, D-197), or a server or its queues are in
+//! trouble (W7.6, D-208): once when something starts, once a day while it
+//! lasts and once when it is over. No company and no file is named.
 
 use std::str::FromStr;
 
@@ -12,7 +12,7 @@ use laravel::mail;
 use laravel::str::Ulid;
 
 use crate::mail::{Alert, manila};
-use crate::{leaving, tenancy};
+use crate::{leaving, servers, tenancy};
 
 /// Who is told, on the web server.
 #[derive(Clone, Section)]
@@ -61,6 +61,10 @@ const LONGEST_WAIT: i64 = 15 * MINUTE;
 /// a day, so those of a healthy scanner reach a day and some hours.
 const OLDEST_SIGNATURES: i64 = 48 * HOUR;
 
+/// When what lasts is told again. An hour less than a day, for what is looked
+/// at once a night and not to the second.
+const AGAIN: i64 = 23 * HOUR;
+
 /// Something that is wrong.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -83,6 +87,16 @@ pub enum Kind {
     DeletionWaits,
     /// A company that left was not deleted in time (W7.3).
     CompanyOverdue,
+    /// Emails are not sent, ours included (W7.6).
+    MailWaits,
+    /// Nobody works on a queue (W7.6).
+    QueueWaits,
+    /// A job failed for good since yesterday (W7.6).
+    JobFailed,
+    /// A server's disk is nearly full (W7.6).
+    DiskFull,
+    /// A server's clock is off (W1.12, W7.6).
+    ClockOff,
 }
 
 /// What [`look`] sees to, every minute.
@@ -93,6 +107,27 @@ const OF_STORED_FILES: [Kind; 2] = [Kind::FileChanged, Kind::ChecksLate];
 
 /// What [`look_at_activity_logs`] sees to, every night.
 const OF_ACTIVITY_LOGS: [Kind; 2] = [Kind::LogChanged, Kind::LogUnchecked];
+
+/// What [`look_at_the_servers`] sees to, every five minutes.
+const OF_SERVERS: [Kind; 5] = [
+    Kind::MailWaits,
+    Kind::QueueWaits,
+    Kind::JobFailed,
+    Kind::DiskFull,
+    Kind::ClockOff,
+];
+
+const ALL: [&[Kind]; 5] = [
+    &OF_CHECKS,
+    &OF_STORED_FILES,
+    &OF_ACTIVITY_LOGS,
+    &OF_SERVERS,
+    &[
+        Kind::SecurityLogWaits,
+        Kind::DeletionWaits,
+        Kind::CompanyOverdue,
+    ],
+];
 
 impl Kind {
     /// The stored name.
@@ -109,6 +144,11 @@ impl Kind {
             Self::SecurityLogWaits => "security_log_waits",
             Self::DeletionWaits => "deletion_waits",
             Self::CompanyOverdue => "company_overdue",
+            Self::MailWaits => "mail_waits",
+            Self::QueueWaits => "queue_waits",
+            Self::JobFailed => "job_failed",
+            Self::DiskFull => "disk_full",
+            Self::ClockOff => "clock_off",
         }
     }
 
@@ -155,6 +195,26 @@ impl Kind {
                 "A company that left is still there",
                 "The 30 days in which a company that left can read its records are over since 5 days, and we promise to delete them within 7. The staff console says which company. Follow the exit procedure.",
             ),
+            Self::MailWaits => (
+                "Emails are not being sent",
+                "At least one email has waited more than 15 minutes, and our alerts wait behind it: only this one is sent another way. People get no invitations and no password links. Look at the web server's mail worker and at the mail provider.",
+            ),
+            Self::QueueWaits => (
+                "Nobody works on a queue",
+                "At least one job has waited more than 6 hours. The command server:status says in which queue. Look at that queue's worker.",
+            ),
+            Self::JobFailed => (
+                "A job failed for good",
+                "At least one job was tried as often as it may be and failed in the last 24 hours. The command queue:failed says which, and the worker's log why. queue:retry runs it again once the cause is gone.",
+            ),
+            Self::DiskFull => (
+                "A server's disk is nearly full",
+                "At least 85 percent of it is used. The command server:status says on which server. Nothing is lost yet: make room before files can no longer be checked.",
+            ),
+            Self::ClockOff => (
+                "A server's clock is wrong",
+                "It is more than a second away from the database's. The command server:status says on which server. Sign-in codes stop working and times are recorded wrong when it grows. Look at that server's time service.",
+            ),
         }
     }
 
@@ -171,6 +231,11 @@ impl Kind {
             Self::SecurityLogWaits => "The Security log is being copied again",
             Self::DeletionWaits => "Permanent deletes are kept outside the database again",
             Self::CompanyOverdue => "Every company that left was deleted",
+            Self::MailWaits => "Emails are being sent again",
+            Self::QueueWaits => "Every queue is worked on again",
+            Self::JobFailed => "No job has failed for good since yesterday",
+            Self::DiskFull => "Every server's disk has room again",
+            Self::ClockOff => "Every server's clock is right again",
         }
     }
 }
@@ -301,6 +366,67 @@ pub async fn look_at_who_left(to: &Recipients) -> laravel::Result<()> {
     one(to, Kind::CompanyOverdue, leaving::one_is_overdue().await?).await
 }
 
+/// The same for our servers and their queues (W7.6, D-208). The scheduler
+/// runs this every five minutes.
+///
+/// # Errors
+///
+/// As [`look`].
+pub async fn look_at_the_servers(to: &Recipients) -> laravel::Result<()> {
+    let trouble = servers::trouble().await?;
+    let wrong: Vec<Kind> = [
+        (trouble.mail_waits, Kind::MailWaits),
+        (trouble.queue_waits, Kind::QueueWaits),
+        (trouble.job_failed, Kind::JobFailed),
+        (trouble.disk_full, Kind::DiskFull),
+        (trouble.clock_off, Kind::ClockOff),
+    ]
+    .into_iter()
+    .filter_map(|(is, kind)| is.then_some(kind))
+    .collect();
+    compare(to, &OF_SERVERS, &wrong).await
+}
+
+/// What is wrong now that we were told of, and since when: the oldest first.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn lasting() -> laravel::Result<Vec<(&'static str, i64)>> {
+    let rows = db::query!(
+        "SELECT kind, extract(epoch FROM since)::bigint AS since FROM alerts ORDER BY alerts.since, kind"
+    )
+    .select()
+    .await?;
+    let mut lasting = Vec::new();
+    for row in &rows {
+        let name: String = row.try_get("kind")?;
+        let kind = ALL.into_iter().flatten().find(|kind| kind.name() == name);
+        if let Some(kind) = kind {
+            lasting.push((kind.starts().0, row.try_get("since")?));
+        }
+    }
+    Ok(lasting)
+}
+
+/// Send everyone a test, at once and not through the queue, and say how many
+/// they are.
+///
+/// # Errors
+///
+/// Returns the mail provider's error.
+pub async fn try_out(to: &Recipients) -> laravel::Result<usize> {
+    tell(
+        to,
+        "This is a test of our alerts",
+        "Nothing is wrong. Say that it reached you, and whether you would have seen it at night.",
+        laravel::now().timestamp().as_second(),
+        By::Now,
+    )
+    .await?;
+    Ok(to.iter().count())
+}
+
 async fn one(to: &Recipients, kind: Kind, wrong: bool) -> laravel::Result<()> {
     let kind = [kind];
     compare(to, &kind, if wrong { &kind } else { &[] }).await
@@ -309,27 +435,44 @@ async fn one(to: &Recipients, kind: Kind, wrong: bool) -> laravel::Result<()> {
 async fn compare(to: &Recipients, kinds: &[Kind], wrong: &[Kind]) -> laravel::Result<()> {
     for &kind in kinds {
         let name = kind.name();
-        let known: Option<i64> =
-            db::query!("SELECT extract(epoch FROM since)::bigint FROM alerts WHERE kind = {name}")
-                .scalar()
-                .await?;
+        let row = db::query!(
+            "SELECT extract(epoch FROM since)::bigint AS since, extract(epoch FROM told_at)::bigint AS told
+             FROM alerts WHERE kind = {name}"
+        )
+        .select_one()
+        .await?;
+        let known: Option<(i64, i64)> = match row {
+            Some(row) => Some((row.try_get("since")?, row.try_get("told")?)),
+            None => None,
+        };
+        let by = By::of(kind);
         let now = laravel::now().timestamp().as_second();
         match (known, wrong.contains(&kind)) {
             (None, true) => {
                 let (subject, what) = kind.starts();
                 tracing::error!(kind = name, "{subject}");
-                tell(to, subject, what, now).await?;
+                tell(to, subject, what, now, by).await?;
                 db::query!(
-                    "INSERT INTO alerts (kind, since) VALUES ({name}, to_timestamp({now})) ON CONFLICT DO NOTHING"
+                    "INSERT INTO alerts (kind, since, told_at)
+                     VALUES ({name}, to_timestamp({now}), to_timestamp({now})) ON CONFLICT DO NOTHING"
                 )
                 .insert()
                 .await?;
             }
-            (Some(since), false) => {
+            (Some((since, told)), true) if now - told >= AGAIN => {
+                let (subject, what) = kind.starts();
+                tracing::error!(kind = name, "Still: {subject}");
+                let what = format!("{what} It started on {}.", manila(since));
+                tell(to, &format!("Still: {subject}"), &what, now, by).await?;
+                db::query!("UPDATE alerts SET told_at = to_timestamp({now}) WHERE kind = {name}")
+                    .update()
+                    .await?;
+            }
+            (Some((since, _)), false) => {
                 let subject = kind.ends();
                 tracing::warn!(kind = name, "{subject}");
                 let what = format!("It had started on {}.", manila(since));
-                tell(to, subject, &what, now).await?;
+                tell(to, subject, &what, now, by).await?;
                 db::query!("DELETE FROM alerts WHERE kind = {name}")
                     .delete()
                     .await?;
@@ -340,14 +483,39 @@ async fn compare(to: &Recipients, kinds: &[Kind], wrong: &[Kind]) -> laravel::Re
     Ok(())
 }
 
-async fn tell(to: &Recipients, subject: &str, what: &str, now: i64) -> laravel::Result<()> {
+/// How an email goes out.
+#[derive(Clone, Copy)]
+enum By {
+    /// The mail queue, which tries again when the provider does not answer.
+    Queue,
+    /// At once: when the queue itself is what is wrong.
+    Now,
+}
+
+impl By {
+    const fn of(kind: Kind) -> Self {
+        match kind {
+            Kind::MailWaits => Self::Now,
+            _ => Self::Queue,
+        }
+    }
+}
+
+async fn tell(to: &Recipients, subject: &str, what: &str, now: i64, by: By) -> laravel::Result<()> {
     for address in to.iter() {
         let email = Alert {
             subject: subject.to_owned(),
             what: what.to_owned(),
             at: manila(now),
         };
-        mail::to(address).queue(email).await?;
+        match by {
+            By::Queue => {
+                mail::to(address).queue(email).await?;
+            }
+            By::Now => {
+                mail::to(address).send(email).await?;
+            }
+        }
     }
     Ok(())
 }

@@ -9,6 +9,7 @@ pub mod document_types;
 pub mod documents;
 pub mod files;
 pub mod folders;
+pub mod health;
 pub mod home;
 pub mod inbox;
 pub mod invitations;

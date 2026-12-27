@@ -99,6 +99,12 @@ The scheduler runs what happens every night, such as deleting Security log rows 
 ./target/debug/recordant schedule:run
 ```
 
+How the servers and queues are, and what is wrong now (W7.6). It ends with an error when something is; [docs/planning/ON-CALL.md](docs/planning/ON-CALL.md) says what to do:
+
+```bash
+./target/debug/recordant server:status
+```
+
 Before the pilot, and whenever in doubt, list the admins without two-step sign-in (W8.3). It ends with an error if there is one:
 
 ```bash
@@ -426,6 +432,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/search.rs`, `src/search/`, `src/http/handlers/search.rs` | Search (W4.4 to W4.6, D-204): the Documents a person may open whose details, or the text of whose files, hold every word they typed. PostgreSQL looks the words up (`database/sql/0060_search.sql`) |
 | `src/search/watch.rs`, `src/console/search.rs` | How search does, for us (W4.7, D-205): how many searches a day, how many found nothing or were slow, and `search:measure`, every night, for how much text there is. On the staff console's Search page, beside the limits that would call for a search engine |
 | `src/usage.rs` | What a company uses (W7.2, D-207): the storage of its files, each stored file once, and the scanned pages read each month. On the Usage page for its admins; our staff see the same in the console |
+| `src/servers.rs`, `src/console/servers.rs`, `src/routes/monitoring.rs` | How our servers are (W7.6, D-208): `server:watch`, every five minutes, writes down each one's disk and clock and tells us of queues nobody works on; `server:status` shows it, `alerts:try` sends a test, and `/health` answers a monitor outside. [ON-CALL.md](docs/planning/ON-CALL.md) says what to do about each alert |
 | `src/fixity.rs`, `src/jobs/check_files.rs`, `src/console/fixity.rs` | Whether each stored file is still what was stored (W5.3, D-196): `fixity:check [company] [--all]` every night, `fixity:watch` every hour, `fixity:report [company]`; [what to do when one is not](docs/planning/FIXITY-PROCEDURE.md) |
 | `src/alerts.rs` | The emails to us when files wait, or the virus scanner is silent or has old signatures (W3.3) |
 | `src/http/middleware/headers.rs` | What every answer tells the browser to refuse (Q6, D-170): scripts that are not ours, sending to other sites, frames, and keeping a copy |

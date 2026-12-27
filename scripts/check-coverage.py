@@ -182,6 +182,9 @@ CRITICAL = {
     "src/http/handlers/company_settings.rs": 100.0,
     # What a company uses (W7.2, D-207), measured 2026-12-27.
     "src/usage.rs": 100.0,
+    # Our servers and their queues (W7.6, D-208). The rest is a disk that
+    # cannot be asked.
+    "src/servers.rs": 97.0,
     "src/http/handlers/usage.rs": 100.0,
     # Security headers (Q6, D-170), measured 2026-12-22.
     "src/http/middleware/headers.rs": 100.0,

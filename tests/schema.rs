@@ -297,6 +297,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // Our Security log: the app adds rows and never reads them (D-147).
         // The Folder a label suggests (W2.6): its Folder alone may change.
         ("sensitivity_folders", "DELETE,INSERT,SELECT"),
+        // How our servers are (W7.6, D-208).
+        ("server_reports", "INSERT,SELECT"),
         ("sessions", rw),
         // Which files a Document used that another was stored for (W3.8).
         ("shared_files", "INSERT,SELECT"),
@@ -384,6 +386,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_worker page_texts: INSERT".to_owned(),
         "recordant_worker pages_read: INSERT,SELECT".to_owned(),
         "recordant_worker scanner_reports: SELECT".to_owned(),
+        "recordant_worker server_reports: INSERT,SELECT".to_owned(),
         "recordant_worker shared_files: INSERT".to_owned(),
         "recordant_worker upload_attachments: SELECT".to_owned(),
         // It clears away what nobody finished sending (W3.3).
@@ -943,6 +946,7 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "projects UPDATE: company_id",
             "roles SELECT: abilities,company_id,id",
             "scanner_reports UPDATE: answered_at,asked_at,signatures_made_at",
+            "server_reports UPDATE: clock_off,disk_used,reported_at",
             "uploads UPDATE: accepted_by,cleared_at,document_id,held_for,reject_reason,released_at,sha256,status,updated_at,virus",
             "version_states UPDATE: changed_at,state",
             "version_texts UPDATE: asked_at,pages,pages_done,reason,state,updated_at",

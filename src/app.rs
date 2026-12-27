@@ -23,7 +23,9 @@ pub fn configure() -> ApplicationBuilder {
             auth.session::<model::Users<User>>();
         })
         .with_routing(|routing, _| {
-            routing.web(routes::web::routes);
+            routing
+                .web(routes::web::routes)
+                .routes(routes::monitoring::routes);
         })
         .with_errors(|errors, _| {
             // What someone searches for is kept nowhere, also when the form

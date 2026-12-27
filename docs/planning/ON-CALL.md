@@ -1,0 +1,61 @@
+# On call: our alerts and the break-glass kit
+
+**For:** W7.6 in [ROADMAP.md](ROADMAP.md), decisions D-087 and D-208. **Who:** the person on call and their backup, named in CT-09. Their names and numbers are in the kit, not here: this repository is public.
+
+## How we hear that something is wrong
+
+- **By email**, to every address in `ALERTS_TO` on the web server: once when it starts, once a day while it lasts, and once when it is over. No company and no file is named.
+- **From a monitor outside our servers**, which asks `https://<our address>/health` every minute and tells us when the answer is not `ok`. A server that is down, a scheduler that stopped or a mail provider that refuses us cannot send an email about it. The monitor is chosen with the hosting (W7.7), and it must reach a phone.
+
+Try both before the pilot, and again whenever the people or the addresses change:
+
+1. `alerts:try` sends a test to everyone. Each person says whether it arrived, and whether they would have seen it at night.
+2. Stop the scheduler on staging for 20 minutes. The monitor must reach the person on call.
+
+## What to do
+
+First run `server:status` with the web server's settings. It shows each server's disk and clock, what waits in each queue, and everything that is wrong now.
+
+| The email says | How soon | Do this |
+|---|---|---|
+| A stored file is not what was stored | At once, day or night | [FIXITY-PROCEDURE.md](FIXITY-PROCEDURE.md) |
+| An Activity log is not as it was written | At once, day or night | Keep the database and its backups as they are. `activity:verify` says which company, from which entry on, and why |
+| The monitor says `not ok`, or nothing answers | At once, day or night | The web server, its scheduler, the database and the mail worker, in this order |
+| Emails are not being sent | Within the hour | The mail worker, then the mail provider. Every other alert waits behind this |
+| Files are waiting to be checked | Within the hour | The scan worker, its queue and its failed jobs. Nothing is let through meanwhile |
+| The virus scanner does not answer | Within the hour | The worker and the scanner's container |
+| A server's disk is nearly full | The same day | Make room. Never delete a file of a company by hand |
+| A server's clock is wrong | The same day | The server's time service |
+| Permanent deletes are not being kept outside the database | The same day | `ledger:copy` says why. Restore no backup before it is over |
+| The Security log is not being copied | The same day | `security:copy` says why |
+| An Activity log could not be checked | The same day | `activity:verify --keep` says for which company, and why |
+| A job failed for good | The same day | `queue:failed` says which, and the worker's log why; then `queue:retry` |
+| Nobody works on a queue | The same day | That queue's worker |
+| The virus scanner's signatures are old | The same day | The updater's container. After 7 days files are no longer checked, and wait |
+| Stored files are not being checked | This week | The scan worker and `fixity:report` |
+| A company that left is still there | This week | [EXIT-PROCEDURE.md](EXIT-PROCEDURE.md) |
+
+Someone who should not be there, or data of one company seen by another, is an incident whatever the alert says: write down the time, and follow the incident procedure (CT-06). We tell a client within 24 hours (D-032).
+
+After each alert, write down when it came, what it was, what you did and how long it took. An alert that came for nothing is a fault of ours: change its limit or its cause.
+
+## The break-glass kit
+
+What lets a second person run Recordant when the first cannot be reached. It is on paper in a sealed envelope, with the senior partner (D-087), and nowhere in this repository or in an email.
+
+**In the envelope**
+
+- [ ] The names and phone numbers of the person on call, the backup, the senior partner, the lawyer and the person who answers for data protection.
+- [ ] How to sign in to the hosting account as its owner: the address, the password and a second key of its own for the second step.
+- [ ] The same for the domain name, the mail provider, the monitor and GitHub.
+- [ ] The app's key (`APP_KEY`) and the ones before it. Without it nobody's authenticator app works any more, also after a restore.
+- [ ] The database owner's login, and how to reach the database.
+- [ ] Where the backups are, and the key that opens them.
+- [ ] The address of this repository, with the names of these pages: this one, [RESTORE-PROCEDURE.md](RESTORE-PROCEDURE.md), [FIXITY-PROCEDURE.md](FIXITY-PROCEDURE.md) and [EXIT-PROCEDURE.md](EXIT-PROCEDURE.md).
+- [ ] The date, and who sealed it.
+
+**Rules**
+
+1. Opening it is written down: who, when and why. The owner is told the same day.
+2. Afterwards every password and key in it is replaced, and a new envelope is sealed.
+3. It is checked every six months, and whenever something in it changes: someone other than its writer signs in with each entry, on a computer that never did so before.

@@ -40,7 +40,7 @@ passkeys      | passkeys passkey_sign_in account_passkeys
 security      | security_log log_retention security_copy sign_in_log console_log
 antivirus     | antivirus quarantine
 quarantine    | quarantine
-alerts        | quarantine fixity digests security_copy restore leaving
+alerts        | servers quarantine fixity digests security_copy restore leaving
 duplicates    | duplicates same_file permanent_delete
 fixity        | fixity
 jobs/check_files | fixity
@@ -73,6 +73,7 @@ relations     | related_documents
 links         | links activity_words attaching same_file
 attaching     | attaching same_file
 usage         | usage reading_queue
+servers       | servers
 export        | company_export
 csv           | company_export activity_page contacts
 "

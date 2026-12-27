@@ -167,7 +167,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks
 
 ## 5. The current suite
 
-831 Rust tests (16 of them beside the code they test, in `src/`), 144 front-end unit tests and 2 doc examples (`cargo test --doc`, which coverage does not run):
+839 Rust tests (18 of them beside the code they test, in `src/`), 144 front-end unit tests and 2 doc examples (`cargo test --doc`, which coverage does not run):
 
 | File | Tests | What they prove |
 |---|---|---|
@@ -271,6 +271,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks
 | `tests/search_page.rs` | 5 | **The Search page (W4.6, D-067, D-204).** What the page gets and says; what does not fit is dropped, and a Contact or Project of another company is as if not asked for; what is typed is in no address and in no session, also when the form is refused. A word that is only in something closed gives the very page a word that is nowhere gives, and an answer leaves only at whole quarters of a second (D-206) |
 | `tests/search_counts.rs` | 7 | **How search does, in counts (W4.7, D-067, D-205).** A search is counted once, on its day in Manila, with whether it found something and whether it was slow. What was typed is in no table, in none of the app's log lines at any level, also when the search fails, and the counts have no column that could hold it. The app can add to the counts of the open company only through the database's functions, and reads them for our staff alone. The console page says a limit was passed only after two whole weeks over it, each with enough searches |
 | `tests/usage.rs` | 2 | **What a company uses (W7.2, D-207).** An admin sees the storage of every Version, a file in two Documents once and what is in Trash too, and a year of pages read by the month in Manila; Staff and Viewers are refused, and the look-alike company's numbers stay its own. Our staff see the same numbers in the console |
+| `tests/servers.rs` | 6 | **Our servers and alerts (W7.6, D-208).** Each alert fires at its limit and not before, and is over once; emails that wait are told without the queue; what lasts is told again every day; `/health` says yes only while the scheduler runs and emails go out, without a cookie and without a reason; each server says how it is; a test reaches everyone on the list |
 | `tests/benchmark.rs` | 4 | **The OCR benchmark (W4.8, D-050, D-206).** Six made-up pages, as scans, a phone photo and Taglish text, are read by the app's own reader and found again by every number, name and word written down for them. With `BENCHMARK` it does the same for a folder of real pages and writes the report (`scripts/benchmark.sh`, `docs/planning/OCR-BENCHMARK.md`). How letters and words are counted, what the report adds up, and a list that does not fit |
 | `tests/same_file.rs` | 12 | **The same file twice in a company (W3.8, D-042, D-056, D-194).** The Inbox names only what the person can open, in Trash only what they may restore, and of Inboxes only their own; with View, no Draft. With a copy out of sight every answer is what it was without one, and trying it by its id is a 404. The one that is there is used instead: the item is gone for everyone, it is logged once, and of two items one stays. A file sent on a Contact's page waits for the choice, and the one that is there gets the Link, with Contribute. Those who manage the Folder of a copy read that it was filed again, nobody else does, and by title only when they can open it. Before a permanent delete an admin reads where the file stays |
 | `tests/antivirus.rs` | 4 | **The virus scanner (W3.4, D-047, D-190).** The real one finds the test virus, also inside a zip in a zip, and a file too deep to look into is never called clean; only its "OK" is clean: an error, half an answer, two answers or none is no verdict, so the file waits |
@@ -376,6 +377,7 @@ Coverage floors are the coverage measured when each was set, rounded down. They 
 | `src/confidential.rs` | Who is told when someone is let into a Confidential folder | 98% |
 | `src/company_settings.rs` | The company's idle time | 98% |
 | `src/usage.rs` | What a company uses (W7.2) | 100% |
+| `src/servers.rs` | How our servers and queues are (W7.6) | 97% |
 | `src/passwords.rs` | What a new password must be | 98% |
 | `src/lockout.rs` | Sign-in slow-down and lockout | 100% |
 | `src/http/handlers/passwords.rs` | Password reset | 100% |
