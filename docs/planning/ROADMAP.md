@@ -401,7 +401,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W14.2](#w142--ai-field-extraction) | AI field extraction | F14.1 | W14.1, W2.5 | Pending |
 | [W14.3](#w143--auto-suggest-filing) | Auto-suggest filing | F14.2 | W14.1, W6.3 | Pending |
 | [W14.4](#w144--auto-split-scans) | Auto-split scans | F14.3 | W3.7 | Pending |
-| [W14.5](#w145--barcodes-qr-codes-and-table-extraction) | Barcodes, QR codes and table extraction | F14.4, F14.5 | W4.1 | Pending |
+| [W14.5](#w145--barcodes-qr-codes-and-table-extraction) | Barcodes, QR codes and table extraction | F14.4, F14.5 | W4.1 | In progress |
 | [W14.6](#w146--more-reading-engines) | More reading engines | F14.6 | W4.8 | Pending |
 | [W14.7](#w147--unlock-encrypted-files) | Unlock encrypted files | F14.7 | W3.3 | Pending |
 | [W14.8](#w148--per-user-search-suggestions) | Per-user search suggestions | F14.8 | W4.4 | Done (2026-12-27) |
@@ -2330,7 +2330,7 @@ Goal: AI help that stays opt-in and reviewed, Recordant Memory, and signing. All
 
 #### W14.5 — Barcodes, QR codes and table extraction
 
-**Status:** Pending · **Features:** F14.4, F14.5 · **Decisions:** New · **Depends on:** W4.1
+**Status:** In progress, before its stage (D-218) · **Features:** F14.4, F14.5 · **Decisions:** D-218 · **Depends on:** W4.1
 
 **Scope:** reads barcodes and QR codes into details; extracts line items from invoices and statements as tables, proposed for confirmation.
 
