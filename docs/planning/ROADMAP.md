@@ -273,7 +273,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
-| [W4.1](#w41--ocr-pipeline) | OCR pipeline | F4.1, F4.2, F4.4, F4.5, F4.11 | W3.4 | Pending |
+| [W4.1](#w41--ocr-pipeline) | OCR pipeline | F4.1, F4.2, F4.4, F4.5, F4.11 | W3.4 | In progress |
 | [W4.2](#w42--page-clean-up-and-page-confidence) | Page clean-up and page confidence | F4.3, F4.8 | W4.1 | Pending |
 | [W4.3](#w43--ocr-queue-cap-re-run-and-page-meter) | OCR queue, cap, re-run and page meter | F4.6, F4.7, F4.9, F4.10 | W4.1 | Pending |
 | [W4.4](#w44--search-port-and-postgresql-adapter) | Search port and PostgreSQL adapter | F4.13, F4.14 | W4.1, W2.7 | Pending |
@@ -1308,21 +1308,20 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 
 Goal: search inside every scan, and only what you may see. **Ends with:** scans are read on our own servers and found by words, identifiers and filters, with no leaks across Folders.
 
-The reading engine is Docling with PaddleOCR, for text, tables and charts (D-185). OCRmyPDF with Tesseract 5 stays, for the searchable PDF and for Cebuano, which PaddleOCR does not read.
+The reading engine is PaddleOCR, on our own servers (D-185, D-201). Docling joins it with the first item that uses tables or charts, and OCRmyPDF for the searchable PDF (W9.5).
 
 #### W4.1 — OCR pipeline
 
-**Status:** Pending · **Features:** F4.1, F4.2, F4.4, F4.5, F4.11 · **Decisions:** D-026, D-031, D-044, D-049, D-185 · **Depends on:** W3.4
+**Status:** In progress (cloud-1) · **Features:** F4.1, F4.2, F4.4, F4.5, F4.11 · **Decisions:** D-026, D-031, D-044, D-049, D-185, D-201 · **Depends on:** W3.4
 
 **Objective:** Read the text of every scan and photo on our own servers, without changing the Original file.
 
 **Scope**
-- Self-hosted engine (D-185) with English and Filipino; Cebuano, read by Tesseract, as a per-company option.
-- What is read: scanned PDFs, phone photos, JPEG/PNG/HEIC and multi-page TIFF. PDFs and Office files that already contain text use that text (Tika, Poppler), with no OCR.
-- Per-page text stored as a Derived file; the Original file is never changed.
+- Self-hosted engine: PaddleOCR's small model reads English, Filipino and Cebuano without a setting (D-201).
+- What is read: scanned PDFs, phone photos, JPEG/PNG/HEIC and multi-page TIFF. PDFs, Office files, emails, notes and Visio and draw.io files that already contain text use that text, with no OCR.
+- Text stored page by page in the database, apart from the file (D-201); the Original file is never changed.
 - Signed PDFs get a text sidecar only.
 - No cloud OCR: documents never leave our servers for reading.
-- The company setting that turns Cebuano on, on the Company settings page (moved from W7.1, D-165).
 
 **Acceptance criteria**
 - [ ] A scanned Filipino and English page is searchable after processing.
@@ -1356,7 +1355,7 @@ The reading engine is Docling with PaddleOCR, for text, tables and charts (D-185
 **Scope**
 - Queue on the processing server: new captures first, back-file scans after; retries; backlog shown to admins.
 - A cap on indexed text per Version, set from benchmark throughput; a "partly searchable" badge beyond it.
-- A company admin can re-run OCR (for example after switching on Cebuano).
+- A company admin can re-run OCR (for example after the reader became better).
 - Pages read per company per month.
 
 **Acceptance criteria**
@@ -1643,7 +1642,7 @@ Goal: everything needed to run our own company on Recordant. **Ends with:** Gate
 **Objective:** Company admins run their own company.
 
 **Scope**
-- Settings: idle time. Cebuano OCR moved to W4.1, link types to W6.3 and the default Folder per Document type to W6.4 (D-165). (Two-step sign-in is required for everyone, so there is no switch for it: D-144.)
+- Settings: idle time. Link types to W6.3 and the default Folder per Document type to W6.4 (D-165). (Two-step sign-in is required for everyone, so there is no switch for it: D-144.)
 - A member's two-step sign-in can be reset here, through `factors::reset_member` (W1.6): admins only, logged, password re-entry, and only for someone in no other company.
 - Users: deactivate, roles, abilities, Inbox reviewers, on the People page that W1.4 starts with members and invitations (D-145).
 
