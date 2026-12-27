@@ -258,6 +258,12 @@ fn a_damaged_or_unknown_file_is_refused_with_its_reason() {
         b"GIF89a\x01\0\x01\0\0\0",
         "Files of this kind aren't accepted.",
     );
+    // What the guide to scanning says of a Bitmap (W3.9).
+    refused(
+        "scan.bmp",
+        b"BM\x46\0\0\0\0\0\0\0\x36\0\0\0\x28\0\0\0\x01\0\0\0\x01\0\0\0\x01\0\x18\0\0\0\0\0",
+        "Files of this kind aren't accepted.",
+    );
     refused(
         "a.ole",
         &ole(&["Something"]),

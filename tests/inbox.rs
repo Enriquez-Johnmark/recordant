@@ -74,6 +74,23 @@ async fn the_inbox_lists_ready_items_oldest_first(app: Application) -> laravel::
     Ok(())
 }
 
+/// The guide to scanning (W3.9) is for everyone who can send a file.
+#[laravel::test]
+async fn everyone_can_read_how_to_scan(app: Application) -> laravel::Result<()> {
+    let vera = fixtures::user("Vera", "vera@acme.test").await?;
+    let acme = fixtures::company("acme", "acme").await?;
+    fixtures::member(acme, vera.id, "Viewer").await?;
+
+    app.get("/scanning").await.assert_redirect_to("/login");
+    app.get("/scanning")
+        .acting_as(&vera)
+        .await
+        .assert_inertia()
+        .component("scanning/Show");
+
+    Ok(())
+}
+
 #[laravel::test]
 async fn filing_moves_on_to_the_next_item(app: Application) -> laravel::Result<()> {
     let (alice, items, acme) = inbox_with("alice@acme.test", "acme", 2).await?;

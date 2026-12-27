@@ -69,6 +69,7 @@ export default function Inbox({ items, held, waiting, selected, document_types, 
                             <p className="text-sm text-muted-foreground">Captured files waiting to be filed. Only you can see the files you captured.</p>
                         </div>
                         <UploadButton />
+                        <p className="text-sm"><Link href="/scanning" className="text-primary underline underline-offset-4">How to scan paper</Link></p>
                         <p className="text-sm text-muted-foreground">{waiting} waiting · oldest first</p>
                     </header>
                     <div className="flex-1 overflow-y-auto">

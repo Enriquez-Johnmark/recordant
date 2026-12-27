@@ -17,7 +17,7 @@ import type { SharedProps } from '@/types';
 // (W2.3, D-153, with the Link types of W6.3; W5.4, D-162; W7.1, D-165).
 // The company being worked in is named under the product (D-124), and
 // switches company for someone in several (W1.5, D-146).
-const inbox = { label: 'Inbox', href: '/inbox', icon: Inbox };
+const inbox = { label: 'Inbox', href: '/inbox', icon: Inbox, also: '/scanning' };
 const folders = { label: 'Folders', href: '/folders', icon: FolderTree, also: '/documents' };
 const contacts = { label: 'Contacts', href: '/contacts', icon: BookUser };
 const trash = { label: 'Trash', href: '/trash', icon: Trash2 };

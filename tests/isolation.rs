@@ -213,6 +213,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         None,
     ),
     ("GET", "/inbox", Sweep::OnlyOwn, Some(Ability::Use)),
+    (
+        "GET",
+        "/scanning",
+        Sweep::NoCompanyData("how to scan paper: the same page for everyone (W3.9)"),
+        Some(Ability::Use),
+    ),
     ("GET", "/people", Sweep::OnlyOwn, Some(Ability::Admin)),
     // The members, the roles and the company's settings (W7.1, D-165).
     (

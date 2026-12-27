@@ -5,8 +5,8 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     account, activity, auth, authenticator, company_settings, console, contacts, document_types,
     documents, folders, home, inbox, invitations, link_types, links, passkeys, passwords, people,
-    projects, reentry, relations, roles, saved_filters, switching, trash, uploads, verification,
-    versions,
+    projects, reentry, relations, roles, saved_filters, scanning, switching, trash, uploads,
+    verification, versions,
 };
 use crate::http::middleware::{end_long_sessions, refuse_other_companies_tabs, require_staff};
 
@@ -122,6 +122,7 @@ pub fn routes(route: &mut Router) {
 
             // Company pages only for a verified address (W1.3).
             route.middleware(RequireVerifiedEmail).group(|route| {
+                route.get("/scanning", scanning::show);
                 route.get("/inbox", inbox::show);
                 route.post("/inbox/{document}/file", inbox::file);
                 route.post("/inbox/{document}/use-existing", inbox::use_existing);

@@ -149,7 +149,7 @@ Set `TRUSTED_PROXIES` to the load balancer's addresses: the sign-in limits and b
 REQUIRE_STORAGE=1 REQUIRE_TOOLS=1 REQUIRE_ANTIVIRUS=1 cargo test --locked
 ```
 
-724 Rust tests, 132 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
+725 Rust tests, 132 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -295,6 +295,12 @@ The attaching check (W6.4) adds the same two people, two Folders, a Contact with
 node tests/browser/attaching-flow.cjs /tmp/recordant-attaching
 ```
 
+The scanning check (W3.9) finds the guide "How to scan paper" from the Inbox with the keyboard alone, and reads it on a computer and on a phone. It needs the demo seed on a fresh database:
+
+```bash
+node tests/browser/scanning-flow.cjs /tmp/recordant-scanning
+```
+
 The Confidential folders check (W2.8) adds a Staff colleague who alone manages a Personnel Folder, with a Folder and a filed Document inside, with `psql`. He marks it Confidential, confirming in place; the demo admin then finds it only among "Confidential folders you can't open", by name and list with nothing from inside, also on a phone, and adds herself with View, which is logged and queues his email. It needs the demo seed on a fresh database:
 
 ```bash
@@ -423,6 +429,7 @@ recordant/                      (repository root, in the Laravel for Rust layout
     ├── planning/               ← every plan, decision and research document
     │   ├── ROADMAP.md              ← work items, gates, dependencies and status
     │   ├── LARGE-DATABASE.md       ← how fast the main pages are with 100,000 Documents
+    │   ├── SCANNER-TEST-RECORD.md  ← which phones and scanners were tried with the guide
     │   ├── FEATURES.md             ← every feature, zero to final, in 17 build stages (D-126)
     │   ├── DECISION-LOG.md         ← confirmed decisions (D-001 onward)
     │   ├── OPEN-QUESTIONS.md       ← unanswered questions, with owner

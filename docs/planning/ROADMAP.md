@@ -266,7 +266,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W3.6](#w36--previews-and-downloads) | Previews and downloads | F3.9, F3.10 | W3.4, W2.4 | In progress |
 | [W3.7](#w37--inbox-filing-and-capture-record) | Inbox, filing and capture record | F3.11, F3.12, F3.13, F3.15 | W3.3, W2.2, W2.7 | Pending |
 | [W3.8](#w38--duplicates) | Duplicates | F3.14 | W3.3 | Done |
-| [W3.9](#w39--scanner-guide) | Scanner guide | F3.18 | W3.2 | Pending |
+| [W3.9](#w39--scanner-guide) | Scanner guide | F3.18 | W3.2 | Partly done |
 | [W3.10](#w310--stage-3-end-to-end-check) | Stage 3 end-to-end check | All of Stage 3 | W3.1–W3.9 | Pending |
 
 ### Stage 4 — OCR and search
@@ -1280,15 +1280,15 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 
 #### W3.9 — Scanner guide
 
-**Status:** Pending · **Features:** F3.18 · **Decisions:** D-016 · **Depends on:** W3.2
+**Status:** Partly done, 2026-12-27: the guide is in the app; trying it with real devices waits for someone who has them · **Features:** F3.18 · **Decisions:** D-016, D-195 · **Depends on:** W3.2
 
 **Objective:** A one-page guide to scanners and phone apps that work with Recordant. We don't supply scanners.
 
 **Acceptance criteria**
-- [ ] Guide tested with at least one desktop scanner and the built-in scanner apps on iPhone and Android.
-- [ ] Linked from the upload page.
+- [ ] Guide tested with at least one desktop scanner and the built-in scanner apps on iPhone and Android. **Waits for the devices:** [SCANNER-TEST-RECORD.md](SCANNER-TEST-RECORD.md) says how, and has the rows to fill in.
+- [x] Linked from the upload page. (`everyone_can_read_how_to_scan`, `tests/browser/scanning-flow.cjs`)
 
-**Tests:** manual test record.
+**Tests:** `tests/inbox.rs`, the isolation sweep, `tests/browser/scanning-flow.cjs`; [the test record](SCANNER-TEST-RECORD.md).
 
 #### W3.10 — Stage 3 end-to-end check
 
