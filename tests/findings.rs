@@ -472,7 +472,7 @@ async fn answer(
     ))
     .acting_as(user)
     .with_session(in_a(office))
-    .form(&json!({ "answer": answer, "found_in": found_in }))
+    .form(json!({ "answer": answer, "found_in": found_in }))
     .await
 }
 

@@ -727,7 +727,7 @@ pub(crate) async fn on_pages(
 ) -> laravel::Result<Vec<OnPage>> {
     let mut read = read_places(company, version, (1, many)).await?;
     let mut pages: Vec<OnPage> = Vec::new();
-    let said = |parts: &Parts, part| Some(serde_json::from_str(&parts.text(part)?).ok()?);
+    let said = |parts: &Parts, part| serde_json::from_str(&parts.text(part)?).ok();
     let together = Task::PdfCodes {
         first: 1,
         last: many,
