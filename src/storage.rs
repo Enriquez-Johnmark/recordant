@@ -69,6 +69,18 @@ pub struct Storage {
     #[env("ORIGINALS_READ_SECRET_ACCESS_KEY")]
     pub originals_read_secret: Option<String>,
 
+    /// Fingerprints of each company's Activity log, which nobody can change
+    /// or remove (W5.2, D-197).
+    #[env("DIGESTS_BUCKET", default = "recordant-digests")]
+    pub digests_bucket: String,
+
+    /// The web server's: it adds and lists them, and nothing else.
+    #[env("DIGESTS_ACCESS_KEY_ID")]
+    pub digests_key: Option<String>,
+
+    #[env("DIGESTS_SECRET_ACCESS_KEY")]
+    pub digests_secret: Option<String>,
+
     /// Size of each uploaded part in MiB (S3's minimum is 5).
     #[env("UPLOAD_PART_MIB", default = 8)]
     pub part_mib: i64,
@@ -149,6 +161,19 @@ impl Storage {
         )
     }
 
+    /// Client for the bucket of the Activity log's digests (W5.2).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when this process has no such keys.
+    pub fn digests(&self) -> laravel::Result<Client> {
+        self.client(
+            "digests",
+            self.digests_key.as_deref(),
+            self.digests_secret.as_deref(),
+        )
+    }
+
     fn client(
         &self,
         name: &str,
@@ -182,6 +207,36 @@ impl Storage {
         }
 
         Ok(Client::from_conf(config.build()))
+    }
+}
+
+/// Every name there is under `prefix` in a bucket with versions, once each,
+/// also of what was removed.
+async fn names_ever(
+    client: &Client,
+    bucket: &str,
+    prefix: &str,
+) -> laravel::Result<BTreeSet<String>> {
+    let mut names = BTreeSet::new();
+    let (mut key, mut version) = (None, None);
+    loop {
+        let page = client
+            .list_object_versions()
+            .bucket(bucket)
+            .prefix(prefix)
+            .set_key_marker(key)
+            .set_version_id_marker(version)
+            .send()
+            .await
+            .map_err(s3_error)?;
+        let files = page.versions().iter().filter_map(|v| v.key());
+        let marks = page.delete_markers().iter().filter_map(|m| m.key());
+        names.extend(files.chain(marks).map(ToOwned::to_owned));
+        if page.is_truncated() != Some(true) {
+            return Ok(names);
+        }
+        key = page.next_key_marker().map(ToOwned::to_owned);
+        version = page.next_version_id_marker().map(ToOwned::to_owned);
     }
 }
 
@@ -566,28 +621,17 @@ impl Storage {
     ///
     /// Returns the storage error.
     pub async fn every_name(&self, prefix: &str) -> laravel::Result<BTreeSet<String>> {
-        let client = self.originals()?;
-        let mut names = BTreeSet::new();
-        let (mut key, mut version) = (None, None);
-        loop {
-            let page = client
-                .list_object_versions()
-                .bucket(&self.originals_bucket)
-                .prefix(prefix)
-                .set_key_marker(key)
-                .set_version_id_marker(version)
-                .send()
-                .await
-                .map_err(s3_error)?;
-            let files = page.versions().iter().filter_map(|v| v.key());
-            let marks = page.delete_markers().iter().filter_map(|m| m.key());
-            names.extend(files.chain(marks).map(ToOwned::to_owned));
-            if page.is_truncated() != Some(true) {
-                return Ok(names);
-            }
-            key = page.next_key_marker().map(ToOwned::to_owned);
-            version = page.next_version_id_marker().map(ToOwned::to_owned);
-        }
+        names_ever(&self.originals()?, &self.originals_bucket, prefix).await
+    }
+
+    /// The same for the Activity log's digests, also of one that someone
+    /// tried to remove (W5.2).
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error.
+    pub async fn every_digest(&self, prefix: &str) -> laravel::Result<BTreeSet<String>> {
+        names_ever(&self.digests()?, &self.digests_bucket, prefix).await
     }
 
     /// One page of the files in `folder` of the originals bucket, and where

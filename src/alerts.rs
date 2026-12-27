@@ -1,6 +1,8 @@
 //! What we are told by email when the checks of files are in trouble (W3.3,
-//! D-193) or a stored file is not what was stored (W5.3, D-196), until W7.6 brings on-call and the rest: once when something
-//! starts and once when it is over. No company and no file is named.
+//! D-193), a stored file is not what was stored (W5.3, D-196) or an Activity
+//! log is not as it was (W5.2, D-197), until W7.6 brings on-call and the
+//! rest: once when something starts and once when it is over. No company and
+//! no file is named.
 
 use std::str::FromStr;
 
@@ -71,6 +73,10 @@ pub enum Kind {
     FileChanged,
     /// A stored file was not checked for 90 days (W5.3).
     ChecksLate,
+    /// An Activity log's hash chain does not hold (W5.2).
+    LogChanged,
+    /// An Activity log was not checked, or its digest not kept (W5.2).
+    LogUnchecked,
 }
 
 /// What [`look`] sees to, every minute.
@@ -78,6 +84,9 @@ const OF_CHECKS: [Kind; 3] = [Kind::FilesWait, Kind::ScannerSilent, Kind::Signat
 
 /// What [`look_at_stored_files`] sees to, every hour.
 const OF_STORED_FILES: [Kind; 2] = [Kind::FileChanged, Kind::ChecksLate];
+
+/// What [`look_at_activity_logs`] sees to, every night.
+const OF_ACTIVITY_LOGS: [Kind; 2] = [Kind::LogChanged, Kind::LogUnchecked];
 
 impl Kind {
     /// The stored name.
@@ -89,6 +98,8 @@ impl Kind {
             Self::SignaturesOld => "signatures_old",
             Self::FileChanged => "file_changed",
             Self::ChecksLate => "checks_late",
+            Self::LogChanged => "log_changed",
+            Self::LogUnchecked => "log_unchecked",
         }
     }
 
@@ -115,6 +126,14 @@ impl Kind {
                 "Stored files are not being checked",
                 "At least one stored file was not checked for more than 90 days. Look at the scan worker, its failed jobs and the command fixity:report.",
             ),
+            Self::LogChanged => (
+                "An Activity log is not as it was written",
+                "At least one company's Activity log was changed, or entries of it are gone. Treat it as a security incident. Keep the database and its backups as they are, and run the command activity:verify: it says which company, from which entry on, and why.",
+            ),
+            Self::LogUnchecked => (
+                "An Activity log could not be checked",
+                "The nightly check of at least one company's Activity log did not finish, or its fingerprint could not be kept outside the database. Run the command activity:verify --keep: it says for which company, and why.",
+            ),
         }
     }
 
@@ -126,6 +145,8 @@ impl Kind {
             Self::SignaturesOld => "The virus scanner has new signatures",
             Self::FileChanged => "Every stored file is what was stored again",
             Self::ChecksLate => "Stored files are being checked again",
+            Self::LogChanged => "Every Activity log is as it was written again",
+            Self::LogUnchecked => "Every Activity log was checked again",
         }
     }
 }
@@ -198,6 +219,25 @@ pub async fn look_at_stored_files(
         .filter_map(|(is, kind)| is.then_some(kind))
         .collect();
     compare(to, &OF_STORED_FILES, &wrong).await
+}
+
+/// The same for the Activity logs (W5.2, D-197): whether one is `broken` and
+/// whether the check of one was `unfinished`. The scheduler runs this every
+/// night.
+///
+/// # Errors
+///
+/// As [`look`].
+pub async fn look_at_activity_logs(
+    to: &Recipients,
+    broken: bool,
+    unfinished: bool,
+) -> laravel::Result<()> {
+    let wrong: Vec<Kind> = [(broken, Kind::LogChanged), (unfinished, Kind::LogUnchecked)]
+        .into_iter()
+        .filter_map(|(is, kind)| is.then_some(kind))
+        .collect();
+    compare(to, &OF_ACTIVITY_LOGS, &wrong).await
 }
 
 async fn compare(to: &Recipients, kinds: &[Kind], wrong: &[Kind]) -> laravel::Result<()> {

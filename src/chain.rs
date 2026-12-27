@@ -7,13 +7,14 @@
 //! database's own function, and stops at the first that does not fit.
 //!
 //! What it proves: since an entry was linked, nobody changed it, removed it
-//! from among the others or slipped one in. What it cannot show until the
-//! digest is kept elsewhere (W5.2): that someone with full access to the
-//! database rewrote the whole chain, or cut off its newest entries. An
+//! from among the others or slipped one in. Someone with full access to the
+//! database could still rewrite the whole chain, or cut off its newest
+//! entries: that shows against the digests kept outside it (W5.2,
+//! `src/digests.rs`), which [`check`] is given. An
 //! erased payload (D-061) is counted, not broken. Nothing in the product
 //! calls the log tamper-evident before W5.6 (D-029).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use laravel::db::{self, Transaction};
 use laravel::str::Ulid;
@@ -50,6 +51,10 @@ pub enum Break {
     PayloadAdded,
     /// The entry is there and has no link.
     NotLinked,
+    /// Its fingerprint is not the one kept outside the database (W5.2).
+    NotAsKept,
+    /// Entries that were there when a digest was kept are gone (W5.2).
+    CutOff,
 }
 
 impl Break {
@@ -66,6 +71,8 @@ impl Break {
             Self::PayloadMissing => "payload_missing",
             Self::PayloadAdded => "payload_added",
             Self::NotLinked => "not_linked",
+            Self::NotAsKept => "not_as_kept",
+            Self::CutOff => "cut_off",
         }
     }
 
@@ -84,6 +91,12 @@ impl Break {
             Self::PayloadMissing => "its details were removed, and not by an erasure",
             Self::PayloadAdded => "details were added to it after it was written",
             Self::NotLinked => "it is not in the chain",
+            Self::NotAsKept => {
+                "its fingerprint is not the one kept outside the database, so it or an entry before it was changed"
+            }
+            Self::CutOff => {
+                "it was there when its fingerprint was kept outside the database, and is gone"
+            }
         }
     }
 }
@@ -109,6 +122,8 @@ pub struct Checked {
     /// it says nothing of what happened to them until then.
     pub from_before: i64,
     pub began: Option<Timestamp>,
+    /// The fingerprint of the last of them, for the next digest.
+    pub last: Option<String>,
     pub broken: Option<Broken>,
 }
 
@@ -205,16 +220,24 @@ impl Link {
     }
 }
 
+/// How a chain was when a digest of it was kept outside the database: how
+/// many entries it had, and the fingerprint of the last (W5.2).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Kept {
+    pub entries: i64,
+    pub hash: String,
+}
+
 /// Check `company`'s chain from its first entry to its last, or to the first
-/// that does not fit.
+/// that does not fit, also with every digest in `kept`.
 ///
 /// # Errors
 ///
 /// Returns the database's error.
-pub async fn check(company: Ulid) -> laravel::Result<Checked> {
+pub async fn check(company: Ulid, kept: &BTreeSet<Kept>) -> laravel::Result<Checked> {
     tenancy::within(company, async |tx| {
         let mut checked = Checked::default();
-        let mut previous: Option<String> = None;
+        let mut kept = kept.iter().peekable();
         let mut of_documents: HashMap<String, String> = HashMap::new();
         loop {
             let links = links_after(tx, checked.entries).await?;
@@ -231,13 +254,18 @@ pub async fn check(company: Ulid) -> laravel::Result<Checked> {
                     Some(Break::EntryMissing)
                 } else if link.fingerprint(company) != link.hash {
                     Some(Break::Changed)
-                } else if link.previous != previous {
+                } else if link.previous != checked.last {
                     Some(Break::OutOfPlace)
                 } else if link.document_previous.as_ref() != before {
                     Some(Break::DocumentOutOfPlace)
                 } else {
                     link.payload_break()?
                 };
+                let mut as_kept = true;
+                while let Some(digest) = kept.next_if(|digest| digest.entries <= position) {
+                    as_kept &= digest.hash == link.hash;
+                }
+                let why = why.or_else(|| (!as_kept).then_some(Break::NotAsKept));
                 if let Some(why) = why {
                     checked.broken = Some(Broken {
                         entry: (why != Break::LinkMissing).then_some(link.entry_id),
@@ -255,7 +283,7 @@ pub async fn check(company: Ulid) -> laravel::Result<Checked> {
                 if let Some(document) = link.document_id {
                     of_documents.insert(document, link.hash.clone());
                 }
-                previous = Some(link.hash);
+                checked.last = Some(link.hash);
             }
             if last {
                 break;
@@ -266,6 +294,13 @@ pub async fn check(company: Ulid) -> laravel::Result<Checked> {
             position: None,
             why: Break::NotLinked,
         });
+        if checked.broken.is_none() && kept.next().is_some() {
+            checked.broken = Some(Broken {
+                entry: None,
+                position: Some(checked.entries + 1),
+                why: Break::CutOff,
+            });
+        }
         Ok(checked)
     })
     .await

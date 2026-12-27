@@ -108,6 +108,8 @@ CRITICAL = {
     # 2026-12-22. A gap here could call a changed log whole.
     "src/chain.rs": 99.0,
     "src/console/activity_chain.rs": 100.0,
+    # The daily digests (W5.2), measured 2026-12-27.
+    "src/digests.rs": 98.0,
     # Folders and access levels (W2.7, D-151), measured 2026-12-13. The
     # rest of access.rs and folders.rs is the error for a level or grant the
     # database's checks never allow; of the Folders page's handlers, a

@@ -126,7 +126,7 @@ async fn after(sql: &str, company: Ulid) -> laravel::Result<Checked> {
         )))
         .unprepared()
         .await?;
-        found = Some(chain::check(company).await?);
+        found = Some(chain::check(company, &BTreeSet::new()).await?);
         Err(laravel::Error::msg("undo"))
     })
     .await;
@@ -173,7 +173,7 @@ async fn a_change_to_any_field_breaks_the_chain_at_that_entry(
 ) -> laravel::Result<()> {
     let chain = chain().await?;
     let (a, b) = (chain.pair.a.company, chain.pair.b.company);
-    let whole = chain::check(a).await?;
+    let whole = chain::check(a, &BTreeSet::new()).await?;
     assert_eq!((whole.entries, whole.erased, whole.from_before), (6, 0, 0));
     assert_eq!(whole.broken, None);
 
@@ -366,7 +366,7 @@ async fn removing_adding_and_forging_entries_is_found(_app: Application) -> lara
     let cut = format!("{}; {}", gone(e[5]), unlinked(e[5]));
     let found = after(&cut, a).await?;
     assert_eq!((found.entries, found.broken), (5, None));
-    assert_eq!(chain::check(a).await?.broken, None);
+    assert_eq!(chain::check(a, &BTreeSet::new()).await?.broken, None);
     Ok(())
 }
 
@@ -395,7 +395,7 @@ async fn an_erased_payload_keeps_the_chain(_app: Application) -> laravel::Result
     .collect::<laravel::Result<_>>()?;
     assert_eq!(left, [(true, true); 2]);
 
-    let found = chain::check(a).await?;
+    let found = chain::check(a, &BTreeSet::new()).await?;
     assert_eq!((found.broken, found.erased), (None, 2));
     assert_eq!(
         found.entries,
@@ -445,7 +445,7 @@ async fn two_companies_chains_are_apart(_app: Application) -> laravel::Result<()
     assert_eq!(ours.last().map(|l| l.position), Some(9));
 
     // Breaking A's leaves B's as it was, and the other way round.
-    let whole = chain::check(b.company).await?;
+    let whole = chain::check(b.company, &BTreeSet::new()).await?;
     assert_eq!((whole.entries, whole.broken), (3, None));
     let sql = format!(
         "UPDATE activity_log SET action = 'x' WHERE company_id = '{}'",
@@ -541,7 +541,7 @@ async fn a_documents_entries_are_linked_to_each_other(_app: Application) -> lara
             .filter(|l| l.document.is_none())
             .all(|l| l.document_previous.is_none())
     );
-    assert_eq!(chain::check(a).await?.broken, None);
+    assert_eq!(chain::check(a, &BTreeSet::new()).await?.broken, None);
     Ok(())
 }
 
@@ -597,7 +597,7 @@ async fn entries_are_linked_as_their_transaction_ends(_app: Application) -> lara
         "Firefox, 5:on Windows",
     );
     let _again = activity::record_access(a, by, Access::Viewed, chain.document, 1, &origin).await?;
-    let found = chain::check(a).await?;
+    let found = chain::check(a, &BTreeSet::new()).await?;
     assert_eq!((found.entries, found.broken), (8, None));
 
     // The console's functions write outside the guard, and link at once.
@@ -610,7 +610,7 @@ async fn entries_are_linked_as_their_transaction_ends(_app: Application) -> lara
     .scalar()
     .await?;
     assert_eq!(sent.as_deref(), Some("sent"));
-    let found = chain::check(company).await?;
+    let found = chain::check(company, &BTreeSet::new()).await?;
     assert_eq!((found.entries, found.broken), (1, None));
     Ok(())
 }
@@ -770,9 +770,9 @@ async fn a_long_chain_and_one_from_before_are_checked_whole(
         .await?;
     }
     // Exactly one read full, then one more.
-    assert_eq!(chain::check(a).await?.entries, 1000);
+    assert_eq!(chain::check(a, &BTreeSet::new()).await?.entries, 1000);
     renamed(a, pair.both.id, folder, "Last").await?;
-    let found = chain::check(a).await?;
+    let found = chain::check(a, &BTreeSet::new()).await?;
     assert_eq!(
         (found.entries, found.broken, found.began),
         (1001, None, None)
@@ -817,6 +817,8 @@ async fn the_command_says_where_and_why(app: Application) -> laravel::Result<()>
         Break::PayloadMissing,
         Break::PayloadAdded,
         Break::NotLinked,
+        Break::NotAsKept,
+        Break::CutOff,
     ];
     let names: BTreeSet<&str> = every.iter().map(|why| why.name()).collect();
     let sentences: BTreeSet<&str> = every.iter().map(|why| why.sentence()).collect();

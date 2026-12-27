@@ -38,6 +38,8 @@ fn web() -> Application {
             ("ORIGINALS_SECRET_ACCESS_KEY", ""),
             ("ORIGINALS_READ_ACCESS_KEY_ID", "dev-web-originals"),
             ("ORIGINALS_READ_SECRET_ACCESS_KEY", "dev-web-originals"),
+            ("DIGESTS_ACCESS_KEY_ID", "dev-web-digests"),
+            ("DIGESTS_SECRET_ACCESS_KEY", "dev-web-digests"),
         ])
         .create()
 }
@@ -207,6 +209,16 @@ async fn the_web_apps_keys_start_uploads_read_checked_files_and_nothing_else(
     may_do_nothing_in(&reader, QUARANTINE, &[]).await;
     for bucket in OTHERS {
         may_do_nothing_in(&reader, bucket, &[]).await;
+    }
+    // It adds a digest and lists them, and can take none away (W5.2).
+    let digests = storage.digests()?;
+    for bucket in [ORIGINALS, QUARANTINE].into_iter().chain(OTHERS) {
+        let may: &[&str] = if bucket == "recordant-digests" {
+            &["put", "start", "versions"]
+        } else {
+            &[]
+        };
+        may_do_nothing_in(&digests, bucket, may).await;
     }
     let key = storage.quarantine()?;
     may_do_nothing_in(&key, ORIGINALS, &[]).await;

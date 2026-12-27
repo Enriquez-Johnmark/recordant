@@ -37,6 +37,12 @@ fn schedule(schedule: &mut Schedule) {
         .command("security:forget-old")
         .daily_at("18:20")
         .on_one_runner();
+    // 02:40 in Manila (W5.2, D-197).
+    schedule
+        .command("activity:verify --keep")
+        .daily_at("18:40")
+        .without_overlapping()
+        .on_one_runner();
     // 03:10 in Manila (W3.1, D-188).
     schedule
         .command("storage:sweep")

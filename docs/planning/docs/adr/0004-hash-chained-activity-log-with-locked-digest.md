@@ -1,6 +1,6 @@
 # 0004 — Hash-chained Activity log with a locked daily Log digest
 
-**Status:** Accepted, 2026-10-21. Decisions D-060, D-061, D-062, D-063 (also D-029, D-084, D-101). Updated 2026-12-09 (D-121, D-128): wording for the standalone app on PostgreSQL; the rules are unchanged. Updated 2026-12-22 (D-161): entries are chained as their transaction ends, not by a job afterwards.
+**Status:** Accepted, 2026-10-21. Decisions D-060, D-061, D-062, D-063 (also D-029, D-084, D-101). Updated 2026-12-09 (D-121, D-128): wording for the standalone app on PostgreSQL; the rules are unchanged. Updated 2026-12-22 (D-161): entries are chained as their transaction ends, not by a job afterwards. Updated 2026-12-27 (D-197): the digest and the nightly check are built; the lock is not yet tried on real storage.
 
 ## Context
 
@@ -29,7 +29,7 @@ Clients need to show who touched a record and that it hasn't changed since arriv
 **Bad:**
 - Needs separate database users and triggers created by our migrations. Framework support is unproven until the spike (D-122, OQ-034).
 - Saves in one company briefly take turns while their entries are chained.
-- Until the daily digest runs (W5.2), a rewrite of the whole chain, or the removal of its newest entries, is not detected.
+- A rewrite of the whole chain, or the removal of its newest entries, shows only against a digest (W5.2). What someone with full access to the database does to the entries of the last day, before that night's digest, does not show.
 - Exit deletion and payload redaction need a controlled way past the insert-only rule (R21 §8.2, decision 3); solved by a separate purge database user (D-101).
 - Digests already written can never be changed or removed early.
 - A partial-day gap after a restore can be checked only for internal consistency.

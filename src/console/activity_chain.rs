@@ -4,14 +4,24 @@
 //! company, named by its id, or all of them. It names the
 //! first entry that does not fit and why, never what an entry says, leaves a
 //! row in our Security log for each company whose chain is broken, and then
-//! ends with 1. Running it every night, and the alert, are W5.2's.
+//! ends with 1.
+//!
+//! It also compares each chain with the digests kept outside the database.
+//! Every night the scheduler runs it with `--keep`, which then keeps today's
+//! and has us told of trouble (W5.2, D-197).
 
+use std::collections::BTreeSet;
+
+use laravel::config::Section;
 use laravel::console::{Console, command};
 use laravel::db;
 use laravel::str::Ulid;
 
-use crate::chain::{self, Checked};
+use crate::alerts::{self, Alerts};
+use crate::chain::{self, Checked, Kept};
+use crate::digests;
 use crate::security::{self, Event, Reason};
+use crate::storage::Storage;
 
 #[derive(db::FromRow)]
 struct Company {
@@ -19,11 +29,35 @@ struct Company {
     name: String,
 }
 
+/// Check a company's chain, also with its digests where this process may
+/// read them, and with `keep` add today's when all of it holds.
+async fn look(storage: &Storage, company: Ulid, keep: bool) -> laravel::Result<Checked> {
+    let kept = if storage.digests().is_ok() {
+        digests::of(storage, company).await?
+    } else {
+        BTreeSet::new()
+    };
+    let checked = chain::check(company, &kept).await?;
+    if let (true, None, Some(hash)) = (keep, checked.broken, &checked.last) {
+        let now = Kept {
+            entries: checked.entries,
+            hash: hash.clone(),
+        };
+        digests::keep(storage, company, &now).await?;
+    }
+    Ok(checked)
+}
+
 /// Check that no Activity log entry was changed or removed since it was written.
 #[command("activity:verify")]
 pub async fn verify(
     /// The company's id; every company when left out.
     company: Option<String>,
+    /// Then keep today's digest outside the database, and tell us of trouble.
+    #[arg(long)]
+    keep: bool,
+    storage: Section<Storage>,
+    to: Section<Alerts>,
     console: &mut Console,
 ) -> laravel::Result<u8> {
     let companies = db::query!(
@@ -38,9 +72,21 @@ pub async fn verify(
         return Ok(1);
     }
 
-    let mut broken = 0;
+    if storage.digests().is_err() {
+        console.warn("This process has no keys for the digests outside the database, so the chains are not compared with them.");
+    }
+    let (mut broken, mut unfinished) = (0, 0);
     for Company { id, name } in &companies {
-        let checked = chain::check(*id).await?;
+        let checked = match look(&storage, *id, keep).await {
+            Ok(checked) => checked,
+            // One company's trouble keeps no other from its check.
+            Err(error) => {
+                unfinished += 1;
+                console.error(format!("{name} ({id}): NOT FINISHED: {error:#}."));
+                laravel::report(error);
+                continue;
+            }
+        };
         let Some(first) = checked.broken else {
             console.line(format!("{name} ({id}): {}", found(&checked)?));
             continue;
@@ -62,11 +108,22 @@ pub async fn verify(
         })
         .await?;
     }
+    if keep && company.is_none() {
+        alerts::look_at_activity_logs(&to.to, broken > 0, unfinished > 0).await?;
+    }
+    if unfinished > 0 {
+        console.error(format!(
+            "{unfinished} of {} not finished.",
+            many(companies.len(), "check", "checks")
+        ));
+    }
     if broken > 0 {
         console.error(format!(
             "{broken} of {} broken. Keep the database as it is and find out why.",
             many(companies.len(), "chain", "chains")
         ));
+    }
+    if broken + unfinished > 0 {
         return Ok(1);
     }
     console.success(format!(

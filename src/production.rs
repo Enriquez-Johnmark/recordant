@@ -235,6 +235,10 @@ fn web_server(config: &Config, asked: &mut Asked) {
         "ORIGINALS_READ_ACCESS_KEY_ID and ORIGINALS_READ_SECRET_ACCESS_KEY must be set: without them nobody can download a file.",
     );
     asked.wrong(
+        !has_key(storage.digests_key.as_ref(), storage.digests_secret.as_ref()),
+        "DIGESTS_ACCESS_KEY_ID and DIGESTS_SECRET_ACCESS_KEY must be set: without them nothing outside the database shows that an Activity log was changed.",
+    );
+    asked.wrong(
         config.section::<Alerts>().to.is_empty(),
         "ALERTS_TO must hold our own addresses: nobody would know that files wait, or that the virus scanner is down.",
     );

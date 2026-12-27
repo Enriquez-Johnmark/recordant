@@ -149,7 +149,7 @@ Set `TRUSTED_PROXIES` to the load balancer's addresses: the sign-in limits and b
 REQUIRE_STORAGE=1 REQUIRE_TOOLS=1 REQUIRE_ANTIVIRUS=1 cargo test --locked
 ```
 
-732 Rust tests, 132 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
+738 Rust tests, 132 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -397,6 +397,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/http/middleware/headers.rs` | What every answer tells the browser to refuse (Q6, D-170): scripts that are not ours, sending to other sites, frames, and keeping a copy |
 | `src/console/mod.rs`, `src/console/retention.rs` | What runs every night, and `security:forget-old`, which deletes Security log rows past their 2 years (W5.5, D-168) |
 | `src/chain.rs`, `src/console/activity_chain.rs` | The Activity log's hash chain (W5.1, D-161): the database links each entry to the one before it, and `activity:verify [company]` checks one company's chain, or every company's, names the first entry that was changed, removed or added, and ends with 1 |
+| `src/digests.rs` | The daily digest of each company's Activity log (W5.2, D-197): `activity:verify --keep`, every night, compares each chain with the fingerprints kept in locked storage and adds today's |
 | `src/saved_filters.rs` | Saved filters of a Folder's list (W2.12, D-160): the built-in ones, and those people save and may share with the company; each viewer gets their own list and count |
 | `src/signatures.rs` | Whether a PDF holds a digital signature (W2.11, D-159): the worker's job asks while it reads the file, and the answer stays with the Original file |
 | `resources/js/lib/uploader.ts`, `uploads.ts` | Browser side of the resumable upload: sending one file, and carrying on by itself on every page |

@@ -44,6 +44,12 @@ KEYS = {
     "web-originals": {
         "recordant-originals/*": ["GetObject"],
     },
+    # Adds the fingerprints of the Activity log and lists them (W5.2,
+    # D-197). It can take none away, and the bucket lets nobody do so.
+    "web-digests": {
+        "recordant-digests": ["ListBucketVersions", "GetBucketObjectLockConfiguration"],
+        "recordant-digests/*": ["PutObject"],
+    },
     "worker-originals": {
         # Also reads how long the bucket keeps what is removed.
         "recordant-originals": [

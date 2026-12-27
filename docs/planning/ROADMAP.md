@@ -102,7 +102,7 @@ These come from decisions and are not repeated on each item.
 | 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | Done: W2.1–W2.13 |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | In progress: open since 2026-12-23, on free tools (D-187). What needs real AWS storage, a separate server or staging waits |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
-| 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1, W5.3 and W5.4 are done, and the retention half of W5.5) |
+| 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1, W5.3 and W5.4 are done, W5.2 but for real storage, and the retention half of W5.5) |
 | 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | In progress (W6.1 and W6.2 are done, before Stage 3 by the owner's choice; W6.4 is done; W6.3 is built except its search filters, which wait for W4.6) |
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice) |
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
@@ -287,7 +287,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
 | [W5.1](#w51--hash-chain) | Hash chain | F5.7 | W2.4 | Done |
-| [W5.2](#w52--log-digest-and-nightly-verification) | Log digest and nightly verification | F5.8 | W5.1, W3.1 | Pending |
+| [W5.2](#w52--log-digest-and-nightly-verification) | Log digest and nightly verification | F5.8 | W5.1, W3.1 | Partly done |
 | [W5.3](#w53--fixity-checks) | Fixity checks | F5.9 | W3.3 | Done |
 | [W5.4](#w54--activity-page) | Activity page | F5.10 | W2.4, W2.9 | Done |
 | [W5.5](#w55--security-log-copy-and-retention) | Security log copy and retention | F5.11, F5.12 | W1.10 | Partly done |
@@ -1468,17 +1468,19 @@ Goal: a tamper-evident log and fixity checks. The log writer itself was built in
 
 #### W5.2 — Log digest and nightly verification
 
-**Status:** Pending · **Features:** F5.8 · **Decisions:** D-061 · **Depends on:** W5.1, W3.1
+**Status:** Partly done, 2026-12-27: built and tested on the stand-in for S3; the lock on real storage waits for an AWS account (CT-08, D-187) · **Features:** F5.8 · **Decisions:** D-061, D-197 · **Depends on:** W5.1, W3.1
 
 **Objective:** A daily fingerprint of each company's log is kept where we can't change it.
 
 **Scope:** a daily digest written to locked (object-lock) storage; nightly verification of each chain against its digests; an alert on any mismatch.
 
 **Acceptance criteria**
-- [ ] A digest object can't be deleted or overwritten during its lock period (tested on real storage).
-- [ ] A broken chain raises an alert the next night.
+- [ ] A digest object can't be deleted or overwritten during its lock period (tested on real storage). On the stand-in it holds (`nobody_removes_or_changes_a_digest`). **Waits for an AWS account.**
+- [x] A broken chain raises an alert the next night (`a_rewritten_log_shows_against_its_digest`).
 
-**Tests:** infrastructure test; job tests.
+**Built:** `src/digests.rs`, and `activity:verify --keep`, which the scheduler runs every night: it checks each chain, compares it with every digest in the locked bucket, keeps today's and has us told of trouble.
+
+**Tests:** `tests/digests.rs`, `tests/storage.rs` (what the key may do).
 
 #### W5.3 — Fixity checks
 

@@ -25,6 +25,7 @@ from moto.core.authorization import ActionAuthenticatorMixin
 from moto.iam.access_control import S3IAMRequest
 from moto.iam.models import iam_backends
 from moto.s3.exceptions import S3AccessDeniedError
+from moto.s3.responses import ACTION_MAP
 from moto.server import ThreadedMotoServer, main
 
 import storage_layout
@@ -70,6 +71,8 @@ def check_signed_addresses_too(self, iam_request_cls, resource="*"):
 
 
 ActionAuthenticatorMixin._authenticate_and_authorize_action = check_signed_addresses_too
+# moto takes a question about a bucket's lock for one about what is in it.
+ACTION_MAP["BUCKET"]["GET"]["object-lock"] = "GetBucketObjectLockConfiguration"
 
 # Set up on a port of its own; both serve the same storage.
 setup = ThreadedMotoServer(ip_address="127.0.0.1", port=0, verbose=False)
@@ -92,6 +95,19 @@ iam.put_user_policy(
     UserName="tests-quarantine", PolicyName="storage", PolicyDocument=json.dumps(storage_layout.policy(both))
 )
 iam.create_access_key(UserName="tests-quarantine")
+# Someone who may do more with the digests than we ever may (W5.2), so that
+# what stops them is the lock itself.
+everything = ["ListBucketVersions", "GetBucketObjectLockConfiguration", "PutObject", "GetObject", "DeleteObject"]
+everything += ["DeleteObjectVersion", "BypassGovernanceRetention"]
+iam.create_user(UserName="tests-digests")
+iam.put_user_policy(
+    UserName="tests-digests",
+    PolicyName="storage",
+    PolicyDocument=json.dumps(
+        storage_layout.policy({f"{name}{of}": everything for name in ("recordant-digests", "recordant-ledger") for of in ("", "/*")})
+    ),
+)
+iam.create_access_key(UserName="tests-digests")
 for user in iam_backends[DEFAULT_ACCOUNT_ID]["aws"].users.values():
     (key,) = user.access_keys
     key.access_key_id = key.secret_access_key = f"dev-{user.name}"

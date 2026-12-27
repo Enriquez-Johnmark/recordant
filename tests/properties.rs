@@ -544,7 +544,7 @@ async fn any_one_change_to_the_log_is_found(_app: Application) -> laravel::Resul
                 .await?;
             }
             let count = written.len();
-            let whole = chain::check(a).await?;
+            let whole = chain::check(a, &BTreeSet::new()).await?;
             ensure(whole.broken.is_none() && whole.entries == i64::try_from(count)?, || {
                 format!("untouched, {whole:?}")
             })?;
@@ -558,7 +558,7 @@ async fn any_one_change_to_the_log_is_found(_app: Application) -> laravel::Resul
                 .map(drop)
             })
             .await?;
-            let found = chain::check(a).await?.broken.and_then(|broken| broken.position);
+            let found = chain::check(a, &BTreeSet::new()).await?.broken.and_then(|broken| broken.position);
             ensure(found == Some(i64::try_from(at)?), || {
                 format!("stopped at {found:?}, not {at}")
             })

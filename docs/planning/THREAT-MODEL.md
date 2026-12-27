@@ -72,6 +72,7 @@ The lines nothing crosses unchecked: browser to app; app to database, as `record
 | An admin opens a Confidential folder unnoticed | They must add themselves, or give someone a role that opens it; the people who manage it are told by email | `tests/confidential_pages.rs`, `tests/confidential_notices.rs` |
 | Giving oneself more rights | Nobody changes their own role; role changes need the password again and are logged | `tests/roles.rs`, `tests/roles_page.rs` |
 | Hiding what was done | Entries are written with the change or the change fails; the app can neither alter nor delete them; each is chained to the one before | `tests/hash_chain.rs`, `only_one_function_adds_to_each_log`, `the_app_deletes_and_blanks_nothing_directly` |
+| Someone with full access to the database rewrites a whole log, or cuts off its end | Every night each log is compared with fingerprints kept in storage that locks them for 10 years, and we are told | `a_rewritten_log_shows_against_its_digest`, `nobody_removes_or_changes_a_digest` |
 | Deleting for good by mistake or in anger | Trash first; then an admin who manages the Folder, the password again, and a reason that stays | `a_permanent_delete_needs_all_of_it` |
 | Two people at the same moment slip past a rule | Such changes take turns | `scripts/large/at-once.cjs` |
 
@@ -119,7 +120,7 @@ Each belongs to the item that builds it, and is checked in Gate A.
 | Access logs leave out the addresses under `/invitations/` and `/reset-password/` | Such an address is the key itself until it is used | W7.7 |
 | A limit on requests for each address, before the app | Pages for signed-in people have no limit of their own | W7.7 |
 | Files are opened by tools shut away from the rest | A file made to break its reader is then alone with it | W3.4 |
-| The outside copy of both logs, and a daily digest | An operator with the database's owner login could still rewrite it | W5.2, W5.5 |
+| The outside copy of the Security log | An operator with the database's owner login could rewrite it | W5.5 |
 | Backups encrypted, their keys elsewhere, and restores tried | A backup is the whole database | W7.5 |
 
 ## 5. Accepted for now
@@ -130,3 +131,4 @@ Each belongs to the item that builds it, and is checked in Gate A.
 | Someone with an account can start many uploads | They are known, each is recorded under their name, and unfinished ones go with W3.3 |
 | Inline styles are allowed by the content policy | The notification library needs them; scripts stay ours alone (D-170) |
 | Someone who may open a Document can photograph the screen | No software stops it; the Activity log says who opened it |
+| Someone with full access to the database can change the Activity log's entries of the last day | A digest is kept every night; one every hour would leave a gap too, that only our own staff could use (D-197) |

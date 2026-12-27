@@ -15,6 +15,7 @@ pub mod contact_import;
 pub mod contacts;
 pub mod csv;
 pub mod details;
+pub mod digests;
 pub mod document_list;
 pub mod document_types;
 pub mod duplicates;
