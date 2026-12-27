@@ -1,0 +1,41 @@
+CERTIFICATE OF DELETION
+
+Company:          {name}
+Registered name:  {legal_name}
+Our number:       {id}
+Contract ended:   {ended}
+Records deleted:  {deleted}
+
+All times are Philippine time.
+
+WHAT WAS DELETED
+
+Every record the company kept in Recordant, from every system in use:
+
+  Documents:              {documents}
+  Versions and files:     {versions}
+  Contacts:               {contacts}
+  Projects:               {projects}
+  People with access:     {people}
+  Activity log entries:   {log_entries}
+
+With them went the Folders, the Document types, the Links, the settings, the
+invitations, and every stored copy of every file, earlier copies included.
+Accounts of people who worked in no other company were emptied: their names,
+email addresses and ways to sign in are gone.
+
+We looked for what might be left after deleting, and found nothing.
+
+WHAT IS LEFT, AND UNTIL WHEN
+
+- Backups. They are locked, so that nobody can delete them early, ourselves
+  included. The last one that holds any of these records expires by
+  {backups}, which is {backup_days} days after the records were deleted.
+  Should we have to restore a backup before then, these records are deleted
+  again before anyone can sign in.
+- Our Security log: when someone signed in and from which address, by number
+  and without a name. Each entry is deleted when it is 2 years old. It holds
+  nothing from the company's documents.
+- Fingerprints of the company's Activity log, kept for 10 years. They are
+  numbers from which nothing of the log can be read.
+- The company's name and the dates above, as our record of this deletion.

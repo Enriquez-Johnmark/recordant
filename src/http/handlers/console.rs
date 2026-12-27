@@ -14,7 +14,7 @@ use serde::Serialize;
 
 use crate::models::User;
 use crate::security::{self, Event};
-use crate::{invitations, reentry};
+use crate::{invitations, leaving, reentry};
 
 /// One company as the console lists it: its own record, counts and sizes.
 #[derive(Serialize, db::FromRow)]
@@ -33,6 +33,10 @@ pub struct CompanyRow {
     admin_invited_until: Option<String>,
     /// Whether that link has passed its 7 days, by the app's clock.
     admin_invitation_expired: bool,
+    /// Until when its people can read its records, its contract having
+    /// ended, and since when they are deleted (W7.3).
+    readable_until: Option<String>,
+    deleted_at: Option<String>,
 }
 
 #[laravel::input]
@@ -50,13 +54,16 @@ pub struct NewCompany {
 
 pub async fn companies(_staff: Authenticated<User>) -> laravel::Result<Page> {
     let now = i64::try_from(crate::mfa::now()).unwrap_or(i64::MAX);
+    let days = i32::try_from(leaving::DAYS).unwrap_or(i32::MAX);
     let companies = db::query!(
         "SELECT id, name, legal_name, tin, status,
                 to_char(suspended_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS suspended_at,
                 to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
                 members, stored_bytes,
                 to_char(a.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS admin_invited_until,
-                coalesce(a.expires_at <= to_timestamp({now}), false) AS admin_invitation_expired
+                coalesce(a.expires_at <= to_timestamp({now}), false) AS admin_invitation_expired,
+                to_char(leaving_at AT TIME ZONE 'UTC' + make_interval(days => {days}), 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS readable_until,
+                to_char(deleted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS deleted_at
          FROM console_companies() c
          LEFT JOIN console_admin_invitations() a ON a.company_id = c.id
          ORDER BY lower(c.name), c.id"
@@ -147,6 +154,47 @@ async fn set_status(staff: &User, company: Ulid, status: &str) -> laravel::Resul
             "The company is active again. Its people can sign in."
         } else {
             "The company is suspended. Its people cannot sign in; its records are kept."
+        },
+    )?;
+    Ok(Redirect::to("/console"))
+}
+
+/// The end of a company's contract (W7.3, D-200): nobody can change its
+/// records any more, and in 30 days they are deleted, so it needs a password
+/// re-entry. Taking it back does not.
+pub async fn end_contract(
+    staff: Authenticated<User>,
+    session: Session,
+    Params(company): Params<Ulid>,
+) -> laravel::Result<Redirect> {
+    reentry::require(&session)?;
+    set_leaving(&staff, company, true).await
+}
+
+pub async fn continue_contract(
+    staff: Authenticated<User>,
+    Params(company): Params<Ulid>,
+) -> laravel::Result<Redirect> {
+    set_leaving(&staff, company, false).await
+}
+
+async fn set_leaving(staff: &User, company: Ulid, ends: bool) -> laravel::Result<Redirect> {
+    if !leaving::set(company, ends).await? {
+        laravel::abort!(404);
+    }
+    let staff = staff.id;
+    security::record(if ends {
+        Event::ContractEnded { staff, company }
+    } else {
+        Event::ContractContinued { staff, company }
+    })
+    .await?;
+    inertia::flash(
+        "status",
+        if ends {
+            "The contract has ended. The company's people can read and download its records for 30 days, and change nothing."
+        } else {
+            "The contract goes on. The company's people can work as before."
         },
     )?;
     Ok(Redirect::to("/console"))

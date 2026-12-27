@@ -19,7 +19,7 @@ struct Company {
 /// The company with this id, or every one; none when there is no such.
 async fn companies(id: Option<&str>) -> laravel::Result<Vec<Company>> {
     db::query!(
-        "SELECT id, name FROM console_companies() WHERE {id}::text IS NULL OR id = {id} ORDER BY name, id"
+        "SELECT id, name FROM console_companies() WHERE deleted_at IS NULL AND ({id}::text IS NULL OR id = {id}) ORDER BY name, id"
     )
     .select_as::<Company>()
     .await

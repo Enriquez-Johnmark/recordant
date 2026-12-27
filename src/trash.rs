@@ -549,7 +549,11 @@ pub async fn delete_again(company: Ulid, item: Item, category: Category) -> lara
         category,
         reason: AGAIN,
     };
-    let done = tenancy::within(company, async |tx| match item {
+    let done = tenancy::within(company, async |tx| {
+        tenancy::while_restoring(tx).await?;
+        match item {
+        // That is `leaving::delete_again`.
+        Item::Company(_) => Ok(Err(Again::Stays)),
         Item::Document(document) => {
             let Some(there) = db::query!(
                 tx,
@@ -605,6 +609,7 @@ pub async fn delete_again(company: Ulid, item: Item, category: Category) -> lara
             let keys = purge_version(tx, company, ids, why).await?;
             Ok(Ok(keys))
         }
+        }
     })
     .await?;
     let keys = match done {
@@ -615,7 +620,7 @@ pub async fn delete_again(company: Ulid, item: Item, category: Category) -> lara
         Item::Document(document) => {
             remove_document_files(company, document, keys, category).await;
         }
-        Item::Version(_) => {
+        Item::Version(_) | Item::Company(_) => {
             remove_files(company, keys, category != Category::CleanUp, None).await;
         }
     }

@@ -3,6 +3,8 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::abilities::{self, Abilities};
+use crate::leaving;
+use crate::mail::manila;
 use crate::models::User;
 use crate::projects::{self, Word};
 use crate::tenancy::{self, Named};
@@ -28,6 +30,9 @@ struct Working {
     others: Vec<Named>,
     /// What it calls its Projects (W6.2), for the sidebar and every page.
     projects: Word,
+    /// Until when its records can be read, its contract having ended (W7.3),
+    /// in Manila time. Nothing can be changed any more.
+    readable_until: Option<String>,
 }
 
 impl inertia::Middleware for HandleInertiaRequests {
@@ -51,12 +56,20 @@ impl inertia::Middleware for HandleInertiaRequests {
                 let Some((company, others)) = working else {
                     return Ok(None);
                 };
+                let (projects, ended) = tenancy::within(company.id, async |tx| {
+                    Ok((
+                        projects::word(tx).await?,
+                        leaving::since(tx, company.id).await?,
+                    ))
+                })
+                .await?;
+                let until = ended.map(leaving::last_day).transpose()?;
                 Ok(Some(Working {
                     id: company.id,
                     name: company.name,
                     others,
-                    projects: tenancy::within(company.id, async |tx| projects::word(tx).await)
-                        .await?,
+                    projects,
+                    readable_until: until.map(|until| manila(until.as_second())),
                 }))
             }
             None => Ok::<_, laravel::Error>(None),

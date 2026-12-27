@@ -16,10 +16,11 @@ use laravel::time::{Timestamp, ToSpan};
 use super::activity_chain::{Company, look, many};
 use crate::alerts::{self, Alerts};
 use crate::chain::{self, Break, Broken, Kept};
+use crate::ledger::Item;
 use crate::security::{self, Event};
 use crate::storage::Storage;
 use crate::trash::{self, Again};
-use crate::{activity, digests, ledger};
+use crate::{activity, digests, leaving, ledger};
 
 /// Keep new permanent deletes in the ledger outside the database.
 #[command("ledger:copy")]
@@ -87,9 +88,11 @@ pub async fn finish(
         .map(str::trim)
         .collect();
 
-    let companies = db::query!("SELECT id, name FROM console_companies() ORDER BY lower(name), id")
-        .select_as::<Company>()
-        .await?;
+    let companies = db::query!(
+        "SELECT id, name FROM console_companies() WHERE deleted_at IS NULL ORDER BY lower(name), id"
+    )
+    .select_as::<Company>()
+    .await?;
     let mut left = 0;
     for company in &companies {
         let Company { id, name } = company;
@@ -132,6 +135,24 @@ async fn one(
     leave: &[&str],
 ) -> laravel::Result<Finished> {
     let id = company.id;
+    // A delete is timed when it began, which may be before the backup when
+    // it was saved after.
+    let since = backup.checked_sub(1.hour())?;
+    let deletions = ledger::since(storage, id, since).await?;
+    // It had left: nothing of it stays, and there is no log to go on with.
+    if deletions
+        .iter()
+        .any(|deletion| deletion.item == Item::Company(id))
+    {
+        let deleted = leaving::delete_again(id).await?;
+        security::record(Event::RestoreFinished { company: id }).await?;
+        return Ok(Finished {
+            lost: 0,
+            deleted: usize::from(deleted),
+            stays: Vec::new(),
+        });
+    }
+
     let kept = digests::of(storage, id).await?.kept;
     let checked = chain::check(id, &kept).await?;
     // The digests from after the backup go on past the end of the log. In
@@ -162,10 +183,7 @@ async fn one(
         deleted: 0,
         stays: Vec::new(),
     };
-    // A delete is timed when it began, which may be before the backup when
-    // it was saved after.
-    let since = backup.checked_sub(1.hour())?;
-    for deletion in ledger::since(storage, id, since).await? {
+    for deletion in deletions {
         let (kind, item) = deletion.item.parts();
         let item = item.to_string();
         if leave.contains(&item.as_str()) {

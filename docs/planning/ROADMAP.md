@@ -308,7 +308,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 |---|---|---|---|---|
 | [W7.1](#w71--company-settings-and-user-admin) | Company settings and user admin | F7.1, F7.2 | W1.8 | Done |
 | [W7.2](#w72--usage-page) | Usage page | F7.3 | W4.3, W3.1 | Pending |
-| [W7.3](#w73--company-export-and-exit) | Company export and exit | F7.4, F7.5 | W6.3, W5.4 | Partly done |
+| [W7.3](#w73--company-export-and-exit) | Company export and exit | F7.4, F7.5 | W6.3, W5.4 | Done |
 | [W7.4](#w74--purge-ledger-restore-marker-and-delete-categories) | Purge ledger, restore marker and delete categories | F7.6, F7.7 | W2.10, W3.1 | Done |
 | [W7.5](#w75--backups-and-restore-checks) | Backups and restore checks | F7.8, F7.9 | W7.4, W7.7 | Pending |
 | [W7.6](#w76--alerts-and-on-call) | Alerts and on-call | F7.10, F7.11 | W3.3, W5.2, CT-09 | Pending |
@@ -1669,7 +1669,7 @@ Goal: everything needed to run our own company on Recordant. **Ends with:** Gate
 
 #### W7.3 — Company export and exit
 
-**Status:** Partly done (the export is built, before Stage 3; leaving waits for W3.1, W7.4 and W7.5) · **Features:** F7.4, F7.5 · **Decisions:** D-033, D-083, D-090, D-181 · **Depends on:** W6.3, W5.4
+**Status:** Done, 2026-12-27, on the stand-in for S3; the lawyer still reads the certificate and the periods (CT-02), and a rehearsal on real servers is W8.5 · **Features:** F7.4, F7.5 · **Decisions:** D-033, D-083, D-090, D-181, D-200 · **Depends on:** W6.3, W5.4
 
 **Objective:** A company can take all its records and leave.
 
@@ -1680,12 +1680,14 @@ Goal: everything needed to run our own company on Recordant. **Ends with:** Gate
 **Acceptance criteria**
 - [x] An export re-hashes to the stored hashes for every file. Tests: `every_file_is_there_as_it_was_accepted`, `what_is_missing_or_different_is_named_and_stops_nothing`.
 - [x] Times in the export are ISO 8601 with their offset, and the manifest names the time zone (W1.12). Tests: `every_list_is_exact_and_holds_nothing_of_another_company`, `every_file_is_there_as_it_was_accepted`.
-- [ ] After exit, the company's rows and objects are gone from live systems within 7 days (checked).
-- [ ] The certificate states the date the last backup holding the data expires.
+- [x] After exit, the company's rows and objects are gone from live systems within 7 days (checked). Tests: `all_of_it_goes_and_nothing_of_another_company`, `a_company_nobody_deleted_is_told`.
+- [x] The certificate states the date the last backup holding the data expires. Test: `all_of_it_goes_and_nothing_of_another_company`.
 
 **Built:** `company:export` (`src/console/company_export.rs`, `src/export.rs`), run on the worker for an admin of the company who asked: every Original file, every list as CSV and as JSON lines, a manifest with the size and SHA-256 of each file, and a `README.txt` that explains it, the Activity log's fingerprints included. It is in the company's Activity log and our Security log before the first file is written. How the folder reaches the client is settled with hosting (CT-08).
 
-**Tests:** `tests/company_export.rs`; the exit test on a test company comes with the exit.
+Leaving (D-200): our staff end the contract in the console, and until 30 days later the company's people read and download and change nothing, which the database refuses too; then `company:delete` (`src/leaving.rs`, `src/console/exit.rs`) deletes every row and every copy of every file, looks for what is left, and writes the certificate. `company:watch` tells us when that is late, and a restore does not bring the company back (W7.4). [EXIT-PROCEDURE.md](EXIT-PROCEDURE.md) has the steps.
+
+**Tests:** `tests/company_export.rs`, `tests/leaving.rs`, `tests/browser/leaving-flow.cjs`.
 
 #### W7.4 — Purge ledger, restore marker and delete categories
 

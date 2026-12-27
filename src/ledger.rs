@@ -29,6 +29,8 @@ pub enum Item {
     Document(Ulid),
     /// One Version; its Document stayed.
     Version(Ulid),
+    /// A whole company that left (W7.3, D-200).
+    Company(Ulid),
 }
 
 impl Item {
@@ -38,6 +40,7 @@ impl Item {
         match self {
             Self::Document(id) => ("document", id),
             Self::Version(id) => ("version", id),
+            Self::Company(id) => ("company", id),
         }
     }
 
@@ -46,6 +49,7 @@ impl Item {
         match kind {
             "document" => Some(Self::Document(id)),
             "version" => Some(Self::Version(id)),
+            "company" => Some(Self::Company(id)),
             _ => None,
         }
     }
@@ -205,7 +209,7 @@ mod tests {
     #[test]
     fn an_entrys_name_says_all_of_it() {
         let id = Ulid::from_parts(3, 4);
-        for item in [Item::Document(id), Item::Version(id)] {
+        for item in [Item::Document(id), Item::Version(id), Item::Company(id)] {
             for category in Category::ALL {
                 let deleted = Deleted {
                     at: Timestamp::constant(1_798_358_400, 0),

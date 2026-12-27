@@ -12,7 +12,7 @@ use laravel::mail;
 use laravel::str::Ulid;
 
 use crate::mail::{Alert, manila};
-use crate::tenancy;
+use crate::{leaving, tenancy};
 
 /// Who is told, on the web server.
 #[derive(Clone, Section)]
@@ -81,6 +81,8 @@ pub enum Kind {
     SecurityLogWaits,
     /// A permanent delete is not in the ledger outside the database (W7.4).
     DeletionWaits,
+    /// A company that left was not deleted in time (W7.3).
+    CompanyOverdue,
 }
 
 /// What [`look`] sees to, every minute.
@@ -106,6 +108,7 @@ impl Kind {
             Self::LogUnchecked => "log_unchecked",
             Self::SecurityLogWaits => "security_log_waits",
             Self::DeletionWaits => "deletion_waits",
+            Self::CompanyOverdue => "company_overdue",
         }
     }
 
@@ -148,6 +151,10 @@ impl Kind {
                 "Permanent deletes are not being kept outside the database",
                 "At least one permanent delete has waited more than 15 minutes for its entry in the ledger. A restore from backup would bring back what was deleted. Run the command ledger:copy: it says why.",
             ),
+            Self::CompanyOverdue => (
+                "A company that left is still there",
+                "The 30 days in which a company that left can read its records are over since 5 days, and we promise to delete them within 7. The staff console says which company. Follow the exit procedure.",
+            ),
         }
     }
 
@@ -163,6 +170,7 @@ impl Kind {
             Self::LogUnchecked => "Every Activity log was checked again",
             Self::SecurityLogWaits => "The Security log is being copied again",
             Self::DeletionWaits => "Permanent deletes are kept outside the database again",
+            Self::CompanyOverdue => "Every company that left was deleted",
         }
     }
 }
@@ -281,6 +289,16 @@ pub async fn look_at_the_ledger(to: &Recipients) -> laravel::Result<()> {
         .scalar()
         .await?;
     one(to, Kind::DeletionWaits, waits == Some(true)).await
+}
+
+/// The same for companies that left (W7.3, D-200). The scheduler runs this
+/// every day.
+///
+/// # Errors
+///
+/// As [`look`].
+pub async fn look_at_who_left(to: &Recipients) -> laravel::Result<()> {
+    one(to, Kind::CompanyOverdue, leaving::one_is_overdue().await?).await
 }
 
 async fn one(to: &Recipients, kind: Kind, wrong: bool) -> laravel::Result<()> {

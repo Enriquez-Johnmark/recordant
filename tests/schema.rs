@@ -335,17 +335,23 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge document_types: DELETE,SELECT".to_owned(),
         // Permanent delete from Trash (W2.10, D-155).
         "recordant_purge documents: DELETE,SELECT".to_owned(),
+        // A company that left (W7.3, D-200).
+        "recordant_purge fixity_checks: DELETE,SELECT".to_owned(),
+        "recordant_purge fixity_notices: DELETE,SELECT".to_owned(),
         "recordant_purge folder_grants: DELETE,SELECT".to_owned(),
         "recordant_purge folders: DELETE,SELECT".to_owned(),
+        "recordant_purge invitations: DELETE,SELECT".to_owned(),
         "recordant_purge link_types: DELETE,SELECT".to_owned(),
+        "recordant_purge memberships: DELETE,SELECT".to_owned(),
         "recordant_purge original_files: DELETE,SELECT".to_owned(),
         "recordant_purge projects: DELETE,SELECT".to_owned(),
+        "recordant_purge roles: DELETE,SELECT".to_owned(),
         "recordant_purge saved_filters: DELETE,SELECT".to_owned(),
         "recordant_purge security_copies_due: SELECT".to_owned(),
         // Only rows past their 2 years, by policy and trigger (W5.5, D-168).
         "recordant_purge security_log: DELETE".to_owned(),
         "recordant_purge sensitivity_folders: DELETE,SELECT".to_owned(),
-        "recordant_purge shared_files: SELECT".to_owned(),
+        "recordant_purge shared_files: DELETE,SELECT".to_owned(),
         "recordant_purge upload_attachments: DELETE,SELECT".to_owned(),
         "recordant_purge uploads: DELETE,SELECT".to_owned(),
         "recordant_purge version_states: DELETE,SELECT".to_owned(),
@@ -636,7 +642,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "activity_payloads.entry_id: INSERT",
             "activity_payloads.payload: INSERT",
             "companies.created_at: SELECT",
+            "companies.deleted_at: SELECT",
             "companies.id: INSERT,SELECT",
+            "companies.leaving_at: SELECT,UPDATE",
             "companies.legal_name: INSERT,SELECT",
             "companies.name: INSERT,SELECT",
             "companies.slug: INSERT,SELECT",
@@ -735,6 +743,10 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "console_invite_first_admin(character varying,character varying,text,text,text,bigint,timestamp with time zone,timestamp with time zone)",
             "console_resend_first_admin(character varying,text,bigint,timestamp with time zone,timestamp with time zone)",
             "console_set_company_status(character varying,text)",
+            // The end of a contract, and everything of a company that left
+            // once its 30 days are over (W7.3, D-200).
+            "console_set_leaving(character varying,timestamp with time zone)",
+            "delete_this_company()",
             // Keeping permanent deletes outside too (W7.4).
             "deletion_copied(character varying,character varying)",
             "deletion_waits(timestamp with time zone)",
@@ -749,6 +761,7 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "invitation_company(text)",
             // Pure checks a CHECK and a trigger call as the app (W2.3).
             "names_are_tidy(text[],integer)",
+            "people_of_this_company_alone()",
             // Permanent delete of what is in Trash (W2.10, D-155), and not
             // `blank_payloads`, which they call.
             "purge_trashed_document(character varying,boolean)",

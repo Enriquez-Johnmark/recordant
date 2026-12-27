@@ -581,6 +581,32 @@ impl Storage {
         Ok(())
     }
 
+    /// Remove whatever of a company is still in quarantine, when it has left
+    /// (W7.3).
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error; what is left is found by the next attempt.
+    pub async fn empty_quarantine(&self, folder: &Folder) -> laravel::Result<()> {
+        loop {
+            // Always from the start: what was on a page is gone after it.
+            let page = self
+                .quarantine()?
+                .list_objects_v2()
+                .bucket(&self.quarantine_bucket)
+                .prefix(folder.prefix())
+                .send()
+                .await
+                .map_err(s3_error)?;
+            if page.contents().is_empty() {
+                return Ok(());
+            }
+            for key in page.contents().iter().filter_map(|file| file.key()) {
+                self.drop_quarantined(key).await?;
+            }
+        }
+    }
+
     /// Drop the parts of an upload nobody finished; none left is not an
     /// error.
     ///

@@ -904,6 +904,18 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     (
         "POST",
+        "/console/companies/{company}/end-contract",
+        Sweep::StaffOnly,
+        None,
+    ),
+    (
+        "POST",
+        "/console/companies/{company}/continue-contract",
+        Sweep::StaffOnly,
+        None,
+    ),
+    (
+        "POST",
         "/console/companies/{company}/admin-invitation",
         Sweep::StaffOnly,
         None,
@@ -1374,6 +1386,8 @@ async fn call_as(
             "POST",
             "/console/companies/{company}/suspend"
             | "/console/companies/{company}/reactivate"
+            | "/console/companies/{company}/end-contract"
+            | "/console/companies/{company}/continue-contract"
             | "/console/companies/{company}/admin-invitation"
             | "/console/companies/{company}/admin-invitation/resend"
             | "/people/invitations/{invitation}/resend"

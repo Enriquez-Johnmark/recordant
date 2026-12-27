@@ -29,10 +29,11 @@ pub async fn run(
     reason: String,
     console: &mut Console,
 ) -> laravel::Result<u8> {
-    let name: Option<String> =
-        db::query!("SELECT name FROM console_companies() WHERE id = {company}")
-            .scalar()
-            .await?;
+    let name: Option<String> = db::query!(
+        "SELECT name FROM console_companies() WHERE deleted_at IS NULL AND id = {company}"
+    )
+    .scalar()
+    .await?;
     let (Some(name), Ok(id)) = (name, company.parse::<Ulid>()) else {
         console.error(format!("No company has the id {company}."));
         return Ok(1);

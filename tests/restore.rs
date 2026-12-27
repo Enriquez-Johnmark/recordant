@@ -87,6 +87,7 @@ async fn delete(office: &Office, item: Item, category: Category) -> laravel::Res
             trash_version(a, id, admin).await?;
             trash::delete_version(&proof, a, admin, held, id, category, why).await
         }
+        Item::Company(_) => unreachable!("tests/leaving.rs has whole companies"),
     }
 }
 

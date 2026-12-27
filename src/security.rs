@@ -244,6 +244,11 @@ pub enum Event {
         company: Ulid,
     },
 
+    /// Every record of a company that had left was deleted (W7.3, D-200).
+    CompanyDeleted {
+        company: Ulid,
+    },
+
     // Our staff (W1.1, W1.4).
     CompanyCreated {
         staff: i64,
@@ -254,6 +259,15 @@ pub enum Event {
         company: Ulid,
     },
     CompanyReactivated {
+        staff: i64,
+        company: Ulid,
+    },
+    /// The end of a company's contract, and taking it back (W7.3, D-200).
+    ContractEnded {
+        staff: i64,
+        company: Ulid,
+    },
+    ContractContinued {
         staff: i64,
         company: Ulid,
     },
@@ -399,6 +413,15 @@ impl Event {
             Self::OldRowsForgotten => Row::new("security_log.old_rows_deleted", None),
             Self::RestoreFinished { company } => {
                 Row::new("restore.finished", None).company(Some(company))
+            }
+            Self::CompanyDeleted { company } => {
+                Row::new("company.deleted", None).company(Some(company))
+            }
+            Self::ContractEnded { staff, company } => {
+                Row::new("console.contract_ended", Some(staff)).company(Some(company))
+            }
+            Self::ContractContinued { staff, company } => {
+                Row::new("console.contract_continued", Some(staff)).company(Some(company))
             }
             Self::CompanyCreated { staff, company } => {
                 Row::new("console.company_created", Some(staff)).company(Some(company))

@@ -5,6 +5,7 @@ use laravel::schedule::{self, Schedule};
 pub mod activity_chain;
 pub mod company_export;
 pub mod database_login;
+pub mod exit;
 pub mod fixity;
 pub mod production_settings;
 pub mod restore;
@@ -60,6 +61,17 @@ fn schedule(schedule: &mut Schedule) {
     schedule
         .command("storage:sweep")
         .daily_at("19:10")
+        .on_one_runner();
+    // 03:30 in Manila. A job that failed for good holds what it was for, such
+    // as an email with a name and an address, so it is not kept (W7.3, D-200).
+    schedule
+        .command("queue:flush --hours=168")
+        .daily_at("19:30")
+        .on_one_runner();
+    // 08:05 in Manila (W7.3, D-200).
+    schedule
+        .command("company:watch")
+        .daily_at("00:05")
         .on_one_runner();
     // 22:40 in Manila, when few people send files (W5.3, D-196).
     schedule

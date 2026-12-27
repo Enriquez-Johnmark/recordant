@@ -86,7 +86,8 @@ async fn guarded<T>(
         // Put the enclosing transaction back as it was (matters for nested use).
         db::query!(
             tx,
-            "SELECT set_config('role', 'none', true), set_config('app.company_id', '', true)"
+            "SELECT set_config('role', 'none', true), set_config('app.company_id', '', true),
+                    set_config('app.restoring', '', true)"
         )
         .select()
         .await?;
@@ -94,6 +95,21 @@ async fn guarded<T>(
         Ok(result)
     })
     .await
+}
+
+/// For what follows a restore from backup, in this transaction alone (W7.4):
+/// what was deleted goes again, also from a company that is leaving and
+/// otherwise read-only, or whose contract had not ended yet at the backup
+/// (W7.3, D-200).
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn while_restoring(tx: &mut Transaction<'_>) -> laravel::Result<()> {
+    db::query!(tx, "SELECT set_config('app.restoring', 'on', true)")
+        .select()
+        .await?;
+    Ok(())
 }
 
 /// Run `first` with no company set, then `then` inside [`within`] `company`,

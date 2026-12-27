@@ -8,7 +8,9 @@ use crate::http::handlers::{
     projects, reentry, relations, roles, saved_filters, scanning, switching, trash, uploads,
     verification, versions,
 };
-use crate::http::middleware::{end_long_sessions, refuse_other_companies_tabs, require_staff};
+use crate::http::middleware::{
+    end_long_sessions, read_only_while_leaving, refuse_other_companies_tabs, require_staff,
+};
 
 pub fn routes(route: &mut Router) {
     route.get("/", home::show);
@@ -120,184 +122,187 @@ pub fn routes(route: &mut Router) {
                 .get("/verify-email/{id}/{hash}", verification::verify)
                 .middleware(Throttle::per_minute(6).bucket("verification-verify"));
 
-            // Company pages only for a verified address (W1.3).
-            route.middleware(RequireVerifiedEmail).group(|route| {
-                route.get("/scanning", scanning::show);
-                route.get("/inbox", inbox::show);
-                route.post("/inbox/{document}/file", inbox::file);
-                route.post("/inbox/{document}/use-existing", inbox::use_existing);
+            // Company pages only for a verified address (W1.3), and nothing
+            // to change there for a company that is leaving (W7.3).
+            route
+                .middleware((RequireVerifiedEmail, read_only_while_leaving))
+                .group(|route| {
+                    route.get("/scanning", scanning::show);
+                    route.get("/inbox", inbox::show);
+                    route.post("/inbox/{document}/file", inbox::file);
+                    route.post("/inbox/{document}/use-existing", inbox::use_existing);
 
-                route.post("/uploads", uploads::start);
-                route.post("/documents/{document}/versions", uploads::start_version);
-                route.get("/uploads/{upload}", uploads::status);
-                route.post("/uploads/{upload}/parts", uploads::sign_parts);
-                route.post("/uploads/{upload}/complete", uploads::complete);
-                route.delete("/uploads/{upload}", uploads::abort);
-                route.post("/uploads/{upload}/accept", uploads::accept);
-                route.post("/uploads/{upload}/refuse", uploads::refuse);
+                    route.post("/uploads", uploads::start);
+                    route.post("/documents/{document}/versions", uploads::start_version);
+                    route.get("/uploads/{upload}", uploads::status);
+                    route.post("/uploads/{upload}/parts", uploads::sign_parts);
+                    route.post("/uploads/{upload}/complete", uploads::complete);
+                    route.delete("/uploads/{upload}", uploads::abort);
+                    route.post("/uploads/{upload}/accept", uploads::accept);
+                    route.post("/uploads/{upload}/refuse", uploads::refuse);
 
-                // Folders (W2.7, D-151): changes to who may open a Folder
-                // (grants, Restricted, moves) need a password re-entry.
-                route.get("/document-types", document_types::index);
-                route.post("/document-types", document_types::store);
-                route.post("/document-types/{type}", document_types::update);
-                route.post("/document-types/{type}/retired", document_types::retire);
-                route.delete("/document-types/{type}", document_types::destroy);
-                route.post(
-                    "/document-types/{type}/folder",
-                    document_types::default_folder,
-                );
-                route.post("/document-types/{type}/fields", document_types::store_field);
-                route.post(
-                    "/document-types/{type}/field-order",
-                    document_types::reorder_fields,
-                );
-                route.post(
-                    "/document-types/{type}/fields/{field}",
-                    document_types::update_field,
-                );
-                route.post(
-                    "/document-types/{type}/fields/{field}/retired",
-                    document_types::retire_field,
-                );
-                route.delete(
-                    "/document-types/{type}/fields/{field}",
-                    document_types::destroy_field,
-                );
-                // The types a Link can have (W6.3, D-179), for admins.
-                route.get("/link-types", link_types::index);
-                route.post("/link-types", link_types::store);
-                route.post("/link-types/{type}", link_types::update);
-                route.post("/link-types/{type}/retired", link_types::retire);
-                // The Folder a sensitivity label suggests (W2.6, D-157).
-                route.post("/suggested-folders", document_types::suggest_folder);
-                route.get("/contacts", contacts::index);
-                route.post("/contacts", contacts::store);
-                route.get("/contacts/find", contacts::find);
-                route.get("/contacts/deleted", contacts::deleted);
-                route.get("/contacts/import", contacts::import_page);
-                route.post("/contacts/import", contacts::import);
-                route.post("/contacts/import/check", contacts::check_import);
-                route.get("/contacts/{contact}", contacts::show);
-                route.post("/contacts/{contact}", contacts::update);
-                route.delete("/contacts/{contact}", contacts::destroy);
-                route.post("/contacts/{contact}/restore", contacts::restore);
-                route.post("/contacts/{contact}/files", uploads::start_for_contact);
-                route.get("/projects", projects::index);
-                route.post("/projects", projects::store);
-                route.get("/projects/find", projects::find);
-                route.get("/projects/deleted", projects::deleted);
-                route.post("/projects/word", projects::rename);
-                route.get("/projects/{project}", projects::show);
-                route.post("/projects/{project}", projects::update);
-                route.delete("/projects/{project}", projects::destroy);
-                route.post("/projects/{project}/restore", projects::restore);
-                route.post("/projects/{project}/files", uploads::start_for_project);
-                route.get("/folders", folders::show);
-                route.post("/folders", folders::store);
-                // Saved filters of the Folder list (W2.12, D-160).
-                route.post("/saved-filters", saved_filters::store);
-                route.post("/saved-filters/{filter}", saved_filters::update);
-                route.post("/saved-filters/{filter}/shared", saved_filters::share);
-                route.delete("/saved-filters/{filter}", saved_filters::destroy);
-                route.post("/folders/{folder}/folders", folders::store_inside);
-                route.post("/folders/{folder}/rename", folders::rename);
-                route.post("/folders/{folder}/move", folders::move_folder);
-                route.post("/folders/{folder}/restricted", folders::restrict);
-                route.post("/folders/{folder}/confidential", folders::confidential);
-                route.post("/folders/{folder}/admins", folders::add_myself);
-                route.delete("/folders/{folder}", folders::destroy);
-                route.post("/folders/{folder}/grants", folders::grant);
-                route.delete("/folders/{folder}/grants/{grant}", folders::revoke);
+                    // Folders (W2.7, D-151): changes to who may open a Folder
+                    // (grants, Restricted, moves) need a password re-entry.
+                    route.get("/document-types", document_types::index);
+                    route.post("/document-types", document_types::store);
+                    route.post("/document-types/{type}", document_types::update);
+                    route.post("/document-types/{type}/retired", document_types::retire);
+                    route.delete("/document-types/{type}", document_types::destroy);
+                    route.post(
+                        "/document-types/{type}/folder",
+                        document_types::default_folder,
+                    );
+                    route.post("/document-types/{type}/fields", document_types::store_field);
+                    route.post(
+                        "/document-types/{type}/field-order",
+                        document_types::reorder_fields,
+                    );
+                    route.post(
+                        "/document-types/{type}/fields/{field}",
+                        document_types::update_field,
+                    );
+                    route.post(
+                        "/document-types/{type}/fields/{field}/retired",
+                        document_types::retire_field,
+                    );
+                    route.delete(
+                        "/document-types/{type}/fields/{field}",
+                        document_types::destroy_field,
+                    );
+                    // The types a Link can have (W6.3, D-179), for admins.
+                    route.get("/link-types", link_types::index);
+                    route.post("/link-types", link_types::store);
+                    route.post("/link-types/{type}", link_types::update);
+                    route.post("/link-types/{type}/retired", link_types::retire);
+                    // The Folder a sensitivity label suggests (W2.6, D-157).
+                    route.post("/suggested-folders", document_types::suggest_folder);
+                    route.get("/contacts", contacts::index);
+                    route.post("/contacts", contacts::store);
+                    route.get("/contacts/find", contacts::find);
+                    route.get("/contacts/deleted", contacts::deleted);
+                    route.get("/contacts/import", contacts::import_page);
+                    route.post("/contacts/import", contacts::import);
+                    route.post("/contacts/import/check", contacts::check_import);
+                    route.get("/contacts/{contact}", contacts::show);
+                    route.post("/contacts/{contact}", contacts::update);
+                    route.delete("/contacts/{contact}", contacts::destroy);
+                    route.post("/contacts/{contact}/restore", contacts::restore);
+                    route.post("/contacts/{contact}/files", uploads::start_for_contact);
+                    route.get("/projects", projects::index);
+                    route.post("/projects", projects::store);
+                    route.get("/projects/find", projects::find);
+                    route.get("/projects/deleted", projects::deleted);
+                    route.post("/projects/word", projects::rename);
+                    route.get("/projects/{project}", projects::show);
+                    route.post("/projects/{project}", projects::update);
+                    route.delete("/projects/{project}", projects::destroy);
+                    route.post("/projects/{project}/restore", projects::restore);
+                    route.post("/projects/{project}/files", uploads::start_for_project);
+                    route.get("/folders", folders::show);
+                    route.post("/folders", folders::store);
+                    // Saved filters of the Folder list (W2.12, D-160).
+                    route.post("/saved-filters", saved_filters::store);
+                    route.post("/saved-filters/{filter}", saved_filters::update);
+                    route.post("/saved-filters/{filter}/shared", saved_filters::share);
+                    route.delete("/saved-filters/{filter}", saved_filters::destroy);
+                    route.post("/folders/{folder}/folders", folders::store_inside);
+                    route.post("/folders/{folder}/rename", folders::rename);
+                    route.post("/folders/{folder}/move", folders::move_folder);
+                    route.post("/folders/{folder}/restricted", folders::restrict);
+                    route.post("/folders/{folder}/confidential", folders::confidential);
+                    route.post("/folders/{folder}/admins", folders::add_myself);
+                    route.delete("/folders/{folder}", folders::destroy);
+                    route.post("/folders/{folder}/grants", folders::grant);
+                    route.delete("/folders/{folder}/grants/{grant}", folders::revoke);
 
-                // A filed Document (W2.13, D-158): its page, for View on its
-                // Folder, which shows what the person's level allows.
-                route.get("/documents/{document}", documents::show);
-                route.post("/documents/{document}/move", documents::move_to);
-                // Details after filing (W2.5, D-156): Contribute on the Folder.
-                route.post("/documents/{document}/details", documents::update_details);
-                // Related documents (W9.2, D-166): Contribute on one of the
-                // two, and View on the other.
-                route.get("/documents/{document}/related", relations::choices);
-                route.post("/documents/{document}/related", relations::store);
-                route.delete(
-                    "/documents/{document}/related/{relation}",
-                    relations::destroy,
-                );
-                // Links to Contacts and Projects (W6.3, D-179): Contribute.
-                route.post("/documents/{document}/links", links::store);
-                route.delete("/documents/{document}/links/{link}", links::destroy);
+                    // A filed Document (W2.13, D-158): its page, for View on its
+                    // Folder, which shows what the person's level allows.
+                    route.get("/documents/{document}", documents::show);
+                    route.post("/documents/{document}/move", documents::move_to);
+                    // Details after filing (W2.5, D-156): Contribute on the Folder.
+                    route.post("/documents/{document}/details", documents::update_details);
+                    // Related documents (W9.2, D-166): Contribute on one of the
+                    // two, and View on the other.
+                    route.get("/documents/{document}/related", relations::choices);
+                    route.post("/documents/{document}/related", relations::store);
+                    route.delete(
+                        "/documents/{document}/related/{relation}",
+                        relations::destroy,
+                    );
+                    // Links to Contacts and Projects (W6.3, D-179): Contribute.
+                    route.post("/documents/{document}/links", links::store);
+                    route.delete("/documents/{document}/links/{link}", links::destroy);
 
-                // Version states (W2.2, D-150): Manage on the Document's
-                // Folder marks a Version Official or withdraws the Official.
-                route.post("/versions/{version}/official", versions::mark_official);
-                route.post("/versions/{version}/withdraw", versions::withdraw);
-                // Its revision label and issue status (W2.6, D-157).
-                route.post("/versions/{version}/labels", versions::label);
-                // The file itself (W3.6, D-192), for a role with `download`.
-                // By the Version's number: someone with View is never told
-                // its key.
-                route.get(
-                    "/documents/{document}/versions/{number}/download",
-                    versions::download,
-                );
+                    // Version states (W2.2, D-150): Manage on the Document's
+                    // Folder marks a Version Official or withdraws the Official.
+                    route.post("/versions/{version}/official", versions::mark_official);
+                    route.post("/versions/{version}/withdraw", versions::withdraw);
+                    // Its revision label and issue status (W2.6, D-157).
+                    route.post("/versions/{version}/labels", versions::label);
+                    // The file itself (W3.6, D-192), for a role with `download`.
+                    // By the Version's number: someone with View is never told
+                    // its key.
+                    route.get(
+                        "/documents/{document}/versions/{number}/download",
+                        versions::download,
+                    );
 
-                // Trash (W2.10, D-155): moving a Document or one Version
-                // there and back; deleting it permanently is for admins, with
-                // a re-entry.
-                route.get("/trash", trash::show);
-                route.post("/documents/{document}/trash", trash::trash_document);
-                route.post("/versions/{version}/trash", trash::trash_version);
-                route.post(
-                    "/trash/documents/{document}/restore",
-                    trash::restore_document,
-                );
-                route.post("/trash/versions/{version}/restore", trash::restore_version);
-                route.delete("/trash/documents/{document}", trash::destroy_document);
-                route.delete("/trash/versions/{version}", trash::destroy_version);
+                    // Trash (W2.10, D-155): moving a Document or one Version
+                    // there and back; deleting it permanently is for admins, with
+                    // a re-entry.
+                    route.get("/trash", trash::show);
+                    route.post("/documents/{document}/trash", trash::trash_document);
+                    route.post("/versions/{version}/trash", trash::trash_version);
+                    route.post(
+                        "/trash/documents/{document}/restore",
+                        trash::restore_document,
+                    );
+                    route.post("/trash/versions/{version}/restore", trash::restore_version);
+                    route.delete("/trash/documents/{document}", trash::destroy_document);
+                    route.delete("/trash/versions/{version}", trash::destroy_version);
 
-                // The Activity page (W5.4, D-162), for admins; the export also
-                // needs `export` and a password re-entry.
-                route.get("/activity", activity::show);
-                route
-                    .post("/activity/export", activity::export)
-                    .middleware(Throttle::per_minute(10).bucket("activity-export"));
+                    // The Activity page (W5.4, D-162), for admins; the export also
+                    // needs `export` and a password re-entry.
+                    route.get("/activity", activity::show);
+                    route
+                        .post("/activity/export", activity::export)
+                        .middleware(Throttle::per_minute(10).bucket("activity-export"));
 
-                // People (W1.4, D-145): admins invite. Sending counts toward
-                // 20 an hour per person in the handler, not in a throttle,
-                // so a refused form does not count.
-                route.get("/people", people::show);
-                route.post("/people/invitations", people::invite);
-                route.post("/people/invitations/{invitation}/resend", people::resend);
-                route.delete("/people/invitations/{invitation}", people::cancel);
-                // The members, their roles and the company's settings (W7.1,
-                // D-165): admins, with a password re-entry for each change.
-                route.post("/people/{member}/role", people::change_role);
-                route.post("/people/{member}/deactivated", people::set_deactivated);
-                route.post("/people/{member}/two-step-reset", people::reset_two_step);
-                route.get("/roles", roles::index);
-                route.post("/roles", roles::store);
-                route.post("/roles/{role}", roles::update);
-                route.delete("/roles/{role}", roles::destroy);
-                route.get("/company-settings", company_settings::show);
-                route.post("/company-settings", company_settings::update);
+                    // People (W1.4, D-145): admins invite. Sending counts toward
+                    // 20 an hour per person in the handler, not in a throttle,
+                    // so a refused form does not count.
+                    route.get("/people", people::show);
+                    route.post("/people/invitations", people::invite);
+                    route.post("/people/invitations/{invitation}/resend", people::resend);
+                    route.delete("/people/invitations/{invitation}", people::cancel);
+                    // The members, their roles and the company's settings (W7.1,
+                    // D-165): admins, with a password re-entry for each change.
+                    route.post("/people/{member}/role", people::change_role);
+                    route.post("/people/{member}/deactivated", people::set_deactivated);
+                    route.post("/people/{member}/two-step-reset", people::reset_two_step);
+                    route.get("/roles", roles::index);
+                    route.post("/roles", roles::store);
+                    route.post("/roles/{role}", roles::update);
+                    route.delete("/roles/{role}", roles::destroy);
+                    route.get("/company-settings", company_settings::show);
+                    route.post("/company-settings", company_settings::update);
 
-                // Switching company (W1.5, D-146): a fresh second step each
-                // time. Wrong answers share sign-in's five a minute and count
-                // toward its lockout.
-                route.get("/companies/{company}/switch", switching::show);
-                route.post("/companies/{company}/switch", switching::verify_code);
-                route
-                    .post(
-                        "/companies/{company}/switch/passkey/options",
-                        switching::passkey_options,
-                    )
-                    .middleware(Throttle::per_minute(20).bucket("passkey-options"));
-                route.post(
-                    "/companies/{company}/switch/passkey",
-                    switching::verify_passkey,
-                );
-            });
+                    // Switching company (W1.5, D-146): a fresh second step each
+                    // time. Wrong answers share sign-in's five a minute and count
+                    // toward its lockout.
+                    route.get("/companies/{company}/switch", switching::show);
+                    route.post("/companies/{company}/switch", switching::verify_code);
+                    route
+                        .post(
+                            "/companies/{company}/switch/passkey/options",
+                            switching::passkey_options,
+                        )
+                        .middleware(Throttle::per_minute(20).bucket("passkey-options"));
+                    route.post(
+                        "/companies/{company}/switch/passkey",
+                        switching::verify_passkey,
+                    );
+                });
 
             // Our staff console (W1.1). Staff accounts are verified when they are
             // made (staff:create); 404 for everyone else.
@@ -308,6 +313,15 @@ pub fn routes(route: &mut Router) {
                 route.post(
                     "/console/companies/{company}/reactivate",
                     console::reactivate,
+                );
+                // When a company leaves (W7.3, D-200).
+                route.post(
+                    "/console/companies/{company}/end-contract",
+                    console::end_contract,
+                );
+                route.post(
+                    "/console/companies/{company}/continue-contract",
+                    console::continue_contract,
                 );
                 // A new company's first admin (W1.4, D-145).
                 route.post(

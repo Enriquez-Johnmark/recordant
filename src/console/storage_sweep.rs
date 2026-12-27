@@ -24,7 +24,7 @@ pub async fn sweep(
     console: &mut Console,
 ) -> laravel::Result<u8> {
     let companies = db::query!(
-        "SELECT id FROM console_companies() WHERE {company}::text IS NULL OR id = {company}"
+        "SELECT id FROM console_companies() WHERE deleted_at IS NULL AND ({company}::text IS NULL OR id = {company})"
     )
     .select()
     .await?;

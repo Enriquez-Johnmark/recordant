@@ -105,6 +105,12 @@ When a company asks for all its records (W7.3), export them on the worker, which
 ./target/debug/recordant company:export 01JX... /mnt/exports/reyes-law admin@example.com "Leaving on 31 January"
 ```
 
+When a company's contract has ended and its 30 days are over (W7.3, D-200), delete everything of it, on the worker and with the same login as the export. It writes the certificate of deletion to the file named last, and [docs/planning/EXIT-PROCEDURE.md](docs/planning/EXIT-PROCEDURE.md) has the steps around it:
+
+```bash
+./target/debug/recordant company:delete 01JX... "Reyes Law Office" /mnt/exports/reyes-law-certificate.txt
+```
+
 ## Database roles outside development
 
 In development the migrations create the roles they need, because the development user may create roles. Every other environment is set up once by an administrator, then migrated by an ordinary owner, and the app logs in as `recordant_app` (W1.2), the scan worker as `recordant_worker` (W3.5). The administrator needs the rights to create roles and databases, not superuser, which managed PostgreSQL gives nobody:
@@ -149,7 +155,7 @@ Set `TRUSTED_PROXIES` to the load balancer's addresses: the sign-in limits and b
 REQUIRE_STORAGE=1 REQUIRE_TOOLS=1 REQUIRE_ANTIVIRUS=1 cargo test --locked
 ```
 
-754 Rust tests, 132 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
+762 Rust tests, 132 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -399,6 +405,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/chain.rs`, `src/console/activity_chain.rs` | The Activity log's hash chain (W5.1, D-161): the database links each entry to the one before it, and `activity:verify [company]` checks one company's chain, or every company's, names the first entry that was changed, removed or added, and ends with 1 |
 | `src/digests.rs` | The daily digest of each company's Activity log (W5.2, D-197): `activity:verify --keep`, every night, compares each chain with the fingerprints kept in locked storage and adds today's |
 | `src/ledger.rs`, `src/console/restore.rs` | Every permanent delete, kept outside the database (W7.4, D-199): `ledger:copy` every minute, and `restore:finish`, which deletes again what a restore from backup brought back. [docs/planning/RESTORE-PROCEDURE.md](docs/planning/RESTORE-PROCEDURE.md) says when |
+| `src/leaving.rs`, `src/console/exit.rs`, `src/http/middleware/leaving.rs` | A company that leaves (W7.3, D-200): read-only for 30 days from the end of its contract, then deleted whole with `company:delete`, which writes the certificate; `company:watch`, every day, tells us when that is late |
 | `src/saved_filters.rs` | Saved filters of a Folder's list (W2.12, D-160): the built-in ones, and those people save and may share with the company; each viewer gets their own list and count |
 | `src/signatures.rs` | Whether a PDF holds a digital signature (W2.11, D-159): the worker's job asks while it reads the file, and the answer stays with the Original file |
 | `resources/js/lib/uploader.ts`, `uploads.ts` | Browser side of the resumable upload: sending one file, and carrying on by itself on every page |
@@ -433,6 +440,7 @@ recordant/                      (repository root, in the Laravel for Rust layout
     │   ├── ROADMAP.md              ← work items, gates, dependencies and status
     │   ├── LARGE-DATABASE.md       ← how fast the main pages are with 100,000 Documents
     │   ├── SCANNER-TEST-RECORD.md  ← which phones and scanners were tried with the guide
+    │   ├── EXIT-PROCEDURE.md       ← what to do when a company leaves
     │   ├── FIXITY-PROCEDURE.md     ← what to do when a stored file is not what was stored
     │   ├── FEATURES.md             ← every feature, zero to final, in 17 build stages (D-126)
     │   ├── DECISION-LOG.md         ← confirmed decisions (D-001 onward)

@@ -263,7 +263,7 @@ async fn no_console_route_shows_document_content(app: Application) -> laravel::R
             (methods.join("|"), route.uri.clone())
         })
         .collect();
-    assert_eq!(routes.len(), 7, "console routes changed: {routes:?}");
+    assert_eq!(routes.len(), 9, "console routes changed: {routes:?}");
 
     for (method, uri) in &routes {
         let response = match (method.as_str(), uri.as_str()) {
@@ -285,7 +285,10 @@ async fn no_console_route_shows_document_content(app: Application) -> laravel::R
             }
             (
                 "POST",
-                "/console/companies/{company}/suspend" | "/console/companies/{company}/reactivate",
+                "/console/companies/{company}/suspend"
+                | "/console/companies/{company}/reactivate"
+                | "/console/companies/{company}/end-contract"
+                | "/console/companies/{company}/continue-contract",
             ) => {
                 app.post(uri.replace("{company}", &a.to_string()))
                     .acting_as(&sam)

@@ -60,7 +60,7 @@ pub async fn verify(
 ) -> laravel::Result<u8> {
     let companies = db::query!(
         "SELECT id, name FROM console_companies()
-         WHERE {company}::text IS NULL OR id = {company}
+         WHERE deleted_at IS NULL AND ({company}::text IS NULL OR id = {company})
          ORDER BY lower(name), id"
     )
     .select_as::<Company>()

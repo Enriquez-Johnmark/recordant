@@ -38,7 +38,10 @@ KEYS = {
         "recordant-quarantine": ["ListBucket"],
         "recordant-quarantine/*": ["PutObject", "AbortMultipartUpload", "ListMultipartUploadParts"],
     },
+    # It lists only when a company has left, to remove what is still there
+    # (W7.3, D-200).
     "worker-quarantine": {
+        "recordant-quarantine": ["ListBucket"],
         "recordant-quarantine/*": ["GetObject", "DeleteObject", "AbortMultipartUpload"],
     },
     # Gives a file to someone who may download it (W3.6, D-192), and can

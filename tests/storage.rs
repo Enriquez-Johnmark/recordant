@@ -253,7 +253,7 @@ async fn each_of_the_workers_keys_is_for_one_bucket(_app: Application) -> larave
     let storage = storage();
     let (unchecked, checked) = (storage.quarantine()?, storage.originals()?);
     may_do_nothing_in(&unchecked, ORIGINALS, &[]).await;
-    may_do_nothing_in(&unchecked, QUARANTINE, &["get", "delete"]).await;
+    may_do_nothing_in(&unchecked, QUARANTINE, &["get", "delete", "list"]).await;
     may_do_nothing_in(&checked, QUARANTINE, &[]).await;
     for bucket in OTHERS {
         may_do_nothing_in(&unchecked, bucket, &[]).await;

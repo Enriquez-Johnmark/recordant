@@ -144,12 +144,12 @@ BEGIN
     END IF;
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
                WHERE p.proname LIKE 'console\_%' AND r.rolname <> 'recordant_console')
-       OR (SELECT count(*) FROM pg_proc WHERE proname LIKE 'console\_%') <> 7 THEN
-        RAISE EXCEPTION 'the seven console functions are not all owned by recordant_console';
+       OR (SELECT count(*) FROM pg_proc WHERE proname LIKE 'console\_%') <> 8 THEN
+        RAISE EXCEPTION 'the eight console functions are not all owned by recordant_console';
     END IF;
     IF (SELECT count(*) FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
-        WHERE p.proname IN ('blank_payloads', 'purge_trashed_document', 'purge_trashed_version')
-          AND r.rolname = 'recordant_purge') <> 3 THEN
+        WHERE p.proname IN ('blank_payloads', 'purge_trashed_document', 'purge_trashed_version', 'delete_this_company')
+          AND r.rolname = 'recordant_purge') <> 4 THEN
         RAISE EXCEPTION 'the permanent delete functions are not all owned by recordant_purge';
     END IF;
     IF (SELECT count(*) FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
@@ -445,4 +445,27 @@ if out=$(DATABASE_URL=$APP_URL cargo run --locked --quiet -- activity:verify "$A
 fi
 grep -q "BROKEN at entry 1 (01KC00000000000000000CHN01): it was changed" <<<"$out" || { echo "activity:verify failed for the wrong reason: $out" >&2; exit 1; }
 
-echo "Managed PostgreSQL check passed: roles provisioned without a superuser, migrations as an ordinary user, isolation and sign-in lookup hold, users are scoped to their company, the console invites first admins, no company means an error, the app's login cannot escape, what it saves is on the disk before it hears so, two Folder moves at once cannot make a loop, two markings at once leave one Official Version, two types named alike at once are refused, and only what is in Trash is deleted permanently, never a Document's last Version by two moves at once, and every Activity log entry is linked to its company's hash chain, one at a time."
+# A company that leaves (W7.3, D-200), with real commits as the app's login:
+# read-only from the end of its contract, deleted no sooner than 30 days after
+# it, and then nothing of it is left but its own row.
+echo "Checking a company that leaves..."
+RENAME="UPDATE folders SET name = 'Contracts' WHERE id = '01KC000000000000000000FDRA'"
+leaves() { as_app -At -c "SELECT console_set_leaving('$ACME', NULL)" -c "SELECT console_set_leaving('$ACME', now() - interval '$1')" >/dev/null; }
+leaves "29 days"
+if out=$(in_acme -c "$RENAME" 2>&1) || ! grep -q "the company is leaving, and its records are read-only" <<<"$out"; then
+  echo "A company that is leaving could still change its records: $out" >&2
+  exit 1
+fi
+GOES="INSERT INTO deletions_due (company_id, id, kind, item_id, category) VALUES ('$ACME', '01KC0000000000000000000DV9', 'company', '$ACME', 'disposal'); SELECT delete_this_company()"
+if out=$(in_acme -c "$GOES" 2>&1) || ! grep -q "a company is deleted 30 days after its contract ended" <<<"$out"; then
+  echo "A company was deleted before its 30 days were over: $out" >&2
+  exit 1
+fi
+leaves "30 days"
+others() { admin_check_db -At -c "SELECT (SELECT count(*) FROM memberships WHERE company_id <> '$ACME') || ',' || (SELECT count(*) FROM folders WHERE company_id <> '$ACME') || ',' || (SELECT count(*) FROM roles WHERE company_id <> '$ACME')"; }
+before=$(others)
+in_acme -c "$GOES" >/dev/null
+left=$(admin_check_db -At -c "SELECT (SELECT count(*) FROM documents WHERE company_id = '$ACME') + (SELECT count(*) FROM folders WHERE company_id = '$ACME') + (SELECT count(*) FROM activity_log WHERE company_id = '$ACME') + (SELECT count(*) FROM memberships WHERE company_id = '$ACME')")
+[[ "$left" == 0 && "$(others)" == "$before" ]] || { echo "Deleting a company left $left of its rows, and the others went from $before to $(others)" >&2; exit 1; }
+
+echo "Managed PostgreSQL check passed: roles provisioned without a superuser, migrations as an ordinary user, isolation and sign-in lookup hold, users are scoped to their company, the console invites first admins, no company means an error, the app's login cannot escape, what it saves is on the disk before it hears so, two Folder moves at once cannot make a loop, two markings at once leave one Official Version, two types named alike at once are refused, and only what is in Trash is deleted permanently, never a Document's last Version by two moves at once, and every Activity log entry is linked to its company's hash chain, one at a time, and a company that leaves is read-only for 30 days and then gone whole."
