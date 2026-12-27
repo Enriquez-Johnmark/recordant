@@ -285,10 +285,18 @@ async fn our_staff_lets_one_file_through(app: Application) -> laravel::Result<()
     assert_eq!(unchecked(upload).await?, None, "it was checked");
     assert!(!in_quarantine(upload).await?);
 
-    // After 30 days it is too late.
+    // For 30 days, and then it is too late.
+    let old = sent(a, &office.pia, "Old.txt", &test_virus(), None).await?;
     let late = sent(a, &office.pia, "Late.txt", &test_virus(), None).await?;
-    app.job(scan(a, late)).await.assert_succeeded();
-    app.travel_to(laravel::now().plus(31.days()));
+    for upload in [old, late] {
+        app.job(scan(a, upload)).await.assert_succeeded();
+    }
+    let today = laravel::now();
+    app.travel_to(today.plus(29.days()));
+    app.command(&format!("upload:release {a} {old} --reason 'Safe'"))
+        .await
+        .assert_successful();
+    app.travel_to(today.plus(31.days()));
     app.command(&format!("upload:release {a} {late} --reason 'Safe'"))
         .await
         .assert_failed();

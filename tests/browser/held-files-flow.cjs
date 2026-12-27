@@ -134,8 +134,8 @@ const deep = (what) => `%PDF-1.7\n${what} PACKED-TOO-${'DEEPLY'}\n`;
   await shot('slow');
 
   await p.goto(`${base}/activity`); await p.waitForLoadState('networkidle');
-  for (const said of ['which had a virus (Eicar-Test-Signature) and was refused', 'accepted Site plans.pdf, though it couldn’t be checked completely', 'let Invoice 1043.txt through, which the scanner took for a virus']) {
-    await p.getByText(new RegExp(said.replace(/[()]/g, '\\$&').replace('’', "['’]"))).first().waitFor();
+  for (const said of ['which had a virus (Eicar-Test-Signature) and was refused', 'accepted Site plans.pdf, though it couldn\'t be checked completely', 'let Invoice 1043.txt through, which the scanner took for a virus']) {
+    await p.getByText(said).first().waitFor();
   }
   check(true, 'the Activity page tells of each');
   await shot('activity');
