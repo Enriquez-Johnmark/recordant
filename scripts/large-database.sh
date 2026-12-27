@@ -10,7 +10,9 @@
 #   5. has three admins change the same things of the restored one at the same
 #      moment (scripts/large/at-once.cjs, D-176).
 #
-# Needs PostgreSQL 16's programs, a built app and front end, npm ci, .env.
+# Needs PostgreSQL 16's programs, a built app and front end, npm ci, .env and
+# scripts/storage-server.py running: the check of the Activity log asks it for
+# the log's digests (W5.2).
 # Touches no other database.
 #
 # Usage: scripts/large-database.sh
@@ -31,6 +33,7 @@ stop() { echo "large-database: $1" >&2; exit 1; }
 [[ -x "$bin/initdb" ]] || stop "no PostgreSQL programs in $bin (set PG_BIN)"
 [[ -x "$app" ]] || stop "build the app first: cargo build --locked"
 [[ -f public/build/manifest.json ]] || stop "build the front end first: npx vite build"
+(exec 3<>/dev/tcp/127.0.0.1/9000) 2>/dev/null || stop "no S3-compatible server on 127.0.0.1:9000"
 mkdir -p "$out"
 
 # PostgreSQL refuses to run as root.
