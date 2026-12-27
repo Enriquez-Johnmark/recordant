@@ -1,7 +1,9 @@
 import { usePage } from '@inertiajs/react';
-import { Activity, BookUser, BriefcaseBusiness, CircleUserRound, FileStack, FolderTree, Inbox, Settings, Trash2, Users } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Activity, BookUser, BriefcaseBusiness, CalendarClock, CircleUserRound, FileStack, FolderTree, Inbox, Settings, Trash2, Users } from 'lucide-react';
+import { type ReactNode, useEffect } from 'react';
+import { toast } from 'sonner';
 import { useProjectWord } from '@/components/project-parts';
+import { Toaster } from '@/components/ui/sonner';
 import { UploadsPanel } from '@/components/uploads-panel';
 import ShellLayout from '@/layouts/ShellLayout';
 import type { SharedProps } from '@/types';
@@ -27,17 +29,35 @@ const activity = { label: 'Activity', href: '/activity', icon: Activity };
 const settings = { label: 'Company settings', href: '/company-settings', icon: Settings };
 const account = { label: 'Account', href: '/account', icon: CircleUserRound };
 
+/** On every page of a company whose contract has ended (W7.3, D-200). */
+function Leaving({ company, until }: { company: string; until: string }) {
+    return (
+        <p className="flex items-start gap-2 border-b border-warn/25 bg-warn-soft px-4 py-3 text-sm text-warn sm:px-6 lg:px-10">
+            <CalendarClock className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span>
+                The contract of {company} has ended. Its records can be read and downloaded until {until}, but not changed. Then they are deleted.
+            </span>
+        </p>
+    );
+}
+
 export default function CompanyLayout({ bleed = false, children }: { bleed?: boolean; children: ReactNode }) {
-    const { auth } = usePage<SharedProps>().props;
+    const { auth, errors } = usePage<SharedProps>().props;
+    // Why a change was refused (src/http/middleware/leaving.rs).
+    useEffect(() => {
+        if (errors.leaving) toast.error(errors.leaving);
+    }, [errors]);
     const { many } = useProjectWord();
     const projects = { label: many, href: '/projects', icon: BriefcaseBusiness };
     const sections = auth.can.admin
         ? [inbox, folders, contacts, projects, trash, people, documentTypes, activity, settings, account]
         : [inbox, folders, contacts, projects, trash, account];
     return (
-        <ShellLayout company={auth.company} label="Recordant" sections={sections} bleed={bleed}>
+        <ShellLayout company={auth.company} label="Recordant" sections={sections} bleed={bleed}
+            notice={auth.company?.readable_until && <Leaving company={auth.company.name} until={auth.company.readable_until} />}>
             {children}
             <UploadsPanel />
+            <Toaster richColors position="top-right" />
         </ShellLayout>
     );
 }

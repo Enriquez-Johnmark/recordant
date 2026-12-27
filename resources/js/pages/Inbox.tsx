@@ -5,7 +5,6 @@ import { toast } from 'sonner';
 import { FilingPanel } from '@/components/filing-panel';
 import { HeldFiles } from '@/components/held-files';
 import { Badge } from '@/components/ui/badge';
-import { Toaster } from '@/components/ui/sonner';
 import { UploadButton } from '@/components/upload-button';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { formatSize, formatTime } from '@/lib/format';
@@ -60,8 +59,7 @@ export default function Inbox({ items, held, waiting, selected, document_types, 
         <CompanyLayout bleed>
             <Head title="Inbox" />
             {/* At the top: at the bottom it covers the next item's File document button. */}
-            <Toaster richColors position="top-right" />
-            <div className="flex h-[calc(100dvh-3.5rem)] lg:h-screen">
+            <div className="flex min-h-0 flex-1">
                 <section className="flex w-full max-w-md flex-col border-r bg-background">
                     <header className="space-y-3 border-b p-5">
                         <div>

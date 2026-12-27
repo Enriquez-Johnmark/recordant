@@ -3,6 +3,9 @@
 // suspension behind a confirmation, because it locks people out. A company
 // with no members gets its first admin invited from its row (W1.4, D-145);
 // the row then says until when the link works, never to whom it went.
+// Ending a contract asks for confirmation too, and can be undone until the
+// company's records are deleted; of a deleted company only the row is left
+// (W7.3, D-200).
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { ArrowDown, ArrowUp, ArrowUpDown, Building2, CircleCheck, Plus, Send } from 'lucide-react';
 import { type FormEvent, Fragment, useEffect, useMemo, useRef, useState } from 'react';
@@ -36,6 +39,9 @@ type Company = {
     stored_bytes: number;
     admin_invited_until: string | null;
     admin_invitation_expired: boolean;
+    /** Its contract has ended: until when its people can read its records (W7.3). */
+    readable_until: string | null;
+    deleted_at: string | null;
 };
 
 type SortKey = 'name' | 'members' | 'stored_bytes' | 'status' | 'created_at';
@@ -53,16 +59,29 @@ const columns: { key: SortKey | null; label: string; numeric?: boolean; classNam
 function compare(a: Company, b: Company, key: SortKey) {
     const x = a[key];
     const y = b[key];
+    if (key === 'status') return stateOf(a).localeCompare(stateOf(b), 'en');
     if (typeof x === 'number' && typeof y === 'number') return x - y;
     return String(x).localeCompare(String(y), 'en', { sensitivity: 'base' });
 }
 
+type State = 'active' | 'suspended' | 'leaving' | 'deleted';
+
+/** A suspended company that is leaving shows as suspended: its people are shut out. */
+function stateOf(company: Company): State {
+    if (company.deleted_at) return 'deleted';
+    if (company.status === 'suspended') return 'suspended';
+    return company.readable_until ? 'leaving' : 'active';
+}
+
 function summary(companies: Company[]) {
-    const suspended = companies.filter((c) => c.status === 'suspended').length;
     const count = `${companies.length} ${companies.length === 1 ? 'company' : 'companies'}`;
     if (companies.length === 0) return 'Each client organisation is a company. None has been created yet.';
-    if (suspended === 0) return `${count}, all active.`;
-    return `${count}: ${companies.length - suspended} active, ${suspended} suspended.`;
+    const having = (state: State) => companies.filter((c) => stateOf(c) === state).length;
+    if (having('active') === companies.length) return `${count}, all active.`;
+    const parts = (['active', 'suspended', 'leaving', 'deleted'] as const)
+        .filter((state) => state === 'active' || having(state) > 0)
+        .map((state) => `${having(state)} ${state}`);
+    return `${count}: ${parts.join(', ')}.`;
 }
 
 export default function Companies({ companies }: { companies: Company[] }) {
@@ -83,6 +102,7 @@ export default function Companies({ companies }: { companies: Company[] }) {
     }, [companies, sort]);
 
     const [suspending, setSuspending] = useState<Company | null>(null);
+    const [ending, setEnding] = useState<Company | null>(null);
     const [inviting, setInviting] = useState<string | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
 
@@ -110,7 +130,7 @@ export default function Companies({ companies }: { companies: Company[] }) {
     // when it is asked for, the suspend is sent again once it is typed.
     const reentry = useReentry();
 
-    function change(company: Company, action: 'suspend' | 'reactivate') {
+    function change(company: Company, action: 'suspend' | 'reactivate' | 'end-contract' | 'continue-contract') {
         setBusy(company.id);
         router.post(`/console/companies/${company.id}/${action}`, {}, {
             preserveScroll: true,
@@ -118,6 +138,7 @@ export default function Companies({ companies }: { companies: Company[] }) {
             onFinish: () => {
                 setBusy(null);
                 setSuspending(null);
+                setEnding(null);
             },
         });
     }
@@ -267,7 +288,7 @@ export default function Companies({ companies }: { companies: Company[] }) {
                                     <td className="hidden px-4 py-3 whitespace-nowrap tabular-nums md:table-cell">{formatDate(company.created_at)}</td>
                                     <td className="px-4 py-3 text-right">
                                         <div className="flex flex-wrap justify-end gap-2">
-                                        {company.status === 'active' && company.members === 0 && (
+                                        {company.status === 'active' && company.members === 0 && !company.readable_until && (
                                             company.admin_invited_until ? (
                                                 <>
                                                     <Button variant="outline" size="sm" disabled={busy === company.id} onClick={() => invitation(company, 'resend')}>
@@ -284,7 +305,16 @@ export default function Companies({ companies }: { companies: Company[] }) {
                                                 </Button>
                                             )
                                         )}
-                                        {company.status === 'active' ? (
+                                        {company.deleted_at ? null : company.readable_until ? (
+                                            <Button variant="outline" size="sm" disabled={busy === company.id} onClick={() => change(company, 'continue-contract')}>
+                                                Continue contract<span className="sr-only"> of {company.name}</span>
+                                            </Button>
+                                        ) : (
+                                            <Button variant="outline" size="sm" disabled={busy === company.id} onClick={() => setEnding(company)}>
+                                                End contract<span className="sr-only"> of {company.name}</span>
+                                            </Button>
+                                        )}
+                                        {company.deleted_at ? null : company.status === 'active' ? (
                                             <Button variant="outline" size="sm" disabled={busy === company.id} onClick={() => setSuspending(company)}>
                                                 Suspend<span className="sr-only"> {company.name}</span>
                                             </Button>
@@ -325,6 +355,24 @@ export default function Companies({ companies }: { companies: Company[] }) {
                         </DialogClose>
                         <Button variant="destructive" disabled={busy !== null} onClick={() => suspending && change(suspending, 'suspend')}>
                             {busy !== null ? 'Suspending…' : 'Suspend company'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+            <Dialog open={ending !== null} onOpenChange={(open) => !open && busy === null && setEnding(null)}>
+                <DialogContent showCloseButton={false}>
+                    <DialogHeader>
+                        <DialogTitle>End the contract of {ending?.name}?</DialogTitle>
+                        <DialogDescription>
+                            For 30 days its people can read and download its records, and change nothing. After that the records are deleted. You can undo this until then.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter>
+                        <DialogClose asChild>
+                            <Button variant="outline" disabled={busy !== null}>Keep the contract</Button>
+                        </DialogClose>
+                        <Button variant="destructive" disabled={busy !== null} onClick={() => ending && change(ending, 'end-contract')}>
+                            {busy !== null ? 'Ending…' : 'End contract'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
@@ -399,18 +447,30 @@ function InviteAdmin({ company, onClose, onReentry }: {
     );
 }
 
+const states = {
+    active: { word: 'Active', pill: 'bg-ok-soft text-ok', dot: 'bg-ok' },
+    suspended: { word: 'Suspended', pill: 'bg-warn-soft text-warn', dot: 'bg-warn' },
+    leaving: { word: 'Leaving', pill: 'bg-warn-soft text-warn', dot: 'bg-warn' },
+    deleted: { word: 'Deleted', pill: 'bg-muted text-muted-foreground', dot: 'bg-muted-foreground' },
+} satisfies Record<State, { word: string; pill: string; dot: string }>;
+
 function StatusLabel({ company }: { company: Company }) {
-    const active = company.status === 'active';
+    const state = stateOf(company);
+    const { word, pill, dot } = states[state];
+    const lines = [
+        state === 'suspended' && company.suspended_at && `since ${formatDate(company.suspended_at)}`,
+        state === 'deleted' && company.deleted_at && `on ${formatDate(company.deleted_at)}`,
+        state !== 'deleted' && company.readable_until && `readable until ${formatDate(company.readable_until)}`,
+    ].filter(Boolean);
     return (
         <div>
-            <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium',
-                active ? 'bg-ok-soft text-ok' : 'bg-warn-soft text-warn')}>
-                <span className={cn('size-1.5 rounded-full', active ? 'bg-ok' : 'bg-warn')} aria-hidden />
-                {active ? 'Active' : 'Suspended'}
+            <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium', pill)}>
+                <span className={cn('size-1.5 rounded-full', dot)} aria-hidden />
+                {word}
             </span>
-            {!active && company.suspended_at && (
-                <div className="mt-1 text-xs whitespace-nowrap text-muted-foreground">since {formatDate(company.suspended_at)}</div>
-            )}
+            {lines.map((line) => (
+                <div key={String(line)} className="mt-1 text-xs whitespace-nowrap text-muted-foreground">{line}</div>
+            ))}
         </div>
     );
 }

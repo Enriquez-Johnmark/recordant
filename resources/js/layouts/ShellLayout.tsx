@@ -4,6 +4,7 @@ import { Dialog as DialogPrimitive } from 'radix-ui';
 import { type ReactNode, useState } from 'react';
 import { CompanySwitcher } from '@/components/company-switcher';
 import { type Section, SideNav } from '@/components/side-nav';
+import { cn } from '@/lib/utils';
 import type { SharedProps, Working } from '@/types';
 
 // The shell (D-139, D-142): a sidebar in the shell colour holds navigation,
@@ -17,11 +18,14 @@ type Props = {
     company?: Working | null | undefined;
     label: string;
     sections: Section[];
+    /** The page fills the window and scrolls inside itself, like the Inbox. */
     bleed?: boolean;
+    /** One line above every page, across its whole width. */
+    notice?: ReactNode;
     children: ReactNode;
 };
 
-function SidebarBody({ subtitle, company, label, sections, floating = false }: Omit<Props, 'children' | 'bleed'> & { floating?: boolean }) {
+function SidebarBody({ subtitle, company, label, sections, floating = false }: Omit<Props, 'children' | 'bleed' | 'notice'> & { floating?: boolean }) {
     const page = usePage<SharedProps>();
     const { auth } = page.props;
 
@@ -44,7 +48,7 @@ function SidebarBody({ subtitle, company, label, sections, floating = false }: O
     );
 }
 
-export default function ShellLayout({ subtitle, company, label, sections, bleed = false, children }: Props) {
+export default function ShellLayout({ subtitle, company, label, sections, bleed = false, notice, children }: Props) {
     const [open, setOpen] = useState(false);
 
     return (
@@ -73,7 +77,8 @@ export default function ShellLayout({ subtitle, company, label, sections, bleed 
                 <SidebarBody subtitle={subtitle} company={company} label={label} sections={sections} />
             </aside>
 
-            <main className="min-w-0 flex-1">
+            <main className={cn('min-w-0 flex-1', bleed && 'flex h-[calc(100dvh-3.5rem)] flex-col lg:h-screen')}>
+                {notice}
                 {bleed ? children : <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-10">{children}</div>}
             </main>
         </div>
