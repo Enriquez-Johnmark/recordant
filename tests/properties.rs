@@ -15,6 +15,7 @@ use app::search::Postgres;
 use app::signatures::Finder;
 use app::testing::{fixtures, look_alike, reentered};
 use app::{abilities, chain, contact_import, contacts, tenancy, tin, versions};
+use futures_util::future::join_all;
 use laravel::db;
 use laravel::str::Ulid;
 use laravel::testing::prelude::*;
@@ -940,8 +941,10 @@ async fn whatever_is_sent_gets_an_answer(app: Application) -> laravel::Result<()
         1 => vec(select(vec!["\"", "'", "\\", ":*", "&", "!", "<->", "(", ")", "OR", "2307", " ", "-", "a", "123", "ñ", "\0", "“"]), 0..30)
             .prop_map(|pieces| pieces.concat()),
     ];
-    let narrowed = (typed, any::<Index>(), any::<String>());
-    hold(300, narrowed, async |(text, name, value)| {
+    // Twenty at once: each answer waits for its step (D-206), and one after
+    // the other they would wait for most of an hour with new cases.
+    let narrowed = vec((typed, any::<Index>(), any::<String>()), 20);
+    hold(15, narrowed, async |searches| {
         let names = [
             "type",
             "folder",
@@ -955,18 +958,23 @@ async fn whatever_is_sent_gets_an_answer(app: Application) -> laravel::Result<()
             "currency",
             "as_typed",
         ];
-        let answer = app
-            .post("/search")
-            .acting_as(&pair.both)
-            .with_session(json!({ "company_id": a.to_string() }))
-            .form([
-                ("text", text.as_str()),
-                (names[name.index(names.len())], value.as_str()),
-            ])
-            .await;
-        ensure(answer.status().is_success(), || {
-            format!("{text} answered {}", answer.status())
-        })
+        let answers = join_all(searches.iter().map(async |(text, name, value)| {
+            app.post("/search")
+                .acting_as(&pair.both)
+                .with_session(json!({ "company_id": a.to_string() }))
+                .form([
+                    ("text", text.as_str()),
+                    (names[name.index(names.len())], value.as_str()),
+                ])
+                .await
+        }))
+        .await;
+        for (answer, (text, ..)) in answers.iter().zip(searches) {
+            ensure(answer.status().is_success(), || {
+                format!("{text} answered {}", answer.status())
+            })?;
+        }
+        Ok(())
     })
     .await;
     hold(400, address, async |address| {

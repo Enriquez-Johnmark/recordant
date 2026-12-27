@@ -49,6 +49,8 @@ tracing = "0.1"
 webauthn-rs = { version = "0.6", features = ["danger-allow-state-serialisation"] }
 
 [dev-dependencies]
+# Many searches at once (Q4); already built for the framework.
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 async-trait = "0.1"
 hex = "0.4"
 hmac = "0.12"
