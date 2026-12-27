@@ -488,6 +488,11 @@ async fn numbers_are_found_with_or_without_dashes(_app: Application) -> laravel:
     // Three short words are no TIN.
     document(a, office.general, "Red Oak Inn", maria).await?;
     assert_eq!(sorted("red oak inn").await?, ["Red Oak Inn"]);
+    let words: Vec<String> = app::search::terms("inn 123 oak 456 red")
+        .into_iter()
+        .map(|term| term.text)
+        .collect();
+    assert_eq!(words, ["inn", "123", "oak", "456", "red"]);
     for text in ["2026-00124", "1234", "012-345"] {
         assert_eq!(sorted(text).await?, [""; 0], "{text}");
     }
