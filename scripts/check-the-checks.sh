@@ -67,9 +67,9 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
 }
 EOF
 }
-# 0009 replaces user_company_ids() as its owner, so a missing hand-over in 0004
-# now stops the migrations; the planted break is the console's hand-over.
-seed_managed()   { sed -i 's/^ALTER FUNCTION console_set_company_status(varchar, text) OWNER TO recordant_console;/-- planted: no hand-over/' database/sql/0009_companies_and_staff.sql; }
+# A function that a later migration replaces as its owner is no use here: the
+# migrations then stop before the check. This one is never replaced.
+seed_managed()   { sed -i 's/^ALTER FUNCTION console_admin_invitations() OWNER TO recordant_console;/-- planted: no hand-over/' database/sql/0012_invitations.sql; }
 seed_types()     { append resources/js/lib/format.ts 'export const planted: number = "not a number";'; }
 seed_frontlint() { append resources/js/lib/format.ts 'export const plantedEval = () => eval("1");'; }
 seed_coverage()  { sed -i 's/^TOTAL_FLOOR = .*/TOTAL_FLOOR = 100.0/' scripts/check-coverage.py; }
