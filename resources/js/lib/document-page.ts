@@ -2,7 +2,7 @@
 // each level. Its Activity log entries come from the server in words.
 import type { Sensitivity, Signature, TypeField, Unchecked } from '@/types';
 import type { Level } from './folders.ts';
-import { formatAmount, formatDay } from './format.ts';
+import { formatAmount, formatCount, formatDay } from './format.ts';
 
 export type Amount = { amount: string; currency: string };
 
@@ -35,8 +35,13 @@ export type Who = { kind: 'member'; name: string } | { kind: 'left' } | { kind: 
 export type VersionLabels = { revision_label: string | null; issue_status: string | null };
 
 /** The file of a Version as it was sent, which is never changed. */
-/** `checked`: when it was last compared with what was stored, and whether it was the same (W5.3). */
-export type OriginalFile = { name: string; size: number; media_type: string; unchecked: Unchecked; checked: { at: string; sound: boolean } | null };
+/** `checked`: when it was last compared with what was stored, and whether it was the same (W5.3). `first_pages`: how many of its pages can be searched, when it is longer than we read (W4.3). */
+export type OriginalFile = { name: string; size: number; media_type: string; unchecked: Unchecked; checked: { at: string; sound: boolean } | null; first_pages: number | null };
+
+/** What is said of a file with more pages than we read (W4.3, D-203). */
+export function partlySearchable(pages: number): string {
+    return `Search finds words on its first ${formatCount(pages)} pages only.`;
+}
 
 export type VersionState = 'draft' | 'official' | 'superseded' | 'withdrawn';
 
@@ -57,7 +62,7 @@ export type VersionRow = {
     marked: { by: Who; at: string; note: string | null } | null;
     signature: Signature;
     /** What the person may do to it; the server checks each again. */
-    can: { mark: boolean; withdraw: boolean; label: boolean; trash: boolean };
+    can: { mark: boolean; withdraw: boolean; label: boolean; trash: boolean; read_again: boolean };
 };
 
 /** With View, the Official Version alone; from Contribute, all of them. */

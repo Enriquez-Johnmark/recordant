@@ -13,6 +13,9 @@ use crate::jobs::ReadMissing;
 pub async fn catch_up(
     /// The company's id; every company when left out.
     company: Option<String>,
+    /// Read again what was read, after the reader became better.
+    #[arg(long)]
+    again: bool,
     console: &mut Console,
 ) -> laravel::Result<u8> {
     let companies = db::query!(
@@ -27,6 +30,7 @@ pub async fn catch_up(
     for company in &companies {
         ReadMissing {
             company_id: company.try_get::<Ulid>("id")?,
+            again,
         }
         .dispatch()
         .await?;

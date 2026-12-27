@@ -80,7 +80,7 @@ scripts/worker.sh
 A second worker reads the text of each file, for search (W4.1). It is a process of its own, so that a file someone sends never waits for its checks behind a long scan:
 
 ```bash
-scripts/worker.sh queue:work --queue=read
+scripts/worker.sh queue:work --queue=read,read-later
 ```
 
 The web server's `.env` has a key that starts uploads and one that reads a checked file for a download (W3.6). The worker's `.env.worker` has the keys that write, so only the worker can add checked files. It has no `APP_KEY` and nothing else that opens a session or sends an email (D-189).
@@ -161,7 +161,7 @@ Set `TRUSTED_PROXIES` to the load balancer's addresses: the sign-in limits and b
 REQUIRE_STORAGE=1 REQUIRE_TOOLS=1 REQUIRE_ANTIVIRUS=1 cargo test --locked
 ```
 
-774 Rust tests, 132 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
+779 Rust tests, 133 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 

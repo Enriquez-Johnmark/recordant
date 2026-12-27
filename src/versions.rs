@@ -36,6 +36,7 @@ use crate::activity::{self, Event, Who};
 use crate::document_types;
 use crate::fixity::Checked;
 use crate::quarantine::Unchecked;
+use crate::reading;
 use crate::storage::Stored;
 
 /// A Version just recorded.
@@ -617,6 +618,9 @@ pub struct OriginalFile {
     /// When it was last compared with what was stored; none before the first
     /// time, in the night after it arrived (W5.3, D-196).
     pub checked: Option<Checked>,
+    /// How many of its pages can be searched, when it has more than we read
+    /// (W4.3, D-203); none for every other.
+    pub first_pages: Option<i32>,
 }
 
 /// The Official Version, as someone with View sees it (D-053, D-158):
@@ -669,6 +673,9 @@ pub struct Can {
     pub withdraw: bool,
     pub label: bool,
     pub trash: bool,
+    /// Have its text read again (W4.3): for a company admin who manages the
+    /// Folder. The page says so; nothing here knows who is one.
+    pub read_again: bool,
 }
 
 impl Can {
@@ -685,6 +692,7 @@ impl Can {
             withdraw: manages && official,
             label: manages || (draft && level >= Level::Contribute),
             trash: (manages || (draft && own && level >= Level::Contribute)) && !official && others,
+            read_again: false,
         }
     }
 }
@@ -733,6 +741,7 @@ pub(crate) async fn official_of(
     tx: &mut Transaction<'_>,
     document: Ulid,
 ) -> laravel::Result<Option<Official>> {
+    let first_pages = reading::first_pages(tx, document).await?;
     let official = seen(tx, document).await?.into_iter();
     Ok(official
         .filter(|row| row.state == State::Official.name())
@@ -746,6 +755,7 @@ pub(crate) async fn official_of(
                     at,
                     sound: row.sound,
                 }),
+                first_pages: first_pages.get(&row.id).copied(),
             },
             number: row.number,
             labels: Labels {
@@ -770,6 +780,7 @@ pub(crate) async fn all_of(
     actor: i64,
     level: Level,
 ) -> laravel::Result<Vec<Row>> {
+    let first_pages = reading::first_pages(tx, document).await?;
     let rows = seen(tx, document).await?;
     let others = rows.len() > 1;
     let official = rows
@@ -797,6 +808,7 @@ pub(crate) async fn all_of(
                     at,
                     sound: row.sound,
                 }),
+                first_pages: first_pages.get(&row.id).copied(),
             },
             number: row.number,
             state: row.state,

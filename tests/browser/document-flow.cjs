@@ -9,7 +9,8 @@ const crypto = require('crypto');
 // three pages are read on a phone. Then each action opens in place and comes
 // back to the page: Jose edits the details, after a save from an older page
 // is refused, and his Draft's labels; the admin marks it Official with a
-// note, withdraws it with a reason and restores Version 1, puts a Version in
+// note, withdraws it with a reason and restores Version 1, has the
+// text of one read again after it was read in part (W4.3), puts a Version in
 // Trash, moves the Document and puts it in Trash, each returning to a Folder.
 // Last, Jose uploads new Versions: a signed PDF arrives as a Draft, a program
 // named .pdf is refused, and one whose Document he may no longer change when
@@ -232,6 +233,18 @@ async function signIn(p, email) {
   await admin.getByRole('button', { name: 'Move to Trash, v2' }).click(); await shot(admin, '11-trash-version'); await accessible(admin, 'the Trash question');
   await admin.getByRole('region', { name: 'Move v2 to Trash?' }).getByRole('button', { name: 'Move to Trash' }).click();
   await said(admin, 'Version moved to Trash.'); check(await panel(admin, 'Versions').getByRole('listitem').count() === 1, 'one Version is left');
+
+  // The text of a very long one is read in part, and once more when asked (W4.3).
+  sql(`INSERT INTO version_texts (company_id, version_id, state, pages, pages_done) VALUES ('${company}', '${official}', 'read', 2400, 2000)`);
+  await open(vera, lease); await has(vera, 'Search finds words on its first 2,000 pages only.', 'Vera is told that only part of it can be searched');
+  await open(admin, lease); await has(admin, 'Partly searchable', 'and so is the admin');
+  await narrow(admin, 'the page of one read in part'); await shot(admin, '11b-in-part-phone'); await admin.setViewportSize({ width: 1440, height: 900 });
+  await admin.getByRole('button', { name: 'Read text again, v1' }).click();
+  const again = admin.getByRole('region', { name: 'Read the text of v1 again?' });
+  await again.waitFor(); await shot(admin, '11c-read-again'); await accessible(admin, 'the question before reading again');
+  await again.getByRole('button', { name: 'Read again' }).click();
+  await said(admin, 'The text is being read again.'); await has(panel(admin, 'Activity'), 'had the text of v1 read again', 'the log says who asked');
+  check(await admin.getByRole('button', { name: 'Read text again, v1' }).count() === 0, 'and it cannot be asked for twice');
 
   // The same with the keyboard alone: nothing is clicked.
   await open(jose, permit);

@@ -18,6 +18,28 @@ use crate::tools::Tools;
 pub struct ReadVersion {
     pub company_id: Ulid,
     pub version_id: Ulid,
+    /// Behind the files that people send now (D-203): what the night finds,
+    /// what is read again for all, and what a bulk import brings (W15.4).
+    pub later: bool,
+}
+
+/// The queue of those that can wait. The worker empties `read` first.
+pub const LATER: &str = "read-later";
+
+impl ReadVersion {
+    /// Send it to the queue it belongs in.
+    ///
+    /// # Errors
+    ///
+    /// Returns the queue's error.
+    pub async fn send(self) -> laravel::Result<()> {
+        if self.later {
+            self.dispatch().on_queue(LATER).await?;
+        } else {
+            self.dispatch().await?;
+        }
+        Ok(())
+    }
 }
 
 #[job(
@@ -33,7 +55,7 @@ impl ReadVersion {
         let turn = Duration::from_secs(tools.reading_seconds);
         match reading::read(&storage, &tools, of, turn).await? {
             Turn::Over => Ok(()),
-            Turn::More => self.dispatch().await.map(|_| ()),
+            Turn::More => self.send().await,
         }
     }
 }
@@ -42,18 +64,24 @@ impl ReadVersion {
 #[derive(Queueable)]
 pub struct ReadMissing {
     pub company_id: Ulid,
+    /// Those that were read too, because the reader became better.
+    pub again: bool,
 }
 
-#[job(name = "text.missing", queue = "read", tries = 1, timeout = 10.minutes())]
+#[job(name = "text.missing", queue = "read-later", tries = 1, timeout = 10.minutes())]
 impl ReadMissing {
     async fn handle(self) -> laravel::Result<()> {
         let company_id = self.company_id;
+        if self.again {
+            reading::read_all_again(company_id).await?;
+        }
         for version_id in reading::unread(company_id).await? {
             ReadVersion {
                 company_id,
                 version_id,
+                later: true,
             }
-            .dispatch()
+            .send()
             .await?;
         }
         Ok(())

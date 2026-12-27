@@ -718,6 +718,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Some(Ability::Use),
     ),
     (
+        "POST",
+        "/versions/{version}/read-again",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
         "GET",
         "/documents/{document}/versions/{number}/download",
         Sweep::ForeignIds,
@@ -1394,6 +1400,7 @@ async fn call_as(
             | "/people/{member}/two-step-reset"
             | "/contacts/{contact}/restore"
             | "/documents/{document}/trash"
+            | "/versions/{version}/read-again"
             | "/versions/{version}/trash"
             | "/trash/documents/{document}/restore"
             | "/trash/versions/{version}/restore"
@@ -1873,6 +1880,7 @@ const LEVELS: &[(&str, &str, Level)] = &[
     ("POST", "/versions/{version}/official", Level::Manage),
     ("POST", "/versions/{version}/withdraw", Level::Manage),
     ("POST", "/versions/{version}/labels", Level::Contribute),
+    ("POST", "/versions/{version}/read-again", Level::Manage),
     (
         "GET",
         "/documents/{document}/versions/{number}/download",

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { type Arriving, arrived, basedOn, type DocumentDetails, editable, formValues, markingHint, valueText, versionName, type VersionRow, waitingDraft, whoName } from './document-page.ts';
+import { type Arriving, arrived, basedOn, type DocumentDetails, editable, formValues, markingHint, partlySearchable, valueText, versionName, type VersionRow, waitingDraft, whoName } from './document-page.ts';
 
 test('who did it is a member, someone who left, or Recordant itself', () => {
     assert.deepEqual(
@@ -22,7 +22,7 @@ test('a value and a Version are named in words', () => {
 
 const version = (number: number, state: VersionRow['state'], mark = true): VersionRow => ({
     id: `V${number}`, number, state, labels: { revision_label: null, issue_status: null }, added_at: '2026-12-22T01:00:00Z', added_by: { kind: 'system' },
-    based_on: null, out_of_date: false, same_as: null, reason: null, marked: null, signature: null, file: { name: 'Lease.pdf', size: 10, media_type: 'application/pdf', unchecked: null, checked: null }, can: { mark, withdraw: false, label: true, trash: false },
+    based_on: null, out_of_date: false, same_as: null, reason: null, marked: null, signature: null, file: { name: 'Lease.pdf', size: 10, media_type: 'application/pdf', unchecked: null, checked: null, first_pages: null }, can: { mark, withdraw: false, label: true, trash: false, read_again: false },
 });
 
 test('the main button marks the newest Draft, when it is newer than the Official', () => {
@@ -71,4 +71,8 @@ test('the edit form starts with the values the Document has', () => {
     assert.deepEqual(formValues(fields), { details: { A: 'ABC Realty', B: 'no', C: '12.50', D: 'Lease', E: 'Sale' }, currencies: { C: 'USD' } });
     // A choice no longer offered may stay, so it is still on the list.
     assert.deepEqual(editable(fields).map((f) => f.options), [[], [], [], ['Sale', 'Lease'], ['Sale'], []]);
+});
+
+test('a file longer than we read says how much of it can be searched', () => {
+    assert.equal(partlySearchable(2000), 'Search finds words on its first 2,000 pages only.');
 });

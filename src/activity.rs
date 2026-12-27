@@ -257,6 +257,8 @@ pub enum Event<'a> {
         number: i32,
         trashed: bool,
     },
+    /// An admin had the text of a Version read again (W4.3, D-203).
+    VersionReadAgain { version: Ulid, number: i32 },
     /// A Document in Trash was deleted permanently. `title` is none for a
     /// data-subject erasure, which keeps no title or filename.
     DocumentPermanentlyDeleted {
@@ -818,6 +820,12 @@ impl Event<'_> {
                 "document",
                 Some(*document),
                 json!({}),
+            ),
+            Self::VersionReadAgain { version, number } => (
+                "version.read_again",
+                "version",
+                Some(*version),
+                json!({ "number": number }),
             ),
             Self::VersionTrashed {
                 version,

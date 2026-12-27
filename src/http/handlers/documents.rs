@@ -30,6 +30,7 @@ use crate::http::handlers::uploads::{self, Arriving};
 use crate::links::{self, LinkType, Linked};
 use crate::models::User;
 use crate::projects;
+use crate::reading;
 use crate::relations::{self, Related};
 use crate::versions::{self, Official, Row};
 
@@ -115,7 +116,8 @@ pub async fn show(
     let access = abilities::require(&session, user.id, Ability::Use).await?;
     let limit = showing.entries.clamp(ENTRIES, MOST_ENTRIES);
     let shown = access::within(access.company, user.id, async |tx, gate| {
-        read(tx, gate, user.id, document, limit).await
+        let admin = access.abilities.has(Ability::Admin);
+        read(tx, gate, (user.id, admin), document, limit).await
     })
     .await?;
     Ok(inertia::render(
@@ -152,7 +154,7 @@ pub async fn show(
 async fn read(
     tx: &mut Transaction<'_>,
     gate: &mut Gate,
-    user: i64,
+    (user, admin): (i64, bool),
     document: Ulid,
     limit: i64,
 ) -> laravel::Result<Shown> {
@@ -167,9 +169,14 @@ async fn read(
     };
     let details = details::read(tx, document, level).await?;
     let versions = if contributes {
-        Versions::All {
-            all: versions::all_of(tx, document, user, level).await?,
+        let mut all = versions::all_of(tx, document, user, level).await?;
+        if admin && manages {
+            let finished = reading::finished(tx, document).await?;
+            for version in &mut all {
+                version.can.read_again = finished.contains(&version.id);
+            }
         }
+        Versions::All { all }
     } else {
         Versions::Official {
             official: versions::official_of(tx, document).await?,

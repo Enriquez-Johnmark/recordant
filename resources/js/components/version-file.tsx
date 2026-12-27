@@ -3,10 +3,10 @@
 // someone whose role downloads; the server checks each time, whoever asks. Under
 // it, when it was last compared with what was stored (W5.3, D-196).
 import { usePage } from '@inertiajs/react';
-import { Download, ShieldQuestion, TriangleAlert } from 'lucide-react';
+import { Download, FileSearch, ShieldQuestion, TriangleAlert } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import type { OriginalFile } from '@/lib/document-page';
+import { type OriginalFile, partlySearchable } from '@/lib/document-page';
 import { formatDate, formatSize } from '@/lib/format';
 import { uncheckedLine, uncheckedMeaning } from '@/lib/unchecked';
 import type { SharedProps } from '@/types';
@@ -36,6 +36,9 @@ export function VersionFile({ document, number, file }: { document: string; numb
             ))}
             {file.unchecked && (
                 <p className="mt-2 text-xs text-muted-foreground"><Badge variant="secondary" className="mr-2 text-warn"><ShieldQuestion aria-hidden /> {uncheckedLine(file.unchecked)}</Badge>{uncheckedMeaning(file.unchecked)}</p>
+            )}
+            {file.first_pages !== null && (
+                <p className="mt-2 text-xs text-muted-foreground"><Badge variant="secondary" className="mr-2"><FileSearch aria-hidden /> Partly searchable</Badge>{partlySearchable(file.first_pages)}</p>
             )}
             {auth.can.download && file.media_type === 'text/csv' && (
                 <p className="mt-2 text-xs text-muted-foreground">A CSV file can hold formulas that run when a spreadsheet opens it. Open it only if you trust who sent it.</p>

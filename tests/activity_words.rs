@@ -195,6 +195,11 @@ fn what_happens_to_a_document_is_one_plain_sentence() {
             json!({ "found": "sound" }),
             "A check found that the stored file of v2 is right again",
         ),
+        (
+            "version.read_again",
+            json!({}),
+            "Maria had the text of v2 read again",
+        ),
         ("version.trashed", json!({}), "Maria moved v2 to Trash"),
         ("version.restored", json!({}), "Maria took v2 out of Trash"),
         ("document.viewed", Value::Null, "Maria viewed v2"),

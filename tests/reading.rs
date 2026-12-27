@@ -3,112 +3,23 @@
 
 mod support;
 
-use std::time::Duration;
-
 use app::jobs::{ReadMissing, ReadVersion};
 use app::reading::{self, How, Turn};
-use app::storage::{Folder, Marks, Storage};
+use app::storage::Marks;
 use app::tenancy;
-use app::testing::look_alike::{self, Pair};
+use app::testing::look_alike;
 use app::tools::Tools;
-use app::versions;
 use laravel::db;
 use laravel::queue;
 use laravel::str::Ulid;
 use laravel::testing::prelude::*;
-use sha2::{Digest, Sha256};
 use support::arriving::{scan, sent};
+use support::reading::{
+    AN_HOUR, pages, progress, read, read_whole, sample, storage, tools, version_of,
+};
 use support::storage::{app_with_storage, configure_with_storage, storage_running};
 use support::tools::tools_ready;
 use tempfile::TempDir;
-
-const AN_HOUR: Duration = Duration::from_secs(3600);
-
-fn storage() -> Storage {
-    laravel::config().section::<Storage>().clone()
-}
-
-fn tools() -> Tools {
-    Tools::clone(laravel::config().section::<Tools>())
-}
-
-fn sample(name: &str) -> Vec<u8> {
-    std::fs::read(format!("tests/files/{name}")).expect("the sample")
-}
-
-/// A Version of A's last Document with `content` as its file.
-async fn version_of(
-    pair: &Pair,
-    content: &[u8],
-    media_type: &'static str,
-    marks: Marks,
-) -> laravel::Result<Ulid> {
-    let (a, document) = (pair.a.company, *pair.a.documents.last().expect("one"));
-    let place = TempDir::new()?;
-    let file = place.path().join("file");
-    std::fs::write(&file, content)?;
-    let folder = tenancy::within(a, async |tx| Folder::of(tx, a).await).await?;
-    let stored = storage()
-        .put_original(
-            (&folder, document),
-            &file,
-            hex::encode(Sha256::digest(content)),
-            i64::try_from(content.len())?,
-            media_type,
-            marks,
-        )
-        .await?;
-    let version = tenancy::within(a, async |tx| {
-        versions::add(tx, a, document, &stored, "file", Some(pair.both.id)).await
-    });
-    Ok(version.await?.id)
-}
-
-/// How far the reading is: state, pages, pages done and the reason.
-type Progress = Option<(String, Option<i32>, i32, Option<String>)>;
-
-async fn progress(version: Ulid) -> laravel::Result<Progress> {
-    let row = db::query!(
-        "SELECT state, pages, pages_done, reason FROM version_texts WHERE version_id = {version}"
-    )
-    .select_one()
-    .await?;
-    row.map(|row| {
-        Ok((
-            row.try_get("state")?,
-            row.try_get("pages")?,
-            row.try_get("pages_done")?,
-            row.try_get("reason")?,
-        ))
-    })
-    .transpose()
-}
-
-fn read_whole(pages: i32) -> Progress {
-    Some(("read".to_owned(), Some(pages), pages, None))
-}
-
-/// Each page's words, where they came from and how sure the reader was.
-async fn pages(version: Ulid) -> laravel::Result<Vec<(String, String, Option<i16>)>> {
-    let rows = db::query!(
-        "SELECT body, read_from, sure FROM page_texts WHERE version_id = {version} ORDER BY page"
-    )
-    .select()
-    .await?;
-    rows.iter()
-        .map(|row| {
-            Ok((
-                row.try_get("body")?,
-                row.try_get("read_from")?,
-                row.try_get("sure")?,
-            ))
-        })
-        .collect()
-}
-
-async fn read(pair: &Pair, version: Ulid) -> laravel::Result<Turn> {
-    reading::read(&storage(), &tools(), (pair.a.company, version), AN_HOUR).await
-}
 
 /// The stored file, as storage has it now.
 async fn stored(version: Ulid) -> laravel::Result<Vec<u8>> {
@@ -214,11 +125,12 @@ async fn a_signed_scan_keeps_its_every_byte(app: Application) -> laravel::Result
 
     // The scan sent it to be read, in the queue behind its own.
     sent_on.assert_pushed_where::<ReadVersion>(|job| {
-        job.company_id == pair.a.company && job.version_id == version
+        job.company_id == pair.a.company && job.version_id == version && !job.later
     });
     app.job(ReadVersion {
         company_id: pair.a.company,
         version_id: version,
+        later: false,
     })
     .await
     .assert_succeeded();
@@ -361,6 +273,7 @@ async fn a_long_file_is_read_in_turns(app: Application) -> laravel::Result<()> {
     let job = || ReadVersion {
         company_id: pair.a.company,
         version_id: version,
+        later: false,
     };
     let sent_on = queue::fake();
     app.job(job()).await.assert_succeeded();
@@ -476,6 +389,7 @@ async fn a_file_waits_until_it_can_be_read(app: Application) -> laravel::Result<
     let job = ReadVersion {
         company_id: pair.a.company,
         version_id: note,
+        later: false,
     };
     app.job(job).await.assert_succeeded();
     assert_eq!(progress(note).await?, waiting);
@@ -538,11 +452,15 @@ async fn what_was_missed_is_found_at_night(app: Application) -> laravel::Result<
     app.command(&format!("text:catch-up {a}"))
         .await
         .assert_successful();
-    sent_on.assert_pushed_where::<ReadMissing>(|job| job.company_id == a);
-    app.job(ReadMissing { company_id: a })
-        .await
-        .assert_succeeded();
+    sent_on.assert_pushed_where::<ReadMissing>(|job| job.company_id == a && !job.again);
+    app.job(ReadMissing {
+        company_id: a,
+        again: false,
+    })
+    .await
+    .assert_succeeded();
     sent_on.assert_pushed_times::<ReadVersion>(2);
+    sent_on.assert_pushed_where::<ReadVersion>(|job| job.later && job.queue() == "read-later");
     app.command("text:catch-up 01ARZ3NDEKTSV4RRFFQ69G5FAV")
         .await
         .assert_exit_code(1)

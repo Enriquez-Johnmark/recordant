@@ -76,6 +76,7 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("version.labels_changed", Kind::Documents),
     ("version.integrity_failed", Kind::Documents),
     ("version.integrity_restored", Kind::Documents),
+    ("version.read_again", Kind::Documents),
     ("version.trashed", Kind::Documents),
     ("version.restored", Kind::Documents),
     ("version.permanently_deleted", Kind::Documents),
@@ -459,6 +460,7 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
                 "A check found that the stored file of {version} is right again"
             ))
         },
+        "version.read_again" => Said::did(format!("had the text of {version} read again")),
         "version.trashed" => Said::did(format!("moved {version} to Trash")),
         "version.restored" => Said::did(format!("took {version} out of Trash")),
         "version.permanently_deleted" => deleted(

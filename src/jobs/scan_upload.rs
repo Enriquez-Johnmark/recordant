@@ -34,6 +34,7 @@ use crate::formats::{self, Kept, Treatment};
 use crate::http::handlers::uploads::Upload;
 use crate::jobs::ReadVersion;
 use crate::quarantine::{self, Unchecked};
+use crate::reading;
 use crate::signatures;
 use crate::storage::{Folder, Marks, Storage, s3_error};
 use crate::tenancy;
@@ -394,6 +395,7 @@ impl ScanUpload {
             )
             .await?;
             storage.still_there(&stored).await?;
+            reading::wait(tx, company, version.id, stored.media_type()).await?;
             db::query!(
                 tx,
                 "UPDATE uploads SET status = 'clean', sha256 = {sha256}, document_id = {document}, updated_at = now()
@@ -435,8 +437,9 @@ impl ScanUpload {
             let read = ReadVersion {
                 company_id: company,
                 version_id,
+                later: false,
             };
-            if let Err(error) = read.dispatch().await {
+            if let Err(error) = read.send().await {
                 laravel::report(error);
             }
         }

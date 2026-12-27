@@ -280,6 +280,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("memberships", rw),
         // Write-once: the file as received and its Version (W2.1, D-149).
         ("original_files", "INSERT,SELECT"),
+        // How much was read is the worker's to count (W4.3, D-203).
+        ("pages_read", "SELECT"),
         ("passkeys", rw),
         // Projects are marked deleted, as Contacts are (W6.2, D-164).
         ("projects", "INSERT,SELECT"),
@@ -345,6 +347,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge memberships: DELETE,SELECT".to_owned(),
         "recordant_purge original_files: DELETE,SELECT".to_owned(),
         "recordant_purge page_texts: SELECT".to_owned(),
+        "recordant_purge pages_read: DELETE,SELECT".to_owned(),
         "recordant_purge projects: DELETE,SELECT".to_owned(),
         "recordant_purge roles: DELETE,SELECT".to_owned(),
         "recordant_purge saved_filters: DELETE,SELECT".to_owned(),
@@ -373,6 +376,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_worker original_files: INSERT,SELECT".to_owned(),
         // The text of a file (W4.1): it never reads a page back.
         "recordant_worker page_texts: INSERT".to_owned(),
+        "recordant_worker pages_read: INSERT,SELECT".to_owned(),
         "recordant_worker scanner_reports: SELECT".to_owned(),
         "recordant_worker shared_files: INSERT".to_owned(),
         "recordant_worker upload_attachments: SELECT".to_owned(),
@@ -413,6 +417,27 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             // The mark of being in Trash (W2.10).
             "trashed_at",
             "trashed_by"
+        ]
+    );
+
+    // How far a Version's text is read, and an admin's wish to have it read
+    // again; none of the text (W4.3).
+    let text_columns = strings(
+        "SELECT privilege_type || ' ' || column_name AS v FROM information_schema.column_privileges
+         WHERE grantee = 'recordant_app' AND table_name IN ('version_texts', 'page_texts')
+         ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(
+        text_columns,
+        [
+            "SELECT asked_at",
+            "SELECT company_id",
+            "SELECT pages",
+            "SELECT pages_done",
+            "SELECT state",
+            "SELECT version_id",
+            "UPDATE asked_at",
         ]
     );
 
@@ -824,13 +849,17 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "folders UPDATE: company_id",
             "link_types UPDATE: company_id",
             "memberships SELECT: company_id,deactivated_at,role_id,user_id",
+            // Text read again takes the place of the old; it reads none (W4.3).
+            "page_texts SELECT: company_id,page,version_id",
+            "page_texts UPDATE: body,read_from,sure",
+            "pages_read UPDATE: pages",
             "projects SELECT: company_id,deleted_at,id",
             "projects UPDATE: company_id",
             "roles SELECT: abilities,company_id,id",
             "scanner_reports UPDATE: answered_at,asked_at,signatures_made_at",
             "uploads UPDATE: accepted_by,cleared_at,document_id,held_for,reject_reason,released_at,sha256,status,updated_at,virus",
             "version_states UPDATE: changed_at,state",
-            "version_texts UPDATE: pages,pages_done,reason,state,updated_at",
+            "version_texts UPDATE: asked_at,pages,pages_done,reason,state,updated_at",
         ]
     );
 

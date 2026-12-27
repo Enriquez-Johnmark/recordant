@@ -11,19 +11,24 @@
 //! What is kept here says what a file says: whoever shows it, or finds
 //! something by it, asks first whether the person may open the Version.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use laravel::db::{self, Transaction};
 use laravel::str::Ulid;
-use serde::Deserialize;
+use laravel::time::ToSpan;
+use laravel::validation::invalid;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
-use crate::formats;
+use crate::access::{self, Level};
+use crate::activity::{self, Event};
+use crate::jobs::ReadVersion;
 use crate::storage::{Storage, s3_error};
-use crate::tenancy;
 use crate::tools::{self, Ending, Task, Tools};
+use crate::{formats, tenancy, versions};
 
 /// A page with fewer letters and digits of its own than this is read as a
 /// picture too: a scan often has only the name of the scanner's app.
@@ -98,6 +103,9 @@ enum From {
 struct Page {
     body: String,
     from: From,
+    /// Whether a picture of it was looked at, which is what the page meter
+    /// counts (D-097).
+    looked: bool,
 }
 
 /// How a turn ended.
@@ -159,15 +167,17 @@ pub async fn read(
     if work.pages.is_none() && !know(company, version, pages).await? {
         return Ok(Turn::Over);
     }
-    while done < pages {
-        let last = pages.min(done + AT_A_TIME);
+    // What is longer than we read is searchable in part (D-098, D-203).
+    let until = pages.min(tools.reading_pages).min(source.there());
+    while done < until {
+        let last = until.min(done + AT_A_TIME);
         let read = source.pages(tools, folder.path(), done + 1, last).await?;
-        if !keep(company, version, done, &read).await? {
+        if !keep((company, version), done, &read, last == until).await? {
             // Another run of the job is at it, or the Version is gone.
             return Ok(Turn::Over);
         }
         done = last;
-        if done < pages && began.elapsed() >= turn {
+        if done < until && began.elapsed() >= turn {
             return Ok(Turn::More);
         }
     }
@@ -189,6 +199,15 @@ async fn begin(
          ON CONFLICT DO NOTHING"
     )
     .insert()
+    .await?;
+    // Asked for again: from the first page.
+    db::query!(
+        tx,
+        "UPDATE version_texts
+         SET state = 'reading', pages = NULL, pages_done = 0, reason = NULL, asked_at = NULL, updated_at = now()
+         WHERE version_id = {version} AND asked_at IS NOT NULL"
+    )
+    .update()
     .await?;
     db::query!(
         tx,
@@ -252,9 +271,9 @@ async fn open(
             .await?
             .map(|parts| (Source::Photos(file.to_owned()), parts.number())),
         How::Words => {
-            let pages = words(file).await?;
+            let (pages, more) = words(file).await?;
             let count = u32::try_from(pages.len()).unwrap_or(u32::MAX);
-            Ok((Source::Ready(pages), count))
+            Ok((Source::Ready(pages), count.saturating_add(u32::from(more))))
         }
         How::Email | How::Diagram => {
             let task = if how == How::Email {
@@ -277,6 +296,14 @@ async fn open(
 }
 
 impl Source {
+    /// How many of its pages can be read: a long note is not taken whole.
+    fn there(&self) -> u32 {
+        match self {
+            Self::Ready(pages) => u32::try_from(pages.len()).unwrap_or(u32::MAX),
+            Self::Pdf(_) | Self::Photos(_) => u32::MAX,
+        }
+    }
+
     /// The pages from `first` to `last`, counted from 1.
     async fn pages(
         &self,
@@ -298,7 +325,8 @@ impl Source {
                     .collect();
                 let mut seen = pictures(tools, folder, pdf, first, &own).await?;
                 for (own, seen) in own.into_iter().zip(seen.drain(..)) {
-                    pages.push(better(own, seen));
+                    let looked = letters(&own) < HARDLY_ANY;
+                    pages.push(better(own, seen, looked));
                 }
             }
             Self::Photos(photos) => {
@@ -311,14 +339,14 @@ impl Source {
                         }
                         Err(_) => None,
                     };
-                    pages.push(better(String::new(), seen));
+                    pages.push(better(String::new(), seen, true));
                 }
             }
             Self::Ready(ready) => {
                 for page in &ready[first as usize - 1..last as usize] {
                     pages.push(Page {
                         body: page.body.clone(),
-                        from: page.from,
+                        ..*page
                     });
                 }
             }
@@ -362,11 +390,11 @@ async fn pictures(
                 }
             }
             _ if together > 1 => {
-                for index in at..at + together {
+                for (index, seen) in seen.iter_mut().enumerate().skip(at).take(together) {
                     let (first, last) = (page(index), page(index));
                     let alone = Task::ReadPdf { first, last };
                     let read = run(tools, alone, pdf, folder).await?;
-                    seen[index] = read.ok().and_then(|parts| parts.said(1));
+                    *seen = read.ok().and_then(|parts| parts.said(1));
                 }
             }
             _ => {}
@@ -377,14 +405,18 @@ async fn pictures(
 }
 
 /// The page as it says most: its own words, or those on a picture of it.
-fn better(own: String, seen: Option<Said>) -> Page {
+fn better(own: String, seen: Option<Said>, looked: bool) -> Page {
     match seen {
         Some(seen) if letters(&seen.text) > letters(&own) => Page {
             #[expect(clippy::cast_possible_truncation, reason = "from 0 to 100")]
             from: From::Picture((seen.sure.unwrap_or(0.0).clamp(0.0, 1.0) * 100.0).round() as i16),
             body: seen.text,
+            looked,
         },
-        _ => Page::of_the_file(own),
+        _ => Page {
+            looked,
+            ..Page::of_the_file(own)
+        },
     }
 }
 
@@ -395,7 +427,11 @@ impl Page {
         } else {
             From::File
         };
-        Self { body, from }
+        Self {
+            body,
+            from,
+            looked: false,
+        }
     }
 }
 
@@ -404,11 +440,12 @@ fn letters(text: &str) -> usize {
 }
 
 /// A note or a list, in parts no longer than a page may be. One without a
-/// word has no pages.
-async fn words(file: &Path) -> laravel::Result<Vec<Page>> {
+/// word has no pages. Also whether it goes on after what was read of it.
+async fn words(file: &Path) -> laravel::Result<(Vec<Page>, bool)> {
     use tokio::io::AsyncReadExt;
     let mut content = Vec::new();
     let file = tokio::fs::File::open(file).await?;
+    let more = file.metadata().await?.len() > MOST_WORDS;
     file.take(MOST_WORDS).read_to_end(&mut content).await?;
     let text = formats::words(&content);
     let mut pages = Vec::new();
@@ -426,7 +463,7 @@ async fn words(file: &Path) -> laravel::Result<Vec<Page>> {
     if !part.trim().is_empty() {
         pages.push(Page::of_the_file(part));
     }
-    Ok(pages)
+    Ok((pages, more))
 }
 
 /// What a container handed back.
@@ -503,16 +540,23 @@ async fn know(company: Ulid, version: Ulid, pages: u32) -> laravel::Result<bool>
     Ok(known.await? == 1)
 }
 
-/// Keep the pages after the first `done`. Returns false when that is not how
-/// far the Version is any more.
-async fn keep(company: Ulid, version: Ulid, done: u32, pages: &[Page]) -> laravel::Result<bool> {
+/// Keep the pages after the first `done`, the last of them when `whole`.
+/// Returns false when that is not how far the Version is any more.
+async fn keep(
+    (company, version): (Ulid, Ulid),
+    done: u32,
+    pages: &[Page],
+    whole: bool,
+) -> laravel::Result<bool> {
+    let looked = i64::try_from(pages.iter().filter(|page| page.looked).count()).unwrap_or(0);
+    let month = month(0)?;
     let before = i32::try_from(done).unwrap_or(i32::MAX);
     let now = before.saturating_add(i32::try_from(pages.len()).unwrap_or(i32::MAX));
     tenancy::within_for_worker(company, async |tx| {
         let moved = db::query!(
             tx,
             "UPDATE version_texts
-             SET pages_done = {now}, state = CASE WHEN {now} = pages THEN 'read' ELSE state END, updated_at = now()
+             SET pages_done = {now}, state = CASE WHEN {whole} THEN 'read' ELSE state END, updated_at = now()
              WHERE version_id = {version} AND state = 'reading' AND pages_done = {before}"
         )
         .update()
@@ -525,6 +569,7 @@ async fn keep(company: Ulid, version: Ulid, done: u32, pages: &[Page]) -> larave
             // finds what looks the same.
             let body = content.body.trim().chars().filter(|c| *c != '\0');
             let body: String = body.take(LONGEST).collect();
+            // Not `ON CONFLICT`, for which the worker would need to read text.
             let longest = i32::try_from(LONGEST).unwrap_or(i32::MAX);
             let (from, sure) = match content.from {
                 From::File => ("file", None),
@@ -533,8 +578,23 @@ async fn keep(company: Ulid, version: Ulid, done: u32, pages: &[Page]) -> larave
             };
             db::query!(
                 tx,
-                "INSERT INTO page_texts (company_id, version_id, page, body, read_from, sure)
-                 VALUES ({company}, {version}, {page}, left(normalize({body}, NFC), {longest}), {from}, {sure})"
+                "WITH words AS (SELECT left(normalize({body}, NFC), {longest}) AS body),
+                 changed AS (
+                     UPDATE page_texts p SET body = words.body, read_from = {from}, sure = {sure} FROM words
+                     WHERE p.version_id = {version} AND p.page = {page} RETURNING p.page
+                 )
+                 INSERT INTO page_texts (company_id, version_id, page, body, read_from, sure)
+                 SELECT {company}, {version}, {page}, body, {from}, {sure} FROM words
+                 WHERE NOT EXISTS (SELECT 1 FROM changed)"
+            )
+            .insert()
+            .await?;
+        }
+        if looked > 0 {
+            db::query!(
+                tx,
+                "INSERT INTO pages_read (company_id, month, pages) VALUES ({company}, {month}::text::date, {looked})
+                 ON CONFLICT (company_id, month) DO UPDATE SET pages = pages_read.pages + excluded.pages"
             )
             .insert()
             .await?;
@@ -566,8 +626,183 @@ async fn fail(company: Ulid, version: Ulid, ending: Ending) -> laravel::Result<(
     Ok(())
 }
 
+/// The first day of this month, or of one `back` from it, in Manila.
+fn month(back: i32) -> laravel::Result<String> {
+    let today = crate::details::today()?;
+    let day = today.first_of_month().checked_sub(back.months())?;
+    Ok(day.to_string())
+}
+
+/// Note, in the transaction that adds `version`, that its file waits to be
+/// read, if it is one we read. Whoever adds it sends [`ReadVersion`] after.
+///
+/// [`ReadVersion`]: crate::jobs::ReadVersion
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn wait(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    version: Ulid,
+    media_type: &str,
+) -> laravel::Result<()> {
+    if how(media_type).is_some() {
+        db::query!(
+            tx,
+            "INSERT INTO version_texts (company_id, version_id)
+             SELECT company_id, version_id FROM original_files
+             WHERE company_id = {company} AND version_id = {version} AND unchecked IS NULL
+             ON CONFLICT DO NOTHING"
+        )
+        .insert()
+        .await?;
+    }
+    Ok(())
+}
+
+/// What an admin is told when `version` cannot be read again now.
+pub const BEING_READ: &str = "This Version is being read already.";
+
+/// Have the text of `version` read again, for a company admin who manages
+/// its Folder: after the reader became better, or when its words are not
+/// found. What is there stays until the new text takes its place. Returns
+/// the Document.
+///
+/// # Errors
+///
+/// 404 when the person cannot open the Document, 403 without Manage on its
+/// Folder, a validation error on `version` when it is being read, or was
+/// never to be, or the database's error.
+pub async fn read_again(company: Ulid, actor: i64, version: Ulid) -> laravel::Result<Ulid> {
+    let document = access::within(company, actor, async |tx, gate| {
+        let document = versions::document_of(tx, version, false).await?;
+        gate.document(tx, document, Level::Manage).await?;
+        let asked = db::query!(
+            tx,
+            "UPDATE version_texts SET asked_at = now()
+             WHERE version_id = {version} AND state <> 'reading' AND asked_at IS NULL"
+        )
+        .update()
+        .await?;
+        if asked == 0 {
+            invalid!(version => BEING_READ);
+        }
+        let number: Option<i32> =
+            db::query!(tx, "SELECT number FROM versions WHERE id = {version}")
+                .scalar()
+                .await?;
+        let event = Event::VersionReadAgain {
+            version,
+            number: number.unwrap_or_default(),
+        };
+        activity::record(tx, company, Some(actor), &event).await?;
+        Ok(document)
+    })
+    .await?;
+    ReadVersion {
+        company_id: company,
+        version_id: version,
+        later: false,
+    }
+    .send()
+    .await?;
+    Ok(document)
+}
+
+/// Which of the Versions of `document` can be read again: all but those that
+/// wait, or whose files are not read.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn finished(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<HashSet<Ulid>> {
+    let rows = db::query!(
+        tx,
+        "SELECT t.version_id FROM version_texts t
+         JOIN versions v ON v.company_id = t.company_id AND v.id = t.version_id
+         WHERE v.document_id = {document} AND t.state <> 'reading' AND t.asked_at IS NULL"
+    )
+    .select()
+    .await?;
+    rows.iter().map(|row| row.try_get("version_id")).collect()
+}
+
+/// How many pages were read of each Version of `document` that is longer
+/// than we read: only those can be searched (D-065).
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn first_pages(
+    tx: &mut Transaction<'_>,
+    document: Ulid,
+) -> laravel::Result<HashMap<Ulid, i32>> {
+    let rows = db::query!(
+        tx,
+        "SELECT t.version_id, t.pages_done FROM version_texts t
+         JOIN versions v ON v.company_id = t.company_id AND v.id = t.version_id
+         WHERE v.document_id = {document} AND t.state = 'read' AND t.pages_done < t.pages"
+    )
+    .select()
+    .await?;
+    rows.iter()
+        .map(|row| Ok((row.try_get("version_id")?, row.try_get("pages_done")?)))
+        .collect()
+}
+
+/// How the reading goes in a company, for its admins (D-097).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, db::FromRow)]
+pub struct Progress {
+    /// Files that wait to be read. One that is damaged is not (W5.3).
+    pub waiting: i64,
+    /// Pages read from pictures of them.
+    pub this_month: i64,
+    pub last_month: i64,
+}
+
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn progress(tx: &mut Transaction<'_>) -> laravel::Result<Progress> {
+    let (this, last) = (month(0)?, month(1)?);
+    let progress = db::query!(
+        tx,
+        "SELECT (SELECT count(*) FROM version_texts t
+                 WHERE (t.state = 'reading' OR t.asked_at IS NOT NULL) AND file_is_sound(t.company_id, t.version_id)) AS waiting,
+                coalesce((SELECT pages FROM pages_read WHERE month = {this}::text::date), 0) AS this_month,
+                coalesce((SELECT pages FROM pages_read WHERE month = {last}::text::date), 0) AS last_month"
+    )
+    .select_one_as::<Progress>()
+    .await?;
+    match progress {
+        Some(progress) => Ok(progress),
+        None => laravel::abort!(500),
+    }
+}
+
+/// Have every file of the company that was read, read again: for us, after
+/// the reader became better. [`unread`] then finds them all.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn read_all_again(company: Ulid) -> laravel::Result<()> {
+    tenancy::within_for_worker(company, async |tx| {
+        db::query!(
+            tx,
+            "UPDATE version_texts SET asked_at = now() WHERE state <> 'reading' AND asked_at IS NULL"
+        )
+        .update()
+        .await
+    })
+    .await?;
+    Ok(())
+}
+
 /// Versions of the company nobody read yet, the newest first: from before
-/// this, or whose job was lost. One that a job may still be at is left out.
+/// this, asked for again, or whose job was lost. One that a job may still be
+/// at is left out.
 ///
 /// # Errors
 ///
@@ -579,7 +814,7 @@ pub async fn unread(company: Ulid) -> laravel::Result<Vec<Ulid>> {
             "SELECT o.version_id, o.media_type FROM original_files o
              LEFT JOIN version_texts t ON t.company_id = o.company_id AND t.version_id = o.version_id
              WHERE o.unchecked IS NULL AND file_is_sound(o.company_id, o.version_id)
-               AND (t.version_id IS NULL OR (t.state = 'reading' AND t.updated_at < now() - interval '1 day'))
+               AND (t.version_id IS NULL OR t.asked_at IS NOT NULL OR (t.state = 'reading' AND t.updated_at < now() - interval '1 day'))
              ORDER BY o.version_id DESC"
         )
         .select()

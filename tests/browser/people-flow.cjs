@@ -173,6 +173,7 @@ async function signIn(p, email) {
 
   // Company settings.
   await p.getByRole('link', { name: 'Company settings' }).click(); await p.waitForURL('**/company-settings');
+  await p.getByRole('region', { name: 'Reading for search' }).waitFor(); check(true, 'the settings page says what waits to be read');
   await accessible(p, 'the Company settings page');
   await shot('13-settings');
   check(await p.getByRole('button', { name: 'Save' }).isDisabled(), 'Save waits for a change');

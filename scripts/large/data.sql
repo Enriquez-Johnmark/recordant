@@ -166,6 +166,8 @@ BEGIN
     INSERT INTO page_texts (company_id, version_id, page, body, read_from)
     SELECT company, version_id, 1, repeat('The lease between both parties is renewed for a year. ', 30) || filename, 'file'
     FROM original_files WHERE company_id = company;
+    INSERT INTO pages_read (company_id, month, pages)
+    SELECT company, (date_trunc('month', now()) - k * interval '1 month')::date, 1000 FROM generate_series(0, 11) k;
     -- Each Document is linked to a Contact, and one in three to a Project.
     INSERT INTO document_links (company_id, id, document_id, type_id, contact_id, project_id, created_by)
     SELECT company, new_ulid(), pg_temp.made('DC', base + n), t.id,

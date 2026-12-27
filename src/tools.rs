@@ -46,6 +46,10 @@ pub struct Tools {
     #[env("READING_SECONDS", default = 120)]
     pub reading_seconds: u64,
 
+    /// How many pages of one file are read at most (W4.3, D-203).
+    #[env("READING_PAGES", default = 2000)]
+    pub reading_pages: u32,
+
     /// How much memory it may use, its temporary folder included.
     #[env("TOOLS_MEMORY_MIB", default = 2048)]
     pub memory_mib: u64,

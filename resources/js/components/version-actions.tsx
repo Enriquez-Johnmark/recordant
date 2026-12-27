@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { markingHint, type VersionRow } from '@/lib/document-page';
 
-export type VersionAction = 'official' | 'withdraw' | 'labels' | 'trash';
+export type VersionAction = 'official' | 'withdraw' | 'labels' | 'read-again' | 'trash';
 /** The form open on the page: one of a Version's, or of the Document's. */
 export type OpenForm = 'details' | 'move' | 'trash-document' | 'related' | 'link' | `${VersionAction}:${string}`;
 
@@ -46,6 +46,7 @@ export function VersionActions({ version, official, issueStatuses, main, open, o
         can.mark && !main && (restores ? button('official', 'Restore as Official') : button('official', 'Mark Official')),
         can.withdraw && button('withdraw', 'Withdraw'),
         can.label && button('labels', 'Edit labels'),
+        can.read_again && button('read-again', 'Read text again'),
         can.trash && button('trash', 'Move to Trash'),
     ].filter(Boolean);
 
@@ -65,6 +66,11 @@ export function VersionActions({ version, official, issueStatuses, main, open, o
             {open === `labels:${id}` && (
                 <InPlace as="h4" title={`Labels of ${name}`} hint="They describe the paper, and do not change whether it is Official." onClose={onClose}>
                     <LabelsForm version={version} issueStatuses={issueStatuses} onClose={onClose} />
+                </InPlace>
+            )}
+            {open === `read-again:${id}` && (
+                <InPlace as="h4" title={`Read the text of ${name} again?`} hint="For when search misses words that are on the page. The file itself does not change, and what was read before stays until it is done." onClose={onClose}>
+                    <Confirm url={`/versions/${id}/read-again`} problemKey="version" label="Read again" busyLabel="Asking…" cancelLabel="Cancel" failed="It could not be asked for. Try again." onClose={onClose} />
                 </InPlace>
             )}
             {open === `trash:${id}` && (
@@ -164,6 +170,12 @@ function LabelsForm({ version, issueStatuses, onClose }: { version: VersionRow; 
 
 /** The last step before something goes to Trash; it can come back. */
 export function ConfirmTrash({ url, problemKey, onClose }: { url: string; problemKey: string; onClose: () => void }): ReactNode {
+    return <Confirm url={url} problemKey={problemKey} label="Move to Trash" busyLabel="Moving…" cancelLabel="Keep it" failed="It could not be moved. Try again." onClose={onClose} />;
+}
+
+type Confirming = { url: string; problemKey: string; label: string; busyLabel: string; cancelLabel: string; /** What is said when the server gave no reason. */ failed: string; onClose: () => void };
+
+function Confirm({ url, problemKey, label, busyLabel, cancelLabel, failed, onClose }: Confirming) {
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
     const confirm = useRef<HTMLButtonElement>(null);
@@ -176,7 +188,7 @@ export function ConfirmTrash({ url, problemKey, onClose }: { url: string; proble
             preserveScroll: true,
             onStart: () => setBusy(true),
             onSuccess: onClose,
-            onError: (errors) => setProblem(errors[problemKey] ?? 'It could not be moved. Try again.'),
+            onError: (errors) => setProblem(errors[problemKey] ?? failed),
             onFinish: () => setBusy(false),
         });
     }
@@ -185,8 +197,8 @@ export function ConfirmTrash({ url, problemKey, onClose }: { url: string; proble
         <div className="grid gap-3">
             <FieldError message={problem ?? undefined} />
             <div className="flex flex-wrap gap-2">
-                <Button ref={confirm} disabled={busy} onClick={send}>{busy ? 'Moving…' : 'Move to Trash'}</Button>
-                <Button variant="ghost" disabled={busy} onClick={onClose}>Keep it</Button>
+                <Button ref={confirm} disabled={busy} onClick={send}>{busy ? busyLabel : label}</Button>
+                <Button variant="ghost" disabled={busy} onClick={onClose}>{cancelLabel}</Button>
             </div>
         </div>
     );

@@ -266,6 +266,7 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
         .await;
     refused.assert_status(403);
     assert!(refused.text().contains(leaving::read_only()));
+    assert!(leaving::read_only().contains("can be read and downloaded, but not changed"));
     assert_eq!(everything(a).await?, before);
     assert_eq!(folder_named(a, "Another").await?, None);
 
@@ -318,6 +319,7 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
         "memberships",
         // What a file says changes nothing of it (W4.1).
         "page_texts",
+        "pages_read",
         "security_log",
         "shared_files",
         "uploads",
@@ -436,6 +438,14 @@ async fn a_company_is_deleted_only_in_its_time(app: Application) -> laravel::Res
         "Its people can read and download its records until",
     )
     .await?;
+    // To the second: once the thirty days are over, the next reason shows.
+    let since: Option<Timestamp> = db::query!("SELECT leaving_at FROM companies WHERE id = {a}")
+        .scalar()
+        .await?;
+    let until = leaving::last_day(since.expect("it is leaving"))?;
+    app.travel_to(until);
+    refused(&name, "", "No export was made since its contract ended.").await?;
+    app.travel_back();
     ended(a, 31).await?;
     refused("Another", all, "is called \"Another\"").await?;
     refused(&name, "", "No export was made since its contract ended.").await?;
@@ -666,6 +676,9 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
     )
     .insert()
     .await?;
+    db::query!("INSERT INTO pages_read (company_id, month, pages) VALUES ({a}, '2026-12-01', 1)")
+        .insert()
+        .await?;
     let folder = folder_of(a).await?.prefix();
     db::query!(
         "INSERT INTO derived_files (company_id, id, version_id, kind, storage_key, sha256, size_bytes, media_type)

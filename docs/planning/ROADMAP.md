@@ -101,7 +101,7 @@ These come from decisions and are not repeated on each item.
 | 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Done: W1.1–W1.12 |
 | 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | Done: W2.1–W2.13 |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | In progress: open since 2026-12-23, on free tools (D-187). What needs real AWS storage, a separate server or staging waits |
-| 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | In progress (W4.1 is built, on free tools, and waits for search; W4.2 is done) |
+| 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | In progress (W4.1 is built, on free tools, and waits for search; W4.2 and W4.3 are done) |
 | 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1, W5.3, W5.4 and W5.5 are done, and W5.2 but for real storage) |
 | 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | In progress (W6.1 and W6.2 are done, before Stage 3 by the owner's choice; W6.4 is done; W6.3 is built except its search filters, which wait for W4.6) |
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice, and W7.4) |
@@ -275,7 +275,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 |---|---|---|---|---|
 | [W4.1](#w41--ocr-pipeline) | OCR pipeline | F4.1, F4.2, F4.4, F4.5, F4.11 | W3.4 | Partly done |
 | [W4.2](#w42--page-clean-up-and-page-confidence) | Page clean-up and page confidence | F4.3, F4.8 | W4.1 | Done |
-| [W4.3](#w43--ocr-queue-cap-re-run-and-page-meter) | OCR queue, cap, re-run and page meter | F4.6, F4.7, F4.9, F4.10 | W4.1 | Pending |
+| [W4.3](#w43--ocr-queue-cap-re-run-and-page-meter) | OCR queue, cap, re-run and page meter | F4.6, F4.7, F4.9, F4.10 | W4.1 | Done |
 | [W4.4](#w44--search-port-and-postgresql-adapter) | Search port and PostgreSQL adapter | F4.13, F4.14 | W4.1, W2.7 | Pending |
 | [W4.5](#w45--identifiers-and-type-aliases) | Identifiers and type aliases | F4.15, F4.16 | W4.4 | Pending |
 | [W4.6](#w46--snippets-filters-and-sorting) | Snippets, filters and sorting | F4.17, F4.18 | W4.4 | Pending |
@@ -1348,7 +1348,7 @@ The reading engine is PaddleOCR, on our own servers (D-185, D-201). Docling join
 
 #### W4.3 — OCR queue, cap, re-run and page meter
 
-**Status:** Pending · **Features:** F4.6, F4.7, F4.9, F4.10 · **Decisions:** D-077, D-097, D-098k, D-099 · **Depends on:** W4.1
+**Status:** Done 2026-12-27 (D-203) · **Features:** F4.6, F4.7, F4.9, F4.10 · **Decisions:** D-077, D-097, D-098k, D-099, D-203 · **Depends on:** W4.1
 
 **Objective:** OCR keeps up, can't be swamped, and is measured.
 
@@ -1359,10 +1359,10 @@ The reading engine is PaddleOCR, on our own servers (D-185, D-201). Docling join
 - Pages read per company per month.
 
 **Acceptance criteria**
-- [ ] A new capture jumps ahead of a back-file batch in the queue.
-- [ ] A Version over the cap shows "partly searchable".
-- [ ] Re-running OCR replaces the Derived text and is logged.
-- [ ] The page meter matches the number of pages processed in a test run.
+- [x] A new capture jumps ahead of a back-file batch in the queue (`a_new_file_goes_before_those_that_can_wait`).
+- [x] A Version over the cap shows "partly searchable" (`a_very_long_file_is_searchable_in_part`).
+- [x] Re-running OCR replaces the Derived text and is logged (`an_admin_has_a_version_read_again`).
+- [x] The page meter matches the number of pages processed in a test run (`the_pages_read_from_pictures_are_counted`).
 
 **Tests:** worker tests; feature tests.
 

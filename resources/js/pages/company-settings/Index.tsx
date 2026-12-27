@@ -11,11 +11,13 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import CompanyLayout from '@/layouts/CompanyLayout';
-import { formatTin } from '@/lib/format';
+import { formatCount, formatTin } from '@/lib/format';
 
 type Settings = { name: string; legal_name: string | null; tin: string | null; idle_minutes: number };
 
-export default function Index({ settings, idle_choices }: { settings: Settings; idle_choices: number[] }) {
+type Reading = { waiting: number; this_month: number; last_month: number };
+
+export default function Index({ settings, idle_choices, reading }: { settings: Settings; idle_choices: number[]; reading: Reading }) {
     // A company our staff gave another time keeps it on the list.
     const choices = [...new Set([...idle_choices, settings.idle_minutes])].toSorted((a, b) => a - b);
     const form = useForm({ idle_minutes: settings.idle_minutes });
@@ -70,10 +72,23 @@ export default function Index({ settings, idle_choices }: { settings: Settings; 
                     <Fact label="TIN">{settings.tin && <span className="font-mono text-[0.8125rem]">{formatTin(settings.tin)}</span>}</Fact>
                 </dl>
             </section>
+
+            <section aria-labelledby="reading-title" className="mt-6 rounded-lg border bg-card p-5 sm:p-6">
+                <h2 id="reading-title" className="text-base font-semibold">Reading for search</h2>
+                <p className="mt-1 max-w-prose text-sm text-muted-foreground">We read the text of every file on our own servers. Pages that are scans or photos are counted here.</p>
+                <dl className="mt-5 grid gap-x-6 gap-y-4 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]">
+                    <Fact label="Waiting to be read">{reading.waiting === 0 ? 'Nothing' : files(reading.waiting)}</Fact>
+                    <Fact label="Read this month">{pages(reading.this_month)}</Fact>
+                    <Fact label="Read last month">{pages(reading.last_month)}</Fact>
+                </dl>
+            </section>
             {reentry.dialog}
         </CompanyLayout>
     );
 }
+
+const files = (count: number) => (count === 1 ? '1 file' : `${formatCount(count)} files`);
+const pages = (count: number) => (count === 1 ? '1 page' : `${formatCount(count)} pages`);
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
     return (

@@ -19,7 +19,7 @@ use crate::abilities::{self, Ability};
 use crate::activity::Origin;
 use crate::models::User;
 use crate::storage::Storage;
-use crate::{serving, versions};
+use crate::{reading, serving, versions};
 
 /// What a withdrawal without a reason is told.
 pub const REASON_NEEDED: &str = "Say why this Version is withdrawn.";
@@ -96,6 +96,22 @@ pub async fn label(
     };
     let document = versions::label(access.company, user.id, version, labels).await?;
     inertia::flash("status", "Version labels saved.")?;
+    Ok(Redirect::to(format!("/documents/{document}")))
+}
+
+/// Have the text of a Version read again (W4.3, D-203): an admin who manages
+/// the Folder.
+pub async fn read_again(
+    user: Authenticated<User>,
+    session: Session,
+    Params(version): Params<Ulid>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    let document = reading::read_again(access.company, user.id, version).await?;
+    inertia::flash(
+        "status",
+        "The text is being read again. This can take a while.",
+    )?;
     Ok(Redirect::to(format!("/documents/{document}")))
 }
 
