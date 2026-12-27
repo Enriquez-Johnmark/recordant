@@ -574,7 +574,13 @@ async fn an_admin_accepts_one_content_and_no_other(app: Application) -> laravel:
     let deep = [b"%PDF-1.7\n".as_slice(), TOO_DEEP].concat();
     let upload = sent(a, &office.pia, "Plans.pdf", &deep, None).await?;
     app.job(scan(a, upload)).await.assert_succeeded();
-    assert_eq!(status(upload).await?, "held");
+    let (is, reason) = outcome(upload).await?;
+    assert_eq!(is, "held");
+    assert!(
+        reason
+            .expect("a reason")
+            .contains("too large or packed too deeply")
+    );
 
     let accept = async || {
         app.post(format!("/uploads/{upload}/accept"))
@@ -711,6 +717,22 @@ async fn what_is_left_behind_is_cleared(app: Application) -> laravel::Result<()>
         Ok(upload)
     };
     let gone = put("uploading", 7).await?;
+    // Its parts were never put together.
+    let config = laravel::config();
+    let storage = config.section::<Storage>();
+    let started = storage
+        .quarantine()?
+        .create_multipart_upload()
+        .bucket(&storage.quarantine_bucket)
+        .key(key_of(gone).await?)
+        .send()
+        .await
+        .map_err(s3_error)?;
+    let parts = started.upload_id().expect("its upload");
+    db::query!("UPDATE uploads SET s3_upload_id = {parts} WHERE id = {gone}")
+        .update()
+        .await?;
+    let gone_key = key_of(gone).await?;
     let recent = put("uploading", 6).await?;
     let nobody = put("held", 30).await?;
     let undecided = put("held", 29).await?;
@@ -734,6 +756,15 @@ async fn what_is_left_behind_is_cleared(app: Application) -> laravel::Result<()>
     for key in &removed {
         assert!(!is_there(key).await?, "{key}");
     }
+    let left = storage
+        .quarantine()?
+        .list_parts()
+        .bucket(&storage.quarantine_bucket)
+        .key(&gone_key)
+        .upload_id(parts)
+        .send()
+        .await;
+    assert!(left.is_err(), "the parts of an unfinished upload go too");
     for stays in [recent, undecided, lately, waits] {
         assert!(in_quarantine(stays).await?, "{stays}");
     }
@@ -815,6 +846,7 @@ async fn the_checks_of_files_are_looked_after(app: Application) {
 fn whom_to_tell(_app: Application) {
     let two: Recipients = " a@b.test ,, c@d.test ".parse().expect("two");
     assert_eq!(two.iter().collect::<Vec<_>>(), ["a@b.test", "c@d.test"]);
+    assert!(!two.is_empty());
     assert!("".parse::<Recipients>().expect("none").is_empty());
     for wrong in ["ops", "@b.test", "ops@home", "a@b.test, ops"] {
         assert!(wrong.parse::<Recipients>().is_err(), "{wrong}");

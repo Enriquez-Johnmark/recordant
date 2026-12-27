@@ -109,6 +109,8 @@ for module in "${modules[@]}"; do
   [[ -n "$tests" ]] || { echo "mutants: no module called $module (see --list)" >&2; exit 1; }
   chosen=()
   for test in $tests; do chosen+=("--cargo-arg=--test=$test"); done
+  # A module with tests of its own is tried with those too.
+  if grep -q '^#\[cfg(test)\]' "src/$module.rs" 2>/dev/null; then chosen+=("--cargo-arg=--lib"); fi
   printf '\n==> src/%s.rs, with%s\n' "$module" "$tests"
   # The last commit is what is tried. A module that is not in it, or that holds
   # nothing to change, would otherwise pass without one test being asked.
