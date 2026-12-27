@@ -24,7 +24,7 @@
 use std::collections::BTreeSet;
 
 use aws_sdk_s3::Client;
-use aws_sdk_s3::types::ChecksumAlgorithm;
+use aws_sdk_s3::types::{ChecksumAlgorithm, DefaultRetention, ObjectLockRetentionMode};
 use laravel::str::Ulid;
 use serde_json::json;
 
@@ -164,18 +164,35 @@ async fn locks(client: &Client, bucket: &str) -> laravel::Result<bool> {
         .object_lock_configuration()
         .and_then(|lock| lock.rule())
         .and_then(|rule| rule.default_retention());
-    Ok(rule.is_some_and(|rule| {
-        rule.mode()
-            .is_some_and(|mode| mode.as_str() == "COMPLIANCE")
-            && (rule.years() >= Some(YEARS) || rule.days() >= Some(YEARS * 366))
-    }))
+    Ok(rule.is_some_and(for_years))
+}
+
+/// Not `GOVERNANCE`, which some may lift.
+fn for_years(rule: &DefaultRetention) -> bool {
+    rule.mode() == Some(&ObjectLockRetentionMode::Compliance)
+        && (rule.years() >= Some(YEARS) || rule.days() >= Some(YEARS * 366))
 }
 
 #[cfg(test)]
 mod tests {
     use laravel::str::Ulid;
 
-    use super::{Kept, name, read};
+    use super::ObjectLockRetentionMode::{Compliance, Governance};
+    use super::{DefaultRetention, Kept, for_years, name, read};
+
+    #[test]
+    fn only_a_lock_of_ten_years_that_nobody_lifts_will_do() {
+        let rule = |mode, years, days| {
+            let rule = DefaultRetention::builder().mode(mode);
+            for_years(&rule.set_years(years).set_days(days).build())
+        };
+        assert!(rule(Compliance, Some(10), None));
+        assert!(rule(Compliance, None, Some(3660)));
+        assert!(!rule(Compliance, Some(9), None));
+        assert!(!rule(Compliance, None, Some(3659)));
+        assert!(!rule(Compliance, None, None));
+        assert!(!rule(Governance, Some(10), None));
+    }
 
     #[test]
     fn a_digests_name_says_all_of_it() {

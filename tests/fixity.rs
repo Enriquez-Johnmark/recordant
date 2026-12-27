@@ -222,6 +222,13 @@ async fn a_changed_file_is_found_and_never_given_out(app: Application) -> larave
         .await
         .assert_inertia()
         .equals("versions.official.file.checked.sound", false);
+    // Whoever may add Versions sees it beside each.
+    app.get(format!("/documents/{}", two.document))
+        .acting_as(&office.jose)
+        .with_session(in_a(office))
+        .await
+        .assert_inertia()
+        .equals("versions.all.0.file.checked.sound", false);
     let refused = download(&app).await;
     refused.assert_status(503);
     let said = NOT_AS_STORED.replace('\'', "&#039;");
@@ -380,6 +387,37 @@ async fn every_file_is_checked_within_90_days(app: Application) -> laravel::Resu
     mail.assert_queued_where::<Alert>(|email| {
         email.mailable().subject == "Stored files are not being checked"
     });
+    Ok(())
+}
+
+/// A run stops after twenty hours, whatever is left: the next one goes on.
+#[laravel::test(app = app_with_storage)]
+async fn a_run_stops_after_twenty_hours(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let two = two().await?;
+    let (a, jose) = (two.a, two.office.jose.id);
+    let another = fixtures::document(a, "Permit", jose).await?;
+    let stored = put(a, another, b"a permit").await?;
+    of(a, another, jose, &stored).await?;
+    let hours = |hours: i64| hours * 60 * 60 * 1_000_000;
+    let since = |since: i64| CheckFiles {
+        every: true,
+        since: Some(since),
+        ..night(a)
+    };
+    let checks = async || -> laravel::Result<i64> {
+        let checks: Option<i64> = db::query!("SELECT count(*) FROM fixity_checks")
+            .scalar()
+            .await?;
+        Ok(checks.unwrap_or_default())
+    };
+    let now = fixity::now();
+    app.job(since(now - hours(21))).await.assert_succeeded();
+    assert_eq!(checks().await?, 1);
+    app.job(since(now - hours(19))).await.assert_succeeded();
+    assert_eq!(checks().await?, 2);
     Ok(())
 }
 

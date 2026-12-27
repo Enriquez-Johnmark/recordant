@@ -391,7 +391,7 @@ async fn the_app_adds_rows_but_cannot_read_change_or_delete_them(
     for (sql, op) in [
         ("UPDATE security_log SET event = 'x'", "UPDATE"),
         ("DELETE FROM security_log", "DELETE"),
-        ("TRUNCATE security_log", "TRUNCATE"),
+        ("TRUNCATE security_log CASCADE", "TRUNCATE"),
     ] {
         let result = db::transaction(async |tx| tx.query(sql).unprepared().await).await;
         refused(

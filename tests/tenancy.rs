@@ -457,7 +457,7 @@ async fn versions_and_original_files_are_write_once(_app: Application) -> larave
         })
         .await,
         db::transaction(async |tx| {
-            tx.query("SET CONSTRAINTS ALL IMMEDIATE; TRUNCATE original_files")
+            tx.query("SET CONSTRAINTS ALL IMMEDIATE; TRUNCATE original_files CASCADE")
                 .unprepared()
                 .await
         })

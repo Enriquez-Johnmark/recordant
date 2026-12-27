@@ -287,6 +287,40 @@ async fn a_rewritten_log_shows_against_its_digest(app: Application) -> laravel::
     Ok(())
 }
 
+/// A digest that was not ours, put beside the true one, hides nothing: the
+/// log has to be like every one. And an entry that was plainly changed is
+/// said to be that.
+#[laravel::test(app = web)]
+async fn the_log_is_like_every_digest(_app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    let a = pair.a.company;
+    write(&pair, a, 2).await?;
+    let last = Kept {
+        entries: 2,
+        hash: last_hash(a).await?,
+    };
+    digests::keep(&storage(), a, &last).await?;
+    assert_eq!(both(a).await?, (None, None));
+    let other = Kept {
+        entries: 2,
+        hash: "0".repeat(64),
+    };
+    digests::keep(&storage(), a, &other).await?;
+    let why = both(a).await?.1.map(|broken| broken.why);
+    assert_eq!(why, Some(Break::NotAsKept));
+    tamper(format!(
+        "UPDATE activity_log SET action = 'filter.deleted'
+         WHERE id = (SELECT entry_id FROM activity_chain WHERE company_id = '{a}' AND position = 2)"
+    ))
+    .await?;
+    let why = both(a).await?.1.map(|broken| broken.why);
+    assert_eq!(why, Some(Break::Changed));
+    Ok(())
+}
+
 /// The first criterion, on the stand-in for S3: not even someone who may do
 /// everything there removes a digest or puts another in its place.
 #[laravel::test(app = web)]
