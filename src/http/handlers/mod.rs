@@ -19,6 +19,7 @@ pub mod links;
 pub mod passkeys;
 pub mod passwords;
 pub mod people;
+pub mod personal_data;
 pub mod projects;
 pub mod reentry;
 pub mod relations;

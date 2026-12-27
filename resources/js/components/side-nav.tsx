@@ -3,8 +3,8 @@ import type { LucideIcon } from 'lucide-react';
 import { currentSection } from '@/lib/sections';
 import { cn } from '@/lib/utils';
 
-/** `also`: another address whose pages belong to the section. */
-export type Section = { label: string; href: string; icon: LucideIcon; also?: string };
+/** `also`: other addresses whose pages belong to the section. */
+export type Section = { label: string; href: string; icon: LucideIcon; also?: string | string[] };
 
 /**
  * The sidebar's sections (D-142). The current one is the signature touch: a

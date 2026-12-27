@@ -130,6 +130,14 @@ _Avoid_: Rendition, OCR file
 One ZIP file about one Version, for a lawyer: the Original file with its SHA-256, every check of it, the Document's Activity log and a draft affidavit (D-214)
 _Avoid_: Certified copy, legal copy, proof, court-ready file
 
+**Personal data report**:
+Everything that names one person who asked, as far as the admin who makes it can open it: Documents, Contacts, Projects, Folders, members and Activity log entries (D-215)
+_Avoid_: Data dump, subject file
+
+**Erase**:
+Remove who a person was for good, at their request: a Contact, or the details of Activity log entries. That something happened, when and by whom, stays (D-215). A Document is permanently deleted instead
+_Avoid_: Anonymise, scrub, wipe
+
 **Official version**:
 The single Version of a Document that the company has chosen to rely on. A Document has at most one, and may have none.
 _Avoid_: Latest version, current version, approved version, master copy

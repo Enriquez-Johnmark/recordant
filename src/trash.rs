@@ -238,7 +238,7 @@ pub struct Listed {
 }
 
 /// What is in Trash for `user`; with `only`, those of it.
-async fn listed(
+pub(crate) async fn listed(
     tx: &mut Transaction<'_>,
     user: i64,
     abilities: Abilities,
@@ -603,8 +603,8 @@ pub async fn delete_again(company: Ulid, item: Item, category: Category) -> lara
     let done = tenancy::within(company, async |tx| {
         tenancy::while_restoring(tx).await?;
         match item {
-        // That is `leaving::delete_again`.
-        Item::Company(_) => Ok(Err(Again::Stays)),
+        // Those are `leaving::delete_again` and `personal_data::erase_again`.
+        Item::Company(_) | Item::Contact(_) | Item::Entry(_) => Ok(Err(Again::Stays)),
         Item::Document(document) => {
             let Some(there) = db::query!(
                 tx,
@@ -671,7 +671,7 @@ pub async fn delete_again(company: Ulid, item: Item, category: Category) -> lara
         Item::Document(document) => {
             remove_document_files(company, document, keys, category).await;
         }
-        Item::Version(_) | Item::Company(_) => {
+        _ => {
             remove_files(company, keys, category != Category::CleanUp, None).await;
         }
     }

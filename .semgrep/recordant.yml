@@ -139,13 +139,25 @@ rules:
     severity: ERROR
     message: >-
       The database's functions that look words up (documents_with,
-      versions_with, page_with_most) see every Folder of the company, and ask
+      versions_with, versions_among, page_with_most) see every Folder of the company, and ask
       nobody what they may open (W4.4, D-204). Only src/search/postgres.rs
       calls them, whose query keeps what the person can open and no more.
     paths:
       include: ["/src/"]
       exclude: ["/src/search/postgres.rs"]
-    pattern-regex: '(?i)\b(documents_with|versions_with|words_are_in|page_with_most)\s*\('
+    pattern-regex: '(?i)\b(documents_with|versions_with|versions_among|words_are_in|page_with_most)\s*\('
+
+  - id: recordant.entries-only-looked-up-by-the-log
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      The database's entries_with finds entries by the words of their details,
+      closed Folders' too (W11.4, D-215). Only src/activity.rs calls it, which
+      then keeps what the reader may see.
+    paths:
+      include: ["/src/"]
+      exclude: ["/src/activity.rs"]
+    pattern-regex: '(?i)\bentries_with\s*\('
 
   - id: recordant.text-only-through-its-reader
     languages: [rust]

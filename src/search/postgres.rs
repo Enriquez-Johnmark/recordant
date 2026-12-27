@@ -6,7 +6,7 @@ use laravel::db::{self, Transaction};
 use laravel::str::Ulid;
 use serde_json::json;
 
-use super::{Count, Engine, Hit, PER_PAGE, Results, Term, Text, Wanted};
+use super::{Count, Engine, Hit, Results, Term, Text, Wanted};
 use crate::access::Level;
 use crate::details;
 
@@ -69,6 +69,25 @@ impl Read {
     }
 }
 
+/// See [`super::naming`].
+pub(super) async fn naming(tx: &mut Transaction<'_>, texts: &[String]) -> laravel::Result<String> {
+    let lines: serde_json::Value = texts
+        .iter()
+        .map(|text| typed(&super::terms(text)))
+        .collect();
+    let found: Option<String> = db::query!(
+        tx,
+        "SELECT coalesce(jsonb_agg(each.words) FILTER (WHERE each.words IS NOT NULL), '[]')::text
+         FROM jsonb_array_elements({lines}::jsonb) AS line (terms)
+         CROSS JOIN LATERAL (
+             SELECT string_agg('(' || search_for_any(t.value)::text || ')', ' & ') AS words
+             FROM jsonb_array_elements(line.terms) AS t (value)) each"
+    )
+    .scalar()
+    .await?;
+    Ok(found.unwrap_or_else(|| "[]".to_owned()))
+}
+
 /// The words as the database reads them, each with those that will do for it.
 fn typed(terms: &[Term]) -> serde_json::Value {
     terms
@@ -96,7 +115,7 @@ impl Engine for Postgres {
         let status = wanted.status.map(super::Status::name);
         let sort = wanted.sort.name();
         let (least, most) = (&wanted.amount_from, &wanted.amount_to);
-        let skip = (wanted.page - 1) * PER_PAGE;
+        let skip = (wanted.page - 1) * wanted.per_page;
         let read = db::query!(
             tx,
             "WITH typed AS MATERIALIZED (
@@ -230,7 +249,7 @@ impl Engine for Postgres {
                                 CASE WHEN {sort}::text = 'title' THEN f.title END,
                                 CASE WHEN {sort}::text = 'oldest' THEN f.day END,
                                 f.day DESC, f.title, f.id
-                       LIMIT {PER_PAGE} OFFSET {skip}) f
+                       LIMIT {wanted.per_page} OFFSET {skip}) f
              )
              SELECT coalesce((SELECT jsonb_agg(jsonb_build_object(
                                  'id', p.id, 'title', d.title, 'type_name', t.name, 'folder_id', p.folder_id,
@@ -322,22 +341,38 @@ impl Engine for Postgres {
                  WHERE s.trashed_at IS NOT NULL AND d.trashed_at IS NULL
              ),
              in_details AS MATERIALIZED (SELECT * FROM documents_with((SELECT every FROM words))),
-             in_text AS MATERIALIZED (SELECT * FROM versions_with((SELECT every FROM words))),
              seen AS MATERIALIZED (
                  SELECT b.document_id, b.version_id, coalesce(o.mask, 0) | coalesce(w.mask, 0) AS mask
                  FROM binned b
                  JOIN a ON a.folder_id = b.folder_id
                  LEFT JOIN in_type o ON o.id = b.document_type_id
                  LEFT JOIN in_details w ON w.document_id = b.document_id
+             ),
+             -- The files of a Document in Trash are all its Versions'.
+             files AS MATERIALIZED (
+                 SELECT b.*, s.version_id AS file
+                 FROM seen b
+                 -- With OFFSET, PostgreSQL looks each one up instead of
+                 -- reading the state of every Version of the company.
+                 CROSS JOIN LATERAL (
+                     SELECT v.version_id FROM version_states v
+                     WHERE v.document_id = b.document_id AND (b.version_id IS NULL OR v.version_id = b.version_id)
+                     OFFSET 0
+                 ) s
+             ),
+             in_text AS MATERIALIZED (
+                 SELECT * FROM versions_among(ARRAY(SELECT file FROM files), (SELECT every FROM words))
              )
              SELECT coalesce(b.version_id, b.document_id) AS id
              FROM seen b
              CROSS JOIN words
              WHERE b.mask = words.mask
-                OR EXISTS (SELECT 1 FROM version_states s
-                           JOIN in_text t ON t.version_id = s.version_id
-                           WHERE s.document_id = b.document_id AND (b.version_id IS NULL OR s.version_id = b.version_id)
-                             AND b.mask | t.mask = words.mask)"
+             UNION
+             SELECT coalesce(f.version_id, f.document_id)
+             FROM files f
+             JOIN in_text t ON t.version_id = f.file
+             CROSS JOIN words
+             WHERE f.mask | t.mask = words.mask"
         )
         .select_as::<Item>()
         .await?;

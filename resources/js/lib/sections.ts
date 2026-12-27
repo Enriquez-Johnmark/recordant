@@ -6,11 +6,11 @@ const isWithin = (current: string, href: string) => current === href || current.
  * The `href` of the one section `current` is in, if any. Of two that hold it,
  * such as /console and /console/search, the closer one.
  */
-export function currentSection(sections: { href: string; also?: string }[], current: string) {
+export function currentSection(sections: { href: string; also?: string | string[] }[], current: string) {
     let found: { href: string; length: number } | undefined;
     for (const { href, also } of sections) {
-        for (const address of [href, also]) {
-            if (address !== undefined && isWithin(current, address) && address.length > (found?.length ?? -1)) found = { href, length: address.length };
+        for (const address of [href, also ?? []].flat()) {
+            if (isWithin(current, address) && address.length > (found?.length ?? -1)) found = { href, length: address.length };
         }
     }
     return found?.href;

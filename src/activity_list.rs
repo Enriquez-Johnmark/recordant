@@ -333,7 +333,7 @@ fn about(row: &Row, names: &Names) -> Option<About> {
     })
 }
 
-fn item(row: Row, names: &Names, reader: Reader) -> Item {
+pub(crate) fn item(row: Row, names: &Names, reader: Reader) -> Item {
     Item {
         told: told(&row, &who(&row, names), names, reader, true),
         about: about(&row, names),

@@ -108,7 +108,7 @@ These come from decisions and are not repeated on each item.
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
 | 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | In progress (W9.2 to W9.7 are done, before their stage) |
 | 10 | Workflow | W10.1–W10.7 | Approvals, reminders, requests, scan-to-email | Pending |
-| 11 | Records management and evidence | W11.1–W11.7 | Retention, legal hold, disposal, evidence pack | In progress (W11.5 is built, before its stage; the lawyer still has to read it) |
+| 11 | Records management and evidence | W11.1–W11.7 | Retention, legal hold, disposal, evidence pack | In progress (W11.4 and W11.5 are built, before their stage; the lawyer still has to read W11.5) |
 | 12 | Sharing and client portal | W12.1–W12.3 | Share links and external users | Pending |
 | 13 | Industry packs | W13.1–W13.16 | One pack per paper-heavy segment | Pending |
 | 14 | Intelligence, Recordant Memory, signing | W14.1–W14.22 | AI extraction, auto-filing, Recordant Memory, e-signatures | Pending |
@@ -359,7 +359,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W11.1](#w111--retention-rules-and-schedules) | Retention rules and schedules | F11.1, F11.8 | W9.8, CT-03, CT-04 | Pending |
 | [W11.2](#w112--legal-hold) | Legal hold | F11.2 | W11.1 | Pending |
 | [W11.3](#w113--disposal-log-and-certified-deletion) | Disposal log and certified deletion | F11.3 | W11.1, W7.4 | Pending |
-| [W11.4](#w114--data-subject-tools) | Data-subject tools | F11.4 | W4.4, W5.1 | Pending |
+| [W11.4](#w114--data-subject-tools) | Data-subject tools | F11.4 | W4.4, W5.1 | Done (2026-12-27) |
 | [W11.5](#w115--evidence-pack) | Evidence pack | F11.5 | W5.3, W5.4 | In progress (waits for the lawyer, CT-04) |
 | [W11.6](#w116--time-stamps-on-the-log-digest) | Time-stamps on the Log digest | F11.6 | W5.2, RS-09 | Pending |
 | [W11.7](#w117--database-audit-logging) | Database audit logging | F11.7 | W7.7 | Pending |
@@ -2121,15 +2121,19 @@ Goal: retention, legal hold, disposal and evidence. Starts only after the lawyer
 
 #### W11.4 — Data-subject tools
 
-**Status:** Pending · **Features:** F11.4 · **Decisions:** D-033, D-061 · **Depends on:** W4.4, W5.1
+**Status:** Done 2026-12-27, before its stage (D-215) · **Features:** F11.4 · **Decisions:** D-033, D-061, D-215 · **Depends on:** W4.4, W5.1
 
 **Scope:** search and an access report for one person; erasure with log-payload redaction that keeps the chain valid.
 
 **Acceptance criteria**
-- [ ] An access report lists every Document and log entry naming the person, within the admin's access.
-- [ ] After erasure, the chain still verifies and the person's details are gone from payloads.
+- [x] An access report lists every Document and log entry naming the person, within the admin's access. Test: `it_finds_every_place_that_names_them_and_no_other`.
+- [x] After erasure, the chain still verifies and the person's details are gone from payloads. Tests: `erased_details_are_gone_and_the_chain_verifies`, `an_erased_contact_is_nobody`.
 
-**Tests:** feature tests; chain verification test.
+**Built:** `src/personal_data.rs`, the page "Personal data" under Company settings, and "Erase" on Deleted Contacts; migration `0069`. An erasure goes in the ledger of permanent deletes, so a restore from backup brings nobody back.
+
+**Left to the lawyer:** what a company may refuse to give or erase, and what it must keep. The page says to ask, and decides nothing.
+
+**Tests:** `tests/personal_data.rs`; `a_person_erased_after_the_backup_is_erased_again` in `tests/restore.rs`; `resources/js/lib/personal-data.test.ts`; `tests/browser/personal-data-flow.cjs`.
 
 #### W11.5 — Evidence pack
 

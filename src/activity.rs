@@ -383,6 +383,11 @@ pub enum Event<'a> {
         name: &'a str,
         deleted: bool,
     },
+    /// A Contact was erased for good, on a person's request (W11.4, D-215).
+    /// It says nothing of who it was.
+    ContactErased { contact: Ulid },
+    /// The details of so many entries were blanked, on a person's request.
+    DetailsErased { entries: usize },
     /// Contacts came in from a CSV file: how many, and how many rows were
     /// skipped because they were already there. Each of them names `batch`.
     ContactsImported {
@@ -914,6 +919,15 @@ impl Event<'_> {
                 "contact",
                 Some(*contact),
                 json!({ "name": name }),
+            ),
+            Self::ContactErased { contact } => {
+                ("contact.erased", "contact", Some(*contact), json!({}))
+            }
+            Self::DetailsErased { entries } => (
+                "activity.details_erased",
+                "activity_log",
+                None,
+                json!({ "entries": entries }),
             ),
             Self::ContactsImported {
                 batch,
@@ -1596,12 +1610,34 @@ pub async fn record_export_download(
     actor: i64,
     origin: &Origin,
 ) -> laravel::Result<Logged> {
+    record_download(company, actor, "company.export_downloaded", origin).await
+}
+
+/// The same for a report on one person (W11.4, D-215). It never says whom.
+///
+/// # Errors
+///
+/// As [`record_export_download`].
+pub async fn record_personal_report(
+    company: Ulid,
+    actor: i64,
+    origin: &Origin,
+) -> laravel::Result<Logged> {
+    record_download(company, actor, "personal_data.exported", origin).await
+}
+
+async fn record_download(
+    company: Ulid,
+    actor: i64,
+    action: &str,
+    origin: &Origin,
+) -> laravel::Result<Logged> {
     let id = str::ulid();
     let (ip, device) = (origin.ip.to_string(), origin.device.as_str());
     let written = tenancy::within(company, async |tx| {
         db::query!(
             tx,
-            "SELECT activity_add({company}, {id}, {actor}, 'company.export_downloaded', 'company', NULL, NULL,
+            "SELECT activity_add({company}, {id}, {actor}, {action}, 'company', NULL, NULL,
                                  NULL, {ip}::inet, {device})"
         )
         .statement()
@@ -1991,7 +2027,8 @@ async fn seen_among(
                                SELECT 1 FROM activity_log dl
                                JOIN activity_payloads dp ON dp.company_id = dl.company_id AND dp.entry_id = dl.id
                                WHERE dl.subject_type = 'folder' AND dl.subject_id = l.in_folder
-                                 AND dl.action = 'folder.deleted' AND dp.payload ->> 'confidential' = 'true')
+                                 AND dl.action = 'folder.deleted'
+                                 AND (dp.payload ->> 'confidential' = 'true' OR dp.redacted_at IS NOT NULL))
                        END
                    WHEN l.subject_type IN ('document', 'version') THEN d.id IS NOT NULL AND CASE
                        WHEN d.status = 'inbox'
@@ -2008,7 +2045,8 @@ async fn seen_among(
                            SELECT 1 FROM activity_log dl
                            JOIN activity_payloads dp ON dp.company_id = dl.company_id AND dp.entry_id = dl.id
                            WHERE dl.subject_type = 'folder' AND dl.subject_id = l.subject_id
-                             AND dl.action = 'folder.deleted' AND dp.payload ->> 'confidential' = 'true')
+                             AND dl.action = 'folder.deleted'
+                                 AND (dp.payload ->> 'confidential' = 'true' OR dp.redacted_at IS NOT NULL))
                    END)
                    ELSE {admin}
                END)
@@ -2019,6 +2057,124 @@ async fn seen_among(
          LIMIT {limit}"
     )
     .select_as::<Row>()
+    .await
+}
+
+/// The entries whose details hold a person's name, by `naming`
+/// (`search::naming`), or that are about one of these Contacts: up to `most`
+/// that `reader` may see, newest first (W11.4, D-215). What is kept with an
+/// entry names only its own subject, and anything else by its id, so finding
+/// one says nothing the reader may not know.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn naming(
+    tx: &mut Transaction<'_>,
+    reader: Reader,
+    naming: &str,
+    contacts: &str,
+    most: usize,
+) -> laravel::Result<Vec<Row>> {
+    let found = db::query!(
+        tx,
+        "WITH asked AS MATERIALIZED (
+             SELECT word::tsquery AS word FROM jsonb_array_elements_text({naming}::jsonb) AS a (word)
+         )
+         SELECT c.position
+         FROM entries_with(ARRAY(SELECT word FROM asked)) e
+         JOIN activity_chain c ON c.company_id = app_company_id() AND c.entry_id = e.entry_id
+         UNION
+         SELECT c.position
+         FROM activity_log l
+         JOIN activity_chain c ON c.company_id = l.company_id AND c.entry_id = l.id
+         WHERE l.subject_type = 'contact' AND l.subject_id = ANY (string_to_array({contacts}, ','))
+         ORDER BY position DESC"
+    )
+    .select_as::<(i64,)>()
+    .await?;
+    let found: Vec<i64> = found.into_iter().map(|(position,)| position).collect();
+    let mut rows = Vec::new();
+    for some in found.chunks(5000) {
+        let wanted = i64::try_from(most - rows.len()).unwrap_or(i64::MAX);
+        rows.extend(seen_among(tx, reader, some, false, wanted).await?);
+        if rows.len() >= most {
+            break;
+        }
+    }
+    Ok(rows)
+}
+
+/// Those of `entries` that `reader` may see.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn these(
+    tx: &mut Transaction<'_>,
+    reader: Reader,
+    entries: &[Ulid],
+) -> laravel::Result<Vec<Row>> {
+    let ids = listed(entries);
+    let found = db::query!(
+        tx,
+        "SELECT position FROM activity_chain WHERE entry_id = ANY (string_to_array({ids}, ','))"
+    )
+    .select_as::<(i64,)>()
+    .await?;
+    let found: Vec<i64> = found.into_iter().map(|(position,)| position).collect();
+    let most = i64::try_from(found.len()).unwrap_or(i64::MAX);
+    seen_among(tx, reader, &found, false, most).await
+}
+
+/// `ids` with commas between, as the queries here take them.
+pub(crate) fn listed(ids: &[Ulid]) -> String {
+    ids.iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// When a Document was last opened and last changed, in UTC.
+#[derive(Clone, Debug, PartialEq, Eq, db::FromRow)]
+pub(crate) struct LastTimes {
+    pub document_id: Ulid,
+    pub opened_at: Option<String>,
+    pub changed_at: Option<String>,
+}
+
+/// The same for each of `documents` in a Folder `user` manages: who only
+/// contributes is not told who opened what (D-053, D-215).
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn last_times(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    documents: &[Ulid],
+) -> laravel::Result<Vec<LastTimes>> {
+    let (ids, manages) = (listed(documents), Level::Manage.rank());
+    let access = Kind::Access.actions().collect::<Vec<_>>().join(",");
+    db::query!(
+        tx,
+        "SELECT t.document_id,
+                to_char(t.opened AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS opened_at,
+                to_char(t.changed AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS changed_at
+         FROM (SELECT c.document_id,
+                      max(l.occurred_at) FILTER (WHERE l.action = ANY (string_to_array({access}, ','))) AS opened,
+                      max(l.occurred_at) FILTER (WHERE l.action <> ALL (string_to_array({access}, ','))) AS changed
+               FROM activity_chain c
+               JOIN activity_log l ON l.company_id = c.company_id AND l.id = c.entry_id
+               JOIN documents d ON d.company_id = c.company_id AND d.id = c.document_id
+               WHERE c.document_id = ANY (string_to_array({ids}, ','))
+                 -- Asked so, each Folder is looked up in a hash, and not every
+                 -- Document compared with every Folder.
+                 AND (d.folder_id IN (SELECT folder_id FROM folder_access({user})
+                                      WHERE level_rank = {manages})) IS TRUE
+               GROUP BY c.document_id) t"
+    )
+    .select_as::<LastTimes>()
     .await
 }
 

@@ -29,6 +29,7 @@ import {
     filtersOf,
 } from '@/lib/activity';
 import { companyHeaders } from '@/lib/company';
+import { save } from '@/lib/save';
 import { firstErrors, xsrfToken } from '@/lib/webauthn';
 import type { SharedProps } from '@/types';
 
@@ -307,14 +308,4 @@ function Export({ query, filtered }: { query: string; filtered: boolean }) {
             {reentry.dialog}
         </>
     );
-}
-
-/** Hand the browser a file to save. */
-function save(file: Blob, name: string) {
-    const url = URL.createObjectURL(file);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = name;
-    link.click();
-    URL.revokeObjectURL(url);
 }

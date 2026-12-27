@@ -20,7 +20,7 @@ use crate::ledger::Item;
 use crate::security::{self, Event};
 use crate::storage::Storage;
 use crate::trash::{self, Again};
-use crate::{activity, digests, leaving, ledger};
+use crate::{activity, digests, leaving, ledger, personal_data};
 
 /// Keep new permanent deletes in the ledger outside the database.
 #[command("ledger:copy")]
@@ -189,7 +189,13 @@ async fn one(
         if leave.contains(&item.as_str()) {
             continue;
         }
-        match trash::delete_again(id, deletion.item, deletion.category).await? {
+        let again = match deletion.item {
+            Item::Contact(_) | Item::Entry(_) => {
+                personal_data::erase_again(id, deletion.item).await?
+            }
+            _ => trash::delete_again(id, deletion.item, deletion.category).await?,
+        };
+        match again {
             Again::Deleted => done.deleted += 1,
             Again::Gone => {}
             Again::Stays => done.stays.push(format!("The {kind} {item}")),

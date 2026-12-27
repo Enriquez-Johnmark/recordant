@@ -2,7 +2,7 @@
 
 What we do when the database has to go back to an earlier moment (W7.4, D-084, D-199). How to make the restored database itself comes with the hosting (W7.5); this is what follows, and nobody signs in before it is done.
 
-A restore brings back what was deleted since the backup, and loses what was saved since then. The two things outside the database say what those were: the ledger of permanent deletes and the digests of each Activity log.
+A restore brings back what was deleted since the backup, and loses what was saved since then. The two things outside the database say what those were: the ledger of permanent deletes, which also has who was erased at their request, and the digests of each Activity log.
 
 ## Before
 

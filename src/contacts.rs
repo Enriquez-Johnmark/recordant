@@ -25,6 +25,8 @@ use crate::abilities::{Abilities, Ability};
 use crate::access::{self, Level};
 use crate::activity::{self, Event, Who};
 use crate::forms::{Change, blank, email, filled, line, lines};
+use crate::ledger::{self, Item};
+use crate::trash::Category;
 use crate::{security, tenancy, tin};
 
 /// How many Contacts a page of the list holds.
@@ -740,7 +742,7 @@ pub async fn set_deleted(
              SET deleted_at = CASE WHEN {deleted} THEN now() END,
                  deleted_by = CASE WHEN {deleted} THEN {actor}::bigint END,
                  updated_at = now()
-             WHERE id = {id} AND (deleted_at IS NULL) = {deleted}
+             WHERE id = {id} AND (deleted_at IS NULL) = {deleted} AND erased_at IS NULL
              RETURNING name"
         )
         .select()
@@ -773,6 +775,91 @@ pub struct Deleted {
     pub by: Option<String>,
 }
 
+/// A Contact that names a person, for a report on them (W11.4, D-215).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, db::FromRow)]
+pub struct Naming {
+    pub id: Ulid,
+    pub name: String,
+    pub kind: String,
+    pub deleted: bool,
+    /// The person is among its contact persons, or in its own details.
+    pub among_people: bool,
+}
+
+/// The Contacts, deleted ones too, that `naming` (`search::naming`) finds in
+/// what they hold: for an admin, who may read all of it, a TIN too.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn naming(tx: &mut Transaction<'_>, naming: &str) -> laravel::Result<Vec<Naming>> {
+    db::query!(
+        tx,
+        "WITH asked AS MATERIALIZED (
+             SELECT word::tsquery AS word FROM jsonb_array_elements_text({naming}::jsonb) AS a (word)
+         ), found AS (
+             SELECT c.id, true AS own FROM contacts c WHERE EXISTS (SELECT 1 FROM asked a WHERE c.words @@ a.word)
+             UNION ALL
+             SELECT p.contact_id, false FROM contact_people p WHERE EXISTS (SELECT 1 FROM asked a WHERE p.words @@ a.word)
+         )
+         SELECT c.id, c.name, c.kind, c.deleted_at IS NOT NULL AS deleted, NOT f.own AS among_people
+         FROM (SELECT id, bool_or(own) AS own FROM found GROUP BY id) f
+         JOIN contacts c ON c.id = f.id AND c.erased_at IS NULL
+         ORDER BY lower(c.name), c.id"
+    )
+    .select_as::<Naming>()
+    .await
+}
+
+/// Erase deleted Contact `id` for good, on a person's request (W11.4,
+/// D-215): nothing of who it was stays, here or in the Activity log. Links
+/// and Projects that had it say "Erased Contact".
+///
+/// # Errors
+///
+/// 404 for one that is not in the list of deleted ones, or the database's
+/// error.
+pub(crate) async fn erase(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    actor: Option<i64>,
+    id: Ulid,
+) -> laravel::Result<()> {
+    let there = db::query!(
+        tx,
+        "SELECT id FROM contacts WHERE id = {id} AND deleted_at IS NOT NULL AND erased_at IS NULL FOR UPDATE"
+    )
+    .select()
+    .await?;
+    if there.is_empty() {
+        laravel::abort!(404)
+    }
+    ledger::note(tx, company, Item::Contact(id), Category::Erasure).await?;
+    db::query!(tx, "SELECT erase_contact({id})")
+        .statement()
+        .await?;
+    activity::record(tx, company, actor, &Event::ContactErased { contact: id }).await?;
+    Ok(())
+}
+
+/// Whether Contact `id` is there with who it is, after a restore from
+/// backup; then it is marked as deleted, so that it can be erased again.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn delete_again(tx: &mut Transaction<'_>, id: Ulid) -> laravel::Result<bool> {
+    let there = db::query!(
+        tx,
+        "UPDATE contacts SET deleted_at = coalesce(deleted_at, now()), deleted_by = coalesce(deleted_by, created_by)
+         WHERE id = {id} AND erased_at IS NULL
+         RETURNING id"
+    )
+    .select()
+    .await?;
+    Ok(!there.is_empty())
+}
+
 /// The company's deleted Contacts, the latest first.
 ///
 /// # Errors
@@ -786,7 +873,7 @@ pub async fn deleted(tx: &mut Transaction<'_>) -> laravel::Result<Vec<Deleted>> 
                 u.name AS by
          FROM contacts c
          LEFT JOIN users u ON u.id = c.deleted_by
-         WHERE c.deleted_at IS NOT NULL
+         WHERE c.deleted_at IS NOT NULL AND c.erased_at IS NULL
          ORDER BY c.deleted_at DESC, c.id DESC"
     )
     .select_as::<Deleted>()

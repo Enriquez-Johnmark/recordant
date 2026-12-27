@@ -420,6 +420,7 @@ fn what_happens_to_contacts_is_one_plain_sentence() {
             json!({ "name": "Ana" }),
             "Maria restored it",
         ),
+        ("contact.erased", json!({}), "Maria erased it for good"),
         (
             "contacts.imported",
             json!({ "contacts": 1, "skipped": 0 }),
@@ -637,6 +638,22 @@ fn who_can_open_a_folder_is_said_by_name() {
             "company.export_downloaded",
             Value::Null,
             "downloaded the export of every record of the company",
+        ),
+        // What a person asked for (W11.4, D-215).
+        (
+            "personal_data.exported",
+            Value::Null,
+            "downloaded a report of what the company holds about a person",
+        ),
+        (
+            "activity.details_erased",
+            json!({ "entries": 1200 }),
+            "erased the details of 1,200 entries of this log",
+        ),
+        (
+            "activity.details_erased",
+            json!({ "entries": 1 }),
+            "erased the details of 1 entry of this log",
         ),
         // People and roles (W7.1, D-165).
         (

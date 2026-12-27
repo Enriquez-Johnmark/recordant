@@ -1,10 +1,13 @@
 // Deleted Contacts (W6.1, D-163), for company admins: the latest first, each
-// to be restored at once. Nothing here is deleted for good.
+// to be restored at once, or erased for good when the person asks for it
+// (W11.4, D-215).
 import { Head, Link, router } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
 import { useState } from 'react';
 import { FlashStatus } from '@/components/flash-status';
+import { useReentry } from '@/components/reentry-dialog';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { type ContactKind, kindLabel } from '@/lib/contacts';
 import { formatDate } from '@/lib/format';
@@ -19,7 +22,7 @@ export default function Deleted({ contacts }: { contacts: DeletedContact[] }) {
                 <ArrowLeft className="size-3.5 shrink-0" aria-hidden /><span className="sr-only">Back to </span>Contacts
             </Link>
             <h1 className="mt-2 text-2xl font-semibold tracking-tight">Deleted Contacts</h1>
-            <p className="mt-1 max-w-prose text-sm text-muted-foreground">They are in no other list. Restoring one puts it back as it was.</p>
+            <p className="mt-1 max-w-prose text-sm text-muted-foreground">They are in no other list. Restoring one puts it back as it was. Erase one for good when the person asks you to erase their data.</p>
             <FlashStatus />
             {contacts.length === 0 ? (
                 <section className="mt-8 max-w-prose rounded-lg border bg-card p-6">
@@ -46,6 +49,19 @@ export default function Deleted({ contacts }: { contacts: DeletedContact[] }) {
 
 function Row({ contact }: { contact: DeletedContact }) {
     const [busy, setBusy] = useState(false);
+    const [asking, setAsking] = useState(false);
+    const reentry = useReentry();
+
+    function erase() {
+        router.post(`/contacts/${contact.id}/erase`, {}, {
+            preserveScroll: true,
+            onStart: () => setBusy(true),
+            onFinish: () => setBusy(false),
+            // One dialog at a time: the password first, then this again.
+            onError: (errors) => setAsking(!reentry.askIfNeeded(errors, erase)),
+        });
+    }
+
     return (
         <tr className="border-b align-top last:border-0">
             <td className="px-4 py-3">
@@ -56,11 +72,27 @@ function Row({ contact }: { contact: DeletedContact }) {
                 <p className="whitespace-nowrap tabular-nums">{formatDate(contact.at)}</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">by {contact.by ?? 'someone who has left'}</p>
             </td>
-            <td className="px-4 py-2 text-right">
+            <td className="px-4 py-2 text-right whitespace-nowrap">
                 <Button variant="outline" size="sm" disabled={busy} aria-label={`Restore ${contact.name}`}
                     onClick={() => router.post(`/contacts/${contact.id}/restore`, {}, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) })}>
-                    {busy ? 'Restoring…' : 'Restore'}
+                    Restore
                 </Button>
+                <Button variant="ghost" size="sm" className="ml-2" disabled={busy} aria-label={`Erase ${contact.name}`} onClick={() => setAsking(true)}>Erase</Button>
+                <Dialog open={asking} onOpenChange={(open) => { if (!busy) setAsking(open); }}>
+                    <DialogContent showCloseButton={false}>
+                        <DialogHeader className="text-left">
+                            <DialogTitle className="leading-snug break-words">Erase {contact.name} for good?</DialogTitle>
+                            <DialogDescription>
+                                Its name, details and people are gone, also from the Activity log, and it can’t be restored. Documents linked to it stay, and say “Erased Contact”.
+                            </DialogDescription>
+                        </DialogHeader>
+                        <DialogFooter>
+                            <Button variant="ghost" disabled={busy} onClick={() => setAsking(false)}>Cancel</Button>
+                            <Button variant="destructive" disabled={busy} onClick={erase}>{busy ? 'Erasing…' : 'Erase for good'}</Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+                {reentry.dialog}
             </td>
         </tr>
     );

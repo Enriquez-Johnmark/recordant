@@ -41,6 +41,7 @@ pub mod models;
 pub mod passkeys;
 pub mod passwords;
 pub mod pdfa;
+pub mod personal_data;
 pub mod production;
 pub mod projects;
 pub mod quarantine;

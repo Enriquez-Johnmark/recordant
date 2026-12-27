@@ -11,14 +11,14 @@ mod support;
 
 use std::collections::BTreeSet;
 
-use app::activity;
+use app::activity::{self, Reader};
 use app::jobs::RemoveFiles;
 use app::ledger::{self, Deleted, Item};
 use app::mail::Alert;
 use app::storage::Storage;
 use app::testing::reentered;
 use app::trash::{self, Again, Category};
-use app::{abilities, chain, digests};
+use app::{abilities, chain, contacts, digests, personal_data};
 use aws_sdk_s3::types::ChecksumAlgorithm;
 use laravel::db;
 use laravel::mail;
@@ -86,6 +86,16 @@ async fn delete(office: &Office, item: Item, category: Category) -> laravel::Res
         Item::Version(id) => {
             trash_version(a, id, admin).await?;
             trash::delete_version(&proof, a, admin, held, id, category, why).await
+        }
+        Item::Contact(id) => {
+            contacts::set_deleted(a, admin, id, true).await?;
+            personal_data::erase_contact(&proof, a, admin, id).await
+        }
+        Item::Entry(id) => {
+            let (user, abilities) = (admin, held);
+            let reader = Reader { user, abilities };
+            personal_data::erase_details(&proof, a, reader, &[id]).await?;
+            Ok(())
         }
         Item::Company(_) => unreachable!("tests/leaving.rs has whole companies"),
     }
@@ -232,6 +242,75 @@ async fn what_was_erased_after_the_backup_is_erased_again(app: Application) -> l
     let finished = rows().await?;
     let finished = finished.iter().filter(|r| r.event == "restore.finished");
     assert_eq!(finished.filter(|r| r.company == Some(a)).count(), 2);
+    Ok(())
+}
+
+/// W11.4: a Contact and the details of an entry that were erased after the
+/// backup are erased again, once, and a Contact nobody erased stays.
+#[laravel::test(app = web)]
+async fn a_person_erased_after_the_backup_is_erased_again(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let _queue = queue::fake();
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    let by = (maria, abilities::of(a, maria).await?);
+    let sent = |name| contacts::Sent {
+        name: Some(name),
+        kind: Some(contacts::Kind::Person),
+        ..Default::default()
+    };
+    let ana = contacts::add(a, by, &sent("Ana Reyes"), true).await?;
+    let ben = contacts::add(a, by, &sent("Ben Cruz"), true).await?;
+    let entry: Option<Ulid> = db::query!(
+        "SELECT id FROM activity_log WHERE action = 'contact.added' AND subject_id = {ben}"
+    )
+    .scalar()
+    .await?;
+    let entry = entry.expect("an entry");
+    let backup = a_moment_ago();
+    then_restore(async || {
+        delete(&office, Item::Contact(ana), Category::Erasure).await?;
+        delete(&office, Item::Entry(entry), Category::Erasure).await?;
+        assert_eq!(ledger::copy_outside(&storage()).await?, 2);
+        Ok(())
+    })
+    .await;
+
+    // Who it still names: in the Contacts, and in the log.
+    let named = async || -> laravel::Result<(Vec<String>, i64)> {
+        let names =
+            db::query!("SELECT name FROM contacts WHERE id IN ({ana}, {ben}) ORDER BY name")
+                .select_as::<(String,)>()
+                .await?;
+        let entries: Option<i64> = db::query!(
+            "SELECT count(*) FROM activity_payloads
+             WHERE company_id = {a} AND (payload::text LIKE '%Ana Reyes%' OR payload::text LIKE '%Ben Cruz%')"
+        )
+        .scalar()
+        .await?;
+        let names = names.into_iter().map(|(name,)| name).collect();
+        Ok((names, entries.unwrap_or_default()))
+    };
+    let names = |names: [&str; 2]| names.map(str::to_owned).to_vec();
+    assert_eq!(named().await?, (names(["Ana Reyes", "Ben Cruz"]), 2));
+    for again in [2, 0] {
+        app.command(&format!("restore:finish {backup} \"A disk failed\""))
+            .await
+            .assert_successful()
+            .assert_output_contains(&format!(" {again} items deleted again"));
+        assert_eq!(named().await?, (names(["Ben Cruz", "Erased Contact"]), 0));
+    }
+    let checked = chain::check(a, &BTreeSet::new()).await?;
+    assert!(checked.broken.is_none(), "{:?}", checked.broken);
+    let by: Option<i64> = db::query!(
+        "SELECT count(*) FROM activity_log WHERE company_id = {a} AND actor_id IS NULL
+           AND action IN ('contact.erased', 'activity.details_erased')"
+    )
+    .scalar()
+    .await?;
+    assert_eq!(by, Some(2), "nobody of the company did it");
     Ok(())
 }
 

@@ -5,8 +5,8 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     account, activity, auth, authenticator, company_export, company_settings, console, contacts,
     document_types, documents, folders, home, inbox, invitations, link_types, links, passkeys,
-    passwords, people, projects, reentry, relations, roles, saved_filters, scanning, search,
-    switching, trash, uploads, usage, verification, versions,
+    passwords, people, personal_data, projects, reentry, relations, roles, saved_filters, scanning,
+    search, switching, trash, uploads, usage, verification, versions,
 };
 use crate::http::middleware::{
     end_long_sessions, read_only_while_leaving, refuse_other_companies_tabs, require_staff,
@@ -189,6 +189,7 @@ pub fn routes(route: &mut Router) {
                     route.post("/contacts/{contact}", contacts::update);
                     route.delete("/contacts/{contact}", contacts::destroy);
                     route.post("/contacts/{contact}/restore", contacts::restore);
+                    route.post("/contacts/{contact}/erase", personal_data::erase_contact);
                     route.post("/contacts/{contact}/files", uploads::start_for_contact);
                     route.get("/projects", projects::index);
                     route.post("/projects", projects::store);
@@ -317,6 +318,17 @@ pub fn routes(route: &mut Router) {
                         "/company-export/{export}/download",
                         company_export::download,
                     );
+                    // What the company holds about one person (W11.4, D-215):
+                    // `admin` and `export`; a password re-entry to take the
+                    // report away and to erase.
+                    route.get("/personal-data", personal_data::show);
+                    route
+                        .post("/personal-data", personal_data::find)
+                        .middleware(Throttle::per_minute(20).bucket("personal-data"));
+                    route
+                        .post("/personal-data/download", personal_data::download)
+                        .middleware(Throttle::per_minute(10).bucket("activity-export"));
+                    route.post("/personal-data/erase", personal_data::erase);
                     route.get("/company-settings", company_settings::show);
                     route.post("/company-settings", company_settings::update);
 

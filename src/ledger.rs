@@ -31,6 +31,10 @@ pub enum Item {
     Version(Ulid),
     /// A whole company that left (W7.3, D-200).
     Company(Ulid),
+    /// A Contact that was erased (W11.4, D-215).
+    Contact(Ulid),
+    /// The details of one Activity log entry, which stays.
+    Entry(Ulid),
 }
 
 impl Item {
@@ -41,6 +45,8 @@ impl Item {
             Self::Document(id) => ("document", id),
             Self::Version(id) => ("version", id),
             Self::Company(id) => ("company", id),
+            Self::Contact(id) => ("contact", id),
+            Self::Entry(id) => ("entry", id),
         }
     }
 
@@ -50,6 +56,8 @@ impl Item {
             "document" => Some(Self::Document(id)),
             "version" => Some(Self::Version(id)),
             "company" => Some(Self::Company(id)),
+            "contact" => Some(Self::Contact(id)),
+            "entry" => Some(Self::Entry(id)),
             _ => None,
         }
     }

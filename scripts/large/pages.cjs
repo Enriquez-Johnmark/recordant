@@ -90,6 +90,10 @@ const readers = {
     ['/link-types', 'Contract of'],
     ['/usage', '"stored_bytes":'],
     ['/company-settings', 'Dela Cruz'],
+    // What the company holds about one person (W11.4): a rare name, and
+    // words that stand in more Documents and entries than a report has.
+    ['/personal-data', '"found":{"documents":[{', { names: 'scan-20\nSantos Supply 6' }],
+    ['/personal-data', '"more_documents":true', { names: EVERYWHERE.text }],
   ],
   'person4@large.test': everyone(shared, sharedDocument, Number(sharedDocument.slice(-9))).filter(([address]) => address !== '/inbox' && !address.includes('page=3')),
 };
@@ -165,7 +169,7 @@ function readings(node, found = []) {
       report.push(`| ${who} | \`${shown}\` | ${Math.round(slowest)} ms | ${Math.round(ran.length / TIMES)} | ${worst ? `${worst.rows.toLocaleString('en')} of \`${worst.table}\` (${worst.how})` : 'none'} |`);
       console.log(`${who} ${shown}: ${Math.round(slowest)} ms, ${worst ? `${worst.rows} rows of ${worst.table} by ${worst.how}` : 'no large table'}`);
       if (worst) kept.push({ who, address, ...worst });
-      if (slowest > (form?.text === EVERYWHERE.text ? SLOWEST_SEARCH_MS : SLOWEST_MS)) faults.push(`${who} ${shown} took ${Math.round(slowest)} ms (most openings ${Math.round(usual)} ms)`);
+      if (slowest > ([form?.text, form?.names].includes(EVERYWHERE.text) ? SLOWEST_SEARCH_MS : SLOWEST_MS)) faults.push(`${who} ${shown} took ${Math.round(slowest)} ms (most openings ${Math.round(usual)} ms)`);
       if (worst && worst.rows > MOST_ROWS && !readsAll(address, form)) faults.push(`${who} ${shown} read ${worst.rows} rows of ${worst.table} (${worst.how})`);
     }
   }

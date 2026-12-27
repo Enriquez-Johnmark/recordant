@@ -702,6 +702,11 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     assert_eq!(
         search_columns,
         [
+            // The words of what an entry says, for a report on one person
+            // (W11.4): the log's reader decides who may read which.
+            "activity_payloads.company_id: SELECT",
+            "activity_payloads.entry_id: SELECT",
+            "activity_payloads.payload: SELECT",
             "documents.company_id: SELECT",
             "documents.id: SELECT",
             "documents.words: SELECT",
@@ -894,8 +899,15 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "deletion_copied(character varying,character varying)",
             "deletion_waits(timestamp with time zone)",
             "deletions_to_copy()",
+            // Which entries of the log may lose their details (W11.4, D-215).
+            "details_can_be_erased(text)",
             // Looks words up; src/search/postgres.rs alone may (Semgrep).
             "documents_with(tsquery[])",
+            // Looks words up in the log's details; src/activity.rs alone may.
+            "entries_with(tsquery[])",
+            // Erasing a person's data, once the ledger has it (W11.4).
+            "erase_contact(character varying)",
+            "erase_details(character varying[])",
             "file_is_sound(character varying,character varying)",
             "folder_access(bigint)",
             // Why someone can open a Folder, and who can (W2.9, D-154).
@@ -931,6 +943,7 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "user_is_deactivated(bigint)",
             "user_is_suspended(bigint)",
             "values_in(jsonb)",
+            "versions_among(character varying[],tsquery[])",
             "versions_with(tsquery[])",
             "where_it_stands(character varying)",
             "words_are_in(tsquery[],integer)",

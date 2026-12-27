@@ -88,6 +88,7 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("company.exported", Kind::Access),
     ("company.export_asked", Kind::Access),
     ("company.export_downloaded", Kind::Access),
+    ("personal_data.exported", Kind::Access),
     ("folder.created", Kind::Folders),
     ("folder.renamed", Kind::Folders),
     ("folder.moved", Kind::Folders),
@@ -112,6 +113,7 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("contact.changed", Kind::Contacts),
     ("contact.deleted", Kind::Contacts),
     ("contact.restored", Kind::Contacts),
+    ("contact.erased", Kind::Contacts),
     ("contacts.imported", Kind::Contacts),
     ("project.added", Kind::Projects),
     ("project.changed", Kind::Projects),
@@ -138,6 +140,7 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("filter.deleted", Kind::Setup),
     ("company.idle_time_changed", Kind::Setup),
     ("company.restored_from_backup", Kind::Setup),
+    ("activity.details_erased", Kind::Setup),
     ("link_type.added", Kind::Setup),
     ("link_type.renamed", Kind::Setup),
     ("link_type.retired", Kind::Setup),
@@ -294,7 +297,18 @@ pub fn tell(entry: &Telling<'_>, names: &Names) -> Told {
         "document_type" | "link_type" | "sensitivity" | "filter" | "company" => {
             of_setup(entry, names)
         }
+        "activity" if entry.action == "activity.details_erased" => {
+            let many = entry.values["entries"].as_u64().unwrap_or_default();
+            Said::did(format!(
+                "erased the details of {} {} of this log",
+                thousands(&many.to_string()),
+                if many == 1 { "entry" } else { "entries" }
+            ))
+        }
         "activity" => exported(entry, names),
+        "personal_data" => {
+            Said::did("downloaded a report of what the company holds about a person")
+        }
         _ => Said::did(NOT_WORDED),
     };
     for (label, name) in [("Reason", "reason"), ("Note", "note")] {
@@ -804,6 +818,7 @@ fn of_contact(entry: &Telling<'_>) -> Said {
         ),
         "contact.deleted" => Said::did("deleted it"),
         "contact.restored" => Said::did("restored it"),
+        "contact.erased" => Said::did("erased it for good"),
         "contacts.imported" => {
             let mut said = Said::did(match values["contacts"].as_u64() {
                 Some(1) => "imported 1 Contact from a CSV file".to_owned(),

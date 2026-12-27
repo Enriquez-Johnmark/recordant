@@ -215,6 +215,8 @@ pub struct Wanted {
     pub status: Option<Status>,
     pub sort: Sort,
     pub page: i64,
+    /// How many Documents a page holds.
+    pub per_page: i64,
 }
 
 /// A Document found.
@@ -417,6 +419,7 @@ pub async fn find(
         status: asked.status,
         sort: asked.sort.unwrap_or_default(),
         page: asked.page.unwrap_or(1),
+        per_page: PER_PAGE,
         terms,
     };
     let mut results = engine.find(tx, user, &wanted).await?;
@@ -520,6 +523,57 @@ async fn meant(
     // All of what was typed, with a word that was read as a type still in it.
     let typed = asked.text.as_deref().unwrap_or_default();
     Ok(found.then(|| nearest::with(typed, &better)))
+}
+
+/// Every Document `user` can open that holds each word of `text`, in its
+/// details or in any Version they may read, also a Superseded or Withdrawn
+/// one: up to `most`, the latest first, and how many there are. For a report
+/// on one person (W11.4, D-215), which leaves nothing out to be helpful.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn every(
+    tx: &mut Transaction<'_>,
+    engine: &impl Engine,
+    user: i64,
+    text: &str,
+    most: i64,
+) -> laravel::Result<(Vec<Hit>, i64)> {
+    let terms = terms(text);
+    if terms.is_empty() {
+        return Ok((Vec::new(), 0));
+    }
+    let wanted = Wanted {
+        terms,
+        history: true,
+        document_type: None,
+        folders: None,
+        contact: None,
+        project: None,
+        dated_from: None,
+        dated_to: None,
+        currency: None,
+        amount_from: None,
+        amount_to: None,
+        status: None,
+        sort: Sort::Newest,
+        page: 1,
+        per_page: most,
+    };
+    let results = engine.find(tx, user, &wanted).await?;
+    Ok((results.hits, results.total))
+}
+
+/// What finds the same words in a name or a line of the Activity log: for
+/// each of `texts` its words, all of which must be there. The database reads
+/// it as a list of `tsquery`.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn naming(tx: &mut Transaction<'_>, texts: &[String]) -> laravel::Result<String> {
+    postgres::naming(tx, texts).await
 }
 
 /// What in Trash matches `text`, for someone who manages Folders, all of

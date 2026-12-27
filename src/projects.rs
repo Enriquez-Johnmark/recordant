@@ -353,6 +353,36 @@ pub async fn name_of(tx: &mut Transaction<'_>, id: Ulid) -> laravel::Result<Opti
         .await
 }
 
+/// A Project that names a person, for a report on them (W11.4, D-215).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, db::FromRow)]
+pub struct Naming {
+    pub id: Ulid,
+    pub name: String,
+    pub code: Option<String>,
+    pub deleted: bool,
+}
+
+/// The Projects, deleted ones too, whose name or code `naming`
+/// (`search::naming`) finds.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn naming(tx: &mut Transaction<'_>, naming: &str) -> laravel::Result<Vec<Naming>> {
+    db::query!(
+        tx,
+        "WITH asked AS MATERIALIZED (
+             SELECT word::tsquery AS word FROM jsonb_array_elements_text({naming}::jsonb) AS a (word)
+         )
+         SELECT p.id, p.name, p.code, p.deleted_at IS NOT NULL AS deleted
+         FROM projects p
+         WHERE EXISTS (SELECT 1 FROM asked a WHERE p.words @@ a.word)
+         ORDER BY lower(p.name), p.id"
+    )
+    .select_as::<Naming>()
+    .await
+}
+
 /// One Project, for its page.
 #[derive(Debug, Serialize)]
 pub struct Project {

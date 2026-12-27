@@ -308,6 +308,37 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::ForeignIds,
         Some(Ability::Admin),
     ),
+    // Each also needs `export` (tests/personal_data.rs).
+    (
+        "GET",
+        "/personal-data",
+        Sweep::NoCompanyData("an empty form (tests/personal_data.rs)"),
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/personal-data",
+        Sweep::NoCompanyData(
+            "looks in the signed-in company; takes no id (tests/personal_data.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/personal-data/download",
+        Sweep::NoCompanyData(
+            "looks in the signed-in company; takes no id (tests/personal_data.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/personal-data/erase",
+        Sweep::NoCompanyData(
+            "takes entries of the log, another company's being a 404 (tests/personal_data.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
     ("GET", "/activity", Sweep::OnlyOwn, Some(Ability::Admin)),
     ("GET", "/usage", Sweep::OnlyOwn, Some(Ability::Admin)),
     (
@@ -534,6 +565,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     (
         "POST",
         "/contacts/{contact}/restore",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/contacts/{contact}/erase",
         Sweep::ForeignIds,
         Some(Ability::Admin),
     ),
@@ -1392,6 +1429,13 @@ async fn call_as(
                 .form([("category", "clean_up"), ("reason", "Taken over")])
                 .await
         }
+        ("POST", "/personal-data" | "/personal-data/download" | "/personal-data/erase") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .json(json!({ "names": "Juan dela Cruz", "entries": [str::ulid()] }))
+                .await
+        }
         ("DELETE", _) => {
             app.delete(uri)
                 .acting_as(person)
@@ -1488,6 +1532,7 @@ async fn call_as(
             | "/people/invitations/{invitation}/resend"
             | "/people/{member}/two-step-reset"
             | "/contacts/{contact}/restore"
+            | "/contacts/{contact}/erase"
             | "/documents/{document}/trash"
             | "/versions/{version}/read-again"
             | "/versions/{version}/trash"

@@ -1,0 +1,950 @@
+//! W11.4 (D-215): what a company holds about one person who asks, and
+//! erasing what may go. The report has everything that names them and that
+//! the admin who asks can open, from every place the company keeps names in,
+//! and nothing else; erasing takes who it was out of the records and out of
+//! the Activity log, whose chain still verifies.
+
+mod support;
+
+use app::activity::{Access, Event, Origin};
+use app::activity_words::ACTIONS;
+use app::details::Change;
+use app::models::User;
+use app::personal_data::{self, CHANGED, MOST_AT_ONCE};
+use app::reentry::NEEDED;
+use app::testing::{fixtures, reentered};
+use app::trash::{self, Category};
+use app::versions::{self, SentLabels};
+use app::{abilities, activity, chain, folders, tenancy};
+use laravel::db;
+use laravel::str::{self, Ulid};
+use laravel::testing::TestResponse;
+use laravel::testing::prelude::*;
+use serde_json::{Map, Value, json};
+use std::collections::{BTreeMap, BTreeSet};
+use std::net::{IpAddr, Ipv4Addr};
+use support::folders::{folder_named, logged, office, refused};
+use support::search::{document, says};
+use support::trash::{lease, trash_document, trash_version};
+
+const PERSON: &str = "Juan dela Cruz";
+
+/// Rights, exports, how the company is set up, and what we did ourselves.
+const STAY: &[&str] = &[
+    "activity.details_erased",
+    "activity.exported",
+    "company.export_asked",
+    "company.export_downloaded",
+    "company.exported",
+    "company.idle_time_changed",
+    "company.restored_from_backup",
+    "contacts.imported",
+    "folder.admin_added_themselves",
+    "folder.confidential_changed",
+    "folder.grant_changed",
+    "folder.moved",
+    "folder.restricted_changed",
+    "member.deactivated",
+    "member.reactivated",
+    "member.role_changed",
+    "member.two_step_reset",
+    "personal_data.exported",
+    "projects.renamed",
+    "role.abilities_changed",
+    "role.created",
+    "role.deleted",
+    "role.renamed",
+    "sensitivity.suggested_folder_changed",
+];
+
+/// A session in `company`, with the password typed just now or not.
+fn session(company: Ulid, typed: bool) -> Value {
+    let mut session = json!({ "company_id": company.to_string() });
+    if typed {
+        session["reentry.confirmed_at"] = json!(laravel::now().timestamp().as_second());
+    }
+    session
+}
+
+async fn send(app: &Application, by: (&User, Ulid), uri: &str, body: &Value) -> TestResponse {
+    app.post(uri)
+        .acting_as(by.0)
+        .with_session(session(by.1, true))
+        .json(body)
+        .await
+}
+
+/// What the page shows `by` of the person written as `names`.
+async fn found(app: &Application, by: (&User, Ulid), names: &str) -> Value {
+    let page = send(app, by, "/personal-data", &json!({ "names": names })).await;
+    page.assert_ok();
+    page.assert_inertia()
+        .prop("found")
+        .cloned()
+        .expect("a report")
+}
+
+/// The values of `field` in the list `what`, in its order.
+fn each<'a>(found: &'a Value, what: &str, field: &str) -> Vec<&'a str> {
+    let list = found[what].as_array().expect("a list");
+    list.iter().filter_map(|one| one[field].as_str()).collect()
+}
+
+fn sorted(mut of: Vec<&str>) -> Vec<&str> {
+    of.sort_unstable();
+    of
+}
+
+/// A Contact of `by`'s company, added the way the app does.
+async fn contact(app: &Application, by: (&User, Ulid), body: Value) -> laravel::Result<Ulid> {
+    let name = body["name"].as_str().expect("a name").to_owned();
+    let mut body = body;
+    body["anyway"] = json!(true);
+    send(app, by, "/contacts", &body).await.assert_redirect();
+    let company = by.1;
+    let id: Option<Ulid> = db::query!(
+        "SELECT id FROM contacts WHERE company_id = {company} AND name = {name} ORDER BY id DESC LIMIT 1"
+    )
+    .scalar()
+    .await?;
+    Ok(id.expect("the Contact"))
+}
+
+fn person(name: &str) -> Value {
+    json!({
+        "name": name, "kind": "person", "client": true, "tin": "012-345-678-000",
+        "address": "12 Mabini St", "email": "juan@example.test", "phone": "0917 555 0100", "people": [],
+    })
+}
+
+/// How many entries of `company`'s log hold `text`, in any part of them.
+async fn holding(company: Ulid, text: &str) -> laravel::Result<i64> {
+    let pattern = format!("%{text}%");
+    let many: Option<i64> = db::query!(
+        "SELECT count(*) FROM activity_log l
+         LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
+         WHERE l.company_id = {company} AND (l::text ILIKE {pattern} OR p.payload::text ILIKE {pattern})"
+    )
+    .scalar()
+    .await?;
+    Ok(many.unwrap_or_default())
+}
+
+/// The newest entry of `company` for `action`.
+async fn entry(company: Ulid, action: &str) -> laravel::Result<Ulid> {
+    let id: Option<Ulid> = db::query!(
+        "SELECT l.id FROM activity_log l JOIN activity_chain c ON c.entry_id = l.id
+         WHERE l.company_id = {company} AND l.action = {action} ORDER BY c.position DESC LIMIT 1"
+    )
+    .scalar()
+    .await?;
+    Ok(id.expect("an entry"))
+}
+
+/// The log of `company` verifies, with so many entries erased.
+async fn verifies(company: Ulid, erased: i64) -> laravel::Result<()> {
+    let checked = chain::check(company, &BTreeSet::new()).await?;
+    assert!(checked.broken.is_none(), "{:?}", checked.broken);
+    assert_eq!(checked.erased, erased);
+    Ok(())
+}
+
+/// Give `document` another title, so that only the log has the first.
+async fn rename(company: Ulid, by: i64, document: Ulid, title: &str) -> laravel::Result<()> {
+    let old: Option<String> = db::query!("SELECT title FROM documents WHERE id = {document}")
+        .scalar()
+        .await?;
+    let change = Change {
+        old: Map::from_iter([("title".to_owned(), json!(old))]),
+        new: Map::from_iter([("title".to_owned(), json!(title))]),
+        labels: BTreeMap::new(),
+    };
+    tenancy::within(company, async |tx| {
+        db::query!(
+            tx,
+            "UPDATE documents SET title = {title} WHERE id = {document}"
+        )
+        .update()
+        .await?;
+        let event = Event::DetailsChanged {
+            document,
+            change: &change,
+        };
+        activity::record(tx, company, Some(by), &event).await
+    })
+    .await
+}
+
+/// The first criterion. The person is in a title, in the text of a file, in
+/// an older Version, in Trash, in three Contacts, a Project, a Folder, a
+/// member and the log; in a Folder closed to the admin too, and everywhere in
+/// the look-alike company.
+#[laravel::test]
+async fn it_finds_every_place_that_names_them_and_no_other(
+    app: Application,
+) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, b, maria) = (
+        office.pair.a.company,
+        office.pair.b.company,
+        &office.pair.both,
+    );
+    let mut ours = Vec::new();
+    for (company, contracts) in [(a, office.contracts), (b, office.pair.b.folders[1])] {
+        let by = (maria, company);
+        let titled = document(company, contracts, "Contract of Dela Cruz, Juan", maria.id).await?;
+        let inside = document(company, contracts, "Payroll, March", maria.id).await?;
+        says(
+            company,
+            inside,
+            maria.id,
+            ("official", &["Net pay", "JUAN DELA CRUZ 12,000"]),
+        )
+        .await?;
+        let before = document(company, contracts, "Offer letter", maria.id).await?;
+        says(
+            company,
+            before,
+            maria.id,
+            ("withdrawn", &["Dear Juan dela Cruz"]),
+        )
+        .await?;
+        let thrown = document(company, contracts, "Juan dela Cruz, old CV", maria.id).await?;
+        trash_document(company, thrown, maria.id).await?;
+        document(company, contracts, "Contract of Juan Santos", maria.id).await?;
+
+        contact(&app, by, person(PERSON)).await?;
+        let shop = json!({
+            "name": "Santos Hardware", "kind": "organisation",
+            "people": [{ "name": PERSON, "job": "Buyer" }],
+        });
+        contact(&app, by, shop).await?;
+        let gone = contact(&app, by, person("Juan Paolo dela Cruz")).await?;
+        app.delete(format!("/contacts/{gone}"))
+            .acting_as(maria)
+            .with_session(session(company, false))
+            .await
+            .assert_redirect();
+        contact(
+            &app,
+            by,
+            json!({ "name": "Ana Reyes", "kind": "person", "people": [] }),
+        )
+        .await?;
+        for name in ["Dela Cruz, Juan v. Santos", "Santos v. Reyes"] {
+            send(
+                &app,
+                by,
+                "/projects",
+                &json!({ "name": name, "status": "active" }),
+            )
+            .await
+            .assert_redirect();
+        }
+        fixtures::folder(company, None, "201 file, Juan dela Cruz", false).await?;
+        ours.push([titled, inside, before, thrown]);
+    }
+    let juan = fixtures::user(PERSON, "jdc@delacruz.test").await?;
+    fixtures::member(a, juan.id, "Staff").await?;
+    // Where Maria, an admin, may not look.
+    let closed = document(
+        a,
+        office.personnel,
+        "Warning letter, Juan dela Cruz",
+        office.jose.id,
+    )
+    .await?;
+    rename(a, office.jose.id, closed, "Dismissal of Juan dela Cruz").await?;
+    // No title says it any more, and the log does.
+    let once = document(a, office.contracts, "Leave of Juan dela Cruz", maria.id).await?;
+    rename(a, maria.id, once, "Leave form 12").await?;
+    let titled = ours[0][0];
+    let origin = Origin::new(IpAddr::V4(Ipv4Addr::LOCALHOST), "curl/8.0");
+    fixtures::version(a, titled, maria.id).await?;
+    let _seen =
+        activity::record_access(a, maria.id, Access::Downloaded, titled, 1, &origin).await?;
+
+    let report = found(&app, (maria, a), PERSON).await;
+    assert_eq!(
+        each(&report, "documents", "title"),
+        [
+            "Contract of Dela Cruz, Juan",
+            "Offer letter",
+            "Payroll, March"
+        ]
+    );
+    assert_eq!(
+        sorted(each(&report, "documents", "id")),
+        sorted(
+            ours[0][..3]
+                .iter()
+                .map(|id| id.to_string().leak() as &str)
+                .collect()
+        )
+    );
+    assert_eq!(report["documents"][0]["folder"], "Contracts");
+    assert!(report["documents"][0]["opened_at"].is_string(), "{report}");
+    assert_eq!(report["documents"][2]["opened_at"], Value::Null);
+    assert_eq!(each(&report, "trash", "title"), ["Juan dela Cruz, old CV"]);
+    assert_eq!(
+        each(&report, "contacts", "name"),
+        [PERSON, "Juan Paolo dela Cruz", "Santos Hardware"]
+    );
+    let said = |at: usize, field: &str| report["contacts"][at][field] == json!(true);
+    assert_eq!(
+        [0, 1, 2].map(|at| (said(at, "deleted"), said(at, "among_people"))),
+        [(false, false), (true, false), (false, true)]
+    );
+    assert_eq!(
+        each(&report, "projects", "name"),
+        ["Dela Cruz, Juan v. Santos"]
+    );
+    assert_eq!(
+        each(&report, "folders", "path"),
+        ["201 file, Juan dela Cruz"]
+    );
+    assert_eq!(each(&report, "members", "email"), ["jdc@delacruz.test"]);
+    let actions = sorted(each(&report, "entries", "action"));
+    assert_eq!(
+        actions,
+        [
+            "contact.added",
+            "contact.added",
+            "contact.added",
+            "contact.deleted",
+            "document.details_changed",
+            "project.added",
+        ],
+        "{report}"
+    );
+    let text = report.to_string();
+    for hidden in ["Dismissal", "Warning letter", "Reyes", "Juan Santos"] {
+        assert!(!text.contains(hidden), "{hidden} is in the report");
+    }
+    assert_eq!(
+        (&report["more_documents"], &report["more_entries"]),
+        (&json!(false), &json!(false))
+    );
+
+    // Any of several ways to write them, and a TIN however it is written.
+    let both = found(
+        &app,
+        (maria, a),
+        "Leave form\n  jdc@delacruz.test \nLeave form",
+    )
+    .await;
+    assert_eq!(each(&both, "documents", "title"), ["Leave form 12"]);
+    assert_eq!(each(&both, "members", "name"), [PERSON]);
+    let by_tin = found(&app, (maria, a), "012345678").await;
+    assert_eq!(
+        each(&by_tin, "contacts", "name"),
+        [PERSON, "Juan Paolo dela Cruz"]
+    );
+    // Whoever may open the closed Folder finds what is there, and is told of
+    // times only where they manage it.
+    fixtures::role(a, "Records", &["use", "admin", "export"]).await?;
+    fixtures::role(a, "Clerk", &["use", "export"]).await?;
+    let pia = &office.pia;
+    db::query!(
+        "UPDATE memberships SET role_id = (SELECT id FROM roles WHERE company_id = {a} AND name = 'Records')
+         WHERE company_id = {a} AND user_id = {pia.id}"
+    )
+    .update()
+    .await?;
+    fixtures::grant_person(a, office.personnel, pia.id, "contribute").await?;
+    let theirs = found(&app, (pia, a), "Dismissal").await;
+    assert_eq!(
+        each(&theirs, "documents", "title"),
+        ["Dismissal of Juan dela Cruz"]
+    );
+    assert_eq!(
+        theirs["documents"][0]["changed_at"],
+        Value::Null,
+        "{theirs}"
+    );
+    fixtures::grant_person(a, office.personnel, maria.id, "manage").await?;
+    let now = found(&app, (maria, a), "Dismissal").await;
+    assert!(now["documents"][0]["changed_at"].is_string(), "{now}");
+    Ok(())
+}
+
+/// Admins who may export, and only after their password for what leaves or
+/// goes. What was typed is nowhere afterwards.
+#[laravel::test]
+async fn an_admin_takes_the_report_away_and_the_log_says_only_that(
+    app: Application,
+) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, &office.pair.both);
+    fixtures::role(a, "Clerk", &["use", "export"]).await?;
+    fixtures::role(a, "Keeper", &["use", "admin"]).await?;
+    for role in ["Clerk", "Keeper"] {
+        let user = fixtures::user(role, &format!("{role}@delacruz.test").to_lowercase()).await?;
+        fixtures::member(a, user.id, role).await?;
+        let names = json!({ "names": PERSON });
+        app.get("/personal-data")
+            .acting_as(&user)
+            .with_session(session(a, true))
+            .await
+            .assert_forbidden();
+        for uri in [
+            "/personal-data",
+            "/personal-data/download",
+            "/personal-data/erase",
+        ] {
+            send(&app, (&user, a), uri, &names).await.assert_forbidden();
+        }
+    }
+    let document = document(a, office.contracts, "=Offer to Juan dela Cruz", maria.id).await?;
+    contact(&app, (maria, a), person(PERSON)).await?;
+
+    for (typed, says) in [
+        ("  \n ", "Type the person's name."),
+        (
+            "ab",
+            "Each line needs at least 3 letters or digits, and at most 200.",
+        ),
+        (
+            "a . . .",
+            "Each line needs at least 3 letters or digits, and at most 200.",
+        ),
+        ("one\ntwo\nsix\nten\nfour\nfive", "Type at most 5 lines."),
+    ] {
+        let answer = send(
+            &app,
+            (maria, a),
+            "/personal-data",
+            &json!({ "names": typed }),
+        )
+        .await;
+        assert_eq!(answer.status().as_u16(), 422, "{typed}");
+        let answer: Value = serde_json::from_str(&answer.text())?;
+        assert_eq!(answer["errors"]["names"][0], says);
+    }
+    let long = "x".repeat(201);
+    let answer = send(
+        &app,
+        (maria, a),
+        "/personal-data",
+        &json!({ "names": long }),
+    )
+    .await;
+    assert_eq!(answer.status().as_u16(), 422);
+
+    let before = holding(a, "").await?;
+    found(&app, (maria, a), PERSON).await;
+    assert_eq!(holding(a, "").await?, before, "looking is not logged");
+    let names = json!({ "names": "Juan dela Cruz\nnobody at all" });
+    let asked = app
+        .post("/personal-data/download")
+        .acting_as(maria)
+        .with_session(session(a, false))
+        .json(&names)
+        .await;
+    assert!(asked.text().contains(NEEDED), "{}", asked.text());
+    assert_eq!(holding(a, "").await?, before);
+
+    let file = send(&app, (maria, a), "/personal-data/download", &names).await;
+    file.assert_ok();
+    let disposition = file.headers().get("content-disposition").expect("a file");
+    assert!(
+        disposition.to_str()?.contains("recordant-personal-data-"),
+        "{disposition:?}"
+    );
+    let lines: Vec<String> = file.text().lines().map(str::to_owned).collect();
+    assert!(
+        lines[0].contains(r#""What","Name","Where","Details","#),
+        "{}",
+        lines[0]
+    );
+    assert_eq!(lines[1], r#""Contact","Juan dela Cruz","","","","""#);
+    // Not a formula in a spreadsheet.
+    assert!(
+        lines[2].starts_with(r#""Document","'=Offer to Juan dela Cruz","Contracts","#),
+        "{}",
+        lines[2]
+    );
+    assert!(
+        lines[3].starts_with(r#""Activity log","Juan dela Cruz","","Maria Santos added it","20"#),
+        "{}",
+        lines[3]
+    );
+    assert_eq!(lines.len(), 4, "{lines:?}");
+    let id = entry(a, "personal_data.exported").await?;
+    let kept: Option<bool> = db::query!(
+        "SELECT NOT EXISTS (SELECT 1 FROM activity_payloads WHERE entry_id = {id}) AND l.subject_id IS NULL
+         FROM activity_log l WHERE l.id = {id}"
+    )
+    .scalar()
+    .await?;
+    assert_eq!(kept, Some(true), "it says of nobody");
+    assert_eq!(holding(a, "nobody at all").await?, 0);
+    let _ = document;
+    Ok(())
+}
+
+/// The second criterion, for the details of chosen entries.
+#[laravel::test]
+async fn erased_details_are_gone_and_the_chain_verifies(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, b, maria) = (
+        office.pair.a.company,
+        office.pair.b.company,
+        &office.pair.both,
+    );
+    let leave = document(a, office.contracts, "Leave of Juan dela Cruz", maria.id).await?;
+    rename(a, maria.id, leave, "Leave form 12").await?;
+    let named = entry(a, "document.details_changed").await?;
+    let theirs = document(
+        b,
+        office.pair.b.folders[1],
+        "Leave of Juan dela Cruz",
+        maria.id,
+    )
+    .await?;
+    rename(b, maria.id, theirs, "Leave form 12").await?;
+    let other_company = entry(b, "document.details_changed").await?;
+    let closed = document(
+        a,
+        office.personnel,
+        "Warning to Juan dela Cruz",
+        office.jose.id,
+    )
+    .await?;
+    rename(a, office.jose.id, closed, "Warning 3").await?;
+    let hidden = entry(a, "document.details_changed").await?;
+    let role = fixtures::role(a, "Juan dela Cruz", &["use"]).await?;
+    app::roles::change_member_role(&reentered(), a, maria.id, office.vera.id, role).await?;
+    let rights = entry(a, "member.role_changed").await?;
+    let id = str::ulid();
+    db::query!(
+        "INSERT INTO company_exports (company_id, id, asked_by, asked_at) VALUES ({a}, {id}, {maria.id}, now())"
+    )
+    .insert()
+    .await?;
+
+    let report = found(&app, (maria, a), PERSON).await;
+    let can: Vec<_> = report["entries"]
+        .as_array()
+        .expect("entries")
+        .iter()
+        .map(|one| {
+            (
+                one["id"].as_str().expect("an id").to_owned(),
+                one["erasable"] == json!(true),
+            )
+        })
+        .collect();
+    assert_eq!(
+        can,
+        [(rights.to_string(), false), (named.to_string(), true)]
+    );
+
+    let erase = async |entries: Value| {
+        send(
+            &app,
+            (maria, a),
+            "/personal-data/erase",
+            &json!({ "entries": entries }),
+        )
+        .await
+    };
+    let says = |answer: &TestResponse| {
+        assert_eq!(answer.status().as_u16(), 422, "{}", answer.text());
+        let answer: Value = serde_json::from_str(&answer.text()).expect("JSON");
+        answer["errors"]["entries"][0]
+            .as_str()
+            .expect("why")
+            .to_owned()
+    };
+    assert_eq!(says(&erase(json!([])).await), "Choose at least one entry.");
+    assert_eq!(says(&erase(json!(["not an id"])).await), CHANGED);
+    assert_eq!(says(&erase(json!([named, rights])).await), CHANGED);
+    let many: Vec<_> = (0..=MOST_AT_ONCE).map(|_| str::ulid()).collect();
+    assert_eq!(
+        says(&erase(json!(many)).await),
+        "Choose at most 200 entries at a time."
+    );
+    for unseen in [other_company, hidden, str::ulid()] {
+        erase(json!([named, unseen])).await.assert_not_found();
+    }
+    let asked = app
+        .post("/personal-data/erase")
+        .acting_as(maria)
+        .with_session(session(a, false))
+        .json(json!({ "entries": [named] }))
+        .await;
+    assert!(asked.text().contains(NEEDED), "{}", asked.text());
+    verifies(a, 0).await?;
+    assert_eq!(holding(a, "Leave of Juan").await?, 1);
+
+    erase(json!([named, named]))
+        .await
+        .assert_redirect_to("/personal-data");
+    assert_eq!(holding(a, "Leave of Juan").await?, 0);
+    assert_eq!(holding(a, "Warning to Juan").await?, 1);
+    assert_eq!(holding(b, "Leave of Juan").await?, 1);
+    verifies(a, 1).await?;
+    let told = logged_details(a).await?;
+    assert_eq!(told, [(maria.id, json!({ "entries": 1 }))]);
+    let kept: Option<String> = db::query!(
+        "SELECT string_agg(kind || ' ' || item_id || ' ' || category, ',') FROM deletions_due WHERE company_id = {a}"
+    )
+    .scalar()
+    .await?;
+    assert_eq!(kept, Some(format!("entry {named} erasure")));
+    let export: Option<String> =
+        db::query!("SELECT state FROM company_exports WHERE company_id = {a}")
+            .scalar()
+            .await?;
+    assert_eq!(export.as_deref(), Some("withdrawn"));
+    // It says so, and cannot be chosen again.
+    let page = app
+        .get("/activity")
+        .acting_as(maria)
+        .with_session(session(a, false))
+        .await;
+    let entries = page
+        .assert_inertia()
+        .prop("entries")
+        .cloned()
+        .expect("entries");
+    let shown = entries
+        .as_array()
+        .expect("a list")
+        .iter()
+        .find(|one| one["id"] == json!(named));
+    assert_eq!(
+        shown.expect("the entry")["notes"],
+        json!(["Details erased"])
+    );
+    assert_eq!(
+        entries[0]["did"],
+        "erased the details of 1 entry of this log"
+    );
+    assert_eq!(says(&erase(json!([named])).await), CHANGED);
+    Ok(())
+}
+
+async fn logged_details(company: Ulid) -> laravel::Result<Vec<(i64, Value)>> {
+    db::query!(
+        "SELECT l.actor_id, p.payload::text AS payload FROM activity_log l
+         JOIN activity_payloads p ON p.entry_id = l.id
+         WHERE l.company_id = {company} AND l.action = 'activity.details_erased' ORDER BY l.id"
+    )
+    .select()
+    .await?
+    .iter()
+    .map(|row| {
+        let payload: String = row.try_get("payload")?;
+        Ok((row.try_get("actor_id")?, serde_json::from_str(&payload)?))
+    })
+    .collect()
+}
+
+/// The second criterion, for a Contact: who it was is nowhere, and what had
+/// it still says that there was one.
+#[laravel::test]
+async fn an_erased_contact_is_nobody(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, b, maria) = (
+        office.pair.a.company,
+        office.pair.b.company,
+        &office.pair.both,
+    );
+    let id = contact(&app, (maria, a), person(PERSON)).await?;
+    let mut changed = person("Juan dela Cruz Jr");
+    changed["revision"] = json!(1);
+    changed["anyway"] = json!(true);
+    changed["people"] = json!([{ "name": "Liza dela Cruz", "job": "Wife" }]);
+    send(&app, (maria, a), &format!("/contacts/{id}"), &changed)
+        .await
+        .assert_redirect();
+    let theirs = contact(&app, (maria, b), person(PERSON)).await?;
+    let (lease, _, _) = lease(&office);
+    let kind: Option<Ulid> =
+        db::query!("SELECT id FROM link_types WHERE company_id = {a} ORDER BY id LIMIT 1")
+            .scalar()
+            .await?;
+    let link = json!({ "to": "contact", "id": id, "link_type": kind.expect("a type") });
+    send(
+        &app,
+        (maria, a),
+        &format!("/documents/{lease}/links"),
+        &link,
+    )
+    .await
+    .assert_redirect();
+
+    let uri = format!("/contacts/{id}/erase");
+    // Deleted first, by an admin, with their password.
+    send(&app, (maria, a), &uri, &json!({}))
+        .await
+        .assert_not_found();
+    app::contacts::set_deleted(a, maria.id, id, true).await?;
+    app::contacts::set_deleted(b, maria.id, theirs, true).await?;
+    send(&app, (&office.jose, a), &uri, &json!({}))
+        .await
+        .assert_forbidden();
+    send(
+        &app,
+        (maria, a),
+        &format!("/contacts/{theirs}/erase"),
+        &json!({}),
+    )
+    .await
+    .assert_not_found();
+    let asked = app
+        .post(&uri)
+        .acting_as(maria)
+        .with_session(session(a, false))
+        .json(json!({}))
+        .await;
+    assert!(asked.text().contains(NEEDED), "{}", asked.text());
+    assert_eq!(holding(a, "dela Cruz Jr").await?, 2);
+
+    send(&app, (maria, a), &uri, &json!({}))
+        .await
+        .assert_redirect_to("/contacts/deleted");
+    for text in [
+        "dela Cruz",
+        "012345678",
+        "juan@example",
+        "Mabini",
+        "0917 555",
+        "Wife",
+    ] {
+        assert_eq!(holding(a, text).await?, 0, "{text}");
+    }
+    let left: Option<String> =
+        db::query!("SELECT to_jsonb(c)::text FROM contacts c WHERE c.id = {id}")
+            .scalar()
+            .await?;
+    let left: Value = serde_json::from_str(&left.expect("its row"))?;
+    assert_eq!(left["name"], "Erased Contact");
+    for field in ["tin", "address", "email", "phone"] {
+        assert_eq!(left[field], Value::Null, "{field}");
+    }
+    let people: Option<i64> =
+        db::query!("SELECT count(*) FROM contact_people WHERE contact_id = {id}")
+            .scalar()
+            .await?;
+    assert_eq!(people, Some(0));
+    verifies(a, 3).await?;
+    let [(subject, actor, payload)] = &logged(a, "contact.erased").await?[..] else {
+        panic!("not one entry");
+    };
+    assert_eq!((*subject, *actor, payload), (id, maria.id, &json!({})));
+
+    let page = app
+        .get(format!("/documents/{lease}"))
+        .acting_as(maria)
+        .with_session(session(a, false))
+        .await;
+    page.assert_ok();
+    assert!(page.text().contains("Erased Contact"));
+    assert_eq!(
+        each(
+            &found(&app, (maria, a), "Erased Contact").await,
+            "contacts",
+            "id"
+        )
+        .len(),
+        0
+    );
+    let deleted = app
+        .get("/contacts/deleted")
+        .acting_as(maria)
+        .with_session(session(a, false))
+        .await;
+    deleted.assert_ok();
+    assert!(!deleted.text().contains(&id.to_string()));
+    for again in ["restore", "erase"] {
+        send(
+            &app,
+            (maria, a),
+            &format!("/contacts/{id}/{again}"),
+            &json!({}),
+        )
+        .await
+        .assert_not_found();
+    }
+    assert_eq!(
+        each(&found(&app, (maria, b), PERSON).await, "contacts", "name"),
+        [PERSON]
+    );
+    Ok(())
+}
+
+/// Blanked, an entry no longer says that its Folder was Confidential or which
+/// Document its Version was of. The first stays closed to whom it was closed
+/// to, and the second is still found when that Document is erased.
+#[laravel::test]
+async fn erasing_details_opens_nothing_and_loses_nothing(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria, jose) = (office.pair.a.company, &office.pair.both, &office.jose);
+    let secret = fixtures::folder(a, None, "Case of Juan dela Cruz", false).await?;
+    fixtures::grant_person(a, secret, jose.id, "manage").await?;
+    db::query!("UPDATE folders SET marked_confidential = true WHERE id = {secret}")
+        .update()
+        .await?;
+    folders::delete(a, jose.id, secret).await?;
+    assert_eq!(folder_named(a, "Case of Juan dela Cruz").await?, None);
+    let gone = entry(a, "folder.deleted").await?;
+    let sees = async || -> laravel::Result<bool> {
+        let held = abilities::of(a, maria.id).await?;
+        let entries = activity::entries(a, maria.id, held, 100).await?;
+        Ok(entries.iter().any(|one| one.id == gone))
+    };
+    assert!(!sees().await?, "it says a Confidential folder was there");
+    let id = str::ulid();
+    tenancy::within(a, async |tx| {
+        db::query!(
+            tx,
+            "INSERT INTO deletions_due (company_id, id, kind, item_id, category)
+             VALUES ({a}, {id}, 'entry', {gone}, 'erasure')"
+        )
+        .insert()
+        .await?;
+        db::query!(tx, "SELECT erase_details(ARRAY[{gone}]::varchar[])")
+            .statement()
+            .await
+    })
+    .await?;
+    assert_eq!(holding(a, "Case of Juan").await?, 0);
+    assert!(!sees().await?);
+
+    let (lease, _, draft) = lease(&office);
+    let held = abilities::of(a, maria.id).await?;
+    let labels = SentLabels {
+        revision_label: Some(Some("For Juan")),
+        issue_status: None,
+    };
+    versions::label(a, maria.id, draft, labels).await?;
+    trash_version(a, draft, maria.id).await?;
+    let (proof, clean_up) = (reentered(), Category::CleanUp);
+    trash::delete_version(&proof, a, maria.id, held, draft, clean_up, "Of Juan").await?;
+    let says = entry(a, "version.permanently_deleted").await?;
+    let reader = activity::Reader {
+        user: maria.id,
+        abilities: held,
+    };
+    personal_data::erase_details(&proof, a, reader, &[says]).await?;
+    assert_eq!(holding(a, "For Juan").await?, 1);
+    trash_document(a, lease, maria.id).await?;
+    trash::delete_document(&proof, a, maria.id, held, lease, Category::Erasure, "Asked").await?;
+    assert_eq!(holding(a, "For Juan").await?, 0);
+    let checked = chain::check(a, &BTreeSet::new()).await?;
+    assert!(checked.broken.is_none(), "{:?}", checked.broken);
+    let _ = (app, refused("role").await?);
+    Ok(())
+}
+
+/// The app's own database role cannot erase what the ledger does not have,
+/// what stays, or a Contact that is not deleted, and cannot bring one back.
+#[laravel::test]
+async fn the_database_refuses_an_erasure_that_is_not_one(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, &office.pair.both);
+    let id = contact(&app, (maria, a), person(PERSON)).await?;
+    let added = entry(a, "contact.added").await?;
+    let role = fixtures::role(a, "Copier", &["use"]).await?;
+    app::roles::change_member_role(&reentered(), a, maria.id, office.vera.id, role).await?;
+    let rights = entry(a, "member.role_changed").await?;
+    let noted = async |tx: &mut db::Transaction<'_>, kind: &str, item: Ulid, category: &str| {
+        let id = str::ulid();
+        db::query!(
+            tx,
+            "INSERT INTO deletions_due (company_id, id, kind, item_id, category)
+             VALUES ({a}, {id}, {kind}, {item}, {category})"
+        )
+        .insert()
+        .await
+        .map(|_| ())
+    };
+    let kept = "an erasure is kept outside the database too";
+    for (note, what, why) in [
+        (None, "details", kept),
+        (Some(("entry", rights, "erasure")), "details", kept),
+        (Some(("entry", added, "clean_up")), "details", kept),
+        (Some(("contact", added, "erasure")), "details", kept),
+        (
+            Some(("entry", rights, "erasure")),
+            "rights",
+            "the details of such an entry stay",
+        ),
+        (None, "contact", kept),
+        (
+            Some(("contact", id, "erasure")),
+            "contact",
+            "only a deleted Contact can be erased",
+        ),
+    ] {
+        let refused = tenancy::within(a, async |tx| {
+            if let Some((kind, item, category)) = note {
+                noted(tx, kind, item, category).await?;
+            }
+            match what {
+                "details" => {
+                    db::query!(tx, "SELECT erase_details(ARRAY[{added}]::varchar[])")
+                        .statement()
+                        .await
+                }
+                "rights" => {
+                    db::query!(tx, "SELECT erase_details(ARRAY[{rights}]::varchar[])")
+                        .statement()
+                        .await
+                }
+                _ => {
+                    db::query!(tx, "SELECT erase_contact({id})")
+                        .statement()
+                        .await
+                }
+            }
+        })
+        .await;
+        let refused = format!("{:#}", refused.expect_err("refused"));
+        assert!(refused.contains(why), "{what} {note:?}: {refused}");
+    }
+
+    app::contacts::set_deleted(a, maria.id, id, true).await?;
+    personal_data::erase_contact(&reentered(), a, maria.id, id).await?;
+    for (change, why) in [
+        (
+            "UPDATE contacts SET name = 'Juan dela Cruz'",
+            "contacts_erased_holds_nothing",
+        ),
+        (
+            "UPDATE contacts SET phone = '0917'",
+            "contacts_erased_holds_nothing",
+        ),
+        (
+            "UPDATE contacts SET deleted_at = NULL, deleted_by = NULL",
+            "contacts_erased_holds_nothing",
+        ),
+        ("UPDATE contacts SET erased_at = NULL", "permission denied"),
+    ] {
+        let refused = tenancy::within(a, async |tx| tx.query(change).unprepared().await).await;
+        let refused = format!("{:#}", refused.expect_err("refused"));
+        assert!(refused.contains(why), "{change}: {refused}");
+    }
+    Ok(())
+}
+
+/// Which entries keep their details whatever a person asks: a new kind of
+/// entry is in one of the two on purpose.
+#[laravel::test]
+async fn what_stays_in_the_log_is_decided(_app: Application) -> laravel::Result<()> {
+    let mut stay = Vec::new();
+    for &(action, _) in ACTIONS {
+        let erasable: Option<bool> = db::query!("SELECT details_can_be_erased({action})")
+            .scalar()
+            .await?;
+        if erasable != Some(true) {
+            stay.push(action);
+        }
+    }
+    stay.sort_unstable();
+    assert_eq!(stay, STAY);
+    Ok(())
+}

@@ -498,6 +498,9 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ("searchable_copies", &["*"]),
     // The words of what is in the export already, for search (D-204).
     ("documents", &["words"]),
+    ("contacts", &["words"]),
+    ("contact_people", &["words"]),
+    ("projects", &["words"]),
     // How much we read for it, which is on its settings page (D-097).
     ("pages_read", &["*"]),
     // Ours: how often people searched, never for what (D-205).
