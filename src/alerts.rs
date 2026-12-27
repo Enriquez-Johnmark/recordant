@@ -56,6 +56,9 @@ const HOUR: i64 = 60 * MINUTE;
 
 /// How long a file may wait for its checks, and the scanner may be silent.
 const LONGEST_WAIT: i64 = 15 * MINUTE;
+/// A file of an import waits behind everyone else's, and there may be 10,000
+/// of them (W15.4, D-220).
+const LONGEST_WAIT_OF_AN_IMPORT: i64 = 2 * 24 * 60 * MINUTE;
 
 /// How old the scanner's signatures may be. ClamAV publishes them about once
 /// a day, so those of a healthy scanner reach a day and some hours.
@@ -244,14 +247,18 @@ impl Kind {
 async fn wrong(companies: &[Ulid]) -> laravel::Result<Vec<Kind>> {
     let now = laravel::now().timestamp().as_second();
     let (long_ago, old) = (now - LONGEST_WAIT, now - OLDEST_SIGNATURES);
+    let imported = now - LONGEST_WAIT_OF_AN_IMPORT;
     let mut wrong = Vec::new();
     for &company in companies {
         let waits: Option<bool> = tenancy::within(company, async |tx| {
             db::query!(
                 tx,
-                "SELECT EXISTS (SELECT 1 FROM uploads
-                                WHERE document_id IS NULL AND status = 'quarantined'
-                                  AND updated_at < to_timestamp({long_ago}))"
+                "SELECT EXISTS (SELECT 1 FROM uploads u
+                                WHERE u.document_id IS NULL AND u.status = 'quarantined'
+                                  AND u.updated_at < to_timestamp({long_ago})
+                                  AND (u.updated_at < to_timestamp({imported})
+                                       OR NOT EXISTS (SELECT 1 FROM import_files f
+                                                      WHERE f.company_id = u.company_id AND f.upload_id = u.id)))"
             )
             .scalar()
             .await

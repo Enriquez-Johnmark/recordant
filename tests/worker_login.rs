@@ -106,7 +106,7 @@ async fn the_worker_sees_its_own_queues_alone(_app: Application) -> laravel::Res
         rest.lines().next().expect("its names")
     })
     .join(",");
-    assert_eq!(own, "scan,read,read-later");
+    assert_eq!(own, "scan,scan-later,read,read-later");
     let every = own.split(',').chain(["mail", "default", "export"]);
     for queue in every.clone() {
         db::query!(
@@ -146,7 +146,11 @@ async fn the_worker_sees_its_own_queues_alone(_app: Application) -> laravel::Res
                 .map(str::to_owned)
                 .collect();
             changed.sort_unstable();
-            assert_eq!(changed, ["read", "read-later", "scan"], "{change}");
+            assert_eq!(
+                changed,
+                ["read", "read-later", "scan", "scan-later"],
+                "{change}"
+            );
         }
         let moved = as_worker("", &format!("UPDATE {table} SET queue = 'mail'")).await;
         assert!(moved.contains("row-level security policy"), "{moved}");
@@ -185,7 +189,7 @@ async fn the_worker_sees_its_own_queues_alone(_app: Application) -> laravel::Res
         .await
     })
     .await?;
-    assert_eq!(all, Some(12));
+    assert_eq!(all, Some(14));
 
     Ok(())
 }
@@ -220,7 +224,7 @@ async fn the_worker_is_held_to_one_company(_app: Application) -> laravel::Result
     )
     .select()
     .await?;
-    assert_eq!(tables.len(), 27);
+    assert_eq!(tables.len(), 29);
     for row in &tables {
         let table: String = row.try_get("name")?;
         let nowhere = as_worker("", &format!("SELECT company_id::text FROM {table}")).await;

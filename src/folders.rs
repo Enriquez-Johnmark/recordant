@@ -128,7 +128,7 @@ async fn place(tx: &mut Transaction<'_>, folder: Ulid) -> laravel::Result<Place>
 /// the Folder above it, so two at once could leave one on the wrong list
 /// (D-176). The database takes the same turn; taken here first, before any
 /// Folder's row, so that two changes never wait for each other.
-async fn take_turns(tx: &mut Transaction<'_>, company: Ulid) -> laravel::Result<()> {
+pub(crate) async fn take_turns(tx: &mut Transaction<'_>, company: Ulid) -> laravel::Result<()> {
     db::query!(
         tx,
         "SELECT pg_advisory_xact_lock(hashtextextended('recordant.folders:' || {company}::text, 0))"
@@ -161,33 +161,50 @@ pub async fn create(
     if parent.is_none() {
         abilities.require(Ability::Admin, actor, company).await?;
     }
-    let id = str::ulid();
     let created = access::within(company, actor, async |tx, gate| {
         if let Some(parent) = parent {
             take_turns(tx, company).await?;
             access::keep_folder(tx, parent).await?;
             gate.folder(tx, parent, Level::Manage).await?;
         }
-        db::query!(
-            tx,
-            "INSERT INTO folders (company_id, id, parent_id, name, created_by)
-             VALUES ({company}, {id}, {parent}, {name}, {actor})"
-        )
-        .insert()
-        .await?;
-        let event = Event::FolderCreated {
-            folder: id,
-            parent,
-            name,
-        };
-        activity::record(tx, company, Some(actor), &event).await
+        insert(tx, company, actor, parent, name).await
     })
     .await;
     match created {
-        Ok(()) => Ok(id),
+        Ok(id) => Ok(id),
         Err(error) if name_clash(&error) => invalid!(name => NAME_TAKEN),
         Err(error) => Err(error),
     }
+}
+
+/// Add a Folder named `name` inside `parent`, or at the top. Whoever calls
+/// this has taken their turn and looked at the person's level.
+///
+/// # Errors
+///
+/// Returns the database's error, also for a name that is taken there.
+pub(crate) async fn insert(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    actor: i64,
+    parent: Option<Ulid>,
+    name: &str,
+) -> laravel::Result<Ulid> {
+    let id = str::ulid();
+    db::query!(
+        tx,
+        "INSERT INTO folders (company_id, id, parent_id, name, created_by)
+         VALUES ({company}, {id}, {parent}, {name}, {actor})"
+    )
+    .insert()
+    .await?;
+    let event = Event::FolderCreated {
+        folder: id,
+        parent,
+        name,
+    };
+    activity::record(tx, company, Some(actor), &event).await?;
+    Ok(id)
 }
 
 /// Rename `folder`.

@@ -427,7 +427,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W15.1](#w151--public-api) | Public API | F15.1 | W9.8 | Pending |
 | [W15.2](#w152--webhooks) | Webhooks | F15.2 | W15.1 | Pending |
 | [W15.3](#w153--integrations) | Integrations | F15.3 | W15.1, W15.2 | Pending |
-| [W15.4](#w154--bulk-import) | Bulk import | F15.4 | W3.3, W4.3 | Pending |
+| [W15.4](#w154--bulk-import) | Bulk import | F15.4 | W3.3, W4.3 | Done (2026-12-28), before its stage (D-220) |
 | [W15.5](#w155--mobile-app) | Mobile app | F15.5 | W15.1 | Pending |
 | [W15.6](#w156--self-sign-up-and-trial) | Self-sign-up and trial | F15.6 | W15.7, CT-11 | Pending |
 | [W15.7](#w157--plans-quotas-and-billing) | Plans, quotas and billing | F15.7 | W7.2, pricing decision (D-126) | Blocked (pricing) |
@@ -2594,13 +2594,15 @@ Goal: Recordant opens up to other software, phones, self-sign-up and paying cust
 
 #### W15.4 — Bulk import
 
-**Status:** Pending · **Features:** F15.4 · **Decisions:** D-086 · **Depends on:** W3.3, W4.3
+**Status:** Done (2026-12-28), before its stage (D-220) · **Features:** F15.4 · **Decisions:** D-086, D-220 · **Depends on:** W3.3, W4.3
 
 **Scope:** back-file migration from ZIP files, folder trees or cloud drives, with CSV details; every file through the full pipeline at back-file priority; quoted as projects.
 
 **Acceptance criteria**
-- [ ] A 10,000-file import completes with a report of every file's result.
-- [ ] New captures stay ahead of the import in the OCR queue.
+- [x] A 10,000-file import completes with a report of every file's result (`ten_thousand_files_have_a_report_of_each`, `each_file_is_filed_where_and_as_the_list_says`, `what_cannot_be_filed_waits_or_is_refused_and_is_in_the_report`, `tests/browser/import-flow.cjs`; and once for real, on 2026-12-28: 10,000 files through the browser, storage and the scan worker in 16.4 minutes on a development machine, each filed once and each in the report, while a file sent beside them was ready in 2.9 seconds).
+- [x] New captures stay ahead of the import in the OCR queue (`what_people_send_goes_before_an_import`, `only_the_files_of_an_import_are_sent_behind`).
+
+**Built:** migration 0075, `src/imports.rs`, `src/http/handlers/imports.rs`; the pages under `resources/js/pages/imports/`, `resources/js/lib/imports.ts` and the ZIP reader `resources/js/lib/zip-reader.ts`; the queue `scan-later` of the scan worker.
 
 **Tests:** import tests.
 

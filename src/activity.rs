@@ -416,6 +416,20 @@ pub enum Event<'a> {
         contacts: usize,
         skipped: usize,
     },
+    /// Someone began to import many files into this Folder (W15.4, D-220),
+    /// and so many Folders were made for them. Each file has its own entries.
+    ImportStarted {
+        folder: Ulid,
+        import: Ulid,
+        files: usize,
+        folders: usize,
+    },
+    /// They stopped it before all of it was sent. The Folder may be gone.
+    ImportStopped {
+        folder: Option<Ulid>,
+        import: Ulid,
+        not_sent: i64,
+    },
     /// A Project was added (W6.2, D-164), with what it holds.
     ProjectAdded {
         project: Ulid,
@@ -997,6 +1011,27 @@ impl Event<'_> {
                 "contact_import",
                 Some(*batch),
                 json!({ "contacts": contacts, "skipped": skipped }),
+            ),
+            Self::ImportStarted {
+                folder,
+                import,
+                files,
+                folders,
+            } => (
+                "import.started",
+                "folder",
+                Some(*folder),
+                json!({ "import_id": import, "files": files, "folders": folders }),
+            ),
+            Self::ImportStopped {
+                folder,
+                import,
+                not_sent,
+            } => (
+                "import.stopped",
+                "folder",
+                *folder,
+                json!({ "import_id": import, "not_sent": not_sent }),
             ),
             Self::ProjectAdded { project, card } => {
                 ("project.added", "project", Some(*project), json!(card))

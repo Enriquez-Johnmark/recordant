@@ -304,6 +304,11 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // Folders and their grants (W2.7, D-151).
         ("folder_grants", rw),
         ("folders", rw),
+        // What an import is of never changes, only how far it is, through the
+        // columns below (W15.4, D-220). The view says what became of each.
+        ("import_files", "INSERT,SELECT"),
+        ("import_results", "SELECT"),
+        ("imports", "INSERT,SELECT"),
         // Ended (accepted or cancelled), never deleted: the log names them (W1.4).
         ("invitations", "INSERT,SELECT,UPDATE"),
         ("job_batch_jobs", rw),
@@ -394,6 +399,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge fixity_notices: DELETE,SELECT".to_owned(),
         "recordant_purge folder_grants: DELETE,SELECT".to_owned(),
         "recordant_purge folders: DELETE,SELECT".to_owned(),
+        "recordant_purge import_files: DELETE,SELECT".to_owned(),
+        "recordant_purge imports: DELETE,SELECT".to_owned(),
         "recordant_purge invitations: DELETE,SELECT".to_owned(),
         "recordant_purge link_types: DELETE,SELECT".to_owned(),
         "recordant_purge memberships: DELETE,SELECT".to_owned(),
@@ -431,6 +438,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_worker document_types: SELECT".to_owned(),
         format!("recordant_worker failed_jobs: {rw}"),
         "recordant_worker fixity_checks: INSERT,SELECT".to_owned(),
+        // It files what an import brought, and removes old reports (W15.4).
+        "recordant_worker import_files: SELECT".to_owned(),
+        "recordant_worker imports: DELETE".to_owned(),
         format!("recordant_worker jobs: {rw}"),
         "recordant_worker link_types: SELECT".to_owned(),
         "recordant_worker original_files: INSERT,SELECT".to_owned(),
@@ -551,6 +561,18 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "UPDATE version_findings.lines_state",
             "UPDATE version_texts.asked_at",
         ]
+    );
+
+    // What an import is of stays as it was asked for (W15.4, D-220).
+    let import_columns = strings(
+        "SELECT table_name || '.' || column_name AS v FROM information_schema.column_privileges
+         WHERE grantee = 'recordant_app' AND table_name IN ('imports', 'import_files') AND privilege_type = 'UPDATE'
+         ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(
+        import_columns,
+        ["import_files.upload_id", "imports.ended_at"]
     );
 
     // A saved filter keeps its owner (W2.12, D-160).
@@ -1066,10 +1088,14 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "document_types UPDATE: company_id",
             "documents INSERT: company_id,created_by,id,title",
             "documents SELECT: company_id,document_type_id,folder_id,id,status,trashed_at,versions_made",
-            "documents UPDATE: document_type_id,filed_at,filed_by,folder_id,sensitivity,status,updated_at,versions_made",
+            // With what the CSV file of an import says of it (W15.4).
+            "documents UPDATE: amount,currency,document_date,document_type_id,event_date,expiry_date,filed_at,filed_by,folder_id,reference,sensitivity,status,title,type_details,updated_at,versions_made",
             "folder_grants SELECT: company_id,folder_id,level,role_id,user_id",
             "folders SELECT: acl_folder_id,company_id,confidential,id,parent_id",
             "folders UPDATE: company_id",
+            "import_files UPDATE: typed,upload_id",
+            "imports SELECT: company_id,ended_at,id,started_at",
+            "imports UPDATE: ended_at",
             "link_types UPDATE: company_id",
             "memberships SELECT: company_id,deactivated_at,role_id,user_id",
             // Text read again takes the place of the old; it reads none (W4.3).

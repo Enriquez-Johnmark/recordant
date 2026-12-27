@@ -117,36 +117,53 @@ async function run(key: string): Promise<void> {
     if (!job) return;
     // A job may be stopped and the same file chosen again: only the latest speaks.
     const mine = () => jobs.get(key) === job && !job.stop.signal.aborted;
+    const say = (changes: Partial<Upload>) => {
+        if (mine()) change(key, changes);
+    };
+    try {
+        const id = await sendUntilDone(job.file, job.to, job.company, job.stop.signal, (state) => say({ state }), (progress) => say({ progress }));
+        say({ state: 'sent', id });
+    } catch (error) {
+        say({ state: 'failed', error: error instanceof Error ? error.message : 'The upload failed.', again: !(error instanceof Refused) });
+    }
+    next();
+}
+
+/**
+ * Send `file` and wait for a lost connection as long as it takes, until it is
+ * refused or `signal` stops it. Gives the server's name for it.
+ */
+export async function sendUntilDone(
+    file: File,
+    to: Destination | null,
+    company: Record<string, string>,
+    signal: AbortSignal,
+    say: (state: 'sending' | 'waiting') => void,
+    onProgress: (progress: UploadProgress) => void = () => {},
+): Promise<string> {
     let wait = FIRST_WAIT;
     let refusals = 0;
     let most = 0;
-    while (mine()) {
+    for (;;) {
         try {
-            const id = await uploadFile(job.file, (progress) => {
-                if (!mine()) return;
+            return await uploadFile(file, (progress) => {
                 // Something arrived since: the next drop is a new one.
                 if (progress.loaded > most) {
                     [wait, refusals] = [FIRST_WAIT, 0];
                     most = progress.loaded;
                 }
-                change(key, { progress });
-            }, job.stop.signal, job.to, job.company);
-            if (mine()) change(key, { state: 'sent', id });
-            break;
+                onProgress(progress);
+            }, signal, to, company);
         } catch (error) {
-            if (!mine()) break;
             if (error instanceof Dropped && error.answered) refusals += 1;
-            if (!(error instanceof Dropped) || refusals >= REFUSALS) {
-                change(key, { state: 'failed', error: error instanceof Error ? error.message : 'The upload failed.', again: !(error instanceof Refused) });
-                break;
-            }
-            change(key, { state: 'waiting' });
-            await pause(wait, job.stop.signal);
+            if (signal.aborted || !(error instanceof Dropped) || refusals >= REFUSALS) throw error;
+            say('waiting');
+            await pause(wait, signal);
+            signal.throwIfAborted();
             wait = Math.min(wait * 2, LONGEST_WAIT);
-            if (mine()) change(key, { state: 'sending' });
+            say('sending');
         }
     }
-    next();
 }
 
 /** Wait `time`, or until the device is online again or the upload is stopped. */

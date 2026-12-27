@@ -44,6 +44,7 @@ The lines nothing crosses unchecked: browser to app; app to database, as `record
 | An old session | A new one at every sign-in; it ends after 60 idle minutes (less where the company says so) and after 12 hours; a reset, a deactivation or a suspension ends it at once | `a_busy_session_ends_12_hours_after_sign_in`, `a_reset_signs_out_every_session`, `someone_deactivated_is_out_everywhere_at_once`, `a_suspension_ends_access_on_the_next_request` |
 | Reading secrets out of the database | Passwords and recovery codes are hashed; authenticator secrets are encrypted, also while someone sets one up | `only_a_keyed_hash_of_each_code_is_stored`, `secrets_are_stored_encrypted`, `first_sign_in_enrols_an_authenticator` |
 | Reading the password of a file someone unlocks | It is used once and kept nowhere. Until the worker tried it, it waits encrypted with a key that is in no database, bound to that one file; the web app may write it there and not read it | `the_password_is_nowhere`, `a_waiting_password_opens_nowhere_else`, `what_a_lost_job_left_is_finished_at_night` |
+| An admin reading the names of closed Folders in someone else’s import | An import and its report are there for whoever started it alone, a 404 for every other admin, and the Activity log says how many files, never their paths | `only_whoever_started_an_import_sees_it`, `each_file_is_filed_where_and_as_the_list_says` |
 
 ### Through someone else's browser
 

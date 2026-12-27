@@ -3,10 +3,21 @@
 import { Link } from '@inertiajs/react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { ImportPanel } from '@/components/import-sending';
 import { UploadRow, useUploads } from '@/components/upload-row';
 import { stopUpload, summary } from '@/lib/uploads';
 
+/** The uploads and, above them, the import this tab is sending (W15.4). */
 export function UploadsPanel() {
+    return (
+        <div className="fixed inset-x-3 bottom-3 z-20 grid gap-2 sm:left-auto sm:w-80">
+            <ImportPanel />
+            <UploadsOfOthers />
+        </div>
+    );
+}
+
+function UploadsOfOthers() {
     const { elsewhere } = useUploads();
     const [open, setOpen] = useState(false);
     const failed = elsewhere.some(({ state }) => state === 'failed');
@@ -25,7 +36,7 @@ export function UploadsPanel() {
     if (elsewhere.length === 0) return null;
     const Icon = open ? ChevronDown : ChevronUp;
     return (
-        <section aria-label="Uploads" className="fixed inset-x-3 bottom-3 z-20 rounded-lg border bg-card text-sm shadow-lg sm:left-auto sm:w-80">
+        <section aria-label="Uploads" className="rounded-lg border bg-card text-sm shadow-lg">
             {open && (
                 <ul className="max-h-[50dvh] divide-y overflow-y-auto border-b">
                     {elsewhere.map((upload) => (

@@ -22,7 +22,7 @@ First run `server:status` with the web server's settings. It shows each server's
 | An Activity log is not as it was written | At once, day or night | Keep the database and its backups as they are. `activity:verify` says which company, from which entry on, and why |
 | The monitor says `not ok`, or nothing answers | At once, day or night | The web server, its scheduler, the database and the mail worker, in this order |
 | Emails are not being sent | Within the hour | The mail worker, then the mail provider. Every other alert waits behind this |
-| Files are waiting to be checked | Within the hour | The scan worker, its queue and its failed jobs. Nothing is let through meanwhile |
+| Files are waiting to be checked | Within the hour | The scan worker, its queue and its failed jobs. Nothing is let through meanwhile. The files of an import may wait for two days (`scan-later`, W15.4), and count only after that |
 | The virus scanner does not answer | Within the hour | The worker and the scanner's container |
 | A server's disk is nearly full | The same day | Make room. Never delete a file of a company by hand |
 | A server's clock is wrong | The same day | The server's time service |

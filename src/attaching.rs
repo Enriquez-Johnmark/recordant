@@ -16,13 +16,12 @@ use std::collections::BTreeMap;
 use laravel::db::{self, Transaction};
 use laravel::str::Ulid;
 use laravel::validation::{InvalidInput, invalid};
-use serde_json::json;
 
 use crate::access::{self, Level, Seen};
 use crate::activity::{self, Event};
-use crate::details::Standard;
 use crate::document_types::{self, DocumentType};
 use crate::duplicates;
+use crate::imports::{self, Typed};
 use crate::links::{self, Chosen, To};
 use crate::sensitivity::{self, Choice, NOT_A_CHOICE};
 use crate::templates::Making;
@@ -37,15 +36,16 @@ pub const CHOOSE_FOLDER: &str = "Choose a Folder you can file in.";
 pub struct Place {
     pub document_type: Option<Ulid>,
     pub folder: Option<Ulid>,
-    pub link: Chosen,
+    /// None for a file of an import (W15.4), which is filed without one.
+    pub link: Option<Chosen>,
 }
 
 /// A place that fits, held until the transaction ends.
 struct Fit {
     document_type: DocumentType,
     folder: Ulid,
-    link_type: Ulid,
-    record: Ulid,
+    /// The Link type, and the Contact or Project.
+    link: Option<(Ulid, Ulid)>,
 }
 
 /// `place` when `user` may file there now, or what is wrong with it.
@@ -74,14 +74,18 @@ async fn fit(
     {
         return Ok(Err(("folder", CHOOSE_FOLDER)));
     }
-    Ok(links::fitting(tx, &place.link)
-        .await?
-        .map(|(link_type, record)| Fit {
-            document_type,
-            folder,
-            link_type: link_type.id,
-            record,
-        }))
+    let link = match &place.link {
+        Some(link) => match links::fitting(tx, link).await? {
+            Ok((link_type, record)) => Some((link_type.id, record)),
+            Err(refusal) => return Ok(Err(refusal)),
+        },
+        None => None,
+    };
+    Ok(Ok(Fit {
+        document_type,
+        folder,
+        link,
+    }))
 }
 
 /// Refuse to start sending a file to `place` when `user` may not file there.
@@ -118,12 +122,16 @@ pub async fn keep(
             return Err(errors.into());
         }
     };
-    let (contact, project) = place.link.to.either(fit.record);
+    let (link_type, record) = fit.link.unzip();
+    let (contact, project) = match (&place.link, record) {
+        (Some(link), Some(record)) => link.to.either(record),
+        _ => (None, None),
+    };
     db::query!(
         tx,
         "INSERT INTO upload_attachments (company_id, upload_id, document_type_id, folder_id,
                                          link_type_id, contact_id, project_id)
-         VALUES ({company}, {upload}, {fit.document_type.id}, {fit.folder}, {fit.link_type},
+         VALUES ({company}, {upload}, {fit.document_type.id}, {fit.folder}, {link_type},
                  {contact}, {project})"
     )
     .insert()
@@ -135,9 +143,13 @@ pub async fn keep(
 struct PlaceRow {
     document_type_id: Option<Ulid>,
     folder_id: Option<Ulid>,
-    link_type_id: Ulid,
+    link_type_id: Option<Ulid>,
     contact_id: Option<Ulid>,
     project_id: Option<Ulid>,
+    /// What the CSV file of an import says of it (W15.4).
+    #[db(json)]
+    typed: Option<Typed>,
+    file_as: Option<String>,
 }
 
 /// File `document`, just made from `upload` and still in the Inbox, where the
@@ -157,8 +169,10 @@ pub(crate) async fn file(
 ) -> laravel::Result<bool> {
     let row = db::query!(
         tx,
-        "SELECT document_type_id, folder_id, link_type_id, contact_id, project_id
-         FROM upload_attachments WHERE upload_id = {upload}"
+        "SELECT a.document_type_id, a.folder_id, a.link_type_id, a.contact_id, a.project_id, f.typed, f.file_as
+         FROM upload_attachments a
+         LEFT JOIN import_files f ON f.company_id = a.company_id AND f.upload_id = a.upload_id
+         WHERE a.upload_id = {upload}"
     )
     .select_as::<PlaceRow>()
     .await?
@@ -167,7 +181,7 @@ pub(crate) async fn file(
     let place = Place {
         document_type: row.document_type_id,
         folder: row.folder_id,
-        link: Chosen {
+        link: row.link_type_id.map(|link_type| Chosen {
             to: if row.contact_id.is_some() {
                 To::Contact
             } else {
@@ -177,8 +191,8 @@ pub(crate) async fn file(
                 .contact_id
                 .or(row.project_id)
                 .map(|record| record.to_string()),
-            link_type: Some(row.link_type_id.to_string()),
-        },
+            link_type: Some(link_type.to_string()),
+        }),
     };
     let Ok(fit) = fit(tx, user, &place).await? else {
         return Ok(false);
@@ -188,16 +202,30 @@ pub(crate) async fn file(
         return Ok(false);
     }
     // Its details are filled in on its own page: it starts with nothing but
-    // the label its type starts with.
+    // the label its type starts with, unless an import says more of it.
     let (document_type, folder) = (fit.document_type, fit.folder);
-    let standard = Standard {
-        sensitivity: document_type.default_sensitivity,
-        ..Standard::default()
+    let typed = row.typed.unwrap_or_default();
+    let Ok((standard, details)) = typed.fitted(&document_type) else {
+        return Ok(false);
     };
+    let named = if row.file_as.is_some() {
+        imports::title_of(title)
+    } else {
+        title
+    };
+    let title = typed.title.as_deref().unwrap_or(named);
+    let (amount, currency) = standard
+        .amount
+        .as_ref()
+        .map(|a| (a.amount.as_str(), a.currency.as_str()))
+        .unzip();
     db::query!(
         tx,
         "UPDATE documents
          SET status = 'filed', document_type_id = {document_type.id}, folder_id = {folder},
+             title = {title}, type_details = {details}::jsonb, reference = {standard.reference},
+             document_date = {standard.document_date}, amount = {amount}::text::numeric, currency = {currency},
+             expiry_date = {standard.expiry_date}, event_date = {standard.event_date},
              sensitivity = {standard.sensitivity}, filed_by = {user}, filed_at = now(),
              updated_at = now()
          WHERE id = {document} AND status = 'inbox'"
@@ -207,7 +235,10 @@ pub(crate) async fn file(
     // What we made of a template waits for someone to read it (D-217).
     let file_as = match made {
         Some(_) => "draft",
-        None => document_type.default_file_as.as_str(),
+        None => row
+            .file_as
+            .as_deref()
+            .unwrap_or(document_type.default_file_as.as_str()),
     };
     let event = Event::DocumentFiled {
         document,
@@ -217,14 +248,23 @@ pub(crate) async fn file(
         folder,
         title,
         standard: &standard,
-        details: &json!({}),
+        details: &details,
         labels: &Labels::default(),
     };
     activity::record(tx, company, Some(user), &event).await?;
     if file_as == "official" {
         versions::file_as_official(tx, company, user, document).await?;
     }
-    links::while_filing(tx, company, user, document, &[place.link]).await?;
+    if let Some(link) = place.link {
+        links::while_filing(tx, company, user, document, &[link]).await?;
+    }
+    // What was typed is in the Document now, and nowhere else.
+    db::query!(
+        tx,
+        "UPDATE import_files SET typed = NULL WHERE upload_id = {upload}"
+    )
+    .update()
+    .await?;
     // The Project may be deleted meanwhile, which loses the Link alone.
     if let Some(second) = made.and_then(Making::second_link)
         && links::fitting(tx, &second).await?.is_ok()

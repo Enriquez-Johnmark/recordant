@@ -383,6 +383,10 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
         "deletions_due",
         "fixity_checks",
         "fixity_notices",
+        // None is started, as is asked below; one that was still ends, and
+        // its report goes (W15.4).
+        "import_files",
+        "imports",
         "invitations",
         "memberships",
         // What a file says changes nothing of it (W4.1).
@@ -440,6 +444,15 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
         .filter(|table| !still_changes.contains(table.as_str()))
         .collect();
     assert_eq!(refusing(a).await?, expected);
+    // 6 stands for a trigger before a row is added.
+    let not_started: Option<i64> = db::query!(
+        "SELECT count(*) FROM pg_trigger
+         WHERE tgfoid = 'refuse_while_leaving'::regproc AND tgtype = 6 AND tgenabled = 'O'
+           AND tgrelid IN ('imports'::regclass, 'import_files'::regclass)"
+    )
+    .scalar()
+    .await?;
+    assert_eq!(not_started, Some(2));
     // Deleting was tried. Adding and changing are refused by the same trigger:
     // 4, 8 and 16 stand for a row added, deleted and changed.
     let whole: Option<String> = db::query!(
@@ -835,6 +848,12 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
              SELECT '{a}', (SELECT max(id) FROM uploads WHERE company_id = '{a}'),
                     (SELECT max(id) FROM link_types WHERE company_id = '{a}'),
                     (SELECT max(id) FROM contacts WHERE company_id = '{a}')"
+        ),
+        format!(
+            "WITH import AS (INSERT INTO imports (company_id, id, started_by, folder_id)
+                 SELECT '{a}', '{link}', {maria}, max(id) FROM folders WHERE company_id = '{a}' RETURNING company_id, id, folder_id)
+             INSERT INTO import_files (company_id, import_id, number, path, size_bytes, folder_id, upload_id)
+             SELECT company_id, id, 1, 'One.pdf', 1, folder_id, (SELECT max(id) FROM uploads WHERE company_id = '{a}') FROM import"
         ),
         format!(
             "INSERT INTO upload_templates (company_id, upload_id, template_id, number, says, link_type_id, project_id)

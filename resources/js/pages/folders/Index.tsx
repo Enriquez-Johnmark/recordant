@@ -5,7 +5,7 @@
 // the list comes first.
 import { Head, Link, usePage } from '@inertiajs/react';
 import { cn } from 'cn';
-import { ChevronDown, CircleCheck, Folder, FolderKey, FolderLock, FolderPlus, KeyRound, Lock } from 'lucide-react';
+import { ChevronDown, CircleCheck, Folder, FolderInput, FolderKey, FolderLock, FolderPlus, KeyRound, Lock } from 'lucide-react';
 import { useState } from 'react';
 import { type AccessPanel, type ClosedFolder, ClosedFolders, FolderAccess, NameForm } from '@/components/folder-access';
 import { FolderDocuments } from '@/components/folder-documents';
@@ -53,9 +53,16 @@ export default function Index({ folders, selected, tab, documents, why, access, 
                     </p>
                 </div>
                 {can_create_top_level && !creating && (
-                    <Button onClick={() => setCreating(true)} aria-expanded={false} aria-controls="new-top-folder">
-                        <FolderPlus aria-hidden /> New Folder
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                        {current?.level === 'manage' && (
+                            <Button variant="outline" asChild>
+                                <Link href={`/imports/new?folder=${current.id}`}><FolderInput aria-hidden /> Import files</Link>
+                            </Button>
+                        )}
+                        <Button onClick={() => setCreating(true)} aria-expanded={false} aria-controls="new-top-folder">
+                            <FolderPlus aria-hidden /> New Folder
+                        </Button>
+                    </div>
                 )}
             </div>
 

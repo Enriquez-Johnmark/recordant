@@ -1,12 +1,13 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated, RequireVerifiedEmail};
-use laravel::http::middleware::Throttle;
+use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
     account, activity, auth, authenticator, company_export, company_settings, console, contacts,
-    document_types, documents, folders, home, inbox, invitations, line_items, link_types, links,
-    passkeys, passwords, people, personal_data, projects, reentry, relations, roles, saved_filters,
-    scanning, search, switching, templates, trash, uploads, usage, verification, versions,
+    document_types, documents, folders, home, imports, inbox, invitations, line_items, link_types,
+    links, passkeys, passwords, people, personal_data, projects, reentry, relations, roles,
+    saved_filters, scanning, search, switching, templates, trash, uploads, usage, verification,
+    versions,
 };
 use crate::http::middleware::{
     end_long_sessions, read_only_while_leaving, refuse_other_companies_tabs, require_staff,
@@ -202,6 +203,24 @@ pub fn routes(route: &mut Router) {
                     route.delete("/projects/{project}", projects::destroy);
                     route.post("/projects/{project}/restore", projects::restore);
                     route.post("/projects/{project}/files", uploads::start_for_project);
+                    // Many files at once (W15.4, D-220). The two that take the
+                    // names of 10,000 files take more than a form does.
+                    route.get("/imports", imports::index);
+                    route.get("/imports/new", imports::create);
+                    route
+                        .post("/imports/check", imports::check)
+                        .middleware(LimitBody::megabytes(16));
+                    route
+                        .post("/imports", imports::store)
+                        .middleware(LimitBody::megabytes(16));
+                    route.get("/imports/{import}", imports::show);
+                    route.get("/imports/{import}/files", imports::to_send);
+                    route.post(
+                        "/imports/{import}/files/{number}",
+                        uploads::start_for_import,
+                    );
+                    route.get("/imports/{import}/report", imports::report);
+                    route.post("/imports/{import}/stop", imports::stop);
                     route.get("/folders", folders::show);
                     route.post("/folders", folders::store);
                     // Saved filters of the Folder list (W2.12, D-160).

@@ -35,6 +35,7 @@ use crate::attaching;
 use crate::duplicates;
 use crate::formats::{self, Kept, Treatment};
 use crate::http::handlers::uploads::Upload;
+use crate::imports;
 use crate::jobs::ReadVersion;
 use crate::quarantine::{self, Unchecked};
 use crate::reading;
@@ -459,16 +460,17 @@ impl ScanUpload {
             } else {
                 duplicates::tell(tx, company, upload.user_id, document).await?;
             }
-            Ok(Some(version.id))
+            Ok(Some((version.id, imports::brings(tx, upload.id).await?)))
         })
         .await?;
 
         // Its text, for search (W4.1). One that is lost here is found at night.
-        if let Some(version_id) = version {
+        // That of an import is read after everyone else's (W15.4).
+        if let Some((version_id, later)) = version {
             let read = ReadVersion {
                 company_id: company,
                 version_id,
-                later: false,
+                later,
             };
             if let Err(error) = read.send().await {
                 laravel::report(error);

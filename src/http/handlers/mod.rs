@@ -12,6 +12,7 @@ pub mod files;
 pub mod folders;
 pub mod health;
 pub mod home;
+pub mod imports;
 pub mod inbox;
 pub mod invitations;
 pub mod line_items;

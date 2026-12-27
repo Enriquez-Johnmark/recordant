@@ -24,7 +24,7 @@ const MAIL_WAIT: i64 = 15 * MINUTE;
 
 /// How long anything else may wait. A night's checks of stored files are
 /// long, and a file that waits is another alert, after 15 minutes. What is
-/// in `read-later` may wait for days (D-203).
+/// in `read-later` (D-203) or `scan-later` (D-220) may wait for days.
 const LONGEST_WAIT: i64 = 6 * HOUR;
 
 /// How long a job that failed for good is news.
@@ -128,7 +128,7 @@ pub async fn trouble() -> laravel::Result<Trouble> {
                         WHERE queue = 'mail' AND available_at < to_timestamp({mail})
                           AND (reserved_at IS NULL OR reserved_at < to_timestamp({mail}))) AS mail_waits,
                 EXISTS (SELECT 1 FROM jobs
-                        WHERE queue NOT IN ('mail', 'read-later') AND available_at < to_timestamp({other})
+                        WHERE queue NOT IN ('mail', 'read-later', 'scan-later') AND available_at < to_timestamp({other})
                           AND (reserved_at IS NULL OR reserved_at < to_timestamp({other}))) AS queue_waits,
                 EXISTS (SELECT 1 FROM failed_jobs WHERE failed_at > to_timestamp({failed})) AS job_failed,
                 EXISTS (SELECT 1 FROM server_reports

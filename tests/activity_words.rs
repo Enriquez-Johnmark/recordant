@@ -541,6 +541,28 @@ fn a_folder_the_reader_cannot_open_is_left_out_and_nothing_says_so() {
         ),
         "created it as Leases"
     );
+    let import = json!({ "import_id": str::ulid(), "files": 1200, "folders": 3 });
+    assert_eq!(
+        did("import.started", import.clone()),
+        "started to import 1,200 files into it"
+    );
+    assert_eq!(
+        told("import.started", &import, &names).notes,
+        ["Folders made for them: 3"]
+    );
+    assert_eq!(
+        did("import.started", json!({ "files": 1, "folders": 0 })),
+        "started to import 1 file into it"
+    );
+    let stopped = json!({ "import_id": str::ulid(), "not_sent": 7 });
+    assert_eq!(
+        did("import.stopped", stopped.clone()),
+        "stopped an import into it"
+    );
+    assert_eq!(
+        told("import.stopped", &stopped, &names).notes,
+        ["Files not sent: 7"]
+    );
     let suggested =
         json!({ "sensitivity": "internal", "old_folder_id": contracts, "new_folder_id": hidden });
     assert_eq!(

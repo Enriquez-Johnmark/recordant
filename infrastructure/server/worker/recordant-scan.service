@@ -10,7 +10,7 @@ After=recordant-scanner.service
 [Service]
 WorkingDirectory=/opt/recordant/current
 EnvironmentFile=/etc/recordant/settings
-ExecStart=/opt/recordant/current/recordant queue:work --queue=scan
+ExecStart=/opt/recordant/current/recordant queue:work --queue=scan,scan-later
 Restart=always
 RestartSec=2
 TimeoutStopSec=2min

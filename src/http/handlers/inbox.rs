@@ -188,7 +188,10 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
                  UNION ALL
                  SELECT u.id FROM uploads u
                  WHERE u.document_id IS NULL AND u.user_id = {user_id}
-                   AND (u.status = 'held' OR (u.status = 'rejected' AND u.updated_at > now() - interval '30 days'))
+                   -- What an import brought and was refused is in its report (W15.4).
+                   AND (u.status = 'held' OR (u.status = 'rejected' AND u.updated_at > now() - interval '30 days'
+                        AND NOT EXISTS (SELECT 1 FROM import_files f
+                                        WHERE f.company_id = u.company_id AND f.upload_id = u.id)))
                    AND (u.for_document_id IS NOT NULL
                         OR EXISTS (SELECT 1 FROM upload_attachments a
                                    WHERE a.company_id = u.company_id AND a.upload_id = u.id))

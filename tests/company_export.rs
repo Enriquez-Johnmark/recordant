@@ -523,6 +523,11 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     // Files refused or still being checked, and where a file was sent.
     ("uploads", &["*"]),
     ("upload_attachments", &["*"]),
+    // The reports of imports, for whoever made them, for 90 days (W15.4). What
+    // came in is in the lists.
+    ("imports", &["*"]),
+    ("import_files", &["*"]),
+    ("import_results", &["*"]),
     // What a file is made of, until it is made (W14.10).
     ("upload_templates", &["*"]),
     // Made from the files, and made again when needed (D-149).

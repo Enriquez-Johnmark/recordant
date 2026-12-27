@@ -583,6 +583,55 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::ForeignIds,
         Some(Ability::Use),
     ),
+    // Importing many files (W15.4, D-220).
+    ("GET", "/imports", Sweep::OnlyOwn, Some(Ability::Admin)),
+    ("GET", "/imports/new", Sweep::OnlyOwn, Some(Ability::Admin)),
+    (
+        "POST",
+        "/imports/check",
+        Sweep::NoCompanyData(
+            "imports into the signed-in company; its Folder and type are tested in tests/imports.rs",
+        ),
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/imports",
+        Sweep::NoCompanyData(
+            "imports into the signed-in company; its Folder and type are tested in tests/imports.rs",
+        ),
+        Some(Ability::Admin),
+    ),
+    (
+        "GET",
+        "/imports/{import}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "GET",
+        "/imports/{import}/files",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/imports/{import}/files/{number}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "GET",
+        "/imports/{import}/report",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/imports/{import}/stop",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
     ("GET", "/projects", Sweep::OnlyOwn, Some(Ability::Use)),
     (
         "POST",
@@ -1486,7 +1535,10 @@ async fn call_as(
                 .json(json!({}))
                 .await
         }
-        ("POST", "/uploads/{upload}/accept" | "/uploads/{upload}/refuse") => {
+        (
+            "POST",
+            "/uploads/{upload}/accept" | "/uploads/{upload}/refuse" | "/imports/{import}/stop",
+        ) => {
             app.post(uri)
                 .acting_as(person)
                 .with_session(session)
@@ -1517,12 +1569,20 @@ async fn call_as(
             "/uploads"
             | "/documents/{document}/versions"
             | "/contacts/{contact}/files"
-            | "/projects/{project}/files",
+            | "/projects/{project}/files"
+            | "/imports/{import}/files/{number}",
         ) => {
             app.post(uri)
                 .acting_as(person)
                 .with_session(session)
                 .json(json!({ "filename": "scan.pdf", "mime_type": "application/pdf", "size": 1 }))
+                .await
+        }
+        ("POST", "/imports" | "/imports/check") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .json(json!({ "files": [{ "path": "scan.pdf", "size": 1 }] }))
                 .await
         }
         ("POST", "/console/companies") => {
@@ -1722,11 +1782,29 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
         side_ids.extend(trashed);
         side_ids.push(id);
         side_ids.insert(0, fixtures::role(company, "Clerk", &["use"]).await?);
+        side_ids.insert(1, import_of_one(company, side.folders[1], admin).await?);
         ids.push(side_ids);
     }
     let b = ids.pop().expect("B's ids");
     let a = ids.pop().expect("A's ids");
     Ok((a, b))
+}
+
+/// An import of one file into `folder` that is still to be sent (W15.4).
+async fn import_of_one(company: Ulid, folder: Ulid, admin: i64) -> laravel::Result<Ulid> {
+    let import = laravel::str::ulid();
+    db::query!(
+        "INSERT INTO imports (company_id, id, started_by, folder_id) VALUES ({company}, {import}, {admin}, {folder})"
+    )
+    .insert()
+    .await?;
+    db::query!(
+        "INSERT INTO import_files (company_id, import_id, number, path, size_bytes, folder_id)
+         VALUES ({company}, {import}, 1, 'scan.pdf', 1, {folder})"
+    )
+    .insert()
+    .await?;
+    Ok(import)
 }
 
 /// An Addendum in `folder` that amends `document`; gives its id and the
@@ -1783,6 +1861,9 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         "/company-settings" => format!("\"settings\":{{\"name\":\"{}\"", pair.a.name),
         // The Folders page lists A's Contracts Folder.
         "/folders" | "/search" => pair.a.folders[1].to_string(),
+        "/imports" => a_ids[1].to_string(),
+        // The Folders to import into.
+        "/imports/new" => pair.a.folders[1].to_string(),
         "/contacts" | "/contacts/find" => pair.a.contacts[0].to_string(),
         "/projects" | "/projects/find" => pair.a.projects[0].to_string(),
         // The Link types page lists A's About type (the invitation and what
@@ -1827,6 +1908,8 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'fields', (SELECT json_agg(f ORDER BY f.id) FROM document_type_fields f WHERE f.company_id = {company}),
             'suggestions', (SELECT json_agg(s ORDER BY s.sensitivity) FROM sensitivity_folders s WHERE s.company_id = {company}),
             'type_folders', (SELECT json_agg(f ORDER BY f.type_id) FROM document_type_folders f WHERE f.company_id = {company}),
+            'imports', (SELECT json_agg(i ORDER BY i.id) FROM imports i WHERE i.company_id = {company}),
+            'import_files', (SELECT json_agg(f ORDER BY f.import_id, f.number) FROM import_files f WHERE f.company_id = {company}),
             'attachments', (SELECT json_agg(t ORDER BY t.upload_id) FROM upload_attachments t WHERE t.company_id = {company}),
             'made_from_templates', (SELECT json_agg(t ORDER BY t.upload_id) FROM upload_templates t WHERE t.company_id = {company}),
             'filters', (SELECT json_agg(f ORDER BY f.id) FROM saved_filters f WHERE f.company_id = {company}),

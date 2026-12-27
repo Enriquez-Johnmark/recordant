@@ -3,6 +3,7 @@ import { createInertiaApp, http, router } from '@inertiajs/react';
 import type { ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import { companyHeaders, drawnForPage } from '@/lib/company';
+import { askBeforeStopping, importBelongsTo } from '@/lib/imports';
 import { askBeforeLeaving, uploadsBelongTo } from '@/lib/uploads';
 
 const pages = import.meta.glob<{ default: ComponentType }>('./pages/**/*.tsx');
@@ -10,7 +11,9 @@ const pages = import.meta.glob<{ default: ComponentType }>('./pages/**/*.tsx');
 // The uploads of whoever is signed in go on from page to page (W3.2).
 function show(page: Parameters<typeof drawnForPage>[0]): void {
     drawnForPage(page);
-    uploadsBelongTo((page.props as { auth?: { user?: { id: number } | null } } | undefined)?.auth?.user?.id ?? null);
+    const user = (page.props as { auth?: { user?: { id: number } | null } } | undefined)?.auth?.user?.id ?? null;
+    uploadsBelongTo(user);
+    importBelongsTo(user);
 }
 
 createInertiaApp({
@@ -25,6 +28,7 @@ createInertiaApp({
         show(props.initialPage);
         router.on('navigate', (event) => show(event.detail.page));
         window.addEventListener('beforeunload', askBeforeLeaving);
+        window.addEventListener('beforeunload', askBeforeStopping);
         http.onRequest((config) => ({ ...config, headers: { ...config.headers, ...companyHeaders() } }));
         if (el) createRoot(el).render(<App {...props} />);
     },

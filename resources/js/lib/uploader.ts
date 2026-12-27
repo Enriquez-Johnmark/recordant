@@ -42,13 +42,13 @@ function xsrfToken(): string {
     return match?.[1] ? decodeURIComponent(match[1]) : '';
 }
 
-type Api = <T>(method: string, url: string, body?: unknown) => Promise<T>;
+export type Api = <T>(method: string, url: string, body?: unknown) => Promise<T>;
 
 /**
  * Requests for one upload, all in the company it was started in: after a
  * switch to another one they are refused, and never act there (D-146).
  */
-function asker(company: Record<string, string>, signal: AbortSignal | null): Api {
+export function asker(company: Record<string, string>, signal: AbortSignal | null): Api {
     return async <T,>(method: string, url: string, body?: unknown): Promise<T> => {
         const response = await fetch(url, {
             method,

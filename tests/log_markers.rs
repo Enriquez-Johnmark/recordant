@@ -302,6 +302,18 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             contacts: 2,
             skipped: 0,
         },
+        // Of an import (W15.4) only how many: its paths stay in its report.
+        Event::ImportStarted {
+            folder: document,
+            import: document,
+            files: 2,
+            folders: 1,
+        },
+        Event::ImportStopped {
+            folder: Some(document),
+            import: document,
+            not_sent: 1,
+        },
         // Projects (W6.2), and the word for them.
         Event::ProjectAdded {
             project: document,

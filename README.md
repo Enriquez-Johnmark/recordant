@@ -77,6 +77,8 @@ Run the web server and, separately, the worker with its own environment and noth
 scripts/worker.sh
 ```
 
+It takes the files of an import (W15.4) only when nothing that a person sent is waiting: they have a queue of their own, `scan-later`.
+
 A second worker reads the text of each file, for search (W4.1). It is a process of its own, so that a file someone sends never waits for its checks behind a long scan:
 
 ```bash
@@ -301,6 +303,12 @@ The unlocking check (W14.7) adds a Document with three files that open only with
 node tests/browser/unlocking-flow.cjs /tmp/recordant-unlocking
 ```
 
+The import check (W15.4) chooses a small folder of old files. The demo admin reads what is wrong with their CSV file before anything is sent, puts it right, sees what will happen, and follows the import until each file is filed where its folder says; an empty file and a program are in the report with the reason. A second import, of a ZIP file, loses its tab halfway and carries on when the same file is chosen again. Another admin sees neither. It passes with 0 axe violations, on a desktop and a phone:
+
+```bash
+node tests/browser/import-flow.cjs /tmp/recordant-import
+```
+
 The check of the staff console's Search page (W4.7) reads it before anyone searched, with two weeks of counts within the limits, and with one over, on a desktop and a phone. It needs the demo seed on a fresh database:
 
 ```bash
@@ -483,6 +491,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/templates.rs`, `src/templates/word.rs`, `src/http/handlers/templates.rs` | Making a Document from a template (W14.10, D-217): an ordinary Word Document with places such as `{{contact.name}}`, filled with a Contact’s and a Project’s data by the scan worker and filed as a Draft |
 | `src/findings.rs`, `src/findings/`, `src/jobs/look_at_pages.rs`, `src/http/handlers/line_items.rs` | What codes and tables on a page say (W14.5, D-218): the reference number in a QR code or barcode, which the filing form starts with, and the line items of an invoice, which someone confirms or refuses on the Document page |
 | `src/unlocking.rs`, `src/jobs/unlock_file.rs` | Unlocking a file that opens only with a password (W14.7, D-219): who gives it, how it reaches the worker and is forgotten, the copy without it and its checks, and what happens when a virus is inside |
+| `src/imports.rs`, `src/http/handlers/imports.rs` | Importing up to 10,000 files at once (W15.4, D-220): what will happen and what is wrong, said before anything is sent; the Folders made; each file as an ordinary upload behind people's own; and the report of every file |
 | `src/evidence.rs`, `src/evidence/` | The evidence pack of one Version (W11.5, D-214): the Original file with its SHA-256, its checks, the Document's Activity log and a draft affidavit, as a ZIP file made while it is downloaded. Its words are in the folder, for a lawyer to read |
 | `src/search.rs`, `src/search/`, `src/http/handlers/search.rs` | Search (W4.4 to W4.6, D-204): the Documents a person may open whose details, or the text of whose files, hold every word they typed, older Versions too when asked for, and what is in Trash on its page (W9.3). PostgreSQL looks the words up (`database/sql/0060_search.sql`) |
 | `src/search/watch.rs`, `src/console/search.rs` | How search does, for us (W4.7, D-205): how many searches a day, how many found nothing or were slow, and `search:measure`, every night, for how much text there is. On the staff console's Search page, beside the limits that would call for a search engine |

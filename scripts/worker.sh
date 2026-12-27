@@ -13,7 +13,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 app="${RECORDANT:-$root/target/debug/recordant}"
 [[ -f "$root/.env.worker" ]] || { echo "worker: no .env.worker (cp .env.worker.example .env.worker)" >&2; exit 1; }
 [[ -x "$app" ]] || { echo "worker: build the app first: cargo build --locked" >&2; exit 1; }
-[[ $# -gt 0 ]] || set -- queue:work --queue=scan
+[[ $# -gt 0 ]] || set -- queue:work --queue=scan,scan-later
 # The browser flows have a scanner of their own (scripts/scanner-stand-in.py).
 exec env -i PATH="$PATH" HOME="$HOME" SCANNER_STAND_IN="${SCANNER_STAND_IN:-}" bash -c \
   'set -a; . "$1"; if [ -n "$SCANNER_STAND_IN" ]; then ANTIVIRUS_SOCKET="$SCANNER_STAND_IN"; fi; set +a; cd /; app="$2"; shift 2; exec "$app" "$@"' worker "$root/.env.worker" "$app" "$@"

@@ -97,6 +97,8 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("company.export_downloaded", Kind::Access),
     ("personal_data.exported", Kind::Access),
     ("folder.created", Kind::Folders),
+    ("import.started", Kind::Folders),
+    ("import.stopped", Kind::Folders),
     ("folder.renamed", Kind::Folders),
     ("folder.moved", Kind::Folders),
     ("folder.restricted_changed", Kind::Folders),
@@ -297,7 +299,7 @@ pub fn tell(entry: &Telling<'_>, names: &Names) -> Told {
     let (family, _) = entry.action.split_once('.').unwrap_or_default();
     let mut said = match family {
         "document" | "version" | "upload" => of_document(entry, names),
-        "folder" => of_folder(entry, names),
+        "folder" | "import" => of_folder(entry, names),
         "member" | "role" | "invitation" => of_people(entry, names),
         "contact" | "contacts" => of_contact(entry),
         "project" | "projects" => of_project(entry),
@@ -566,6 +568,31 @@ fn of_folder(entry: &Telling<'_>, names: &Names) -> Said {
             place("as", text(&values["name"])),
             place("inside", names.folder(&values["parent_id"])),
         )),
+        "import.started" => {
+            let mut said = Said::did(match values["files"].as_u64() {
+                Some(1) => "started to import 1 file into it".to_owned(),
+                Some(files) => format!(
+                    "started to import {} files into it",
+                    thousands(&files.to_string())
+                ),
+                None => "started to import files into it".to_owned(),
+            });
+            if let Some(made) = values["folders"].as_u64().filter(|made| *made > 0) {
+                said.notes.push(format!(
+                    "Folders made for them: {}",
+                    thousands(&made.to_string())
+                ));
+            }
+            said
+        }
+        "import.stopped" => {
+            let mut said = Said::did("stopped an import into it");
+            if let Some(left) = values["not_sent"].as_u64().filter(|left| *left > 0) {
+                said.notes
+                    .push(format!("Files not sent: {}", thousands(&left.to_string())));
+            }
+            said
+        }
         "folder.renamed" => Said::did(format!(
             "renamed it{}{}",
             place("from", text(&values["old"])),

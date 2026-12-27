@@ -35,7 +35,7 @@ use crate::links::{Chosen, To};
 use crate::models::User;
 use crate::quarantine::{self, Decision};
 use crate::storage::{Folder, PART_URL_LIFETIME, Storage, s3_error};
-use crate::{contacts, projects, reentry, tenancy};
+use crate::{contacts, imports, projects, reentry, tenancy};
 
 /// How many uploads one person may have begun and not finished (D-191), so
 /// that nobody fills storage with parts.
@@ -323,11 +323,11 @@ async fn attach(
     let place = Place {
         document_type: id(form.document_type),
         folder: id(form.folder),
-        link: Chosen {
+        link: Some(Chosen {
             to,
             id: Some(record.to_string()),
             link_type: form.link_type,
-        },
+        }),
     };
     tenancy::within(company, async |tx| {
         // Another company's, or a deleted one, is not there.
@@ -346,6 +346,27 @@ async fn attach(
     open(company, user.id, storage, &file, For::Place(&place)).await
 }
 
+/// Start sending file `number` of an import (W15.4, D-220), which knows its
+/// name.
+pub async fn start_for_import(
+    user: Authenticated<User>,
+    session: Session,
+    storage: Section<Storage>,
+    Params((import, number)): Params<(Ulid, i64)>,
+    Valid(form): Valid<StartUpload>,
+) -> laravel::Result<Json<Value>> {
+    let company = abilities::require(&session, user.id, Ability::Admin)
+        .await?
+        .company;
+    let of = (import, number);
+    let filename = tenancy::within(company, async |tx| {
+        imports::named(tx, user.id, of, form.size).await
+    })
+    .await?;
+    let file = StartUpload { filename, ..form };
+    open(company, user.id, &storage, &file, For::Import(of)).await
+}
+
 /// What an upload is for.
 enum For<'a> {
     Inbox,
@@ -353,6 +374,8 @@ enum For<'a> {
     Document(Ulid),
     /// To be filed here directly.
     Place(&'a Place),
+    /// A file of an import, by its number.
+    Import((Ulid, i64)),
 }
 
 async fn open(
@@ -401,7 +424,7 @@ async fn open(
 
     let document = match goes {
         For::Document(document) => Some(document),
-        For::Inbox | For::Place(_) => None,
+        For::Inbox | For::Place(_) | For::Import(_) => None,
     };
     tenancy::within(company, async |tx| {
         db::query!(
@@ -411,10 +434,11 @@ async fn open(
         )
         .insert()
         .await?;
-        if let For::Place(place) = goes {
-            attaching::keep(tx, company, user, id, place).await?;
+        match goes {
+            For::Place(place) => attaching::keep(tx, company, user, id, place).await,
+            For::Import(file) => imports::keep(tx, company, file, id).await,
+            For::Inbox | For::Document(_) => Ok(()),
         }
-        Ok(())
     })
     .await?;
 
@@ -531,13 +555,17 @@ pub async fn complete(
         .update()
         .await?;
         if first == 1 {
-            // Queued after the commit, onto the worker's own queue.
-            ScanUpload {
+            // Queued after the commit, onto the worker's own queue: a file
+            // of an import behind what people send themselves (W15.4).
+            let scan = ScanUpload {
                 company_id: company,
                 upload_id: upload.id,
+            };
+            if imports::brings(tx, upload.id).await? {
+                scan.dispatch().on_queue(imports::LATER).await?;
+            } else {
+                scan.dispatch().await?;
             }
-            .dispatch()
-            .await?;
         }
         status_of(tx, upload.id).await
     })

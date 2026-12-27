@@ -237,7 +237,7 @@ pub async fn start(
     let place = Place {
         document_type: wanted.document_type,
         folder: wanted.folder,
-        link,
+        link: Some(link),
     };
     attaching::check(tx, user, &place).await?;
 

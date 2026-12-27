@@ -118,6 +118,10 @@ _Avoid_: Form, model, master, merge document
 Words between double brackets in a Template, filled with what a Contact, a Project or the Company has (D-217).
 _Avoid_: Placeholder, merge field, variable, tag
 
+**Import**:
+Up to 10,000 files that a company admin brings in at once, from a folder or ZIP files, with a report of what became of each (D-220).
+_Avoid_: Migration, bulk upload, batch
+
 **Unlocked copy**:
 A copy of a file that opens only with a password, made without the password once someone gave it. A Derived file: the Original file stays the record (D-219).
 _Avoid_: Decrypted file, unprotected version

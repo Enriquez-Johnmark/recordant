@@ -39,7 +39,7 @@ export class World {
         this.companies.push(headers['X-Recordant-Company']);
         if (this.refusal) return Response.json(this.refusal.body, { status: this.refusal.status });
         const body = init.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
-        const starts = /^(?:\/documents\/(\w+)\/versions|\/uploads|\/contacts\/\w+\/files)$/.exec(url);
+        const starts = /^(?:\/documents\/(\w+)\/versions|\/uploads|\/contacts\/\w+\/files|\/imports\/\w+\/files\/\d+)$/.exec(url);
         if (method === 'POST' && starts) {
             const id = `up${this.uploads.size + 1}`;
             const size = Number(body['size']);

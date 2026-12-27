@@ -419,6 +419,10 @@ pub(crate) async fn asked_with(
     let Some(asked) = asked else { return Ok(None) };
     let contact: Option<String> = asked.try_get("contact_id")?;
     let project: Option<String> = asked.try_get("project_id")?;
+    // A file of an import comes with none (W15.4).
+    let Some(link_type) = asked.try_get::<Option<String>>("link_type_id")? else {
+        return Ok(None);
+    };
     let link = Chosen {
         to: if contact.is_some() {
             To::Contact
@@ -426,7 +430,7 @@ pub(crate) async fn asked_with(
             To::Project
         },
         id: contact.or(project),
-        link_type: Some(asked.try_get("link_type_id")?),
+        link_type: Some(link_type),
     };
     Ok(fitting(tx, &link).await?.is_ok().then_some(link))
 }
