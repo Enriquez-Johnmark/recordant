@@ -235,7 +235,7 @@ async fn only_what_is_in_this_companys_trash_is_purged(_app: Application) -> lar
     let kept = filed(a, office.contracts, "Deed of sale", maria).await?;
     let (kept_before, theirs_before) = (whole(kept).await?, whole(theirs).await?);
     // In Trash here: everything of it goes, and nothing of anything else.
-    assert_eq!(purge_document(a, document, false).await?, 1);
+    assert_eq!(purge_document(a, document, false).await?, 2);
     assert_eq!(left_of(document, &[v1, v2]).await?, 0);
     assert_eq!(whole(kept).await?, kept_before);
     assert_eq!(whole(theirs).await?, theirs_before);

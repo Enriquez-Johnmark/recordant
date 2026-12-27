@@ -69,7 +69,6 @@ async fn the_console_role_cannot_read_document_content(_app: Application) -> lar
         "SELECT document_type_id, folder_id FROM documents",
         "SELECT type_details FROM documents",
         "SELECT count(*) FROM documents",
-        "SELECT storage_key FROM original_files",
         "SELECT sha256 FROM original_files",
         "SELECT media_type FROM original_files",
         "SELECT filename FROM original_files",
@@ -99,9 +98,11 @@ async fn the_console_role_cannot_read_document_content(_app: Application) -> lar
         );
     }
 
-    // What it may read is its own business: names, counts and sizes.
+    // What it may read is its own business: names, counts and sizes. A file's
+    // name in storage is random (D-188) and opens nothing: it tells whether
+    // two Versions share one file, which is stored and counted once (D-207).
     as_console("SELECT id, name, status FROM companies").await?;
-    as_console("SELECT company_id, size_bytes FROM original_files").await?;
+    as_console("SELECT company_id, storage_key, size_bytes FROM original_files").await?;
 
     Ok(())
 }

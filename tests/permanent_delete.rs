@@ -122,12 +122,16 @@ async fn a_document_is_deleted_with_everything_of_it(app: Application) -> larave
     );
     // The files go by a job on the worker, once the rows are gone.
     queue.assert_pushed_times::<RemoveFiles>(1);
+    let files = [v1.to_string(), v2.to_string(), "preview-k".to_owned()];
     queue.assert_pushed_where::<RemoveFiles>(|job| {
         let mut names: Vec<_> = job.keys.iter().filter_map(|k| k.split_once('/')).collect();
         names.sort_unstable_by_key(|(_, name)| *name);
         // A mistake can be undone, so no copy goes for good (D-188).
         job.company_id == a
-            && names.iter().map(|(_, name)| *name).eq(["k", "preview-k"])
+            && names
+                .iter()
+                .map(|(_, name)| *name)
+                .eq(files.iter().map(String::as_str))
             && !job.every_copy
             && job.erased_document.is_none()
             && job.queue() == "scan"

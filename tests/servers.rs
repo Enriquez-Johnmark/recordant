@@ -168,10 +168,12 @@ async fn emails_that_wait_are_told_without_the_queue(app: Application) -> larave
     alerts::look_at_the_servers(&us).await?;
     assert_eq!(told(&mail, "Emails are not being sent"), (0, 1));
 
-    // A worker that died with one in its hands is no better.
+    // A worker that died with one in its hands is no better, and after hours
+    // it is still this alert and no second one.
     no_jobs().await?;
-    job("mail", 3600, Some(15 * 60 + 1)).await?;
+    job("mail", 7 * 3600, Some(7 * 3600)).await?;
     alerts::look_at_the_servers(&us).await?;
+    assert_eq!(told(&mail, "Nobody works on a queue"), (0, 0));
     assert_eq!(told(&mail, "Emails are being sent again"), (0, 0));
 
     no_jobs().await?;
