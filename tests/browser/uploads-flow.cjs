@@ -80,8 +80,20 @@ function made(name, size) {
 
   // The connection: how fast it is, and whether there is one.
   const wire = slow ? await context.newCDPSession(p) : null;
+  let there = true;
+  let goOn = () => {};
+  if (!wire) {
+    // These send all of it before anything could be interrupted, so the last
+    // two thirds wait here until the connection is lost.
+    const lost = new Promise((resolve) => { goOn = resolve; });
+    await p.route((url) => /recordant-quarantine/.test(url.href) && Number(url.searchParams.get('partNumber')) > SIZE / (5 * MB) / 3, async (route) => {
+      await lost;
+      await (there ? route.continue() : route.abort('internetdisconnected'));
+    });
+  }
   const connection = async (offline) => {
-    if (!wire) { await context.setOffline(offline); return; }
+    there = !offline;
+    if (!wire) { await context.setOffline(offline); if (offline) goOn(); return; }
     await wire.send('Network.emulateNetworkConditions', { offline, latency: 20, downloadThroughput: SPEED, uploadThroughput: SPEED });
   };
   const arrived = [];
