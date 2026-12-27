@@ -2,8 +2,8 @@
 (W3.1, D-075, D-098c, D-100, D-188).
 
 One description for every place: `storage-server.py` applies it to the
-stand-in for S3 on a development machine and on GitHub, and it is what gets
-applied to AWS once there is an account (D-187). The app never creates or
+stand-in for S3 on a development machine and on GitHub, and
+`infrastructure/` to AWS (W7.7). The app never creates or
 changes a bucket: none of its keys may.
 """
 
@@ -101,6 +101,11 @@ def lifecycle(rules):
         found.append({"ID": "old-versions", "NoncurrentVersionExpiration": {"NoncurrentDays": days}})
         found.append({"ID": "marks-of-nothing", "Expiration": {"ExpiredObjectDeleteMarker": True}})
     return [{"Status": "Enabled", "Filter": {"Prefix": ""}, **rule} for rule in found]
+
+
+def described():
+    """The same for infrastructure/ (W7.7), which applies it to AWS."""
+    return {"buckets": BUCKETS, "keys": KEYS}
 
 
 def apply(s3, iam, region, origins):

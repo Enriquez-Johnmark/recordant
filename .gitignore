@@ -11,3 +11,10 @@ __pycache__/
 .env.testing
 .env.worker
 __pycache__/
+# The AWS set-up (infrastructure/README.md): what the owner fills in, and what
+# OpenTofu leaves behind.
+/infrastructure/settings/*.private.tfvars.json
+/infrastructure/*/.terraform/
+/infrastructure/*/.terraform-*/
+*.tfstate
+*.tfstate.*
