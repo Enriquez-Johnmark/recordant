@@ -79,7 +79,9 @@ def main():
             # The web server's own command asks it (W7.6).
             made = Made()
             env = {"PATH": os.environ["PATH"], "APP_BASE_PATH": str(ROOT), "QUEUE_CONNECTION": "database", "CACHE_STORE": "database"}
-            env["DATABASE_URL"] = made.read("web", "DATABASE_URL")
+            # Only root and the app may look where a server keeps the authority.
+            here = str(ROOT / "infrastructure/server/database-ca.pem")
+            env["DATABASE_URL"] = made.read("web", "DATABASE_URL").replace(infrastructure.AUTHORITY, here)
             subprocess.run([ROOT / "target/debug/recordant", "server:watch"], cwd="/", env=env, check=True)
         case ["unsafe", server]:
             Made().write(server, "APP_DEBUG", "true")
