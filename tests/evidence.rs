@@ -411,9 +411,6 @@ async fn it_says_what_was_not_checked(app: Application) -> laravel::Result<()> {
     let office = office().await?;
     let (a, maria) = (office.pair.a.company, &office.pair.both);
     let document = stored(a, office.contracts, maria.id, FILE).await?;
-    db::query!("UPDATE documents SET paper_original = 'none' WHERE id = {document}")
-        .update()
-        .await?;
     checked(document, "2026-12-01 20:00+00", "missing").await?;
     checked(document, "2026-12-02 20:00+00", "sound").await?;
     let origin = Origin::new(IpAddr::V4(Ipv4Addr::LOCALHOST), "curl/8.0");
@@ -422,10 +419,11 @@ async fn it_says_what_was_not_checked(app: Application) -> laravel::Result<()> {
         abilities: abilities::Abilities::NONE.with(abilities::Ability::Admin),
     };
     let pdf = "application/pdf";
-    for (media_type, signed, unchecked, signature, viruses) in [
+    for (media_type, signed, unchecked, paper, signature, viruses) in [
         (
             pdf,
             Some(true),
+            None,
             None,
             "The file contains one. Whether it is valid was not checked.",
             "nothing found",
@@ -434,6 +432,7 @@ async fn it_says_what_was_not_checked(app: Application) -> laravel::Result<()> {
             pdf,
             None,
             Some("password"),
+            Some("none"),
             "not looked for",
             "not possible, as the file has a password. An admin let it in.",
         ),
@@ -441,10 +440,14 @@ async fn it_says_what_was_not_checked(app: Application) -> laravel::Result<()> {
             "image/png",
             None,
             Some("unfinished"),
+            Some("none"),
             "looked for in PDF files only",
             "not finished. An admin let it in.",
         ),
     ] {
+        db::query!("UPDATE documents SET paper_original = {paper} WHERE id = {document}")
+            .update()
+            .await?;
         // A file record never changes, but for a superuser who says so.
         db::query!("SET LOCAL session_replication_role = replica")
             .statement()
@@ -475,7 +478,7 @@ async fn it_says_what_was_not_checked(app: Application) -> laravel::Result<()> {
         for line in [
             format!("Digital signature:  {signature}"),
             format!("Virus check:        {viruses}"),
-            "Paper original:     none".to_owned(),
+            format!("Paper original:     {}", paper.unwrap_or("not recorded")),
             r#""2026-12-02 04:00:00 +08:00","The file was not there""#.to_owned(),
         ] {
             assert!(said.lines().any(|one| one == line), "{line} in\n{said}");

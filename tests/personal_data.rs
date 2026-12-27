@@ -141,6 +141,99 @@ async fn entry(company: Ulid, action: &str) -> laravel::Result<Ulid> {
     Ok(id.expect("an entry"))
 }
 
+/// How the exports of `company` stand.
+async fn exports(company: Ulid) -> laravel::Result<Vec<String>> {
+    let states = db::query!("SELECT state FROM company_exports WHERE company_id = {company}")
+        .select_as::<(String,)>()
+        .await?;
+    Ok(states.into_iter().map(|(state,)| state).collect())
+}
+
+/// What the report finds is in the file too, each kind with what tells it
+/// apart, and a report that is not whole says so.
+async fn every_section_is_in_the_file(
+    app: &Application,
+    by: (&User, Ulid),
+    folder: Ulid,
+) -> laravel::Result<()> {
+    let (maria, a) = by;
+    let annex = document(a, folder, "Annex 1, Juan dela Cruz", maria.id).await?;
+    fixtures::version(a, annex, maria.id).await?;
+    let second = fixtures::version(a, annex, maria.id).await?;
+    trash_version(a, second, maria.id).await?;
+    let case = json!({ "name": "Juan dela Cruz, leave", "code": "HR-7", "status": "active" });
+    send(app, by, "/projects", &case).await.assert_redirect();
+    let shop = json!({
+        "name": "Rizal Trading", "kind": "organisation",
+        "people": [{ "name": PERSON, "job": "Owner" }],
+    });
+    let shop = contact(app, by, shop).await?;
+    app.delete(format!("/contacts/{shop}"))
+        .acting_as(maria)
+        .with_session(session(a, false))
+        .await
+        .assert_redirect();
+    let file = async || {
+        let names = json!({ "names": PERSON });
+        let file = send(app, by, "/personal-data/download", &names).await;
+        file.assert_ok();
+        file.text()
+    };
+    let text = file().await;
+    for line in [
+        r#""Contact","Santos Hardware","","Among its people","","""#,
+        r#""Contact","Juan Paolo dela Cruz","","Deleted","","""#,
+        r#""Contact","Rizal Trading","","Deleted, among its people","","""#,
+        r#""Project","Dela Cruz, Juan v. Santos","","","","""#,
+        r#""Project","Juan dela Cruz, leave (HR-7)","","","","""#,
+        r#""Folder","201 file, Juan dela Cruz","","","","""#,
+        r#""Member","Juan dela Cruz","","jdc@delacruz.test","","""#,
+        r#""In Trash","Juan dela Cruz, old CV","Contracts","","","""#,
+        r#""In Trash","Annex 1, Juan dela Cruz","Contracts","v2","","""#,
+    ] {
+        assert!(text.lines().any(|one| one == line), "{line} in {text}");
+    }
+    assert!(!text.contains("There is more"), "{text}");
+    db::query!(
+        "INSERT INTO documents (company_id, id, title, document_type_id, created_by, folder_id, status, filed_by, filed_at)
+         SELECT company_id, '01JZ' || lpad(n::text, 22, '0'), title, document_type_id, created_by, folder_id, status, filed_by, filed_at
+         FROM documents, generate_series(1, 2000) n WHERE id = {annex}"
+    )
+    .insert()
+    .await?;
+    let text = file().await;
+    let last = text.lines().last().unwrap_or_default();
+    assert!(
+        last.starts_with(r#""There is more than one report holds (2000 of each)."#),
+        "{last}"
+    );
+    Ok(())
+}
+
+/// Set when the entries of `action` happened, as nothing in the app can.
+async fn happened(company: Ulid, action: &str, at: &str) -> laravel::Result<()> {
+    for role in ["replica", "origin"] {
+        db::query!("SET CONSTRAINTS ALL IMMEDIATE")
+            .statement()
+            .await?;
+        db::query!("SELECT set_config('session_replication_role', {role}, true)")
+            .select()
+            .await?;
+        if role == "replica" {
+            db::query!(
+                "UPDATE activity_log SET occurred_at = {at}::timestamptz
+                 WHERE company_id = {company} AND action = {action}"
+            )
+            .update()
+            .await?;
+        }
+    }
+    db::query!("SET CONSTRAINTS ALL DEFERRED")
+        .statement()
+        .await?;
+    Ok(())
+}
+
 /// The log of `company` verifies, with so many entries erased.
 async fn verifies(company: Ulid, erased: i64) -> laravel::Result<()> {
     let checked = chain::check(company, &BTreeSet::new()).await?;
@@ -213,7 +306,15 @@ async fn it_finds_every_place_that_names_them_and_no_other(
         trash_document(company, thrown, maria.id).await?;
         document(company, contracts, "Contract of Juan Santos", maria.id).await?;
 
-        contact(&app, by, person(PERSON)).await?;
+        let theirs = contact(&app, by, person(PERSON)).await?;
+        // An entry about them that does not say their name.
+        let mut moved = person(PERSON);
+        moved["address"] = json!("9 Rizal St");
+        moved["revision"] = json!(1);
+        moved["anyway"] = json!(true);
+        send(&app, by, &format!("/contacts/{theirs}"), &moved)
+            .await
+            .assert_redirect();
         let shop = json!({
             "name": "Santos Hardware", "kind": "organisation",
             "people": [{ "name": PERSON, "job": "Buyer" }],
@@ -311,6 +412,7 @@ async fn it_finds_every_place_that_names_them_and_no_other(
             "contact.added",
             "contact.added",
             "contact.added",
+            "contact.changed",
             "contact.deleted",
             "document.details_changed",
             "project.added",
@@ -326,6 +428,8 @@ async fn it_finds_every_place_that_names_them_and_no_other(
         (&json!(false), &json!(false))
     );
 
+    let twice = found(&app, (maria, a), "Juan dela Cruz\nDela Cruz, Juan").await;
+    assert_eq!(twice, report, "each once");
     // Any of several ways to write them, and a TIN however it is written.
     let both = found(
         &app,
@@ -357,6 +461,7 @@ async fn it_finds_every_place_that_names_them_and_no_other(
         each(&theirs, "documents", "title"),
         ["Dismissal of Juan dela Cruz"]
     );
+    assert_eq!(each(&theirs, "documents", "folder"), ["Personnel"]);
     assert_eq!(
         theirs["documents"][0]["changed_at"],
         Value::Null,
@@ -365,6 +470,7 @@ async fn it_finds_every_place_that_names_them_and_no_other(
     fixtures::grant_person(a, office.personnel, maria.id, "manage").await?;
     let now = found(&app, (maria, a), "Dismissal").await;
     assert!(now["documents"][0]["changed_at"].is_string(), "{now}");
+    every_section_is_in_the_file(&app, (maria, a), office.contracts).await?;
     Ok(())
 }
 
@@ -405,6 +511,10 @@ async fn an_admin_takes_the_report_away_and_the_log_says_only_that(
             "Each line needs at least 3 letters or digits, and at most 200.",
         ),
         (
+            "Juan dela Cruz\nab",
+            "Each line needs at least 3 letters or digits, and at most 200.",
+        ),
+        (
             "a . . .",
             "Each line needs at least 3 letters or digits, and at most 200.",
         ),
@@ -431,6 +541,17 @@ async fn an_admin_takes_the_report_away_and_the_log_says_only_that(
     .await;
     assert_eq!(answer.status().as_u16(), 422);
 
+    // Changed in March and opened in May, in Manila's time.
+    fixtures::version(a, document, maria.id).await?;
+    rename(a, maria.id, document, "=Offer to Juan dela Cruz").await?;
+    let origin = Origin::new(IpAddr::V4(Ipv4Addr::LOCALHOST), "curl/8.0");
+    let _seen = activity::record_access(a, maria.id, Access::Viewed, document, 1, &origin).await?;
+    for (action, at) in [
+        ("document.details_changed", "2026-03-01 17:00+00"),
+        ("document.viewed", "2026-05-01 01:00+00"),
+    ] {
+        happened(a, action, at).await?;
+    }
     let before = holding(a, "").await?;
     found(&app, (maria, a), PERSON).await;
     assert_eq!(holding(a, "").await?, before, "looking is not logged");
@@ -458,18 +579,27 @@ async fn an_admin_takes_the_report_away_and_the_log_says_only_that(
         lines[0]
     );
     assert_eq!(lines[1], r#""Contact","Juan dela Cruz","","","","""#);
-    // Not a formula in a spreadsheet.
+    // Not a formula in a spreadsheet, and when it was changed, then opened.
     assert!(
-        lines[2].starts_with(r#""Document","'=Offer to Juan dela Cruz","Contracts","#),
+        lines[2].starts_with(r#""Document","'=Offer to Juan dela Cruz","Contracts","#)
+            && lines[2].ends_with(r#","2026-03-02 01:00:00 +08:00","2026-05-01 09:00:00 +08:00""#),
         "{}",
         lines[2]
     );
-    assert!(
-        lines[3].starts_with(r#""Activity log","Juan dela Cruz","","Maria Santos added it","20"#),
-        "{}",
-        lines[3]
-    );
-    assert_eq!(lines.len(), 4, "{lines:?}");
+    // The latest entry first.
+    for (line, starts) in [
+        (
+            3,
+            r#""Activity log","'=Offer to Juan dela Cruz","","Maria Santos changed the details"#,
+        ),
+        (
+            4,
+            r#""Activity log","Juan dela Cruz","","Maria Santos added it","20"#,
+        ),
+    ] {
+        assert!(lines[line].starts_with(starts), "{}", lines[line]);
+    }
+    assert_eq!(lines.len(), 5, "{lines:?}");
     let id = entry(a, "personal_data.exported").await?;
     let kept: Option<bool> = db::query!(
         "SELECT NOT EXISTS (SELECT 1 FROM activity_payloads WHERE entry_id = {id}) AND l.subject_id IS NULL
@@ -479,7 +609,6 @@ async fn an_admin_takes_the_report_away_and_the_log_says_only_that(
     .await?;
     assert_eq!(kept, Some(true), "it says of nobody");
     assert_eq!(holding(a, "nobody at all").await?, 0);
-    let _ = document;
     Ok(())
 }
 
@@ -516,12 +645,6 @@ async fn erased_details_are_gone_and_the_chain_verifies(app: Application) -> lar
     let role = fixtures::role(a, "Juan dela Cruz", &["use"]).await?;
     app::roles::change_member_role(&reentered(), a, maria.id, office.vera.id, role).await?;
     let rights = entry(a, "member.role_changed").await?;
-    let id = str::ulid();
-    db::query!(
-        "INSERT INTO company_exports (company_id, id, asked_by, asked_at) VALUES ({a}, {id}, {maria.id}, now())"
-    )
-    .insert()
-    .await?;
 
     let report = found(&app, (maria, a), PERSON).await;
     let can: Vec<_> = report["entries"]
@@ -593,11 +716,8 @@ async fn erased_details_are_gone_and_the_chain_verifies(app: Application) -> lar
     .scalar()
     .await?;
     assert_eq!(kept, Some(format!("entry {named} erasure")));
-    let export: Option<String> =
-        db::query!("SELECT state FROM company_exports WHERE company_id = {a}")
-            .scalar()
-            .await?;
-    assert_eq!(export.as_deref(), Some("withdrawn"));
+    assert_eq!(exports(a).await?, ["withdrawn"]);
+    assert_eq!(exports(b).await?, ["ready"]);
     // It says so, and cannot be chosen again.
     let page = app
         .get("/activity")
@@ -731,6 +851,8 @@ async fn an_erased_contact_is_nobody(app: Application) -> laravel::Result<()> {
             .await?;
     assert_eq!(people, Some(0));
     verifies(a, 3).await?;
+    assert_eq!(exports(a).await?, ["withdrawn"]);
+    assert_eq!(exports(b).await?, ["ready"]);
     let [(subject, actor, payload)] = &logged(a, "contact.erased").await?[..] else {
         panic!("not one entry");
     };
@@ -785,6 +907,13 @@ async fn erasing_details_opens_nothing_and_loses_nothing(app: Application) -> la
     let (a, maria, jose) = (office.pair.a.company, &office.pair.both, &office.jose);
     let secret = fixtures::folder(a, None, "Case of Juan dela Cruz", false).await?;
     fixtures::grant_person(a, secret, jose.id, "manage").await?;
+    // What she deleted there while it was open to her.
+    let paper = document(a, secret, "Papers", maria.id).await?;
+    trash_document(a, paper, maria.id).await?;
+    let held = abilities::of(a, maria.id).await?;
+    let (proof, clean_up) = (reentered(), Category::CleanUp);
+    trash::delete_document(&proof, a, maria.id, held, paper, clean_up, "Twice there").await?;
+    let deleted = entry(a, "document.permanently_deleted").await?;
     db::query!("UPDATE folders SET marked_confidential = true WHERE id = {secret}")
         .update()
         .await?;
@@ -792,9 +921,8 @@ async fn erasing_details_opens_nothing_and_loses_nothing(app: Application) -> la
     assert_eq!(folder_named(a, "Case of Juan dela Cruz").await?, None);
     let gone = entry(a, "folder.deleted").await?;
     let sees = async || -> laravel::Result<bool> {
-        let held = abilities::of(a, maria.id).await?;
         let entries = activity::entries(a, maria.id, held, 100).await?;
-        Ok(entries.iter().any(|one| one.id == gone))
+        Ok(entries.iter().any(|one| [gone, deleted].contains(&one.id)))
     };
     assert!(!sees().await?, "it says a Confidential folder was there");
     let id = str::ulid();
@@ -815,14 +943,12 @@ async fn erasing_details_opens_nothing_and_loses_nothing(app: Application) -> la
     assert!(!sees().await?);
 
     let (lease, _, draft) = lease(&office);
-    let held = abilities::of(a, maria.id).await?;
     let labels = SentLabels {
         revision_label: Some(Some("For Juan")),
         issue_status: None,
     };
     versions::label(a, maria.id, draft, labels).await?;
     trash_version(a, draft, maria.id).await?;
-    let (proof, clean_up) = (reentered(), Category::CleanUp);
     trash::delete_version(&proof, a, maria.id, held, draft, clean_up, "Of Juan").await?;
     let says = entry(a, "version.permanently_deleted").await?;
     let reader = activity::Reader {
