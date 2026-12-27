@@ -624,7 +624,7 @@ async fn all_of_it_goes_and_nothing_of_another_company(app: Application) -> lara
     let expires = laravel::now().timestamp().as_second() + 120 * 86_400;
     let day = app::mail::manila(expires);
     let day = day.rsplit_once(", ").expect("a time").0;
-    assert!(certificate.contains(day), "{day}: {certificate}");
+    assert!(certificate.contains(day), "it says until {day}");
     assert!(certificate.contains(&name_of(a).await?));
 
     // Again: nothing more happens, and it says the same.
@@ -894,6 +894,11 @@ async fn a_restore_does_not_bring_it_back(app: Application) -> laravel::Result<(
         .assert_output_contains(&format!("({b}): 0 items deleted again"));
     let left = everything(a).await?;
     assert_eq!((left["documents"].0, left["activity_log"].0), (0, 0));
+    app.command(&finish)
+        .await
+        .assert_successful()
+        .assert_output_contains(&format!("({b}): 0 items"))
+        .assert_output_missing(&a.to_string());
     let now = everything(b).await?;
     assert_eq!(now["documents"], before["documents"]);
     assert!(!leaving::delete_again(a).await?);

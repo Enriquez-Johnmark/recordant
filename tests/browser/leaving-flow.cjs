@@ -128,7 +128,7 @@ function operate(...args) {
   operate('company:delete', company, name, certificate, '--without-export');
   check(fs.readFileSync(certificate, 'utf8').includes(name), 'the certificate names the company');
   await staff.reload(); await staff.waitForLoadState('networkidle');
-  const row = staff.getByRole('row', { name: new RegExp(name.replace(/[.]/g, '\\.')) });
+  const row = staff.getByRole('row').filter({ hasText: name });
   check(await row.getByText('Deleted', { exact: true }).isVisible() && await row.getByRole('button').count() === 0, 'a deleted company keeps its row, with nothing left to do');
   await shot(staff, '08-deleted');
   await staff.setViewportSize({ width: 390, height: 844 });
