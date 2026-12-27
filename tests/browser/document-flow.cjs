@@ -288,10 +288,12 @@ async function signIn(p, email) {
   check(await panel(jose, 'Versions').getByRole('listitem').count() === 2, 'and adds no Version');
   await shot(jose, '13-upload'); await accessible(jose, 'a refused file'); await narrow(jose, 'a page with a refused file'); await shot(jose, '14-upload-phone');
   await open(vera, permit); check(!/draft|agreement-rev-b|payment\.pdf|arriving/i.test(await vera.content()), 'Vera is told of neither');
+  // Sent whole, and stopped just before it is finished.
   let resume; const held = new Promise(resolve => { resume = resolve; });
-  await jose.route('**/uploads/*/complete', async route => { await held; await route.continue(); });
+  let sent; const whole = new Promise(resolve => { sent = resolve; });
+  await jose.route('**/uploads/*/complete', async route => { sent(); await held; await route.continue(); });
   await upload(file('late.pdf', Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(3000, 'z')])));
-  await jose.getByText('late.pdf').waitFor();
+  await jose.getByText('late.pdf').waitFor(); await whole;
   sql(`DELETE FROM folder_grants WHERE folder_id = '${finance}' AND role_id = (SELECT id FROM roles WHERE company_id = '${company}' AND name = 'Staff')`);
   resume(); await jose.getByText('This page is not here, or you cannot open it.').waitFor({ timeout: 30000 }); await shot(jose, '16-lost'); await accessible(jose, 'the page that is not there');
   check(true, 'his page then says he cannot open it');
