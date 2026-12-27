@@ -46,7 +46,13 @@ async fn security_definer_functions_have_an_unprivileged_owner(
 /// Run a catalog query whose rows are one text column named `v`.
 async fn strings(sql: &'static str) -> laravel::Result<Vec<String>> {
     let rows = db::transaction(async |tx| tx.query(sql).select().await).await?;
-    rows.iter().map(|row| row.try_get::<String>("v")).collect()
+    let mut found = rows
+        .iter()
+        .map(|row| row.try_get::<String>("v"))
+        .collect::<laravel::Result<Vec<_>>>()?;
+    // PostgreSQL's own order depends on the language it was set up with.
+    found.sort();
+    Ok(found)
 }
 
 /// Every company-scoped table (a `company_id` column, `companies` itself, and
