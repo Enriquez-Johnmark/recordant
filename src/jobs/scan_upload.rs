@@ -422,6 +422,8 @@ impl ScanUpload {
             if upload.for_document_id.is_none() {
                 let from = (upload.id, upload.user_id);
                 attaching::file(tx, company, from, document, &upload.filename).await?;
+            } else {
+                duplicates::tell(tx, company, upload.user_id, document).await?;
             }
             Ok(())
         })

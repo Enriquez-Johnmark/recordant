@@ -105,7 +105,8 @@ BEGIN
         FOR turn IN 1..2 LOOP
             INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
             SELECT company, pg_temp.made('V' || turn, base + n), folder || '/' || n || '/' || turn,
-                   encode(sha256((company || n || turn)::bytea), 'hex'), 100000 + n, 'application/pdf', 'scan-' || n || '.pdf'
+                   -- Two hundred are the same file as what waits in the Inbox (W3.8).
+                   CASE WHEN mod(n, 500) = 0 THEN repeat('b', 64) ELSE encode(sha256((company || n || turn)::bytea), 'hex') END, 100000 + n, 'application/pdf', 'scan-' || n || '.pdf'
             FROM generate_series(lot * step + 1, least((lot + 1) * step, many)) n WHERE turn = 1 OR mod(n, 3) = 0;
             INSERT INTO versions (company_id, id, document_id, created_by)
             SELECT company, pg_temp.made('V' || turn, base + n), pg_temp.made('DC', base + n), first_user + 1 + pg_temp.one_of(n, people, 8)

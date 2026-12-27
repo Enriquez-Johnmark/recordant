@@ -24,6 +24,8 @@
 //! never used twice. The database refuses a Version without its Original
 //! file, and at commit an Original file without its Version.
 
+use std::collections::HashMap;
+
 use laravel::db::{self, Transaction};
 use laravel::str::{self, Ulid};
 use laravel::validation::invalid;
@@ -628,6 +630,8 @@ pub struct Row {
     pub marked: Option<Marked>,
     /// As [`Official::signature`].
     pub signature: Option<String>,
+    /// The first Version before it that is the same file (W3.8, D-194).
+    pub same_as: Option<i32>,
     pub can: Can,
 }
 
@@ -690,6 +694,7 @@ struct SeenRow {
     note: Option<String>,
     signature: Option<String>,
     unchecked: Option<String>,
+    sha256: String,
 }
 
 /// The Official Version of `document`, for someone with View.
@@ -740,9 +745,15 @@ pub(crate) async fn all_of(
         .iter()
         .find(|row| row.state == State::Official.name())
         .map(|row| row.number);
+    // Newest first, so the oldest of each content stays.
+    let first: HashMap<String, i32> = rows
+        .iter()
+        .map(|row| (row.sha256.clone(), row.number))
+        .collect();
     Ok(rows
         .into_iter()
         .map(|row| Row {
+            same_as: first.get(&row.sha256).copied().filter(|n| *n < row.number),
             can: Can::new(level, &row.state, row.created_by == Some(actor), others),
             out_of_date: row.state == State::Draft.name() && row.based_on != official,
             id: row.id,
@@ -785,7 +796,7 @@ async fn seen(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<Vec<S
                 m.actor_id AS marked_by_id, mu.name AS marked_by, m.note,
                 CASE WHEN o.digitally_signed THEN 'signed'
                      WHEN o.media_type = 'application/pdf' AND o.digitally_signed IS NULL THEN 'not_checked'
-                END AS signature, o.unchecked
+                END AS signature, o.unchecked, o.sha256
          FROM versions v
          JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
          JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id

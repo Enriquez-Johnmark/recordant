@@ -841,6 +841,17 @@ fn a_related_document_reads_from_its_own_side() {
         did("document.related", &values("amends"), None),
         "added a related Document"
     );
+    // The same file, filed again (W3.8): in what, only for who can open it.
+    let again = |related| did("document.same_file_filed", &Value::Null, related);
+    assert_eq!(
+        again(Some("Lease")),
+        "filed the same file again, in “Lease”"
+    );
+    assert_eq!(again(None), "filed the same file again");
+    assert_eq!(
+        did("document.put_aside", &json!({ "why": "same_file" }), None),
+        "took it out of the Inbox, as the same file was in Recordant already"
+    );
 }
 
 /// Links (W6.3): what it was linked to is named by the reader's own list.

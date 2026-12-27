@@ -22,7 +22,7 @@
 //! Activity log's reader, the Inbox (D-092 decides who sees an item there)
 //! and the jobs (`recordant.documents-only-through-folder-access`).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use laravel::db::{self, Transaction};
 use laravel::str::Ulid;
@@ -650,6 +650,179 @@ pub async fn held_uploads(tx: &mut Transaction<'_>, user: i64) -> laravel::Resul
     )
     .select_as::<Held>()
     .await
+}
+
+/// A Document that holds the same file as another one (W3.8, D-194).
+#[derive(Clone, Debug, db::FromRow)]
+pub(crate) struct SameFile {
+    sha256: String,
+    pub id: Ulid,
+    pub title: String,
+    /// None in the Inbox.
+    pub folder_id: Option<Ulid>,
+    /// None in the Inbox.
+    pub level_rank: Option<i16>,
+    /// It, or the only Version of it with this file, is in Trash.
+    pub in_trash: bool,
+}
+
+/// The Documents that hold the files of some others.
+pub(crate) struct SameFiles {
+    /// The file of each Document asked about.
+    files: Vec<(Ulid, String)>,
+    by_file: HashMap<String, Vec<SameFile>>,
+}
+
+impl SameFiles {
+    /// Each Document asked about, with every one that holds its file, itself
+    /// among them.
+    pub fn each(&self) -> impl Iterator<Item = (Ulid, &[SameFile])> {
+        self.files
+            .iter()
+            .filter_map(|(item, file)| Some((*item, self.by_file.get(file)?.as_slice())))
+    }
+}
+
+#[derive(db::FromRow)]
+struct FileOf {
+    id: Ulid,
+    sha256: String,
+}
+
+/// The Documents that hold the file of one of the Inbox's `items`, as far as
+/// `user` may know of them: filed ones whose Version they can open, what is
+/// in Trash in a Folder they manage, and their own Inbox. Any other is left
+/// out inside the query, and nothing says so (D-056). A file that waits many
+/// times is looked for once.
+pub(crate) async fn same_file(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    items: &[Ulid],
+) -> laravel::Result<SameFiles> {
+    let items = items
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    let files: Vec<(Ulid, String)> = db::query!(
+        tx,
+        "SELECT v.document_id AS id, o.sha256
+         FROM versions v
+         JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
+         WHERE v.document_id = ANY (string_to_array({items}, ','))"
+    )
+    .select_as::<FileOf>()
+    .await?
+    .into_iter()
+    .map(|row| (row.id, row.sha256))
+    .collect();
+    let looked_for = files
+        .iter()
+        .map(|(_, file)| file.as_str())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>()
+        .join(",");
+    let rows = db::query!(
+        tx,
+        "WITH a AS MATERIALIZED (
+             SELECT folder_id, level_rank FROM folder_access({user})
+         )
+         SELECT DISTINCT ON (o.sha256, d.id) o.sha256, d.id, d.title, d.folder_id, a.level_rank,
+                d.trashed_at IS NOT NULL OR s.trashed_at IS NOT NULL AS in_trash
+         FROM original_files o
+         JOIN versions v ON v.company_id = o.company_id AND v.id = o.version_id
+         JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id
+         JOIN documents d ON d.company_id = v.company_id AND d.id = v.document_id
+         LEFT JOIN a ON a.folder_id = d.folder_id
+         WHERE o.sha256 = ANY (string_to_array({looked_for}, ','))
+           AND CASE
+               WHEN d.status = 'inbox' THEN d.created_by = {user} AND d.put_aside_at IS NULL
+               WHEN d.trashed_at IS NOT NULL OR s.trashed_at IS NOT NULL THEN a.level_rank = 3
+               ELSE a.level_rank >= 2 OR (a.level_rank = 1 AND s.state = 'official')
+           END
+         ORDER BY o.sha256, d.id, in_trash"
+    )
+    .select_as::<SameFile>()
+    .await?;
+    let mut by_file: HashMap<String, Vec<SameFile>> = HashMap::new();
+    for row in rows {
+        by_file.entry(row.sha256.clone()).or_default().push(row);
+    }
+    Ok(SameFiles { files, by_file })
+}
+
+/// Whether a filed Document that `user` can open holds the file of the Inbox
+/// item `document` (W3.8). The scan worker asks, so it reads no title.
+pub(crate) async fn knows_same_file(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    document: Ulid,
+) -> laravel::Result<bool> {
+    let knows: Option<bool> = db::query!(
+        tx,
+        "SELECT EXISTS (
+             SELECT 1 FROM versions n
+             JOIN original_files own ON own.company_id = n.company_id AND own.version_id = n.id
+             JOIN original_files o ON o.sha256 = own.sha256
+             JOIN versions v ON v.company_id = o.company_id AND v.id = o.version_id
+             JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id
+             JOIN documents d ON d.company_id = v.company_id AND d.id = v.document_id
+             JOIN folder_access({user}) a ON a.folder_id = d.folder_id
+             WHERE n.document_id = {document} AND d.id <> {document}
+               AND d.trashed_at IS NULL AND s.trashed_at IS NULL
+               AND (a.level_rank >= 2 OR s.state = 'official'))"
+    )
+    .scalar()
+    .await?;
+    Ok(knows == Some(true))
+}
+
+/// Whether `document` waits in the Inbox of `user`: their own, or anyone's
+/// for a `reviewer` (D-092).
+pub(crate) async fn waits_in_inbox(
+    tx: &mut Transaction<'_>,
+    document: Ulid,
+    user: i64,
+    reviewer: bool,
+) -> laravel::Result<bool> {
+    let waits: Option<bool> = db::query!(
+        tx,
+        "SELECT EXISTS (SELECT 1 FROM documents
+                        WHERE id = {document} AND status = 'inbox' AND put_aside_at IS NULL
+                          AND (created_by = {user} OR {reviewer}))"
+    )
+    .scalar()
+    .await?;
+    Ok(waits == Some(true))
+}
+
+/// The filed Documents that hold the file of `document`'s newest Version
+/// too, the oldest of each Folder: those whose managers are told (D-056).
+/// Nobody else may be: whoever filed it may not know of them.
+pub(crate) async fn same_file_for_managers(
+    tx: &mut Transaction<'_>,
+    document: Ulid,
+) -> laravel::Result<Vec<Ulid>> {
+    db::query!(
+        tx,
+        "SELECT DISTINCT ON (d.folder_id) d.id
+         FROM original_files o
+         JOIN versions v ON v.company_id = o.company_id AND v.id = o.version_id
+         JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id
+         JOIN documents d ON d.company_id = v.company_id AND d.id = v.document_id
+         WHERE o.sha256 = (SELECT n.sha256 FROM versions nv
+                           JOIN original_files n ON n.company_id = nv.company_id AND n.version_id = nv.id
+                           WHERE nv.document_id = {document} ORDER BY nv.number DESC LIMIT 1)
+           AND d.id <> {document} AND d.folder_id IS NOT NULL
+           AND d.trashed_at IS NULL AND s.trashed_at IS NULL
+         ORDER BY d.folder_id, d.id"
+    )
+    .select()
+    .await?
+    .iter()
+    .map(|row| row.try_get("id"))
+    .collect()
 }
 
 /// Why `user` can no longer add a Version to `document`, whose file has just

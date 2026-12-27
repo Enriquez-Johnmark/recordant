@@ -564,6 +564,67 @@ async fn what_is_erased_leaves_no_copy(_app: Application) -> laravel::Result<()>
     Ok(())
 }
 
+/// Storage lists a thousand at a time; an erasure asks for the rest too.
+#[laravel::test(app = worker)]
+async fn every_name_is_found_past_the_first_page(_app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    let (folder, document) = (folder_of(pair.a.company).await?, str::ulid());
+    let prefix = folder.of_document(document);
+    let client = storage().originals()?.clone();
+    let mut sending = tokio::task::JoinSet::new();
+    for n in 0..1002 {
+        // One file in many copies, and another after it.
+        let key = format!("{prefix}{}", if n < 1001 { "a" } else { "b" });
+        let put = client.put_object().bucket(ORIGINALS).key(key);
+        sending.spawn(put.body(b"%PDF".to_vec().into()).send());
+        if n % 20 == 19 {
+            while let Some(sent) = sending.join_next().await {
+                sent?.expect("stored");
+            }
+        }
+    }
+    while let Some(sent) = sending.join_next().await {
+        sent?.expect("stored");
+    }
+    let names = storage().every_name(&prefix).await?;
+    assert_eq!(
+        names,
+        BTreeSet::from([format!("{prefix}a"), format!("{prefix}b")])
+    );
+    storage().remove_every_copy(&prefix).await?;
+    assert_eq!(storage().every_name(&prefix).await?, BTreeSet::new());
+    Ok(())
+}
+
+/// A file is used again only when storage says it is there, whole. A refusal
+/// is an error, never "not there".
+#[laravel::test(app = worker)]
+async fn a_file_is_used_again_only_when_it_is_there(_app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    let stored = store(pair.a.company, str::ulid(), b"%PDF one").await?;
+    let again = async |storage: Storage, key: String, size: i64| {
+        let marks = Marks::clean(Some(false));
+        storage
+            .use_again(&key, "a".repeat(64), size, "application/pdf", marks)
+            .await
+            .map(|file| file.map(|file| file.key().to_owned()))
+    };
+    let key = stored.key().to_owned();
+    assert_eq!(again(storage(), key.clone(), 8).await?, Some(key.clone()));
+    assert_eq!(again(storage(), key.clone(), 9).await?, None);
+    assert_eq!(again(storage(), format!("{key}x"), 8).await?, None);
+    let mut closed = storage();
+    QUARANTINE.clone_into(&mut closed.originals_bucket);
+    assert!(again(closed, key, 8).await.is_err());
+    Ok(())
+}
+
 /// One Version alone: only its own file goes, for good or to be brought back.
 #[laravel::test(app = worker)]
 async fn erasing_one_version_leaves_the_others(_app: Application) -> laravel::Result<()> {

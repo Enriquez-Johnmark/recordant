@@ -398,6 +398,62 @@ pub(crate) async fn while_filing(
     }
 }
 
+/// The Link that the file of the Inbox item `document` was sent with (W6.4),
+/// while its Contact or Project and its type are still there.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn asked_with(
+    tx: &mut Transaction<'_>,
+    document: Ulid,
+) -> laravel::Result<Option<Chosen>> {
+    let asked = db::query!(
+        tx,
+        "SELECT a.link_type_id, a.contact_id, a.project_id FROM upload_attachments a
+         JOIN uploads u ON u.company_id = a.company_id AND u.id = a.upload_id
+         WHERE u.document_id = {document}"
+    )
+    .select_one()
+    .await?;
+    let Some(asked) = asked else { return Ok(None) };
+    let contact: Option<String> = asked.try_get("contact_id")?;
+    let project: Option<String> = asked.try_get("project_id")?;
+    let link = Chosen {
+        to: if contact.is_some() {
+            To::Contact
+        } else {
+            To::Project
+        },
+        id: contact.or(project),
+        link_type: Some(asked.try_get("link_type_id")?),
+    };
+    Ok(fitting(tx, &link).await?.is_ok().then_some(link))
+}
+
+/// Link `document` as `chosen` says, unless it is linked so already.
+///
+/// # Errors
+///
+/// Returns a form error for what does not fit, or the database's error.
+pub(crate) async fn or_there(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    actor: i64,
+    document: Ulid,
+    chosen: &Chosen,
+) -> laravel::Result<()> {
+    let (field, message) = match link(tx, company, actor, document, chosen).await? {
+        // Counted with the new one: an error takes it back out.
+        Ok(()) if of(tx, document).await?.len() > MOST => ("id", TOO_MANY),
+        Ok(()) | Err((_, ALREADY)) => return Ok(()),
+        Err(refusal) => refusal,
+    };
+    let mut errors = InvalidInput::new();
+    errors.add(field.to_owned(), message.to_owned());
+    Err(errors.into())
+}
+
 /// Remove the Link `id` of `document`; both ends stay.
 ///
 /// # Errors

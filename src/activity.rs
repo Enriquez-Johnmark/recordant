@@ -186,6 +186,13 @@ pub enum Event<'a> {
         relation: Relation,
         other: Ulid,
     },
+    /// Another Document, or a new Version of one, was filed with a file this
+    /// one holds too (W3.8, D-056). It is for those who manage this one's
+    /// Folder: the person who filed the other may not know of this one.
+    SameFileFiled { document: Ulid, other: Ulid },
+    /// It was taken out of the Inbox without being filed, because the same
+    /// file was in Recordant already (W3.8, D-194).
+    InboxItemPutAside { document: Ulid },
     /// That relation was removed.
     DocumentUnrelated {
         document: Ulid,
@@ -676,6 +683,18 @@ impl Event<'_> {
                 "document",
                 Some(*document),
                 json!({ "relation": relation.name(), "other_id": other }),
+            ),
+            Self::SameFileFiled { document, other } => (
+                "document.same_file_filed",
+                "document",
+                Some(*document),
+                json!({ "other_id": other }),
+            ),
+            Self::InboxItemPutAside { document } => (
+                "document.put_aside",
+                "document",
+                Some(*document),
+                json!({ "why": "same_file" }),
             ),
             Self::DocumentUnrelated {
                 document,
@@ -1788,7 +1807,7 @@ async fn seen_among(
                 coalesce(ct.name, pj.name) AS record,
                 (ct.id IS NOT NULL AND ct.deleted_at IS NULL)
                     OR (pj.id IS NOT NULL AND pj.deleted_at IS NULL) AS record_listed,
-                coalesce(ro.title, lc.name, lp.name) AS related
+                CASE WHEN seen_related.level_rank IS NOT NULL THEN ro.title ELSE coalesce(lc.name, lp.name) END AS related
          FROM entry l
          LEFT JOIN contacts lc
                 ON l.action IN ('document.linked', 'document.unlinked') AND lc.company_id = l.company_id
@@ -1820,7 +1839,7 @@ async fn seen_among(
                AND df.company_id = l.company_id AND df.id = l.in_folder
          LEFT JOIN access seen_deleted ON seen_deleted.folder_id = df.id
          LEFT JOIN documents ro
-                ON l.action IN ('document.related', 'document.unrelated') AND ro.company_id = l.company_id
+                ON l.action IN ('document.related', 'document.unrelated', 'document.same_file_filed') AND ro.company_id = l.company_id
                AND ro.id = l.other_id AND ro.trashed_at IS NULL
          LEFT JOIN access seen_related ON seen_related.folder_id = ro.folder_id
          LEFT JOIN access seen
@@ -1860,6 +1879,7 @@ async fn seen_among(
                END)
            AND (l.action NOT IN ('document.related', 'document.unrelated')
                 OR seen_related.level_rank IS NOT NULL)
+           AND (l.action <> 'document.same_file_filed' OR seen.level_rank = 3)
          ORDER BY CASE WHEN {backwards} THEN l.position END, l.position DESC
          LIMIT {limit}"
     )
@@ -2059,13 +2079,13 @@ pub async fn of_document(
              WHERE e.subject_id = ANY (ARRAY(SELECT {document}::text UNION ALL
                                              SELECT v.id FROM versions v WHERE v.document_id = {document}))
                AND e.subject_type IN ('document', 'version')
-               AND ({accesses} OR e.version IS NULL)
+               AND ({accesses} OR (e.version IS NULL AND e.action <> 'document.same_file_filed'))
          )
          SELECT l.id,
                 to_char(l.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at,
                 l.actor_id, a.name AS actor, l.action, coalesce(sv.number, l.version) AS number,
                 host(l.ip) AS ip, l.device, l.payload::text AS payload,
-                coalesce(ro.title, lc.name, lp.name) AS related
+                CASE WHEN seen_related.level_rank IS NOT NULL THEN ro.title ELSE coalesce(lc.name, lp.name) END AS related
          FROM l
          LEFT JOIN contacts lc
                 ON l.action IN ('document.linked', 'document.unlinked') AND lc.company_id = l.company_id
@@ -2074,7 +2094,7 @@ pub async fn of_document(
                 ON l.action IN ('document.linked', 'document.unlinked') AND lp.company_id = l.company_id
                AND lp.id = l.other_id
          LEFT JOIN documents ro
-                ON l.action IN ('document.related', 'document.unrelated') AND ro.company_id = l.company_id
+                ON l.action IN ('document.related', 'document.unrelated', 'document.same_file_filed') AND ro.company_id = l.company_id
                AND ro.id = l.other_id AND ro.trashed_at IS NULL
          LEFT JOIN folder_access({user}) seen_related ON seen_related.folder_id = ro.folder_id
          LEFT JOIN versions sv

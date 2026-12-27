@@ -100,6 +100,86 @@ pub struct Trashed {
     pub at: String,
     /// They may delete it permanently.
     pub can_delete: bool,
+    /// The same file is elsewhere, so a copy stays when this is deleted
+    /// (W3.8, D-070): told to someone who may delete it, before they do.
+    pub elsewhere: Option<Elsewhere>,
+}
+
+/// Where a file stays when what is in Trash is deleted permanently.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Elsewhere {
+    /// The titles of the Documents that the person can open, their own
+    /// Inbox's too; the same one when another Version of it has the file.
+    pub titles: Vec<String>,
+    /// There is one that they cannot open. It is said without a name or a
+    /// number, because an erasure that leaves a copy must not look complete.
+    pub hidden: bool,
+    /// Whether one is an Inbox item that is not theirs, waiting or taken
+    /// out of it.
+    pub inbox: bool,
+}
+
+#[derive(db::FromRow)]
+struct ElsewhereRow {
+    item: Ulid,
+    title: Option<String>,
+    in_inbox: bool,
+}
+
+/// For each of `items` in Trash, Documents and Versions, where its file is
+/// besides, for `user`; one that is not here is stored for itself alone.
+async fn elsewhere(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    items: &[Ulid],
+) -> laravel::Result<HashMap<Ulid, Elsewhere>> {
+    let mut found: HashMap<Ulid, Elsewhere> = HashMap::new();
+    if items.is_empty() {
+        return Ok(found);
+    }
+    let items = items
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    let rows = db::query!(
+        tx,
+        "WITH item AS MATERIALIZED (
+             SELECT CASE WHEN v.id = ANY (string_to_array({items}, ',')) THEN v.id ELSE v.document_id END AS id,
+                    v.id AS version_id, o.sha256
+             FROM versions v
+             JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
+             WHERE v.id = ANY (string_to_array({items}, ',')) OR v.document_id = ANY (string_to_array({items}, ','))
+         ), a AS MATERIALIZED (
+             SELECT folder_id, level_rank FROM folder_access({user})
+         )
+         SELECT DISTINCT i.id AS item,
+                CASE WHEN CASE
+                         WHEN d.status = 'inbox' THEN d.created_by = {user} AND d.put_aside_at IS NULL
+                         WHEN d.trashed_at IS NOT NULL OR s.trashed_at IS NOT NULL THEN a.level_rank = 3
+                         ELSE a.level_rank >= 2 OR (a.level_rank = 1 AND s.state = 'official')
+                     END THEN d.title END AS title,
+                d.status = 'inbox' AS in_inbox
+         FROM item i
+         JOIN original_files o ON o.sha256 = i.sha256
+         JOIN versions v ON v.company_id = o.company_id AND v.id = o.version_id
+         JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id
+         JOIN documents d ON d.company_id = v.company_id AND d.id = v.document_id
+         LEFT JOIN a ON a.folder_id = d.folder_id
+         WHERE v.id <> i.version_id AND v.document_id <> i.id
+         ORDER BY item, title"
+    )
+    .select_as::<ElsewhereRow>()
+    .await?;
+    for row in rows {
+        let one = found.entry(row.item).or_default();
+        match row.title {
+            Some(title) => one.titles.push(title),
+            None if row.in_inbox => one.inbox = true,
+            None => one.hidden = true,
+        }
+    }
+    Ok(found)
 }
 
 #[derive(db::FromRow)]
@@ -162,11 +242,19 @@ pub async fn list(company: Ulid, user: i64, abilities: Abilities) -> laravel::Re
         .select_as::<TrashedRow>()
         .await?;
         let admin = abilities.has(Ability::Admin);
+        let deletes = |row: &TrashedRow| {
+            admin && matches!(folders.get(&row.folder_id), Some((_, Level::Manage)))
+        };
+        let items: Vec<Ulid> = rows.iter().filter(|row| deletes(row)).map(|row| row.id).collect();
+        let mut elsewhere = elsewhere(tx, user, &items).await?;
         Ok(rows
             .into_iter()
             .filter_map(|row| {
-                let (folder, level) = folders.get(&row.folder_id)?;
+                let can_delete = deletes(&row);
+                let (folder, _) = folders.get(&row.folder_id)?;
                 Some(Trashed {
+                    can_delete,
+                    elsewhere: elsewhere.remove(&row.id),
                     kind: row.kind,
                     id: row.id,
                     title: row.title,
@@ -174,7 +262,6 @@ pub async fn list(company: Ulid, user: i64, abilities: Abilities) -> laravel::Re
                     folder: folder.clone(),
                     by: row.by,
                     at: row.at,
-                    can_delete: admin && *level == Level::Manage,
                 })
             })
             .collect())

@@ -1,3 +1,5 @@
+import type { SameFile } from '@/lib/same-file';
+
 export type User = { id: number; name: string; email: string; is_staff: boolean };
 
 /** What the signed-in person may do in their current company (W1.8). */
@@ -40,6 +42,12 @@ export type InboxItem = {
     uploader: string;
     sha256: string | null;
     signature: Signature;
+    /** The Contact or Project whose page it was sent from, while a Link to it can be made. */
+    sent_to: string | null;
+    /** The same file elsewhere, as far as the person may know of it. */
+    same: SameFile[];
+    /** How many more there are than `same` lists. */
+    same_more: number;
 };
 
 /** Why a file could not be checked completely (W3.3, D-193); null for one that was. */

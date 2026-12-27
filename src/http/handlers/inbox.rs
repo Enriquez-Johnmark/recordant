@@ -24,6 +24,7 @@ use crate::abilities::{self, Ability};
 use crate::access::{self, Level};
 use crate::activity::{self, Event};
 use crate::details::{self, PaperOriginal};
+use crate::duplicates::{self, Copies};
 use crate::links::{self, Chosen, To};
 use crate::models::User;
 use crate::sensitivity::{self, Sensitivity};
@@ -68,6 +69,19 @@ pub struct InboxItem {
     /// `signed` when the PDF holds a digital signature, `not_checked` when
     /// nobody looked (W2.11, D-159).
     signature: Option<String>,
+    /// The Contact or Project whose page it was sent from, while both that
+    /// and its type of Link are there (W6.4): what is used instead is linked
+    /// to it.
+    sent_to: Option<String>,
+}
+
+/// An item with what the person may know of the same file elsewhere (W3.8).
+#[derive(Serialize)]
+struct Shown {
+    #[serde(flatten)]
+    item: InboxItem,
+    #[serde(flatten)]
+    copies: Copies,
 }
 
 #[laravel::query]
@@ -162,7 +176,7 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
                  UNION ALL
                  SELECT u.id FROM documents d
                  JOIN uploads u ON u.company_id = d.company_id AND u.document_id = d.id
-                 WHERE d.status = 'inbox' AND u.for_document_id IS NULL AND (u.user_id = {user_id} OR {reviewer})
+                 WHERE d.status = 'inbox' AND d.put_aside_at IS NULL AND u.for_document_id IS NULL AND (u.user_id = {user_id} OR {reviewer})
                  UNION ALL
                  SELECT u.id FROM uploads u
                  WHERE u.document_id IS NULL AND u.user_id = {user_id}
@@ -178,13 +192,18 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
                     u.status = 'quarantined' AND u.updated_at < now() - interval '15 minutes' AS slow,
                     CASE WHEN o.digitally_signed THEN 'signed'
                          WHEN o.media_type = 'application/pdf' AND o.digitally_signed IS NULL THEN 'not_checked'
-                    END AS signature
+                    END AS signature,
+                    CASE WHEN lt.id IS NOT NULL THEN coalesce(c.name, p.name) END AS sent_to
              FROM waiting w
              JOIN uploads u ON u.id = w.id
              JOIN users usr ON usr.id = u.user_id
              LEFT JOIN documents d ON d.company_id = u.company_id AND d.id = u.document_id
              LEFT JOIN versions v ON v.company_id = d.company_id AND v.document_id = d.id AND v.number = 1
              LEFT JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
+             LEFT JOIN upload_attachments a ON a.company_id = u.company_id AND a.upload_id = u.id
+             LEFT JOIN link_types lt ON lt.company_id = a.company_id AND lt.id = a.link_type_id AND lt.retired_at IS NULL
+             LEFT JOIN contacts c ON c.company_id = a.company_id AND c.id = a.contact_id AND c.deleted_at IS NULL
+             LEFT JOIN projects p ON p.company_id = a.company_id AND p.id = a.project_id AND p.deleted_at IS NULL
              ORDER BY u.created_at, u.id"
         )
         .select_as::<InboxItem>()
@@ -194,29 +213,39 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
 }
 
 /// `user`'s own files on their way to the Contact or Project `record` (W6.4,
-/// D-180): those being checked, those refused in the last day, and, as
-/// `inbox`, those that could not be filed there and wait in the Inbox.
+/// D-180): those being checked, those refused in the last day, and those that
+/// wait in the Inbox, as `inbox` when they could not be filed there and as
+/// `same_file` when they can open a Document that holds the file (W3.8).
 pub(super) async fn on_the_way(
     tx: &mut Transaction<'_>,
     user: i64,
     (to, record): (To, Ulid),
 ) -> laravel::Result<Vec<Arriving>> {
     let (contact, project) = to.either(record);
-    db::query!(
+    let mut arriving = db::query!(
         tx,
-        "SELECT u.id, u.filename, CASE u.status WHEN 'clean' THEN 'inbox' ELSE u.status END AS status,
+        "SELECT u.id, u.document_id, u.filename, CASE u.status WHEN 'clean' THEN 'inbox' ELSE u.status END AS status,
                 u.reject_reason,
                 u.status = 'quarantined' AND u.updated_at < now() - interval '15 minutes' AS slow
          FROM upload_attachments a
          JOIN uploads u ON u.company_id = a.company_id AND u.id = a.upload_id
          LEFT JOIN documents d ON d.company_id = u.company_id AND d.id = u.document_id
          WHERE (a.contact_id = {contact} OR a.project_id = {project}) AND u.user_id = {user}
-           AND (u.status IN ('quarantined', 'held') OR d.status = 'inbox'
+           AND (u.status IN ('quarantined', 'held') OR (d.status = 'inbox' AND d.put_aside_at IS NULL)
                 OR (u.status = 'rejected' AND u.updated_at > now() - interval '1 day'))
          ORDER BY u.created_at, u.id"
     )
     .select_as::<Arriving>()
-    .await
+    .await?;
+    for file in &mut arriving {
+        if file.status == "inbox"
+            && let Some(document) = file.document_id
+            && access::knows_same_file(tx, user, document).await?
+        {
+            "same_file".clone_into(&mut file.status);
+        }
+    }
+    Ok(arriving)
 }
 
 #[laravel::auth::page(home)]
@@ -262,6 +291,23 @@ pub async fn show(
                 .map(|item| item.id)
         });
 
+    // The same file in Recordant already, where they may know of it (W3.8).
+    let documents: Vec<Ulid> = items.iter().filter_map(|item| item.document_id).collect();
+    let mut same = tenancy::within(company, async |tx| {
+        duplicates::of_items(tx, user.id, &documents).await
+    })
+    .await?;
+    let items: Vec<Shown> = items
+        .into_iter()
+        .map(|item| Shown {
+            copies: item
+                .document_id
+                .and_then(|id| same.remove(&id))
+                .unwrap_or_default(),
+            item,
+        })
+        .collect();
+
     // Where the person may file (W2.7), and which of those Folders a
     // sensitivity label suggests (W2.6).
     let (folders, suggested) = tenancy::within(company, async |tx| {
@@ -299,6 +345,39 @@ pub async fn show(
         },
     )
     .into_response())
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UseExisting {
+    /// The Document that holds the same file.
+    #[validate(required, max_length(26))]
+    document: String,
+}
+
+/// Take an item out of the Inbox and use the Document that holds the same
+/// file (W3.8, D-194).
+pub async fn use_existing(
+    user: Authenticated<User>,
+    session: Session,
+    Params(item): Params<Ulid>,
+    Valid(form): Valid<UseExisting>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let reviewer = access.abilities.has(Ability::InboxReview);
+    let Ok(existing) = form.document.parse::<Ulid>() else {
+        laravel::abort!(404)
+    };
+    let filed = duplicates::use_existing(access.company, user.id, reviewer, item, existing).await?;
+    if !filed {
+        inertia::flash(
+            "toast",
+            "Taken out of the Inbox. The other one is still here.",
+        )?;
+        return Ok(Redirect::to("/inbox"));
+    }
+    inertia::flash("status", "This is the same file. Yours left the Inbox.")?;
+    Ok(Redirect::to(format!("/documents/{existing}")))
 }
 
 pub async fn file(
@@ -381,7 +460,8 @@ pub async fn file(
                  paper_location = {paper.location}, paper_keeper = {paper.keeper},
                  sensitivity = {standard.sensitivity},
                  filed_by = {user.id}, filed_at = now(), updated_at = now()
-             WHERE id = {document} AND status = 'inbox' AND (created_by = {user.id} OR {reviewer})"
+             WHERE id = {document} AND status = 'inbox' AND put_aside_at IS NULL
+               AND (created_by = {user.id} OR {reviewer})"
         )
         .update()
         .await?;
@@ -410,6 +490,7 @@ pub async fn file(
                 versions::file_as_official(tx, company, user.id, document).await?;
             }
             links::while_filing(tx, company, user.id, document, &form.links).await?;
+            duplicates::tell(tx, company, user.id, document).await?;
         }
         Ok(if filed == 1 {
             Filing::Filed

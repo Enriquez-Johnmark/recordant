@@ -22,6 +22,7 @@ use crate::access::{self, Level, Seen};
 use crate::activity::{self, Event};
 use crate::details::Standard;
 use crate::document_types::{self, DocumentType};
+use crate::duplicates;
 use crate::links::{self, Chosen, To};
 use crate::sensitivity::{self, Choice, NOT_A_CHOICE};
 use crate::tenancy;
@@ -180,6 +181,10 @@ pub(crate) async fn file(
     let Ok(fit) = fit(tx, user, &place).await? else {
         return Ok(false);
     };
+    // The person chooses first, in the Inbox (W3.8, D-194).
+    if access::knows_same_file(tx, user, document).await? {
+        return Ok(false);
+    }
     // Its details are filled in on its own page: it starts with nothing but
     // the label its type starts with.
     let (document_type, folder) = (fit.document_type, fit.folder);
@@ -213,6 +218,7 @@ pub(crate) async fn file(
         versions::file_as_official(tx, company, user, document).await?;
     }
     links::while_filing(tx, company, user, document, &[place.link]).await?;
+    duplicates::tell(tx, company, user, document).await?;
     Ok(true)
 }
 

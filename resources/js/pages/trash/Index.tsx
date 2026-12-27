@@ -5,7 +5,7 @@
 // page says the same whether Trash is empty or holds only what the person
 // may not see (D-056). Items are moved here from the Document page (W2.13).
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { CircleCheck } from 'lucide-react';
+import { CircleCheck, Copy } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { FieldError } from '@/components/field-error';
 import { useReentry } from '@/components/reentry-dialog';
@@ -15,6 +15,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { formatDate } from '@/lib/format';
+import { elsewhereLine } from '@/lib/same-file';
 import { DELETE_CATEGORIES, itemName, itemUrl, type TrashedItem } from '@/lib/trash';
 
 export default function Index({ items }: { items: TrashedItem[] }) {
@@ -151,6 +152,9 @@ function DeleteDialog({ item, open, onOpenChange }: { item: TrashedItem; open: b
                                     : 'The Document, its details, and every Version with its file are deleted.'}
                             </DialogDescription>
                         </DialogHeader>
+                        {item.elsewhere && (
+                            <p className="flex items-start gap-2 rounded-md bg-warn-soft px-3 py-2 text-sm break-words"><Copy className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden /><span className="min-w-0">{elsewhereLine(item.elsewhere)}</span></p>
+                        )}
 
                         <fieldset aria-describedby={form.errors.category ? `${id}-category-error` : undefined}>
                             <legend className="text-sm font-medium">Why is it deleted?</legend>

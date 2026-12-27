@@ -26,7 +26,7 @@ use app::testing::fixtures;
 use app::testing::look_alike::{self, Pair, Side};
 use laravel::db;
 use laravel::http::client::Attachment;
-use laravel::str::Ulid;
+use laravel::str::{self, Ulid};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::json;
@@ -328,6 +328,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     (
         "POST",
         "/inbox/{document}/file",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/inbox/{document}/use-existing",
         Sweep::ForeignIds,
         Some(Ability::Use),
     ),
@@ -995,6 +1001,13 @@ async fn call_as(
                 .acting_as(person)
                 .with_session(session)
                 .form(filing(company).await)
+                .await
+        }
+        ("POST", "/inbox/{document}/use-existing") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("document", str::ulid().to_string())])
                 .await
         }
         ("POST", "/document-types" | "/document-types/{type}") => {
@@ -1858,6 +1871,12 @@ const NO_LEVEL: &[(&str, &str, &str)] = &[
         "POST",
         "/inbox/{document}/file",
         "an Inbox item is in no Folder yet (tests/inbox.rs)",
+    ),
+    (
+        "POST",
+        "/inbox/{document}/use-existing",
+        "an Inbox item is in no Folder yet, and the other Document is looked for among those the \
+         person can open (tests/same_file.rs)",
     ),
     (
         "POST",

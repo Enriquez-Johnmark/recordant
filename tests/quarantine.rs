@@ -7,10 +7,10 @@
 mod support;
 
 use app::alerts::{self, Recipients};
-use app::jobs::{AskScanner, ClearQuarantine, ScanUpload};
+use app::jobs::{AskScanner, ClearQuarantine};
 use app::mail::{Alert, VirusFound};
 use app::models::User;
-use app::storage::{Folder, Storage, s3_error};
+use app::storage::{Storage, s3_error};
 use app::tenancy;
 use app::testing::fixtures;
 use laravel::db;

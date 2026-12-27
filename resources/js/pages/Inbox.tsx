@@ -98,6 +98,7 @@ export default function Inbox({ items, held, waiting, selected, document_types, 
                                         </p>
                                         {item.signature && <p className="text-xs text-muted-foreground">{signatureLine(item.signature)}</p>}
                                         {item.unchecked && <p className="text-xs text-warn">{uncheckedLine(item.unchecked)}</p>}
+                                        {item.same.length > 0 && <p className="text-xs text-muted-foreground">Already in Recordant</p>}
                                         {item.reject_reason && <p className={cn('text-xs', item.status === 'held' ? 'text-warn' : 'text-destructive')}>{item.reject_reason}</p>}
                                     </div>
                                 </div>

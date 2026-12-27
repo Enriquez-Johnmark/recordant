@@ -265,7 +265,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W3.5](#w35--processing-server) | Processing server | F3.7 | W0.3 | Partly done |
 | [W3.6](#w36--previews-and-downloads) | Previews and downloads | F3.9, F3.10 | W3.4, W2.4 | In progress |
 | [W3.7](#w37--inbox-filing-and-capture-record) | Inbox, filing and capture record | F3.11, F3.12, F3.13, F3.15 | W3.3, W2.2, W2.7 | Pending |
-| [W3.8](#w38--duplicates) | Duplicates | F3.14 | W3.3 | In progress |
+| [W3.8](#w38--duplicates) | Duplicates | F3.14 | W3.3 | Done |
 | [W3.9](#w39--scanner-guide) | Scanner guide | F3.18 | W3.2 | Pending |
 | [W3.10](#w310--stage-3-end-to-end-check) | Stage 3 end-to-end check | All of Stage 3 | W3.1–W3.9 | Pending |
 
@@ -1251,7 +1251,7 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 - Inbox list with a waiting count; filing panel beside the list; the next item is selected after filing (from the spike).
 - Filing choice: Official record or Draft, defaulting per Document type.
 - Capture record: who, when, which channel and device.
-- Only the capturer and Inbox reviewers see an item; rejected items are deleted after 30 days (logged).
+- Only the capturer and Inbox reviewers see an item; rejected items, and those left for the same file elsewhere (W3.8), are deleted after 30 days (logged).
 
 **Acceptance criteria**
 - [ ] A user who is neither capturer nor reviewer sees no item and no count.
@@ -1263,18 +1263,20 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 
 #### W3.8 — Duplicates
 
-**Status:** In progress · **Features:** F3.14 · **Decisions:** D-042, D-056, D-070, D-194 · **Depends on:** W3.3
+**Status:** Done · **Features:** F3.14 · **Decisions:** D-042, D-056, D-070, D-194 · **Depends on:** W3.3
 
 **Objective:** The same file isn't stored twice in a company.
 
 **Scope:** same fingerprint → "link to existing" or "file anyway"; one stored copy per company; never matched across companies.
 
 **Acceptance criteria**
-- [ ] Uploading the same file twice in a company offers the choice and stores one object.
-- [ ] The same file in two companies is stored twice and neither is told about the other.
-- [ ] The duplicate notice names only a Document the uploader may open; otherwise it says nothing.
+- [x] Uploading the same file twice in a company offers the choice and stores one object. (`a_company_stores_the_same_file_once`, `the_notice_names_only_what_the_person_may_open`, `the_one_that_is_there_is_used_instead`)
+- [x] The same file in two companies is stored twice and neither is told about the other. (`two_companies_never_share_a_file`, `a_duplicate_out_of_sight_changes_nothing`)
+- [x] The duplicate notice names only a Document the uploader may open; otherwise it says nothing. (`the_notice_names_only_what_the_person_may_open`, `a_duplicate_out_of_sight_changes_nothing`, `managers_read_that_it_was_filed_again`)
 
-**Tests:** feature tests; isolation test; leak test.
+**Built:** `src/duplicates.rs`: one stored file per content in a company, what the Inbox says of it, using the one that is there, and the entry its managers read; `access::same_file` decides who may know; a file sent on a Contact's or Project's page waits for the choice; "The same file as v1" on a Document; where a copy stays, before a permanent delete (migrations 0051 and 0052).
+
+**Tests:** `tests/duplicates.rs`, `tests/same_file.rs`; `resources/js/lib/same-file.test.ts`; `tests/browser/duplicates-flow.cjs`; two items each left for the other in `scripts/large/at-once.cjs`.
 
 #### W3.9 — Scanner guide
 

@@ -92,7 +92,8 @@ The lines nothing crosses unchecked: browser to app; app to database, as `record
 | A downloaded file that runs as a page of ours | The browser saves it, under the kind we found in it, and gives it no rights if it is opened after all | `a_download_is_the_file_itself_and_is_logged_each_time` |
 | A row that names another company's file | The database refuses it: a file is inside its company's own folder | `a_row_names_a_file_of_its_own_company` |
 | A list of our storage gets out | Names are random and say nothing of a company or a file | `a_name_in_storage_says_nothing` |
-| Copies left after an erasure | Every stored copy goes, of Versions deleted before too | `what_is_erased_leaves_no_copy` |
+| Copies left after an erasure | Every stored copy goes, of Versions deleted before too. One that another Document uses as well stays, and the admin reads so first | `what_is_erased_leaves_no_copy`, `an_admin_reads_that_a_copy_stays` |
+| Someone sends a file to find out whether the company has it | Nothing is said of a Document they cannot open, in any way they are answered. A second copy is stored a moment faster, which we accept: they would need the exact file | `a_duplicate_out_of_sight_changes_nothing` |
 | A signed PDF broken by us | It is never rewritten | `tests/signatures.rs` |
 
 ### Our side

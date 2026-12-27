@@ -89,8 +89,11 @@ pub struct Arriving {
     filename: String,
     /// `quarantined` while it is checked, `held` while an admin decides about
     /// it (W3.3), or `rejected`; for a file attached to a Contact or Project,
-    /// `inbox` when it waits there instead.
-    status: String,
+    /// `inbox` or `same_file` when it waits in the Inbox instead.
+    pub(super) status: String,
+    /// The Document it became.
+    #[serde(skip)]
+    pub(super) document_id: Option<Ulid>,
     /// Why it is held or was refused.
     reject_reason: Option<String>,
     /// Its check takes longer than usual.
@@ -111,7 +114,7 @@ pub async fn arriving(
 ) -> laravel::Result<Vec<Arriving>> {
     db::query!(
         tx,
-        "SELECT id, filename, status, reject_reason,
+        "SELECT id, document_id, filename, status, reject_reason,
                 status = 'quarantined' AND updated_at < now() - interval '15 minutes' AS slow
          FROM uploads
          WHERE for_document_id = {document} AND user_id = {user}

@@ -124,6 +124,7 @@ pub fn routes(route: &mut Router) {
             route.middleware(RequireVerifiedEmail).group(|route| {
                 route.get("/inbox", inbox::show);
                 route.post("/inbox/{document}/file", inbox::file);
+                route.post("/inbox/{document}/use-existing", inbox::use_existing);
 
                 route.post("/uploads", uploads::start);
                 route.post("/documents/{document}/versions", uploads::start_version);

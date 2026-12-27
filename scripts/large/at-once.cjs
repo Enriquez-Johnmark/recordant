@@ -281,6 +281,17 @@ async function session(browser, email) {
       }
       return [answers, { 'filed once each': wrong === 0 }];
     },
+    async 'two Inbox items with one file, each left for the other'() {
+      const answers = [];
+      let wrong = 0;
+      const waiting = ask(`SELECT id FROM documents WHERE company_id = '${company}' AND status = 'inbox' AND put_aside_at IS NULL AND created_by = ${people[0]} LIMIT 12`).split('\n');
+      for (let i = 0; i < waiting.length - 1; i += 2) {
+        const [one, two] = [waiting[i], waiting[i + 1]];
+        answers.push(...await Promise.all([[one, two], [two, one]].map(([item, document]) => at[0]('POST', `/inbox/${item}/use-existing`, { document }))));
+        wrong += Number(count(`documents WHERE id IN ('${one}', '${two}') AND put_aside_at IS NOT NULL`) !== 1);
+      }
+      return [answers, { 'there were some': waiting.length === 12, 'one of the two stays': wrong === 0 }];
+    },
     async 'a Document type deleted while it is given'() {
       const answers = [];
       for (const document of documents(8)) {

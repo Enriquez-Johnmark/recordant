@@ -25,7 +25,7 @@ cd "$ROOT"
 TESTS="
 tenancy       | tenancy switching hash_chain suspension members company_settings
 abilities     | abilities access_log roles activity_words
-access        | folder_pages confidential_folders related_documents document_page folder_list_page trash new_versions contacts details folders folder_model folder_changes attaching
+access        | folder_pages confidential_folders related_documents document_page folder_list_page trash new_versions contacts details folders folder_model folder_changes attaching same_file
 confidential  | confidential_notices confidential_pages people
 reentry       | reentry account switching
 roles         | roles roles_page people
@@ -41,24 +41,25 @@ security      | security_log log_retention sign_in_log console_log
 antivirus     | antivirus quarantine
 quarantine    | quarantine
 alerts        | quarantine
-jobs/scan_upload | quarantine uploads attaching new_versions signatures
+duplicates    | duplicates same_file permanent_delete
+jobs/scan_upload | quarantine uploads attaching new_versions signatures same_file
 jobs/clear_quarantine | quarantine
 formats       | formats
 formats/text  | formats
 formats/containers | formats
 chain         | hash_chain
-activity      | activity activity_page activity_words document_page access_log roles factors invitations sign_in_log contacts
-versions      | versions version_states version_marking version_labels new_versions trash permanent_delete document_page inbox
-storage       | storage uploads versions signatures headers permanent_delete company_export
+activity      | activity activity_page activity_words document_page access_log roles factors invitations sign_in_log contacts same_file
+versions      | versions version_states version_marking version_labels new_versions trash permanent_delete document_page inbox same_file
+storage       | storage uploads versions signatures headers permanent_delete company_export duplicates
 jobs/sweep_storage | storage
-jobs/remove_files  | storage permanent_delete new_versions
-trash         | trash trash_rules permanent_delete storage activity_words
+jobs/remove_files  | storage permanent_delete new_versions duplicates
+trash         | trash trash_rules permanent_delete storage activity_words same_file
 production    | production_check
 invitations   | invitations invitation_links invitation_records confidential_notices
 folders       | folder_changes folders folder_pages confidential_pages confidential_folders
 relations     | related_documents
-links         | links activity_words attaching
-attaching     | attaching
+links         | links activity_words attaching same_file
+attaching     | attaching same_file
 export        | company_export
 csv           | company_export activity_page contacts
 "

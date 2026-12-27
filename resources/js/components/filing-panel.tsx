@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Separator } from '@/components/ui/separator';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useProjectWord } from '@/components/project-parts';
+import { SameFileNotice } from '@/components/same-file-notice';
 import { TypeFields } from '@/components/type-fields';
 import { TypePicker } from '@/components/type-picker';
 import { formatSize } from '@/lib/format';
@@ -109,7 +110,9 @@ export function FilingPanel({ item, types, linkTypes, folders, suggested }: { it
             </div>
 
             {/* Positioned, so the selects' hidden inputs cannot stretch the page. */}
-            <div className="relative flex-1 space-y-6 overflow-y-auto p-5">
+            <div className="relative flex-1 overflow-y-auto">
+            <SameFileNotice item={item} />
+            <div className="space-y-6 p-5">
                 <Step n={1} title="What is it?">
                     <div className="space-y-2">
                         <Label htmlFor="document_type">Document type</Label>
@@ -271,6 +274,7 @@ export function FilingPanel({ item, types, linkTypes, folders, suggested }: { it
                         </div>
                     )}
                 </Step>
+            </div>
             </div>
 
             <div className="flex justify-end gap-2 border-t p-4">

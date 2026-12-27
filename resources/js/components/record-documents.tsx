@@ -208,6 +208,7 @@ function OnTheWay({ sending, arriving, sent }: { sending: Upload[]; arriving: Ar
                     {file.status === 'held' && <p className="mt-0.5 text-warn">Held. {file.reject_reason}</p>}
                     {file.status === 'rejected' && <p className="mt-0.5 text-destructive">Not filed. {file.reject_reason}</p>}
                     {file.status === 'inbox' && <p className="mt-0.5 text-muted-foreground">It could not be filed here any more, so it waits in <Link href={`/inbox?item=${file.id}`} className="text-primary underline underline-offset-4">your Inbox</Link>.</p>}
+                    {file.status === 'same_file' && <p className="mt-0.5 text-muted-foreground">This file is already in Recordant. Choose in <Link href={`/inbox?item=${file.id}`} className="text-primary underline underline-offset-4">your Inbox</Link> whether to use the one that is there.</p>}
                 </div>
             ))}
             {filed.length > 0 && !checking && <p className="border-t px-5 py-3 text-sm break-words text-ok">{filed.join(', ')} was filed.</p>}

@@ -50,6 +50,8 @@ export type VersionRow = {
     based_on: number | null;
     /** A Draft added when another Version, or none, was Official (W9.2). */
     out_of_date: boolean;
+    /** The first Version before it that is the same file (W3.8). */
+    same_as: number | null;
     reason: string | null;
     marked: { by: Who; at: string; note: string | null } | null;
     signature: Signature;
@@ -63,7 +65,7 @@ export type Versions = { official: OfficialVersion | null } | { all: VersionRow[
 export type OfficialVersion = { file: OriginalFile; number: number; labels: VersionLabels; added_at: string; signature: Signature };
 
 /** The person's own file, being checked or refused lately. One attached to a Contact or Project (W6.4) that could not be filed there waits in the `inbox`. */
-export type Arriving = { id: string; filename: string; status: 'quarantined' | 'held' | 'rejected' | 'inbox'; reject_reason: string | null; slow: boolean };
+export type Arriving = { id: string; filename: string; status: 'quarantined' | 'held' | 'rejected' | 'inbox' | 'same_file'; reject_reason: string | null; slow: boolean };
 
 /** The files that were being checked and are now where they were sent: a refused one stays on the list. */
 export function arrived(before: Arriving[], now: Arriving[]): string[] {

@@ -1,4 +1,5 @@
 // What the Trash page says (W2.10, D-155).
+import type { Elsewhere } from '@/lib/same-file';
 
 export type TrashedItem = {
     kind: 'document' | 'version';
@@ -9,6 +10,8 @@ export type TrashedItem = {
     by: string | null;
     at: string;
     can_delete: boolean;
+    /** Where a copy stays, for someone who may delete it. */
+    elsewhere: Elsewhere | null;
 };
 
 /** A whole Document by its title, a single Version as "v3 of Lease contract". */

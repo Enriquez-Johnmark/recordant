@@ -255,6 +255,9 @@ pub const LISTS: &[(&str, &[&str])] = &[
             "updated_at",
             "trashed_at",
             "trashed_by",
+            "put_aside_at",
+            "put_aside_by",
+            "put_aside_for",
         ],
     ),
     (
@@ -386,7 +389,8 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
              SELECT id, title, status, folder_id, document_type_id, document_date, reference,
                     amount::text AS amount, currency, expiry_date, event_date, type_details, sensitivity,
                     paper_original, paper_location, paper_keeper, versions_made, details_revision,
-                    created_by, created_at, filed_by, filed_at, updated_at, trashed_at, trashed_by
+                    created_by, created_at, filed_by, filed_at, updated_at, trashed_at, trashed_by,
+                    put_aside_at, put_aside_by, put_aside_for
              FROM documents ORDER BY id) x
          UNION ALL SELECT 'versions', (to_jsonb(x) - 'storage_key')::text, x.storage_key FROM (
              SELECT v.id, v.document_id, v.number, v.based_on, s.state, s.reason, s.changed_at,

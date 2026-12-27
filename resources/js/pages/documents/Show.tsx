@@ -261,6 +261,7 @@ function VersionItem({ document, version, official, children }: { document: stri
                 <p className="mt-1 flex items-start gap-1.5 text-sm text-warn"><TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />{base}</p>
             )}
             <p className="mt-1 text-sm text-muted-foreground">Added by {whoName(version.added_by)}, {formatDate(version.added_at)}</p>
+            {version.same_as !== null && <p className="mt-1 text-sm text-muted-foreground">The same file as v{version.same_as}</p>}
             <SignatureNote signature={version.signature} />
             {marked && (
                 <p className="mt-1 text-sm text-muted-foreground">

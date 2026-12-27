@@ -44,6 +44,7 @@ CRITICAL = {
     # 2026-12-27.
     "src/quarantine.rs": 98.0,
     "src/alerts.rs": 98.0,
+    "src/duplicates.rs": 98.0,
     "src/jobs/clear_quarantine.rs": 95.0,
     "src/jobs/ask_scanner.rs": 95.0,
     # The uncovered lines map errors from the TOTP and QR libraries that

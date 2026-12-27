@@ -59,6 +59,8 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("document.filed", Kind::Documents),
     ("document.details_changed", Kind::Documents),
     ("document.moved", Kind::Documents),
+    ("document.put_aside", Kind::Documents),
+    ("document.same_file_filed", Kind::Documents),
     ("document.related", Kind::Documents),
     ("document.unrelated", Kind::Documents),
     ("document.linked", Kind::Documents),
@@ -402,6 +404,13 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
             place("from", names.folder(&values["old_folder_id"])),
             place("to", names.folder(&values["new_folder_id"])),
         )),
+        "document.put_aside" => {
+            Said::did("took it out of the Inbox, as the same file was in Recordant already")
+        }
+        "document.same_file_filed" => Said::did(match entry.related {
+            Some(other) => format!("filed the same file again, in “{other}”"),
+            None => "filed the same file again".to_owned(),
+        }),
         "document.related" => Said::did(related("added", entry)),
         "document.unrelated" => Said::did(related("removed", entry)),
         "document.linked" => Said::did(linked("added", entry)),

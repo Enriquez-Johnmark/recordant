@@ -35,6 +35,8 @@ contacts, contact_people, projects
                       Contacts, the people named on them, and Projects.
 documents             Every Document and its details. status is "inbox" until
                       it is filed; one in Trash has the time in trashed_at.
+                      One taken out of the Inbox unfiled, because the same
+                      file was there already, has the time in put_aside_at.
                       type_details holds its type's own details, by field id.
 versions              Every Version: its state, labels, file name, SHA-256,
                       and in "file" where it is in this folder. "unchecked"
