@@ -48,7 +48,7 @@ versions      | versions version_states version_marking version_labels new_versi
 storage       | storage uploads versions signatures headers permanent_delete company_export
 jobs/sweep_storage | storage
 jobs/remove_files  | storage permanent_delete new_versions
-trash         | trash trash_rules permanent_delete activity_words
+trash         | trash trash_rules permanent_delete storage activity_words
 production    | production_check
 invitations   | invitations invitation_links invitation_records confidential_notices
 folders       | folder_changes folders folder_pages confidential_pages confidential_folders

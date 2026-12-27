@@ -562,7 +562,7 @@ async fn what_is_erased_leaves_no_copy(_app: Application) -> laravel::Result<()>
     Ok(())
 }
 
-/// One Version alone: only its own file goes for good.
+/// One Version alone: only its own file goes, for good or to be brought back.
 #[laravel::test(app = worker)]
 async fn erasing_one_version_leaves_the_others(_app: Application) -> laravel::Result<()> {
     if !storage_running() {
@@ -578,7 +578,7 @@ async fn erasing_one_version_leaves_the_others(_app: Application) -> laravel::Re
     )
     .await?;
     let (first, first_key) = add(a, document, maria, b"%PDF one").await?;
-    let (_, second_key) = add(a, document, maria, b"%PDF two").await?;
+    let (second, second_key) = add(a, document, maria, b"%PDF two").await?;
     trash_version(a, first, maria).await?;
     let held = abilities::of(a, maria).await?;
     trash::delete_version(
@@ -593,6 +593,14 @@ async fn erasing_one_version_leaves_the_others(_app: Application) -> laravel::Re
     .await?;
     assert_eq!(copies(&first_key).await, 0);
     assert!(is_there(&second_key).await?);
+
+    // Deleted to clean up, it may have been a mistake.
+    add(a, document, maria, b"%PDF three").await?;
+    trash_version(a, second, maria).await?;
+    let why = Category::CleanUp;
+    trash::delete_version(&reentered(), a, maria, held, second, why, "Double").await?;
+    assert!(!is_there(&second_key).await?);
+    assert_eq!(copies(&second_key).await, 2, "it can be brought back");
     Ok(())
 }
 
