@@ -48,6 +48,8 @@ export type InboxItem = {
     sent_to: string | null;
     /** The same file elsewhere, as far as the person may know of it. */
     same: SameFile[];
+    /** Search will miss words of it (W9.4). */
+    hard_to_read: boolean;
     /** How many more there are than `same` lists. */
     same_more: number;
 };

@@ -6,7 +6,8 @@ const crypto = require('crypto');
 // hers alone; finds a TIN written another way; is told that "OR" was read as
 // a Document type and searches for the word instead; and finds nothing of a
 // Folder closed to her. With older Versions included she finds what a
-// withdrawn one says (W9.3). What she types is never in the address, and Back
+// withdrawn one says (W9.3). "Renta" finds "rent", and "meralko" is asked about
+// (W9.4). What she types is never in the address, and Back
 // from a Document shows her results again. axe runs on every state, and a
 // phone shows them without scrolling sideways. Needs the web server on a
 // fresh database with the demo seed; the check adds the rest with `psql`.
@@ -86,6 +87,7 @@ function document(n, { title, folder, type, dated = null, reference = null, page
   document(4, { title: 'Meralco takeover, for the board', folder: id('FD', 3), type: 'Supporting Document', pages: ['Meralco March secretproject'] });
   document(5, { title: 'Lease of the old branch', folder: id('FD', 1), type: 'Contract', pages: ['Cover page', 'Basement parking is included for two vehicles.'] });
   sql(`UPDATE version_states SET state = 'withdrawn', reason = 'The branch has closed' WHERE version_id = '${id('VR', 5)}'`);
+  sql(`UPDATE page_texts SET read_from = 'picture', sure = 71 WHERE version_id = '${id('VR', 3)}'`);
   for (let n = 10; n < 35; n += 1) document(n, { title: `Water bill ${n}`, folder: id('FD', 1), type: 'Invoice (purchase)', dated: '2025-01-15', pages: ['Maynilad'] });
 
   const browser = await launch();
@@ -95,7 +97,7 @@ function document(n, { title, folder, type, dated = null, reference = null, page
     const page = await context.newPage();
     page.on('pageerror', (error) => problems.push(String(error)));
     page.on('console', (message) => { if (message.type() === 'error') problems.push(message.text()); });
-    page.on('request', (request) => { if (/meralco|secretproject/i.test(decodeURIComponent(request.url()))) problems.push(`the words are in an address: ${request.url()}`); });
+    page.on('request', (request) => { if (/meralco|meralko|secretproject/i.test(decodeURIComponent(request.url()))) problems.push(`the words are in an address: ${request.url()}`); });
     return page;
   };
   const shot = (page, name) => page.screenshot({ path: path.join(dir, `${name}.png`), fullPage: true });
@@ -172,6 +174,33 @@ function document(n, { title, folder, type, dated = null, reference = null, page
   await pia.getByRole('heading', { name: 'No Document matches' }).waitFor();
   check(true, 'and without them it is not found again');
 
+  // "Renta" finds what says "rent", and the page says so (W9.4).
+  await box.fill('renta generator'); await pia.keyboard.press('Enter');
+  await results.getByText('“renta” also finds “rent”, “lease”.').waitFor();
+  check((await results.locator('mark').allTextContents()).join() === 'rent' && await results.getByRole('link', { name: 'Rent or purchase of the generator' }).count() === 1, 'a word finds the other language');
+  await accessible(pia, 'the other language');
+  await shot(pia, '5c-renta');
+  // A page of its file was hard to read, which the Document says.
+  await results.getByRole('link', { name: 'Rent or purchase of the generator' }).click();
+  await pia.getByText('Search misses words on page 1.').waitFor();
+  check(await pia.getByRole('link', { name: 'How to scan paper' }).count() === 1, 'what to do about it is one click away');
+  await accessible(pia, 'a file that was hard to read');
+  await shot(pia, '5d-hard-to-read');
+  await pia.goBack();
+  // A typing mistake: what was meant, with the keyboard.
+  await box.fill('meralko march'); await pia.keyboard.press('Enter');
+  const meant = pia.getByRole('button', { name: 'meralco march' });
+  await meant.waitFor();
+  await accessible(pia, 'a typing mistake');
+  await shot(pia, '5e-meant');
+  await meant.focus(); await pia.keyboard.press('Enter');
+  await pia.getByRole('heading', { name: '2 results' }).waitFor();
+  check(await box.inputValue() === 'meralco march', 'the box says what was looked for');
+  // The one Document with this word is closed to her, and is not hinted at.
+  await box.fill('takeovr'); await pia.keyboard.press('Enter');
+  await pia.getByRole('heading', { name: 'No Document matches' }).waitFor();
+  check(await pia.getByText('Did you mean').count() === 0, 'a closed word is not offered');
+
   // An amount that cannot be read is put right before anything is asked.
   await pia.getByRole('button', { name: 'More filters' }).click();
   await pia.getByLabel('Amount from').fill('much'); await pia.getByLabel('Amount from').press('Enter');
@@ -207,6 +236,19 @@ function document(n, { title, folder, type, dated = null, reference = null, page
   await noScroll(pia, 'the filters, on a phone');
   await accessible(pia, 'the filters on a phone');
   await shot(pia, '8-phone-filters');
+
+  await box.fill('meralko march'); await pia.keyboard.press('Enter');
+  await pia.getByRole('button', { name: 'meralco march' }).waitFor();
+  await noScroll(pia, 'a typing mistake, on a phone');
+  await shot(pia, '9-phone-meant');
+  await box.fill('renta generator'); await pia.keyboard.press('Enter');
+  await results.getByText('“renta” also finds').waitFor();
+  await noScroll(pia, 'the other language, on a phone');
+  await shot(pia, '10-phone-renta');
+  await results.getByRole('link', { name: 'Rent or purchase of the generator' }).click();
+  await pia.getByText('Search misses words on page 1.').waitFor();
+  await noScroll(pia, 'a file that was hard to read, on a phone');
+  await shot(pia, '11-phone-hard-to-read');
 
   await browser.close();
   if (problems.length > 0) throw new Error(`the browser reported: ${problems.join('\n')}`);

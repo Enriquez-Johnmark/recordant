@@ -16,6 +16,7 @@ use laravel::str::Ulid;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use serde_json::Value;
+use support::arriving::{scan, sent};
 use support::folders::{Office, in_a, office};
 use support::reading::{pages, progress, read, read_whole, sample, version_of};
 use support::storage::{app_with_storage, configure_with_storage, storage_running};
@@ -113,6 +114,71 @@ async fn a_new_file_goes_before_those_that_can_wait(app: Application) -> laravel
     for version in old {
         assert_eq!(progress(version).await?, read_whole(1));
     }
+    Ok(())
+}
+
+/// W9.4 (D-211): a file that was hard to read says so in the Inbox, while
+/// the paper is at hand, and later to everyone who sees the Version.
+#[laravel::test(app = app_with_storage)]
+async fn a_file_that_was_hard_to_read_says_so(app: Application) -> laravel::Result<()> {
+    if !storage_running() || !tools_ready() {
+        return Ok(());
+    }
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, &office.pair.both);
+    for (name, file) in [
+        ("sharp.jpg", "reading/invoice-straight.jpg"),
+        ("blurred.jpg", "reading/invoice-blurred.jpg"),
+        ("unreadable.jpg", "reading/invoice-unreadable.jpg"),
+    ] {
+        let upload = sent(a, maria, name, &sample(file), None).await?;
+        app.job(scan(a, upload)).await.assert_succeeded();
+    }
+    let items = prop(&app, &office, maria, ("/inbox", "items")).await;
+    let told: std::collections::BTreeMap<&str, &Value> = items
+        .as_array()
+        .expect("items")
+        .iter()
+        .filter(|item| {
+            item["filename"]
+                .as_str()
+                .is_some_and(|name| name.ends_with(".jpg"))
+        })
+        .map(|item| {
+            (
+                item["filename"].as_str().expect("a name"),
+                &item["hard_to_read"],
+            )
+        })
+        .collect();
+    assert_eq!(
+        told.into_iter().collect::<Vec<_>>(),
+        [
+            ("blurred.jpg", &Value::Bool(true)),
+            ("sharp.jpg", &Value::Bool(false)),
+            ("unreadable.jpg", &Value::Bool(true)),
+        ]
+    );
+
+    let (document, ..) = lease(&office);
+    let blurred = sample("reading/invoice-blurred.jpg");
+    let version = version_of(&office.pair, &blurred, "image/jpeg", Marks::clean(None)).await?;
+    read(&office.pair, version).await?;
+    app::testing::fixtures::grant_person(a, office.contracts, office.vera.id, "view").await?;
+    let page = format!("/documents/{document}");
+    let shown = prop(&app, &office, maria, (&page, "versions")).await;
+    assert_eq!(
+        shown["all"][0]["file"]["hard_pages"],
+        serde_json::json!([1])
+    );
+    assert_eq!(shown["all"][0]["file"]["no_words"], false);
+    assert_eq!(shown["all"][1]["file"]["hard_pages"], serde_json::json!([]));
+    versions::mark_official(a, maria.id, version, None).await?;
+    let shown = prop(&app, &office, &office.vera, (&page, "versions")).await;
+    assert_eq!(
+        shown["official"]["file"]["hard_pages"],
+        serde_json::json!([1])
+    );
     Ok(())
 }
 

@@ -52,6 +52,8 @@ CRITICAL = {
     "src/reading.rs": 95.0,
     # Search (W4.4 to W4.6), measured 2026-12-27.
     "src/search.rs": 95.0,
+    "src/search/meanings.rs": 95.0,
+    "src/search/nearest.rs": 95.0,
     "src/search/postgres.rs": 95.0,
     "src/search/snippets.rs": 95.0,
     "src/search/watch.rs": 95.0,

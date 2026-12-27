@@ -20,6 +20,7 @@ use laravel::str::Ulid;
 use laravel::time::ToSpan;
 use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
@@ -728,27 +729,50 @@ pub async fn finished(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Resu
     rows.iter().map(|row| row.try_get("version_id")).collect()
 }
 
-/// How many pages were read of each Version of `document` that is longer
-/// than we read: only those can be searched (D-065).
+/// Below this, in hundredths, the reader was so unsure of a page that many
+/// of its words are wrong or missing. Measured in D-211: it is 98 or more of
+/// a good scan, and at 92 two words in five are lost.
+const HARD_TO_READ: i16 = 95;
+
+/// What the people who see a Version are told of how it was read.
+#[derive(Clone, Debug, Default, PartialEq, Eq, db::FromRow)]
+pub struct HowRead {
+    version_id: Ulid,
+    /// How many of its pages were read, when it is longer than we read: only
+    /// those can be searched (D-065).
+    pub first_pages: Option<i32>,
+    /// The pages where many words are wrong or missing (W9.4, D-211).
+    #[db(json)]
+    pub hard_pages: Vec<i32>,
+    /// No word was found on any page. One page without words is the back of
+    /// a paper, and is not told.
+    pub no_words: bool,
+}
+
+/// How each of `versions` was read, of those that were. Ask only for ones
+/// the person can see.
 ///
 /// # Errors
 ///
 /// Returns the database's error.
-pub async fn first_pages(
+pub async fn how_read(
     tx: &mut Transaction<'_>,
-    document: Ulid,
-) -> laravel::Result<HashMap<Ulid, i32>> {
+    versions: &[Ulid],
+) -> laravel::Result<HashMap<Ulid, HowRead>> {
+    let versions = json!(versions);
     let rows = db::query!(
         tx,
-        "SELECT t.version_id, t.pages_done FROM version_texts t
-         JOIN versions v ON v.company_id = t.company_id AND v.id = t.version_id
-         WHERE v.document_id = {document} AND t.state = 'read' AND t.pages_done < t.pages"
+        "SELECT t.version_id, CASE WHEN t.pages_done < t.pages THEN t.pages_done END AS first_pages,
+                coalesce(jsonb_agg(p.page ORDER BY p.page) FILTER (WHERE p.sure < {HARD_TO_READ}), '[]') AS hard_pages,
+                coalesce(bool_and(p.read_from = 'nothing'), false) AS no_words
+         FROM version_texts t
+         LEFT JOIN page_texts p ON p.company_id = t.company_id AND p.version_id = t.version_id
+         WHERE t.version_id = ANY (ARRAY(SELECT jsonb_array_elements_text({versions}::jsonb))) AND t.state = 'read'
+         GROUP BY t.company_id, t.version_id"
     )
-    .select()
+    .select_as::<HowRead>()
     .await?;
-    rows.iter()
-        .map(|row| Ok((row.try_get("version_id")?, row.try_get("pages_done")?)))
-        .collect()
+    Ok(rows.into_iter().map(|row| (row.version_id, row)).collect())
 }
 
 /// The pages of one month that were read from pictures of them (D-097).

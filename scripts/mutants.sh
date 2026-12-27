@@ -51,6 +51,8 @@ search/postgres | search search_page trash_search
 search/snippets | search properties
 search/watch  | search_counts
 search/words  | search search_page properties
+search/meanings | search
+search/nearest | search
 jobs/scan_upload | quarantine uploads attaching new_versions signatures same_file
 jobs/clear_quarantine | quarantine
 formats       | formats

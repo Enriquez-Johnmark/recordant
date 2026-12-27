@@ -84,7 +84,7 @@ async fn trash_is_searched_by_details_and_by_every_version(
         assert_eq!(found(&app, &office, maria, text).await, names, "{text}");
     }
     // Asked for nothing, it is the page itself.
-    for nothing in ["", "  ", "\u{201c}\u{201d}"] {
+    for nothing in ["", "  ", "- /", "\u{201c}\u{201d}"] {
         assert_eq!(found(&app, &office, maria, nothing).await, both);
     }
     // The words stay in the box.

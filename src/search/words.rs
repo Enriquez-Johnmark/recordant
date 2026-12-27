@@ -4,7 +4,7 @@
 
 use laravel::str::Ulid;
 
-use super::MOST_WORDS;
+use super::{MOST_WORDS, meanings};
 use crate::document_types::DocumentType;
 
 /// One thing every result must have.
@@ -13,6 +13,26 @@ pub struct Term {
     pub text: String,
     /// It was between quotes: these words, in this order.
     pub exact: bool,
+    /// What it says in the other language, Filipino or English (W9.4,
+    /// D-211): one of these does as well.
+    pub also: &'static [&'static str],
+}
+
+impl Term {
+    fn typed(text: String) -> Self {
+        Self {
+            also: meanings::of(&bare(&text).to_lowercase()),
+            text,
+            exact: false,
+        }
+    }
+
+    /// Each text that will do for it, and whether only as it stands: "upa"
+    /// for "rent" must not find "upang", which is on every page.
+    pub(super) fn any(&self) -> impl Iterator<Item = (&str, bool)> {
+        std::iter::once((self.text.as_str(), self.exact))
+            .chain(self.also.iter().map(|word| (*word, word.len() <= 3)))
+    }
 }
 
 /// Words so common that they tell nothing, in English and Filipino. They are
@@ -39,13 +59,10 @@ pub fn terms(text: &str) -> Vec<Term> {
             all.push(Term {
                 text: part.trim().to_owned(),
                 exact: true,
+                also: &[],
             });
         } else {
-            all.extend(
-                in_groups(part)
-                    .into_iter()
-                    .map(|text| Term { text, exact: false }),
-            );
+            all.extend(in_groups(part).into_iter().map(Term::typed));
         }
     }
     all.retain(|term| term.text.chars().any(char::is_alphanumeric));
@@ -149,6 +166,6 @@ pub(super) fn type_named(text: &str, types: &[DocumentType]) -> Option<(Alias, S
 }
 
 /// A word without the dots, colons and the like around it.
-fn bare(word: &str) -> &str {
+pub(super) fn bare(word: &str) -> &str {
     word.trim_matches(|c: char| !c.is_alphanumeric())
 }

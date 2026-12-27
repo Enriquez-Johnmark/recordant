@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type Answer, type Asked, choiceLabel, detailsLine, formOf, inUse, NOTHING, placeOf, problemsOf, resultLine, toSend, withoutFilters } from './search.ts';
+import { alsoLine, type Answer, type Asked, choiceLabel, detailsLine, formOf, inUse, NOTHING, placeOf, problemsOf, resultLine, toSend, withoutFilters } from './search.ts';
 
 const asked: Asked = {
     text: 'OR Meralco', as_typed: false, history: false, type: 'receipts', folder: null, contact: null, project: null, dated_from: null, dated_to: null,
     currency: null, amount_from: null, amount_to: null, status: null, sort: null, page: 2,
 };
-const answer: Answer = { asked, read_as: { text: 'OR', type_name: 'Payment Receipt' }, documents: [], total: 0, types: [], folders: [] };
+const answer: Answer = { asked, read_as: { text: 'OR', type_name: 'Payment Receipt' }, also: [], meant: null, documents: [], total: 0, types: [], folders: [] };
 const form = formOf(asked);
 
 test('the form shows what was applied, and starts at the first page', () => {
@@ -49,6 +49,9 @@ test('an amount that cannot be read is said to be one', () => {
 
 test('results are said in words', () => {
     assert.deepEqual([0, 1, 1234].map(resultLine), ['No results', '1 result', '1,234 results']);
+    const [resibo, upa] = [{ text: 'resibo', words: ['receipt'] }, { text: 'upa', words: ['rent', 'lease'] }];
+    assert.equal(alsoLine([resibo]), '“resibo” also finds “receipt”.');
+    assert.equal(alsoLine([resibo, upa]), '“resibo” also finds “receipt”; “upa” also finds “rent”, “lease”.');
     assert.equal(choiceLabel({ id: 'a', name: 'Contract' }), 'Contract');
     assert.equal(choiceLabel({ id: 'a', name: 'Contract', documents: 0 }), 'Contract (0)');
     const result = {

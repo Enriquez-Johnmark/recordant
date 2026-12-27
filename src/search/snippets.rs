@@ -88,14 +88,14 @@ fn push(parts: &mut Vec<Part>, text: &str, found: bool) {
 /// Which term is where, from the start of the page.
 fn places(body: &str, terms: &[Term]) -> Vec<(usize, Range<usize>)> {
     let words = words(body);
-    let terms: Vec<(Vec<String>, bool)> = terms
+    // Each term, and each word that will do for it (W9.4).
+    let terms: Vec<(usize, Vec<String>, bool)> = terms
         .iter()
-        .map(|term| {
-            let parts = self::words(&term.text);
-            (
-                parts.into_iter().map(|word| word.plain).collect(),
-                term.exact,
-            )
+        .enumerate()
+        .flat_map(|(n, term)| term.any().map(move |(text, exact)| (n, text, exact)))
+        .map(|(n, text, exact)| {
+            let parts = self::words(text);
+            (n, parts.into_iter().map(|word| word.plain).collect(), exact)
         })
         .collect();
     let mut found = Vec::new();
@@ -103,8 +103,7 @@ fn places(body: &str, terms: &[Term]) -> Vec<(usize, Range<usize>)> {
     while at < words.len() {
         let longest = terms
             .iter()
-            .enumerate()
-            .filter_map(|(n, (term, exact))| Some((taken(term, *exact, &words[at..])?, n)))
+            .filter_map(|(n, term, exact)| Some((taken(term, *exact, &words[at..])?, *n)))
             .max_by_key(|(taken, n)| (*taken, usize::MAX - n));
         if let Some((taken, n)) = longest {
             found.push((n, words[at].at.start..words[at + taken - 1].at.end));

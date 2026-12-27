@@ -2,17 +2,18 @@
 // how large it is, and the button that saves it. The button is there only for
 // someone whose role downloads; the server checks each time, whoever asks. Under
 // it, when it was last compared with what was stored (W5.3, D-196).
-import { usePage } from '@inertiajs/react';
-import { Download, FileSearch, ShieldQuestion, TriangleAlert } from 'lucide-react';
+import { Link, usePage } from '@inertiajs/react';
+import { Download, FileSearch, ScanText, ShieldQuestion, TriangleAlert } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { type OriginalFile, partlySearchable } from '@/lib/document-page';
+import { hardToRead, type OriginalFile, partlySearchable } from '@/lib/document-page';
 import { formatDate, formatSize } from '@/lib/format';
 import { uncheckedLine, uncheckedMeaning } from '@/lib/unchecked';
 import type { SharedProps } from '@/types';
 
 export function VersionFile({ document, number, file }: { document: string; number: number; file: OriginalFile }) {
     const { auth } = usePage<SharedProps>().props;
+    const hard = hardToRead(file);
     return (
         <div className="mt-3">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -39,6 +40,11 @@ export function VersionFile({ document, number, file }: { document: string; numb
             )}
             {file.first_pages !== null && (
                 <p className="mt-2 text-xs text-muted-foreground"><Badge variant="secondary" className="mr-2"><FileSearch aria-hidden /> Partly searchable</Badge>{partlySearchable(file.first_pages)}</p>
+            )}
+            {hard && (
+                <p className="mt-2 max-w-prose text-xs text-muted-foreground">
+                    <Badge variant="secondary" className="mr-2 text-warn"><ScanText aria-hidden /> Hard to read</Badge>{hard} A sharper scan, added as a new Version, is read again. <Link href="/scanning" className="text-primary underline underline-offset-4">How to scan paper</Link>
+                </p>
             )}
             {auth.can.download && file.media_type === 'text/csv' && (
                 <p className="mt-2 text-xs text-muted-foreground">A CSV file can hold formulas that run when a spreadsheet opens it. Open it only if you trust who sent it.</p>

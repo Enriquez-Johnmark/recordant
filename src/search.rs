@@ -15,6 +15,8 @@
 //!   request, never in an address, and goes into no log, table or cache.
 //!   Only counts are (`watch`, W4.7).
 
+mod meanings;
+mod nearest;
 mod postgres;
 mod snippets;
 pub mod watch;
@@ -280,6 +282,15 @@ pub trait Engine {
         wanted: &Wanted,
     ) -> impl Future<Output = laravel::Result<Results>> + Send;
 
+    /// The words of between `lengths` letters in the details of the Documents
+    /// `user` can open (W9.4, D-211), each once.
+    fn words(
+        &self,
+        tx: &mut Transaction<'_>,
+        user: i64,
+        lengths: (i32, i32),
+    ) -> impl Future<Output = laravel::Result<Vec<String>>> + Send;
+
     /// What is in Trash and matches (W9.3, D-210), Documents and single
     /// Versions, in Folders `user` manages and no others.
     fn find_in_trash(
@@ -332,12 +343,23 @@ pub struct ReadAs {
     pub type_name: String,
 }
 
+/// A word, and what else did for it (W9.4, D-211).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Also {
+    pub text: String,
+    pub words: &'static [&'static str],
+}
+
 /// What a search found, as the page shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Answer {
     /// What was really applied.
     pub asked: Asked,
     pub read_as: Option<ReadAs>,
+    /// The words that were looked for in the other language too (W9.4).
+    pub also: Vec<Also>,
+    /// Nothing was found, and this, with fewer letters wrong, finds some.
+    pub meant: Option<String>,
     pub documents: Vec<Shown>,
     pub total: i64,
     pub types: Vec<Choice>,
@@ -404,6 +426,11 @@ pub async fn find(
         (asked.page, wanted.page) = (Some(last), last);
         results = engine.find(tx, user, &wanted).await?;
     }
+    let meant = if results.total == 0 {
+        meant(tx, engine, user, &asked, &wanted, &text).await?
+    } else {
+        None
+    };
 
     let versions: Vec<Ulid> = results
         .hits
@@ -448,12 +475,51 @@ pub async fn find(
     by_type.sort_by_key(|choice| (-choice.documents, choice.name.to_lowercase()));
     Ok(Some(Answer {
         folders: tree.with_those_inside(&results.folders, asked.folder),
+        also: wanted.terms.iter().filter_map(also).collect(),
         asked,
         read_as,
+        meant,
         documents,
         total: results.total,
         types: by_type,
     }))
+}
+
+fn also(term: &Term) -> Option<Also> {
+    (!term.also.is_empty()).then(|| Also {
+        text: words::bare(&term.text).to_owned(),
+        words: term.also,
+    })
+}
+
+/// What was meant by a search that found nothing (W9.4, D-211), offered only
+/// when it finds something. `text` is what was looked for, without a word
+/// that was read as a Document type.
+async fn meant(
+    tx: &mut Transaction<'_>,
+    engine: &impl Engine,
+    user: i64,
+    asked: &Asked,
+    wanted: &Wanted,
+    text: &str,
+) -> laravel::Result<Option<String>> {
+    let Some(lengths) = nearest::lengths(text) else {
+        return Ok(None);
+    };
+    let known = engine.words(tx, user, lengths).await?;
+    let better = nearest::meant(text, &known);
+    if better.is_empty() {
+        return Ok(None);
+    }
+    let wanted = Wanted {
+        terms: terms(&nearest::with(text, &better)),
+        page: 1,
+        ..wanted.clone()
+    };
+    let found = engine.find(tx, user, &wanted).await?.total > 0;
+    // All of what was typed, with a word that was read as a type still in it.
+    let typed = asked.text.as_deref().unwrap_or_default();
+    Ok(found.then(|| nearest::with(typed, &better)))
 }
 
 /// What in Trash matches `text`, for someone who manages Folders, all of

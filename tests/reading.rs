@@ -103,6 +103,40 @@ async fn a_scanned_page_is_read_and_the_file_stays(_app: Application) -> laravel
     Ok(())
 }
 
+/// W9.4 (D-211): a page the reader was unsure of, and a file it found no
+/// words in, are told to whoever sees the Version, and in the Inbox. A good
+/// scan, and the empty back of one, are not.
+#[laravel::test(app = app_with_storage)]
+async fn a_page_that_was_hard_to_read_is_told(_app: Application) -> laravel::Result<()> {
+    if !storage_running() || !tools_ready() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    let how = async |file: &str, kind: &'static str| -> laravel::Result<(Vec<i32>, bool)> {
+        let signed = (kind == PDF).then_some(false);
+        let version = version_of(&pair, &sample(file), kind, Marks::clean(signed)).await?;
+        read(&pair, version).await?;
+        let read = tenancy::within(pair.a.company, async |tx| {
+            reading::how_read(tx, &[version]).await
+        });
+        let read = read.await?.remove(&version).expect("it was read");
+        Ok((read.hard_pages, read.no_words))
+    };
+    const JPEG: &str = "image/jpeg";
+    for (file, kind, told) in [
+        ("reading/invoice-straight.jpg", JPEG, (vec![], false)),
+        ("reading/invoice-photo.jpg", JPEG, (vec![], false)),
+        // Two words in five are lost.
+        ("reading/invoice-blurred.jpg", JPEG, (vec![1], false)),
+        ("reading/invoice-unreadable.jpg", JPEG, (vec![], true)),
+        // A page of words, a scan and an empty one.
+        ("reading/mixed.pdf", PDF, (vec![], false)),
+    ] {
+        assert_eq!(how(file, kind).await?, told, "{file}");
+    }
+    Ok(())
+}
+
 /// What was read is found by search, a scan in Filipino and one in English
 /// alike (W4.4, D-204).
 #[laravel::test(app = app_with_storage)]

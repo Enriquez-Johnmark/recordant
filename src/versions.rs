@@ -36,7 +36,7 @@ use crate::activity::{self, Event, Who};
 use crate::document_types;
 use crate::fixity::Checked;
 use crate::quarantine::Unchecked;
-use crate::reading;
+use crate::reading::{self, HowRead};
 use crate::storage::Stored;
 
 /// A Version just recorded.
@@ -622,6 +622,10 @@ pub struct OriginalFile {
     /// How many of its pages can be searched, when it has more than we read
     /// (W4.3, D-203); none for every other.
     pub first_pages: Option<i32>,
+    /// The pages where the reader was unsure, so that search misses words on
+    /// them, and whether it found no word at all (W9.4, D-211).
+    pub hard_pages: Vec<i32>,
+    pub no_words: bool,
 }
 
 /// The Official Version, as someone with View sees it (D-053, D-158):
@@ -733,6 +737,14 @@ struct SeenRow {
     sha256: String,
 }
 
+async fn how_read(
+    tx: &mut Transaction<'_>,
+    rows: &[SeenRow],
+) -> laravel::Result<HashMap<Ulid, HowRead>> {
+    let versions: Vec<Ulid> = rows.iter().map(|row| row.id).collect();
+    reading::how_read(tx, &versions).await
+}
+
 /// The Official Version of `document`, for someone with View.
 ///
 /// # Errors
@@ -742,11 +754,13 @@ pub(crate) async fn official_of(
     tx: &mut Transaction<'_>,
     document: Ulid,
 ) -> laravel::Result<Option<Official>> {
-    let first_pages = reading::first_pages(tx, document).await?;
-    let official = seen(tx, document).await?.into_iter();
-    Ok(official
-        .filter(|row| row.state == State::Official.name())
-        .map(|row| Official {
+    let mut rows = seen(tx, document).await?;
+    rows.retain(|row| row.state == State::Official.name());
+    let mut read = how_read(tx, &rows).await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| (read.remove(&row.id).unwrap_or_default(), row))
+        .map(|(read, row)| Official {
             file: OriginalFile {
                 name: row.filename,
                 size: row.size_bytes,
@@ -756,7 +770,9 @@ pub(crate) async fn official_of(
                     at,
                     sound: row.sound,
                 }),
-                first_pages: first_pages.get(&row.id).copied(),
+                first_pages: read.first_pages,
+                hard_pages: read.hard_pages,
+                no_words: read.no_words,
             },
             number: row.number,
             labels: Labels {
@@ -781,8 +797,8 @@ pub(crate) async fn all_of(
     actor: i64,
     level: Level,
 ) -> laravel::Result<Vec<Row>> {
-    let first_pages = reading::first_pages(tx, document).await?;
     let rows = seen(tx, document).await?;
+    let mut read = how_read(tx, &rows).await?;
     let others = rows.len() > 1;
     let official = rows
         .iter()
@@ -795,7 +811,8 @@ pub(crate) async fn all_of(
         .collect();
     Ok(rows
         .into_iter()
-        .map(|row| Row {
+        .map(|row| (read.remove(&row.id).unwrap_or_default(), row))
+        .map(|(read, row)| Row {
             same_as: first.get(&row.sha256).copied().filter(|n| *n < row.number),
             can: Can::new(level, &row.state, row.created_by == Some(actor), others),
             out_of_date: row.state == State::Draft.name() && row.based_on != official,
@@ -809,7 +826,9 @@ pub(crate) async fn all_of(
                     at,
                     sound: row.sound,
                 }),
-                first_pages: first_pages.get(&row.id).copied(),
+                first_pages: read.first_pages,
+                hard_pages: read.hard_pages,
+                no_words: read.no_words,
             },
             number: row.number,
             state: row.state,

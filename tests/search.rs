@@ -512,8 +512,9 @@ async fn words_are_found_as_people_type_them(_app: Application) -> laravel::Resu
         ("parañaque", &found),
         // Decomposed, as some phones type it.
         ("paran\u{303}aque", &found),
-        ("kasunduan", &found),
-        ("upa", &found),
+        // Between quotes: "contract", its English, is in the name of a type (W9.4).
+        ("\"kasunduan\"", &found),
+        ("\"upa\"", &found),
         ("pag-upa", &found),
         ("receipt", &found),
         ("receipts", &found),
@@ -684,6 +685,130 @@ async fn another_name_of_a_type_chooses_it(_app: Application) -> laravel::Result
     assert_eq!(
         other.await?.map(|answer| (answer.total, answer.read_as)),
         Some((0, None))
+    );
+    Ok(())
+}
+
+/// W9.4 (D-211): "resibo" finds what says "receipt", and the other way round.
+#[laravel::test]
+async fn a_word_finds_what_says_it_in_the_other_language(_app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    let bill = document(a, office.general, "Meralco, March", maria).await?;
+    says(a, bill, maria, ("official", &["Official Receipt no. 4521"])).await?;
+    document(a, office.general, "Resibo ng tubig", maria).await?;
+    let store = document(a, office.general, "Store in Makati", maria).await?;
+    says(
+        a,
+        store,
+        maria,
+        ("official", &["Upang mabayaran", "Kontrata sa upa"]),
+    )
+    .await?;
+    let notice = document(a, office.general, "Notice", maria).await?;
+    says(a, notice, maria, ("official", &["upang magbigay-alam"])).await?;
+    // The name of a Document type counts as well.
+    let kind = fixtures::preset_type(a, "payment_receipt").await?;
+    let paid = document(a, office.general, "Globe", maria).await?;
+    db::query!("UPDATE documents SET document_type_id = {kind} WHERE id = {paid}")
+        .update()
+        .await?;
+
+    let found = async |text: &str| -> laravel::Result<Vec<String>> {
+        let mut found = titles(&ENGINE, a, maria, text).await?;
+        found.sort();
+        Ok(found)
+    };
+    let receipts = ["Globe", "Meralco, March", "Resibo ng tubig"];
+    assert_eq!(found("resibo").await?, receipts);
+    assert_eq!(found("Receipts").await?, receipts);
+    assert_eq!(found("resibo meralco").await?, ["Meralco, March"]);
+    assert_eq!(found("receipt water").await?, ["Resibo ng tubig"]);
+    // "Upang" is not "upa", which stands for "rent" only by itself.
+    assert_eq!(found("rent contract").await?, ["Store in Makati"]);
+    assert_eq!(found("rent").await?, ["Store in Makati"]);
+    // Another word of the same language is another word.
+    assert_eq!(found("salary wage").await?, [""; 0]);
+    // Between quotes, only the word itself.
+    assert_eq!(found("\"resibo\"").await?, ["Resibo ng tubig"]);
+
+    // The page says so, and marks the word that was found.
+    let answer = find(&ENGINE, a, maria, words("resibo, meralco 4521")).await?;
+    let answer = answer.expect("an answer");
+    let also: Vec<(&str, &[&str])> = answer
+        .also
+        .iter()
+        .map(|one| (one.text.as_str(), one.words))
+        .collect();
+    assert_eq!(also, [("resibo", &["receipt"][..])]);
+    let snippet = answer.documents[0].snippet.as_ref().expect("a snippet");
+    let marked: Vec<&str> = snippet
+        .parts
+        .iter()
+        .filter(|part| part.found)
+        .map(|part| part.text.as_str())
+        .collect();
+    assert_eq!(marked, ["Receipt", "4521"]);
+    Ok(())
+}
+
+/// W9.4 (D-211): when nothing is found, a word the person can read that is
+/// a letter or two away, if it finds something. One that is only in
+/// something closed is never named.
+#[laravel::test]
+async fn a_mistake_is_answered_with_what_was_meant(_app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, b) = (office.pair.a.company, office.pair.b.company);
+    let (maria, jose) = (office.pair.both.id, office.jose.id);
+    let lease = document(a, office.contracts, "Meralco lease", maria).await?;
+    says(a, lease, maria, ("official", &["receipt of the deposit"])).await?;
+    // Confidential: Jose manages it, and it is closed to an admin.
+    document(a, office.personnel, "Quintessence", maria).await?;
+    document(b, office.pair.b.folders[1], "Gneiss", maria).await?;
+    let binned = document(a, office.contracts, "Feldspar", maria).await?;
+    support::trash::trash_document(a, binned, maria).await?;
+
+    let meant = async |user: i64, asked: Asked| -> laravel::Result<(i64, Option<String>)> {
+        let answer = find(&ENGINE, a, user, asked).await?.expect("an answer");
+        Ok((answer.total, answer.meant))
+    };
+    for (user, typed, says) in [
+        (jose, "meralko", Some("meralco")),
+        (jose, "Laese, meralko", Some("lease, meralco")),
+        // A word of a file, when it is on the list of meanings.
+        (jose, "reciept meralco", Some("receipt meralco")),
+        // Each is there, and no Document has both.
+        (jose, "quintesence lease", None),
+        (jose, "quintesence", Some("quintessence")),
+        // Closed to Maria, another company's, and in Trash.
+        (maria, "quintesence", None),
+        (maria, "gneis", None),
+        (maria, "feldspat", None),
+        (jose, "zzzzzzz", None),
+        (jose, "12345", None),
+    ] {
+        assert_eq!(
+            meant(user, words(typed)).await?,
+            (0, says.map(str::to_owned)),
+            "{typed}"
+        );
+    }
+    // Nothing is guessed at when there is something.
+    assert_eq!(meant(jose, words("meralco")).await?, (1, None));
+    // What it offers finds something with the same filters.
+    let elsewhere = Asked {
+        folder: Some(office.payroll),
+        ..words("meralko")
+    };
+    assert_eq!(meant(maria, elsewhere).await?, (0, None));
+    // A word read as a Document type stays as it was typed.
+    let kind = fixtures::preset_type(a, "payment_receipt").await?;
+    db::query!("UPDATE documents SET document_type_id = {kind} WHERE id = {lease}")
+        .update()
+        .await?;
+    assert_eq!(
+        meant(jose, words("OR meralko")).await?,
+        (0, Some("OR meralco".to_owned()))
     );
     Ok(())
 }

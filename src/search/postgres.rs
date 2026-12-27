@@ -32,6 +32,12 @@ struct Item {
     id: Ulid,
 }
 
+/// A word of a Document's details.
+#[derive(db::FromRow)]
+struct Known {
+    word: String,
+}
+
 /// The most rows a search counts on, before it takes a word to be a common
 /// one, for which PostgreSQL plans another way.
 const FEW: i32 = 2000;
@@ -63,11 +69,15 @@ impl Read {
     }
 }
 
-/// The words as the database reads them.
+/// The words as the database reads them, each with those that will do for it.
 fn typed(terms: &[Term]) -> serde_json::Value {
     terms
         .iter()
-        .map(|term| json!({ "text": term.text, "exact": term.exact }))
+        .map(|term| {
+            let any = term.any();
+            any.map(|(text, exact)| json!({ "text": text, "exact": exact }))
+                .collect::<serde_json::Value>()
+        })
         .collect()
 }
 
@@ -91,7 +101,7 @@ impl Engine for Postgres {
             tx,
             "WITH typed AS MATERIALIZED (
                  SELECT word, row_number() OVER (ORDER BY place)::integer - 1 AS bit
-                 FROM (SELECT search_for(t.value ->> 'text', (t.value ->> 'exact')::boolean) AS word, t.place
+                 FROM (SELECT search_for_any(t.value) AS word, t.place
                        FROM jsonb_array_elements({terms}::jsonb) WITH ORDINALITY AS t (value, place)) t
                  WHERE word IS NOT NULL
              ),
@@ -255,6 +265,26 @@ impl Engine for Postgres {
         }))
     }
 
+    async fn words(
+        &self,
+        tx: &mut Transaction<'_>,
+        user: i64,
+        (shortest, longest): (i32, i32),
+    ) -> laravel::Result<Vec<String>> {
+        let known = db::query!(
+            tx,
+            "SELECT DISTINCT w.word
+             FROM folder_access({user}) a
+             JOIN documents d ON d.folder_id = a.folder_id
+             CROSS JOIN LATERAL unnest(tsvector_to_array(d.words)) AS w (word)
+             WHERE d.trashed_at IS NULL AND length(w.word) BETWEEN {shortest} AND {longest}
+               AND w.word ~ '^[[:alpha:]]+$'"
+        )
+        .select_as::<Known>()
+        .await?;
+        Ok(known.into_iter().map(|one| one.word).collect())
+    }
+
     async fn find_in_trash(
         &self,
         tx: &mut Transaction<'_>,
@@ -267,7 +297,7 @@ impl Engine for Postgres {
             "WITH a AS MATERIALIZED (SELECT folder_id FROM folder_access({user}) WHERE level_rank >= {manages}),
              typed AS MATERIALIZED (
                  SELECT word, row_number() OVER (ORDER BY place)::integer - 1 AS bit
-                 FROM (SELECT search_for(t.value ->> 'text', (t.value ->> 'exact')::boolean) AS word, t.place
+                 FROM (SELECT search_for_any(t.value) AS word, t.place
                        FROM jsonb_array_elements({terms}::jsonb) WITH ORDINALITY AS t (value, place)) t
                  WHERE word IS NOT NULL
              ),
@@ -327,7 +357,7 @@ impl Engine for Postgres {
              FROM page_with_most(
                  ARRAY(SELECT jsonb_array_elements_text({versions}::jsonb)),
                  ARRAY(SELECT word FROM (
-                           SELECT search_for(t.value ->> 'text', (t.value ->> 'exact')::boolean) AS word
+                           SELECT search_for_any(t.value) AS word
                            FROM jsonb_array_elements({terms}::jsonb) AS t (value)) t
                        WHERE word IS NOT NULL)) p"
         )

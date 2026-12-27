@@ -29,7 +29,7 @@ use crate::links::{self, Chosen, To};
 use crate::models::User;
 use crate::sensitivity::{self, Sensitivity};
 use crate::versions::{self, Labels};
-use crate::{document_types, tenancy};
+use crate::{document_types, reading, tenancy};
 
 /// What a Folder the person cannot file into is told: the same whether it
 /// exists or not.
@@ -52,6 +52,11 @@ enum Filing {
 pub struct InboxItem {
     id: Ulid,
     document_id: Option<Ulid>,
+    #[serde(skip)]
+    version_id: Option<Ulid>,
+    /// Search will miss words of it (W9.4, D-211): said here, where the
+    /// paper may still be on the scanner.
+    hard_to_read: bool,
     filename: String,
     status: String,
     size_bytes: i64,
@@ -161,7 +166,7 @@ pub struct FileDocument {
 /// filed where it was sent.
 async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<Vec<InboxItem>> {
     tenancy::within(company, async |tx| {
-        db::query!(
+        let mut items = db::query!(
             tx,
             // What waits, found by what each of the three has of its own: an
             // upload not yet a Document, a Document not yet filed, a refused
@@ -185,7 +190,7 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
                         OR EXISTS (SELECT 1 FROM upload_attachments a
                                    WHERE a.company_id = u.company_id AND a.upload_id = u.id))
              )
-             SELECT u.id, u.document_id, u.filename, u.status, u.size_bytes,
+             SELECT u.id, u.document_id, v.id AS version_id, false AS hard_to_read, u.filename, u.status, u.size_bytes,
                     coalesce(o.media_type, u.mime_type) AS mime_type,
                     to_char(u.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
                     u.reject_reason, usr.name AS uploader, u.sha256, o.unchecked,
@@ -207,7 +212,15 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
              ORDER BY u.created_at, u.id"
         )
         .select_as::<InboxItem>()
-        .await
+        .await?;
+        let versions: Vec<Ulid> = items.iter().filter_map(|item| item.version_id).collect();
+        let read = reading::how_read(tx, &versions).await?;
+        for item in &mut items {
+            let read = item.version_id.and_then(|version| read.get(&version));
+            item.hard_to_read =
+                read.is_some_and(|read| read.no_words || !read.hard_pages.is_empty());
+        }
+        Ok(items)
     })
     .await
 }

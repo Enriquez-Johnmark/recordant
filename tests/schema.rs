@@ -429,10 +429,11 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ]
     );
 
-    // How far a Version's text is read, and an admin's wish to have it read
-    // again; none of the text (W4.3).
+    // How far a Version's text is read, an admin's wish to have it read
+    // again, and how sure the reader was of a page (W9.4); none of the text
+    // (W4.3).
     let text_columns = strings(
-        "SELECT privilege_type || ' ' || column_name AS v FROM information_schema.column_privileges
+        "SELECT privilege_type || ' ' || table_name || '.' || column_name AS v FROM information_schema.column_privileges
          WHERE grantee = 'recordant_app' AND table_name IN ('version_texts', 'page_texts')
          ORDER BY 1",
     )
@@ -440,13 +441,18 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     assert_eq!(
         text_columns,
         [
-            "SELECT asked_at",
-            "SELECT company_id",
-            "SELECT pages",
-            "SELECT pages_done",
-            "SELECT state",
-            "SELECT version_id",
-            "UPDATE asked_at",
+            "SELECT page_texts.company_id",
+            "SELECT page_texts.page",
+            "SELECT page_texts.read_from",
+            "SELECT page_texts.sure",
+            "SELECT page_texts.version_id",
+            "SELECT version_texts.asked_at",
+            "SELECT version_texts.company_id",
+            "SELECT version_texts.pages",
+            "SELECT version_texts.pages_done",
+            "SELECT version_texts.state",
+            "SELECT version_texts.version_id",
+            "UPDATE version_texts.asked_at",
         ]
     );
 
@@ -880,6 +886,7 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "purge_trashed_document(character varying,boolean)",
             "purge_trashed_version(character varying,boolean)",
             "search_for(text,boolean)",
+            "search_for_any(jsonb)",
             "security_add(character varying,text,bigint,bigint,character varying,character varying,text,inet,text)",
             // Copying it outside: what has no copy yet, and no more (W5.5).
             "security_copy_waits(timestamp with time zone)",

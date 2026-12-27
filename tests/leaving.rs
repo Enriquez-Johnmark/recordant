@@ -258,6 +258,15 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
         .form([("name", "Another")])
         .await;
     refused.assert_invalid_messages(&[("leaving", leaving::read_only())]);
+    // Trash can be searched, and nothing in it put back.
+    let refused = app
+        .post(format!("/trash/documents/{}/restore", str::ulid()))
+        .acting_as(&office.pair.both)
+        .with_session(in_a(&office))
+        .header("X-Inertia", "true")
+        .header("Referer", "/trash")
+        .await;
+    refused.assert_invalid_messages(&[("leaving", leaving::read_only())]);
     let refused = app
         .post("/uploads")
         .acting_as(&office.jose)

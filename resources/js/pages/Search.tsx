@@ -20,7 +20,7 @@ import CompanyLayout from '@/layouts/CompanyLayout';
 import { CURRENCIES } from '@/lib/document-types';
 import { standing } from '@/lib/folder-list';
 import { type FoundProject, projectChoices } from '@/lib/links';
-import { type Answer, type Choice, choiceLabel, detailsLine, formOf, inUse, placeOf, problemsOf, type Result, resultLine, type SearchForm, type Snippet, SORTS, STATUSES, toSend, withoutFilters } from '@/lib/search';
+import { alsoLine, type Answer, type Choice, choiceLabel, detailsLine, formOf, inUse, placeOf, problemsOf, type Result, resultLine, type SearchForm, type Snippet, SORTS, STATUSES, toSend, withoutFilters } from '@/lib/search';
 
 /** A Select cannot hold an empty value, so "any" stands for none. */
 const ANY = 'any';
@@ -123,6 +123,7 @@ export default function Search(props: Props) {
                     <Results answer={answer} perPage={props.per_page} summary={summary} leftOut={props.history && !answer.asked.history}
                         onSort={(sort) => search({ ...formOf(answer.asked), sort })}
                         onPage={(page) => search({ ...formOf(answer.asked), page: String(page) }, toResults)}
+                        onMeant={(text) => search({ ...formOf(answer.asked), text }, toResults)}
                         onAsTyped={() => search({ ...formOf(answer.asked), type: '' }, toResults)} />
                 ) : <Start />}
             </form></search>
@@ -225,7 +226,7 @@ function Filters({ answer, types, folders, contact, project, round, form, proble
     );
 }
 
-function Results({ answer, perPage, summary, leftOut, onSort, onPage, onAsTyped }: { answer: Answer; perPage: number; summary: RefObject<HTMLHeadingElement | null>; leftOut: boolean; onSort: (sort: string) => void; onPage: (page: number) => void; onAsTyped: () => void }) {
+function Results({ answer, perPage, summary, leftOut, onSort, onPage, onMeant, onAsTyped }: { answer: Answer; perPage: number; summary: RefObject<HTMLHeadingElement | null>; leftOut: boolean; onSort: (sort: string) => void; onPage: (page: number) => void; onMeant: (text: string) => void; onAsTyped: () => void }) {
     const { asked, documents, read_as: read, total } = answer;
     return (
         <section aria-labelledby="results-title" className="min-w-0 rounded-lg border bg-card">
@@ -249,9 +250,15 @@ function Results({ answer, perPage, summary, leftOut, onSort, onPage, onAsTyped 
                     <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={onAsTyped}>Search for the word instead</Button>
                 </div>
             )}
+            {answer.also.length > 0 && (
+                <p className="border-t bg-muted/50 px-5 py-2.5 text-sm break-words sm:px-6">{alsoLine(answer.also)} <span className="text-muted-foreground">Put a word in quotes to find only itself.</span></p>
+            )}
             {total === 0 ? (
                 <div className="border-t p-5 sm:p-6">
                     <h3 className="text-base font-semibold">No Document matches</h3>
+                    {answer.meant && (
+                        <p className="mt-1 text-sm">Did you mean <Button type="button" variant="link" className="h-auto p-0 whitespace-normal" onClick={() => onMeant(answer.meant ?? '')}>{answer.meant}</Button>?</p>
+                    )}
                     <p className="mt-1 max-w-prose text-sm text-muted-foreground">
                         Try fewer words, only the beginning of a word, or fewer filters. The words of a new file can be found a few minutes after it arrives.
                         {leftOut && ' Older Versions are not looked in unless you include them.'}

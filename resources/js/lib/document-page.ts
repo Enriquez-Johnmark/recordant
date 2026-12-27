@@ -35,12 +35,24 @@ export type Who = { kind: 'member'; name: string } | { kind: 'left' } | { kind: 
 export type VersionLabels = { revision_label: string | null; issue_status: string | null };
 
 /** The file of a Version as it was sent, which is never changed. */
-/** `checked`: when it was last compared with what was stored, and whether it was the same (W5.3). `first_pages`: how many of its pages can be searched, when it is longer than we read (W4.3). */
-export type OriginalFile = { name: string; size: number; media_type: string; unchecked: Unchecked; checked: { at: string; sound: boolean } | null; first_pages: number | null };
+/** `checked`: when it was last compared with what was stored, and whether it was the same (W5.3). `first_pages`: how many of its pages can be searched, when it is longer than we read (W4.3). `hard_pages`: where the reader was unsure, and `no_words`: it found none (W9.4). */
+export type OriginalFile = { name: string; size: number; media_type: string; unchecked: Unchecked; checked: { at: string; sound: boolean } | null; first_pages: number | null; hard_pages: number[]; no_words: boolean };
 
 /** What is said of a file with more pages than we read (W4.3, D-203). */
 export function partlySearchable(pages: number): string {
     return `Search finds words on its first ${formatCount(pages)} pages only.`;
+}
+
+/** What is said of a file whose words we could not read well (W9.4, D-211); null when we could. */
+export function hardToRead({ hard_pages: pages, no_words: none }: Pick<OriginalFile, 'hard_pages' | 'no_words'>): string | null {
+    if (none) return 'We found no words in this file, so search finds it only by its details.';
+    const [first, ...others] = pages.map(formatCount);
+    if (first === undefined) return null;
+    const last = others.pop();
+    if (last === undefined) return `Search misses words on page ${first}.`;
+    // A long list says less than how many there are.
+    if (others.length > 3) return `Search misses words on ${formatCount(pages.length)} of its pages, the first of them page ${first}.`;
+    return `Search misses words on pages ${[first, ...others].join(', ')} and ${last}.`;
 }
 
 export type VersionState = 'draft' | 'official' | 'superseded' | 'withdrawn';

@@ -56,6 +56,10 @@ export type Answer = {
     asked: Asked;
     /** A word that was read as a Document type (D-023). */
     read_as: { text: string; type_name: string } | null;
+    /** The words looked for in the other language too, Filipino or English (W9.4). */
+    also: { text: string; words: string[] }[];
+    /** Nothing was found, and this, with fewer letters wrong, finds some. */
+    meant: string | null;
     documents: Result[];
     total: number;
     types: Choice[];
@@ -161,6 +165,12 @@ export function problemsOf(form: SearchForm): Partial<Record<'amount_from' | 'am
         if (value !== '' && !NUMBER.test(value)) problems[key] = 'Enter an amount, such as 1,234.50.';
     }
     return problems;
+}
+
+/** What is said of the words that were looked for in the other language too. */
+export function alsoLine(also: Answer['also']): string {
+    const each = also.map(({ text, words }) => `“${text}” also finds ${words.map((word) => `“${word}”`).join(', ')}`);
+    return `${each.join('; ')}.`;
 }
 
 export function resultLine(total: number): string {
