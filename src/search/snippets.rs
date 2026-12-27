@@ -283,7 +283,7 @@ mod tests {
             page: 1,
             body: body.to_owned(),
         };
-        let snippet = cut(&text, 1, false, &super::super::terms(typed));
+        let snippet = cut(&text, 1, State::Official, &super::super::terms(typed));
         let mut all: String = snippet
             .parts
             .iter()
