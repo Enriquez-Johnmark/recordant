@@ -678,6 +678,34 @@ async fn a_file_is_used_again_only_when_it_is_there(_app: Application) -> larave
     Ok(())
 }
 
+/// The same of a file made of one, which the worker reads to make something
+/// else (W14.7).
+#[laravel::test(app = worker)]
+async fn a_derived_file_that_is_gone_is_no_error_and_a_refusal_is(
+    _app: Application,
+) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    let folder = folder_of(pair.a.company).await?;
+    let file = tempfile::NamedTempFile::new()?;
+    std::fs::write(file.path(), b"%PDF made")?;
+    let key = storage()
+        .put_derived((&folder, str::ulid()), file.path(), "application/pdf")
+        .await?;
+    let there = storage().derived_file(&key).await?.expect("the file");
+    let bytes = there.collect().await.expect("its bytes");
+    assert_eq!(bytes.into_bytes().as_ref(), b"%PDF made");
+    assert!(storage().derived_file(&format!("{key}x")).await?.is_none());
+    let mut closed = storage();
+    QUARANTINE.clone_into(&mut closed.derived_bucket);
+    assert!(closed.derived_file(&key).await.is_err());
+    storage().drop_derived(&key).await?;
+    assert!(storage().derived_file(&key).await?.is_none());
+    Ok(())
+}
+
 /// One Version alone: only its own file goes, for good or to be brought back.
 #[laravel::test(app = worker)]
 async fn erasing_one_version_leaves_the_others(_app: Application) -> laravel::Result<()> {
