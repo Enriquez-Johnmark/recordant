@@ -28,12 +28,21 @@ for _ in $(seq 30); do
   sleep 1
 done
 theirs() { systemctl --user --machine recordant@ "$@"; }
+# What a program of theirs said, when it does not start.
+starts() {
+  if ! theirs "$1" "${@:2}"; then
+    for unit in "${@:2}"; do journalctl "_SYSTEMD_USER_UNIT=${unit%.service}.service" --lines 40 --no-pager >&2; done
+    echo "start: the worker's programs do not all start" >&2
+    exit 1
+  fi
+}
 theirs daemon-reload
 # The images of the file tools are made here, from this release: the first
 # time that takes some minutes.
-theirs start recordant-images
+starts start recordant-images
 # The scanner needs signatures before it starts.
-theirs start recordant-signatures
+starts start recordant-signatures
 theirs enable --quiet recordant-scanner recordant-signatures.timer recordant-scan recordant-read
-theirs restart recordant-scanner recordant-signatures.timer recordant-scan recordant-read
+starts restart recordant-scanner recordant-scan recordant-read
+theirs restart recordant-signatures.timer
 theirs is-active recordant-scanner recordant-scan recordant-read

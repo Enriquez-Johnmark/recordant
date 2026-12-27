@@ -90,6 +90,8 @@ def run(*command, **more):
 def main():
     if os.geteuid() != 0:
         sys.exit("update: run it as root")
+    # Whatever started this: only root changes what is made here.
+    os.umask(0o022)
     this = server()
     region = this["REGION"]
     s3 = boto3.client("s3", region_name=region)

@@ -351,11 +351,14 @@ def ask_copies(site, far, planned, planned_far, environment, locks):
     for name in ("recordant-digests", "recordant-ledger"):
         here, there = f"{name}-{environment}-{SITE}", f"{name}-{environment}-{BACKUP}"
         rules = site("s3").get_bucket_replication(Bucket=here)["ReplicationConfiguration"]["Rules"]
+        written = planned[f'aws_s3_bucket_replication_configuration.copies["{name}"]']
         kept = far("s3").get_object_lock_configuration(Bucket=there)["ObjectLockConfiguration"]["Rule"]["DefaultRetention"]
         layout = {"Days": locks} if locks else storage_layout.BUCKETS[name]["lock"]
         ask(
             f"{name} is copied there and locked, and a deletion is not copied",
-            [(one["Destination"]["Bucket"], one["DeleteMarkerReplication"]["Status"]) for one in rules] == [(f"arn:aws:s3:::{there}", "Disabled")]
+            [one["Destination"]["Bucket"] for one in rules] == [f"arn:aws:s3:::{there}"]
+            # The stand-in says so of deletions whatever it was told.
+            and [marks["status"] for one in written["rule"] for marks in one["delete_marker_replication"]] == ["Disabled"]
             and {k: v for k, v in kept.items() if v} == {"Mode": "COMPLIANCE", **layout}
             and all(far("s3").get_public_access_block(Bucket=there)["PublicAccessBlockConfiguration"].values()),
         )

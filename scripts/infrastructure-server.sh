@@ -55,7 +55,7 @@ running="$(readlink /opt/recordant/current)"
 [[ "$(sudo stat -c '%U %G %a' /etc/recordant/settings)" == "root recordant 640" ]] || wrong "only the app reads the settings"
 ! sudo -u nobody cat /etc/recordant/settings 2> /dev/null || wrong "nobody else reads the settings"
 ok "only the app reads its settings"
-! as_app touch "$running/recordant" 2> /dev/null && ! as_app touch "$running/new" 2> /dev/null || wrong "the app cannot change itself"
+! as_app touch "$running/recordant" 2> /dev/null && ! as_app touch "$running/new" 2> /dev/null || { namei -l "$running/recordant"; wrong "the app cannot change itself"; }
 ok "the app cannot change itself"
 
 if [[ "$server" == web ]]; then
