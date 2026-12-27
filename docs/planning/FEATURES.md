@@ -260,7 +260,7 @@ Everything Recordant will do, from the first line of code to the final product, 
 | F11.2 | Legal hold | Blocks deletion; governance-mode object lock on held Original files | D-033, D-073 |
 | F11.3 | Disposal log and certified deletion | A record of what was destroyed, when and by whose approval | D-033, D-041 |
 | F11.4 | Data-subject tools | Search and access report for one person; erasure with log redaction | D-033, D-061 |
-| F11.5 | Evidence pack | Original file, hash, activity extract and a draft custodian affidavit | D-031 |
+| F11.5 | Evidence pack | Original file, hash, checks, activity extract and a draft custodian affidavit in one ZIP file, for whoever manages the Folder. **Built; the lawyer still has to read it** | D-031, D-214 |
 | F11.6 | Time-stamps | RFC 3161 time-stamps on the Log digest; PNPKI if DICT's service is live; weekly digest email | D-061, OQ-027 |
 | F11.7 | Database audit | PostgreSQL audit logging (for example pgaudit) | D-061, D-121 |
 | F11.8 | Retention schedules per pack | Including the National Archives' records disposition schedules for government | D-117 |

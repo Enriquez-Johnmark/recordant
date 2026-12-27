@@ -48,6 +48,16 @@ pub fn found(pdf: &[u8], options: &str) -> String {
     String::from_utf8(ended.stdout).expect("text")
 }
 
+/// What LibreOffice reads in `file`, a document with the ending `ending`.
+pub fn text_of(file: &[u8], ending: &str) -> String {
+    let script = format!(
+        "export HOME=/tmp && cat > /tmp/file.{ending} && soffice --headless --norestore --convert-to 'txt:Text (encoded):UTF8' --outdir /tmp/out /tmp/file.{ending} >&2 && cat /tmp/out/file.txt"
+    );
+    let ended = ask("recordant-tools", &script, file);
+    assert!(ended.status.success(), "{ended:?}");
+    String::from_utf8(ended.stdout).expect("text")
+}
+
 /// The same, page by page.
 pub fn words(pdf: &[u8]) -> Vec<String> {
     let said = found(pdf, "-layout");

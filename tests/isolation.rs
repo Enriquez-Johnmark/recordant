@@ -786,6 +786,19 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::ForeignIds,
         Some(Ability::Download),
     ),
+    // It needs `export` too: tests/evidence.rs.
+    (
+        "POST",
+        "/documents/{document}/versions/{number}/evidence-pack",
+        Sweep::ForeignIds,
+        Some(Ability::Download),
+    ),
+    (
+        "GET",
+        "/documents/{document}/versions/{number}/evidence-pack/download",
+        Sweep::ForeignIds,
+        Some(Ability::Download),
+    ),
     ("GET", "/trash", Sweep::OnlyOwn, Some(Ability::Use)),
     // Nothing is asked for, so it lists what the page itself does.
     ("POST", "/trash", Sweep::OnlyOwn, Some(Ability::Use)),
@@ -1073,10 +1086,15 @@ async fn call_as(
 ) -> TestResponse {
     // A recent password re-entry (W1.9), so routes that need one reach
     // their company check.
-    let session = json!({
+    let mut session = json!({
         "company_id": company.to_string(),
         "reentry.confirmed_at": laravel::now().timestamp().as_second(),
     });
+    // The step before this download has been taken (W11.5).
+    if let Some(version) = uri.strip_suffix("/evidence-pack/download") {
+        let version: Vec<_> = version.split('/').collect();
+        session["evidence_pack_opened"] = json!(format!("{}/{}", version[2], version[4]));
+    }
     match (method, route) {
         ("GET", _) => app.get(uri).acting_as(person).with_session(session).await,
         (
@@ -1086,7 +1104,8 @@ async fn call_as(
             | "/trash"
             | "/company-export"
             | "/company-export/{export}/open"
-            | "/documents/{document}/versions/{number}/searchable-copy",
+            | "/documents/{document}/versions/{number}/searchable-copy"
+            | "/documents/{document}/versions/{number}/evidence-pack",
         ) => {
             app.post(uri).acting_as(person).with_session(session).await
         }
@@ -1987,6 +2006,16 @@ const LEVELS: &[(&str, &str, Level)] = &[
         "GET",
         "/documents/{document}/versions/{number}/searchable-copy/download",
         Level::View,
+    ),
+    (
+        "POST",
+        "/documents/{document}/versions/{number}/evidence-pack",
+        Level::Manage,
+    ),
+    (
+        "GET",
+        "/documents/{document}/versions/{number}/evidence-pack/download",
+        Level::Manage,
     ),
     ("POST", "/versions/{version}/trash", Level::Manage),
     ("POST", "/trash/documents/{document}/restore", Level::Manage),

@@ -15,10 +15,10 @@ use app::leaving::{self, Refusal};
 use app::mail::{ExportAsked, ExportOver};
 use app::models::User;
 use app::reentry::NEEDED;
-use app::storage::{Folder, Marks, Storage};
+use app::storage::{Folder, Storage};
 use app::testing::{fixtures, look_alike};
 use app::trash::{self, Category};
-use app::{abilities, tenancy, versions};
+use app::{abilities, tenancy};
 use laravel::db;
 use laravel::mail;
 use laravel::queue;
@@ -28,7 +28,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use support::folders::{Office, in_a, office, refused};
 use support::security::rows;
-use support::storage::{app_with_storage, app_without_originals, storage_running};
+use support::storage::{app_with_storage, app_without_originals, storage_running, stored};
 use support::trash::{lease, trash_document, trash_version};
 
 const PAGE: &str = "/company-export";
@@ -82,30 +82,6 @@ async fn last(company: Ulid) -> laravel::Result<Ulid> {
     .scalar()
     .await?;
     Ok(id.expect("an export"))
-}
-
-/// Store `bytes` as Version 1 of a new Document in `folder`.
-async fn stored(company: Ulid, folder: Ulid, by: i64, bytes: &[u8]) -> laravel::Result<Ulid> {
-    let document = fixtures::document(company, "Deed of sale", by).await?;
-    fixtures::file(company, document, folder).await?;
-    let room = tenancy::within(company, async |tx| Folder::of(tx, company).await).await?;
-    let file = tempfile::NamedTempFile::new()?;
-    file.as_file().write_all(bytes)?;
-    let stored = storage()
-        .put_original(
-            (&room, document),
-            file.path(),
-            hex::encode(Sha256::digest(bytes)),
-            i64::try_from(bytes.len())?,
-            "application/pdf",
-            Marks::clean(Some(false)),
-        )
-        .await?;
-    tenancy::within(company, async |tx| {
-        versions::add(tx, company, document, &stored, "Deed, Peña.pdf", Some(by)).await
-    })
-    .await?;
-    Ok(document)
 }
 
 /// What is in storage for the last export; none when it is not there.

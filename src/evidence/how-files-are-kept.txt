@@ -1,0 +1,34 @@
+HOW RECORDANT KEEPS FILES
+
+Receiving a file
+  A file is held apart until it was checked: what kind of file it is, and
+  whether a virus scanner knows it. Recordant then works out its SHA-256,
+  stores the file, and records who sent it and when. A file the scanner could
+  not check completely is let in only by an admin of the company, and is
+  marked for good.
+
+Keeping it
+  The stored file is never changed. A changed document is a new file with a
+  Version number of its own, and the earlier one stays. Text for search,
+  pictures and searchable copies are separate files, made from the original
+  and never put in its place. A PDF with a digital signature is not rewritten.
+
+Checking it
+  Each stored file is read again at least every 90 days, and its SHA-256 is
+  compared with the first. When it differs, nobody is given the file and the
+  company's admins are told.
+
+Who can open it
+  Everyone signs in with two steps. A company sees only its own records, and
+  a person only what their role and the Folder allow.
+
+What is recorded
+  The Activity log has each change and each download, with who did it and
+  when. The app can add an entry but not change or remove one, and each entry
+  is linked to the one before it by a SHA-256, so that a change can be found.
+  Personal details in an entry can be blanked when the company asks for it;
+  the entry itself stays.
+
+What a company may delete
+  A company's admin can delete a file for good. The Activity log keeps who did
+  so, when and why.

@@ -448,7 +448,12 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
     // Access entries and the Security log, from a device whose user agent
     // carries a marker of its own.
     let origin = Origin::new(IpAddr::V4(Ipv4Addr::new(203, 0, 113, 7)), FILENAME);
-    for access in [Access::Viewed, Access::Downloaded, Access::CopyDownloaded] {
+    for access in [
+        Access::Viewed,
+        Access::Downloaded,
+        Access::CopyDownloaded,
+        Access::EvidencePack,
+    ] {
         let _receipt =
             activity::record_access(company, rosa.id, access, document, 1, &origin).await?;
     }

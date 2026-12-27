@@ -65,6 +65,8 @@ CRITICAL = {
     "src/http/handlers/company_export.rs": 100.0,
     "src/searchable.rs": 95.0,
     "src/pdfa.rs": 98.0,
+    # The evidence pack (W11.5), measured 2026-12-27.
+    "src/evidence.rs": 98.0,
     "src/jobs/check_files.rs": 95.0,
     # The uncovered lines map errors from the TOTP and QR libraries that
     # cannot be triggered from outside; corrupt secrets are tested.

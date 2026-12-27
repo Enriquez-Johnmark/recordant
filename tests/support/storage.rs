@@ -1,7 +1,14 @@
 //! Uploads against the S3-compatible server at [`ENDPOINT`]. A test that
 //! needs it asks [`storage_running`] first.
 
+use std::io::Write;
+
+use app::storage::{Folder, Marks, Storage};
+use app::testing::fixtures;
+use app::{tenancy, versions};
 use laravel::http::client;
+use laravel::str::Ulid;
+use sha2::{Digest, Sha256};
 
 use super::antivirus::stand_in;
 use laravel::testing::prelude::*;
@@ -103,4 +110,29 @@ pub async fn put_part(url: &str, bytes: Vec<u8>) -> laravel::Result<()> {
         response.status()
     );
     Ok(())
+}
+
+/// Store `bytes` as Version 1 of a new Document in `folder`.
+pub async fn stored(company: Ulid, folder: Ulid, by: i64, bytes: &[u8]) -> laravel::Result<Ulid> {
+    let document = fixtures::document(company, "Deed of sale", by).await?;
+    fixtures::file(company, document, folder).await?;
+    let room = tenancy::within(company, async |tx| Folder::of(tx, company).await).await?;
+    let file = tempfile::NamedTempFile::new()?;
+    file.as_file().write_all(bytes)?;
+    let stored = laravel::config()
+        .section::<Storage>()
+        .put_original(
+            (&room, document),
+            file.path(),
+            hex::encode(Sha256::digest(bytes)),
+            i64::try_from(bytes.len())?,
+            "application/pdf",
+            Marks::clean(Some(false)),
+        )
+        .await?;
+    tenancy::within(company, async |tx| {
+        versions::add(tx, company, document, &stored, "Deed, Peña.pdf", Some(by)).await
+    })
+    .await?;
+    Ok(document)
 }

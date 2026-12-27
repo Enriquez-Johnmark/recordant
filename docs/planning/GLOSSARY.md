@@ -126,6 +126,10 @@ _Avoid_: Upload, source file
 Something made from an Original file, such as OCR text or a preview. It is never treated as the record itself.
 _Avoid_: Rendition, OCR file
 
+**Evidence pack**:
+One ZIP file about one Version, for a lawyer: the Original file with its SHA-256, every check of it, the Document's Activity log and a draft affidavit (D-214)
+_Avoid_: Certified copy, legal copy, proof, court-ready file
+
 **Official version**:
 The single Version of a Document that the company has chosen to rely on. A Document has at most one, and may have none.
 _Avoid_: Latest version, current version, approved version, master copy

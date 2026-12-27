@@ -106,9 +106,9 @@ These come from decisions and are not repeated on each item.
 | 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | Done 2026-12-27 (W6.1 to W6.4) |
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice, and W7.2 and W7.4, and W7.6 and W7.7 in part) |
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
-| 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | In progress (W9.2, W9.3, W9.4 and W9.7 are done, before their stage) |
+| 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | In progress (W9.2 to W9.7 are done, before their stage) |
 | 10 | Workflow | W10.1–W10.7 | Approvals, reminders, requests, scan-to-email | Pending |
-| 11 | Records management and evidence | W11.1–W11.7 | Retention, legal hold, disposal, evidence pack | Pending |
+| 11 | Records management and evidence | W11.1–W11.7 | Retention, legal hold, disposal, evidence pack | In progress (W11.5 is built, before its stage; the lawyer still has to read it) |
 | 12 | Sharing and client portal | W12.1–W12.3 | Share links and external users | Pending |
 | 13 | Industry packs | W13.1–W13.16 | One pack per paper-heavy segment | Pending |
 | 14 | Intelligence, Recordant Memory, signing | W14.1–W14.22 | AI extraction, auto-filing, Recordant Memory, e-signatures | Pending |
@@ -360,7 +360,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W11.2](#w112--legal-hold) | Legal hold | F11.2 | W11.1 | Pending |
 | [W11.3](#w113--disposal-log-and-certified-deletion) | Disposal log and certified deletion | F11.3 | W11.1, W7.4 | Pending |
 | [W11.4](#w114--data-subject-tools) | Data-subject tools | F11.4 | W4.4, W5.1 | Pending |
-| [W11.5](#w115--evidence-pack) | Evidence pack | F11.5 | W5.3, W5.4 | Pending |
+| [W11.5](#w115--evidence-pack) | Evidence pack | F11.5 | W5.3, W5.4 | In progress (waits for the lawyer, CT-04) |
 | [W11.6](#w116--time-stamps-on-the-log-digest) | Time-stamps on the Log digest | F11.6 | W5.2, RS-09 | Pending |
 | [W11.7](#w117--database-audit-logging) | Database audit logging | F11.7 | W7.7 | Pending |
 
@@ -2133,15 +2133,17 @@ Goal: retention, legal hold, disposal and evidence. Starts only after the lawyer
 
 #### W11.5 — Evidence pack
 
-**Status:** Pending · **Features:** F11.5 · **Decisions:** D-029, D-031 · **Depends on:** W5.3, W5.4
+**Status:** In progress: built 2026-12-27 before its stage (D-214); what is open waits for the lawyer (CT-04) · **Features:** F11.5 · **Decisions:** D-029, D-031, D-214 · **Depends on:** W5.3, W5.4
 
 **Scope:** one download with the Original file, its hash, the activity extract, fixity history and a draft custodian affidavit; no "court-admissible" wording.
 
 **Acceptance criteria**
-- [ ] The hash in the pack matches the file in the pack.
-- [ ] The affidavit draft has been reviewed by the lawyer (CT-04).
+- [x] The hash in the pack matches the file in the pack. Tests: `it_holds_the_file_and_what_is_known_of_it`, `a_file_that_is_not_what_was_stored_has_no_pack`.
+- [ ] The affidavit draft has been reviewed by the lawyer (CT-04). They read `src/evidence/`: the draft, what the pack says of itself, and how Recordant keeps files.
 
-**Tests:** feature tests; written record.
+**Built:** `src/evidence.rs` with its words in `src/evidence/`, the button "Evidence pack" on a Version for whoever manages its Folder, and an entry in the Activity log for each pack. No migration.
+
+**Tests:** `tests/evidence.rs`; `tests/browser/evidence-flow.cjs`; written record by the lawyer.
 
 #### W11.6 — Time-stamps on the Log digest
 

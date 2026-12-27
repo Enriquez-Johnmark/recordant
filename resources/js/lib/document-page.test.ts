@@ -22,7 +22,7 @@ test('a value and a Version are named in words', () => {
 
 const version = (number: number, state: VersionRow['state'], mark = true): VersionRow => ({
     id: `V${number}`, number, state, labels: { revision_label: null, issue_status: null }, added_at: '2026-12-22T01:00:00Z', added_by: { kind: 'system' },
-    based_on: null, out_of_date: false, same_as: null, reason: null, marked: null, signature: null, file: { name: 'Lease.pdf', size: 10, media_type: 'application/pdf', unchecked: null, checked: null, first_pages: null, hard_pages: [], no_words: false, copy: null }, can: { mark, withdraw: false, label: true, trash: false, read_again: false },
+    based_on: null, out_of_date: false, same_as: null, reason: null, marked: null, signature: null, file: { name: 'Lease.pdf', size: 10, media_type: 'application/pdf', unchecked: null, checked: null, first_pages: null, hard_pages: [], no_words: false, copy: null }, can: { mark, withdraw: false, label: true, trash: false, read_again: false, evidence: false },
 });
 
 test('the main button marks the newest Draft, when it is newer than the Official', () => {

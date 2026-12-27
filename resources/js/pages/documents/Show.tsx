@@ -148,7 +148,7 @@ export default function Show({ document, folder, versions, types, activity, targ
 
             <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
                 {'all' in versions ? <AllVersions document={document.document} versions={versions.all} official={official?.number ?? null} onTheWay={arriving && <OnTheWay sending={sending} sent={sent} arriving={arriving} />}>{(version) => (
-                    <VersionActions version={version} official={official?.number ?? null} issueStatuses={types?.find((type) => type.id === document.type_id)?.issue_statuses ?? []}
+                    <VersionActions document={document.document} version={version} official={official?.number ?? null} issueStatuses={types?.find((type) => type.id === document.type_id)?.issue_statuses ?? []}
                         main={version.id === waiting?.id} open={open} onToggle={toggle} onClose={close} />
                 )}</AllVersions> : <OnlyOfficial document={document.document} official={versions.official} />}
                 <div className="grid min-w-0 gap-6 lg:row-span-2">

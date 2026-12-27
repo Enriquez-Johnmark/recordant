@@ -228,7 +228,10 @@ fn older(rows: &mut Vec<Row>, full: usize) -> Option<Ulid> {
 }
 
 /// The names this reader may know, and everyone the list can name.
-async fn names(tx: &mut Transaction<'_>, reader: Reader) -> laravel::Result<(Names, Vec<Person>)> {
+pub(crate) async fn names(
+    tx: &mut Transaction<'_>,
+    reader: Reader,
+) -> laravel::Result<(Names, Vec<Person>)> {
     let people = activity::people(tx).await?;
     let names = Names {
         folders: access::folders(tx, reader.user, Level::View)
@@ -400,7 +403,7 @@ fn sheet(rows: &[Row], names: &Names, reader: Reader) -> String {
 }
 
 /// "Title: Lease → Lease of Unit 3B", as the page shows it.
-fn changed(change: &Changed) -> String {
+pub(crate) fn changed(change: &Changed) -> String {
     let label = &change.label;
     match (&change.from, &change.to) {
         (Some(from), Some(to)) => format!("{label}: {from} → {to}"),
@@ -412,7 +415,7 @@ fn changed(change: &Changed) -> String {
 
 /// "2026-12-22 15:04:05 +08:00": the zone is stated, for a reader elsewhere
 /// (W1.12).
-fn in_manila(at: &str) -> String {
+pub(crate) fn in_manila(at: &str) -> String {
     at.parse::<Timestamp>()
         .ok()
         .and_then(|moment| moment.in_tz("Asia/Manila").ok())

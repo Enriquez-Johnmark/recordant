@@ -5,7 +5,8 @@
 //! Manage for any other. Each is done on the Document page and returns to it
 //! (W2.13, D-158).
 //!
-//! Downloading one (W3.6, D-192) needs the `download` ability and View.
+//! Downloading one (W3.6, D-192) needs the `download` ability and View. Its
+//! evidence pack (W11.5, D-214) needs Manage, `download` and `export`.
 
 use bytes::Bytes;
 use laravel::auth::Authenticated;
@@ -18,11 +19,11 @@ use laravel::stream::Stream;
 use laravel::validation::{Sometimes, invalid};
 
 use crate::abilities::{self, Ability};
-use crate::activity::Origin;
+use crate::activity::{Origin, Reader};
 use crate::models::User;
 use crate::serving::{self, Given};
 use crate::storage::Storage;
-use crate::{reading, searchable, versions};
+use crate::{evidence, reading, reentry, searchable, versions};
 
 /// What a withdrawal without a reason is told.
 pub const REASON_NEEDED: &str = "Say why this Version is withdrawn.";
@@ -161,6 +162,47 @@ pub async fn download_copy(
     let file =
         serving::searchable_copy(&storage, access.company, user.id, version, &origin).await?;
     Ok(saved(file))
+}
+
+/// Before the evidence pack is downloaded (W11.5, D-214): their password.
+pub async fn open_pack(
+    user: Authenticated<User>,
+    session: Session,
+    Params((document, number)): Params<(Ulid, i32)>,
+) -> laravel::Result<Redirect> {
+    let reader = pack_maker(&session, user.id).await?;
+    let reentered = reentry::require(&session)?;
+    let whose = (reader.0, user.id);
+    evidence::open(&reentered, &session, whose, (document, number)).await?;
+    Ok(Redirect::to(format!("/documents/{document}")))
+}
+
+pub async fn download_pack(
+    user: Authenticated<User>,
+    session: Session,
+    storage: Section<Storage>,
+    Params((document, number)): Params<(Ulid, i32)>,
+    request: Request,
+) -> laravel::Result<Download> {
+    let reader = pack_maker(&session, user.id).await?;
+    let origin = Origin::of(&request);
+    let (name, content) =
+        evidence::give(&storage, &session, reader, (document, number), &origin).await?;
+    // How long it is shows only at its end.
+    Ok(Download::try_stream(name, content)
+        .content_type("application/zip")
+        .with_header("x-content-type-options", "nosniff"))
+}
+
+/// Whoever makes an evidence pack takes the file and the Activity log along,
+/// so their role downloads and exports.
+async fn pack_maker(session: &Session, user: i64) -> laravel::Result<(Ulid, Reader)> {
+    let access = abilities::require(session, user, Ability::Download).await?;
+    let abilities = access.abilities;
+    abilities
+        .require(Ability::Export, user, access.company)
+        .await?;
+    Ok((access.company, Reader { user, abilities }))
 }
 
 /// `file` as an answer that the browser saves.

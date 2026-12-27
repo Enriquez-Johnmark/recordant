@@ -76,7 +76,7 @@ export type VersionRow = {
     marked: { by: Who; at: string; note: string | null } | null;
     signature: Signature;
     /** What the person may do to it; the server checks each again. */
-    can: { mark: boolean; withdraw: boolean; label: boolean; trash: boolean; read_again: boolean };
+    can: { mark: boolean; withdraw: boolean; label: boolean; trash: boolean; read_again: boolean; evidence: boolean };
 };
 
 /** With View, the Official Version alone; from Contribute, all of them. */

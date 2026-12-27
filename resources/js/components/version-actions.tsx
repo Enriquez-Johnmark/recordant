@@ -2,18 +2,20 @@
 // (W2.13, D-158): mark it Official or restore it, withdraw it, change its
 // labels, move it to Trash. Each opens in place and returns to the page. The
 // server says which a Version offers, and checks each again.
-import { router, useForm } from '@inertiajs/react';
+import { router, useForm, usePage } from '@inertiajs/react';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { FieldError } from '@/components/field-error';
 import { InPlace } from '@/components/in-place';
+import { useReentry } from '@/components/reentry-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { markingHint, type VersionRow } from '@/lib/document-page';
+import type { SharedProps } from '@/types';
 
-export type VersionAction = 'official' | 'withdraw' | 'labels' | 'read-again' | 'trash';
+export type VersionAction = 'official' | 'withdraw' | 'labels' | 'read-again' | 'evidence' | 'trash';
 /** The form open on the page: one of a Version's, or of the Document's. */
 export type OpenForm = 'details' | 'move' | 'trash-document' | 'related' | 'link' | `${VersionAction}:${string}`;
 
@@ -21,6 +23,7 @@ export type OpenForm = 'details' | 'move' | 'trash-document' | 'related' | 'link
 const NONE = ' none';
 
 type Props = {
+    document: string;
     version: VersionRow;
     /** The number of the Official Version now, if there is one. */
     official: number | null;
@@ -32,8 +35,9 @@ type Props = {
     onClose: () => void;
 };
 
-export function VersionActions({ version, official, issueStatuses, main, open, onToggle, onClose }: Props) {
+export function VersionActions({ document, version, official, issueStatuses, main, open, onToggle, onClose }: Props) {
     const { can, number, id } = version;
+    const { auth } = usePage<SharedProps>().props;
     const name = `v${number}`;
     const restores = version.state === 'superseded' || version.state === 'withdrawn';
     // The words on it come first, for someone who says them to press it.
@@ -47,6 +51,7 @@ export function VersionActions({ version, official, issueStatuses, main, open, o
         can.withdraw && button('withdraw', 'Withdraw'),
         can.label && button('labels', 'Edit labels'),
         can.read_again && button('read-again', 'Read text again'),
+        can.evidence && version.file.checked?.sound !== false && auth.can.download && auth.can.export && button('evidence', 'Evidence pack'),
         can.trash && button('trash', 'Move to Trash'),
     ].filter(Boolean);
 
@@ -73,12 +78,56 @@ export function VersionActions({ version, official, issueStatuses, main, open, o
                     <Confirm url={`/versions/${id}/read-again`} problemKey="version" label="Read again" busyLabel="Asking…" cancelLabel="Cancel" failed="It could not be asked for. Try again." onClose={onClose} />
                 </InPlace>
             )}
+            {open === `evidence:${id}` && (
+                <InPlace as="h4" title={`Evidence pack of ${name}`} hint="One ZIP file for your lawyer: the original file with its fingerprint (SHA-256), every check of it, the Activity log of this Document, how Recordant keeps files, and a draft affidavit to finish. The log says who opened the file and from where." onClose={onClose}>
+                    <EvidencePack address={`/documents/${document}/versions/${number}/evidence-pack`} onClose={onClose} />
+                </InPlace>
+            )}
             {open === `trash:${id}` && (
                 <InPlace as="h4" title={`Move ${name} to Trash?`} hint="The Document and its other Versions stay. You can restore it from Trash." onClose={onClose}>
                     <ConfirmTrash url={`/versions/${id}/trash`} problemKey="version" onClose={onClose} />
                 </InPlace>
             )}
         </>
+    );
+}
+
+/** Their password first, and then the browser saves what comes. */
+function EvidencePack({ address, onClose }: { address: string; onClose: () => void }) {
+    const reentry = useReentry();
+    const [busy, setBusy] = useState(false);
+    const [problem, setProblem] = useState<string | null>(null);
+    const confirm = useRef<HTMLButtonElement>(null);
+
+    useEffect(() => confirm.current?.focus(), []);
+
+    function make() {
+        setProblem(null);
+        router.post(address, {}, {
+            preserveScroll: true,
+            preserveState: true,
+            onStart: () => setBusy(true),
+            onFinish: () => setBusy(false),
+            onSuccess: () => {
+                window.location.assign(`${address}/download`);
+                onClose();
+            },
+            onError: (errors) => {
+                if (!reentry.askIfNeeded(errors, make)) setProblem('It could not be made. Try again.');
+            },
+        });
+    }
+
+    return (
+        <div className="grid gap-3">
+            <p className="max-w-prose text-sm text-muted-foreground">What it is worth as evidence is for the court to decide. Making it is recorded in the Activity log.</p>
+            <FieldError message={problem ?? undefined} />
+            <div className="flex flex-wrap gap-2">
+                <Button ref={confirm} disabled={busy} onClick={make}>{busy ? 'Making…' : 'Download evidence pack'}</Button>
+                <Button variant="ghost" disabled={busy} onClick={onClose}>Cancel</Button>
+            </div>
+            {reentry.dialog}
+        </div>
     );
 }
 

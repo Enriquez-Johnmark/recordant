@@ -210,6 +210,11 @@ fn what_happens_to_a_document_is_one_plain_sentence() {
             "Maria downloaded the searchable copy of v2",
         ),
         (
+            "document.evidence_packed",
+            Value::Null,
+            "Maria made the evidence pack of v2",
+        ),
+        (
             "document.permanently_deleted",
             json!({ "category": "disposal" }),
             "Maria deleted it permanently",

@@ -685,6 +685,8 @@ pub struct Can {
     /// Have its text read again (W4.3): for a company admin who manages the
     /// Folder. The page says so; nothing here knows who is one.
     pub read_again: bool,
+    /// Make its evidence pack (W11.5), if their role downloads and exports.
+    pub evidence: bool,
 }
 
 impl Can {
@@ -702,6 +704,7 @@ impl Can {
             label: manages || (draft && level >= Level::Contribute),
             trash: (manages || (draft && own && level >= Level::Contribute)) && !official && others,
             read_again: false,
+            evidence: manages,
         }
     }
 }

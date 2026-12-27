@@ -1,0 +1,41 @@
+DRAFT, NOT TO BE SIGNED AS IT IS. For your lawyer to change and finish: every blank is to be filled in, and every sentence must be true of what the person signing knows.
+
+REPUBLIC OF THE PHILIPPINES )
+______________________________ ) S.S.
+
+# AFFIDAVIT OF THE CUSTODIAN OF RECORDS
+
+I, ______________________________, of legal age, with office at ______________________________, after having been sworn in accordance with law, state:
+
+1. I am the ______________________________ of {company} (the "Company"). It is part of my work to keep its records, and I know how they are made and kept.
+
+2. The Company keeps its electronic records in Recordant, a document management system, and does so in the usual and ordinary course of its business.
+
+3. One of these records is "{title}", Version {number}. It is an electronic file named "{file}", of {size} bytes. It was put in Recordant on {added} by {by}.
+
+4. [For a scan: The file was made by scanning a paper document on ______________. I compared it with that paper on ______________, and it reproduces it accurately. The paper is kept at ______________________________.]
+
+5. When the file was put in Recordant, its SHA-256 was worked out. This is a number worked out from every byte of a file, by which a changed file can be told from an unchanged one. It is {sha256}.
+
+6. {checks}
+
+7. The file attached as Annex "A" has the same SHA-256. I worked it out myself on ______________.
+
+8. Annex "B" is what the system's Activity log says of this record, as printed on {made}. The system makes these entries itself, at the time of each event.
+
+9. I state this to attest to the truth of the above, and for use in ______________________________.
+
+IN WITNESS WHEREOF, I have signed this on ______________ at ______________________________.
+
+______________________________
+Affiant
+
+SUBSCRIBED AND SWORN to before me on ______________ at ______________________________, the affiant having shown me as competent evidence of identity ______________________________, issued on ______________ at ______________________________.
+
+______________________________
+Notary Public
+
+Doc. No. ______
+Page No. ______
+Book No. ______
+Series of ______

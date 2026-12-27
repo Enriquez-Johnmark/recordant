@@ -257,6 +257,17 @@ pub fn routes(route: &mut Router) {
                         "/documents/{document}/versions/{number}/searchable-copy/download",
                         versions::download_copy,
                     );
+                    // The evidence pack (W11.5, D-214), for whoever manages the
+                    // Folder with a role that downloads and exports. The first
+                    // takes the proof of their password.
+                    route.post(
+                        "/documents/{document}/versions/{number}/evidence-pack",
+                        versions::open_pack,
+                    );
+                    route.get(
+                        "/documents/{document}/versions/{number}/evidence-pack/download",
+                        versions::download_pack,
+                    );
 
                     // Trash (W2.10, D-155): moving a Document or one Version
                     // there and back; deleting it permanently is for admins, with

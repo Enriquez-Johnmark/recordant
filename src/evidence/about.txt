@@ -1,0 +1,23 @@
+ABOUT THE FILE
+
+Company:            {company}
+Document:           {title}
+Document type:      {kind}
+Folder:             {folder}
+Our number for it:  {document}
+Version:            {number} ({state})
+
+File name:          {file}
+File type:          {media_type}
+Size:               {size} bytes
+SHA-256:            {sha256}
+
+Put in Recordant:   {added}
+By:                 {by}
+Digital signature:  {signature}
+Virus check:        {viruses}
+Paper original:     {paper}
+
+Compared with its SHA-256 since then: {checked}
+
+Times are Philippine time.

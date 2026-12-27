@@ -19,6 +19,7 @@ pub mod digests;
 pub mod document_list;
 pub mod document_types;
 pub mod duplicates;
+pub mod evidence;
 pub mod export;
 pub mod exports;
 pub mod factors;

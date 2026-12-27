@@ -83,6 +83,7 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("document.viewed", Kind::Access),
     ("document.downloaded", Kind::Access),
     ("document.copy_downloaded", Kind::Access),
+    ("document.evidence_packed", Kind::Access),
     ("activity.exported", Kind::Access),
     ("company.exported", Kind::Access),
     ("company.export_asked", Kind::Access),
@@ -431,6 +432,7 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
         "document.copy_downloaded" => {
             Said::did(format!("downloaded the searchable copy of {version}"))
         }
+        "document.evidence_packed" => Said::did(format!("made the evidence pack of {version}")),
         "version.added" => Said::did(format!(
             "added {version}{}",
             place("from", text(&values["filename"]))
