@@ -217,7 +217,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "SELECT grantee || ' ' || table_name || ': ' || string_agg(privilege_type, ',' ORDER BY privilege_type) AS v
          FROM information_schema.role_table_grants
          WHERE table_schema = 'public'
-           AND grantee IN ('PUBLIC', 'recordant_app', 'recordant_worker', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain')
+           AND grantee IN ('PUBLIC', 'recordant_app', 'recordant_worker', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain', 'recordant_copy')
          GROUP BY grantee, table_name
          ORDER BY 1",
     )
@@ -304,6 +304,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_chain activity_chain: INSERT,SELECT".to_owned(),
         "recordant_chain activity_log: SELECT".to_owned(),
         "recordant_chain activity_payloads: SELECT".to_owned(),
+        // Reads a row of the Security log until its copy is kept (W5.5).
+        "recordant_copy security_copies_due: DELETE,INSERT,SELECT".to_owned(),
+        "recordant_copy security_log: SELECT".to_owned(),
         "recordant_purge activity_chain: DELETE,SELECT".to_owned(),
         "recordant_purge activity_log: DELETE,SELECT".to_owned(),
         // Blanks a payload on a client's instruction (D-061, D-147).
@@ -324,6 +327,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge original_files: DELETE,SELECT".to_owned(),
         "recordant_purge projects: DELETE,SELECT".to_owned(),
         "recordant_purge saved_filters: DELETE,SELECT".to_owned(),
+        "recordant_purge security_copies_due: SELECT".to_owned(),
         // Only rows past their 2 years, by policy and trigger (W5.5, D-168).
         "recordant_purge security_log: DELETE".to_owned(),
         "recordant_purge sensitivity_folders: DELETE,SELECT".to_owned(),
@@ -468,11 +472,12 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     );
 
     // The Security log's rows are added without their time, which is the
-    // database's own, and only that time is read, to delete by (W5.5).
+    // database's own, and only that time is read, to delete by, with the id
+    // to see whether there is a copy (W5.5).
     let security_columns = strings(
         r"SELECT grantee || ' ' || column_name || ': ' || string_agg(privilege_type, ',' ORDER BY privilege_type) AS v
          FROM information_schema.column_privileges
-         WHERE table_name = 'security_log' AND grantee LIKE 'recordant\_%'
+         WHERE table_name = 'security_log' AND grantee LIKE 'recordant\_%' AND grantee <> 'recordant_copy'
          GROUP BY grantee, column_name
          ORDER BY 1",
     )
@@ -489,6 +494,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "recordant_app other_company_id: INSERT",
             "recordant_app reason: INSERT",
             "recordant_app subject_user_id: INSERT",
+            "recordant_purge id: SELECT",
             "recordant_purge occurred_at: SELECT",
         ]
     );
@@ -730,6 +736,10 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "purge_trashed_document(character varying,boolean)",
             "purge_trashed_version(character varying,boolean)",
             "security_add(character varying,text,bigint,bigint,character varying,character varying,text,inet,text)",
+            // Copying it outside: what has no copy yet, and no more (W5.5).
+            "security_copy_waits(timestamp with time zone)",
+            "security_rows_copied(text)",
+            "security_rows_to_copy()",
             // The same kind of check for a typed text (W2.6).
             "text_is_tidy(text,integer)",
             "type_detail_fits(text,text[],jsonb)",
@@ -854,7 +864,7 @@ async fn roles_have_no_special_powers(_app: Application) -> laravel::Result<()> 
                                         OR (rolcanlogin AND rolname NOT IN ('recordant_app', 'recordant_worker'))
                                    THEN ' TOO POWERFUL' ELSE ' ok' END AS v
          FROM pg_roles
-         WHERE rolname IN ('recordant_app', 'recordant_worker', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain')
+         WHERE rolname IN ('recordant_app', 'recordant_worker', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain', 'recordant_copy')
          ORDER BY 1",
     )
     .await?;
@@ -865,6 +875,7 @@ async fn roles_have_no_special_powers(_app: Application) -> laravel::Result<()> 
             "recordant_app: ok",
             "recordant_chain: ok",
             "recordant_console: ok",
+            "recordant_copy: ok",
             "recordant_lookup: ok",
             "recordant_purge: ok",
             "recordant_worker: ok"

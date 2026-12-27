@@ -12,8 +12,16 @@ use laravel::str::{self, Ulid};
 use laravel::testing::prelude::*;
 use support::security::rows;
 
-/// A row of the Security log as old as `age` says.
+/// A row of the Security log as old as `age` says, with its copy outside.
 async fn aged(event: &str, age: &str) -> laravel::Result<Ulid> {
+    let id = not_copied(event, age).await?;
+    db::query!("DELETE FROM security_copies_due WHERE id = {id}")
+        .delete()
+        .await?;
+    Ok(id)
+}
+
+async fn not_copied(event: &str, age: &str) -> laravel::Result<Ulid> {
     let id = str::ulid();
     db::query!(
         "INSERT INTO security_log (id, event, occurred_at)
@@ -84,6 +92,27 @@ async fn only_what_is_past_two_years_goes(app: Application) -> laravel::Result<(
         .scalar()
         .await?;
     assert_eq!(entries, Some(1), "the Activity log keeps every entry");
+    Ok(())
+}
+
+/// A row whose copy outside the database is not kept yet stays, however old
+/// it is (D-168, D-198).
+#[laravel::test]
+async fn a_row_without_its_copy_stays(app: Application) -> laravel::Result<()> {
+    aged("test.copied", "3 years").await?;
+    not_copied("test.not_copied", "3 years").await?;
+    app.command("security:forget-old")
+        .await
+        .assert_output_contains("Deleted 1 Security log row older than 2 years.");
+    let left = ["security_log.old_rows_deleted", "test.not_copied"];
+    assert_eq!(events().await?, left);
+    // The database refuses it too, whoever deletes.
+    let error = refusal(
+        "recordant_purge",
+        "DELETE FROM security_log WHERE occurred_at < now() - interval '2 years'",
+    )
+    .await;
+    assert!(error.contains("security_copies_due"), "{error}");
     Ok(())
 }
 

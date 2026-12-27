@@ -239,6 +239,13 @@ fn web_server(config: &Config, asked: &mut Asked) {
         "DIGESTS_ACCESS_KEY_ID and DIGESTS_SECRET_ACCESS_KEY must be set: without them nothing outside the database shows that an Activity log was changed.",
     );
     asked.wrong(
+        !has_key(
+            storage.security_key.as_ref(),
+            storage.security_secret.as_ref(),
+        ),
+        "SECURITY_ACCESS_KEY_ID and SECURITY_SECRET_ACCESS_KEY must be set: the Security log would have no copy outside the database.",
+    );
+    asked.wrong(
         config.section::<Alerts>().to.is_empty(),
         "ALERTS_TO must hold our own addresses: nobody would know that files wait, or that the virus scanner is down.",
     );

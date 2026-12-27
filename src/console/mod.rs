@@ -32,6 +32,12 @@ fn schedule(schedule: &mut Schedule) {
         .command("uploads:clear")
         .daily_at("20:20")
         .on_one_runner();
+    // W5.5, D-198.
+    schedule
+        .command("security:copy")
+        .every_minute()
+        .without_overlapping()
+        .on_one_runner();
     // 02:20 in Manila (W5.5, D-168).
     schedule
         .command("security:forget-old")

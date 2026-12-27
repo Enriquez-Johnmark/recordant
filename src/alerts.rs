@@ -77,6 +77,8 @@ pub enum Kind {
     LogChanged,
     /// An Activity log was not checked, or its digest not kept (W5.2).
     LogUnchecked,
+    /// Rows of our Security log have no copy outside the database (W5.5).
+    SecurityLogWaits,
 }
 
 /// What [`look`] sees to, every minute.
@@ -100,6 +102,7 @@ impl Kind {
             Self::ChecksLate => "checks_late",
             Self::LogChanged => "log_changed",
             Self::LogUnchecked => "log_unchecked",
+            Self::SecurityLogWaits => "security_log_waits",
         }
     }
 
@@ -134,6 +137,10 @@ impl Kind {
                 "An Activity log could not be checked",
                 "The nightly check of at least one company's Activity log did not finish, or its fingerprint could not be kept outside the database. Run the command activity:verify --keep: it says for which company, and why.",
             ),
+            Self::SecurityLogWaits => (
+                "The Security log is not being copied",
+                "At least one row of our Security log has waited more than 15 minutes for its copy outside the database. Run the command security:copy: it says why.",
+            ),
         }
     }
 
@@ -147,6 +154,7 @@ impl Kind {
             Self::ChecksLate => "Stored files are being checked again",
             Self::LogChanged => "Every Activity log is as it was written again",
             Self::LogUnchecked => "Every Activity log was checked again",
+            Self::SecurityLogWaits => "The Security log is being copied again",
         }
     }
 }
@@ -238,6 +246,25 @@ pub async fn look_at_activity_logs(
         .filter_map(|(is, kind)| is.then_some(kind))
         .collect();
     compare(to, &OF_ACTIVITY_LOGS, &wrong).await
+}
+
+/// The same for the copy of our Security log (W5.5, D-198). The scheduler
+/// runs this every minute.
+///
+/// # Errors
+///
+/// As [`look`].
+pub async fn look_at_the_security_log(to: &Recipients) -> laravel::Result<()> {
+    let since = laravel::now().timestamp().as_second() - LONGEST_WAIT;
+    let waits: Option<bool> = db::query!("SELECT security_copy_waits(to_timestamp({since}))")
+        .scalar()
+        .await?;
+    let wrong: &[Kind] = if waits == Some(true) {
+        &[Kind::SecurityLogWaits]
+    } else {
+        &[]
+    };
+    compare(to, &[Kind::SecurityLogWaits], wrong).await
 }
 
 async fn compare(to: &Recipients, kinds: &[Kind], wrong: &[Kind]) -> laravel::Result<()> {

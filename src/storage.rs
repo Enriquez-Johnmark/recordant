@@ -81,6 +81,17 @@ pub struct Storage {
     #[env("DIGESTS_SECRET_ACCESS_KEY")]
     pub digests_secret: Option<String>,
 
+    /// The copy of our Security log (W5.5, D-198).
+    #[env("SECURITY_BUCKET", default = "recordant-security")]
+    pub security_bucket: String,
+
+    /// The web server's: it adds to the copy, and nothing else.
+    #[env("SECURITY_ACCESS_KEY_ID")]
+    pub security_key: Option<String>,
+
+    #[env("SECURITY_SECRET_ACCESS_KEY")]
+    pub security_secret: Option<String>,
+
     /// Size of each uploaded part in MiB (S3's minimum is 5).
     #[env("UPLOAD_PART_MIB", default = 8)]
     pub part_mib: i64,
@@ -171,6 +182,19 @@ impl Storage {
             "digests",
             self.digests_key.as_deref(),
             self.digests_secret.as_deref(),
+        )
+    }
+
+    /// Client for the copy of our Security log (W5.5).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when this process has no such keys.
+    pub fn security(&self) -> laravel::Result<Client> {
+        self.client(
+            "security",
+            self.security_key.as_deref(),
+            self.security_secret.as_deref(),
         )
     }
 

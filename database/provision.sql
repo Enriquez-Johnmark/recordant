@@ -19,8 +19,8 @@
 --   `cargo run -- db:check-login --worker` verifies this.
 -- - recordant_purge (permanent delete, W2.10), recordant_lookup,
 --   recordant_console (the staff console's functions, W1.1) and
---   recordant_chain (the Activity log's hash chain, W5.1), which never log
---   in.
+--   recordant_chain (the Activity log's hash chain, W5.1) and recordant_copy
+--   (the Security log's copy, W5.5), which never log in.
 --
 -- The administrator needs CREATEROLE and CREATEDB, not SUPERUSER: managed
 -- PostgreSQL gives nobody that.
@@ -37,7 +37,7 @@ SELECT format('CREATE ROLE %I LOGIN', name)
 FROM unnest(ARRAY['recordant_app', 'recordant_worker']) AS name
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = name) \gexec
 SELECT format('CREATE ROLE %I', name)
-FROM unnest(ARRAY['recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain']) AS name
+FROM unnest(ARRAY['recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain', 'recordant_copy']) AS name
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = name) \gexec
 
 -- Takes away every power these roles should not have. Only what is wrong is
@@ -55,7 +55,7 @@ CROSS JOIN LATERAL (VALUES
     ('NOLOGIN', r.rolname NOT IN (:'owner', 'recordant_app', 'recordant_worker') AND r.rolcanlogin)
 ) AS power (taken, wrong)
 WHERE power.wrong
-  AND r.rolname IN (:'owner', 'recordant_app', 'recordant_worker', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain') \gexec
+  AND r.rolname IN (:'owner', 'recordant_app', 'recordant_worker', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain', 'recordant_copy') \gexec
 
 -- What the app was told is saved is on the disk: a server may be set to answer
 -- before that (OVHcloud's managed PostgreSQL is), and a crash would then lose
@@ -66,13 +66,14 @@ ALTER ROLE recordant_worker SET synchronous_commit = on;
 
 -- The owner hands the sign-in lookup functions to recordant_lookup, the
 -- staff console's functions to recordant_console, permanent delete's to
--- recordant_purge and the hash chain's to recordant_chain, during
--- migrations, so it may switch to those roles, but does not inherit their
--- policies.
+-- recordant_purge, the hash chain's to recordant_chain and the Security
+-- log's copy's to recordant_copy, during migrations, so it may switch to
+-- those roles, but does not inherit their policies.
 GRANT recordant_lookup TO :"owner" WITH INHERIT FALSE, SET TRUE;
 GRANT recordant_console TO :"owner" WITH INHERIT FALSE, SET TRUE;
 GRANT recordant_purge TO :"owner" WITH INHERIT FALSE, SET TRUE;
 GRANT recordant_chain TO :"owner" WITH INHERIT FALSE, SET TRUE;
+GRANT recordant_copy TO :"owner" WITH INHERIT FALSE, SET TRUE;
 
 -- An administrator who is no superuser must belong to the owner to give it a
 -- database and set who may connect. Taken back at the end.

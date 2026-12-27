@@ -97,14 +97,14 @@ iam.put_user_policy(
 iam.create_access_key(UserName="tests-quarantine")
 # Someone who may do more with the digests than we ever may (W5.2), so that
 # what stops them is the lock itself.
-everything = ["ListBucketVersions", "GetBucketObjectLockConfiguration", "PutObject", "GetObject", "DeleteObject"]
+everything = ["ListBucket", "ListBucketVersions", "GetBucketObjectLockConfiguration", "PutObject", "GetObject", "DeleteObject"]
 everything += ["DeleteObjectVersion", "BypassGovernanceRetention"]
 iam.create_user(UserName="tests-digests")
 iam.put_user_policy(
     UserName="tests-digests",
     PolicyName="storage",
     PolicyDocument=json.dumps(
-        storage_layout.policy({f"{name}{of}": everything for name in ("recordant-digests", "recordant-ledger") for of in ("", "/*")})
+        storage_layout.policy({f"{name}{of}": everything for name in ("recordant-digests", "recordant-ledger", "recordant-security") for of in ("", "/*")})
     ),
 )
 iam.create_access_key(UserName="tests-digests")

@@ -40,6 +40,8 @@ fn web() -> Application {
             ("ORIGINALS_READ_SECRET_ACCESS_KEY", "dev-web-originals"),
             ("DIGESTS_ACCESS_KEY_ID", "dev-web-digests"),
             ("DIGESTS_SECRET_ACCESS_KEY", "dev-web-digests"),
+            ("SECURITY_ACCESS_KEY_ID", "dev-web-security"),
+            ("SECURITY_SECRET_ACCESS_KEY", "dev-web-security"),
         ])
         .create()
 }
@@ -185,10 +187,11 @@ async fn may_do_nothing_in(client: &Client, bucket: &str, except: &[&str]) {
     }
 }
 
-const OTHERS: [&str; 4] = [
+const OTHERS: [&str; 5] = [
     "recordant-derived",
     "recordant-exports",
     "recordant-digests",
+    "recordant-security",
     "recordant-ledger",
 ];
 
@@ -210,15 +213,21 @@ async fn the_web_apps_keys_start_uploads_read_checked_files_and_nothing_else(
     for bucket in OTHERS {
         may_do_nothing_in(&reader, bucket, &[]).await;
     }
-    // It adds a digest and lists them, and can take none away (W5.2).
-    let digests = storage.digests()?;
-    for bucket in [ORIGINALS, QUARANTINE].into_iter().chain(OTHERS) {
-        let may: &[&str] = if bucket == "recordant-digests" {
-            &["put", "start", "versions"]
-        } else {
-            &[]
-        };
-        may_do_nothing_in(&digests, bucket, may).await;
+    // It adds a digest and lists them (W5.2), adds to the Security log's
+    // copy (W5.5), and can take nothing away.
+    let (digests, security) = (storage.digests()?, storage.security()?);
+    for (key, its, may) in [
+        (
+            &digests,
+            "recordant-digests",
+            &["put", "start", "versions"][..],
+        ),
+        (&security, "recordant-security", &["put", "start"]),
+    ] {
+        for bucket in [ORIGINALS, QUARANTINE].into_iter().chain(OTHERS) {
+            let may = if bucket == its { may } else { &[] };
+            may_do_nothing_in(key, bucket, may).await;
+        }
     }
     let key = storage.quarantine()?;
     may_do_nothing_in(&key, ORIGINALS, &[]).await;

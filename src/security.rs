@@ -20,6 +20,7 @@
 //! write is reported ([`record_or_report`]). Named ops staff read the log
 //! with a database query.
 
+use aws_sdk_s3::types::ChecksumAlgorithm;
 use laravel::context;
 use laravel::db;
 use laravel::str::{self, Ulid};
@@ -28,6 +29,7 @@ use crate::abilities::Ability;
 use crate::access::Level;
 use crate::activity::Origin;
 use crate::chain::Break;
+use crate::storage::{Storage, s3_error};
 
 /// The context key for the request's origin; hidden, so log lines do not
 /// carry the IP address.
@@ -466,6 +468,55 @@ pub async fn forget_old() -> laravel::Result<i64> {
         .scalar()
         .await?;
     Ok(gone.unwrap_or(0))
+}
+
+#[derive(db::FromRow)]
+struct Due {
+    id: String,
+    content: String,
+}
+
+/// Keep a copy of every row that has none yet outside the database, and say
+/// how many there were (W5.5, D-102, D-198). One file for up to a thousand
+/// rows, a line for each. After a failure a row may be in two files.
+///
+/// # Errors
+///
+/// Returns the database's or the storage's error; what has no copy then
+/// gets one from the next run.
+pub async fn copy_outside(storage: &Storage) -> laravel::Result<usize> {
+    let mut copied = 0;
+    loop {
+        let rows = db::query!("SELECT id, content FROM security_rows_to_copy()")
+            .select_as::<Due>()
+            .await?;
+        let (Some(first), Some(last)) = (rows.first(), rows.last()) else {
+            return Ok(copied);
+        };
+        let day = laravel::now().timestamp().strftime("%Y-%m-%d");
+        let name = format!("{day}/{}-{}.jsonl", first.id, last.id);
+        let lines: String = rows
+            .iter()
+            .map(|row| format!("{}\n", row.content))
+            .collect();
+        storage
+            .security()?
+            .put_object()
+            .bucket(&storage.security_bucket)
+            .key(name)
+            .content_type("application/x-ndjson")
+            .checksum_algorithm(ChecksumAlgorithm::Sha256)
+            .body(lines.into_bytes().into())
+            .send()
+            .await
+            .map_err(s3_error)?;
+        let ids: Vec<&str> = rows.iter().map(|row| row.id.as_str()).collect();
+        let ids = ids.join(",");
+        db::query!("SELECT security_rows_copied({ids})")
+            .statement()
+            .await?;
+        copied += rows.len();
+    }
 }
 
 /// Add an event whose outcome must stand whether or not it is logged: a

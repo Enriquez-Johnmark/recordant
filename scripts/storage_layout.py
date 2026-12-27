@@ -23,6 +23,8 @@ BUCKETS = {
     "recordant-exports": {"expire": 7},
     # Fingerprints of the Activity log (W5.2), kept 10 years (D-062).
     "recordant-digests": {"versions": True, "lock": {"Years": 10}},
+    # The copy of our Security log (W5.5, D-102), kept as long as the log.
+    "recordant-security": {"versions": True, "expire": 731, "old_versions": DAYS_TO_UNDO},
     # What was permanently deleted (W7.4), locked 120 days (D-100).
     "recordant-ledger": {"versions": True, "lock": {"Days": 120}},
 }
@@ -50,6 +52,9 @@ KEYS = {
         "recordant-digests": ["ListBucketVersions", "GetBucketObjectLockConfiguration"],
         "recordant-digests/*": ["PutObject"],
     },
+    # Adds to the copy of the Security log, and can neither read nor remove
+    # any of it (W5.5, D-198).
+    "web-security": {"recordant-security/*": ["PutObject"]},
     "worker-originals": {
         # Also reads how long the bucket keeps what is removed.
         "recordant-originals": [

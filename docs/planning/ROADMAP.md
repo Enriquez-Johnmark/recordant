@@ -102,7 +102,7 @@ These come from decisions and are not repeated on each item.
 | 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | Done: W2.1–W2.13 |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | In progress: open since 2026-12-23, on free tools (D-187). What needs real AWS storage, a separate server or staging waits |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
-| 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1, W5.3 and W5.4 are done, W5.2 but for real storage, and the retention half of W5.5) |
+| 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1, W5.3, W5.4 and W5.5 are done, and W5.2 but for real storage) |
 | 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | In progress (W6.1 and W6.2 are done, before Stage 3 by the owner's choice; W6.4 is done; W6.3 is built except its search filters, which wait for W4.6) |
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice) |
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
@@ -290,7 +290,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W5.2](#w52--log-digest-and-nightly-verification) | Log digest and nightly verification | F5.8 | W5.1, W3.1 | Partly done |
 | [W5.3](#w53--fixity-checks) | Fixity checks | F5.9 | W3.3 | Done |
 | [W5.4](#w54--activity-page) | Activity page | F5.10 | W2.4, W2.9 | Done |
-| [W5.5](#w55--security-log-copy-and-retention) | Security log copy and retention | F5.11, F5.12 | W1.10 | Partly done |
+| [W5.5](#w55--security-log-copy-and-retention) | Security log copy and retention | F5.11, F5.12 | W1.10 | Done |
 | [W5.6](#w56--tamper-evident-claim-gate) | "Tamper-evident" claim gate | F5.13 | W5.1, W5.2 | Pending |
 
 ### Stage 6 — Contacts, Projects and Links
@@ -1521,7 +1521,7 @@ Goal: a tamper-evident log and fixity checks. The log writer itself was built in
 
 #### W5.5 — Security log copy and retention
 
-**Status:** Partly done (retention is built, before Stage 3, by the owner's choice; the outside copy waits for CT-08) · **Features:** F5.11, F5.12 · **Decisions:** D-062, D-102, D-168 · **Depends on:** W1.10
+**Status:** Done, 2026-12-27, on the stand-in for S3; the bucket on AWS comes with an account (CT-08, D-187) · **Features:** F5.11, F5.12 · **Decisions:** D-062, D-102, D-168, D-198 · **Depends on:** W1.10
 
 **Objective:** The Security log survives even if the database is lost or tampered with, and every log is kept for the agreed time.
 
@@ -1531,10 +1531,10 @@ Goal: a tamper-evident log and fixity checks. The log writer itself was built in
 - The Security log's write-once trigger lets the purge role delete rows older than 2 years and nothing newer (D-148); today it refuses every delete.
 
 **Acceptance criteria**
-- [ ] A Security log entry appears in the outside store within 2 minutes.
+- [x] A Security log entry appears in the outside store within 2 minutes (`every_row_is_copied_within_a_minute`, `a_long_backlog_goes_in_one_run`, and we are told when it does not: `what_cannot_be_copied_waits_and_is_told`).
 - [x] Retention jobs remove only what is past its period (test with rows of every age: the period runs on the database's clock). Tests: `only_what_is_past_two_years_goes`, `nobody_can_shorten_the_period`.
 
-**Built:** `security:forget-old`, every night at 02:20 in Manila, deletes Security log rows past 2 years; the period is in the database (migration 0042), whose trigger refuses anything newer. The daily log files keep 30 days (`LOG_DAILY_DAYS`). **Left:** the copy outside the database, after which a row is deleted here only once its copy is confirmed, and the 10 years of the digests, which come with W5.2.
+**Built:** `security:forget-old`, every night at 02:20 in Manila, deletes Security log rows past 2 years; the period is in the database (migration 0042), whose trigger refuses anything newer. The daily log files keep 30 days (`LOG_DAILY_DAYS`). `security:copy`, every minute, copies new rows to storage outside the database (migration 0055), and a row is deleted here only once its copy is stored. The digests' 10 years are their bucket's lock (W5.2).
 
 **Tests:** job tests; infrastructure check.
 

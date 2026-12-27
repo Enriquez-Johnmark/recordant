@@ -74,7 +74,7 @@ admin -c "CREATE ROLE $PROVISIONER LOGIN CREATEROLE CREATEDB PASSWORD '$PROVISIO
 # give the administrator the hold on them that it has on those it creates.
 admin <<SQL
 SELECT format('GRANT %I TO $PROVISIONER WITH ADMIN TRUE, INHERIT FALSE, SET FALSE', rolname) FROM pg_roles
-WHERE rolname IN ('recordant_app', 'recordant_worker', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain') \gexec
+WHERE rolname IN ('recordant_app', 'recordant_worker', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain', 'recordant_copy') \gexec
 SQL
 provisioner -c "CREATE ROLE $OWNER LOGIN PASSWORD '$OWNER'"
 provision() { provisioner -v owner="$OWNER" -v database="$DB" -f database/provision.sql >/dev/null; }
@@ -249,6 +249,7 @@ refused_as_app "no company is set" "SELECT count(*) FROM memberships"
 refused_as_app "permission denied to set role" "SET ROLE $OWNER"
 refused_as_app "permission denied to set role" "SET ROLE recordant_console"
 refused_as_app "permission denied to set role" "SET ROLE recordant_chain"
+refused_as_app "permission denied to set role" "SET ROLE recordant_copy"
 refused_as_app "permission denied to set role" "SET ROLE recordant_purge"
 refused_as_app "must be owner of table" "ALTER TABLE memberships NO FORCE ROW LEVEL SECURITY"
 refused_as_app "permission denied for table companies" "INSERT INTO companies (id, name, slug) VALUES ('01KC0000000000000000000XYZ', 'x', 'x')"
