@@ -91,6 +91,7 @@ async fn a_search_is_answered_on_its_page(app: Application) -> laravel::Result<(
             })
         )
     );
+    assert_eq!(answer["documents"][0]["folder"], json!("Contracts"));
     assert_eq!(answer["asked"]["text"], json!("rent due"));
     assert_eq!(
         answer["folders"],

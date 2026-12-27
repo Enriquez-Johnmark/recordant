@@ -65,6 +65,26 @@ fn another_program_reads_it() {
     );
 }
 
+/// So that a program from before ZIP64 opens it, and knows the names are
+/// UTF-8.
+#[test]
+fn a_small_one_asks_for_nothing_new() {
+    let mut zip = begun();
+    zip.start("a", false).expect("start");
+    assert_eq!(zip.waiting(), 31, "the start of the file is there to take");
+    zip.end().expect("end");
+    zip.finish().expect("finish");
+    let zip = zip.take();
+    let at = |part: &[u8]| zip.windows(part.len()).position(|bytes| bytes == part);
+    let line = &zip[at(b"PK\x01\x02").expect("its list")..];
+    // Made on Unix, by one that knows 4.5; 2.0 reads it.
+    assert_eq!(line[4..8], [45, 3, 20, 0]);
+    // Names are UTF-8, and sizes follow the file.
+    assert_eq!(line[8..10], [0b1000, 0b1000]);
+    assert_eq!(line[30..32], [0, 0], "nothing about ZIP64");
+    assert_eq!(at(b"PK\x06\x06"), None);
+}
+
 #[test]
 fn it_may_hold_very_many_files() {
     let place = tempfile::tempdir().expect("a folder");

@@ -795,6 +795,12 @@ async fn a_mistake_is_answered_with_what_was_meant(_app: Application) -> laravel
     }
     // Nothing is guessed at when there is something.
     assert_eq!(meant(jose, words("meralco")).await?, (1, None));
+    // From an address with a page that is not there.
+    let further = Asked {
+        page: Some(3),
+        ..words("meralko")
+    };
+    assert_eq!(meant(jose, further).await?, (0, Some("meralco".to_owned())));
     // What it offers finds something with the same filters.
     let elsewhere = Asked {
         folder: Some(office.payroll),
