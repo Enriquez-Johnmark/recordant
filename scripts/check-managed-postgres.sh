@@ -403,7 +403,7 @@ fi
 wait "$first"
 grep -q "the last Version not in Trash stays" <<<"$out" || { echo "The second move to Trash was refused for the wrong reason: $out" >&2; exit 1; }
 # Without its entry for the ledger outside, nothing goes for good (W7.4).
-NOTED="INSERT INTO deletions_due (company_id, id, kind, item_id, category) SELECT app_company_id(), new_ulid(), 'document', '$DOC2', 'clean_up'; "
+NOTED="INSERT INTO deletions_due (company_id, id, kind, item_id, category) VALUES ('$ACME', '01KC0000000000000000000DV1', 'document', '$DOC2', 'clean_up'); "
 purge() { in_acme -c "${1-$NOTED}SELECT storage_key FROM purge_trashed_document('$DOC2', false)"; }
 if out=$(purge 2>&1); then
   echo "A Document that is not in Trash was deleted permanently." >&2
