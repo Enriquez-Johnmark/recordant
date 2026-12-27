@@ -218,7 +218,8 @@ async function signIn(p, email) {
   await admin.fill('#version-note', 'Signed by both'); await shot(admin, '10-mark'); await accessible(admin, 'the Mark Official form');
   await admin.getByRole('button', { name: 'Mark Official', exact: true }).click(); await said(admin, 'Version marked Official.');
   await has(admin, 'Official: v2', 'Version 2 is the Official one'); await has(admin, 'Note: Signed by both', 'with the note');
-  check(await admin.evaluate(() => document.activeElement?.tagName) === 'H1', 'its button is gone, so focus goes to the title');
+  // The form gives the focus back once it has faded out.
+  check(await admin.waitForFunction(() => document.activeElement?.tagName === 'H1', null, { timeout: 5000 }).then(() => true, () => false), 'its button is gone, so focus goes to the title');
   await open(vera, lease); await has(panel(vera, 'Official Version'), 'v2 · Rev C', 'and Vera sees it');
   await admin.getByRole('button', { name: 'Withdraw, v2' }).click();
   const withdraw = admin.getByRole('region', { name: 'Withdraw v2' });
