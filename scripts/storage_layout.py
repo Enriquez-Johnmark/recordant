@@ -68,8 +68,9 @@ KEYS = {
     "web-security": {"recordant-security/*": ["PutObject"]},
     # Gives a searchable copy to someone who may download it (W9.5, D-213).
     "web-derived": {"recordant-derived/*": ["GetObject"]},
-    # Adds and removes them, and lists them to find what no row names. It has
-    # no need to read one.
+    # Adds and removes them, and lists them to find what no row names. It reads
+    # an unlocked copy, which stands in for its file in all that is made of it
+    # (W14.7, D-219).
     "worker-derived": {
         "recordant-derived": ["ListBucket"],
         "recordant-derived/*": ["GetObject", "PutObject", "DeleteObject"],

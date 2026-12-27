@@ -264,8 +264,9 @@ async fn each_of_the_workers_keys_is_for_one_bucket(_app: Application) -> larave
     }
     let storage = storage();
     let (unchecked, checked) = (storage.quarantine()?, storage.originals()?);
-    // It removes an export that was withdrawn (W9.6), adds and removes
-    // searchable copies (W9.5), and can read neither.
+    // It removes an export that was withdrawn (W9.6), which it can't read,
+    // and adds and removes searchable copies (W9.5) and unlocked ones, which
+    // it reads instead of their files (W14.7).
     let (exports, derived) = (storage.exports()?, storage.derived()?);
     for bucket in [ORIGINALS, QUARANTINE].into_iter().chain(OTHERS) {
         let may: &[_] = if bucket == "recordant-exports" {
@@ -275,7 +276,7 @@ async fn each_of_the_workers_keys_is_for_one_bucket(_app: Application) -> larave
         };
         may_do_nothing_in(&exports, bucket, may).await;
         let may: &[_] = if bucket == "recordant-derived" {
-            &["put", "start", "delete", "list"]
+            &["put", "start", "get", "delete", "list"]
         } else {
             &[]
         };

@@ -506,6 +506,15 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     assert_eq!(
         text_columns,
         [
+            "INSERT unlockings.asked_at",
+            "INSERT unlockings.asked_by",
+            "INSERT unlockings.company_id",
+            "INSERT unlockings.reason",
+            "INSERT unlockings.sealed",
+            "INSERT unlockings.state",
+            "INSERT unlockings.told_at",
+            "INSERT unlockings.version_id",
+            "INSERT unlockings.virus",
             // That a page's words have places, for a searchable copy (W9.5).
             "SELECT page_places.company_id",
             "SELECT page_places.page",
