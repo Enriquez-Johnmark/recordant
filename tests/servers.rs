@@ -3,6 +3,9 @@
 
 mod support;
 
+use std::path::Path;
+use std::process::Command;
+
 use app::alerts::{self, Recipients};
 use app::jobs::ReportServer;
 use app::mail::Alert;
@@ -146,6 +149,10 @@ async fn we_are_told_of_servers_and_queues_in_trouble(app: Application) -> larav
     assert_eq!(told(&mail, cases[1].1), (1, 0));
     assert_eq!(told(&mail, cases[2].1), (1, 0));
     says("worker", 79, 0, 0).await?;
+    // A job that failed is news for a day.
+    app.travel_to("2027-01-05T01:59:59Z".parse::<Timestamp>()?);
+    alerts::look_at_the_servers(&us).await?;
+    assert_eq!(told(&mail, cases[3].1), (0, 0));
     app.travel_to("2027-01-05T02:00:00Z".parse::<Timestamp>()?);
     alerts::look_at_the_servers(&us).await?;
     assert_eq!(told(&mail, cases[0].1), (1, 0));
@@ -274,8 +281,19 @@ async fn each_server_says_how_it_is(app: Application) -> laravel::Result<()> {
             .collect::<Vec<_>>(),
         ["web", "worker"]
     );
+    // As `df` says, but for what is written meanwhile.
+    let folder = std::env::temp_dir();
+    let said = Command::new("df")
+        .arg("-P")
+        .args([Path::new("."), &folder])
+        .output()?;
+    let used = String::from_utf8_lossy(&said.stdout)
+        .split_whitespace()
+        .filter_map(|word| word.strip_suffix('%')?.parse::<i64>().ok())
+        .max()
+        .expect("a disk");
     for one in &reports {
-        assert!((1..100).contains(&one.disk_used), "{one:?}");
+        assert!((one.disk_used - used).abs() <= 1, "{one:?}, not {used}");
         assert!(one.clock_off < 1000, "{one:?}");
         assert!(now - one.reported_at < 60, "{one:?}");
     }
