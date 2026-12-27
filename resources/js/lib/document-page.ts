@@ -35,7 +35,8 @@ export type Who = { kind: 'member'; name: string } | { kind: 'left' } | { kind: 
 export type VersionLabels = { revision_label: string | null; issue_status: string | null };
 
 /** The file of a Version as it was sent, which is never changed. */
-export type OriginalFile = { name: string; size: number; media_type: string; unchecked: Unchecked };
+/** `checked`: when it was last compared with what was stored, and whether it was the same (W5.3). */
+export type OriginalFile = { name: string; size: number; media_type: string; unchecked: Unchecked; checked: { at: string; sound: boolean } | null };
 
 export type VersionState = 'draft' | 'official' | 'superseded' | 'withdrawn';
 

@@ -290,6 +290,19 @@ async function signIn(p, email) {
   check(await panel(jose, 'Versions').getByRole('listitem').count() === 2, 'and adds no Version');
   await shot(jose, '13-upload'); await accessible(jose, 'a refused file'); await narrow(jose, 'a page with a refused file'); await shot(jose, '14-upload-phone');
   await open(vera, permit); check(!/draft|agreement-rev-b|payment\.pdf|arriving/i.test(await vera.content()), 'Vera is told of neither');
+  // The night's check (W5.3): the worker reads his file again. That of
+  // Version 1 was never stored, which is what a file that is gone looks like.
+  execFileSync('./target/debug/recordant', ['fixity:check', company]);
+  for (let n = 0; sql(`SELECT count(DISTINCT version_id) FROM fixity_checks WHERE version_id IN (SELECT id FROM versions WHERE document_id = '${permit}')`) !== '2'; n += 1) {
+    if (n === 60) throw new Error('failed: the worker did not check the files');
+    await jose.waitForTimeout(250);
+  }
+  await jose.setViewportSize({ width: 1440, height: 900 }); await open(jose, permit);
+  const [second, firstOne] = [0, 1].map((n) => panel(jose, 'Versions').getByRole('listitem').nth(n));
+  check(/Integrity last verified [A-Z][a-z]{2} \d+, \d{4}/.test(await second.innerText()), 'the page says when his file was last verified');
+  check(/no longer exactly what was stored/.test(await firstOne.innerText()) && await jose.getByRole('link', { name: 'Download, v1' }).count() === 0 && await jose.getByRole('link', { name: 'Download, v2' }).count() === 1, 'and that the file of v1 is not as it was, which nobody can download');
+  await has(panel(jose, 'Activity'), 'A check found that the stored file of v1 is gone', 'the log says so too');
+  await shot(jose, '14b-verified'); await accessible(jose, 'a file that is not as it was'); await narrow(jose, 'the page with it'); await shot(jose, '14c-verified-phone');
   // Sent whole, and stopped just before it is finished.
   let resume; const held = new Promise(resolve => { resume = resolve; });
   let sent; const whole = new Promise(resolve => { sent = resolve; });
