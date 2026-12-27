@@ -14,7 +14,13 @@ use crate::models::User;
 use crate::{leaving, tenancy};
 
 /// What may still be sent, by how its address starts.
-const STILL_WORKS: [&str; 4] = ["/people/", "/companies/", "/activity/export", "/search"];
+const STILL_WORKS: [&str; 5] = [
+    "/people/",
+    "/companies/",
+    "/activity/export",
+    "/company-export",
+    "/search",
+];
 
 #[middleware]
 pub async fn read_only_while_leaving(

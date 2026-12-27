@@ -10,7 +10,7 @@ use laravel::db;
 use laravel::testing::prelude::*;
 
 /// What a web server in production is given.
-const WEB: [(&str, &str); 27] = [
+const WEB: [(&str, &str); 29] = [
     ("APP_ENV", "production"),
     ("APP_DEBUG", "false"),
     ("APP_URL", "https://app.recordant.test"),
@@ -36,13 +36,15 @@ const WEB: [(&str, &str); 27] = [
     ("SECURITY_SECRET_ACCESS_KEY", "SECRET-Q6"),
     ("LEDGER_ACCESS_KEY_ID", "a-key"),
     ("LEDGER_SECRET_ACCESS_KEY", "SECRET-Q6"),
+    ("EXPORTS_ACCESS_KEY_ID", "a-key"),
+    ("EXPORTS_SECRET_ACCESS_KEY", "SECRET-Q6"),
     ("ALERTS_TO", "ops@recordant.test"),
     ("TRUSTED_PROXIES", "10.0.0.5, 10.1.0.0/16"),
 ];
 
 /// What the processing server is given (W3.5, D-189): nothing of the web
 /// server's but the way to storage.
-const WORKER: [(&str, &str); 11] = [
+const WORKER: [(&str, &str); 13] = [
     ("APP_ENV", "production"),
     ("APP_DEBUG", "false"),
     ("LOG_LEVEL", "info"),
@@ -52,6 +54,8 @@ const WORKER: [(&str, &str); 11] = [
     ("QUARANTINE_SECRET_ACCESS_KEY", "SECRET-Q6"),
     ("ORIGINALS_ACCESS_KEY_ID", "a-key"),
     ("ORIGINALS_SECRET_ACCESS_KEY", "SECRET-Q6"),
+    ("EXPORTS_ACCESS_KEY_ID", "a-key"),
+    ("EXPORTS_SECRET_ACCESS_KEY", "SECRET-Q6"),
     ("TOOLS_ENGINE", "podman"),
     ("ANTIVIRUS_SOCKET", "/run/recordant/clamd.sock"),
 ];
@@ -196,6 +200,8 @@ fn each_unsafe_setting_is_named() {
         ("SECURITY_SECRET_ACCESS_KEY", "", "SECURITY_ACCESS_KEY_ID"),
         ("LEDGER_ACCESS_KEY_ID", "", "LEDGER_ACCESS_KEY_ID"),
         ("LEDGER_SECRET_ACCESS_KEY", "", "LEDGER_ACCESS_KEY_ID"),
+        ("EXPORTS_ACCESS_KEY_ID", "", "EXPORTS_ACCESS_KEY_ID"),
+        ("EXPORTS_SECRET_ACCESS_KEY", "", "EXPORTS_ACCESS_KEY_ID"),
         ("TRUSTED_PROXIES", "", "TRUSTED_PROXIES"),
     ] {
         let problems = found(&[DATABASE, KEY, (name, value)], false);
@@ -237,6 +243,8 @@ fn each_unsafe_setting_of_the_worker_is_named() {
             "",
             "ORIGINALS_ACCESS_KEY_ID and ORIGINALS_SECRET_ACCESS_KEY must be set",
         ),
+        ("EXPORTS_ACCESS_KEY_ID", "", "EXPORTS_ACCESS_KEY_ID"),
+        ("EXPORTS_SECRET_ACCESS_KEY", "", "EXPORTS_ACCESS_KEY_ID"),
         ("APP_KEY", KEY.1, "APP_KEY"),
         ("APP_PREVIOUS_KEYS", KEY.1, "APP_KEY"),
         ("MAIL_MAILER", "resend", "MAIL_MAILER"),

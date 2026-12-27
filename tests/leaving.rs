@@ -38,6 +38,8 @@ fn operator() -> Application {
             ("ORIGINALS_SECRET_ACCESS_KEY", "dev-worker-originals"),
             ("DIGESTS_ACCESS_KEY_ID", "dev-web-digests"),
             ("DIGESTS_SECRET_ACCESS_KEY", "dev-web-digests"),
+            ("EXPORTS_ACCESS_KEY_ID", "dev-tests-exports"),
+            ("EXPORTS_SECRET_ACCESS_KEY", "dev-tests-exports"),
             ("LEDGER_ACCESS_KEY_ID", "dev-web-ledger"),
             ("LEDGER_SECRET_ACCESS_KEY", "dev-web-ledger"),
             ("ALERTS_TO", "ops@recordant.test"),
@@ -133,6 +135,34 @@ async fn held(company: Ulid) -> laravel::Result<String> {
         .await
         .expect("the tests' own key puts");
     Ok(key)
+}
+
+/// An export the company made (W9.6), under the name its row has.
+async fn exported(company: Ulid) -> laravel::Result<()> {
+    let storage = storage();
+    storage
+        .exports()?
+        .put_object()
+        .bucket(&storage.exports_bucket)
+        .key(format!("{}export.zip", folder_of(company).await?.prefix()))
+        .body(b"x".to_vec().into())
+        .send()
+        .await
+        .expect("the tests' own key puts");
+    Ok(())
+}
+
+async fn exports_of(company: Ulid) -> laravel::Result<usize> {
+    let storage = storage();
+    let page = storage
+        .exports()?
+        .list_objects_v2()
+        .bucket(&storage.exports_bucket)
+        .prefix(folder_of(company).await?.prefix())
+        .send()
+        .await
+        .expect("the worker's key lists");
+    Ok(page.contents().len())
 }
 
 async fn quarantined(company: Ulid) -> laravel::Result<usize> {
@@ -330,6 +360,8 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
         "activity_chain",
         "activity_log",
         "activity_payloads",
+        // They can still export their records (W9.6).
+        "company_exports",
         "deletions_due",
         "fixity_checks",
         "fixity_notices",
@@ -478,6 +510,15 @@ async fn a_company_is_deleted_only_in_its_time(app: Application) -> laravel::Res
     .insert()
     .await?;
     refused(&name, "", "No export was made since its contract ended.").await?;
+    // Nor does one that an admin only asked for (W9.6): it is theirs once
+    // they fetched it.
+    let entry = str::ulid();
+    db::query!(
+        "SELECT activity_add({a}, {entry}, {pair.both.id}, 'company.export_asked', 'company', NULL, '{{}}'::jsonb)"
+    )
+    .select()
+    .await?;
+    refused(&name, "", "No export was made since its contract ended.").await?;
     let entry = str::ulid();
     db::query!(
         "SELECT activity_add({a}, {entry}, {pair.both.id}, 'company.exported', 'company', {a}, '{{}}'::jsonb)"
@@ -565,6 +606,8 @@ async fn all_of_it_goes_and_nothing_of_another_company(app: Application) -> lara
     held(a).await?;
     stored(b, theirs, maria).await?;
     held(b).await?;
+    exported(a).await?;
+    exported(b).await?;
     more_rows(&office).await?;
     let before = everything(a).await?;
     let none: Vec<_> = before
@@ -622,9 +665,11 @@ async fn all_of_it_goes_and_nothing_of_another_company(app: Application) -> lara
     let prefix = folder_of(a).await?.prefix();
     assert!(storage().every_name(&prefix).await?.is_empty());
     assert_eq!(quarantined(a).await?, 0);
+    assert_eq!(exports_of(a).await?, 0);
     let prefix = folder_of(b).await?.prefix();
     assert_eq!(storage().every_name(&prefix).await?.len(), 1);
     assert_eq!(quarantined(b).await?, 1);
+    assert_eq!(exports_of(b).await?, 1);
 
     accounts_are_empty(&office, &app).await?;
     let said: Option<bool> = db::query!(

@@ -54,6 +54,8 @@ KEY_NAMES = {
     "web-digests": ("web", "DIGESTS"),
     "web-ledger": ("web", "LEDGER"),
     "web-security": ("web", "SECURITY"),
+    "web-exports": ("web", "EXPORTS"),
+    "worker-exports": ("worker", "EXPORTS"),
     "worker-quarantine": ("worker", "QUARANTINE"),
     "worker-originals": ("worker", "ORIGINALS"),
 }
@@ -266,6 +268,7 @@ def other_settings(made):
         "STORAGE_REGION": REGION,
         "QUARANTINE_BUCKET": buckets["recordant-quarantine"],
         "ORIGINALS_BUCKET": buckets["recordant-originals"],
+        "EXPORTS_BUCKET": buckets["recordant-exports"],
     }
     web = {
         "APP_URL": f"https://{given['host']}",

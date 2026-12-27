@@ -165,6 +165,7 @@ pub async fn delete(
     // Asked before anything goes: without its keys the files would stay.
     storage.originals()?;
     storage.quarantine()?;
+    storage.exports()?;
     if of(company).await?.is_none() {
         let refusal = tenancy::within(company, async |tx| {
             refusal(tx, company, without_export).await
@@ -208,7 +209,7 @@ async fn refusal(
     let exported: Option<bool> = db::query!(
         tx,
         "SELECT EXISTS (SELECT 1 FROM activity_log
-                        WHERE company_id = {company} AND action = 'company.exported' AND occurred_at >= {ended})"
+                        WHERE company_id = {company} AND action IN ('company.exported', 'company.export_downloaded') AND occurred_at >= {ended})"
     )
     .scalar()
     .await?;
@@ -262,6 +263,7 @@ async fn finish(company: Ulid, storage: &Storage) -> laravel::Result<Deleted> {
     let folder = tenancy::within(company, async |tx| Folder::of(tx, company).await).await?;
     storage.remove_every_copy(&folder.prefix()).await?;
     storage.empty_quarantine(&folder).await?;
+    storage.empty_exports(&folder).await?;
     of(company)
         .await?
         .ok_or_else(|| laravel::Error::msg("the company is still there"))

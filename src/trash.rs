@@ -25,11 +25,11 @@ use serde::Serialize;
 use crate::abilities::{Abilities, Ability};
 use crate::access::{self, Level};
 use crate::activity::{self, Event};
-use crate::jobs::RemoveFiles;
+use crate::jobs::{ClearExports, RemoveFiles};
 use crate::ledger::{self, Item};
 use crate::reentry::Reentered;
 use crate::search::{self, Postgres};
-use crate::{tenancy, versions};
+use crate::{exports, tenancy, versions};
 
 /// Why something is deleted permanently (D-082, D-155).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -457,6 +457,9 @@ async fn purge_document(
     .await?;
     let erase = category == Category::Erasure;
     ledger::note(tx, company, Item::Document(document), category).await?;
+    if category != Category::CleanUp {
+        exports::withdraw(tx).await?;
+    }
     let keys = db::query!(
         tx,
         "SELECT storage_key FROM purge_trashed_document({document}, {erase})"
@@ -545,6 +548,9 @@ async fn purge_version(
     };
     let erase = category == Category::Erasure;
     ledger::note(tx, company, Item::Version(version), category).await?;
+    if category != Category::CleanUp {
+        exports::withdraw(tx).await?;
+    }
     let keys = db::query!(
         tx,
         "SELECT storage_key FROM purge_trashed_version({version}, {erase})"
@@ -708,6 +714,15 @@ async fn remove_files(
         erased_document,
     };
     if let Err(error) = job.dispatch().await {
+        laravel::report(error);
+    }
+    if every_copy
+        && let Err(error) = (ClearExports {
+            company_id: company,
+        })
+        .dispatch()
+        .await
+    {
         laravel::report(error);
     }
 }

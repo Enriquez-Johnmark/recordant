@@ -1,0 +1,47 @@
+# Makes the exports that companies ask for (W9.6), one after the other. It
+# copies files and opens none. One that is interrupted begins again.
+[Unit]
+Description=Recordant: exports
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=recordant
+WorkingDirectory=/opt/recordant/current
+EnvironmentFile=/etc/recordant/settings
+ExecStart=/opt/recordant/current/recordant queue:work --queue=export
+# The lists of a company wait on this disk until they are sent.
+Environment=TMPDIR=/var/lib/recordant
+Nice=10
+Restart=always
+RestartSec=2
+TimeoutStopSec=90
+# Should someone take the app over, this is all they have: no other program's
+# files, no more rights, and nothing to write but its own folder.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/var/lib/recordant
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

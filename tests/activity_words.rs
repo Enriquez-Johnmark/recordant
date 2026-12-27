@@ -617,6 +617,17 @@ fn who_can_open_a_folder_is_said_by_name() {
             Value::Null,
             "exported every record of the company",
         ),
+        // Their own (W9.6, D-212).
+        (
+            "company.export_asked",
+            Value::Null,
+            "asked for an export of every record of the company",
+        ),
+        (
+            "company.export_downloaded",
+            Value::Null,
+            "downloaded the export of every record of the company",
+        ),
         // People and roles (W7.1, D-165).
         (
             "member.deactivated",

@@ -84,6 +84,8 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("document.downloaded", Kind::Access),
     ("activity.exported", Kind::Access),
     ("company.exported", Kind::Access),
+    ("company.export_asked", Kind::Access),
+    ("company.export_downloaded", Kind::Access),
     ("folder.created", Kind::Folders),
     ("folder.renamed", Kind::Folders),
     ("folder.moved", Kind::Folders),
@@ -687,6 +689,10 @@ fn of_setup(entry: &Telling<'_>, names: &Names) -> Said {
             "exported every record of the company, as {} asked",
             names.person(&values["user_id"])
         )),
+        "company.export_asked" => Said::did("asked for an export of every record of the company"),
+        "company.export_downloaded" => {
+            Said::did("downloaded the export of every record of the company")
+        }
         "company.restored_from_backup" => {
             let mut said = Said::did(format!(
                 "was restored from a backup{}, and what happened after it is not here",

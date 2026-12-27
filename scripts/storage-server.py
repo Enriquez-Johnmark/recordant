@@ -133,6 +133,12 @@ iam.put_user_policy(
     UserName="tests-quarantine", PolicyName="storage", PolicyDocument=json.dumps(storage_layout.policy(both))
 )
 iam.create_access_key(UserName="tests-quarantine")
+both = {"recordant-exports": ["ListBucket"], "recordant-exports/*": ["PutObject", "GetObject", "AbortMultipartUpload", "DeleteObject"]}
+iam.create_user(UserName="tests-exports")
+iam.put_user_policy(
+    UserName="tests-exports", PolicyName="storage", PolicyDocument=json.dumps(storage_layout.policy(both))
+)
+iam.create_access_key(UserName="tests-exports")
 # Someone who may do more with the digests than we ever may (W5.2), so that
 # what stops them is the lock itself.
 everything = ["ListBucket", "ListBucketVersions", "GetBucketObjectLockConfiguration", "PutObject", "GetObject", "DeleteObject"]

@@ -47,6 +47,26 @@ pub(crate) async fn managers(
     .await
 }
 
+/// Everyone working in the company who manages any Confidential folder.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn every_manager(tx: &mut Transaction<'_>) -> laravel::Result<Vec<Recipient>> {
+    db::query!(
+        tx,
+        "SELECT u.id, u.name, u.email FROM memberships m JOIN users u ON u.id = m.user_id
+         WHERE m.deactivated_at IS NULL
+           AND EXISTS (SELECT 1 FROM folders f
+                       JOIN folder_grants g ON g.company_id = f.company_id AND g.folder_id = f.id
+                       WHERE f.confidential AND g.level = 'manage'
+                         AND (g.user_id = m.user_id OR g.role_id = m.role_id))
+         ORDER BY u.id"
+    )
+    .select_as::<Recipient>()
+    .await
+}
+
 /// Everyone working in the company who is an admin.
 ///
 /// # Errors

@@ -1,0 +1,26 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>{{ subject }}</h1>
+    <p>Hello {{ name }},</p>
+    {% if until %}
+    <p>
+        The export of every record of {{ company }} is ready. You can download it until {{ until }}, after typing your password.
+    </p>
+    {% if problems > 0 %}
+    <p>
+        Some files in it are missing or are not as they were stored: {{ problems }} in all. The file manifest.json in the export names them. We have been told and will look into it.
+    </p>
+    {% endif %}
+    {{ mail.button("Open the Export page", url) }}
+    <p>
+        It holds everything the company keeps in Recordant. Keep it where only the right people can open it.
+    </p>
+    {% else %}
+    <p>
+        The export of every record of {{ company }} could not be made, or something in it was erased while we made it. Nothing was exported.
+    </p>
+    {{ mail.button("Open the Export page", url) }}
+    {% endif %}
+{% endblock %}

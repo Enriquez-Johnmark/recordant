@@ -650,6 +650,8 @@ pub mod look_alike {
         /// Projects (W6.2): Office renovation, for Santos Hardware, and Old
         /// audit, deleted. Both have the code 2026-001.
         pub projects: Vec<Ulid>,
+        /// The export the shared person made two days ago (W9.6).
+        pub export: Ulid,
     }
 
     impl Side {
@@ -666,6 +668,7 @@ pub mod look_alike {
                 .chain(&self.filters)
                 .chain(&self.contacts)
                 .chain(&self.projects)
+                .chain(std::iter::once(&self.export))
                 .copied()
                 .collect()
         }
@@ -800,6 +803,16 @@ pub mod look_alike {
         let renovation =
             fixtures::project(company, "Office renovation", code, santos, both.id).await?;
 
+        let export = str::ulid();
+        db::query!(
+            "INSERT INTO company_exports (company_id, id, asked_by, asked_at, state, storage_key, size_bytes, documents, files, problems, until)
+             SELECT id, {export}, {admin}, now() - interval '2 days', 'ready', storage_folder || '/export.zip', 1000, 4, 6, 0,
+                    now() + interval '5 days'
+             FROM companies WHERE id = {company}"
+        )
+        .insert()
+        .await?;
+
         Ok(Side {
             company,
             name,
@@ -814,6 +827,7 @@ pub mod look_alike {
             filters,
             contacts,
             projects: vec![renovation, audit],
+            export,
         })
     }
 }

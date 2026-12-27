@@ -510,6 +510,8 @@ pub enum Event<'a> {
     /// Our staff exported every record of the company, because this admin of
     /// theirs asked (W7.3, D-181).
     CompanyExported { asked_by: i64, reason: &'a str },
+    /// An admin asked for an export of every record of the company (W9.6).
+    CompanyExportAsked,
     /// We restored the database from a backup made at `to`, so what happened
     /// after it is gone (W7.4, D-199). `entries` is how many entries were
     /// left, and `lost` at least how many were not, as far as a digest says.
@@ -1260,6 +1262,7 @@ impl Event<'_> {
                 None,
                 json!({ "user_id": asked_by, "reason": reason }),
             ),
+            Self::CompanyExportAsked => ("company.export_asked", "company", None, json!({})),
             Self::RestoredFromBackup {
                 to,
                 reason,
@@ -1572,6 +1575,38 @@ pub async fn record_access(
         Err(error) => {
             laravel::report(error);
             Err(laravel::abort_with(503, access.refusal()))
+        }
+    }
+}
+
+/// Log that `actor` fetches the export of every record of `company` (W9.6),
+/// and give the receipt that serving it needs. As [`record_access`].
+///
+/// # Errors
+///
+/// When the entry cannot be written, reports the cause and returns a 503.
+pub async fn record_export_download(
+    company: Ulid,
+    actor: i64,
+    origin: &Origin,
+) -> laravel::Result<Logged> {
+    let id = str::ulid();
+    let (ip, device) = (origin.ip.to_string(), origin.device.as_str());
+    let written = tenancy::within(company, async |tx| {
+        db::query!(
+            tx,
+            "SELECT activity_add({company}, {id}, {actor}, 'company.export_downloaded', 'company', NULL, NULL,
+                                 NULL, {ip}::inet, {device})"
+        )
+        .statement()
+        .await
+    })
+    .await;
+    match written {
+        Ok(_) => Ok(Logged { _private: () }),
+        Err(error) => {
+            laravel::report(error);
+            Err(laravel::abort_with(503, DOWNLOAD_NOT_LOGGED))
         }
     }
 }

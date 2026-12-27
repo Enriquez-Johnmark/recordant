@@ -68,8 +68,8 @@ if [[ "$server" == web ]]; then
   asked() { curl -s -o /dev/null -w '%{http_code}' -H "Host: 10.20.0.5:8000" "http://127.0.0.1:8000$1"; }
   [[ "$(asked /up) $(asked /login)" == "200 400" ]] || wrong "it answers the load balancer, and nobody else, under another name"
   ok "it answers the load balancer, and nobody else, under another name"
-  sudo systemctl is-active recordant-web recordant-mail recordant-schedule
-  for unit in recordant-web recordant-mail recordant-schedule; do
+  sudo systemctl is-active recordant-web recordant-mail recordant-export recordant-schedule
+  for unit in recordant-web recordant-mail recordant-export recordant-schedule; do
     pid="$(systemctl show --property MainPID --value "$unit")"
     [[ "$(ps -o user= -p "$pid")" == recordant ]] || wrong "$unit runs as the app's user"
     [[ "$(sudo awk '/^NoNewPrivs/ { print $2 }' "/proc/$pid/status")" == 1 ]] || wrong "$unit gets no more rights"

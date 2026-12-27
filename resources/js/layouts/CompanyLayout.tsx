@@ -30,7 +30,7 @@ const people = { label: 'People', href: '/people', icon: Users, also: '/roles' }
 const documentTypes = { label: 'Document types', href: '/document-types', icon: FileStack, also: '/link-types' };
 const activity = { label: 'Activity', href: '/activity', icon: Activity };
 const usage = { label: 'Usage', href: '/usage', icon: Gauge };
-const settings = { label: 'Company settings', href: '/company-settings', icon: Settings };
+const settings = { label: 'Company settings', href: '/company-settings', icon: Settings, also: '/company-export' };
 const account = { label: 'Account', href: '/account', icon: CircleUserRound };
 
 /** On every page of a company whose contract has ended (W7.3, D-200). */

@@ -22,6 +22,7 @@ use aws_sdk_s3::config::{
 };
 use aws_sdk_s3::error::SdkError;
 use aws_sdk_s3::primitives::ByteStream;
+use aws_sdk_s3::types::{CompletedMultipartUpload, CompletedPart};
 use aws_smithy_http_client::tls::{Provider, rustls_provider::CryptoMode};
 use bytes::Bytes;
 use laravel::config::Section;
@@ -102,6 +103,18 @@ pub struct Storage {
 
     #[env("LEDGER_SECRET_ACCESS_KEY")]
     pub ledger_secret: Option<String>,
+
+    /// The exports a company's admins made (W9.6, D-212), for 7 days.
+    #[env("EXPORTS_BUCKET", default = "recordant-exports")]
+    pub exports_bucket: String,
+
+    /// The web server's adds an export and reads one by its name; the
+    /// worker's removes them. Neither may do the other's.
+    #[env("EXPORTS_ACCESS_KEY_ID")]
+    pub exports_key: Option<String>,
+
+    #[env("EXPORTS_SECRET_ACCESS_KEY")]
+    pub exports_secret: Option<String>,
 
     /// Size of each uploaded part in MiB (S3's minimum is 5).
     #[env("UPLOAD_PART_MIB", default = 8)]
@@ -222,6 +235,29 @@ impl Storage {
         )
     }
 
+    /// Client for the exports that companies make (W9.6).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when this process has no such keys.
+    pub fn exports(&self) -> laravel::Result<Client> {
+        self.client(
+            "exports",
+            self.exports_key.as_deref(),
+            self.exports_secret.as_deref(),
+        )
+    }
+
+    /// Client that reads Original files, with whichever of the two keys this
+    /// server has.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when this process has neither.
+    pub fn originals_to_read(&self) -> laravel::Result<Client> {
+        self.originals().or_else(|_| self.originals_reader())
+    }
+
     fn client(
         &self,
         name: &str,
@@ -317,6 +353,12 @@ impl Folder {
     #[must_use]
     pub fn new_upload(&self) -> String {
         format!("{}/{}", self.0, str::random(32))
+    }
+
+    /// A new name for an export (W9.6).
+    #[must_use]
+    pub fn new_export(&self) -> String {
+        format!("{}/{}.zip", self.0, str::ulid())
     }
 
     /// A name for a file of `document`: one of its own, so removing one
@@ -533,7 +575,7 @@ impl Storage {
     /// Returns the storage error.
     pub async fn original(&self, key: &str) -> laravel::Result<Option<ByteStream>> {
         let answer = self
-            .originals()?
+            .originals_to_read()?
             .get_object()
             .bucket(&self.originals_bucket)
             .key(key)
@@ -579,6 +621,95 @@ impl Storage {
             .await
             .map_err(s3_error)?;
         Ok(())
+    }
+
+    /// Start writing an export at `key` (W9.6).
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error.
+    pub async fn start_export(&self, key: &str) -> laravel::Result<Writing> {
+        let client = self.exports()?;
+        let begun = client
+            .create_multipart_upload()
+            .bucket(&self.exports_bucket)
+            .key(key)
+            .content_type("application/zip")
+            .send()
+            .await
+            .map_err(s3_error)?;
+        Ok(Writing {
+            upload: begun
+                .upload_id()
+                .ok_or_else(|| laravel::Error::msg("storage gave the upload no id"))?
+                .to_owned(),
+            client,
+            bucket: self.exports_bucket.clone(),
+            key: key.to_owned(),
+            parts: Vec::new(),
+            size: 0,
+        })
+    }
+
+    /// The export at `key` from byte `start` on, for the admin who asked for
+    /// it. Nothing of it goes out before [`Opened::give`] has the receipt.
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error, also when it is not there.
+    pub async fn open_export(&self, key: &str, start: i64) -> laravel::Result<Opened> {
+        let object = self
+            .exports()?
+            .get_object()
+            .bucket(&self.exports_bucket)
+            .key(key)
+            .set_range((start > 0).then(|| format!("bytes={start}-")))
+            .send()
+            .await
+            .map_err(s3_error)?;
+        Ok(Opened(object.body))
+    }
+
+    /// Remove an export; one already gone is not an error. Only the worker's
+    /// key may.
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error.
+    pub async fn drop_export(&self, key: &str) -> laravel::Result<()> {
+        self.exports()?
+            .delete_object()
+            .bucket(&self.exports_bucket)
+            .key(key)
+            .send()
+            .await
+            .map_err(s3_error)?;
+        Ok(())
+    }
+
+    /// Remove every export of a company that has left (W7.3).
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error; what is left is found by the next attempt.
+    pub async fn empty_exports(&self, folder: &Folder) -> laravel::Result<()> {
+        loop {
+            // Always from the start: what was on a page is gone after it.
+            let page = self
+                .exports()?
+                .list_objects_v2()
+                .bucket(&self.exports_bucket)
+                .prefix(folder.prefix())
+                .send()
+                .await
+                .map_err(s3_error)?;
+            for key in page.contents().iter().filter_map(|object| object.key()) {
+                self.drop_export(key).await?;
+            }
+            if page.is_truncated() != Some(true) {
+                return Ok(());
+            }
+        }
     }
 
     /// Remove whatever of a company is still in quarantine, when it has left
@@ -753,6 +884,92 @@ impl Storage {
             })
             .collect::<laravel::Result<_>>()?;
         Ok((files, page.next_continuation_token().map(ToOwned::to_owned)))
+    }
+}
+
+/// An export on its way into storage, in parts (W9.6). It is there once
+/// [`Writing::done`] says so, and never before.
+#[must_use = "an export that is not finished must be given up"]
+pub struct Writing {
+    client: Client,
+    bucket: String,
+    key: String,
+    upload: String,
+    parts: Vec<CompletedPart>,
+    size: i64,
+}
+
+impl Writing {
+    /// How large the next part is best. S3 takes 10,000 of them, so they grow
+    /// with the export: it holds 2 TB, and a small one takes little memory.
+    #[must_use]
+    pub fn next_part(&self) -> usize {
+        16 << (20 + (self.parts.len() / 1000).min(4))
+    }
+
+    /// Add the next part.
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error.
+    pub async fn part(&mut self, bytes: Vec<u8>) -> laravel::Result<()> {
+        let number = i32::try_from(self.parts.len() + 1)?;
+        self.size += i64::try_from(bytes.len())?;
+        let sent = self
+            .client
+            .upload_part()
+            .bucket(&self.bucket)
+            .key(&self.key)
+            .upload_id(&self.upload)
+            .part_number(number)
+            .body(bytes.into())
+            .send()
+            .await
+            .map_err(s3_error)?;
+        self.parts.push(
+            CompletedPart::builder()
+                .part_number(number)
+                .set_e_tag(sent.e_tag().map(ToOwned::to_owned))
+                .build(),
+        );
+        Ok(())
+    }
+
+    /// Finish it, and give its size.
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error.
+    pub async fn done(self) -> laravel::Result<i64> {
+        self.client
+            .complete_multipart_upload()
+            .bucket(&self.bucket)
+            .key(&self.key)
+            .upload_id(&self.upload)
+            .multipart_upload(
+                CompletedMultipartUpload::builder()
+                    .set_parts(Some(self.parts))
+                    .build(),
+            )
+            .send()
+            .await
+            .map_err(s3_error)?;
+        Ok(self.size)
+    }
+
+    /// Give it up: what was sent goes. Storage does so itself after 7 days.
+    pub async fn give_up(self) {
+        let gone = self
+            .client
+            .abort_multipart_upload()
+            .bucket(&self.bucket)
+            .key(&self.key)
+            .upload_id(&self.upload)
+            .send()
+            .await;
+        if let Err(error) = gone {
+            laravel::report(s3_error(error));
+        }
     }
 }
 

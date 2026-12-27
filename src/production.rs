@@ -250,6 +250,10 @@ fn web_server(config: &Config, asked: &mut Asked) {
         "LEDGER_ACCESS_KEY_ID and LEDGER_SECRET_ACCESS_KEY must be set: a restore would bring back what was permanently deleted.",
     );
     asked.wrong(
+        !has_key(storage.exports_key.as_ref(), storage.exports_secret.as_ref()),
+        "EXPORTS_ACCESS_KEY_ID and EXPORTS_SECRET_ACCESS_KEY must be set: without them no company can export its records itself.",
+    );
+    asked.wrong(
         config.section::<Alerts>().to.is_empty(),
         "ALERTS_TO must hold our own addresses: nobody would know that files wait, or that the virus scanner is down.",
     );
@@ -267,6 +271,10 @@ fn scan_worker(config: &Config, asked: &mut Asked) {
             storage.originals_secret.as_ref(),
         ),
         "ORIGINALS_ACCESS_KEY_ID and ORIGINALS_SECRET_ACCESS_KEY must be set.",
+    );
+    asked.wrong(
+        !has_key(storage.exports_key.as_ref(), storage.exports_secret.as_ref()),
+        "EXPORTS_ACCESS_KEY_ID and EXPORTS_SECRET_ACCESS_KEY must be set: an export with something in it that was erased would stay in storage for days.",
     );
     asked.wrong(
         config.app.key.as_deref().is_some_and(|key| !key.is_empty())

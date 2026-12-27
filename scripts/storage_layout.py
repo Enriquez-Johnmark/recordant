@@ -20,6 +20,7 @@ BUCKETS = {
     "recordant-originals": {"versions": True, "old_versions": DAYS_TO_UNDO},
     # Previews and text, which can be made again (W3.4, W3.6).
     "recordant-derived": {},
+    # The exports that companies make themselves (W9.6, D-212).
     "recordant-exports": {"expire": 7},
     # Fingerprints of the Activity log (W5.2), kept 10 years (D-062).
     "recordant-digests": {"versions": True, "lock": {"Years": 10}},
@@ -64,6 +65,15 @@ KEYS = {
     # Adds to the copy of the Security log, and can neither read nor remove
     # any of it (W5.5, D-198).
     "web-security": {"recordant-security/*": ["PutObject"]},
+    # Adds the export of a company and gives it to the admin who asked. It
+    # can neither list what is there nor remove any of it (W9.6, D-212).
+    "web-exports": {"recordant-exports/*": ["PutObject", "GetObject", "AbortMultipartUpload"]},
+    # Removes one that was withdrawn, and all of a company that has left, and
+    # can read none.
+    "worker-exports": {
+        "recordant-exports": ["ListBucket"],
+        "recordant-exports/*": ["DeleteObject"],
+    },
     "worker-originals": {
         # Also reads how long the bucket keeps what is removed.
         "recordant-originals": [

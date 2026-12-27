@@ -176,6 +176,13 @@ async fn each_event_is_stored_with_its_name_ids_and_reason(
             Event::CompanyExported { company: luzon },
             ("company.exported", None, None, a, None, None),
         ),
+        (
+            Event::CompanyExportAsked {
+                admin: rosa,
+                company: luzon,
+            },
+            ("company.export_asked", r, None, a, None, None),
+        ),
         own("password.changed", Event::PasswordChanged { user: rosa }),
         (
             Event::PasswordResetRequested { user: None },

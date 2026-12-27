@@ -7,6 +7,7 @@ import type { FormEvent } from 'react';
 import { FieldError } from '@/components/field-error';
 import { FlashStatus } from '@/components/flash-status';
 import { useReentry } from '@/components/reentry-dialog';
+import { SettingsTabs } from '@/components/settings-tabs';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -39,6 +40,7 @@ export default function Index({ settings, idle_choices }: { settings: Settings; 
             <Head title="Company settings" />
             <h1 className="text-2xl font-semibold tracking-tight">Company settings</h1>
             <p className="mt-1 text-sm text-muted-foreground">What you change here holds for everyone who works in the company.</p>
+            <SettingsTabs current="/company-settings" />
             <FlashStatus />
 
             <section aria-labelledby="idle-title" className="mt-6 rounded-lg border bg-card p-5 sm:p-6">

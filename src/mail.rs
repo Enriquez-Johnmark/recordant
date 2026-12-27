@@ -59,6 +59,34 @@ pub struct ConfidentialFolderOpened {
     pub folders_url: String,
 }
 
+/// Sent when an admin asked for an export of every record of the company
+/// (W9.6, D-212), to its other admins and to whoever manages a Confidential
+/// folder. See `src/exports.rs`.
+#[derive(Debug, Mailable)]
+#[mail(subject = "Every record of {company} is being exported")]
+pub struct ExportAsked {
+    pub name: String,
+    pub admin: String,
+    pub company: String,
+    /// When, as people in the Philippines read it.
+    pub at: String,
+    pub days: i64,
+}
+
+/// Sent to that admin when it is ready, or when it could not be made.
+#[derive(Debug, Mailable)]
+#[mail(subject = "{subject}")]
+pub struct ExportOver {
+    pub subject: String,
+    pub name: String,
+    pub company: String,
+    /// Until when it can be fetched; none when there is no export.
+    pub until: Option<String>,
+    /// How many files are missing or not as they were accepted.
+    pub problems: usize,
+    pub url: String,
+}
+
 /// Sent to someone whose two-step sign-in a company admin reset (W7.1,
 /// D-165), so one nobody asked for does not go unnoticed.
 #[derive(Mailable)]

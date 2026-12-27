@@ -245,6 +245,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("cache", rw),
         ("cache_locks", rw),
         ("companies", "SELECT"),
+        // Who asked for an export and when stay as they were (W9.6).
+        ("company_exports", "INSERT,SELECT"),
         // Contacts are marked deleted, never removed (W6.1, D-163).
         ("contact_people", "DELETE,INSERT,SELECT"),
         ("contacts", "INSERT,SELECT"),
@@ -332,6 +334,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge activity_log: DELETE,SELECT".to_owned(),
         // Blanks a payload on a client's instruction (D-061, D-147).
         "recordant_purge activity_payloads: DELETE,SELECT,UPDATE".to_owned(),
+        "recordant_purge company_exports: DELETE,SELECT".to_owned(),
         "recordant_purge contact_people: DELETE,SELECT".to_owned(),
         "recordant_purge contacts: DELETE,SELECT".to_owned(),
         "recordant_purge deletions_due: SELECT".to_owned(),
@@ -493,6 +496,18 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "starts_on",
             "status",
             "updated_at"
+        ]
+    );
+    assert_eq!(
+        columns("company_exports").await?,
+        [
+            "documents",
+            "files",
+            "problems",
+            "size_bytes",
+            "state",
+            "storage_key",
+            "until"
         ]
     );
     // What a Link type is for stays as it was: its Links would not fit.
@@ -932,6 +947,8 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
         [
             // The name of the company's folder in storage (W3.1, D-188).
             "companies SELECT: id,storage_folder",
+            // Which exports to remove, and nothing else of them (W9.6).
+            "company_exports SELECT: company_id,state,storage_key",
             "contacts SELECT: company_id,deleted_at,id",
             // Of `company_id` alone, which the policy keeps as it is: the
             // right to hold the row until the commit (D-176).

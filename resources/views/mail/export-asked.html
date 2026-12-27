@@ -1,0 +1,15 @@
+{% extends "laravel::mail.message" %}
+
+{% block content %}
+    <h1>Every record of {{ company }} is being exported</h1>
+    <p>Hello {{ name }},</p>
+    <p>
+        {{ admin }} asked for an export of every record of {{ company }} on {{ at }}. It holds everything the company keeps in Recordant, also what is in Confidential folders.
+    </p>
+    <p>
+        Only {{ admin }} can download it, for {{ days }} days. The Activity log shows when that happens.
+    </p>
+    <p>
+        If you did not expect this, talk to {{ admin }} or to an admin of the company. An admin can deactivate someone on the People page, who then can't download it.
+    </p>
+{% endblock %}

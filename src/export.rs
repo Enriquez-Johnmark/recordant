@@ -1,6 +1,7 @@
 //! A company's records, all of them, in a folder that needs none of our
 //! software to read (W7.3, D-033, D-083, D-181). Run by whoever operates the
-//! servers (`company:export`), for an admin of the company who asked.
+//! servers (`company:export`), for an admin of the company who asked, or
+//! made by such an admin as a ZIP file (`src/exports.rs`, W9.6).
 //!
 //! - `files/`: the Original file of every Version, as it was uploaded.
 //! - `lists/`: every list twice: CSV for people, and JSON lines, exact.
@@ -18,7 +19,7 @@
 
 use std::collections::BTreeSet;
 use std::fs::{DirBuilder, File, OpenOptions};
-use std::io::{BufWriter, Write};
+use std::io::{BufWriter, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
@@ -30,7 +31,8 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::activity::{self, Event};
-use crate::storage::Storage;
+use crate::storage::{Storage, Writing};
+use crate::zip::Zip;
 use crate::{csv, security, tenancy};
 
 /// How many rows are read at a time.
@@ -576,26 +578,98 @@ pub async fn begin(
     }))
 }
 
+/// Export every record of `company` into the ZIP file `out`, asked for by the
+/// admin `asked_by`, who logged it (W9.6, D-212). The lists are written on
+/// this server's disk first, in a folder only the app can read, and go with
+/// it; no file of the company ever is.
+///
+/// # Errors
+///
+/// Returns the database's, the storage's or the disk's error.
+pub async fn into_zip(
+    company: Ulid,
+    asked_by: i64,
+    storage: &Storage,
+    out: &mut Writing,
+) -> laravel::Result<Exported> {
+    storage.originals_to_read()?;
+    let room = tempfile::Builder::new().prefix("export-").tempdir()?;
+    let folder = room.path().to_owned();
+    let made_at = laravel::now().timestamp();
+    let (lists, originals) = write_lists(company, &folder).await?;
+    let begun = Begun {
+        company,
+        folder: folder.clone(),
+        made_at,
+        asked_by,
+        reason: "Made in Recordant by this admin of the company.".to_owned(),
+        lists,
+        originals,
+    };
+    let mut zip = Zip::new(made_at)?;
+    let mut buffer = vec![0; 1 << 16];
+    for Written { path, .. } in &begun.lists.written {
+        zip.start(path, true)?;
+        let mut list = File::open(folder.join(path))?;
+        loop {
+            let read = list.read(&mut buffer)?;
+            if read == 0 {
+                break;
+            }
+            zip.write(&buffer[..read])?;
+            send_full(&mut zip, out).await?;
+        }
+        zip.end()?;
+    }
+    let mut place = Place::Zip { zip, out };
+    let exported = finish_in(begun, storage, &mut place).await?;
+    if let Place::Zip { mut zip, out } = place {
+        zip.finish()?;
+        send_full(&mut zip, out).await?;
+        out.part(zip.take()).await?;
+    }
+    Ok(exported)
+}
+
+/// Send what is written once it makes a whole part.
+async fn send_full(zip: &mut Zip, out: &mut Writing) -> laravel::Result<()> {
+    if zip.waiting() >= out.next_part() {
+        out.part(zip.take()).await?;
+    }
+    Ok(())
+}
+
 /// Fetch every file, then say what the export holds.
 ///
 /// # Errors
 ///
 /// As [`run`].
 pub async fn finish(begun: Begun, storage: &Storage) -> laravel::Result<Exported> {
+    let mut place = Place::Folder {
+        root: begun.folder.clone(),
+        file: None,
+    };
+    finish_in(begun, storage, &mut place).await
+}
+
+async fn finish_in(
+    begun: Begun,
+    storage: &Storage,
+    place: &mut Place<'_>,
+) -> laravel::Result<Exported> {
     let Begun {
         company,
-        folder,
+        folder: _,
         made_at,
         asked_by,
         reason,
         lists,
         originals,
     } = begun;
-    let folder = folder.as_path();
     let mut written = lists.written;
     let (mut files, mut deleted, mut problems) = (0, Vec::new(), Vec::new());
     for original in originals {
-        match fetch(company, storage, folder, &original).await? {
+        match fetch(company, storage, place, &original).await? {
             Fetched::Whole(file) => {
                 files += 1;
                 written.push(file);
@@ -617,9 +691,7 @@ pub async fn finish(begun: Begun, storage: &Storage) -> laravel::Result<Exported
         }
     }
 
-    let mut readme = Sheet::create(folder, "README.txt")?;
-    readme.write(README.as_bytes())?;
-    written.push(readme.done()?);
+    written.push(place.whole("README.txt", README.as_bytes()).await?);
     let manifest = json!({
         "format": "recordant-export-1",
         "company": { "id": company, "name": lists.name },
@@ -633,15 +705,13 @@ pub async fn finish(begun: Begun, storage: &Storage) -> laravel::Result<Exported
         "deleted_meanwhile": deleted,
         "problems": problems,
     });
-    let mut sheet = Sheet::create(folder, "manifest.json")?;
-    sheet.write(serde_json::to_string_pretty(&manifest)?.as_bytes())?;
-    sheet.write(b"\n")?;
-    written.push(sheet.done()?);
-    let mut sums = Sheet::create(folder, "SHA256SUMS")?;
+    let manifest = serde_json::to_string_pretty(&manifest)? + "\n";
+    written.push(place.whole("manifest.json", manifest.as_bytes()).await?);
+    let mut sums = String::new();
     for Written { path, sha256, .. } in &written {
-        sums.write(format!("{sha256}  {path}\n").as_bytes())?;
+        sums += &format!("{sha256}  {path}\n");
     }
-    sums.done()?;
+    place.whole("SHA256SUMS", sums.as_bytes()).await?;
     Ok(Exported {
         documents: lists.documents,
         files,
@@ -797,7 +867,7 @@ enum Fetched {
 async fn fetch(
     company: Ulid,
     storage: &Storage,
-    folder: &Path,
+    place: &mut Place<'_>,
     original: &Original,
 ) -> laravel::Result<Fetched> {
     let Some(mut body) = storage.original(&original.key).await? else {
@@ -817,11 +887,20 @@ async fn fetch(
             Fetched::Deleted
         });
     };
-    let mut sheet = Sheet::create(folder, &original.path)?;
+    place.start(&original.path)?;
+    let (mut hash, mut size) = (Sha256::new(), 0);
     while let Some(bytes) = body.next().await {
-        sheet.write(&bytes.map_err(crate::storage::s3_error)?)?;
+        let bytes = bytes.map_err(crate::storage::s3_error)?;
+        place.write(&bytes).await?;
+        hash.update(&bytes);
+        size += i64::try_from(bytes.len())?;
     }
-    let written = sheet.done()?;
+    place.end().await?;
+    let written = Written {
+        path: original.path.clone(),
+        size,
+        sha256: hex::encode(hash.finalize()),
+    };
     Ok(
         if written.sha256 == original.sha256 && written.size == original.size {
             Fetched::Whole(written)
@@ -829,6 +908,89 @@ async fn fetch(
             Fetched::Different(written)
         },
     )
+}
+
+/// Where an export goes: a folder, or a ZIP file in storage.
+enum Place<'a> {
+    Folder {
+        root: PathBuf,
+        file: Option<BufWriter<File>>,
+    },
+    Zip {
+        zip: Zip,
+        out: &'a mut Writing,
+    },
+}
+
+impl Place<'_> {
+    fn start(&mut self, path: &str) -> laravel::Result<()> {
+        match self {
+            Self::Folder { root, file } => {
+                *file = Some(BufWriter::new(private_file(root, path)?));
+                Ok(())
+            }
+            // What people upload is packed already, but for plain text.
+            Self::Zip { zip, .. } => zip.start(path, !path.starts_with("files/")),
+        }
+    }
+
+    async fn write(&mut self, bytes: &[u8]) -> laravel::Result<()> {
+        match self {
+            Self::Folder { file, .. } => {
+                let file = file
+                    .as_mut()
+                    .ok_or_else(|| laravel::Error::msg("no file is open"))?;
+                Ok(file.write_all(bytes)?)
+            }
+            Self::Zip { zip, out } => {
+                zip.write(bytes)?;
+                send_full(zip, out).await
+            }
+        }
+    }
+
+    async fn end(&mut self) -> laravel::Result<()> {
+        match self {
+            Self::Folder { file, .. } => match file.take() {
+                Some(file) => on_disk(file),
+                None => Ok(()),
+            },
+            Self::Zip { zip, out } => {
+                zip.end()?;
+                send_full(zip, out).await
+            }
+        }
+    }
+
+    async fn whole(&mut self, path: &str, bytes: &[u8]) -> laravel::Result<Written> {
+        self.start(path)?;
+        self.write(bytes).await?;
+        self.end().await?;
+        Ok(Written {
+            path: path.to_owned(),
+            size: i64::try_from(bytes.len())?,
+            sha256: hex::encode(Sha256::digest(bytes)),
+        })
+    }
+}
+
+/// A new file at `path` in `folder` that only its owner can read.
+fn private_file(folder: &Path, path: &str) -> laravel::Result<File> {
+    let full: PathBuf = folder.join(path);
+    if let Some(parent) = full.parent() {
+        private_folders().create(parent)?;
+    }
+    Ok(OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(full)?)
+}
+
+/// Written to the disk itself, and not only on its way there.
+fn on_disk(file: BufWriter<File>) -> laravel::Result<()> {
+    let file = file.into_inner().map_err(|e| e.into_error())?;
+    Ok(file.sync_all()?)
 }
 
 /// One list as CSV and as JSON lines.
@@ -893,18 +1055,9 @@ struct Sheet {
 
 impl Sheet {
     fn create(folder: &Path, path: &str) -> laravel::Result<Self> {
-        let full: PathBuf = folder.join(path);
-        if let Some(parent) = full.parent() {
-            private_folders().create(parent)?;
-        }
-        let file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(full)?;
         Ok(Self {
             path: path.to_owned(),
-            out: BufWriter::new(file),
+            out: BufWriter::new(private_file(folder, path)?),
             hash: Sha256::new(),
             size: 0,
         })
@@ -918,8 +1071,7 @@ impl Sheet {
     }
 
     fn done(self) -> laravel::Result<Written> {
-        let file = self.out.into_inner().map_err(|e| e.into_error())?;
-        file.sync_all()?;
+        on_disk(self.out)?;
         Ok(Written {
             path: self.path,
             size: self.size,

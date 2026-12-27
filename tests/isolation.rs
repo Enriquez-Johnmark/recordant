@@ -280,6 +280,33 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         ),
         Some(Ability::Admin),
     ),
+    // Each also needs `export` (tests/company_export_page.rs).
+    (
+        "GET",
+        "/company-export",
+        Sweep::OnlyOwn,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/company-export",
+        Sweep::NoCompanyData(
+            "exports the signed-in company; takes no id (tests/company_export_page.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/company-export/{export}/open",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "GET",
+        "/company-export/{export}/download",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
     ("GET", "/activity", Sweep::OnlyOwn, Some(Ability::Admin)),
     ("GET", "/usage", Sweep::OnlyOwn, Some(Ability::Admin)),
     (
@@ -1039,7 +1066,14 @@ async fn call_as(
     });
     match (method, route) {
         ("GET", _) => app.get(uri).acting_as(person).with_session(session).await,
-        ("POST", "/activity/export" | "/search" | "/trash") => {
+        (
+            "POST",
+            "/activity/export"
+            | "/search"
+            | "/trash"
+            | "/company-export"
+            | "/company-export/{export}/open",
+        ) => {
             app.post(uri).acting_as(person).with_session(session).await
         }
         ("POST", "/inbox/{document}/file") => {
@@ -1584,6 +1618,7 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         "/people" => a_ids.last().expect("A's invitation").to_string(),
         "/roles" => a_ids[0].to_string(),
         "/usage" => pages_read(&pair.a),
+        "/company-export" => pair.a.export.to_string(),
         "/company-settings" => format!("\"settings\":{{\"name\":\"{}\"", pair.a.name),
         // The Folders page lists A's Contracts Folder.
         "/folders" | "/search" => pair.a.folders[1].to_string(),
@@ -1637,6 +1672,7 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'contacts', (SELECT json_agg(c ORDER BY c.id) FROM contacts c WHERE c.company_id = {company}),
             'contact_people', (SELECT json_agg(p ORDER BY p.id) FROM contact_people p WHERE p.company_id = {company}),
             'projects', (SELECT json_agg(p ORDER BY p.id) FROM projects p WHERE p.company_id = {company}),
+            'exports', (SELECT json_agg(e ORDER BY e.id) FROM company_exports e WHERE e.company_id = {company}),
             'company', (SELECT row_to_json(c) FROM companies c WHERE c.id = {company}),
             'grants', (SELECT json_agg(g ORDER BY g.id) FROM folder_grants g WHERE g.company_id = {company}),
             'uploads', (SELECT json_agg(u ORDER BY u.id) FROM uploads u WHERE u.company_id = {company}),

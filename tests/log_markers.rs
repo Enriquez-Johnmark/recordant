@@ -407,6 +407,7 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             asked_by: rosa.id,
             reason: REASON,
         },
+        Event::CompanyExportAsked,
         Event::TwoStepReset { removed },
         Event::TwoStepResetByOperator { removed },
         Event::InvitationSent {

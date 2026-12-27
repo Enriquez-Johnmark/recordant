@@ -177,6 +177,11 @@ pub enum Event {
     CompanyExported {
         company: Ulid,
     },
+    /// A company admin asked for an export of every record of it (W9.6).
+    CompanyExportAsked {
+        admin: i64,
+        company: Ulid,
+    },
     /// Our operator reset someone's two-step sign-in (`mfa:reset`).
     TwoStepResetByOperator {
         user: i64,
@@ -368,6 +373,9 @@ impl Event {
             },
             Self::CompanyExported { company } => {
                 Row::new("company.exported", None).company(Some(company))
+            }
+            Self::CompanyExportAsked { admin, company } => {
+                Row::new("company.export_asked", Some(admin)).company(Some(company))
             }
             Self::TwoStepResetByOperator { user } => Row {
                 subject_user: Some(user),

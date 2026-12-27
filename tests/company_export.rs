@@ -500,6 +500,8 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ("pages_read", &["*"]),
     // Ours: how often people searched, never for what (D-205).
     ("search_counts", &["*"]),
+    // The exports themselves (W9.6); the Activity log says who made one.
+    ("company_exports", &["*"]),
     // Ours, not the company's: ids and event names alone (D-148).
     ("security_log", &["*"]),
     // Our own keys, and what would open an account.

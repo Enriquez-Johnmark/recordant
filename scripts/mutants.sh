@@ -62,6 +62,8 @@ chain         | hash_chain digests
 digests       | digests storage restore
 ledger        | restore
 leaving       | leaving
+exports       | company_export_page
+zip           | zip company_export_page
 activity      | activity activity_page activity_words document_page access_log roles factors invitations sign_in_log contacts same_file restore fixity
 versions      | versions version_states version_marking version_labels new_versions trash permanent_delete document_page inbox same_file
 storage       | storage uploads versions signatures headers permanent_delete company_export duplicates

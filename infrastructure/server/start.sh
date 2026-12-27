@@ -7,8 +7,8 @@ set -euo pipefail
 if [[ "$1" == web ]]; then
   systemctl daemon-reload
   systemctl restart systemd-journald
-  systemctl enable --quiet recordant-web recordant-mail recordant-schedule
-  systemctl restart recordant-web recordant-mail recordant-schedule
+  systemctl enable --quiet recordant-web recordant-mail recordant-export recordant-schedule
+  systemctl restart recordant-web recordant-mail recordant-export recordant-schedule
   for _ in $(seq 60); do
     if curl -sfo /dev/null http://127.0.0.1:8000/up; then exit; fi
     sleep 1
