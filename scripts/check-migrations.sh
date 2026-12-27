@@ -49,7 +49,8 @@ for file in "${files[@]}"; do
   if [[ -z "$rules" ]]; then
     rest+=("$file")
   else
-    squawk --exclude "$rules" "$file" || failed=1
+    # What is named here replaces the list in .squawk.toml, so that is first.
+    squawk --exclude "prefer-text-field,$rules" "$file" || failed=1
   fi
 done
 squawk "${rest[@]}" || failed=1
