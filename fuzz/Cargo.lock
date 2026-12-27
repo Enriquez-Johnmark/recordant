@@ -359,6 +359,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "aws-sdk-sesv2"
+version = "1.154.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f62f468da69b862483e018ab4a462eaf39ef140512c6eaf01ca83b5dfec530fa"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
 name = "aws-sdk-sso"
 version = "1.126.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3025,6 +3048,7 @@ checksum = "278f5d2bc97e2e0544cb92b3af89384b207a158205b45921ddcffc58c3e2103c"
 dependencies = [
  "anyhow",
  "aws-config",
+ "aws-sdk-sesv2",
  "aws-smithy-http-client",
  "axum",
  "base64 0.23.1",
@@ -3984,11 +4008,15 @@ version = "0.0.1"
 dependencies = [
  "aws-sdk-s3",
  "aws-smithy-http-client",
+ "bytes",
+ "cfb",
  "encoding_rs",
+ "flate2",
  "hex",
  "hmac 0.12.1",
  "infer",
  "laravel-rust",
+ "rustix",
  "serde",
  "serde_json",
  "sha1 0.10.7",
@@ -3997,6 +4025,7 @@ dependencies = [
  "tokio",
  "totp-rs",
  "tracing",
+ "unicode-normalization",
  "webauthn-rs",
 ]
 
@@ -4004,6 +4033,7 @@ dependencies = [
 name = "recordant-fuzz"
 version = "0.0.0"
 dependencies = [
+ "laravel-rust",
  "libfuzzer-sys",
  "recordant",
 ]

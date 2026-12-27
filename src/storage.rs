@@ -665,6 +665,23 @@ impl Storage {
         Ok(Opened(object.body))
     }
 
+    /// A file in quarantine, for its check.
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error, also when the file is not there.
+    pub async fn quarantined(&self, key: &str) -> laravel::Result<ByteStream> {
+        let object = self
+            .quarantine()?
+            .get_object()
+            .bucket(&self.quarantine_bucket)
+            .key(key)
+            .send()
+            .await
+            .map_err(s3_error)?;
+        Ok(object.body)
+    }
+
     /// Remove a file from quarantine; one already gone is not an error. Only
     /// the worker's key may.
     ///

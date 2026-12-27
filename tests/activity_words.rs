@@ -932,6 +932,14 @@ fn a_related_document_reads_from_its_own_side() {
         did("document.put_aside", &json!({ "why": "same_file" }), None),
         "took it out of the Inbox, as the same file was in Recordant already"
     );
+    // A template (W14.10), too.
+    let values = json!({ "filename": "Offer.docx", "other_id": "01" });
+    let made = |related| did("document.uploaded", &values, related);
+    assert_eq!(
+        made(Some("Offer letter")),
+        "made Offer.docx from the template “Offer letter”"
+    );
+    assert_eq!(made(None), "made Offer.docx from a template");
 }
 
 /// Links (W6.3): what it was linked to is named by the reader's own list.

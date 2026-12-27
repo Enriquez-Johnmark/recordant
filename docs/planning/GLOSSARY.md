@@ -110,6 +110,14 @@ _Avoid_: Deleted, archived, disabled, hidden
 A set of Document types and fields, a Folder template, the industry's word for a Project, reminder rules and retention suggestions for one kind of organisation, such as law firms or construction (D-117, FEATURES Stage 13). The general pack is always on.
 _Avoid_: Module, template, vertical, plug-in
 
+**Template**:
+A Word Document with places in it, such as `{{contact.name}}`, from whose Official Version other Documents are made. It is a Document like any other, in a Folder that says who may use it (D-217).
+_Avoid_: Form, model, master, merge document
+
+**Place**:
+Words between double brackets in a Template, filled with what a Contact, a Project or the Company has (D-217).
+_Avoid_: Placeholder, merge field, variable, tag
+
 **Folder**:
 The place a Document lives. It decides who may see and manage it.
 _Avoid_: Cabinet, workspace, directory

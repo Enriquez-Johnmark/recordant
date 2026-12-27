@@ -490,6 +490,8 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     // Files refused or still being checked, and where a file was sent.
     ("uploads", &["*"]),
     ("upload_attachments", &["*"]),
+    // What a file is made of, until it is made (W14.10).
+    ("upload_templates", &["*"]),
     // Made from the files, and made again when needed (D-149).
     ("derived_files", &["*"]),
     ("version_texts", &["*"]),

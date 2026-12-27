@@ -10,13 +10,16 @@
 //! or the file tools do not answer, the file waits: no answer is never a yes.
 //!
 //! A file sent as a new Version (W2.13, D-158) goes to its Document instead,
-//! if the person can still add one now that the checks are done. One attached
+//! if the person can still add one now that the checks are done. One that we
+//! make of a template (W14.10, D-217) is made here instead of fetched, and is
+//! then checked like any other. One attached
 //! on a Contact's or a Project's page (W6.4, D-180) is filed at once, if it
 //! still can be, and otherwise waits in the Inbox.
 
 use std::io::BufReader;
 use std::path::Path;
 
+use aws_sdk_s3::primitives::ByteStream;
 use laravel::config::Section;
 use laravel::db::{self, Transaction};
 use laravel::queue::{Attempt, Queueable, job};
@@ -37,6 +40,7 @@ use crate::quarantine::{self, Unchecked};
 use crate::reading;
 use crate::signatures;
 use crate::storage::{Folder, Marks, Storage, s3_error};
+use crate::templates;
 use crate::tenancy;
 use crate::tools::{self, Ending, Task, Tools};
 use crate::versions;
@@ -65,7 +69,7 @@ async fn reject(
     tx: &mut Transaction<'_>,
     company: Ulid,
     upload: &Upload,
-    sha256: &str,
+    sha256: Option<&str>,
     reason: &str,
 ) -> laravel::Result<()> {
     db::query!(
@@ -143,16 +147,17 @@ async fn hold(
     activity::record(tx, company, Some(upload.user_id), &event).await
 }
 
-/// The Document an upload to the Inbox becomes, named after its file.
+/// The Document an upload to the Inbox becomes.
 async fn new_document(
     tx: &mut Transaction<'_>,
     company: Ulid,
     document: Ulid,
     upload: &Upload,
+    title: &str,
 ) -> laravel::Result<()> {
     db::query!(
         tx,
-        "INSERT INTO documents (company_id, id, title, created_by) VALUES ({company}, {document}, {upload.filename}, {upload.user_id})"
+        "INSERT INTO documents (company_id, id, title, created_by) VALUES ({company}, {document}, {title}, {upload.user_id})"
     )
     .insert()
     .await?;
@@ -267,25 +272,39 @@ impl ScanUpload {
             return Ok(());
         }
 
-        let quarantine = storage.quarantine()?;
-        let mut object = quarantine
-            .get_object()
-            .bucket(&storage.quarantine_bucket)
-            .key(&upload.storage_key)
-            .send()
-            .await
-            .map_err(s3_error)?;
+        let folder = tempfile::tempdir()?;
+        let copy = folder.path().join("file");
+        let making =
+            tenancy::within_for_worker(company, async |tx| templates::making(tx, upload.id).await)
+                .await?;
+        let mut content = if let Some(making) = &making {
+            match templates::make(&storage, company, upload.user_id, making, &copy).await? {
+                Ok(made) => {
+                    upload.size_bytes = i64::try_from(made.len()).unwrap_or(i64::MAX);
+                    ByteStream::from(made)
+                }
+                Err(why) => {
+                    return tenancy::within_for_worker(company, async |tx| {
+                        if waits(tx, upload.id).await? {
+                            reject(tx, company, &upload, None, why).await?;
+                        }
+                        Ok(())
+                    })
+                    .await;
+                }
+            }
+        } else {
+            storage.quarantined(&upload.storage_key).await?
+        };
 
         // Stream to a file in a folder only we can open, while hashing; files
         // can be gigabytes.
-        let folder = tempfile::tempdir()?;
-        let copy = folder.path().join("file");
         let mut file = tokio::fs::File::create(&copy).await?;
         let mut hasher = Sha256::new();
         let mut signature = signatures::Finder::default();
         let mut encryption = signatures::Finder::encryption();
         let mut size: i64 = 0;
-        while let Some(chunk) = object.body.next().await {
+        while let Some(chunk) = content.next().await {
             let chunk = chunk.map_err(s3_error)?;
             hasher.update(&chunk);
             signature.read(&chunk);
@@ -320,7 +339,9 @@ impl ScanUpload {
                         Found::Virus(virus) => {
                             infected(tx, company, &upload, &sha256, &virus).await
                         }
-                        Found::Refused(why) => reject(tx, company, &upload, &sha256, &why).await,
+                        Found::Refused(why) => {
+                            reject(tx, company, &upload, Some(&sha256), &why).await
+                        }
                         Found::Accepted(_, why) => {
                             let why = why.unwrap_or(Unchecked::Unfinished);
                             hold(tx, company, &upload, &sha256, why).await
@@ -369,7 +390,7 @@ impl ScanUpload {
             let waiting = waits(tx, upload.id).await?;
             if !waiting || refused.is_some() {
                 if let (true, Some(reason)) = (waiting, refused) {
-                    reject(tx, company, &upload, &sha256, reason).await?;
+                    reject(tx, company, &upload, Some(&sha256), reason).await?;
                 }
                 if new {
                     duplicates::spare(company, &stored).await?;
@@ -382,8 +403,17 @@ impl ScanUpload {
                 stored
             };
 
+            // The file of a template has the name someone gave the Document,
+            // and its ending is ours.
+            let title = match making {
+                Some(_) => upload
+                    .filename
+                    .strip_suffix(".docx")
+                    .unwrap_or(&upload.filename),
+                None => &upload.filename,
+            };
             if upload.for_document_id.is_none() {
-                new_document(tx, company, document, &upload).await?;
+                new_document(tx, company, document, &upload, title).await?;
             }
             let version = versions::add(
                 tx,
@@ -398,7 +428,7 @@ impl ScanUpload {
             reading::wait(tx, company, version.id, stored.media_type()).await?;
             db::query!(
                 tx,
-                "UPDATE uploads SET status = 'clean', sha256 = {sha256}, document_id = {document}, updated_at = now()
+                "UPDATE uploads SET status = 'clean', sha256 = {sha256}, size_bytes = {size}, document_id = {document}, updated_at = now()
                  WHERE id = {upload.id}"
             )
             .update()
@@ -419,12 +449,13 @@ impl ScanUpload {
                     filename: &upload.filename,
                     sha256: &sha256,
                     size,
+                    template: making.as_ref().map(|making| making.template_id),
                 }
             };
             activity::record(tx, company, Some(upload.user_id), &event).await?;
             if upload.for_document_id.is_none() {
                 let from = (upload.id, upload.user_id);
-                attaching::file(tx, company, from, document, &upload.filename).await?;
+                attaching::file(tx, company, from, document, title, making.as_ref()).await?;
             } else {
                 duplicates::tell(tx, company, upload.user_id, document).await?;
             }

@@ -73,7 +73,7 @@ export default function Show({ contact, can_change: canChange, projects, documen
 
             <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
                 <div className="grid min-w-0 gap-6">
-                    <RecordDocuments path={`/contacts/${contact.id}`} documents={documents} attach={attach} arriving={arriving} />
+                    <RecordDocuments path={`/contacts/${contact.id}`} templates={`/templates?contact=${contact.id}`} documents={documents} attach={attach} arriving={arriving} />
                     <People people={contact.people} />
                     <Projects of={contact.id} projects={projects.projects} total={projects.total} />
                 </div>

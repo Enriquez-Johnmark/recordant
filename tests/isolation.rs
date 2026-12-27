@@ -844,6 +844,19 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::ForeignIds,
         Some(Ability::Download),
     ),
+    ("GET", "/templates", Sweep::OnlyOwn, Some(Ability::Download)),
+    (
+        "GET",
+        "/templates/{document}",
+        Sweep::ForeignIds,
+        Some(Ability::Download),
+    ),
+    (
+        "POST",
+        "/templates/{document}",
+        Sweep::ForeignIds,
+        Some(Ability::Download),
+    ),
     ("GET", "/trash", Sweep::OnlyOwn, Some(Ability::Use)),
     // Nothing is asked for, so it lists what the page itself does.
     ("POST", "/trash", Sweep::OnlyOwn, Some(Ability::Use)),
@@ -1147,6 +1160,7 @@ async fn call_as(
             "/activity/export"
             | "/search"
             | "/search/suggestions"
+            | "/templates/{document}"
             | "/trash"
             | "/company-export"
             | "/company-export/{export}/open"
@@ -1641,6 +1655,8 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
             activity::record_access(company, admin, Access::Viewed, filed, 1, &origin).await?;
         // A Document related to it (W9.2), with the relation's own key.
         let addendum = related_to(company, side.folders[1], filed, admin).await?;
+        // It is a template too (W14.10).
+        a_template(company, addendum[0]).await?;
         let mut side_ids = side.ids();
         side_ids.extend(addendum);
         // Its Link to a Contact (W6.3), and a Link type of the company's.
@@ -1714,6 +1730,8 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         // The Link types page lists A's About type (the invitation and what
         // is in Trash come after it).
         "/link-types" => a_ids[a_ids.len() - 4].to_string(),
+        // A's Addendum, before its relation, the Link and what is in Trash.
+        "/templates" => a_ids[a_ids.len() - 7].to_string(),
         "/projects/deleted" => pair.a.projects[1].to_string(),
         "/contacts/deleted" => pair.a.contacts[1].to_string(),
         // The Trash page lists A's Document in Trash (before the invitation
@@ -1752,6 +1770,7 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'suggestions', (SELECT json_agg(s ORDER BY s.sensitivity) FROM sensitivity_folders s WHERE s.company_id = {company}),
             'type_folders', (SELECT json_agg(f ORDER BY f.type_id) FROM document_type_folders f WHERE f.company_id = {company}),
             'attachments', (SELECT json_agg(t ORDER BY t.upload_id) FROM upload_attachments t WHERE t.company_id = {company}),
+            'made_from_templates', (SELECT json_agg(t ORDER BY t.upload_id) FROM upload_templates t WHERE t.company_id = {company}),
             'filters', (SELECT json_agg(f ORDER BY f.id) FROM saved_filters f WHERE f.company_id = {company}),
             'links', (SELECT json_agg(l ORDER BY l.id) FROM document_links l WHERE l.company_id = {company}),
             'link_types', (SELECT json_agg(t ORDER BY t.id) FROM link_types t WHERE t.company_id = {company}),
@@ -2071,6 +2090,8 @@ const LEVELS: &[(&str, &str, Level)] = &[
         "/documents/{document}/versions/{number}/evidence-pack/download",
         Level::Manage,
     ),
+    ("GET", "/templates/{document}", Level::View),
+    ("POST", "/templates/{document}", Level::View),
     ("POST", "/versions/{version}/trash", Level::Manage),
     ("POST", "/trash/documents/{document}/restore", Level::Manage),
     ("POST", "/trash/versions/{version}/restore", Level::Manage),
@@ -2137,6 +2158,8 @@ struct Vault {
     folder: Ulid,
     grant: Ulid,
     document: Ulid,
+    /// Another, with a place to fill (W14.10).
+    template: Ulid,
     relation: Ulid,
     link: Ulid,
     draft: Ulid,
@@ -2149,6 +2172,8 @@ impl Vault {
     fn uri(&self, route: &str) -> String {
         let (document, version) = if route.starts_with("/trash") {
             (self.trashed_document, self.trashed_version)
+        } else if route.starts_with("/templates") {
+            (self.template, self.draft)
         } else {
             (self.document, self.draft)
         };
@@ -2185,18 +2210,53 @@ async fn vault(pair: &Pair, name: &str) -> laravel::Result<Vault> {
     trash_version(company, trashed_version, jose).await?;
     let trashed_document = filed(company, folder, "Old pay scale", jose).await?;
     trash_document(company, trashed_document, jose).await?;
+    let template = filed(company, folder, "Contract of employment", jose).await?;
+    a_template(company, template).await?;
     let [_, relation] = related_to(company, folder, document, jose).await?;
     let [link, _] = linked(company, document, jose).await?;
     Ok(Vault {
         folder,
         grant,
         document,
+        template,
         relation,
         link,
         draft,
         trashed_document,
         trashed_version,
     })
+}
+
+/// Make the first Version of `document` Official, a Word file whose text has
+/// a place to fill.
+async fn a_template(company: Ulid, document: Ulid) -> laravel::Result<()> {
+    let version: Option<Ulid> =
+        db::query!("SELECT id FROM versions WHERE document_id = {document}")
+            .scalar()
+            .await?;
+    let version = version.expect("a Version");
+    fixtures::state(company, version, "official").await?;
+    for sql in [
+        "UPDATE original_files SET media_type = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', filename = 'contract.docx', digitally_signed = NULL WHERE version_id = '{version}'",
+        "INSERT INTO version_texts (company_id, version_id, state, pages, pages_done) VALUES ('{company}', '{version}', 'read', 1, 1)",
+        "INSERT INTO page_texts (company_id, version_id, page, body, read_from) VALUES ('{company}', '{version}', 1, 'For {{contact.name}}', 'file')",
+    ] {
+        let sql = sql
+            .replace("'{version}'", &format!("'{version}'"))
+            .replace("'{company}'", &format!("'{company}'"));
+        db::transaction(async |tx| {
+            tx.query("SET LOCAL session_replication_role = replica")
+                .unprepared()
+                .await?;
+            tx.query(db::AssertSqlSafe(sql)).unprepared().await?;
+            // The test itself is a transaction, which this would go on in.
+            tx.query("SET LOCAL session_replication_role = origin")
+                .unprepared()
+                .await
+        })
+        .await?;
+    }
+    Ok(())
 }
 
 /// What `method route` should answer to someone with `level` on the Folder,

@@ -61,13 +61,15 @@ type Props = {
     links: DocumentLink[];
     /** The types a new Link can have; from Contribute, as `types`. */
     link_types?: LinkType[];
+    /** It has places to fill, and they may use it (W14.10). */
+    template: boolean;
     /** Only with Manage. */
     everyone?: Everyone;
     /** Their own new Versions on the way; from Contribute, as `types`. */
     arriving?: Arriving[];
 };
 
-export default function Show({ document, folder, versions, types, activity, targets, why, related, links, link_types, everyone, arriving }: Props) {
+export default function Show({ document, folder, versions, types, activity, targets, why, related, links, link_types, template, everyone, arriving }: Props) {
     const { many } = useProjectWord();
     const heading = useRef<HTMLHeadingElement>(null);
     const { open, toggle, close } = useOneOpen<OpenForm>(useCallback(() => heading.current, []));
@@ -105,7 +107,7 @@ export default function Show({ document, folder, versions, types, activity, targ
                         {document.expired && standard.expiry_date && <StatusLabel tone="warn">{`Expired ${formatDay(standard.expiry_date)}`}</StatusLabel>}
                     </div>
                 </div>
-                {(waiting || types || targets) && (
+                {(waiting || types || targets || template) && (
                     <div className="flex flex-wrap gap-2">
                         {waiting && (
                             <Button aria-expanded={open === `official:${waiting.id}`} onClick={() => toggle(`official:${waiting.id}`)}>Mark v{waiting.number} Official</Button>
@@ -116,6 +118,7 @@ export default function Show({ document, folder, versions, types, activity, targ
                                 <VersionInput input={input} onChoose={send} />
                             </>
                         )}
+                        {template && <Button asChild variant="outline"><Link href={`/templates/${document.document}`}>Make a Document from it</Link></Button>}
                         {types && <Button variant="outline" aria-expanded={open === 'details'} onClick={() => toggle('details')}>Edit details</Button>}
                         {targets && <Button variant="outline" aria-expanded={open === 'move'} onClick={() => toggle('move')}>Move</Button>}
                         {targets && <Button variant="ghost" aria-expanded={open === 'trash-document'} onClick={() => toggle('trash-document')}>Move to Trash</Button>}

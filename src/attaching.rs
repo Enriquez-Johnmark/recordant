@@ -25,6 +25,7 @@ use crate::document_types::{self, DocumentType};
 use crate::duplicates;
 use crate::links::{self, Chosen, To};
 use crate::sensitivity::{self, Choice, NOT_A_CHOICE};
+use crate::templates::Making;
 use crate::tenancy;
 use crate::versions::{self, Labels};
 
@@ -152,6 +153,7 @@ pub(crate) async fn file(
     (upload, user): (Ulid, i64),
     document: Ulid,
     title: &str,
+    made: Option<&Making>,
 ) -> laravel::Result<bool> {
     let row = db::query!(
         tx,
@@ -202,11 +204,16 @@ pub(crate) async fn file(
     )
     .update()
     .await?;
+    // What we made of a template waits for someone to read it (D-217).
+    let file_as = match made {
+        Some(_) => "draft",
+        None => document_type.default_file_as.as_str(),
+    };
     let event = Event::DocumentFiled {
         document,
         document_type: document_type.id,
         type_name: &document_type.name,
-        file_as: &document_type.default_file_as,
+        file_as,
         folder,
         title,
         standard: &standard,
@@ -214,10 +221,16 @@ pub(crate) async fn file(
         labels: &Labels::default(),
     };
     activity::record(tx, company, Some(user), &event).await?;
-    if document_type.default_file_as == "official" {
+    if file_as == "official" {
         versions::file_as_official(tx, company, user, document).await?;
     }
     links::while_filing(tx, company, user, document, &[place.link]).await?;
+    // The Project may be deleted meanwhile, which loses the Link alone.
+    if let Some(second) = made.and_then(Making::second_link)
+        && links::fitting(tx, &second).await?.is_ok()
+    {
+        links::while_filing(tx, company, user, document, &[second]).await?;
+    }
     duplicates::tell(tx, company, user, document).await?;
     Ok(true)
 }

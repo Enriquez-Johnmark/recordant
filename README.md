@@ -283,6 +283,12 @@ The Search check (W4.6) adds Documents whose files have been read, some of them 
 node tests/browser/search-flow.cjs /tmp/recordant-search
 ```
 
+The templates check (W14.10) has the admin file a Word letter with places in it, and a Staff colleague make a letter for a Contact and a Project from it. The new Draft stands on the Contact's page, and the downloaded file has the right names. A Viewer is offered nothing.
+
+```bash
+node tests/browser/templates-flow.cjs /tmp/recordant-templates
+```
+
 The check of the staff console's Search page (W4.7) reads it before anyone searched, with two weeks of counts within the limits, and with one over, on a desktop and a phone. It needs the demo seed on a fresh database:
 
 ```bash
@@ -462,6 +468,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/reading.rs`, `src/jobs/read_version.rs`, `src/console/text.rs`, `containers/reader/` | Reads the text of every file, page by page, for search (W4.1, D-201): `text:catch-up [company]`, every night, sends what nobody read |
 | `src/searchable.rs`, `src/pdfa.rs`, `src/jobs/make_searchable.rs` | The searchable copy of a scan (W9.5, D-213): asked for on the Document page, made on the worker of the page pictures and the words that were read, as PDF/A, and kept as a Derived file; none of a signed PDF |
 | `src/personal_data.rs`, `src/http/handlers/personal_data.rs` | What a company holds about one person who asks, and erasing it (W11.4, D-215): the report on the Personal data page and as a CSV file, a Contact erased for good, and the details of chosen Activity log entries |
+| `src/templates.rs`, `src/templates/word.rs`, `src/http/handlers/templates.rs` | Making a Document from a template (W14.10, D-217): an ordinary Word Document with places such as `{{contact.name}}`, filled with a Contact’s and a Project’s data by the scan worker and filed as a Draft |
 | `src/evidence.rs`, `src/evidence/` | The evidence pack of one Version (W11.5, D-214): the Original file with its SHA-256, its checks, the Document's Activity log and a draft affidavit, as a ZIP file made while it is downloaded. Its words are in the folder, for a lawyer to read |
 | `src/search.rs`, `src/search/`, `src/http/handlers/search.rs` | Search (W4.4 to W4.6, D-204): the Documents a person may open whose details, or the text of whose files, hold every word they typed, older Versions too when asked for, and what is in Trash on its page (W9.3). PostgreSQL looks the words up (`database/sql/0060_search.sql`) |
 | `src/search/watch.rs`, `src/console/search.rs` | How search does, for us (W4.7, D-205): how many searches a day, how many found nothing or were slow, and `search:measure`, every night, for how much text there is. On the staff console's Search page, beside the limits that would call for a search engine |

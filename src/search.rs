@@ -34,7 +34,7 @@ use serde::{Deserialize, Serialize};
 pub use self::postgres::Postgres;
 pub use self::snippets::{Part, Snippet};
 pub use self::words::{Term, terms};
-use crate::access::Seen;
+use crate::access::{self, Seen};
 use crate::details::YEARS;
 use crate::document_types::{self, CURRENCIES, DocumentType};
 use crate::versions::State;
@@ -584,7 +584,7 @@ pub async fn suggestions(
     Ok(found
         .into_iter()
         .map(|document| Suggestion {
-            folder: path_of(seen, document.folder_id),
+            folder: access::path_of(seen, document.folder_id),
             document,
         })
         .collect())
@@ -662,20 +662,13 @@ pub async fn in_trash(
     engine.find_in_trash(tx, user, &terms).await.map(Some)
 }
 
-fn path_of(seen: &[Seen], folder: Ulid) -> String {
-    seen.iter()
-        .find(|one| one.id == folder)
-        .map(|one| one.path.clone())
-        .unwrap_or_default()
-}
-
 fn shown(hit: Hit, seen: &[Seen], texts: &[Text], terms: &[Term]) -> Shown {
     let snippet = hit.version.and_then(|version| {
         let text = texts.iter().find(|text| text.version_id == version.id)?;
         Some(snippets::cut(text, version.number, version.state, terms))
     });
     Shown {
-        folder: path_of(seen, hit.folder_id),
+        folder: access::path_of(seen, hit.folder_id),
         id: hit.id,
         title: hit.title,
         type_name: hit.type_name,

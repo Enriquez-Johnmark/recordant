@@ -67,6 +67,8 @@ searchable    | searchable_copies
 pdfa          | pdfa searchable_copies
 evidence      | evidence
 personal_data | personal_data restore
+templates     | templates
+templates/word | templates
 zip           | zip company_export_page
 activity      | activity activity_page activity_words document_page access_log roles factors invitations sign_in_log contacts same_file restore fixity
 versions      | versions version_states version_marking version_labels new_versions trash permanent_delete document_page inbox same_file

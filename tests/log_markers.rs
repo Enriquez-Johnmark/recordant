@@ -195,6 +195,7 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             filename: FILENAME,
             sha256: DETAIL,
             size: 1,
+            template: Some(document),
         },
         Event::VersionAdded {
             version: document,

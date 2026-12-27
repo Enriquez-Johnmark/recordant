@@ -61,6 +61,7 @@ pub mod serving;
 pub mod sessions;
 pub mod signatures;
 pub mod storage;
+pub mod templates;
 pub mod tenancy;
 pub mod testing;
 pub mod tin;

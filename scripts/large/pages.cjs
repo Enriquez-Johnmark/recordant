@@ -39,6 +39,11 @@ const shared = ask(`SELECT a.folder_id FROM users u, LATERAL folder_access(u.id)
                     WHERE u.email = 'person4@large.test' AND a.level_rank > 1 GROUP BY 1 ORDER BY count(*) DESC LIMIT 1`);
 const sharedDocument = ask(`SELECT id FROM documents WHERE folder_id = '${shared}' AND trashed_at IS NULL ORDER BY id LIMIT 1`);
 
+/** One that both of them can open: an admin opens nearly every Folder. */
+const template = ask(`SELECT d.id FROM users u, LATERAL folder_access(u.id) a JOIN documents d ON d.folder_id = a.folder_id AND d.trashed_at IS NULL
+  JOIN versions v ON v.document_id = d.id JOIN version_states s ON s.version_id = v.id AND s.state = 'official'
+  JOIN original_files o ON o.version_id = v.id AND o.media_type LIKE '%wordprocessingml%' WHERE u.email = 'person4@large.test' ORDER BY d.id LIMIT 1`);
+
 /** [address, what must be in the answer, so that an empty page is no pass, and the form to send it, if any]. */
 const everyone = (folder, document, rare) => [
   ['/inbox', 'waiting.pdf'],
@@ -60,6 +65,9 @@ const everyone = (folder, document, rare) => [
   ['/projects?q=P-12&status=active', 'Works at Lot 12'],
   [`/projects/${id('PR', 7)}`, 'Works at Lot 7'],
   [`/projects/${id('PR', 5)}`, '"link_types":"'],
+  // A hundred templates among them (W14.10).
+  ['/templates', '"asks_contact":true'],
+  [`/templates/${template}`, '"asks_project":true'],
   ['/account', 'Person'],
   ['/search', '"answer":null'],
   // One file says it, by its number with and without dashes; one title in

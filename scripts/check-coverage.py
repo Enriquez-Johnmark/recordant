@@ -70,6 +70,9 @@ CRITICAL = {
     # What a company holds about one person (W11.4), measured 2026-12-27.
     "src/personal_data.rs": 98.0,
     "src/http/handlers/personal_data.rs": 98.0,
+    # Documents made from a template (W14.10).
+    "src/templates.rs": 95.0,
+    "src/templates/word.rs": 95.0,
     "src/jobs/check_files.rs": 95.0,
     # The uncovered lines map errors from the TOTP and QR libraries that
     # cannot be triggered from outside; corrupt secrets are tested.

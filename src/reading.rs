@@ -962,6 +962,33 @@ pub async fn how_read(
     Ok(rows.into_iter().map(|row| (row.version_id, row)).collect())
 }
 
+/// The places to fill, such as `{{contact.name}}`, in the text of each
+/// Version that has one, or of `document`'s alone (W14.10, D-217). The
+/// database gives these and nothing else of the text. It is for
+/// `src/templates.rs`, which asks who may open the Version before it says
+/// anything of it.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn with_places(
+    tx: &mut Transaction<'_>,
+    document: Option<Ulid>,
+) -> laravel::Result<HashMap<Ulid, String>> {
+    let rows = db::query!(
+        tx,
+        "SELECT w.version_id, w.places
+         FROM places_written() w
+         WHERE {document}::varchar IS NULL
+            OR w.version_id IN (SELECT v.id FROM versions v WHERE v.document_id = {document})"
+    )
+    .select()
+    .await?;
+    rows.iter()
+        .map(|row| Ok((row.try_get("version_id")?, row.try_get("places")?)))
+        .collect()
+}
+
 /// The pages of one month that were read from pictures of them (D-097).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, db::FromRow)]
 pub struct Month {

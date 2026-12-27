@@ -1,8 +1,8 @@
 // The Documents on a Contact's or a Project's page (W6.4, D-113, D-180):
 // those linked to it that the reader can open, newest first under each year,
 // and a form to attach a file, which is filed directly once it is checked.
-import { Link, router, usePoll } from '@inertiajs/react';
-import { Paperclip } from 'lucide-react';
+import { Link, router, usePage, usePoll } from '@inertiajs/react';
+import { FileText, Paperclip } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Field, useFirstWrong, wrong } from '@/components/form-field';
 import { ListPages } from '@/components/record-list';
@@ -16,19 +16,23 @@ import { standing, totalLine } from '@/lib/folder-list';
 import { formatDay } from '@/lib/format';
 import { type Attach, byYear, documentsUrl, firstPlace, type Place, placeProblems, type RecordDocument, type RecordDocuments as List, withType } from '@/lib/record-documents';
 import { startUpload, stopUpload, type Upload } from '@/lib/uploads';
+import type { SharedProps } from '@/types';
 
 /** What a finished check changes on the page. */
 const CHANGED = ['documents', 'arriving'];
 const ALL = 'all';
 
-export function RecordDocuments({ path, documents: list, attach, arriving }: {
+export function RecordDocuments({ path, templates, documents: list, attach, arriving }: {
     /** The address of the page. */
     path: string;
+    /** The templates, for this Contact or Project (W14.10). */
+    templates: string;
     documents: List;
     /** None for someone who can file nowhere. */
     attach: Attach | null;
     arriving: Arriving[];
 }) {
+    const { can } = usePage<SharedProps>().props.auth;
     const [open, setOpen] = useState(false);
     const [sent, setSent] = useState<Arriving | null>(null);
     /** The upload the open form has started, which it shows itself. */
@@ -54,10 +58,15 @@ export function RecordDocuments({ path, documents: list, attach, arriving }: {
                         {list.total > 0 ? `${totalLine(list.total, list.document_type !== null)}, newest first.` : <>None yet. {attach && 'Attach a file, or add a link on a Document’s own page.'}</>}
                     </p>
                 </div>
-                {attach && <Button ref={button} variant="outline" size="sm" aria-expanded={open} onClick={() => {
-                    setOpen(!open);
-                    setOwn(null);
-                }}><Paperclip aria-hidden /> Attach a file</Button>}
+                {attach && (
+                    <div className="flex flex-wrap gap-2">
+                        {can.download && <Button asChild variant="outline" size="sm"><Link href={templates}><FileText aria-hidden /> From a template</Link></Button>}
+                        <Button ref={button} variant="outline" size="sm" aria-expanded={open} onClick={() => {
+                            setOpen(!open);
+                            setOwn(null);
+                        }}><Paperclip aria-hidden /> Attach a file</Button>
+                    </div>
+                )}
             </div>
 
             {open && attach && (

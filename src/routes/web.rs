@@ -6,7 +6,7 @@ use crate::http::handlers::{
     account, activity, auth, authenticator, company_export, company_settings, console, contacts,
     document_types, documents, folders, home, inbox, invitations, link_types, links, passkeys,
     passwords, people, personal_data, projects, reentry, relations, roles, saved_filters, scanning,
-    search, switching, trash, uploads, usage, verification, versions,
+    search, switching, templates, trash, uploads, usage, verification, versions,
 };
 use crate::http::middleware::{
     end_long_sessions, read_only_while_leaving, refuse_other_companies_tabs, require_staff,
@@ -235,6 +235,9 @@ pub fn routes(route: &mut Router) {
                     );
                     // Links to Contacts and Projects (W6.3, D-179): Contribute.
                     route.post("/documents/{document}/links", links::store);
+                    route.get("/templates", templates::index);
+                    route.get("/templates/{document}", templates::show);
+                    route.post("/templates/{document}", templates::store);
                     route.delete("/documents/{document}/links/{link}", links::destroy);
 
                     // Version states (W2.2, D-150): Manage on the Document's

@@ -140,6 +140,8 @@ pub enum Event<'a> {
         filename: &'a str,
         sha256: &'a str,
         size: i64,
+        /// The template we made the file of (W14.10, D-217).
+        template: Option<Ulid>,
     },
     /// A clean upload became a new Version of a filed Document (W2.13,
     /// D-158).
@@ -636,12 +638,14 @@ impl Event<'_> {
                 filename,
                 sha256,
                 size,
-            } => (
-                "document.uploaded",
-                "document",
-                Some(*document),
-                json!({ "upload": upload, "filename": filename, "sha256": sha256, "size": size }),
-            ),
+                template,
+            } => ("document.uploaded", "document", Some(*document), {
+                let mut kept = json!({ "upload": upload, "filename": filename, "sha256": sha256, "size": size });
+                if let Some(template) = template {
+                    kept["other_id"] = json!(template);
+                }
+                kept
+            }),
             Self::VersionAdded {
                 version,
                 number,
@@ -2010,7 +2014,7 @@ async fn seen_among(
                AND df.company_id = l.company_id AND df.id = l.in_folder
          LEFT JOIN access seen_deleted ON seen_deleted.folder_id = df.id
          LEFT JOIN documents ro
-                ON l.action IN ('document.related', 'document.unrelated', 'document.same_file_filed') AND ro.company_id = l.company_id
+                ON l.action IN ('document.related', 'document.unrelated', 'document.same_file_filed', 'document.uploaded') AND ro.company_id = l.company_id
                AND ro.id = l.other_id AND ro.trashed_at IS NULL
          LEFT JOIN access seen_related ON seen_related.folder_id = ro.folder_id
          LEFT JOIN access seen
@@ -2385,7 +2389,7 @@ pub async fn of_document(
                 ON l.action IN ('document.linked', 'document.unlinked') AND lp.company_id = l.company_id
                AND lp.id = l.other_id
          LEFT JOIN documents ro
-                ON l.action IN ('document.related', 'document.unrelated', 'document.same_file_filed') AND ro.company_id = l.company_id
+                ON l.action IN ('document.related', 'document.unrelated', 'document.same_file_filed', 'document.uploaded') AND ro.company_id = l.company_id
                AND ro.id = l.other_id AND ro.trashed_at IS NULL
          LEFT JOIN folder_access({user}) seen_related ON seen_related.folder_id = ro.folder_id
          LEFT JOIN versions sv

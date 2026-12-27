@@ -311,7 +311,7 @@ Each pack adds Document types and fields, a Folder template, the right word for 
 | F14.8 | Per-user search suggestions | While someone types, up to six titles of Documents they can open; nothing that is typed is kept. **Built** | D-067, D-216 |
 | F14.9 | E-signatures | Sign and request signatures, after legal research | D-014 |
 | F14.13 | Signature status | Shows whether a signed PDF's signature is intact, plus the Supreme Court verification link where one applies | Section 10 |
-| F14.10 | Document templates | Generate letters and contracts from templates using Contact and Project data | **New** |
+| F14.10 | Document templates | Letters and contracts made from a Word document with places in it, filled with a Contact’s and Project’s data and filed as a Draft. **Built** | D-217 |
 | F14.11 | "Copy issued from [Company] records" | Only after a lawyer approves the wording | D-030 |
 | F14.12 | Ask your documents | Questions answered from permitted Documents only, with citations; opt-in per company; uses Fact search (F14.22) for questions about a date | **New** |
 

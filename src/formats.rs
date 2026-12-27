@@ -13,6 +13,7 @@ mod containers;
 mod text;
 
 use containers::Office;
+pub use containers::{Entry as ZipEntry, list as zip_list};
 
 /// What we do with a file we accept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

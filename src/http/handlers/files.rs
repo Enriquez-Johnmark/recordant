@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use super::inbox;
 use super::uploads::Arriving;
-use crate::access::{self, Gate, Level};
+use crate::access::{self, Gate, Level, Seen};
 use crate::links::{self, ItsDocuments, LinkType, To};
 use crate::{attaching, document_types};
 
@@ -37,6 +37,40 @@ pub(super) struct Attach {
     link_types: Vec<LinkType>,
 }
 
+impl Attach {
+    /// What someone who can file into `folders` chooses from; none when
+    /// there are none.
+    pub(super) async fn of(
+        tx: &mut Transaction<'_>,
+        folders: Vec<Seen>,
+    ) -> laravel::Result<Option<Self>> {
+        if folders.is_empty() {
+            return Ok(None);
+        }
+        let defaults = attaching::defaults(tx, &folders).await?;
+        Ok(Some(Self {
+            document_types: document_types::offered(tx)
+                .await?
+                .into_iter()
+                .map(|one| DocumentType {
+                    folder: defaults.get(&one.id).copied(),
+                    id: one.id,
+                    name: one.name,
+                    file_as: one.default_file_as,
+                })
+                .collect(),
+            folders: folders
+                .into_iter()
+                .map(|folder| Folder {
+                    id: folder.id,
+                    path: folder.path,
+                })
+                .collect(),
+            link_types: links::offered(tx).await?,
+        }))
+    }
+}
+
 pub(super) struct Files {
     pub documents: ItsDocuments,
     /// None for someone who can file nowhere.
@@ -56,33 +90,10 @@ impl Files {
         let documents = links::documents(tx, gate, record, &seen, document_type, page).await?;
         let arriving = inbox::on_the_way(tx, user, record).await?;
         seen.retain(|folder| folder.level >= Level::Contribute);
-        let attach = if seen.is_empty() {
-            None
-        } else {
-            let defaults = attaching::defaults(tx, &seen).await?;
-            let mut link_types = links::offered(tx).await?;
-            link_types.retain(|one| one.is_for(record.0));
-            Some(Attach {
-                document_types: document_types::offered(tx)
-                    .await?
-                    .into_iter()
-                    .map(|one| DocumentType {
-                        folder: defaults.get(&one.id).copied(),
-                        id: one.id,
-                        name: one.name,
-                        file_as: one.default_file_as,
-                    })
-                    .collect(),
-                folders: seen
-                    .into_iter()
-                    .map(|folder| Folder {
-                        id: folder.id,
-                        path: folder.path,
-                    })
-                    .collect(),
-                link_types,
-            })
-        };
+        let mut attach = Attach::of(tx, seen).await?;
+        if let Some(attach) = &mut attach {
+            attach.link_types.retain(|one| one.is_for(record.0));
+        }
         Ok(Self {
             documents,
             attach,

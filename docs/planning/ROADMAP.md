@@ -406,7 +406,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W14.7](#w147--unlock-encrypted-files) | Unlock encrypted files | F14.7 | W3.3 | Pending |
 | [W14.8](#w148--per-user-search-suggestions) | Per-user search suggestions | F14.8 | W4.4 | Done (2026-12-27) |
 | [W14.9](#w149--e-signatures-and-signature-status) | E-signatures and signature status | F14.9, F14.13 | W2.11, RS-08 | Pending |
-| [W14.10](#w1410--document-templates) | Document templates | F14.10 | W6.2 | Pending |
+| [W14.10](#w1410--document-templates) | Document templates | F14.10 | W6.2 | Done (2026-12-27) |
 | [W14.11](#w1411--copy-issued-from-company-records) | "Copy issued from [Company] records" | F14.11 | CT-04 | Pending |
 | [W14.12](#w1412--memory-schema-facts-with-two-dates-sources-and-typed-values) | Memory schema: Facts, two dates, sources, typed values | F14.14, F14.15, F14.24 | W2.2, W5.1 | Pending |
 | [W14.13](#w1413--fact-templates-and-subjects) | Fact templates and subjects | F14.16, F14.27 | W14.12, W13.1 | Pending |
@@ -2390,14 +2390,16 @@ Goal: AI help that stays opt-in and reviewed, Recordant Memory, and signing. All
 
 #### W14.10 — Document templates
 
-**Status:** Pending · **Features:** F14.10 · **Decisions:** New · **Depends on:** W6.2
+**Status:** Done 2026-12-27, before its stage (D-217) · **Features:** F14.10 · **Decisions:** D-217 · **Depends on:** W6.2
 
 **Scope:** generate letters and contracts from templates filled with Contact and Project data; the result is a new Draft Document.
 
 **Acceptance criteria**
-- [ ] A generated document has the correct Contact and Project data and is filed as a Draft.
+- [x] A generated document has the correct Contact and Project data and is filed as a Draft. Test: `what_is_made_has_the_right_data_and_is_a_draft`.
 
-**Tests:** feature tests.
+**Built:** `src/templates.rs` and `src/templates/word.rs`; the pages `/templates` and `/templates/{document}`, reached from a Contact, a Project and the template's own page; the file is made in the scan job. Migration 0071.
+
+**Tests:** `tests/templates.rs`; `resources/js/lib/templates.test.ts`; `tests/browser/templates-flow.cjs`.
 
 #### W14.11 — "Copy issued from [Company] records"
 
@@ -2955,7 +2957,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 
 **Status:** Partly done · **Starts in:** Stage 1 · **Decisions:** D-038, D-047, D-061, D-130, D-167 · **Depends on:** Q2
 
-**Done:** property tests for the four rules that are built, and three fuzz targets (`fuzz/`), run on each change to their code and every night (`.github/workflows/generated-cases.yml`). **Open:** Facts (W14.16), the purge ledger (W7.4), email (W10.4) and search query parsing (Stage 4) get theirs as they are built, and the hour for each target is counted before Gate A.
+**Done:** property tests for the four rules that are built, and four fuzz targets (`fuzz/`), run on each change to their code and every night (`.github/workflows/generated-cases.yml`). **Open:** Facts (W14.16), the purge ledger (W7.4), email (W10.4) and search query parsing (Stage 4) get theirs as they are built, and the hour for each target is counted before Gate A.
 
 **Objective:** Test rules against thousands of generated cases, and test every parser of untrusted input against hostile data.
 

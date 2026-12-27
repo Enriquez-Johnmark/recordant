@@ -404,10 +404,14 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
             }
             said
         }
-        "document.uploaded" => Said::did(format!(
-            "uploaded {}",
-            text(&values["filename"]).unwrap_or("the file")
-        )),
+        "document.uploaded" => {
+            let file = text(&values["filename"]).unwrap_or("the file");
+            Said::did(match (&values["other_id"], entry.related) {
+                (Value::Null, _) => format!("uploaded {file}"),
+                (_, Some(template)) => format!("made {file} from the template “{template}”"),
+                (_, None) => format!("made {file} from a template"),
+            })
+        }
         "document.filed" => Said::did(format!(
             "filed it{}{}{}",
             place("in", names.folder(&values["folder_id"])),

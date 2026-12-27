@@ -393,6 +393,9 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
         "search_counts",
         "security_log",
         "shared_files",
+        // Nothing more is made from a template, and what was asked for goes
+        // with its upload (W14.10).
+        "upload_templates",
         "uploads",
         "version_texts",
     ]);
@@ -814,6 +817,12 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
              SELECT '{a}', (SELECT max(id) FROM uploads WHERE company_id = '{a}'),
                     (SELECT max(id) FROM link_types WHERE company_id = '{a}'),
                     (SELECT max(id) FROM contacts WHERE company_id = '{a}')"
+        ),
+        format!(
+            "INSERT INTO upload_templates (company_id, upload_id, template_id, number, says, link_type_id, project_id)
+             SELECT '{a}', (SELECT max(id) FROM uploads WHERE company_id = '{a}'), '{link}', 1, '{{}}',
+                    (SELECT max(id) FROM link_types WHERE company_id = '{a}'),
+                    (SELECT max(id) FROM projects WHERE company_id = '{a}')"
         ),
         format!(
             "INSERT INTO document_type_folders (company_id, type_id, folder_id)

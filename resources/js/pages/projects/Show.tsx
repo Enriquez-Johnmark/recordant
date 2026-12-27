@@ -65,7 +65,7 @@ export default function Show({ project, can_change: canChange, today, documents,
             <FlashStatus />
 
             <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
-                <RecordDocuments path={`/projects/${project.id}`} documents={documents} attach={attach} arriving={arriving} />
+                <RecordDocuments path={`/projects/${project.id}`} templates={`/templates?project=${project.id}`} documents={documents} attach={attach} arriving={arriving} />
                 <div className="min-w-0 lg:row-span-2"><Details project={project} /></div>
                 {activity && <EntryPanel page={`/projects/${project.id}`} about={project.id} empty="Nothing has happened to it yet." panel={activity} />}
             </div>

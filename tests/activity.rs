@@ -312,6 +312,7 @@ async fn each_person_sees_only_what_their_role_and_documents_allow(
                 filename: "scan.pdf",
                 sha256: "ab",
                 size: 1,
+                template: None,
             };
             activity::record(tx, luzon, Some(by), &uploaded).await?;
         }

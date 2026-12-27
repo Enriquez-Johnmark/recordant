@@ -32,6 +32,7 @@ use crate::models::User;
 use crate::projects;
 use crate::reading;
 use crate::relations::{self, Related};
+use crate::templates;
 use crate::versions::{self, Official, Row};
 
 /// How many Activity log entries the page shows first, and how many more
@@ -105,6 +106,8 @@ struct Shown {
     link_types: Option<Vec<LinkType>>,
     /// The person's own new Versions on their way, from Contribute.
     arriving: Option<Vec<Arriving>>,
+    /// It has places to fill, and they may use it (W14.10).
+    template: bool,
 }
 
 pub async fn show(
@@ -117,7 +120,12 @@ pub async fn show(
     let limit = showing.entries.clamp(ENTRIES, MOST_ENTRIES);
     let shown = access::within(access.company, user.id, async |tx, gate| {
         let admin = access.abilities.has(Ability::Admin);
-        read(tx, gate, (user.id, admin), document, limit).await
+        let mut shown = read(tx, gate, (user.id, admin), document, limit).await?;
+        shown.template = access.abilities.has(Ability::Download)
+            && !templates::list(tx, gate, &[], Some(document))
+                .await?
+                .is_empty();
+        Ok(shown)
     })
     .await?;
     Ok(inertia::render(
@@ -129,6 +137,7 @@ pub async fn show(
             why => shown.why,
             related => shown.related,
             links => shown.links,
+            template => shown.template,
             if let Some(link_types) = shown.link_types {
                 link_types => link_types,
             }
@@ -194,6 +203,7 @@ async fn read(
         }
     });
     Ok(Shown {
+        template: false,
         types: if contributes {
             Some(document_types::for_document(tx, details.type_id).await?)
         } else {

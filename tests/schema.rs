@@ -134,7 +134,10 @@ async fn company_references_include_the_company(_app: Application) -> laravel::R
         [
             "activity_chain.document_id",
             "activity_log.subject_id",
-            "deletions_due.item_id"
+            "deletions_due.item_id",
+            // A template may be deleted before it is used (W14.10), and is
+            // looked for within the company.
+            "upload_templates.template_id"
         ],
         "id columns in company tables without a foreign key"
     );
@@ -308,6 +311,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("shared_files", "INSERT,SELECT"),
         // Where a file was sent never changes (W6.4, D-180).
         ("upload_attachments", "INSERT,SELECT"),
+        // What a file is made of goes once it is made (W14.10, D-217).
+        ("upload_templates", "DELETE,INSERT,SELECT"),
         ("uploads", rw),
         ("users", rw),
         // A Version's state: added as a Draft with each Version, then moved
@@ -371,6 +376,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge sensitivity_folders: DELETE,SELECT".to_owned(),
         "recordant_purge shared_files: DELETE,SELECT".to_owned(),
         "recordant_purge upload_attachments: DELETE,SELECT".to_owned(),
+        "recordant_purge upload_templates: DELETE,SELECT".to_owned(),
         "recordant_purge uploads: DELETE,SELECT".to_owned(),
         "recordant_purge version_states: DELETE,SELECT".to_owned(),
         "recordant_purge version_texts: SELECT".to_owned(),
@@ -400,6 +406,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_worker server_reports: INSERT,SELECT".to_owned(),
         "recordant_worker shared_files: INSERT".to_owned(),
         "recordant_worker upload_attachments: SELECT".to_owned(),
+        "recordant_worker upload_templates: DELETE,SELECT".to_owned(),
         // It clears away what nobody finished sending (W3.3).
         "recordant_worker uploads: DELETE,SELECT".to_owned(),
         "recordant_worker version_states: INSERT,SELECT".to_owned(),
@@ -922,6 +929,9 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "names_are_tidy(text[],integer)",
             "page_with_most(character varying[],tsquery[])",
             "people_of_this_company_alone()",
+            // What stands between the brackets, never the rest of the text
+            // (W14.10); src/reading.rs alone may.
+            "places_written()",
             "plain_words(text)",
             // Permanent delete of what is in Trash (W2.10, D-155), and not
             // `blank_payloads`, which they call.
@@ -1000,7 +1010,7 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "scanner_reports UPDATE: answered_at,asked_at,signatures_made_at",
             "searchable_copies UPDATE: state,text_of",
             "server_reports UPDATE: clock_off,disk_used,reported_at",
-            "uploads UPDATE: accepted_by,cleared_at,document_id,held_for,reject_reason,released_at,sha256,status,updated_at,virus",
+            "uploads UPDATE: accepted_by,cleared_at,document_id,held_for,reject_reason,released_at,sha256,size_bytes,status,updated_at,virus",
             "version_states UPDATE: changed_at,state",
             "version_texts UPDATE: asked_at,pages,pages_done,reason,state,updated_at",
         ]

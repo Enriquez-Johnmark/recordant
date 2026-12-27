@@ -12,6 +12,7 @@ cargo-fuzz = true
 [workspace]
 
 [dependencies]
+laravel-rust = "=0.3.0"
 libfuzzer-sys = "0.4"
 recordant = { path = ".." }
 
@@ -25,6 +26,13 @@ bench = false
 [[bin]]
 name = "contact_import"
 path = "fuzz_targets/contact_import.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "template"
+path = "fuzz_targets/template.rs"
 test = false
 doc = false
 bench = false

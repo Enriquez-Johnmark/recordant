@@ -241,6 +241,33 @@ impl Gate {
         .await
     }
 
+    /// Those of `versions` that are the Official Version of a Document the
+    /// person can open, of files of `media_type` that passed the checks, by
+    /// title (W14.10, D-217).
+    pub(crate) async fn templates(
+        &self,
+        tx: &mut Transaction<'_>,
+        versions: &[Ulid],
+        media_type: &str,
+    ) -> laravel::Result<Vec<TemplateRow>> {
+        let (user, versions) = (self.user, serde_json::json!(versions));
+        db::query!(
+            tx,
+            "SELECT d.id, d.title, d.folder_id, v.number, v.id AS version_id
+             FROM versions v
+             JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id
+             JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
+             JOIN documents d ON d.company_id = v.company_id AND d.id = v.document_id
+             JOIN folder_access({user}) a ON a.folder_id = d.folder_id
+             WHERE v.id = ANY (ARRAY(SELECT jsonb_array_elements_text({versions}::jsonb)))
+               AND s.state = 'official' AND s.trashed_at IS NULL AND d.trashed_at IS NULL
+               AND o.media_type = {media_type} AND o.unchecked IS NULL AND file_is_sound(v.company_id, v.id)
+             ORDER BY lower(d.title), d.id"
+        )
+        .select_as::<TemplateRow>()
+        .await
+    }
+
     /// The Documents linked to a Contact or a Project that the person can
     /// open, by type, with how many each type has (W6.4, D-180). One they
     /// cannot open is left out inside the query, so no number tells of it.
@@ -551,6 +578,16 @@ pub(crate) struct LinkedRow {
     pub expired: bool,
     pub official: bool,
     pub waiting_draft: Option<i32>,
+}
+
+/// A template, as [`Gate::templates`] gives it.
+#[derive(db::FromRow)]
+pub(crate) struct TemplateRow {
+    pub id: Ulid,
+    pub title: String,
+    pub folder_id: Ulid,
+    pub number: i32,
+    pub version_id: Ulid,
 }
 
 /// A Document related to another, and how, as [`Gate::related`] gives it.
@@ -998,6 +1035,52 @@ struct SeenRow {
     marked_confidential: bool,
     level_rank: i16,
     documents: i64,
+}
+
+/// Where the file of a template is kept.
+#[derive(db::FromRow)]
+pub(crate) struct TemplateFile {
+    pub storage_key: String,
+    pub sha256: String,
+    pub size_bytes: i64,
+}
+
+/// The file of Version `number` of `document`, for the worker to fill for
+/// `user` (W14.10): none when they can no longer open it, or when it is in
+/// Trash or not to be used.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn template(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    document: Ulid,
+    number: i32,
+) -> laravel::Result<Option<TemplateFile>> {
+    db::query!(
+        tx,
+        "SELECT o.storage_key, o.sha256, o.size_bytes
+         FROM versions v
+         JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id
+         JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
+         JOIN documents d ON d.company_id = v.company_id AND d.id = v.document_id
+         JOIN folder_access({user}) a ON a.folder_id = d.folder_id
+         WHERE v.document_id = {document} AND v.number = {number}
+           AND d.trashed_at IS NULL AND s.trashed_at IS NULL
+           AND o.unchecked IS NULL AND file_is_sound(v.company_id, v.id)"
+    )
+    .select_one_as::<TemplateFile>()
+    .await
+}
+
+/// The path of `folder` as the person of `seen` sees it; empty when they
+/// cannot open it.
+pub(crate) fn path_of(seen: &[Seen], folder: Ulid) -> String {
+    seen.iter()
+        .find(|one| one.id == folder)
+        .map(|one| one.path.clone())
+        .unwrap_or_default()
 }
 
 /// Every Folder `user` holds at least `at_least` on, in the company of the

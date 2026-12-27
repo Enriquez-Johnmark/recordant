@@ -48,13 +48,17 @@ fn number(bytes: &[u8]) -> u64 {
         .fold(0, |sum, byte| sum * 256 + u64::from(*byte))
 }
 
+/// A file on disk or in memory.
+trait Source: Read + Seek {}
+impl<T: Read + Seek> Source for T {}
+
 /// Where the zip's list of contents starts, and how many entries it has.
-fn directory(file: &mut (impl Read + Seek), size: u64) -> io::Result<Option<(u64, u64)>> {
+fn directory(file: &mut dyn Source, size: u64) -> io::Result<Option<(u64, u64)>> {
     // The record at the end of the file, after which only a comment comes.
     let tail = size.min(LONGEST_END);
     file.seek(SeekFrom::Start(size - tail))?;
     let mut end = Vec::new();
-    file.by_ref().take(tail).read_to_end(&mut end)?;
+    (&mut *file).take(tail).read_to_end(&mut end)?;
     let Some(at) = end.windows(4).rposition(|four| four == b"PK\x05\x06") else {
         return Ok(None);
     };
@@ -73,7 +77,7 @@ fn directory(file: &mut (impl Read + Seek), size: u64) -> io::Result<Option<(u64
     };
     file.seek(SeekFrom::Start(number(&locator[8..16])))?;
     let mut record = Vec::new();
-    file.by_ref().take(56).read_to_end(&mut record)?;
+    (&mut *file).take(56).read_to_end(&mut record)?;
     if record.len() < 56 || !record.starts_with(b"PK\x06\x06") {
         return Ok(None);
     }
@@ -111,19 +115,19 @@ impl Seen {
 
 /// The start of an entry's content, unpacked.
 fn content(
-    file: &mut (impl Read + Seek),
+    file: &mut dyn Source,
     (at, packed, method): (u64, u64, u64),
 ) -> io::Result<Option<String>> {
     file.seek(SeekFrom::Start(at))?;
     let mut header = Vec::new();
-    file.by_ref().take(30).read_to_end(&mut header)?;
+    (&mut *file).take(30).read_to_end(&mut header)?;
     if header.len() < 30 || !header.starts_with(b"PK\x03\x04") {
         return Ok(None);
     }
     let skip = number(&header[26..28]) + number(&header[28..30]);
     file.seek(SeekFrom::Current(i64::try_from(skip).unwrap_or(0)))?;
     let mut text = Vec::new();
-    let packed = file.by_ref().take(packed);
+    let packed = (&mut *file).take(packed);
     let read = match method {
         0 => packed.take(MOST_OF_A_LIST).read_to_end(&mut text),
         8 => DeflateDecoder::new(packed)
@@ -136,19 +140,23 @@ fn content(
         .then(|| String::from_utf8_lossy(&text).to_ascii_lowercase()))
 }
 
-/// What a zip is: an Office file of today, or an archive.
-pub fn zip(file: &mut (impl Read + Seek), size: u64) -> io::Result<Result<Office, &'static str>> {
+/// Go through a zip's list of contents: each name, with what the list says
+/// of it. False when it is no list.
+fn each_entry(
+    file: &mut dyn Source,
+    size: u64,
+    entry: &mut dyn FnMut(&[u8], &[u8]),
+) -> io::Result<bool> {
     let Some((start, entries)) = directory(file, size)?.filter(|(start, _)| *start < size) else {
-        return Ok(Err(DAMAGED));
+        return Ok(false);
     };
     file.seek(SeekFrom::Start(start))?;
-    let mut list = BufReader::new(file.by_ref());
-    let mut seen = Seen::default();
+    let mut list = BufReader::new(&mut *file);
     for _ in 0..entries.min(MOST_ENTRIES) {
         let mut header = Vec::new();
         list.by_ref().take(46).read_to_end(&mut header)?;
         if header.len() < 46 || !header.starts_with(b"PK\x01\x02") {
-            return Ok(Err(DAMAGED));
+            return Ok(false);
         }
         let mut name = Vec::new();
         list.by_ref()
@@ -156,10 +164,40 @@ pub fn zip(file: &mut (impl Read + Seek), size: u64) -> io::Result<Result<Office
             .read_to_end(&mut name)?;
         let rest = number(&header[30..32]) + number(&header[32..34]);
         list.seek_relative(i64::try_from(rest).unwrap_or(0))?;
-        seen.entry(&name, &header);
+        entry(&name, &header);
     }
-    drop(list);
+    Ok(true)
+}
 
+/// One file in a zip.
+pub struct Entry {
+    pub name: String,
+    /// Where it starts, how long it is there, and how it is packed.
+    pub at: u64,
+    pub packed: u64,
+    pub packed_by: u64,
+}
+
+/// What is in a zip, in order; none when it is damaged.
+pub fn list(file: &mut (impl Read + Seek), size: u64) -> io::Result<Option<Vec<Entry>>> {
+    let mut entries = Vec::new();
+    let whole = each_entry(file, size, &mut |name, header| {
+        entries.push(Entry {
+            name: String::from_utf8_lossy(name).into_owned(),
+            at: number(&header[42..46]),
+            packed: number(&header[20..24]),
+            packed_by: number(&header[10..12]),
+        });
+    })?;
+    Ok(whole.then_some(entries))
+}
+
+/// What a zip is: an Office file of today, or an archive.
+pub fn zip(file: &mut (impl Read + Seek), size: u64) -> io::Result<Result<Office, &'static str>> {
+    let mut seen = Seen::default();
+    if !each_entry(file, size, &mut |name, header| seen.entry(name, header))? {
+        return Ok(Err(DAMAGED));
+    }
     if seen.program {
         return Ok(Err(PROGRAM));
     }
