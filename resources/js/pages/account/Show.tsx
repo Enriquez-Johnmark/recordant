@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { FieldError } from '@/components/field-error';
 import { RecoveryCodeList } from '@/components/recovery-code-list';
 import { useReentry } from '@/components/reentry-dialog';
+import { type Account, SignInAccounts } from '@/components/sign-in-accounts';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -56,9 +57,10 @@ function DeviceIcon({ description }: { description: string }) {
 
 type NewApp = { qr: string; secret: string };
 
-export default function Show({ devices, two_step, new_codes, new_app }: {
+export default function Show({ devices, two_step, sign_in_accounts, new_codes, new_app }: {
     devices: Device[];
     two_step: TwoStep;
+    sign_in_accounts: Account[];
     new_codes: string[] | null;
     new_app: NewApp | null;
 }) {
@@ -118,6 +120,8 @@ export default function Show({ devices, two_step, new_codes, new_app }: {
                 </section>
 
                 <TwoStepSignIn twoStep={two_step} newCodes={new_codes} newApp={new_app} />
+
+                <SignInAccounts accounts={sign_in_accounts} />
 
                 <ChangePassword />
             </div>

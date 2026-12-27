@@ -37,6 +37,20 @@ pub struct Proxies {
     pub addresses: Addresses,
 }
 
+/// Our clients at Google and Microsoft (W15.8), as the framework reads them:
+/// it passes over one of which half is missing.
+#[derive(Clone, Section)]
+pub struct Accounts {
+    #[env("GOOGLE_CLIENT_ID")]
+    google_id: Option<String>,
+    #[env("GOOGLE_CLIENT_SECRET")]
+    google_secret: Option<String>,
+    #[env("MICROSOFT_CLIENT_ID")]
+    microsoft_id: Option<String>,
+    #[env("MICROSOFT_CLIENT_SECRET")]
+    microsoft_secret: Option<String>,
+}
+
 /// Addresses and networks, such as `10.0.0.5, 10.1.0.0/16`. Never "anyone":
 /// whoever is trusted can give any address as the visitor's.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -263,6 +277,15 @@ fn web_server(config: &Config, asked: &mut Asked) {
         !has_key(storage.exports_key.as_ref(), storage.exports_secret.as_ref()),
         "EXPORTS_ACCESS_KEY_ID and EXPORTS_SECRET_ACCESS_KEY must be set: without them no company can export its records itself.",
     );
+    let accounts = config.section::<Accounts>();
+    asked.wrong(
+        accounts.google_id.is_some() != accounts.google_secret.is_some(),
+        "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must both be set, or neither: nobody is offered Google otherwise.",
+    );
+    asked.wrong(
+        accounts.microsoft_id.is_some() != accounts.microsoft_secret.is_some(),
+        "MICROSOFT_CLIENT_ID and MICROSOFT_CLIENT_SECRET must both be set, or neither: nobody is offered Microsoft otherwise.",
+    );
     asked.wrong(
         config.section::<Alerts>().to.is_empty(),
         "ALERTS_TO must hold our own addresses: nobody would know that files wait, or that the virus scanner is down.",
@@ -274,6 +297,11 @@ fn web_server(config: &Config, asked: &mut Asked) {
 }
 
 fn scan_worker(config: &Config, asked: &mut Asked) {
+    let accounts = config.section::<Accounts>();
+    asked.wrong(
+        accounts.google_secret.is_some() || accounts.microsoft_secret.is_some(),
+        "GOOGLE_CLIENT_SECRET and MICROSOFT_CLIENT_SECRET must not be here: only the web server signs people in.",
+    );
     let storage = config.section::<Storage>();
     asked.wrong(
         !has_key(

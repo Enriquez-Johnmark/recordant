@@ -17,6 +17,7 @@ use app::links::To;
 use app::projects::{Card as Project, Status, Word};
 use app::security;
 use app::sensitivity::Sensitivity;
+use app::single_sign_on::{Provider, Required};
 use app::tenancy;
 use app::testing::{fixtures, reentered};
 use app::trash::{Category, DeletedVersion};
@@ -421,6 +422,14 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
         Event::MemberReactivated {
             member: rosa.id,
             role: NAME,
+        },
+        Event::PasswordsAllowed {
+            old: &Required {
+                provider: Provider::Google,
+                organisation: "a.test".to_owned(),
+            },
+            asked_by: rosa.id,
+            reason: REASON,
         },
         Event::CompanyExported {
             asked_by: rosa.id,

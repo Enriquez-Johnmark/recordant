@@ -25,7 +25,7 @@ use crate::models::User;
 use crate::passwords::{self, GoodPassword};
 use crate::reentry::{self, Check};
 use crate::security::{self, Event};
-use crate::{mfa, recovery, sessions};
+use crate::{mfa, recovery, sessions, single_sign_on};
 
 /// New recovery codes, kept encrypted in the session for the one page view
 /// that shows them.
@@ -103,6 +103,7 @@ pub async fn show(
                 recovery_total => recovery::COUNT,
                 recovery_few => recovery::FEW,
             },
+            sign_in_accounts => single_sign_on::accounts(user.id).await?,
             new_codes => new_codes,
             new_app => authenticator::pending(&session, &user)?,
         },

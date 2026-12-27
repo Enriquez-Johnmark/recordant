@@ -46,8 +46,13 @@ pub async fn refuse_other_companies_tabs(
         Some(Moved {
             suspended,
             deactivated,
+            asks,
             to,
         }) => Some(match (deactivated, suspended) {
+            // Its own sentence, with what to do about it.
+            (None, None) if let Some(asked) = asks => {
+                format!("{asked} You're now in {}.", to.name)
+            }
             (Some(old), _) => format!(
                 "Your access to {old} has been turned off; you're now in {}.",
                 to.name

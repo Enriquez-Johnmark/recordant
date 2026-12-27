@@ -14,6 +14,7 @@ use laravel::db::{self, Transaction};
 use laravel::str::Ulid;
 
 use crate::security;
+use crate::single_sign_on::{self, Required};
 
 /// Run `callback` with row-level security bound to `company_id`.
 ///
@@ -150,6 +151,94 @@ pub async fn company_ids_for(user_id: i64) -> laravel::Result<Vec<Ulid>> {
         .collect()
 }
 
+/// One of a person's active companies, and what it requires of a session
+/// (W15.8, D-221).
+struct Asking {
+    named: Named,
+    required: Option<Required>,
+}
+
+/// The person's active companies with what each requires, the one they used
+/// last first.
+async fn asking(user_id: i64) -> laravel::Result<Vec<Asking>> {
+    let rows = db::query!(
+        "SELECT company_id, name, provider, organisation FROM user_company_sign_in({user_id})"
+    )
+    .select()
+    .await?;
+    rows.iter()
+        .map(|row| {
+            let provider: Option<String> = row.try_get("provider")?;
+            Ok(Asking {
+                named: Named {
+                    id: row.try_get("company_id")?,
+                    name: row.try_get("name")?,
+                },
+                required: Required::read(provider.as_deref(), row.try_get("organisation")?),
+            })
+        })
+        .collect()
+}
+
+/// The companies this session may work in: the person's active ones, without
+/// those that require another way of signing in (W15.8, D-221).
+async fn open_to(session: &laravel::prelude::Session, user_id: i64) -> laravel::Result<Vec<Ulid>> {
+    let with = single_sign_on::of(session);
+    let companies = asking(user_id).await?.into_iter();
+    Ok(companies
+        .filter(|one| {
+            one.required
+                .as_ref()
+                .is_none_or(|asked| asked.met_by(with.as_ref()))
+        })
+        .map(|one| one.named.id)
+        .collect())
+}
+
+/// What someone who signed in with `with`, none for a password, is told when
+/// every company of theirs requires another way (W15.8, D-221). None when
+/// there is one they can work in, or none at all.
+///
+/// # Errors
+///
+/// Returns the query's error.
+pub async fn shut_to(
+    user_id: i64,
+    with: Option<&single_sign_on::With>,
+) -> laravel::Result<Option<String>> {
+    let mut first = None;
+    for one in asking(user_id).await? {
+        match one.required {
+            Some(asked) if !asked.met_by(with) => {
+                first.get_or_insert_with(|| asked.said(&one.named.name));
+            }
+            _ => return Ok(None),
+        }
+    }
+    Ok(first)
+}
+
+/// What the person is told of `company`, one of theirs, when it requires
+/// another way of signing in than this session's (W15.8, D-221).
+///
+/// # Errors
+///
+/// Returns the query's error.
+pub async fn asks_otherwise(
+    session: &laravel::prelude::Session,
+    user_id: i64,
+    company: Ulid,
+) -> laravel::Result<Option<String>> {
+    let with = single_sign_on::of(session);
+    let companies = asking(user_id).await?.into_iter();
+    Ok(companies
+        .filter(|one| one.named.id == company)
+        .find_map(|one| {
+            let asked = one.required.filter(|asked| !asked.met_by(with.as_ref()))?;
+            Some(asked.said(&one.named.name))
+        }))
+}
+
 /// What a person whose companies are all suspended is told (W1.1).
 pub const SUSPENDED: &str = "Your company's account is suspended, so you cannot sign in. Your company's administrator can contact us.";
 
@@ -203,7 +292,13 @@ pub async fn current_company(
         }
         None if is_suspended(user_id).await? => laravel::abort!(403, SUSPENDED),
         None if is_deactivated(user_id).await? => laravel::abort!(403, DEACTIVATED),
-        None => laravel::abort!(403, "You don't belong to a company yet."),
+        None => {
+            let with = single_sign_on::of(session);
+            match shut_to(user_id, with.as_ref()).await? {
+                Some(asked) => laravel::abort!(403, asked),
+                None => laravel::abort!(403, "You don't belong to a company yet."),
+            }
+        }
     }
 }
 
@@ -220,7 +315,7 @@ pub async fn chosen_company(
     session: &laravel::prelude::Session,
     user_id: i64,
 ) -> laravel::Result<Option<Ulid>> {
-    let companies = company_ids_for(user_id).await?;
+    let companies = open_to(session, user_id).await?;
     let stored = session.get::<Ulid>(CURRENT_COMPANY);
     let chosen = stored
         .filter(|id| companies.contains(id))
@@ -314,8 +409,8 @@ pub async fn working(
 /// Make `company` the user's working company (W1.5, D-146): kept in the
 /// session, and remembered on the membership so that the next sign-in lands
 /// there, and named back. `None`, changing nothing, when the user does not
-/// belong to it or it is suspended. Callers have checked the second step
-/// first.
+/// belong to it, it is suspended, or it requires another way of signing in
+/// (W15.8). Callers have checked the second step first.
 ///
 /// # Errors
 ///
@@ -325,6 +420,9 @@ pub async fn switch_to(
     user_id: i64,
     company: Ulid,
 ) -> laravel::Result<Option<Named>> {
+    if !open_to(session, user_id).await?.contains(&company) {
+        return Ok(None);
+    }
     let Some(to) = companies_of(user_id)
         .await?
         .into_iter()
@@ -354,12 +452,16 @@ pub struct Moved {
     pub suspended: Option<String>,
     /// The company left, named when the person was deactivated there (W7.1).
     pub deactivated: Option<String>,
+    /// What they are told of the company left when it now requires another
+    /// way of signing in (W15.8).
+    pub asks: Option<String>,
     /// Where they work now.
     pub to: Named,
 }
 
 /// When the company in the session is no longer one of the person's active
-/// companies (it was suspended, or they were deactivated there) and they have another, move them to the one
+/// companies (it was suspended, they were deactivated there, or it requires
+/// another way of signing in) and they have another, move them to the one
 /// they used last, without a second step: nothing new is reached that the
 /// person could not already switch to (D-146).
 ///
@@ -373,7 +475,7 @@ pub async fn move_off_unavailable(
     let Some(stored) = session.get::<Ulid>(CURRENT_COMPANY) else {
         return Ok(None);
     };
-    let companies = company_ids_for(user_id).await?;
+    let companies = open_to(session, user_id).await?;
     let Some(&next) = companies.first() else {
         // No active company left: pages say why (`current_company`).
         return Ok(None);
@@ -382,6 +484,7 @@ pub async fn move_off_unavailable(
         return Ok(None);
     }
 
+    let asks = asks_otherwise(session, user_id, stored).await?;
     let (suspended, deactivated) = within(stored, async |tx| {
         let suspended: Option<String> = db::query!(
             tx,
@@ -412,6 +515,7 @@ pub async fn move_off_unavailable(
     Ok(Some(Moved {
         suspended,
         deactivated,
+        asks,
         to,
     }))
 }

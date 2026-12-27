@@ -24,6 +24,30 @@ impl RecoveryCodeUsed {
     }
 }
 
+/// Sent when a Google or Microsoft account signs the person in for the first
+/// time (W15.8, D-221), so one that is not theirs does not go unnoticed.
+#[derive(Mailable)]
+#[mail(subject = "Your {provider} account now signs you in to Recordant")]
+pub struct AccountConnected {
+    pub name: String,
+    /// Google or Microsoft.
+    pub provider: String,
+    /// The account's address there.
+    pub address: String,
+    pub account_url: String,
+}
+
+impl AccountConnected {
+    pub fn new(name: &str, provider: &str, address: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            provider: provider.to_owned(),
+            address: address.to_owned(),
+            account_url: format!("{}/account", laravel::config().app.url),
+        }
+    }
+}
+
 /// Sent to the people who manage a Confidential folder when a company admin
 /// adds themselves to it (W2.8, D-152), or to the company's other admins
 /// when nobody else manages it, so a look inside is never silent.

@@ -29,6 +29,7 @@ pub mod roles;
 pub mod saved_filters;
 pub mod scanning;
 pub mod search;
+pub mod single_sign_on;
 pub mod switching;
 pub mod templates;
 pub mod trash;

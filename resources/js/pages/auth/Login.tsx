@@ -1,12 +1,14 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import { FieldError } from '@/components/field-error';
+import { SignInWith } from '@/components/sign-in-accounts';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AuthLayout from '@/layouts/AuthLayout';
+import type { Provider } from '@/lib/sign-in-accounts';
 
-export default function Login() {
+export default function Login({ providers }: { providers: Provider[] }) {
     const form = useForm({ email: '', password: '' });
 
     function submit(event: FormEvent) {
@@ -37,6 +39,7 @@ export default function Login() {
                     <Link href="/forgot-password" className="underline underline-offset-4">Forgot your password?</Link>
                 </p>
             </form>
+            <SignInWith providers={providers} />
         </AuthLayout>
     );
 }

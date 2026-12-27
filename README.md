@@ -119,6 +119,12 @@ Before the pilot, and whenever in doubt, list the admins without two-step sign-i
 ./target/debug/recordant mfa:check
 ```
 
+When a company requires Google or Microsoft (W15.8) and its accounts there no longer work, nobody of it can sign in to change that. Let its people use their passwords again, once you are sure it is an admin of theirs who asks: call them on a number you had before. Their Activity log says who asked and why:
+
+```bash
+./target/debug/recordant company:allow-passwords 01JX... admin@example.com "Moved from Google to Microsoft"
+```
+
 When a company asks for all its records (W7.3), export them on the worker, which has the keys of the originals bucket. It reads far more than the worker's own login may: for this one command, set `DATABASE_URL` to the `recordant_app` login (D-189). It needs the company's id, a folder that is empty or not there yet, the email address of the admin who asked, and why. It ends with an error, and names the files, if one is missing or is not the file that was accepted:
 
 ```bash
@@ -339,6 +345,8 @@ The Activity page check (W5.4) adds Finance, a Confidential folder the admin can
 node tests/browser/activity-flow.cjs /tmp/recordant-activity
 ```
 
+The check of signing in with Google or Microsoft (W15.8) follows the button to Google's address, where a stand-in answers, comes back without having signed in, takes an account away on the Account page, and requires Google of everyone: a colleague is signed out at the next click and refused with a password. What a real sign-in leaves behind is written with `psql`.
+
 The Contacts check (W6.1) adds Finance, a Staff colleague who contributes there and a Viewer, with `psql`. The colleague adds a person with the keyboard alone, saves her shop though it has her TIN, and changes her after someone else did; the Viewer sees her without her TIN and cannot find her by it. The admin imports a CSV with mistakes, each told by its row and column, then the corrected one, skipping who is already there; then searches, filters, deletes a Contact and restores it. Every page is checked for accessibility with axe, and on a phone. It needs the demo seed on a fresh database:
 
 ```bash
@@ -492,6 +500,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/findings.rs`, `src/findings/`, `src/jobs/look_at_pages.rs`, `src/http/handlers/line_items.rs` | What codes and tables on a page say (W14.5, D-218): the reference number in a QR code or barcode, which the filing form starts with, and the line items of an invoice, which someone confirms or refuses on the Document page |
 | `src/unlocking.rs`, `src/jobs/unlock_file.rs` | Unlocking a file that opens only with a password (W14.7, D-219): who gives it, how it reaches the worker and is forgotten, the copy without it and its checks, and what happens when a virus is inside |
 | `src/imports.rs`, `src/http/handlers/imports.rs` | Importing up to 10,000 files at once (W15.4, D-220): what will happen and what is wrong, said before anything is sent; the Folders made; each file as an ordinary upload behind people's own; and the report of every file |
+| `src/single_sign_on.rs`, `src/http/handlers/single_sign_on.rs` | Signing in with a Google or Microsoft account in place of the password, and a company that requires one of its own organisation (W15.8, D-221) |
 | `src/evidence.rs`, `src/evidence/` | The evidence pack of one Version (W11.5, D-214): the Original file with its SHA-256, its checks, the Document's Activity log and a draft affidavit, as a ZIP file made while it is downloaded. Its words are in the folder, for a lawyer to read |
 | `src/search.rs`, `src/search/`, `src/http/handlers/search.rs` | Search (W4.4 to W4.6, D-204): the Documents a person may open whose details, or the text of whose files, hold every word they typed, older Versions too when asked for, and what is in Trash on its page (W9.3). PostgreSQL looks the words up (`database/sql/0060_search.sql`) |
 | `src/search/watch.rs`, `src/console/search.rs` | How search does, for us (W4.7, D-205): how many searches a day, how many found nothing or were slow, and `search:measure`, every night, for how much text there is. On the staff console's Search page, beside the limits that would call for a search engine |

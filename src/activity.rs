@@ -40,6 +40,7 @@ use crate::fixity::Outcome;
 use crate::links::To;
 use crate::relations::Relation;
 use crate::sensitivity::Sensitivity;
+use crate::single_sign_on::Required;
 use crate::trash::{Category, DeletedVersion};
 use crate::versions::{Labels, State};
 use crate::{contacts, details, document_types, forms, mfa, projects, sessions, tenancy};
@@ -547,9 +548,22 @@ pub enum Event<'a> {
     MemberReactivated { member: i64, role: &'a str },
     /// The company chose another idle time, in minutes (W7.1).
     IdleTimeChanged { old: i16, new: i16 },
+    /// What the company requires people to sign in with (W15.8, D-221); none
+    /// when a password will do.
+    SignInChanged {
+        old: Option<&'a Required>,
+        new: Option<&'a Required>,
+    },
     /// Our staff exported every record of the company, because this admin of
     /// theirs asked (W7.3, D-181).
     CompanyExported { asked_by: i64, reason: &'a str },
+    /// We let the company's people sign in with a password again, at an
+    /// admin's request: its accounts elsewhere no longer worked (W15.8).
+    PasswordsAllowed {
+        old: &'a Required,
+        asked_by: i64,
+        reason: &'a str,
+    },
     /// An admin asked for an export of every record of the company (W9.6).
     CompanyExportAsked,
     /// We restored the database from a backup made at `to`, so what happened
@@ -1363,6 +1377,22 @@ impl Event<'_> {
                 "company",
                 None,
                 json!({ "old": old, "new": new }),
+            ),
+            Self::SignInChanged { old, new } => (
+                "company.sign_in_changed",
+                "company",
+                None,
+                json!({ "old": old, "new": new }),
+            ),
+            Self::PasswordsAllowed {
+                old,
+                asked_by,
+                reason,
+            } => (
+                "company.passwords_allowed",
+                "company",
+                None,
+                json!({ "old": old, "user_id": asked_by, "reason": reason }),
             ),
             Self::CompanyExported { asked_by, reason } => (
                 "company.exported",

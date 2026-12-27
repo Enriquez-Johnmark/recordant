@@ -25,6 +25,7 @@ use crate::abilities::Ability;
 use crate::access::Level;
 use crate::projects::Word;
 use crate::relations::Relation;
+use crate::single_sign_on::Provider;
 use crate::trash::Category;
 use crate::{contacts, projects, tin};
 
@@ -148,6 +149,8 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("filter.unshared", Kind::Setup),
     ("filter.deleted", Kind::Setup),
     ("company.idle_time_changed", Kind::Setup),
+    ("company.sign_in_changed", Kind::Setup),
+    ("company.passwords_allowed", Kind::Setup),
     ("company.restored_from_backup", Kind::Setup),
     ("activity.details_erased", Kind::Setup),
     ("link_type.added", Kind::Setup),
@@ -784,6 +787,33 @@ fn of_setup(entry: &Telling<'_>, names: &Names) -> Said {
             Said::changing(
                 "changed how long people may be idle before they are signed out",
                 between("Idle time", minutes(old), minutes(new)),
+            )
+        }
+        "company.passwords_allowed" => Said::did(format!(
+            "let everyone sign in with a password again, as {} asked",
+            names.person(&values["user_id"])
+        )),
+        "company.sign_in_changed" => {
+            let asked = |value: &Value| {
+                let provider = Provider::from_name(value["provider"].as_str()?)?;
+                Some(match provider {
+                    Provider::Google => {
+                        format!(
+                            "Google, with an account of {}",
+                            value["organisation"].as_str()?
+                        )
+                    }
+                    Provider::Microsoft => "Microsoft, with a work account".to_owned(),
+                })
+            };
+            let password = || Some("Password".to_owned());
+            Said::changing(
+                "changed how everyone signs in",
+                between(
+                    "Signing in",
+                    asked(old).or_else(password),
+                    asked(new).or_else(password),
+                ),
             )
         }
         "document_type.created" => Said::did(format!("added {}", this_type())),

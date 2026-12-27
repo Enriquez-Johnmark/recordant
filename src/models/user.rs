@@ -57,6 +57,25 @@ impl User {
         Self::query().filter(Self::email.eq(email)).first().await
     }
 
+    /// The person whom this Google or Microsoft account signs in, if any
+    /// (W15.8, D-221). `subject` is the provider's own id of the account.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn signed_in_by(provider: &str, subject: &str) -> laravel::Result<Option<Self>> {
+        let id: Option<i64> = db::query!(
+            "SELECT user_id FROM sign_in_accounts
+             WHERE provider = {provider} AND subject = {subject}"
+        )
+        .scalar()
+        .await?;
+        match id {
+            Some(id) => Self::find(id).await,
+            None => Ok(None),
+        }
+    }
+
     /// Create the account of a new person accepting an invitation (W1.4,
     /// D-145), with their address verified: the link came to it. Runs on the
     /// caller's transaction before a company is set, because inside a company

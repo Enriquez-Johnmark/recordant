@@ -1,0 +1,17 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Your {{ provider }} account now signs you in</h1>
+    <p>Hello {{ name }},</p>
+    <p>
+        Someone signed in to your Recordant account with the {{ provider }} account {{ address }} for the first time.
+        From now on it signs you in, together with your second step.
+    </p>
+    <p>
+        If this wasn't you, change your password on the Account page, remove the {{ provider }} account there,
+        and tell your company's administrator.
+    </p>
+
+    {{ mail.button("Open your Account page", account_url) }}
+{% endblock %}

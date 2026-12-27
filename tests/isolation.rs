@@ -116,6 +116,18 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     (
         "GET",
+        "/auth/{provider}/redirect",
+        Sweep::NoCompanyData("to Google or Microsoft (W15.8)"),
+        None,
+    ),
+    (
+        "GET",
+        "/auth/{provider}/callback",
+        Sweep::NoCompanyData("the person's own account there (tests/single_sign_on.rs)"),
+        None,
+    ),
+    (
+        "GET",
         "/login/mfa",
         Sweep::NoCompanyData("the code form"),
         None,
@@ -281,6 +293,14 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         "/company-settings",
         Sweep::NoCompanyData(
             "sets the signed-in company's idle time; takes no id (tests/company_settings.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/company-settings/sign-in",
+        Sweep::NoCompanyData(
+            "what the signed-in company requires people to sign in with; takes no id (tests/single_sign_on.rs)",
         ),
         Some(Ability::Admin),
     ),
@@ -1051,6 +1071,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         None,
     ),
     (
+        "DELETE",
+        "/account/sign-in/{provider}",
+        Sweep::NoCompanyData("removes the person's own Google or Microsoft account (W15.8)"),
+        None,
+    ),
+    (
         "POST",
         "/confirm-password",
         Sweep::NoCompanyData("checks the person's own password before a dangerous action (W1.9)"),
@@ -1637,6 +1663,13 @@ async fn call_as(
                 .acting_as(person)
                 .with_session(session)
                 .json(json!({ "idle_minutes": 15 }))
+                .await
+        }
+        ("POST", "/company-settings/sign-in") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .json(json!({ "required": false }))
                 .await
         }
         ("POST", "/people/invitations") => {

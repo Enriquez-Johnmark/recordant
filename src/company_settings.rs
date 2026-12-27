@@ -24,6 +24,10 @@ pub struct Settings {
     pub legal_name: Option<String>,
     pub tin: Option<String>,
     pub idle_minutes: i16,
+    /// What people must sign in with (W15.8): `google` or `microsoft`, and
+    /// the organisation there. None when a password will do.
+    pub sign_in_provider: Option<String>,
+    pub sign_in_organisation: Option<String>,
 }
 
 /// Read `company`'s settings.
@@ -35,7 +39,8 @@ pub async fn of(company: Ulid) -> laravel::Result<Settings> {
     crate::tenancy::within(company, async |tx| {
         let settings = db::query!(
             tx,
-            "SELECT name, legal_name, tin, coalesce(idle_minutes, {STANDARD_IDLE}) AS idle_minutes
+            "SELECT name, legal_name, tin, coalesce(idle_minutes, {STANDARD_IDLE}) AS idle_minutes,
+                    sign_in_provider, sign_in_organisation
              FROM companies WHERE id = {company}"
         )
         .select_as::<Settings>()

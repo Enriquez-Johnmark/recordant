@@ -246,6 +246,7 @@ async fn remove_rows(company: Ulid, again: bool) -> laravel::Result<()> {
         .update()
         .await?;
         db::query!(tx, "DELETE FROM passkeys WHERE user_id IN (SELECT user_id FROM people_of_this_company_alone())").delete().await?;
+        db::query!(tx, "DELETE FROM sign_in_accounts WHERE user_id IN (SELECT user_id FROM people_of_this_company_alone())").delete().await?;
         db::query!(tx, "DELETE FROM recovery_codes WHERE user_id IN (SELECT user_id FROM people_of_this_company_alone())").delete().await?;
         db::query!(tx, "DELETE FROM sessions WHERE user_id IN (SELECT user_id FROM people_of_this_company_alone())").delete().await?;
         ledger::note(tx, company, Item::Company(company), Category::Disposal).await?;

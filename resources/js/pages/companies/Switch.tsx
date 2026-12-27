@@ -2,6 +2,7 @@ import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 import { CodeForm } from '@/components/code-form';
 import { PasskeySignIn } from '@/components/passkey-sign-in';
+import { Button } from '@/components/ui/button';
 import AuthLayout from '@/layouts/AuthLayout';
 
 type Way = 'passkey' | 'app';
@@ -22,14 +23,17 @@ type Props = {
     current: string;
     passkey: boolean;
     app: boolean;
+    /** Why only signing in another way leads there (W15.8). */
+    asks: string | null;
 };
 
 // Switching company (W1.5, D-146): a fresh second step every time, the
 // passkey first. Recovery codes are not taken here; someone who has lost both
 // signs out and signs in with one.
-export default function Switch({ company, current, passkey, app }: Props) {
+export default function Switch({ company, current, passkey, app, asks }: Props) {
     const [way, setWay] = useState<Way>(passkey ? 'passkey' : 'app');
     const base = `/companies/${company.id}/switch`;
+    if (asks) return <SignInAnotherWay company={company.name} current={current} asks={asks} />;
     const other: Way | null = way === 'passkey' ? (app ? 'app' : null) : (passkey ? 'passkey' : null);
     const title = `Switch to ${company.name}`;
     const description = passkey || app
@@ -56,6 +60,20 @@ export default function Switch({ company, current, passkey, app }: Props) {
                 )}
                 <Link href="/inbox" className="underline underline-offset-4 hover:text-foreground">Stay in {current}</Link>
             </div>
+        </AuthLayout>
+    );
+}
+
+function SignInAnotherWay({ company, current, asks }: { company: string; current: string; asks: string }) {
+    const title = `Switch to ${company}`;
+    return (
+        <AuthLayout title={title} description={asks}>
+            <Head title={title} />
+            <p className="text-sm">Sign out, then sign in that way to work there.</p>
+            <Button asChild className="mt-4 w-full"><Link href="/logout" method="post" as="button">Sign out</Link></Button>
+            <p className="mt-4 text-center text-sm text-muted-foreground">
+                <Link href="/inbox" className="underline underline-offset-4 hover:text-foreground">Stay in {current}</Link>
+            </p>
         </AuthLayout>
     );
 }

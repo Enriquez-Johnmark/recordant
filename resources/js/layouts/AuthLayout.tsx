@@ -1,13 +1,15 @@
 import { usePage } from '@inertiajs/react';
-import { CircleCheck } from 'lucide-react';
+import { CircleCheck, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 // Sign-in, MFA, reset and verification pages (W1.3), in the design system of
 // D-139: the shell bar with the product name, then one plain form panel.
 export default function AuthLayout({ title, description, children }: { title: string; description: string; children: ReactNode }) {
     // A notice from the last step, such as "we've emailed a link" (W1.3).
-    const flash = usePage().flash as { status?: unknown } | undefined;
+    const flash = usePage().flash as { status?: unknown; refused?: unknown } | undefined;
     const status = typeof flash?.status === 'string' ? flash.status : null;
+    // Why a Google or Microsoft account did not sign someone in (W15.8).
+    const refused = typeof flash?.refused === 'string' ? flash.refused : null;
 
     return (
         <div className="flex min-h-screen flex-col bg-background">
@@ -28,6 +30,12 @@ export default function AuthLayout({ title, description, children }: { title: st
                             </p>
                         )}
                     </output>
+                    {refused && (
+                        <p role="alert" className="mt-5 flex items-start gap-2 rounded-md border border-warn/25 bg-warn-soft px-4 py-3 text-sm text-warn">
+                            <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+                            {refused}
+                        </p>
+                    )}
                     <div className="mt-6 rounded-lg border bg-card p-6">{children}</div>
                 </div>
             </main>

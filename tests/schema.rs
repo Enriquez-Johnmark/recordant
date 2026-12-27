@@ -114,6 +114,7 @@ async fn each_company_table_shows_one_company_alone(_app: Application) -> larave
             "recovery_codes.recovery_codes_by_person: app_user_visible(user_id) / app_user_visible(user_id)",
             // Our own log: the app only adds to it (D-147).
             "security_log.app_adds: - / true",
+            "sign_in_accounts.sign_in_accounts_by_person: app_user_visible(user_id) / app_user_visible(user_id)",
             "users.users_by_company: app_user_visible(id) / app_user_visible(id)",
         ]
     );
@@ -344,6 +345,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("sessions", rw),
         // Which files a Document used that another was stored for (W3.8).
         ("shared_files", "INSERT,SELECT"),
+        // Which account signs a person in never changes, only when it last did
+        // (W15.8, D-221).
+        ("sign_in_accounts", "DELETE,INSERT,SELECT"),
         // It writes a password for the worker and never reads one (W14.7,
         // D-219): the columns are below.
         ("unlockings", "INSERT"),
@@ -631,16 +635,21 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         columns("link_types").await?,
         ["name", "retired_at", "updated_at"]
     );
-    // The word and the idle time, and nothing else about the company (W7.1).
+    // The word, the idle time and how people sign in (W15.8), and nothing else about the company (W7.1).
     assert_eq!(
         columns("companies").await?,
         [
             "idle_minutes",
             "project_word",
             "project_words",
+            "sign_in_organisation",
+            "sign_in_provider",
             "updated_at"
         ]
     );
+
+    // Whose a Google or Microsoft account is stays as it was (W15.8).
+    assert_eq!(columns("sign_in_accounts").await?, ["last_used_at"]);
 
     // Who added a Contact, when and in which import stay as they were (W6.1).
     let contact_columns = strings(
@@ -712,6 +721,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "companies.idle_minutes: UPDATE",
             "companies.project_word: UPDATE",
             "companies.project_words: UPDATE",
+            "companies.sign_in_organisation: UPDATE",
+            "companies.sign_in_provider: UPDATE",
             "companies.updated_at: UPDATE",
             "roles.abilities: INSERT,UPDATE",
             "roles.company_id: INSERT",
@@ -777,6 +788,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "activity_log.company_id: SELECT",
             "companies.id: SELECT",
             "companies.name: SELECT",
+            // What it requires people to sign in with (W15.8, D-221).
+            "companies.sign_in_organisation: SELECT",
+            "companies.sign_in_provider: SELECT",
             "companies.status: SELECT",
             "invitations.company_id: SELECT",
             "invitations.token_hash: SELECT",
@@ -1043,6 +1057,8 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "type_detail_fits(text,text[],jsonb)",
             "user_companies(bigint)",
             "user_company_ids(bigint)",
+            // What each requires of a session (W15.8).
+            "user_company_sign_in(bigint)",
             // Whether every company of theirs deactivated someone (W7.1).
             "user_is_deactivated(bigint)",
             "user_is_suspended(bigint)",

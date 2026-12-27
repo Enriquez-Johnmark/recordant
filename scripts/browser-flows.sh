@@ -38,6 +38,10 @@ if listens 8000; then stop "something already runs on port 8000"; fi
 
 hash="$(node -e "console.log(require('bcryptjs').hashSync(process.argv[1], 10))" "$password")"
 
+# Made-up clients of Google and Microsoft, so that the sign-in page offers
+# both (W15.8), and no flow goes to either.
+export GOOGLE_CLIENT_ID=flows GOOGLE_CLIENT_SECRET=flows MICROSOFT_CLIENT_ID=flows MICROSOFT_CLIENT_SECRET=flows
+
 # Which programs run, in files: a flow may stop one and start it again
 # (processing-flow.cjs), and says so there.
 export WEB_PID_FILE="$out/web.pid" WORKER_PID_FILE="$out/worker.pid"

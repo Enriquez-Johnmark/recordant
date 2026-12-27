@@ -79,6 +79,22 @@ In this order. Each command can be run again.
 
 6. What the app itself says of the servers: the worker's first minutes go to making the images of the file tools. Then `https://<host>/health` says `ok`, and `docs/planning/ON-CALL.md` says how to try the alerts.
 
+## Signing in with Google or Microsoft
+
+Optional (W15.8, D-221): without it the sign-in page offers a password alone. Each is free, and made once for staging and once for production.
+
+**Google.** In the [Google Cloud console](https://console.cloud.google.com/), make a project, set up its consent screen for "External" users with only `openid`, `email` and `profile`, and publish it. Then make an OAuth client of the kind "Web application" with one redirect address: `https://<host>/auth/google/callback`.
+
+**Microsoft.** In the [Entra admin center](https://entra.microsoft.com/), under App registrations, register an app for "Accounts in any organizational directory and personal Microsoft accounts" with one redirect address of the kind "Web": `https://<host>/auth/microsoft/callback`. Under Token configuration, add the optional claim `xms_edov` to the ID token: without it Microsoft does not say whether an address is confirmed, and nobody is let in by it the first time. Under Certificates & secrets, make a client secret. **It ends after two years at most:** put the day in the calendar.
+
+Then, for each, which asks for the id and the secret and shows neither:
+
+```bash
+scripts/infrastructure.py sign-in staging google
+```
+
+`deploy staging` afterwards. A new secret goes in the same way.
+
 ## A release
 
 Build it on Ubuntu 24.04, as the servers are, from a commit that is on `main` with every check green:

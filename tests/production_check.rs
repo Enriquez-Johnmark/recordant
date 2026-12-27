@@ -224,6 +224,15 @@ fn each_unsafe_setting_is_named() {
             "UNLOCK_KEY",
         ),
         ("TRUSTED_PROXIES", "", "TRUSTED_PROXIES"),
+        // Half of a client at Google or Microsoft (W15.8).
+        ("GOOGLE_CLIENT_ID", "an-id", "GOOGLE_CLIENT_ID"),
+        ("GOOGLE_CLIENT_SECRET", "SECRET-Q6", "GOOGLE_CLIENT_ID"),
+        ("MICROSOFT_CLIENT_ID", "an-id", "MICROSOFT_CLIENT_ID"),
+        (
+            "MICROSOFT_CLIENT_SECRET",
+            "SECRET-Q6",
+            "MICROSOFT_CLIENT_ID",
+        ),
     ] {
         let problems = found(&[DATABASE, KEY, (name, value)], false);
         assert_eq!(problems.len(), 1, "{name}={value}: {problems:?}");
@@ -274,6 +283,12 @@ fn each_unsafe_setting_of_the_worker_is_named() {
             "UNLOCK_KEY",
             "dev-unlock-key-of-this-machine-alone",
             "UNLOCK_KEY",
+        ),
+        ("GOOGLE_CLIENT_SECRET", "SECRET-Q6", "GOOGLE_CLIENT_SECRET"),
+        (
+            "MICROSOFT_CLIENT_SECRET",
+            "SECRET-Q6",
+            "GOOGLE_CLIENT_SECRET",
         ),
         ("APP_KEY", KEY.1, "APP_KEY"),
         ("APP_PREVIOUS_KEYS", KEY.1, "APP_KEY"),

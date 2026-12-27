@@ -82,6 +82,8 @@ CRITICAL = {
     # Importing many files at once (W15.4).
     "src/imports.rs": 95.0,
     "src/http/handlers/imports.rs": 95.0,
+    "src/single_sign_on.rs": 95.0,
+    "src/http/handlers/single_sign_on.rs": 95.0,
     "src/jobs/check_files.rs": 95.0,
     # The uncovered lines map errors from the TOTP and QR libraries that
     # cannot be triggered from outside; corrupt secrets are tested.

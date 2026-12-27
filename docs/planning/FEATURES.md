@@ -349,7 +349,7 @@ Recordant remembers **what Documents say and when each thing was true**. The des
 | F15.5 | Mobile app | Scan, upload queue that works offline, notifications | **New** |
 | F15.6 | Self-sign-up and trial | Public sign-up, a trial company, onboarding | D-124 |
 | F15.7 | Plans, quotas and billing | Storage and OCR allowances, online payment, invoices; prices set by the owner | D-086, D-126 |
-| F15.8 | Single sign-on | Google and Microsoft sign-in, then SAML for larger clients | **New** |
+| F15.8 | Single sign-on | Google and Microsoft sign-in in place of the password, which a company can require; then SAML for larger clients | D-221 |
 | F15.9 | Filipino interface | Filipino UI beside English | **New** |
 | F15.10 | Partner and reseller accounts | Accounting firms managing their clients' companies | **New** (builds on D-124) |
 | F15.11 | Watch-folder agent or browser scanning | Only if a paying client insists; nothing is installed on client PCs otherwise | D-015 |

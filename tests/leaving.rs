@@ -668,7 +668,7 @@ async fn all_of_it_goes_and_nothing_of_another_company(app: Application) -> lara
     let their_people = people(b).await?;
     db::query!(
         "UPDATE companies SET tin = '123456789000', idle_minutes = 20, project_word = 'Matter',
-                project_words = 'Matters'
+                project_words = 'Matters', sign_in_provider = 'google', sign_in_organisation = 'a.test'
          WHERE id = {a}"
     )
     .update()
@@ -723,7 +723,7 @@ async fn all_of_it_goes_and_nothing_of_another_company(app: Application) -> lara
 
     accounts_are_empty(&office, &app).await?;
     let said: Option<bool> = db::query!(
-        "SELECT num_nonnulls(tin, idle_minutes, project_word, project_words) = 0 FROM companies WHERE id = {a}"
+        "SELECT num_nonnulls(tin, idle_minutes, project_word, project_words, sign_in_provider, sign_in_organisation) = 0 FROM companies WHERE id = {a}"
     )
     .scalar()
     .await?;
@@ -876,6 +876,12 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
     )
     .insert()
     .await?;
+    db::query!(
+        "INSERT INTO sign_in_accounts (user_id, provider, subject)
+         VALUES ({office.jose.id}, 'google', 'a'), ({maria}, 'google', 'b')"
+    )
+    .insert()
+    .await?;
     let (key, other) = (str::ulid(), str::ulid());
     db::query!(
         "INSERT INTO passkeys (id, user_id, credential_id, name, credential)
@@ -944,6 +950,7 @@ async fn accounts_are_empty(office: &Office, app: &Application) -> laravel::Resu
     assert!(row[0].try_get::<bool>("empty")? && row[0].try_get::<bool>("other")?);
     for (table, column) in [
         ("recovery_codes", "code_hash"),
+        ("sign_in_accounts", "subject"),
         ("sessions", "id"),
         ("passkeys", "id"),
     ] {

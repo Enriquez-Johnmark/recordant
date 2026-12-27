@@ -42,6 +42,10 @@ _Avoid_: Admin, support, superuser
 A browser where a person is signed in to Recordant, shown on their Account page with its browser, system, IP address and last activity. A person can sign out all their other signed-in devices at once.
 _Avoid_: Session (in the interface), login, token
 
+**Single sign-on**:
+Signing in with a Google or Microsoft account in place of the Recordant password; the second step stays. A company can require an account of its own organisation there (D-221). On screens it goes by the name of the provider: "Continue with Google".
+_Avoid_: SSO, social login
+
 **Two-step sign-in**:
 Signing in with a password and then a second step: a passkey, a code from an authenticator app, or a recovery code. Everyone uses it (D-144).
 _Avoid_: MFA and 2FA (in the interface), two-factor, SMS code

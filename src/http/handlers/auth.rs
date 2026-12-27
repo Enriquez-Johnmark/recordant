@@ -1,4 +1,5 @@
-//! Sign-in in two steps: password, then a passkey, a code from an
+//! Sign-in in two steps: password, or a Google or Microsoft account in its
+//! place (W15.8, `single_sign_on.rs`), then a passkey, a code from an
 //! authenticator app or one of the person's recovery codes (W1.6, D-144).
 //!
 //! The password step does not log the user in. It records a pending user in
@@ -22,10 +23,11 @@ use webauthn_rs::prelude::{
     PasskeyAuthentication, PasskeyRegistration, PublicKeyCredential, RegisterPublicKeyCredential,
 };
 
-use crate::http::handlers::inbox;
+use crate::http::handlers::{inbox, single_sign_on as sso};
 use crate::mail::RecoveryCodeUsed;
 use crate::models::User;
 use crate::security::{self, Event, Factor, Reason};
+use crate::single_sign_on::{self, Arrival, Provider, With};
 use crate::{lockout, mfa, passkeys, recovery, reentry, sessions, tenancy};
 
 const PENDING_USER: &str = "mfa.pending_user";
@@ -35,6 +37,8 @@ const UNSAVED_CODES: &str = "mfa.unsaved_codes";
 /// A passkey ceremony waiting for the browser's answer, sealed.
 const PASSKEY_SIGN_IN: &str = "mfa.passkey_sign_in";
 const PASSKEY_SETUP: &str = "mfa.passkey_setup";
+/// The Google or Microsoft account that took the place of the password.
+const PENDING_ARRIVAL: &str = "mfa.pending_arrival";
 const PENDING_SECONDS: u64 = 5 * 60;
 /// Time to write down the recovery codes, once the second step is passed.
 const SAVING_SECONDS: u64 = 15 * 60;
@@ -89,7 +93,7 @@ pub struct NewPasskey {
 
 #[laravel::auth::page(login)]
 pub async fn show_login() -> Page {
-    inertia::render("auth/Login", ())
+    inertia::render("auth/Login", props! { providers => Provider::offered() })
 }
 
 pub async fn login(
@@ -127,34 +131,59 @@ pub async fn login(
     lockout::passed(&login.email, &ip).await?;
 
     // Only after the right password, so it says nothing about who has an
-    // account (W1.3). A suspended company's people stop here (W1.1).
-    if tenancy::is_suspended(user.id).await? {
+    // account (W1.3).
+    if let Some((reason, said)) = kept_out(user.id, None).await? {
         security::record_or_report(Event::PasswordRefused {
             user: Some(user.id),
-            reason: Reason::CompanySuspended,
+            reason,
         })
         .await;
-        invalid!(email => tenancy::SUSPENDED);
-    }
-    // Nor does someone their company deactivated (W7.1, D-165).
-    if tenancy::is_deactivated(user.id).await? {
-        security::record_or_report(Event::PasswordRefused {
-            user: Some(user.id),
-            reason: Reason::Deactivated,
-        })
-        .await;
-        invalid!(email => tenancy::DEACTIVATED);
+        invalid!(email => said);
     }
     security::record(Event::PasswordAccepted { user: user.id }).await?;
+    first_step_passed(&session, &user, None).await
+}
 
+/// Why someone who proved who they are does not sign in, and what they are
+/// told. `with` is what they came with, none for a password.
+pub(crate) async fn kept_out(
+    user: i64,
+    with: Option<&With>,
+) -> laravel::Result<Option<(Reason, String)>> {
+    // A suspended company's people (W1.1).
+    if tenancy::is_suspended(user).await? {
+        return Ok(Some((
+            Reason::CompanySuspended,
+            tenancy::SUSPENDED.to_owned(),
+        )));
+    }
+    // Someone their company deactivated (W7.1, D-165).
+    if tenancy::is_deactivated(user).await? {
+        return Ok(Some((Reason::Deactivated, tenancy::DEACTIVATED.to_owned())));
+    }
+    // Someone whose companies all require another way (W15.8, D-221).
+    let asked = tenancy::shut_to(user, with).await?;
+    Ok(asked.map(|asked| (Reason::SingleSignOn, asked)))
+}
+
+/// The password, or the account in its place, was right: on to the second
+/// step.
+pub(crate) async fn first_step_passed(
+    session: &Session,
+    user: &User,
+    arrival: Option<&Arrival>,
+) -> laravel::Result<Redirect> {
     session.regenerate()?;
     // Nothing from an earlier, unfinished sign-in in this browser carries
     // over to this person: not an enrolment, not a passed second step.
-    forget_pending(&session);
+    forget_pending(session);
     session.put(PENDING_USER, user.id);
     session.put(PENDING_SINCE, mfa::now());
+    if let Some(arrival) = arrival {
+        session.put(PENDING_ARRIVAL, arrival);
+    }
 
-    if has_second_step(&user).await? {
+    if has_second_step(user).await? {
         Ok(Redirect::to("/login/mfa"))
     } else {
         Ok(Redirect::to("/mfa/setup"))
@@ -251,6 +280,7 @@ fn forget_pending(session: &Session) {
     session.forget(UNSAVED_CODES);
     session.forget(PASSKEY_SIGN_IN);
     session.forget(PASSKEY_SETUP);
+    session.forget(PENDING_ARRIVAL);
 }
 
 /// The waiting ceremony under `key`, taken out: an answer is checked once.
@@ -307,14 +337,41 @@ async fn finish(
     session: &Session,
     user: &User,
 ) -> laravel::Result<Redirect> {
+    let arrival = session.get::<Arrival>(PENDING_ARRIVAL);
+    let with = arrival.as_ref().map(|arrival| &arrival.with);
     forget_pending(session);
+    // Asked again: a new person who just chose a password may have joined a
+    // company that requires another way of signing in (W15.8).
+    if let Some((reason, said)) = kept_out(user.id, with).await? {
+        security::record_or_report(match with {
+            Some(with) => Event::AccountRefused {
+                user: Some(user.id),
+                provider: with.provider,
+                reason,
+            },
+            None => Event::PasswordRefused {
+                user: Some(user.id),
+                reason,
+            },
+        })
+        .await;
+        return sso::back(said);
+    }
+    if let Some(arrival) = &arrival
+        && !single_sign_on::keep(user, arrival).await?
+    {
+        return sso::back(sso::UNFINISHED);
+    }
     // No session starts without its row (D-148).
     security::record(Event::SignedIn { user: user.id }).await?;
     auth.login(user).await?;
     sessions::start(session);
-    // The password was just checked: the ten minutes of a re-entry start
-    // too (D-143).
-    reentry::record(session);
+    single_sign_on::note(session, with);
+    // A password that was just checked starts the ten minutes of a re-entry
+    // too (D-143); a Google or Microsoft account says nothing of it.
+    if with.is_none() {
+        reentry::record(session);
+    }
     lockout::signed_in(&user.email).await?;
 
     // Company pages wait for a verified address (W1.3); the first link goes

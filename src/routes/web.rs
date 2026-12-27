@@ -6,8 +6,8 @@ use crate::http::handlers::{
     account, activity, auth, authenticator, company_export, company_settings, console, contacts,
     document_types, documents, folders, home, imports, inbox, invitations, line_items, link_types,
     links, passkeys, passwords, people, personal_data, projects, reentry, relations, roles,
-    saved_filters, scanning, search, switching, templates, trash, uploads, usage, verification,
-    versions,
+    saved_filters, scanning, search, single_sign_on, switching, templates, trash, uploads, usage,
+    verification, versions,
 };
 use crate::http::middleware::{
     end_long_sessions, read_only_while_leaving, refuse_other_companies_tabs, require_staff,
@@ -29,6 +29,13 @@ pub fn routes(route: &mut Router) {
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", auth::show_login);
         route.post("/login", auth::login);
+        // A Google or Microsoft account in place of the password (W15.8).
+        route
+            .get("/auth/{provider}/redirect", single_sign_on::redirect)
+            .middleware(Throttle::per_minute(20).bucket("sign-in-account"));
+        route
+            .get("/auth/{provider}/callback", single_sign_on::callback)
+            .middleware(Throttle::per_minute(20).bucket("sign-in-account"));
         route.get("/login/mfa", auth::show_challenge);
         route.post("/login/mfa", auth::verify_challenge);
         route.post("/login/recovery", auth::verify_recovery);
@@ -107,6 +114,11 @@ pub fn routes(route: &mut Router) {
                 .middleware(Throttle::per_minute(10).bucket("account-two-step"));
             route
                 .delete("/account/passkeys/{passkey}", passkeys::destroy)
+                .middleware(Throttle::per_minute(10).bucket("account-two-step"));
+
+            // A Google or Microsoft account that signs them in (W15.8).
+            route
+                .delete("/account/sign-in/{provider}", single_sign_on::destroy)
                 .middleware(Throttle::per_minute(10).bucket("account-two-step"));
 
             // Password re-entry before dangerous actions (W1.9, D-143).
@@ -381,6 +393,10 @@ pub fn routes(route: &mut Router) {
                     route.post("/personal-data/erase", personal_data::erase);
                     route.get("/company-settings", company_settings::show);
                     route.post("/company-settings", company_settings::update);
+                    route.post(
+                        "/company-settings/sign-in",
+                        company_settings::update_sign_in,
+                    );
 
                     // Switching company (W1.5, D-146): a fresh second step each
                     // time. Wrong answers share sign-in's five a minute and count

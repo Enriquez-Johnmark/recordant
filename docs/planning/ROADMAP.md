@@ -431,7 +431,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W15.5](#w155--mobile-app) | Mobile app | F15.5 | W15.1 | Pending |
 | [W15.6](#w156--self-sign-up-and-trial) | Self-sign-up and trial | F15.6 | W15.7, CT-11 | Pending |
 | [W15.7](#w157--plans-quotas-and-billing) | Plans, quotas and billing | F15.7 | W7.2, pricing decision (D-126) | Blocked (pricing) |
-| [W15.8](#w158--single-sign-on) | Single sign-on | F15.8 | W1.6 | Pending |
+| [W15.8](#w158--single-sign-on) | Single sign-on | F15.8 | W1.6 | In progress, before its stage (D-221) |
 | [W15.9](#w159--filipino-interface) | Filipino interface | F15.9 | W2.13 | Pending |
 | [W15.10](#w1510--partner-and-reseller-accounts) | Partner and reseller accounts | F15.10 | W1.5, W15.7 | Pending |
 | [W15.11](#w1511--watch-folder-agent-or-browser-scanning) | Watch-folder agent or browser scanning | F15.11 | A paying client insists (D-015) | Pending |
@@ -2641,12 +2641,16 @@ Goal: Recordant opens up to other software, phones, self-sign-up and paying cust
 
 #### W15.8 — Single sign-on
 
-**Status:** Pending · **Features:** F15.8 · **Decisions:** New · **Depends on:** W1.6
+**Status:** In progress, before its stage (D-221): built; it opens when the owner has made our clients at Google and Microsoft, and SAML waits for a client who needs it · **Features:** F15.8 · **Decisions:** D-221 · **Depends on:** W1.6
 
 **Scope:** Google and Microsoft sign-in, then SAML for larger clients; company admins can require it.
 
 **Acceptance criteria**
-- [ ] A company that requires SSO refuses password sign-in for its users.
+- [x] A company that requires SSO refuses password sign-in for its users (`a_company_that_requires_it_refuses_a_password`, `it_holds_for_those_already_signed_in`, `no_other_session_works_in_the_company`, `tests/browser/sign-in-accounts-flow.cjs`).
+- [ ] Someone signs in with a real Google account and a real Microsoft account on a server of ours. *Needs both clients (`infrastructure/README.md`).*
+- [ ] SAML, when a client needs it.
+
+**Built:** migration 0076, `src/single_sign_on.rs`, `src/http/handlers/single_sign_on.rs`, `resources/js/components/sign-in-accounts.tsx`; the command `company:allow-passwords` (`src/console/sign_in.rs`); what a session may open in `src/tenancy.rs`.
 
 **Tests:** feature tests.
 

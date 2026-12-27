@@ -12,6 +12,7 @@ pub mod restore;
 pub mod retention;
 pub mod search;
 pub mod servers;
+pub mod sign_in;
 pub mod staff;
 pub mod storage_sweep;
 pub mod text;

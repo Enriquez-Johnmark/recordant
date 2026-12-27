@@ -58,6 +58,7 @@ Commands below run from the repository root.
 - `resources/js/lib/uploads.ts`: **every upload of a tab** (W3.2, D-191): start one with `startUpload` for the page it belongs to and show it with `useUploadsHere` and `UploadRow` (`resources/js/components/upload-row.tsx`), never with `uploadFile` itself, which sends a file once and stops at the first drop. The panel shows it on every other page.
 - `src/invitations.rs`: invitations (W1.4): sending, re-sending, cancelling and accepting; only a hash of each link's token is stored.
 - `src/mfa.rs`: authenticator-app codes. `src/passkeys.rs`: passkeys (webauthn-rs). `src/recovery.rs`: recovery codes. `src/factors.rs`: an admin's reset of a member's two-step sign-in (W1.6). `src/mail.rs`: mail.
+- `src/single_sign_on.rs`: **signing in with Google or Microsoft** (W15.8, D-221), in place of the password and never of the second step. `whose` decides whose account it is: a new way in must not go by an address the provider did not confirm. What a company requires (`Required`) is met by what the session signed in with (`With`), and `open_to` in `src/tenancy.rs` asks it at every request. When a company locked itself out, `company:allow-passwords` (`src/console/sign_in.rs`) lifts it. Find a session's companies there, never with `company_ids_for`, which also names those it may not open.
 - `src/testing.rs`: test application and fixtures.
 - `database/migrations/` and `database/sql/`: forward-only migrations; our tables are created in SQL.
 - `resources/js/`: pages, components (shadcn/ui in `components/ui/`), layouts, lib.

@@ -8,13 +8,19 @@ use laravel::prelude::*;
 
 use crate::abilities::{self, Ability};
 use crate::models::User;
-use crate::{company_settings, reentry};
+use crate::{company_settings, reentry, single_sign_on};
 
 #[laravel::input]
 #[validate(authenticated)]
 pub struct IdleTime {
     #[validate(required)]
     idle_minutes: i16,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct SigningIn {
+    required: bool,
 }
 
 pub async fn show(user: Authenticated<User>, session: Session) -> laravel::Result<Page> {
@@ -25,6 +31,9 @@ pub async fn show(user: Authenticated<User>, session: Session) -> laravel::Resul
         props! {
             settings => settings,
             idle_choices => company_settings::IDLE_CHOICES,
+            // What requiring it would ask of everyone: what this admin just
+            // signed in with themselves (W15.8).
+            signed_in_with => single_sign_on::of(&session),
         },
     ))
 }
@@ -40,5 +49,21 @@ pub async fn update(
         .await?;
 
     inertia::flash("status", "Saved. It counts from everyone's next click.")?;
+    Ok(Redirect::to("/company-settings"))
+}
+
+/// Require what this admin signed in with of everyone, or take that back
+/// (W15.8, D-221).
+pub async fn update_sign_in(
+    user: Authenticated<User>,
+    session: Session,
+    Valid(form): Valid<SigningIn>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    let reentered = reentry::require(&session)?;
+    let with = single_sign_on::of(&session);
+    single_sign_on::require(&reentered, access.company, user.id, with, form.required).await?;
+
+    inertia::flash("status", "Saved. It holds from everyone's next click.")?;
     Ok(Redirect::to("/company-settings"))
 }

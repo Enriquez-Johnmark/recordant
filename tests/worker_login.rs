@@ -32,12 +32,13 @@ async fn as_worker(company: &str, sql: &str) -> String {
 
 /// Every table with something that signs a person in, resets a password or
 /// says how someone signed in, and one column of each.
-const SECRETS: [(&str, &str); 11] = [
+const SECRETS: [(&str, &str); 12] = [
     ("users", "password"),
     ("users", "mfa_secret"),
     ("users", "email"),
     ("passkeys", "credential"),
     ("recovery_codes", "code_hash"),
+    ("sign_in_accounts", "subject"),
     ("sessions", "payload"),
     ("cache", "value"),
     ("cache_locks", "owner"),

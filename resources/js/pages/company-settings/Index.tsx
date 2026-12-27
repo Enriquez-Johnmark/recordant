@@ -1,6 +1,6 @@
 // The Company settings page (W7.1, D-165): how long people may be idle before
-// they are signed out (W1.7), and the company's record, which our staff
-// change. Saving asks for the password again when it was not typed in the
+// they are signed out (W1.7), what everyone must sign in with (W15.8), and
+// the company's record, which our staff change. Saving asks for the password again when it was not typed in the
 // last 10 minutes (W1.9).
 import { Head, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
@@ -8,15 +8,24 @@ import { FieldError } from '@/components/field-error';
 import { FlashStatus } from '@/components/flash-status';
 import { useReentry } from '@/components/reentry-dialog';
 import { SettingsTabs } from '@/components/settings-tabs';
+import { RequiredSignIn } from '@/components/sign-in-accounts';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { formatTin } from '@/lib/format';
+import type { Provider, With } from '@/lib/sign-in-accounts';
 
-type Settings = { name: string; legal_name: string | null; tin: string | null; idle_minutes: number };
+type Settings = {
+    name: string;
+    legal_name: string | null;
+    tin: string | null;
+    idle_minutes: number;
+    sign_in_provider: Provider | null;
+    sign_in_organisation: string | null;
+};
 
-export default function Index({ settings, idle_choices }: { settings: Settings; idle_choices: number[] }) {
+export default function Index({ settings, idle_choices, signed_in_with }: { settings: Settings; idle_choices: number[]; signed_in_with: With | null }) {
     // A company our staff gave another time keeps it on the list.
     const choices = [...new Set([...idle_choices, settings.idle_minutes])].toSorted((a, b) => a - b);
     const form = useForm({ idle_minutes: settings.idle_minutes });
@@ -62,6 +71,8 @@ export default function Index({ settings, idle_choices }: { settings: Settings; 
                 </form>
                 {form.errors.idle_minutes && <div className="mt-2"><FieldError message={form.errors.idle_minutes} /></div>}
             </section>
+
+            <RequiredSignIn provider={settings.sign_in_provider} organisation={settings.sign_in_organisation} signedInWith={signed_in_with} />
 
             <section aria-labelledby="record-title" className="mt-6 rounded-lg border bg-card p-5 sm:p-6">
                 <h2 id="record-title" className="text-base font-semibold">Company record</h2>

@@ -10,6 +10,10 @@
 //! - a switch lands on the new company's Inbox and ends any password
 //!   re-entry, so the next dangerous action asks for the password again.
 //!
+//! A company that requires another way of signing in than this session's
+//! (W15.8, D-221) is reached by signing out and in again, and the page says
+//! so.
+//!
 //! Any company that is not one of the person's other active companies is a
 //! 404: another person's company looks the same as one that does not exist.
 
@@ -77,6 +81,9 @@ pub async fn show(
             current => current.name,
             passkey => passkeys::count(user.id).await? > 0,
             app => user.mfa_confirmed_at.is_some(),
+            // When the company requires another way of signing in than this
+            // session's, only signing in again leads there (W15.8).
+            asks => tenancy::asks_otherwise(&session, user.id, company).await?,
         },
     )
     .into_response())
@@ -91,6 +98,9 @@ pub async fn verify_code(
     form: ValidRequest<SwitchCode>,
 ) -> laravel::Result<Response> {
     let (from, to) = target(&session, &user, company).await?;
+    if let Some(asked) = tenancy::asks_otherwise(&session, user.id, company).await? {
+        invalid!(code => asked);
+    }
     // A locked address is refused before anything is checked.
     if lockout::locked(&user.email).await? {
         invalid!(code => lockout::LOCKED);
@@ -124,6 +134,9 @@ pub async fn passkey_options(
     Params(company): Params<Ulid>,
 ) -> laravel::Result<Json<Value>> {
     target(&session, &user, company).await?;
+    if let Some(asked) = tenancy::asks_otherwise(&session, user.id, company).await? {
+        invalid!(credential => asked);
+    }
     if lockout::locked(&user.email).await? {
         invalid!(credential => lockout::LOCKED);
     }

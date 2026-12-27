@@ -54,6 +54,8 @@ pub const LISTS: &[(&str, &[&str])] = &[
             "tin",
             "created_at",
             "idle_minutes",
+            "sign_in_provider",
+            "sign_in_organisation",
             "project_word",
             "project_words",
         ],
@@ -355,7 +357,8 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
         tx,
         "DECLARE company_records NO SCROLL CURSOR FOR
          SELECT 'company' AS list, row_to_json(x)::text AS record, NULL::text AS storage_key FROM (
-             SELECT id, name, legal_name, tin, created_at, idle_minutes, project_word, project_words
+             SELECT id, name, legal_name, tin, created_at, idle_minutes, sign_in_provider,
+                    sign_in_organisation, project_word, project_words
              FROM companies WHERE id = app_company_id()) x
          UNION ALL SELECT 'roles', row_to_json(x)::text, NULL FROM (
              SELECT id, name, abilities, preset, created_at, updated_at FROM roles ORDER BY id) x
@@ -510,6 +513,36 @@ impl Refusal {
     }
 }
 
+/// The reason typed for something we do at a company's request, if it is one
+/// line that is not too long.
+#[must_use]
+pub fn why(typed: &str) -> Option<&str> {
+    let reason = typed.trim();
+    let fits = !reason.is_empty()
+        && reason.chars().count() <= REASON_LENGTH
+        && !reason.chars().any(char::is_control);
+    fits.then_some(reason)
+}
+
+/// The active admin of the company with the email address `typed`, who may
+/// ask us for such a thing.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn admin_with(tx: &mut Transaction<'_>, typed: &str) -> laravel::Result<Option<i64>> {
+    let email = typed.trim().to_lowercase();
+    db::query!(
+        tx,
+        "SELECT u.id FROM memberships m
+         JOIN users u ON u.id = m.user_id
+         JOIN roles r ON r.company_id = m.company_id AND r.id = m.role_id
+         WHERE u.email = {email} AND m.deactivated_at IS NULL AND 'admin' = ANY(r.abilities)"
+    )
+    .scalar()
+    .await
+}
+
 /// An export whose lists are written and whose files are still to come.
 pub struct Begun {
     company: Ulid,
@@ -554,27 +587,14 @@ pub async fn begin(
     asked_by: &str,
     reason: &str,
 ) -> laravel::Result<Result<Begun, Refusal>> {
-    let reason = reason.trim();
-    if reason.is_empty()
-        || reason.chars().count() > REASON_LENGTH
-        || reason.chars().any(char::is_control)
-    {
+    let Some(reason) = why(reason) else {
         return Ok(Err(Refusal::NoReason));
-    }
+    };
     if !make_folder(folder)? {
         return Ok(Err(Refusal::FolderInUse));
     }
-    let email = asked_by.trim().to_lowercase();
     let admin = tenancy::within(company, async |tx| {
-        let admin: Option<i64> = db::query!(
-            tx,
-            "SELECT u.id FROM memberships m
-             JOIN users u ON u.id = m.user_id
-             JOIN roles r ON r.company_id = m.company_id AND r.id = m.role_id
-             WHERE u.email = {email} AND m.deactivated_at IS NULL AND 'admin' = ANY(r.abilities)"
-        )
-        .scalar()
-        .await?;
+        let admin = admin_with(tx, asked_by).await?;
         if let Some(asked_by) = admin {
             let event = Event::CompanyExported { asked_by, reason };
             activity::record(tx, company, None, &event).await?;

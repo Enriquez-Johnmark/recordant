@@ -29,6 +29,7 @@ use crate::abilities::Ability;
 use crate::access::Level;
 use crate::activity::Origin;
 use crate::chain::Break;
+use crate::single_sign_on::Provider;
 use crate::storage::{Storage, s3_error};
 
 /// The context key for the request's origin; hidden, so log lines do not
@@ -66,6 +67,16 @@ pub enum Reason {
     CompanySuspended,
     /// The person is deactivated in every company of theirs (W7.1).
     Deactivated,
+    /// The person's companies all require another way of signing in (W15.8).
+    SingleSignOn,
+    /// Nobody here has the address of this Google or Microsoft account.
+    NoAccount,
+    /// Its provider has not confirmed its address.
+    UnconfirmedAddress,
+    /// The person signs in with another account of the same provider.
+    AnotherAccount,
+    /// Our staff sign in with their password alone.
+    Staff,
     /// The person's role lacks this ability (W1.8).
     Missing(Ability),
     /// The person can View the Folder but does not hold this level (W2.7).
@@ -92,6 +103,11 @@ impl Reason {
             Self::Locked => "locked".to_owned(),
             Self::CompanySuspended => "company_suspended".to_owned(),
             Self::Deactivated => "deactivated".to_owned(),
+            Self::SingleSignOn => "single_sign_on".to_owned(),
+            Self::NoAccount => "no_account".to_owned(),
+            Self::UnconfirmedAddress => "unconfirmed_address".to_owned(),
+            Self::AnotherAccount => "another_account".to_owned(),
+            Self::Staff => "staff".to_owned(),
             Self::Missing(ability) => format!("ability:{}", ability.name()),
             Self::FolderLevel(level) => format!("folder:{}", level.name()),
             Self::NotStaff => "not_staff".to_owned(),
@@ -117,6 +133,22 @@ pub enum Event {
     PasswordRefused {
         user: Option<i64>,
         reason: Reason,
+    },
+    /// A Google or Microsoft account took the place of the password (W15.8).
+    AccountAccepted {
+        user: i64,
+        provider: Provider,
+    },
+    /// One was refused; `user` when we know whose it would be.
+    AccountRefused {
+        user: Option<i64>,
+        provider: Provider,
+        reason: Reason,
+    },
+    /// The person no longer signs in with theirs.
+    AccountRemoved {
+        user: i64,
+        provider: Provider,
     },
     /// Repeated failures locked the address; `user` when it has an account.
     SignInLocked {
@@ -171,6 +203,10 @@ pub enum Event {
     TwoStepResetByAdmin {
         admin: i64,
         member: i64,
+        company: Ulid,
+    },
+    /// We let a company's people sign in with a password again (W15.8).
+    PasswordsAllowed {
         company: Ulid,
     },
     /// Our operator exported every record of a company (`company:export`, W7.3).
@@ -334,6 +370,20 @@ impl Event {
             Self::PasswordRefused { user, reason } => {
                 Row::new("sign_in.password_refused", user).reason(reason)
             }
+            Self::AccountAccepted { user, provider } => Row::new(
+                format!("sign_in.account_accepted.{}", provider.name()),
+                Some(user),
+            ),
+            Self::AccountRefused {
+                user,
+                provider,
+                reason,
+            } => Row::new(format!("sign_in.account_refused.{}", provider.name()), user)
+                .reason(reason),
+            Self::AccountRemoved { user, provider } => Row::new(
+                format!("sign_in.account_removed.{}", provider.name()),
+                Some(user),
+            ),
             Self::SignInLocked { user } => Row::new("sign_in.locked", user).reason(Reason::Locked),
             Self::SecondStepPassed { user, factor } => Row::new(
                 format!("sign_in.second_step_passed.{}", factor.name()),
@@ -371,6 +421,9 @@ impl Event {
                 subject_user: Some(member),
                 ..Row::new("two_step.reset_by_admin", Some(admin)).company(Some(company))
             },
+            Self::PasswordsAllowed { company } => {
+                Row::new("company.passwords_allowed", None).company(Some(company))
+            }
             Self::CompanyExported { company } => {
                 Row::new("company.exported", None).company(Some(company))
             }

@@ -386,6 +386,25 @@ fn what_happens_to_people_and_settings_is_one_plain_sentence() {
         told("company.idle_time_changed", &idle, &Names::default()).changes,
         [changed("Idle time", Some("60 minutes"), Some("15 minutes"))]
     );
+    let google = json!({ "old": null, "new": { "provider": "google", "organisation": "a.test" } });
+    assert_eq!(
+        told("company.sign_in_changed", &google, &Names::default()).changes,
+        [changed(
+            "Signing in",
+            Some("Password"),
+            Some("Google, with an account of a.test")
+        )]
+    );
+    // A tenant means nothing to anyone.
+    let back = json!({ "old": { "provider": "microsoft", "organisation": "4f2c" }, "new": null });
+    assert_eq!(
+        told("company.sign_in_changed", &back, &Names::default()).changes,
+        [changed(
+            "Signing in",
+            Some("Microsoft, with a work account"),
+            Some("Password")
+        )]
+    );
     let clerk = json!({ "name": "Clerk", "abilities": ["use", "inbox_review"] });
     let notes = |action: &str| told(action, &clerk, &Names::default()).notes;
     assert_eq!(
@@ -676,6 +695,11 @@ fn who_can_open_a_folder_is_said_by_name() {
         ),
         // Our export of all their records (W7.3, D-181).
         (
+            "company.passwords_allowed",
+            json!({ "old": { "provider": "google", "organisation": "a.test" }, "user_id": 1, "reason": "Moved" }),
+            "let everyone sign in with a password again, as Jose asked",
+        ),
+        (
             "company.exported",
             json!({ "user_id": 1, "reason": "Leaving" }),
             "exported every record of the company, as Jose asked",
@@ -757,6 +781,11 @@ fn who_can_open_a_folder_is_said_by_name() {
             "company.idle_time_changed",
             json!({ "old": 60, "new": 15 }),
             "changed how long people may be idle before they are signed out",
+        ),
+        (
+            "company.sign_in_changed",
+            json!({ "old": null, "new": { "provider": "google", "organisation": "a.test" } }),
+            "changed how everyone signs in",
         ),
     ] {
         assert_eq!(did(action, values), sentence);

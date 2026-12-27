@@ -12,6 +12,9 @@ Usage: scripts/infrastructure.py <what> staging|production [more]
   keys ... --remove-old       once every server has the new ones (deploy)
   database                    our roles in the database, each with a new password
   settings                    the servers' other settings
+  sign-in ... google|microsoft
+                              our client there, for people to sign in with; it
+                              asks for the id and the secret
   release                     what `target/release` holds, for the servers
   migrate                     the database, to the release that is current
   deploy                      puts the current release on every server
@@ -24,6 +27,7 @@ settings, encrypted, and each server reads its own.
 
 import base64
 import contextlib
+import getpass
 import hashlib
 import hmac
 import json
@@ -311,6 +315,17 @@ def other_settings(made):
             made.write(server, "UNLOCK_KEY", key)
 
 
+def sign_in(made, provider):
+    """Our client at Google or Microsoft (W15.8), which only the web server
+    has. What is typed is not shown."""
+    name = provider.upper()
+    given = [getpass.getpass(f"{name}_CLIENT_{part}: ").strip() for part in ("ID", "SECRET")]
+    if not all(given):
+        sys.exit("infrastructure: both are needed, and nothing was changed")
+    for part, value in zip(("ID", "SECRET"), given):
+        made.write("web", f"{name}_CLIENT_{part}", value)
+
+
 def git(*args):
     return subprocess.run(["git", *args], cwd=ROOT, check=True, text=True, stdout=subprocess.PIPE).stdout.strip()
 
@@ -399,6 +414,8 @@ def main():
             set_up_database(Made(settings))
         case "settings", []:
             other_settings(Made(settings))
+        case "sign-in", [("google" | "microsoft") as provider]:
+            sign_in(Made(settings), provider)
         case "release", []:
             release(Made(settings))
         case "migrate", []:
