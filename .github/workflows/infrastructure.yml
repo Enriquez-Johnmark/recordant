@@ -1,0 +1,128 @@
+# Our AWS set-up (W7.7, D-209), without AWS. The code is applied to a
+# stand-in and asked what it made, and a new machine sets itself up as each
+# of our servers, as it would there. scripts/check-infrastructure.sh and
+# scripts/infrastructure-server.sh say what each looks at.
+name: Infrastructure
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - infrastructure/**
+      - scripts/*infrastructure*
+      - scripts/storage_layout.py
+      - scripts/clamav.sh
+      - scripts/tools-image.sh
+      - containers/**
+      - database/provision.sql
+      - src/production.rs
+      - src/console/**
+      - .env*.example
+      - .github/workflows/infrastructure.yml
+  schedule:
+    # Weekly: the packages and images a server fetches change without us.
+    - cron: "23 5 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infrastructure-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TOFU_VERSION: "1.12.15"
+  TOFU_SHA256: "025dac4263621ddddab83453b146c6830b806dc0c2a6910f446edb6ce54030a9"
+
+jobs:
+  aws:
+    name: What the code makes of ${{ matrix.environment }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [staging, production]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install OpenTofu and the stand-in for AWS
+        run: |
+          curl -sSfLo "$RUNNER_TEMP/tofu.zip" "https://github.com/opentofu/opentofu/releases/download/v$TOFU_VERSION/tofu_${TOFU_VERSION}_linux_amd64.zip"
+          echo "$TOFU_SHA256  $RUNNER_TEMP/tofu.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/tofu.zip" -d "$RUNNER_TEMP/tofu"
+          echo "TOFU=$RUNNER_TEMP/tofu/tofu" >> "$GITHUB_ENV"
+          python -m pip install --quiet "moto[server]==5.2.7"
+
+      - name: Well formed, and as we decided
+        run: scripts/check-infrastructure.sh "${{ matrix.environment }}"
+
+  build:
+    name: Build the app and its pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Build
+        run: |
+          npm ci
+          npx vite build
+          cargo build --locked --bin recordant
+          tar czf "$RUNNER_TEMP/app.tar.gz" target/debug/recordant public/build
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: app
+          path: ${{ runner.temp }}/app.tar.gz
+          retention-days: 1
+
+  server:
+    name: A new ${{ matrix.server }} server sets itself up
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        server: [web, worker]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: app
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: The app and the stand-in for AWS
+        run: |
+          tar xzf app.tar.gz
+          python -m pip install --quiet "moto[server]==5.2.7"
+
+      - name: Set up, look and refuse
+        run: scripts/infrastructure-server.sh "${{ matrix.server }}"

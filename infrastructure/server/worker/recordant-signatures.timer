@@ -1,0 +1,10 @@
+[Unit]
+Description=Recordant: new virus signatures
+
+[Timer]
+OnCalendar=*-*-* 00/6:17:00
+RandomizedDelaySec=20min
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,12 @@
+# The images of the file tools and of the reader of text (W3.4, W4.1), made
+# from this release. What did not change is not made again.
+[Unit]
+Description=Recordant: the images of the file tools
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/recordant/current
+Environment=TOOLS_ENGINE=podman
+ExecStart=/opt/recordant/current/scripts/tools-image.sh
+ExecStartPost=/usr/bin/podman image prune --force
+TimeoutStartSec=30min

@@ -1,0 +1,10 @@
+# The virus scanner's updater (W3.4, D-190), a few times a day.
+[Unit]
+Description=Recordant: new virus signatures
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/recordant/current
+Environment=TOOLS_ENGINE=podman
+ExecStart=/opt/recordant/current/scripts/clamav.sh update
+TimeoutStartSec=20min

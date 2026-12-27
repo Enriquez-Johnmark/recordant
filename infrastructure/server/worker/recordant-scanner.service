@@ -1,0 +1,17 @@
+# The virus scanner (W3.4), in a container without network.
+[Unit]
+Description=Recordant: the virus scanner
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/recordant/current
+Environment=TOOLS_ENGINE=podman ANTIVIRUS_FOLDER=/var/lib/recordant/antivirus
+ExecStart=/opt/recordant/current/scripts/clamav.sh start
+ExecStop=/opt/recordant/current/scripts/clamav.sh stop
+TimeoutStartSec=5min
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target
