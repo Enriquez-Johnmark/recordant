@@ -1,4 +1,4 @@
-//! Console commands, and what runs on its own every night.
+//! Console commands, and what runs on its own.
 
 use laravel::schedule::{self, Schedule};
 
@@ -10,11 +10,27 @@ pub mod retention;
 pub mod staff;
 pub mod storage_sweep;
 pub mod two_step;
+pub mod uploads;
 
 /// The server runs `schedule:run` every minute. Times are UTC: Manila is
 /// always eight hours ahead.
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
+    // W3.3, D-193.
+    schedule
+        .command("uploads:watch")
+        .every_minute()
+        .without_overlapping()
+        .on_one_runner();
+    schedule
+        .command("scanner:ask")
+        .every_five_minutes()
+        .on_one_runner();
+    // 04:20 in Manila.
+    schedule
+        .command("uploads:clear")
+        .daily_at("20:20")
+        .on_one_runner();
     // 02:20 in Manila (W5.5, D-168).
     schedule
         .command("security:forget-old")

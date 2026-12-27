@@ -21,6 +21,7 @@ use laravel::cookie::SameSite;
 use laravel::prelude::*;
 use webauthn_rs::prelude::Url;
 
+use crate::alerts::Alerts;
 use crate::antivirus::Antivirus;
 use crate::storage::Storage;
 use crate::tools::Tools;
@@ -232,6 +233,10 @@ fn web_server(config: &Config, asked: &mut Asked) {
             storage.originals_read_secret.as_ref(),
         ),
         "ORIGINALS_READ_ACCESS_KEY_ID and ORIGINALS_READ_SECRET_ACCESS_KEY must be set: without them nobody can download a file.",
+    );
+    asked.wrong(
+        config.section::<Alerts>().to.is_empty(),
+        "ALERTS_TO must hold our own addresses: nobody would know that files wait, or that the virus scanner is down.",
     );
     asked.wrong(
         config.section::<Proxies>().addresses.is_empty(),

@@ -17,6 +17,7 @@ use laravel::str::{self, Ulid};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
+use support::antivirus::test_virus;
 use support::folders::{Office, in_a, logged, office};
 use support::storage::{app_with_storage, pdf, put_part, storage_running};
 use support::trash::{filed, trash_document};
@@ -657,6 +658,35 @@ async fn what_does_not_fit_never_reaches_storage(app: Application) -> laravel::R
     Ok(())
 }
 
+/// Each is checked for viruses before it is filed (W3.3): one with a virus is
+/// not, and only its uploader reads of it there.
+#[laravel::test(app = app_with_storage)]
+async fn an_attached_file_with_a_virus_is_never_filed(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let client = client().await?;
+    let office = &client.office;
+    let a = office.pair.a.company;
+    let about = link_type(a, "Permit or licence of").await?;
+    let permit = fixtures::preset_type(a, "permit_licence").await?;
+    for path in client.pages() {
+        let before = prop(&app, office, &office.pia, &path, "documents").await;
+        let place = (permit, office.contracts, about);
+        let file = [pdf(100), test_virus()].concat();
+        let id = sent(&app, office, &office.pia, &path, place, &file).await?;
+        finish(&app, office, &office.pia, &id).await;
+        assert!(became(&id).await?.is_none(), "{path}");
+        let after = prop(&app, office, &office.pia, &path, "documents").await;
+        assert_eq!(before, after, "{path}");
+        let arriving = prop(&app, office, &office.pia, &path, "arriving").await;
+        assert_eq!(arriving[0]["status"], json!("rejected"), "{path}");
+        let others = prop(&app, office, &office.jose, &path, "arriving").await;
+        assert_eq!(others, json!([]), "{path}");
+    }
+    Ok(())
+}
+
 #[laravel::test(app = app_with_storage)]
 async fn what_no_longer_fits_when_it_is_checked_waits_in_the_inbox(
     app: Application,
@@ -807,7 +837,7 @@ async fn only_its_uploader_knows_of_a_file_on_its_way(app: Application) -> larav
     let on_its_way = prop(&app, office, jose, &path, "arriving").await;
     assert_eq!(
         on_its_way,
-        json!([{ "id": id, "filename": "Permit 2026.pdf", "status": "quarantined", "reject_reason": null }])
+        json!([{ "id": id, "filename": "Permit 2026.pdf", "status": "quarantined", "reject_reason": null, "slow": false }])
     );
     for (person, uri) in [
         (jose, "/inbox"),

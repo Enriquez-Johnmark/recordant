@@ -31,6 +31,7 @@ use laravel::time::Timestamp;
 use sha2::{Digest, Sha256};
 
 use crate::activity::Logged;
+use crate::quarantine::Unchecked;
 
 #[derive(Clone, Section)]
 pub struct Storage {
@@ -261,7 +262,29 @@ pub struct Stored {
     sha256: String,
     size: i64,
     media_type: &'static str,
-    digitally_signed: Option<bool>,
+    marks: Marks,
+}
+
+/// What stays known of a file for good, besides its kind and content.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Marks {
+    /// Whether the PDF holds a digital signature (W2.11, D-159); `None` for
+    /// any other kind of file.
+    pub digitally_signed: Option<bool>,
+    /// Why it was let in without being checked completely (W3.3, D-193);
+    /// `None` for one the scanner found clean.
+    pub unchecked: Option<Unchecked>,
+}
+
+impl Marks {
+    /// Those of a file the scanner found clean.
+    #[must_use]
+    pub const fn clean(digitally_signed: Option<bool>) -> Self {
+        Self {
+            digitally_signed,
+            unchecked: None,
+        }
+    }
 }
 
 impl Stored {
@@ -281,10 +304,8 @@ impl Stored {
         self.media_type
     }
 
-    /// Whether the PDF holds a digital signature (W2.11, D-159); `None` for
-    /// any other kind of file.
-    pub const fn digitally_signed(&self) -> Option<bool> {
-        self.digitally_signed
+    pub const fn marks(&self) -> Marks {
+        self.marks
     }
 
     /// For the tests' `stored` helper, which records Versions without a
@@ -295,14 +316,14 @@ impl Stored {
         sha256: String,
         size: i64,
         media_type: &'static str,
-        digitally_signed: Option<bool>,
+        marks: Marks,
     ) -> Self {
         Self {
             key,
             sha256,
             size,
             media_type,
-            digitally_signed,
+            marks,
         }
     }
 }
@@ -310,7 +331,7 @@ impl Stored {
 impl Storage {
     /// Put a Version's Original file in the originals bucket, under a new
     /// name in the company's folder. The hash, size,
-    /// media type and signature mark are the worker's own, read from the file
+    /// media type and marks are the worker's own, read from the file
     /// itself.
     ///
     /// # Errors
@@ -323,7 +344,7 @@ impl Storage {
         sha256: String,
         size: i64,
         media_type: &'static str,
-        digitally_signed: Option<bool>,
+        marks: Marks,
     ) -> laravel::Result<Stored> {
         let key = folder.new_file(document);
         self.originals()?
@@ -340,7 +361,7 @@ impl Storage {
             sha256,
             size,
             media_type,
-            digitally_signed,
+            marks,
         })
     }
 
@@ -401,6 +422,44 @@ impl Storage {
             .await
             .map_err(s3_error)?;
         Ok(Opened(object.body))
+    }
+
+    /// Remove a file from quarantine; one already gone is not an error. Only
+    /// the worker's key may.
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error.
+    pub async fn drop_quarantined(&self, key: &str) -> laravel::Result<()> {
+        self.quarantine()?
+            .delete_object()
+            .bucket(&self.quarantine_bucket)
+            .key(key)
+            .send()
+            .await
+            .map_err(s3_error)?;
+        Ok(())
+    }
+
+    /// Drop the parts of an upload nobody finished; none left is not an
+    /// error.
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error.
+    pub async fn drop_parts(&self, key: &str, upload: &str) -> laravel::Result<()> {
+        let dropped = self
+            .quarantine()?
+            .abort_multipart_upload()
+            .bucket(&self.quarantine_bucket)
+            .key(key)
+            .upload_id(upload)
+            .send()
+            .await;
+        match dropped {
+            Err(SdkError::ServiceError(error)) if error.err().is_no_such_upload() => Ok(()),
+            dropped => dropped.map(|_| ()).map_err(s3_error),
+        }
     }
 
     /// Remove a file from the originals bucket; one already gone is not an

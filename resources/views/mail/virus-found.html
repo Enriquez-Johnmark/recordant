@@ -1,0 +1,18 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>A virus was found in a file</h1>
+    <p>Hello {{ name }},</p>
+    <p>
+        {% if own %}A file you sent{% else %}A file {{ sender }} sent{% endif %} to {{ company }} on {{ at }} (Philippine time)
+        has a virus: {{ virus }}. It was blocked, and nobody can open it.
+    </p>
+    <p>
+        The computer it came from may have the virus too. Have it checked before you send more files from it.
+    </p>
+    <p>
+        If you are sure the file is safe, an admin can ask us to look at it within 30 days. After that it is deleted.
+        {% if not own %}The Activity page shows which file it is, if you can open the Folder it was meant for.{% endif %}
+    </p>
+{% endblock %}

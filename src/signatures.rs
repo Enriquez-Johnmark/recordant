@@ -18,11 +18,12 @@
 /// What marks a signature, as a PDF name.
 const NAME: &[u8] = b"/ByteRange";
 
-/// Looks for a signature in a PDF read piece by piece, however it is cut.
-#[derive(Debug, Default)]
+/// Looks for a name, that of a signature, in a PDF read piece by piece, however it is cut.
+#[derive(Debug)]
 pub struct Finder {
+    name: &'static [u8],
     found: bool,
-    /// How much of [`NAME`] the bytes just read have matched.
+    /// How much of the name the bytes just read have matched.
     matched: usize,
     escape: Escape,
 }
@@ -39,7 +40,32 @@ enum Escape {
     Half(u8),
 }
 
+impl Default for Finder {
+    /// Looks for a digital signature.
+    fn default() -> Self {
+        Self::of(NAME)
+    }
+}
+
 impl Finder {
+    const fn of(name: &'static [u8]) -> Self {
+        Self {
+            name,
+            found: false,
+            matched: 0,
+            escape: Escape::None,
+        }
+    }
+
+    /// Looks for encryption instead: a PDF that may open only with a
+    /// password (W3.3, D-048). Its trailer names it, which no PDF may
+    /// compress or encrypt (ISO 32000-1, 7.5.8.2 and 7.6.1), and so it is
+    /// found like a signature.
+    #[must_use]
+    pub const fn encryption() -> Self {
+        Self::of(b"/Encrypt")
+    }
+
     /// Read the next piece of the file.
     pub fn read(&mut self, piece: &[u8]) {
         for &byte in piece {
@@ -50,7 +76,7 @@ impl Finder {
         }
     }
 
-    /// Whether the PDF read so far holds a digital signature.
+    /// Whether the PDF read so far holds what is looked for.
     #[must_use]
     pub const fn found(&self) -> bool {
         self.found
@@ -84,9 +110,9 @@ impl Finder {
             (Escape::Started | Escape::Half(_), None) => 0,
         };
         self.escape = Escape::None;
-        if NAME.get(self.matched) == Some(&character) {
+        if self.name.get(self.matched) == Some(&character) {
             self.matched += 1;
-            self.found = self.matched == NAME.len();
+            self.found = self.matched == self.name.len();
         } else {
             self.matched = 0;
         }

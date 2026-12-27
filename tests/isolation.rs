@@ -864,6 +864,18 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::ForeignIds,
         Some(Ability::Use),
     ),
+    (
+        "POST",
+        "/uploads/{upload}/accept",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/uploads/{upload}/refuse",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
     ("GET", "/console", Sweep::StaffOnly, None),
     ("POST", "/console/companies", Sweep::StaffOnly, None),
     (
@@ -1239,6 +1251,12 @@ async fn call_as(
                 .acting_as(person)
                 .with_session(session)
                 .json(json!({}))
+                .await
+        }
+        ("POST", "/uploads/{upload}/accept" | "/uploads/{upload}/refuse") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
                 .await
         }
         ("DELETE", "/trash/documents/{document}" | "/trash/versions/{version}") => {

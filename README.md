@@ -40,7 +40,7 @@ This repository is the application, in the Laravel for Rust layout (D-136), with
 - Node 22 or newer
 - PostgreSQL 16 or newer, with a user that may create databases (the tests make one copy per parallel test)
 - For the upload tests and the browser flows, a stand-in for S3: `scripts/storage-server.py`, which runs [moto](https://github.com/getmoto/moto) (`pip install "moto[server]==5.2.7"`) with our buckets and holds each key to what it may do, as AWS would.
-- Docker, for the tools that open files (W3.4). `scripts/tools-image.sh` makes their image, about 1 GB, once and again when `containers/tools/` changes. `scripts/clamav.sh start` runs the virus scanner, which takes about 1 GB of memory; the tests need it, the app does not yet (W3.3).
+- Docker, for the tools that open files (W3.4). `scripts/tools-image.sh` makes their image, about 1 GB, once and again when `containers/tools/` changes. `scripts/clamav.sh start` runs the virus scanner, which takes about 1 GB of memory; without it no file is let in (W3.3). On a machine that cannot run it, `scripts/scanner-stand-in.py /tmp/recordant-clamav/socket/clamd.sock` answers in its place and finds nothing but the test virus.
 - For `scripts/check.sh`: `cargo install --locked cargo-deny cargo-audit cargo-llvm-cov`, `pip install semgrep==1.189.0 squawk-cli==2.75.0`, `psql`, and Python 3
 
 ## Run it
@@ -87,7 +87,7 @@ Email (password reset links) goes out from its own queue, with the web server's 
 
 With `MAIL_MAILER=log` the emails, links included, are written to that worker's log.
 
-The scheduler runs what happens every night, such as deleting Security log rows older than 2 years (W5.5). In production one cron entry starts it every minute, with the web server's environment; `schedule:list` shows what it runs:
+The scheduler runs what happens every night, such as deleting Security log rows older than 2 years (W5.5), and every minute what tells people about a virus and us about files that wait (W3.3, `ALERTS_TO`). In production one cron entry starts it every minute, with the web server's environment; `schedule:list` shows what it runs:
 
 ```bash
 ./target/debug/recordant schedule:run
@@ -149,7 +149,7 @@ Set `TRUSTED_PROXIES` to the load balancer's addresses: the sign-in limits and b
 REQUIRE_STORAGE=1 REQUIRE_TOOLS=1 REQUIRE_ANTIVIRUS=1 cargo test --locked
 ```
 
-696 Rust tests, 129 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
+704 Rust tests, 130 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -313,6 +313,12 @@ The Trash check (W2.10) adds a Staff colleague who manages Leases, a Viewer, a D
 node tests/browser/trash-flow.cjs /tmp/recordant-trash
 ```
 
+The held files check (W3.3) has the demo admin send a file with the test virus, which is refused and says why, and two that cannot be checked completely, which wait under "Held files". They refuse one and accept the other after their password; it is filed, and its Document says "Not fully checked". A new Version is held in the same way, and our staff lets the first one through. It needs the stand-in scanner, which `scripts/browser-flows.sh` starts:
+
+```bash
+scripts/browser-flows.sh held-files
+```
+
 The Document types check (W2.3) adds a Staff colleague with `psql`, then has the demo admin open the Document types page from the sidebar, meet a name another type uses as an alias, add a type with aliases, add a text field and a choice, move a field and change a choice's options, retire a field, retire and restore the type, and delete it once nothing uses it, with every change in the Activity log. The page is checked on a phone, and the colleague has no link and gets a 403. It needs the demo seed on a fresh database:
 
 ```bash
@@ -377,7 +383,9 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/antivirus.rs` | Asks the virus scanner about a file; only its "OK" is clean (W3.4) |
 | `src/tools.rs` | Runs LibreOffice, Poppler and the others on one file, in a container that can reach nothing (W3.4) |
 | `src/serving.rs` | Gives a file to someone who may have it: looks at their access and writes the log entry on every request (W3.6, D-192) |
-| `src/jobs/scan_upload.rs` | The worker's job: hash, check the real file type, move to the originals bucket, record |
+| `src/jobs/scan_upload.rs` | The worker's job: hash, virus scan, check the real file type, move to the originals bucket, record |
+| `src/quarantine.rs`, `src/console/uploads.rs` | What did not pass the checks (W3.3, D-193): held for an admin, refused, or released by us with `upload:release <company> <upload> --reason "…"` |
+| `src/alerts.rs` | The emails to us when files wait, or the virus scanner is silent or has old signatures (W3.3) |
 | `src/http/middleware/headers.rs` | What every answer tells the browser to refuse (Q6, D-170): scripts that are not ours, sending to other sites, frames, and keeping a copy |
 | `src/console/mod.rs`, `src/console/retention.rs` | What runs every night, and `security:forget-old`, which deletes Security log rows past their 2 years (W5.5, D-168) |
 | `src/chain.rs`, `src/console/activity_chain.rs` | The Activity log's hash chain (W5.1, D-161): the database links each entry to the one before it, and `activity:verify [company]` checks one company's chain, or every company's, names the first entry that was changed, removed or added, and ends with 1 |

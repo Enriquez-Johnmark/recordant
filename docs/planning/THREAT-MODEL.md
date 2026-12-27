@@ -80,6 +80,9 @@ The lines nothing crosses unchecked: browser to app; app to database, as `record
 | Threat | What stops it | Proof |
 |---|---|---|
 | A program sent as a PDF | The worker looks at the file itself, not at its name; it stays in quarantine until then | `tests/uploads.rs`, `programs_scripts_and_web_pages_are_refused` |
+| A file with a virus | Every file is scanned before anyone sees it, and one with a virus never leaves quarantine | `a_virus_stops_in_quarantine_and_people_are_told` |
+| The scanner stopped, or left with old signatures, so that files pass | No answer is never a yes: files wait, and we are told | `without_the_scanner_a_file_waits`, `with_old_signatures_files_wait_and_we_are_told` |
+| A file the scanner cannot look into, sent to get past it | It is held until an admin accepts it after their password, and says so for good | `a_file_with_a_password_waits_for_an_admin`, `an_admin_accepts_one_content_and_no_other` |
 | A file made to use up the machine | Each tool has a limit on time, memory, processes and what it hands back | `a_tool_that_hangs_is_stopped_at_the_limit`, `a_tool_that_takes_too_much_is_stopped` |
 | A file that takes over the program reading it | The worker holds no key of the web server's, and its database login reads no password, session, name or title, and no queue but its own. It can still reach each company's files, one company at a time, because it checks them all. The tools that open files run in a container for each file, with no network, no rights and nothing of any other file (W3.4) | `a_tool_can_reach_nothing`, `each_unsafe_setting_of_the_worker_is_named`, `the_worker_reads_nothing_that_signs_people_in`, `the_worker_sees_its_own_queue_alone`, `tests/browser/processing-flow.cjs` |
 | Filling our storage | A signed address takes one part of its exact size, for 15 minutes; a file has a largest size | `an_address_is_for_a_part_of_its_own_size` |
@@ -113,8 +116,6 @@ Each belongs to the item that builds it, and is checked in Gate A.
 | Nobody reaches the app, the database or the originals bucket past the balancer | Every check in front of them would be skipped | W7.7 |
 | Access logs leave out the addresses under `/invitations/` and `/reset-password/` | Such an address is the key itself until it is used | W7.7 |
 | A limit on requests for each address, before the app | Pages for signed-in people have no limit of their own | W7.7 |
-| Parts of files nobody finished are deleted | They fill quarantine otherwise | W3.3 |
-| Every file is scanned for viruses before anyone sees it | Until then only its type and size are checked | W3.3 |
 | Files are opened by tools shut away from the rest | A file made to break its reader is then alone with it | W3.4 |
 | The outside copy of both logs, and a daily digest | An operator with the database's owner login could still rewrite it | W5.2, W5.5 |
 | Backups encrypted, their keys elsewhere, and restores tried | A backup is the whole database | W7.5 |

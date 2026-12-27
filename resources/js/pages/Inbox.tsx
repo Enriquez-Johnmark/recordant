@@ -3,6 +3,7 @@ import { Inbox as InboxIcon } from 'lucide-react';
 import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { FilingPanel } from '@/components/filing-panel';
+import { HeldFiles } from '@/components/held-files';
 import { Badge } from '@/components/ui/badge';
 import { Toaster } from '@/components/ui/sonner';
 import { UploadButton } from '@/components/upload-button';
@@ -10,12 +11,14 @@ import CompanyLayout from '@/layouts/CompanyLayout';
 import { formatSize, formatTime } from '@/lib/format';
 import type { LinkType } from '@/lib/links';
 import { signatureLine } from '@/lib/signatures';
+import { uncheckedLine } from '@/lib/unchecked';
 import { cn } from '@/lib/utils';
-import type { DocumentType, FolderChoice, InboxItem, SuggestedFolders } from '@/types';
+import type { DocumentType, FolderChoice, HeldFile, InboxItem, SuggestedFolders } from '@/types';
 
 type Props = {
     company: string;
     items: InboxItem[];
+    held: HeldFile[];
     waiting: number;
     selected: string | null;
     document_types: DocumentType[];
@@ -27,6 +30,7 @@ type Props = {
 const STATE: Record<InboxItem['status'], { label: string; variant: 'default' | 'secondary' | 'outline' | 'destructive' }> = {
     uploading: { label: 'Uploading', variant: 'outline' },
     quarantined: { label: 'Security check', variant: 'secondary' },
+    held: { label: 'Held', variant: 'outline' },
     clean: { label: 'Ready', variant: 'default' },
     rejected: { label: 'Rejected', variant: 'destructive' },
 };
@@ -35,13 +39,13 @@ function extension(name: string) {
     return (name.split('.').pop() ?? '').slice(0, 4).toUpperCase();
 }
 
-export default function Inbox({ items, waiting, selected, document_types, folders, suggested_folders, link_types }: Props) {
+export default function Inbox({ items, held, waiting, selected, document_types, folders, suggested_folders, link_types }: Props) {
     const flash = usePage().flash as { toast?: string } | undefined;
     const current = items.find((item) => item.id === selected) ?? null;
     const checking = items.some((item) => item.status === 'quarantined');
 
     // While a file is in its security check, refresh the list every 2 seconds.
-    const { start, stop } = usePoll(2000, { only: ['items', 'waiting', 'selected'] }, { autoStart: false });
+    const { start, stop } = usePoll(2000, { only: ['items', 'held', 'waiting', 'selected'] }, { autoStart: false });
     useEffect(() => {
         if (checking) start();
         else stop();
@@ -67,8 +71,10 @@ export default function Inbox({ items, waiting, selected, document_types, folder
                         <UploadButton />
                         <p className="text-sm text-muted-foreground">{waiting} waiting · oldest first</p>
                     </header>
-                    <ul className="flex-1 overflow-y-auto" aria-label="Inbox items">
-                        {items.length === 0 && (
+                    <div className="flex-1 overflow-y-auto">
+                    <HeldFiles files={held} />
+                    <ul aria-label="Inbox items">
+                        {items.length === 0 && held.length === 0 && (
                             <li className="flex flex-col items-center gap-2 p-10 text-center text-sm text-muted-foreground">
                                 <InboxIcon className="size-8" />
                                 Nothing waiting. Upload files to start.
@@ -88,10 +94,11 @@ export default function Inbox({ items, waiting, selected, document_types, folder
                                         </div>
                                         <p className="truncate text-xs text-muted-foreground">
                                             Upload · {item.uploader} · {formatTime(item.created_at)} · {formatSize(item.size_bytes)}
-                                            {item.status === 'quarantined' && ' · usually under a minute'}
+                                            {item.status === 'quarantined' && (item.slow ? ' · takes longer than usual' : ' · usually under a minute')}
                                         </p>
                                         {item.signature && <p className="text-xs text-muted-foreground">{signatureLine(item.signature)}</p>}
-                                        {item.reject_reason && <p className="text-xs text-destructive">{item.reject_reason}</p>}
+                                        {item.unchecked && <p className="text-xs text-warn">{uncheckedLine(item.unchecked)}</p>}
+                                        {item.reject_reason && <p className={cn('text-xs', item.status === 'held' ? 'text-warn' : 'text-destructive')}>{item.reject_reason}</p>}
                                     </div>
                                 </div>
                             );
@@ -110,6 +117,7 @@ export default function Inbox({ items, waiting, selected, document_types, folder
                             );
                         })}
                     </ul>
+                    </div>
                 </section>
                 <section className="hidden min-w-0 flex-1 bg-background lg:block">
                     {current ? (

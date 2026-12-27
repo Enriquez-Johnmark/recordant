@@ -10,7 +10,7 @@ use laravel::db;
 use laravel::testing::prelude::*;
 
 /// What a web server in production is given.
-const WEB: [(&str, &str); 20] = [
+const WEB: [(&str, &str); 21] = [
     ("APP_ENV", "production"),
     ("APP_DEBUG", "false"),
     ("APP_URL", "https://app.recordant.test"),
@@ -30,6 +30,7 @@ const WEB: [(&str, &str); 20] = [
     ("ORIGINALS_SECRET_ACCESS_KEY", ""),
     ("ORIGINALS_READ_ACCESS_KEY_ID", "a-key"),
     ("ORIGINALS_READ_SECRET_ACCESS_KEY", "SECRET-Q6"),
+    ("ALERTS_TO", "ops@recordant.test"),
     ("TRUSTED_PROXIES", "10.0.0.5, 10.1.0.0/16"),
 ];
 
@@ -147,6 +148,7 @@ fn each_unsafe_setting_is_named() {
             "no-reply@example.com",
             "MAIL_FROM_ADDRESS",
         ),
+        ("ALERTS_TO", "", "ALERTS_TO"),
         ("DATABASE_URL", URL, "DATABASE_URL"),
         ("DATABASE_URL", require, "DATABASE_URL"),
         ("DATABASE_URL", twice, "DATABASE_URL"),

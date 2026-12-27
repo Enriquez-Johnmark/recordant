@@ -1,5 +1,5 @@
 import { useForm } from '@inertiajs/react';
-import { CheckCircle2, Fingerprint, Signature } from 'lucide-react';
+import { CheckCircle2, Fingerprint, ShieldQuestion, Signature } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { AmountInput } from '@/components/amount-input';
 import { DateDetail } from '@/components/date-detail';
@@ -18,6 +18,7 @@ import { TypePicker } from '@/components/type-picker';
 import { formatSize } from '@/lib/format';
 import type { ChosenLink, LinkType } from '@/lib/links';
 import { signatureLine } from '@/lib/signatures';
+import { uncheckedLine } from '@/lib/unchecked';
 import { placeForLabel, placeForType, SENSITIVITIES, sensitivityLabel } from '@/lib/sensitivity';
 import type { DocumentType, FolderChoice, InboxItem, Sensitivity, SuggestedFolders } from '@/types';
 
@@ -101,7 +102,7 @@ export function FilingPanel({ item, types, linkTypes, folders, suggested }: { it
                 <h2 className="truncate font-semibold" title={item.filename}>{item.filename}</h2>
                 <p className="text-xs text-muted-foreground">{formatSize(item.size_bytes)} · {item.mime_type}</p>
                 <div className="flex flex-wrap gap-1.5 pt-1">
-                    <Badge variant="secondary"><CheckCircle2 /> Checked</Badge>
+                    {item.unchecked ? <Badge variant="secondary" className="text-warn"><ShieldQuestion /> {uncheckedLine(item.unchecked)}</Badge> : <Badge variant="secondary"><CheckCircle2 /> Checked</Badge>}
                     <Badge variant="secondary" title={item.sha256 ?? ''}><Fingerprint /> Fingerprint recorded</Badge>
                     {item.signature && <Badge variant="secondary"><Signature /> {signatureLine(item.signature)}</Badge>}
                 </div>

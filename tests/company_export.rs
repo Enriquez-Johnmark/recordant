@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use app::export::{self, Exported, LISTS, Refusal};
-use app::storage::{Folder, Storage};
+use app::storage::{Folder, Marks, Storage};
 use app::testing::fixtures;
 use app::testing::look_alike::{self, Pair};
 use app::{abilities, activity, tenancy, trash, versions};
@@ -52,7 +52,7 @@ async fn accept(
             sha256(bytes),
             i64::try_from(bytes.len()).expect("a size"),
             "application/pdf",
-            Some(false),
+            Marks::clean(Some(false)),
         )
         .await?;
     tenancy::within(company, async |tx| {

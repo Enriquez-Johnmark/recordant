@@ -2,10 +2,12 @@
 // how large it is, and the button that saves it. The button is there only for
 // someone whose role downloads; the server checks each time, whoever asks.
 import { usePage } from '@inertiajs/react';
-import { Download } from 'lucide-react';
+import { Download, ShieldQuestion } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { OriginalFile } from '@/lib/document-page';
 import { formatSize } from '@/lib/format';
+import { uncheckedLine, uncheckedMeaning } from '@/lib/unchecked';
 import type { SharedProps } from '@/types';
 
 export function VersionFile({ document, number, file }: { document: string; number: number; file: OriginalFile }) {
@@ -23,6 +25,9 @@ export function VersionFile({ document, number, file }: { document: string; numb
                     </Button>
                 )}
             </div>
+            {file.unchecked && (
+                <p className="mt-2 text-xs text-muted-foreground"><Badge variant="secondary" className="mr-2 text-warn"><ShieldQuestion aria-hidden /> {uncheckedLine(file.unchecked)}</Badge>{uncheckedMeaning(file.unchecked)}</p>
+            )}
             {auth.can.download && file.media_type === 'text/csv' && (
                 <p className="mt-2 text-xs text-muted-foreground">A CSV file can hold formulas that run when a spreadsheet opens it. Open it only if you trust who sent it.</p>
             )}

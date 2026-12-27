@@ -22,7 +22,7 @@ test('a value and a Version are named in words', () => {
 
 const version = (number: number, state: VersionRow['state'], mark = true): VersionRow => ({
     id: `V${number}`, number, state, labels: { revision_label: null, issue_status: null }, added_at: '2026-12-22T01:00:00Z', added_by: { kind: 'system' },
-    based_on: null, out_of_date: false, reason: null, marked: null, signature: null, file: { name: 'Lease.pdf', size: 10, media_type: 'application/pdf' }, can: { mark, withdraw: false, label: true, trash: false },
+    based_on: null, out_of_date: false, reason: null, marked: null, signature: null, file: { name: 'Lease.pdf', size: 10, media_type: 'application/pdf', unchecked: null }, can: { mark, withdraw: false, label: true, trash: false },
 });
 
 test('the main button marks the newest Draft, when it is newer than the Official', () => {
@@ -33,7 +33,7 @@ test('the main button marks the newest Draft, when it is newer than the Official
     assert.equal(waitingDraft([version(1, 'official')]), null);
 });
 
-const upload = (id: string, status: Arriving['status']): Arriving => ({ id, filename: `${id}.pdf`, status, reject_reason: null });
+const upload = (id: string, status: Arriving['status']): Arriving => ({ id, filename: `${id}.pdf`, status, reject_reason: null, slow: false });
 
 test('a file that was checked and is no longer on its way is a Version now', () => {
     const before = [upload('a', 'quarantined'), upload('b', 'quarantined'), upload('c', 'quarantined'), upload('d', 'rejected')];

@@ -34,6 +34,7 @@ use serde_json::{Map, Value};
 use crate::details::{self, PaperOriginal};
 use crate::document_list::{Filter, Listed, Order, Recorded, Wanted};
 use crate::links::To;
+use crate::quarantine::Held;
 use crate::security::{self, Event, Reason};
 use crate::sensitivity::Sensitivity;
 use crate::tenancy;
@@ -621,6 +622,34 @@ pub(crate) async fn keep_folder(tx: &mut Transaction<'_>, folder: Ulid) -> larav
     .select()
     .await?;
     Ok(())
+}
+
+/// The files that wait for an admin's decision, for the admin `user`. One
+/// meant for a Folder they cannot open is left out: its name would tell them
+/// of something they may not know (D-152). Its sender knows, and any admin
+/// who can open the Folder decides.
+///
+/// # Errors
+///
+/// Returns the query's error.
+pub async fn held_uploads(tx: &mut Transaction<'_>, user: i64) -> laravel::Result<Vec<Held>> {
+    db::query!(
+        tx,
+        "SELECT u.id, u.filename, u.size_bytes, usr.name AS uploader, u.held_for, u.sha256,
+                to_char(u.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at
+         FROM uploads u
+         JOIN users usr ON usr.id = u.user_id
+         LEFT JOIN documents d ON d.company_id = u.company_id AND d.id = u.for_document_id
+         LEFT JOIN upload_attachments a ON a.company_id = u.company_id AND a.upload_id = u.id
+         WHERE u.document_id IS NULL AND u.status = 'held'
+           AND (u.user_id = {user}
+                OR coalesce(d.folder_id, a.folder_id) IS NULL
+                OR EXISTS (SELECT 1 FROM folder_access({user}) f
+                           WHERE f.folder_id = coalesce(d.folder_id, a.folder_id)))
+         ORDER BY u.created_at, u.id"
+    )
+    .select_as::<Held>()
+    .await
 }
 
 /// Why `user` can no longer add a Version to `document`, whose file has just

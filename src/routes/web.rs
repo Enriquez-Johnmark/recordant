@@ -131,6 +131,8 @@ pub fn routes(route: &mut Router) {
                 route.post("/uploads/{upload}/parts", uploads::sign_parts);
                 route.post("/uploads/{upload}/complete", uploads::complete);
                 route.delete("/uploads/{upload}", uploads::abort);
+                route.post("/uploads/{upload}/accept", uploads::accept);
+                route.post("/uploads/{upload}/refuse", uploads::refuse);
 
                 // Folders (W2.7, D-151): changes to who may open a Folder
                 // (grants, Restricted, moves) need a password re-entry.

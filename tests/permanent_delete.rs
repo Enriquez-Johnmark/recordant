@@ -10,7 +10,7 @@ mod support;
 use app::http::handlers::trash::{CATEGORY_NEEDED, REASON_NEEDED};
 use app::jobs::RemoveFiles;
 use app::models::User;
-use app::storage::{Folder, Storage};
+use app::storage::{Folder, Marks, Storage};
 use app::testing::{fixtures, reentered};
 use app::{abilities, activity, details, folders, reentry};
 use laravel::db;
@@ -639,7 +639,7 @@ async fn put(storage: &Storage, company: Ulid) -> laravel::Result<app::storage::
             SHA.to_owned(),
             8,
             "application/pdf",
-            Some(false),
+            Marks::clean(Some(false)),
         )
         .await;
     std::fs::remove_file(&file).ok();

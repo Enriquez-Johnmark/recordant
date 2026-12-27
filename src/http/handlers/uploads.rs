@@ -20,6 +20,7 @@ use aws_sdk_s3::types::{CompletedMultipartUpload, CompletedPart};
 use laravel::auth::Authenticated;
 use laravel::config::Section;
 use laravel::db::{self, Transaction};
+use laravel::inertia;
 use laravel::prelude::*;
 use laravel::str::{self, Ulid};
 use laravel::validation::invalid;
@@ -32,8 +33,9 @@ use crate::attaching::{self, Place};
 use crate::jobs::ScanUpload;
 use crate::links::{Chosen, To};
 use crate::models::User;
+use crate::quarantine::{self, Decision};
 use crate::storage::{Folder, PART_URL_LIFETIME, Storage, s3_error};
-use crate::{contacts, projects, tenancy};
+use crate::{contacts, projects, reentry, tenancy};
 
 /// How many uploads one person may have begun and not finished (D-191), so
 /// that nobody fills storage with parts.
@@ -71,6 +73,12 @@ pub struct Upload {
     pub status: String,
     /// The Document it is a new Version of, if it is one.
     pub for_document_id: Option<Ulid>,
+    /// The hash of what an earlier check found (W3.3).
+    pub sha256: Option<String>,
+    /// An admin accepted that it cannot be checked completely.
+    pub accepted: bool,
+    /// Our staff let it through, though the scanner calls it a virus.
+    pub released: bool,
 }
 
 /// A new Version its uploader waits for on the Document page, or one refused
@@ -79,10 +87,14 @@ pub struct Upload {
 pub struct Arriving {
     id: Ulid,
     filename: String,
-    /// `quarantined` while it is checked, or `rejected`; for a file attached
-    /// to a Contact or Project, `inbox` when it waits there instead.
+    /// `quarantined` while it is checked, `held` while an admin decides about
+    /// it (W3.3), or `rejected`; for a file attached to a Contact or Project,
+    /// `inbox` when it waits there instead.
     status: String,
+    /// Why it is held or was refused.
     reject_reason: Option<String>,
+    /// Its check takes longer than usual.
+    slow: bool,
 }
 
 /// `user`'s own uploads of a new Version of `document` that are being
@@ -99,10 +111,11 @@ pub async fn arriving(
 ) -> laravel::Result<Vec<Arriving>> {
     db::query!(
         tx,
-        "SELECT id, filename, status, reject_reason
+        "SELECT id, filename, status, reject_reason,
+                status = 'quarantined' AND updated_at < now() - interval '15 minutes' AS slow
          FROM uploads
          WHERE for_document_id = {document} AND user_id = {user}
-           AND (status = 'quarantined' OR (status = 'rejected' AND updated_at > now() - interval '1 day'))
+           AND (status IN ('quarantined', 'held') OR (status = 'rejected' AND updated_at > now() - interval '1 day'))
          ORDER BY created_at, id"
     )
     .select_as::<Arriving>()
@@ -138,7 +151,8 @@ impl Upload {
         db::query!(
             tx,
             "SELECT id, user_id, filename, mime_type, size_bytes, part_size,
-                    storage_key, s3_upload_id, status, for_document_id
+                    storage_key, s3_upload_id, status, for_document_id, sha256,
+                    accepted_by IS NOT NULL AS accepted, released_at IS NOT NULL AS released
              FROM uploads WHERE id = {id}"
         )
         .select_one_as::<Upload>()
@@ -583,6 +597,42 @@ async fn assemble(
         Err(error) if no_such_upload(&error) => assembled(storage, upload).await,
         done => done.map(|_| true).map_err(s3_error),
     }
+}
+
+/// Keep a held file though it could not be checked completely (W3.3, D-048):
+/// an admin's decision, after their password.
+pub async fn accept(
+    user: Authenticated<User>,
+    session: Session,
+    Params(id): Params<Ulid>,
+) -> laravel::Result<Redirect> {
+    let company = abilities::require(&session, user.id, Ability::Admin)
+        .await?
+        .company;
+    let decision = Decision::Accept(reentry::require(&session)?);
+    let name = tenancy::within(company, async |tx| {
+        quarantine::decide(tx, company, user.id, id, decision).await
+    })
+    .await?;
+    inertia::flash("toast", format!("Accepted “{name}”."))?;
+    Ok(Redirect::back())
+}
+
+/// Refuse a held file.
+pub async fn refuse(
+    user: Authenticated<User>,
+    session: Session,
+    Params(id): Params<Ulid>,
+) -> laravel::Result<Redirect> {
+    let company = abilities::require(&session, user.id, Ability::Admin)
+        .await?
+        .company;
+    let name = tenancy::within(company, async |tx| {
+        quarantine::decide(tx, company, user.id, id, Decision::Refuse).await
+    })
+    .await?;
+    inertia::flash("toast", format!("Refused “{name}”."))?;
+    Ok(Redirect::back())
 }
 
 pub async fn abort(

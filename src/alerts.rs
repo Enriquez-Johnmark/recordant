@@ -1,0 +1,205 @@
+//! What we are told by email when the checks of files are in trouble (W3.3,
+//! D-193), until W7.6 brings on-call and the rest: once when something
+//! starts and once when it is over. No company and no file is named.
+
+use std::str::FromStr;
+
+use laravel::config::Section;
+use laravel::db;
+use laravel::mail;
+use laravel::str::Ulid;
+
+use crate::mail::{Alert, manila};
+use crate::tenancy;
+
+/// Who is told, on the web server.
+#[derive(Clone, Section)]
+pub struct Alerts {
+    /// One or more email addresses, with commas between them.
+    #[env("ALERTS_TO", default = Recipients::default())]
+    pub to: Recipients,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Recipients(Vec<String>);
+
+impl Recipients {
+    pub fn iter(&self) -> impl Iterator<Item = &str> {
+        self.0.iter().map(String::as_str)
+    }
+
+    pub const fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl FromStr for Recipients {
+    type Err = String;
+
+    fn from_str(list: &str) -> Result<Self, Self::Err> {
+        list.split(',')
+            .map(str::trim)
+            .filter(|one| !one.is_empty())
+            .map(|one| match one.split_once('@') {
+                Some((name, host)) if !name.is_empty() && host.contains('.') => Ok(one.to_owned()),
+                _ => Err(format!("`{one}` is not an email address")),
+            })
+            .collect::<Result<_, _>>()
+            .map(Self)
+    }
+}
+
+const MINUTE: i64 = 60;
+const HOUR: i64 = 60 * MINUTE;
+
+/// How long a file may wait for its checks, and the scanner may be silent.
+const LONGEST_WAIT: i64 = 15 * MINUTE;
+
+/// How old the scanner's signatures may be. ClamAV publishes them about once
+/// a day, so those of a healthy scanner reach a day and some hours.
+const OLDEST_SIGNATURES: i64 = 48 * HOUR;
+
+/// Something that is wrong.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Files have waited too long to be checked.
+    FilesWait,
+    /// The scanner gives no answer, or the worker that asks it is down.
+    ScannerSilent,
+    SignaturesOld,
+}
+
+impl Kind {
+    pub const ALL: [Self; 3] = [Self::FilesWait, Self::ScannerSilent, Self::SignaturesOld];
+
+    /// The stored name.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::FilesWait => "files_wait",
+            Self::ScannerSilent => "scanner_silent",
+            Self::SignaturesOld => "signatures_old",
+        }
+    }
+
+    /// When it starts: the subject, and what to do.
+    const fn starts(self) -> (&'static str, &'static str) {
+        match self {
+            Self::FilesWait => (
+                "Files are waiting to be checked",
+                "At least one file has waited more than 15 minutes for its security check. Nothing was let through. Look at the scan worker, its queue and its failed jobs.",
+            ),
+            Self::ScannerSilent => (
+                "The virus scanner does not answer",
+                "The scan worker has had no answer from the virus scanner for more than 15 minutes, or is down itself. Files wait and nothing is let through. Look at the worker and at the scanner's container.",
+            ),
+            Self::SignaturesOld => (
+                "The virus scanner's signatures are old",
+                "They are more than 48 hours old. When they are 7 days old, files are no longer checked and wait. Look at the updater's container.",
+            ),
+        }
+    }
+
+    /// When it is over.
+    const fn ends(self) -> &'static str {
+        match self {
+            Self::FilesWait => "Files are being checked again",
+            Self::ScannerSilent => "The virus scanner answers again",
+            Self::SignaturesOld => "The virus scanner has new signatures",
+        }
+    }
+}
+
+/// What is wrong at this moment.
+async fn wrong(companies: &[Ulid]) -> laravel::Result<Vec<Kind>> {
+    let now = laravel::now().timestamp().as_second();
+    let (long_ago, old) = (now - LONGEST_WAIT, now - OLDEST_SIGNATURES);
+    let mut wrong = Vec::new();
+    for &company in companies {
+        let waits: Option<bool> = tenancy::within(company, async |tx| {
+            db::query!(
+                tx,
+                "SELECT EXISTS (SELECT 1 FROM uploads
+                                WHERE document_id IS NULL AND status = 'quarantined'
+                                  AND updated_at < to_timestamp({long_ago}))"
+            )
+            .scalar()
+            .await
+        })
+        .await?;
+        if waits == Some(true) {
+            wrong.push(Kind::FilesWait);
+            break;
+        }
+    }
+    let scanner = db::query!(
+        "SELECT answered_at < to_timestamp({long_ago}) AS silent,
+                signatures_made_at < to_timestamp({old}) AS old
+         FROM scanner_reports"
+    )
+    .select()
+    .await?;
+    for row in &scanner {
+        if row.try_get("silent")? {
+            wrong.push(Kind::ScannerSilent);
+        }
+        if row.try_get("old")? {
+            wrong.push(Kind::SignaturesOld);
+        }
+    }
+    Ok(wrong)
+}
+
+/// Compare what is wrong with what we were told, and tell the difference.
+/// The scheduler runs this every minute.
+///
+/// # Errors
+///
+/// Returns the database's or the queue's error. What could not be told is
+/// told by the next run.
+pub async fn look(to: &Recipients, companies: &[Ulid]) -> laravel::Result<()> {
+    let wrong = wrong(companies).await?;
+    for kind in Kind::ALL {
+        let name = kind.name();
+        let known: Option<i64> =
+            db::query!("SELECT extract(epoch FROM since)::bigint FROM alerts WHERE kind = {name}")
+                .scalar()
+                .await?;
+        let now = laravel::now().timestamp().as_second();
+        match (known, wrong.contains(&kind)) {
+            (None, true) => {
+                let (subject, what) = kind.starts();
+                tracing::error!(kind = name, "{subject}");
+                tell(to, subject, what, now).await?;
+                db::query!(
+                    "INSERT INTO alerts (kind, since) VALUES ({name}, to_timestamp({now})) ON CONFLICT DO NOTHING"
+                )
+                .insert()
+                .await?;
+            }
+            (Some(since), false) => {
+                let subject = kind.ends();
+                tracing::warn!(kind = name, "{subject}");
+                let what = format!("It had started on {}.", manila(since));
+                tell(to, subject, &what, now).await?;
+                db::query!("DELETE FROM alerts WHERE kind = {name}")
+                    .delete()
+                    .await?;
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+async fn tell(to: &Recipients, subject: &str, what: &str, now: i64) -> laravel::Result<()> {
+    for address in to.iter() {
+        let email = Alert {
+            subject: subject.to_owned(),
+            what: what.to_owned(),
+            at: manila(now),
+        };
+        mail::to(address).queue(email).await?;
+    }
+    Ok(())
+}

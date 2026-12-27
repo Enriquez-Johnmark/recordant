@@ -103,7 +103,7 @@ These come from decisions and are not repeated on each item.
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | In progress: open since 2026-12-23, on free tools (D-187). What needs real AWS storage, a separate server or staging waits |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
 | 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1 and W5.4 are done, and the retention half of W5.5, before Stage 3, by the owner's choice) |
-| 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | In progress (W6.1 and W6.2 are done, before Stage 3 by the owner's choice; W6.3 is built except its search filters, which wait for W4.6; W6.4 is built, and its virus scan waits for W3.3) |
+| 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | In progress (W6.1 and W6.2 are done, before Stage 3 by the owner's choice; W6.4 is done; W6.3 is built except its search filters, which wait for W4.6) |
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice) |
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
 | 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | In progress (W9.2 is done, before Stage 3, by the owner's choice) |
@@ -260,7 +260,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 |---|---|---|---|---|
 | [W3.1](#w31--storage-layout-and-original-file-versioning) | Storage layout and Original-file versioning | F3.16, F3.17 | W2.1 | Partly done |
 | [W3.2](#w32--browser-and-phone-upload) | Browser and phone upload | F3.1, F3.2 | W3.1, W0.2 | Done |
-| [W3.3](#w33--fail-closed-pipeline-and-failure-handling) | Fail-closed pipeline and failure handling | F3.3, F3.4, F3.5 | W3.2, W3.5 | In progress |
+| [W3.3](#w33--fail-closed-pipeline-and-failure-handling) | Fail-closed pipeline and failure handling | F3.3, F3.4, F3.5 | W3.2, W3.5 | Done |
 | [W3.4](#w34--file-tools-in-isolation-and-file-formats) | File tools in isolation and file formats | F3.6, F3.8 | W3.5 | In progress |
 | [W3.5](#w35--processing-server) | Processing server | F3.7 | W0.3 | Partly done |
 | [W3.6](#w36--previews-and-downloads) | Previews and downloads | F3.9, F3.10 | W3.4, W2.4 | In progress |
@@ -300,7 +300,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W6.1](#w61--contacts) | Contacts | F6.1 | W1.2 | Done |
 | [W6.2](#w62--projects) | Projects | F6.2 | W6.1 | Done |
 | [W6.3](#w63--labelled-links) | Labelled Links | F6.3, F6.5, F6.6 | W6.2, W3.7 | Partly done |
-| [W6.4](#w64--contact-and-project-pages) | Contact and Project pages | F6.4, F6.7, F6.8 | W6.3, W2.9 | Partly done |
+| [W6.4](#w64--contact-and-project-pages) | Contact and Project pages | F6.4, F6.7, F6.8 | W6.3, W2.9 | Done |
 
 ### Stage 7 — Admin, export, backup and operations → Gate A
 
@@ -1166,7 +1166,7 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 
 #### W3.3 — Fail-closed pipeline and failure handling
 
-**Status:** In progress (D-193) · **Features:** F3.3, F3.4, F3.5 · **Decisions:** D-047, D-048, D-193 · **Depends on:** W3.2, W3.5
+**Status:** Done · **Features:** F3.3, F3.4, F3.5 · **Decisions:** D-047, D-048, D-193 · **Depends on:** W3.2, W3.5
 
 **Objective:** Every file is checked before anyone can see it, and every failure ends safely.
 
@@ -1176,13 +1176,15 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 - Password-protected files held; a company admin may accept the risk (logged); "Encrypted" badge; no preview or search.
 
 **Acceptance criteria**
-- [ ] The EICAR test file is blocked and never reaches the originals bucket.
-- [ ] With ClamAV stopped, files wait and an alert fires after 15 minutes; nothing is promoted.
-- [ ] With signatures older than the limit, scanning stops and alerts.
-- [ ] An encrypted PDF is held until an admin accepts it, and then shows "Encrypted".
-- [ ] An abandoned upload is cleaned from quarantine.
+- [x] The EICAR test file is blocked and never reaches the originals bucket. (`a_virus_stops_in_quarantine_and_people_are_told`)
+- [x] With ClamAV stopped, files wait and an alert fires after 15 minutes; nothing is promoted. (`without_the_scanner_a_file_waits`, `we_are_told_when_files_wait_and_when_it_is_over`)
+- [x] With signatures older than the limit, scanning stops and alerts. (`with_old_signatures_files_wait_and_we_are_told`)
+- [x] An encrypted PDF is held until an admin accepts it, and then shows "Encrypted". (`a_file_with_a_password_waits_for_an_admin`)
+- [x] An abandoned upload is cleaned from quarantine. (`what_is_left_behind_is_cleared`)
 
-**Tests:** pipeline tests with sample files (EICAR, corrupt, encrypted, oversize).
+**Built:** `src/jobs/scan_upload.rs` asks the scanner before anything else and lets a file wait when there is no answer; `src/quarantine.rs` holds, accepts, refuses and releases; `src/jobs/clear_quarantine.rs` clears what is left behind every night; `src/alerts.rs` with `src/jobs/ask_scanner.rs` tells us when files wait, the scanner is silent or its signatures are old; "Held files" in an admin's Inbox; the commands `uploads:watch`, `scanner:ask`, `uploads:clear` and `upload:release` (migration 0050).
+
+**Tests:** `tests/quarantine.rs`, `tests/antivirus.rs`, `tests/formats.rs`; `resources/js/lib/unchecked.test.ts`; `tests/browser/held-files-flow.cjs`.
 
 #### W3.4 — File tools in isolation and file formats
 
@@ -1604,7 +1606,7 @@ Goal: Documents connected to clients and projects without copies. **Ends with:**
 
 #### W6.4 — Contact and Project pages
 
-**Status:** Partly done (built before Stage 3; only the virus scan waits, for W3.3) · **Features:** F6.4, F6.7, F6.8 · **Decisions:** D-056, D-093, D-113, D-120, D-180 · **Depends on:** W6.3, W2.9
+**Status:** Done · **Features:** F6.4, F6.7, F6.8 · **Decisions:** D-056, D-093, D-113, D-120, D-180 · **Depends on:** W6.3, W2.9
 
 **Objective:** See everything about a client or project in one place, but only what you may open.
 
@@ -1616,7 +1618,7 @@ Goal: Documents connected to clients and projects without copies. **Ends with:**
 
 **Acceptance criteria**
 - [x] The panel count equals the Documents the viewer can open. Test: `a_page_lists_and_counts_only_what_its_reader_can_open`.
-- [ ] A file attached on a Project page goes through the virus scan and is filed with the Link. (It is filed with its Link after the checks every upload gets; the virus scan joins those checks with W3.3. Test: `an_attached_file_is_filed_directly_with_its_link`.)
+- [x] A file attached on a Project page goes through the virus scan and is filed with the Link. (`an_attached_file_is_filed_directly_with_its_link`, `an_attached_file_with_a_virus_is_never_filed`)
 
 **Built:** on each Contact's and Project's page, the Documents linked to it that the reader can open, newest first under each year, narrowed to one Document type, 50 to a page; "Attach a file", which asks for the file, its Document type, how it belongs and the Folder, and files it once it is checked; and on the Document types page, the Folder each type starts with there (`src/attaching.rs`; `links::documents`; migration 0046). A file that can no longer be filed where it was sent waits in its uploader's Inbox.
 

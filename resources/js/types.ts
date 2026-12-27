@@ -28,15 +28,25 @@ export type InboxItem = {
     id: string;
     document_id: string | null;
     filename: string;
-    status: 'uploading' | 'quarantined' | 'clean' | 'rejected';
+    status: 'uploading' | 'quarantined' | 'held' | 'clean' | 'rejected';
     size_bytes: number;
     mime_type: string;
     created_at: string;
+    /** Why it is held or was refused. */
     reject_reason: string | null;
+    /** Its check takes longer than usual. */
+    slow: boolean;
+    unchecked: Unchecked;
     uploader: string;
     sha256: string | null;
     signature: Signature;
 };
+
+/** Why a file could not be checked completely (W3.3, D-193); null for one that was. */
+export type Unchecked = 'password' | 'unfinished' | null;
+
+/** A file that waits for an admin's decision. */
+export type HeldFile = { id: string; filename: string; size_bytes: number; uploader: string; created_at: string; held_for: NonNullable<Unchecked> };
 
 /** Whether a PDF holds a digital signature (W2.11, D-159); null when it holds none, and for other files. */
 export type Signature = 'signed' | 'not_checked' | null;

@@ -4,6 +4,8 @@
 //! signed with a certificate made for them; Poppler's `pdfsig` calls each
 //! signature valid.
 
+mod support;
+
 use app::jobs::ScanUpload;
 use app::models::User;
 use app::signatures::Finder;
@@ -16,8 +18,11 @@ use laravel::str::{self, Ulid};
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use support::storage::{app_with_storage, storage_running};
+use support::tools::tools_ready;
 
-const ENDPOINT: &str = "http://127.0.0.1:9000";
+/// Which of them opens only with a password, as the file tools say.
+const NEEDS_A_PASSWORD: &str = "signed-encrypted.pdf";
 
 /// Signed: once, by two people, certified as final, in an encrypted file,
 /// and in one whose other objects are compressed.
@@ -103,32 +108,6 @@ fn the_name_is_found_as_a_pdf_may_write_it() {
     }
 }
 
-fn app_with_storage() -> Application {
-    app::testing::configure()
-        .with_envs([
-            ("STORAGE_ENDPOINT", ENDPOINT),
-            ("QUARANTINE_ACCESS_KEY_ID", "dev-tests-quarantine"),
-            ("QUARANTINE_SECRET_ACCESS_KEY", "dev-tests-quarantine"),
-            ("ORIGINALS_ACCESS_KEY_ID", "dev-worker-originals"),
-            ("ORIGINALS_SECRET_ACCESS_KEY", "dev-worker-originals"),
-        ])
-        .create()
-}
-
-/// As in `tests/uploads.rs`: a missing server is a failure where storage is
-/// required (CI), a skip elsewhere.
-fn storage_running() -> bool {
-    let up = std::net::TcpStream::connect("127.0.0.1:9000").is_ok();
-    if !up {
-        assert!(
-            std::env::var("REQUIRE_STORAGE").as_deref() != Ok("1"),
-            "REQUIRE_STORAGE=1 but no S3-compatible server at {ENDPOINT}"
-        );
-        eprintln!("skipped: no S3-compatible server at {ENDPOINT}");
-    }
-    up
-}
-
 async fn admin_of(name: &str, slug: &str) -> laravel::Result<(Ulid, User)> {
     let company = fixtures::company(name, slug).await?;
     let user = fixtures::user("Alice", &format!("alice@{slug}.test")).await?;
@@ -164,9 +143,20 @@ async fn upload(app: &Application, user: &User, name: &str, file: &[u8]) -> lara
         .json(json!({}))
         .await
         .assert_ok();
-    let document: Option<Ulid> = db::query!("SELECT document_id FROM uploads WHERE id = {id}")
-        .scalar()
-        .await?;
+    if name == NEEDS_A_PASSWORD {
+        // It waits for an admin first (W3.3), which Alice is.
+        let confirmed = laravel::now().timestamp().as_second();
+        app.post(format!("/uploads/{id}/accept"))
+            .acting_as(user)
+            .with_session(json!({ "reentry.confirmed_at": confirmed }))
+            .await
+            .assert_redirect();
+    }
+    let row = db::query!("SELECT document_id FROM uploads WHERE id = {id}")
+        .select_one()
+        .await?
+        .expect("the upload");
+    let document: Option<Ulid> = row.try_get("document_id")?;
     Ok(document.unwrap_or_else(|| panic!("{name} became no Document")))
 }
 
@@ -246,6 +236,9 @@ async fn a_signed_pdf_keeps_its_exact_bytes_through_the_pipeline(
 
     for (signed, samples) in [(true, SIGNED.as_slice()), (false, UNSIGNED.as_slice())] {
         for (name, file) in samples {
+            if *name == NEEDS_A_PASSWORD && !tools_ready() {
+                continue;
+            }
             let document = upload(&app, &alice, name, file).await?;
             let sent = hex::encode(Sha256::digest(file));
             let (version, key, recorded, mark) = original(document).await?;
@@ -254,8 +247,10 @@ async fn a_signed_pdf_keeps_its_exact_bytes_through_the_pipeline(
 
             fixtures::file(company, document, folder).await?;
             fixtures::state(company, version, "official").await?;
-            // Its text is kept beside it.
-            derive(company, version, "text", "text/plain").await?;
+            // Its text is kept beside it, but for a file nobody could check.
+            if *name != NEEDS_A_PASSWORD {
+                derive(company, version, "text", "text/plain").await?;
+            }
             let upload_id: Ulid =
                 db::query!("SELECT id FROM uploads WHERE document_id = {document}")
                     .scalar()

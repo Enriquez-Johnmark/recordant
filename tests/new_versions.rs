@@ -387,7 +387,7 @@ async fn a_refused_file_is_told_to_its_uploader_alone(app: Application) -> larav
     let shown = prop(&page(&app, &office, jose, &path).await, "arriving").expect("arriving");
     assert_eq!(
         shown,
-        json!([{ "id": id, "filename": "Lease rev B.pdf", "status": "rejected", "reject_reason": reason }])
+        json!([{ "id": id, "filename": "Lease rev B.pdf", "status": "rejected", "reject_reason": reason, "slow": false }])
     );
     page(&app, &office, jose, "/inbox")
         .await
@@ -450,7 +450,7 @@ async fn one_being_checked_shows_on_its_document_to_its_uploader(
     assert_eq!(
         prop(&pias, "arriving"),
         Some(
-            json!([{ "id": id, "filename": "Lease rev B.pdf", "status": "quarantined", "reject_reason": null }])
+            json!([{ "id": id, "filename": "Lease rev B.pdf", "status": "quarantined", "reject_reason": null, "slow": false }])
         )
     );
     for other in [&office.jose, &office.pair.both] {

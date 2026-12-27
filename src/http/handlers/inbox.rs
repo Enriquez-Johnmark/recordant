@@ -56,7 +56,13 @@ pub struct InboxItem {
     size_bytes: i64,
     mime_type: String,
     created_at: String,
+    /// Why it is held or was refused.
     reject_reason: Option<String>,
+    /// Its check takes longer than usual (W3.3).
+    slow: bool,
+    /// `password` or `unfinished` when it was let in without being checked
+    /// completely.
+    unchecked: Option<String>,
     uploader: String,
     sha256: Option<String>,
     /// `signed` when the PDF holds a digital signature, `not_checked` when
@@ -135,7 +141,7 @@ pub struct FileDocument {
 
 /// The Inbox items `user_id` may see: their own, or everyone's for a reviewer.
 /// A new Version of a filed Document (W2.13) goes to its Document, and comes
-/// here only when it is refused, for its uploader alone: its name would tell a
+/// here only when it is held or refused, for its uploader alone: its name would tell a
 /// reviewer of a Document they may not be able to open. So does one attached to
 /// a Contact or Project (W6.4), which comes here too when it could not be
 /// filed where it was sent.
@@ -150,6 +156,7 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
             "WITH waiting AS MATERIALIZED (
                  SELECT u.id FROM uploads u
                  WHERE u.for_document_id IS NULL AND u.document_id IS NULL AND (u.user_id = {user_id} OR {reviewer})
+                   AND (u.status <> 'rejected' OR u.updated_at > now() - interval '30 days')
                    AND NOT EXISTS (SELECT 1 FROM upload_attachments a
                                    WHERE a.company_id = u.company_id AND a.upload_id = u.id)
                  UNION ALL
@@ -158,7 +165,8 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
                  WHERE d.status = 'inbox' AND u.for_document_id IS NULL AND (u.user_id = {user_id} OR {reviewer})
                  UNION ALL
                  SELECT u.id FROM uploads u
-                 WHERE u.document_id IS NULL AND u.user_id = {user_id} AND u.status = 'rejected'
+                 WHERE u.document_id IS NULL AND u.user_id = {user_id}
+                   AND (u.status = 'held' OR (u.status = 'rejected' AND u.updated_at > now() - interval '30 days'))
                    AND (u.for_document_id IS NOT NULL
                         OR EXISTS (SELECT 1 FROM upload_attachments a
                                    WHERE a.company_id = u.company_id AND a.upload_id = u.id))
@@ -166,7 +174,8 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
              SELECT u.id, u.document_id, u.filename, u.status, u.size_bytes,
                     coalesce(o.media_type, u.mime_type) AS mime_type,
                     to_char(u.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
-                    u.reject_reason, usr.name AS uploader, u.sha256,
+                    u.reject_reason, usr.name AS uploader, u.sha256, o.unchecked,
+                    u.status = 'quarantined' AND u.updated_at < now() - interval '15 minutes' AS slow,
                     CASE WHEN o.digitally_signed THEN 'signed'
                          WHEN o.media_type = 'application/pdf' AND o.digitally_signed IS NULL THEN 'not_checked'
                     END AS signature
@@ -196,12 +205,13 @@ pub(super) async fn on_the_way(
     db::query!(
         tx,
         "SELECT u.id, u.filename, CASE u.status WHEN 'clean' THEN 'inbox' ELSE u.status END AS status,
-                u.reject_reason
+                u.reject_reason,
+                u.status = 'quarantined' AND u.updated_at < now() - interval '15 minutes' AS slow
          FROM upload_attachments a
          JOIN uploads u ON u.company_id = a.company_id AND u.id = a.upload_id
          LEFT JOIN documents d ON d.company_id = u.company_id AND d.id = u.document_id
          WHERE (a.contact_id = {contact} OR a.project_id = {project}) AND u.user_id = {user}
-           AND (u.status = 'quarantined' OR d.status = 'inbox'
+           AND (u.status IN ('quarantined', 'held') OR d.status = 'inbox'
                 OR (u.status = 'rejected' AND u.updated_at > now() - interval '1 day'))
          ORDER BY u.created_at, u.id"
     )
@@ -230,10 +240,17 @@ pub async fn show(
     .await?
     .unwrap_or_default();
 
-    let items = items(company, user.id, reviewer).await?;
+    // What an admin decides about comes first, and not twice (W3.3, D-193).
+    let held = if access.abilities.has(Ability::Admin) {
+        tenancy::within(company, async |tx| access::held_uploads(tx, user.id).await).await?
+    } else {
+        Vec::new()
+    };
+    let mut items = items(company, user.id, reviewer).await?;
+    items.retain(|item| !held.iter().any(|file| file.id == item.id));
     let waiting = items
         .iter()
-        .filter(|item| item.status != "rejected")
+        .filter(|item| !matches!(item.status.as_str(), "rejected" | "held"))
         .count();
     let selected = selection
         .item
@@ -272,6 +289,7 @@ pub async fn show(
         props! {
             company => company_name,
             items => items,
+            held => held,
             waiting => waiting,
             selected => selected,
             document_types => types,

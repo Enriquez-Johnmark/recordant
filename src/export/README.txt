@@ -37,7 +37,9 @@ documents             Every Document and its details. status is "inbox" until
                       it is filed; one in Trash has the time in trashed_at.
                       type_details holds its type's own details, by field id.
 versions              Every Version: its state, labels, file name, SHA-256,
-                      and in "file" where it is in this folder.
+                      and in "file" where it is in this folder. "unchecked"
+                      says why one could not be checked for viruses
+                      completely: "password" or "unfinished".
 link_types, document_links
                       Which Document belongs to which Contact or Project,
                       and how.

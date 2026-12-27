@@ -106,6 +106,36 @@ fn what_happens_to_a_document_is_one_plain_sentence() {
             "Maria uploaded a.exe, which was refused",
         ),
         (
+            "upload.infected",
+            json!({ "filename": "a.doc", "virus": "Eicar-Test-Signature" }),
+            "Maria uploaded a.doc, which had a virus (Eicar-Test-Signature) and was refused",
+        ),
+        (
+            "upload.infected",
+            json!({}),
+            "Maria uploaded a file, which had a virus and was refused",
+        ),
+        (
+            "upload.held",
+            json!({ "filename": "a.pdf", "held_for": "password" }),
+            "Maria uploaded a.pdf, which waits for an admin: it opens only with a password",
+        ),
+        (
+            "upload.accepted",
+            json!({ "filename": "a.pdf", "held_for": "unfinished" }),
+            "Maria accepted a.pdf, though it couldn't be checked completely",
+        ),
+        (
+            "upload.refused",
+            json!({ "filename": "a.pdf", "held_for": "password" }),
+            "Maria refused a.pdf: it opens only with a password",
+        ),
+        (
+            "upload.released",
+            json!({ "filename": "a.doc", "virus": "X", "reason": "Checked" }),
+            "Maria let a.doc through, which the scanner took for a virus",
+        ),
+        (
             "document.uploaded",
             json!({ "filename": "lease.pdf" }),
             "Maria uploaded lease.pdf",

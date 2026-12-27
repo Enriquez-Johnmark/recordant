@@ -14,7 +14,7 @@ export function useNewVersion(document: string) {
     const input = useRef<HTMLInputElement>(null);
     const [sent, setSent] = useState<Arriving | null>(null);
     const home = `/documents/${document}`;
-    const sending = useUploadsHere(home, CHANGED, ({ id, name }) => id && setSent({ id, filename: name, status: 'quarantined', reject_reason: null }));
+    const sending = useUploadsHere(home, CHANGED, ({ id, name }) => id && setSent({ id, filename: name, status: 'quarantined', reject_reason: null, slow: false }));
 
     function send(files: FileList | null) {
         const file = files?.[0];
@@ -60,7 +60,9 @@ export function OnTheWay({ sending, sent, arriving }: { sending: Upload[]; sent:
                 <div key={upload.id} className="border-t px-5 py-4 text-sm">
                     <p className="break-words">{upload.filename}</p>
                     {upload.status === 'quarantined' ? (
-                        <p className="mt-1 text-muted-foreground">Security check. It is added as a Draft when that is done.</p>
+                        <p className="mt-1 text-muted-foreground">Security check{upload.slow && ', which takes longer than usual'}. It is added as a Draft when that is done.</p>
+                    ) : upload.status === 'held' ? (
+                        <p className="mt-1 text-warn">Held. {upload.reject_reason}</p>
                     ) : (
                         <p className="mt-1 text-destructive">Not added. {upload.reject_reason}</p>
                     )}

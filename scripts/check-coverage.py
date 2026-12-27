@@ -40,6 +40,12 @@ CRITICAL = {
     "src/tools.rs": 98.0,
     # Asking the virus scanner (W3.4), measured 2026-12-23.
     "src/antivirus.rs": 97.0,
+    # What did not pass the checks, and who is told (W3.3), measured
+    # 2026-12-27.
+    "src/quarantine.rs": 98.0,
+    "src/alerts.rs": 98.0,
+    "src/jobs/clear_quarantine.rs": 95.0,
+    "src/jobs/ask_scanner.rs": 95.0,
     # The uncovered lines map errors from the TOTP and QR libraries that
     # cannot be triggered from outside; corrupt secrets are tested.
     "src/mfa.rs": 93.0,

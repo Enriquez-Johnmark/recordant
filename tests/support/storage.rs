@@ -2,6 +2,8 @@
 //! needs it asks [`storage_running`] first.
 
 use laravel::http::client;
+
+use super::antivirus::stand_in;
 use laravel::testing::prelude::*;
 
 pub const ENDPOINT: &str = "http://127.0.0.1:9000";
@@ -20,6 +22,7 @@ pub fn app_with_storage() -> Application {
             ("ORIGINALS_READ_ACCESS_KEY_ID", "dev-web-originals"),
             ("ORIGINALS_READ_SECRET_ACCESS_KEY", "dev-web-originals"),
             ("UPLOAD_PART_MIB", "5"),
+            ("ANTIVIRUS_SOCKET", stand_in()),
         ])
         .create()
 }
@@ -38,6 +41,21 @@ pub fn app_without_originals() -> Application {
             ("ORIGINALS_READ_SECRET_ACCESS_KEY", "dev-web-originals"),
             ("ORIGINALS_BUCKET", "recordant-no-such-bucket"),
             ("UPLOAD_PART_MIB", "5"),
+            ("ANTIVIRUS_SOCKET", stand_in()),
+        ])
+        .create()
+}
+
+/// The same storage, and no virus scanner.
+pub fn app_without_scanner() -> Application {
+    app::testing::configure()
+        .with_envs([
+            ("STORAGE_ENDPOINT", ENDPOINT),
+            ("QUARANTINE_ACCESS_KEY_ID", "dev-tests-quarantine"),
+            ("QUARANTINE_SECRET_ACCESS_KEY", "dev-tests-quarantine"),
+            ("ORIGINALS_ACCESS_KEY_ID", "dev-worker-originals"),
+            ("ORIGINALS_SECRET_ACCESS_KEY", "dev-worker-originals"),
+            ("ANTIVIRUS_SOCKET", "/nowhere/clamd.sock"),
         ])
         .create()
 }

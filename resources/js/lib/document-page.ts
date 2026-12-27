@@ -1,6 +1,6 @@
 // The Document page (W2.13, D-158): what the server sends of a Document at
 // each level. Its Activity log entries come from the server in words.
-import type { Sensitivity, Signature, TypeField } from '@/types';
+import type { Sensitivity, Signature, TypeField, Unchecked } from '@/types';
 import type { Level } from './folders.ts';
 import { formatAmount, formatDay } from './format.ts';
 
@@ -35,7 +35,7 @@ export type Who = { kind: 'member'; name: string } | { kind: 'left' } | { kind: 
 export type VersionLabels = { revision_label: string | null; issue_status: string | null };
 
 /** The file of a Version as it was sent, which is never changed. */
-export type OriginalFile = { name: string; size: number; media_type: string };
+export type OriginalFile = { name: string; size: number; media_type: string; unchecked: Unchecked };
 
 export type VersionState = 'draft' | 'official' | 'superseded' | 'withdrawn';
 
@@ -63,7 +63,7 @@ export type Versions = { official: OfficialVersion | null } | { all: VersionRow[
 export type OfficialVersion = { file: OriginalFile; number: number; labels: VersionLabels; added_at: string; signature: Signature };
 
 /** The person's own file, being checked or refused lately. One attached to a Contact or Project (W6.4) that could not be filed there waits in the `inbox`. */
-export type Arriving = { id: string; filename: string; status: 'quarantined' | 'rejected' | 'inbox'; reject_reason: string | null };
+export type Arriving = { id: string; filename: string; status: 'quarantined' | 'held' | 'rejected' | 'inbox'; reject_reason: string | null; slow: boolean };
 
 /** The files that were being checked and are now where they were sent: a refused one stays on the list. */
 export function arrived(before: Arriving[], now: Arriving[]): string[] {

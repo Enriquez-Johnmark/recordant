@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use app::antivirus::{self, Antivirus, Verdict};
 use laravel::testing::prelude::*;
-use support::antivirus::scanner_ready;
+use support::antivirus::{scanner_ready, test_virus};
 use support::zips::zip;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixListener;
@@ -27,17 +27,6 @@ async fn asked(antivirus: &Antivirus, content: &[u8]) -> laravel::Result<Verdict
     antivirus::scan(antivirus, file.path()).await
 }
 
-/// The file every scanner calls a virus and that does nothing (EICAR). In
-/// pieces, or this source file would be one.
-fn test_virus() -> String {
-    [
-        r"X5O!P%@AP[4\PZX54(P^)7CC)7}$",
-        "EICAR-STANDARD-",
-        "ANTIVIRUS-TEST-FILE!$H+H*",
-    ]
-    .concat()
-}
-
 #[laravel::test]
 async fn the_scanner_tells_a_virus_from_a_clean_file(_app: Application) -> laravel::Result<()> {
     if !scanner_ready() {
@@ -46,7 +35,7 @@ async fn the_scanner_tells_a_virus_from_a_clean_file(_app: Application) -> larav
     let scanner = settings();
     let virus = test_virus();
     let found = Verdict::Infected("Eicar-Test-Signature".to_owned());
-    assert_eq!(asked(&scanner, virus.as_bytes()).await?, found);
+    assert_eq!(asked(&scanner, &virus).await?, found);
     assert_eq!(asked(&scanner, b"Plain notes").await?, Verdict::Clean);
     assert_eq!(asked(&scanner, b"").await?, Verdict::Clean);
     // More than one piece, and one that ends on the edge of a piece.
@@ -56,18 +45,12 @@ async fn the_scanner_tells_a_virus_from_a_clean_file(_app: Application) -> larav
     // Inside a zip inside a zip, as someone would hide one.
     let folder = tempfile::tempdir()?;
     let zipped = folder.path().join("outer.zip");
-    std::fs::write(
-        &zipped,
-        zip(&[("inner.zip", &zip(&[("a.txt", virus.as_bytes())]))]),
-    )?;
+    std::fs::write(&zipped, zip(&[("inner.zip", &zip(&[("a.txt", &virus)]))]))?;
     assert_eq!(antivirus::scan(&scanner, &zipped).await?, found);
 
     let made = antivirus::signatures_made(&scanner).await?;
-    assert_eq!(
-        made.split_whitespace().count(),
-        5,
-        "a day and a time: {made}"
-    );
+    // After the scanner's own year, and not in the future.
+    assert!(made.as_second() > 1_767_225_600 && made < laravel::now().timestamp());
     Ok(())
 }
 

@@ -72,6 +72,33 @@ pub struct TwoStepResetByAdmin {
     pub login_url: String,
 }
 
+/// Sent to the sender of a file with a virus and to the company's admins
+/// (W3.3, D-047). It names no file: see `quarantine::tell_of_viruses`.
+#[derive(Debug, Mailable)]
+#[mail(subject = "A virus was found in a file")]
+pub struct VirusFound {
+    pub name: String,
+    pub sender: String,
+    /// Whether it goes to the sender.
+    pub own: bool,
+    pub company: String,
+    /// The virus, as the scanner calls it.
+    pub virus: String,
+    /// When it was sent, as people in the Philippines read it.
+    pub at: String,
+}
+
+/// Sent to us when the checks of files are in trouble, and when that is over
+/// (W3.3, D-193). See `src/alerts.rs`.
+#[derive(Debug, Mailable)]
+#[mail(subject = "Recordant: {subject}")]
+pub struct Alert {
+    pub subject: String,
+    pub what: String,
+    /// When, as people in the Philippines read it.
+    pub at: String,
+}
+
 /// A moment in seconds as a date and time in Manila (D-063), for an email.
 #[must_use]
 pub fn manila(seconds: i64) -> String {

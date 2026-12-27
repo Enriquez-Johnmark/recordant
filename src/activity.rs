@@ -100,6 +100,37 @@ pub enum Event<'a> {
         filename: &'a str,
         reason: &'a str,
     },
+    /// The scanner found a virus in an upload (W3.3, D-047).
+    UploadInfected {
+        upload: Ulid,
+        filename: &'a str,
+        virus: &'a str,
+        sha256: &'a str,
+    },
+    /// An upload could not be checked completely and waits for an admin
+    /// (W3.3, D-048).
+    UploadHeld {
+        upload: Ulid,
+        filename: &'a str,
+        /// `password` or `unfinished`.
+        held_for: &'a str,
+        sha256: &'a str,
+    },
+    /// An admin accepted the risk of a held upload, or refused it.
+    HeldUploadDecided {
+        upload: Ulid,
+        filename: &'a str,
+        held_for: &'a str,
+        accepted: bool,
+        sha256: &'a str,
+    },
+    /// Our staff let through an upload that the scanner takes for a virus.
+    UploadReleased {
+        upload: Ulid,
+        filename: &'a str,
+        virus: &'a str,
+        reason: &'a str,
+    },
     /// A clean upload became a Document.
     DocumentUploaded {
         document: Ulid,
@@ -515,6 +546,55 @@ impl Event<'_> {
                 "upload",
                 Some(*upload),
                 json!({ "filename": filename, "reason": reason }),
+            ),
+            Self::UploadInfected {
+                upload,
+                filename,
+                virus,
+                sha256,
+            } => (
+                "upload.infected",
+                "upload",
+                Some(*upload),
+                json!({ "filename": filename, "virus": virus, "sha256": sha256 }),
+            ),
+            Self::UploadHeld {
+                upload,
+                filename,
+                held_for,
+                sha256,
+            } => (
+                "upload.held",
+                "upload",
+                Some(*upload),
+                json!({ "filename": filename, "held_for": held_for, "sha256": sha256 }),
+            ),
+            Self::HeldUploadDecided {
+                upload,
+                filename,
+                held_for,
+                accepted,
+                sha256,
+            } => (
+                if *accepted {
+                    "upload.accepted"
+                } else {
+                    "upload.refused"
+                },
+                "upload",
+                Some(*upload),
+                json!({ "filename": filename, "held_for": held_for, "sha256": sha256 }),
+            ),
+            Self::UploadReleased {
+                upload,
+                filename,
+                virus,
+                reason,
+            } => (
+                "upload.released",
+                "upload",
+                Some(*upload),
+                json!({ "filename": filename, "virus": virus, "reason": reason }),
             ),
             Self::DocumentUploaded {
                 document,

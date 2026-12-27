@@ -68,7 +68,7 @@ pub async fn stored(
         sha256.to_owned(),
         size,
         "application/pdf",
-        Some(false),
+        crate::storage::Marks::clean(Some(false)),
     ))
 }
 
@@ -574,9 +574,11 @@ pub mod fixtures {
         document: Option<Ulid>,
     ) -> laravel::Result<Ulid> {
         let id = str::ulid();
+        let held = status == "held";
         db::query!(
-            "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, document_id)
-             VALUES ({company}, {id}, {user}, {filename}, 'application/pdf', 10, (SELECT storage_folder || '/k' FROM companies WHERE id = {company}), 'u', {status}, {document})"
+            "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, document_id, held_for, sha256)
+             VALUES ({company}, {id}, {user}, {filename}, 'application/pdf', 10, (SELECT storage_folder || '/k' FROM companies WHERE id = {company}), 'u', {status}, {document},
+                     CASE WHEN {held} THEN 'password' END, CASE WHEN {held} THEN repeat('b', 64) END)"
         )
         .insert()
         .await?;
@@ -720,6 +722,8 @@ pub mod look_alike {
         let mut versions = Vec::new();
         for (user, status) in [
             (both.id, "uploading"),
+            // Waits for an admin's decision (W3.3).
+            (both.id, "held"),
             (both.id, "quarantined"),
             (both.id, "rejected"),
             (both.id, "clean"),

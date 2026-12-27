@@ -50,6 +50,11 @@ pub enum Kind {
 /// Every action the log holds, by kind.
 pub const ACTIONS: &[(&str, Kind)] = &[
     ("upload.rejected", Kind::Documents),
+    ("upload.infected", Kind::Documents),
+    ("upload.held", Kind::Documents),
+    ("upload.accepted", Kind::Documents),
+    ("upload.refused", Kind::Documents),
+    ("upload.released", Kind::Documents),
     ("document.uploaded", Kind::Documents),
     ("document.filed", Kind::Documents),
     ("document.details_changed", Kind::Documents),
@@ -325,6 +330,14 @@ impl Said {
     }
 }
 
+/// Why a file could not be checked completely (W3.3).
+fn not_checked(values: &Value) -> &'static str {
+    match text(&values["held_for"]) {
+        Some("password") => "it opens only with a password",
+        _ => "it couldn't be checked completely",
+    }
+}
+
 fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
     let values = entry.values;
     let version = entry
@@ -335,6 +348,37 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
             "uploaded {}, which was refused",
             text(&values["filename"]).unwrap_or("a file")
         )),
+        "upload.infected" => Said::did(format!(
+            "uploaded {}, which had a virus{} and was refused",
+            text(&values["filename"]).unwrap_or("a file"),
+            text(&values["virus"]).map_or_else(String::new, |virus| format!(" ({virus})")),
+        )),
+        "upload.held" => Said::did(format!(
+            "uploaded {}, which waits for an admin: {}",
+            text(&values["filename"]).unwrap_or("a file"),
+            not_checked(values)
+        )),
+        "upload.accepted" => Said::did(format!(
+            "accepted {}, though {}",
+            text(&values["filename"]).unwrap_or("a file"),
+            not_checked(values)
+        )),
+        "upload.refused" => Said::did(format!(
+            "refused {}: {}",
+            text(&values["filename"]).unwrap_or("a file"),
+            not_checked(values)
+        )),
+        "upload.released" => {
+            let mut said = Said::did(format!(
+                "let {} through, which the scanner took for a virus",
+                text(&values["filename"]).unwrap_or("a file")
+            ));
+            for (label, value) in [("Virus", &values["virus"]), ("Reason", &values["reason"])] {
+                said.notes
+                    .extend(text(value).map(|value| format!("{label}: {value}")));
+            }
+            said
+        }
         "document.uploaded" => Said::did(format!(
             "uploaded {}",
             text(&values["filename"]).unwrap_or("the file")

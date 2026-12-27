@@ -14,7 +14,8 @@ DAYS_TO_UNDO = 35
 # What is cleaned up here is a backstop: the app does its own cleaning first.
 BUCKETS = {
     # Files as they arrive, unchecked. The browser sends parts straight here.
-    "recordant-quarantine": {"expire": 30, "browser": True},
+    # Refused files stay 30 days (D-047), counted from when they were refused.
+    "recordant-quarantine": {"expire": 40, "browser": True},
     # The Original files. What is deleted or overwritten stays 35 days.
     "recordant-originals": {"versions": True, "old_versions": DAYS_TO_UNDO},
     # Previews and text, which can be made again (W3.4, W3.6).
@@ -36,7 +37,7 @@ KEYS = {
         "recordant-quarantine/*": ["PutObject", "AbortMultipartUpload", "ListMultipartUploadParts"],
     },
     "worker-quarantine": {
-        "recordant-quarantine/*": ["GetObject", "DeleteObject"],
+        "recordant-quarantine/*": ["GetObject", "DeleteObject", "AbortMultipartUpload"],
     },
     # Gives a file to someone who may download it (W3.6, D-192), and can
     # neither list what is there nor change any of it.

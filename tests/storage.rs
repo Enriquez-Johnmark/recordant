@@ -10,7 +10,7 @@ mod support;
 use std::collections::BTreeSet;
 
 use app::jobs::{RemoveFiles, SweepStorage};
-use app::storage::{Folder, Storage, Stored};
+use app::storage::{Folder, Marks, Storage, Stored};
 use app::testing::{fixtures, look_alike, reentered};
 use app::trash::{self, Category};
 use app::{abilities, tenancy, versions};
@@ -76,7 +76,7 @@ async fn store(company: Ulid, document: Ulid, bytes: &[u8]) -> laravel::Result<S
             "a".repeat(64),
             size,
             "application/pdf",
-            Some(false),
+            Marks::clean(Some(false)),
         )
         .await
 }

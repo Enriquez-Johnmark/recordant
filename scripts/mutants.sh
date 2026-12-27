@@ -38,7 +38,11 @@ recovery      | recovery
 factors       | factors
 passkeys      | passkeys passkey_sign_in account_passkeys
 security      | security_log log_retention sign_in_log console_log
-antivirus     | antivirus
+antivirus     | antivirus quarantine
+quarantine    | quarantine
+alerts        | quarantine
+jobs/scan_upload | quarantine uploads attaching new_versions signatures
+jobs/clear_quarantine | quarantine
 formats       | formats
 formats/text  | formats
 formats/containers | formats

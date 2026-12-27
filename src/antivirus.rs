@@ -10,6 +10,9 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use laravel::config::Section;
+use laravel::time::Timestamp;
+use laravel::time::civil::DateTime;
+use laravel::time::tz::TimeZone;
 use tokio::fs::File;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixStream;
@@ -59,19 +62,40 @@ pub async fn scan(antivirus: &Antivirus, file: &Path) -> laravel::Result<Verdict
     })
 }
 
-/// The day its newest signatures were made, as ClamAV writes it, such as
-/// `Sun Dec 13 06:26:32 2026` in UTC. W3.3 stops scanning when they are old.
+/// How old its signatures may be, in days (W3.3, D-193). With older ones it
+/// would call new viruses clean, so then files wait.
+const DAYS: i64 = 7;
+
+/// Whether files can be checked now: the scanner answers, and its signatures
+/// are not too old.
+///
+/// # Errors
+///
+/// When it is not so: the file must wait.
+pub async fn ready(antivirus: &Antivirus) -> laravel::Result<()> {
+    let made = signatures_made(antivirus).await?;
+    if laravel::now().timestamp().as_second() - made.as_second() > DAYS * 24 * 60 * 60 {
+        return Err(laravel::Error::msg(
+            "the virus scanner's signatures are more than 7 days old",
+        ));
+    }
+    Ok(())
+}
+
+/// When its newest signatures were made.
 ///
 /// # Errors
 ///
 /// When the scanner does not answer, or has no signatures.
-pub async fn signatures_made(antivirus: &Antivirus) -> laravel::Result<String> {
+pub async fn signatures_made(antivirus: &Antivirus) -> laravel::Result<Timestamp> {
     let answer = ask(antivirus, b"zVERSION\0", None).await?;
     // ClamAV 1.5.5/28210/Sun Dec 13 06:26:32 2026
-    match answer.splitn(3, '/').collect::<Vec<_>>()[..] {
-        [_, _, made] if !made.is_empty() => Ok(made.to_owned()),
-        _ => Err(laravel::Error::msg("the virus scanner has no signatures")),
-    }
+    answer
+        .splitn(3, '/')
+        .nth(2)
+        .and_then(|made| DateTime::strptime("%a %b %d %H:%M:%S %Y", made).ok())
+        .and_then(|made| TimeZone::UTC.to_timestamp(made).ok())
+        .ok_or_else(|| laravel::Error::msg("the virus scanner has no signatures"))
 }
 
 fn verdict(answer: &str) -> Option<Verdict> {

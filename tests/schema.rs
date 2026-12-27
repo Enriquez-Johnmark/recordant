@@ -229,6 +229,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("activity_chain", "SELECT"),
         ("activity_log", "INSERT,SELECT"),
         ("activity_payloads", "INSERT,SELECT"),
+        // What is wrong right now, which we were told of (W3.3, D-193).
+        ("alerts", "DELETE,INSERT,SELECT"),
         ("cache", rw),
         ("cache_locks", rw),
         ("companies", "SELECT"),
@@ -273,6 +275,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // Whose a saved filter is never changes: it moves through the columns
         // below (W2.12, D-160).
         ("saved_filters", "DELETE,INSERT,SELECT"),
+        // What the worker last heard from the virus scanner (W3.3).
+        ("scanner_reports", "SELECT"),
         // Our Security log: the app adds rows and never reads them (D-147).
         // The Folder a label suggests (W2.6): its Folder alone may change.
         ("sensitivity_folders", "DELETE,INSERT,SELECT"),
@@ -333,8 +337,10 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         format!("recordant_worker jobs: {rw}"),
         "recordant_worker link_types: SELECT".to_owned(),
         "recordant_worker original_files: INSERT,SELECT".to_owned(),
+        "recordant_worker scanner_reports: SELECT".to_owned(),
         "recordant_worker upload_attachments: SELECT".to_owned(),
-        "recordant_worker uploads: SELECT".to_owned(),
+        // It clears away what nobody finished sending (W3.3).
+        "recordant_worker uploads: DELETE,SELECT".to_owned(),
         "recordant_worker version_states: INSERT,SELECT".to_owned(),
         "recordant_worker versions: INSERT,SELECT".to_owned(),
     ])
@@ -765,7 +771,8 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "projects SELECT: company_id,deleted_at,id",
             "projects UPDATE: company_id",
             "roles SELECT: abilities,company_id,id",
-            "uploads UPDATE: document_id,reject_reason,sha256,status,updated_at",
+            "scanner_reports UPDATE: answered_at,asked_at,signatures_made_at",
+            "uploads UPDATE: accepted_by,cleared_at,document_id,held_for,reject_reason,released_at,sha256,status,updated_at,virus",
             "version_states UPDATE: changed_at,state",
         ]
     );

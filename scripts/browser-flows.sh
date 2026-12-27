@@ -4,8 +4,8 @@
 # fails if any of them does. A new *-flow.cjs runs with no change here.
 #
 # EMPTIES the local database of .env each time. Needs PostgreSQL, psql,
-# scripts/storage-server.py running, .env, .env.worker, a built front end and
-# a built app.
+# scripts/storage-server.py running, Python, .env, .env.worker, a built front
+# end and a built app.
 #
 # Usage: scripts/browser-flows.sh            every flow
 #        scripts/browser-flows.sh inbox ...  only those
@@ -42,6 +42,13 @@ hash="$(node -e "console.log(require('bcryptjs').hashSync(process.argv[1], 10))"
 # (processing-flow.cjs), and says so there.
 export WEB_PID_FILE="$out/web.pid" WORKER_PID_FILE="$out/worker.pid"
 rm -f "$WEB_PID_FILE" "$WORKER_PID_FILE"
+
+# The virus scanner of the flows (W3.3): the real one needs Docker and
+# minutes to start, and has its own tests. In a folder of its own, for the
+# name of a socket must be short.
+sockets="$(mktemp -d)"
+export SCANNER_STAND_IN="$sockets/clamd.sock"
+python3 scripts/scanner-stand-in.py "$SCANNER_STAND_IN" > "$out/scanner.log" 2>&1 & scanner=$!
 end() {
   local file program
   for file in "$WEB_PID_FILE" "$WORKER_PID_FILE"; do
@@ -53,7 +60,9 @@ end() {
     rm "$file"
   done
 }
-trap end EXIT
+trap 'end; kill "$scanner" 2>/dev/null || true; rm -rf "$sockets"' EXIT
+for _ in $(seq 40); do [[ ! -S "$SCANNER_STAND_IN" ]] || break; sleep 0.25; done
+[[ -S "$SCANNER_STAND_IN" ]] || stop "the stand-in scanner did not start: $(tail -n 3 "$out/scanner.log")"
 
 # The accounts a flow starts from: our staff account, and the demo company
 # except where the flow is about a console with no company yet.

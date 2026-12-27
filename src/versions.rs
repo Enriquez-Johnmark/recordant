@@ -32,6 +32,7 @@ use serde::Serialize;
 use crate::access::{self, Level};
 use crate::activity::{self, Event, Who};
 use crate::document_types;
+use crate::quarantine::Unchecked;
 use crate::storage::Stored;
 
 /// A Version just recorded.
@@ -60,18 +61,19 @@ pub async fn add(
     // while the company is set, and the file's reference to its Version is
     // checked at commit (migration 0021).
     let id = str::ulid();
-    let (key, sha256, size, media_type, signed) = (
+    let (key, sha256, size, media_type, marks) = (
         original.key(),
         original.sha256(),
         original.size(),
         original.media_type(),
-        original.digitally_signed(),
+        original.marks(),
     );
+    let unchecked = marks.unchecked.map(Unchecked::name);
     hold_file(tx, key).await?;
     db::query!(
         tx,
-        "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename, digitally_signed)
-         VALUES ({company}, {id}, {key}, {sha256}, {size}, {media_type}, {filename}, {signed})"
+        "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename, digitally_signed, unchecked)
+         VALUES ({company}, {id}, {key}, {sha256}, {size}, {media_type}, {filename}, {marks.digitally_signed}, {unchecked})"
     )
     .insert()
     .await?;
@@ -585,6 +587,9 @@ pub struct OriginalFile {
     /// In bytes.
     pub size: i64,
     pub media_type: String,
+    /// `password` or `unfinished` when it was let in without being checked
+    /// completely (W3.3, D-193); none for every other.
+    pub unchecked: Option<String>,
 }
 
 /// The Official Version, as someone with View sees it (D-053, D-158):
@@ -684,6 +689,7 @@ struct SeenRow {
     marked_by: Option<String>,
     note: Option<String>,
     signature: Option<String>,
+    unchecked: Option<String>,
 }
 
 /// The Official Version of `document`, for someone with View.
@@ -703,6 +709,7 @@ pub(crate) async fn official_of(
                 name: row.filename,
                 size: row.size_bytes,
                 media_type: row.media_type,
+                unchecked: row.unchecked,
             },
             number: row.number,
             labels: Labels {
@@ -743,6 +750,7 @@ pub(crate) async fn all_of(
                 name: row.filename,
                 size: row.size_bytes,
                 media_type: row.media_type,
+                unchecked: row.unchecked,
             },
             number: row.number,
             state: row.state,
@@ -777,7 +785,7 @@ async fn seen(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<Vec<S
                 m.actor_id AS marked_by_id, mu.name AS marked_by, m.note,
                 CASE WHEN o.digitally_signed THEN 'signed'
                      WHEN o.media_type = 'application/pdf' AND o.digitally_signed IS NULL THEN 'not_checked'
-                END AS signature
+                END AS signature, o.unchecked
          FROM versions v
          JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
          JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id

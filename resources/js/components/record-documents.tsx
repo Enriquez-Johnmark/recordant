@@ -35,7 +35,7 @@ export function RecordDocuments({ path, documents: list, attach, arriving }: {
     const [own, setOwn] = useState<string | null>(null);
     const button = useRef<HTMLButtonElement>(null);
     const sending = useUploadsHere(path, CHANGED, ({ key, id, name }) => {
-        if (id) setSent({ id, filename: name, status: 'quarantined', reject_reason: null });
+        if (id) setSent({ id, filename: name, status: 'quarantined', reject_reason: null, slow: false });
         if (key === own) close();
     });
 
@@ -204,7 +204,8 @@ function OnTheWay({ sending, arriving, sent }: { sending: Upload[]; arriving: Ar
             {arriving.map((file) => (
                 <div key={file.id} className="border-t px-5 py-3 text-sm">
                     <p className="break-words">{file.filename}</p>
-                    {file.status === 'quarantined' && <p className="mt-0.5 text-muted-foreground">Security check. It is filed when that is done.</p>}
+                    {file.status === 'quarantined' && <p className="mt-0.5 text-muted-foreground">Security check{file.slow && ', which takes longer than usual'}. It is filed when that is done.</p>}
+                    {file.status === 'held' && <p className="mt-0.5 text-warn">Held. {file.reject_reason}</p>}
                     {file.status === 'rejected' && <p className="mt-0.5 text-destructive">Not filed. {file.reject_reason}</p>}
                     {file.status === 'inbox' && <p className="mt-0.5 text-muted-foreground">It could not be filed here any more, so it waits in <Link href={`/inbox?item=${file.id}`} className="text-primary underline underline-offset-4">your Inbox</Link>.</p>}
                 </div>

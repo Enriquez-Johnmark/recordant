@@ -163,6 +163,32 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             filename: FILENAME,
             reason: REASON,
         },
+        // The checks of a file (W3.3): its name, and what our staff typed.
+        Event::UploadInfected {
+            upload: str::ulid(),
+            filename: FILENAME,
+            virus: DETAIL,
+            sha256: DETAIL,
+        },
+        Event::UploadHeld {
+            upload: str::ulid(),
+            filename: FILENAME,
+            held_for: "password",
+            sha256: DETAIL,
+        },
+        Event::HeldUploadDecided {
+            upload: str::ulid(),
+            filename: FILENAME,
+            held_for: "password",
+            accepted: true,
+            sha256: DETAIL,
+        },
+        Event::UploadReleased {
+            upload: str::ulid(),
+            filename: FILENAME,
+            virus: DETAIL,
+            reason: REASON,
+        },
         Event::DocumentUploaded {
             document,
             upload: str::ulid(),

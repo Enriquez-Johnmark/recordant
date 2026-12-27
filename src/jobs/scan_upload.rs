@@ -1,37 +1,42 @@
 //! Runs on the worker, never in the web process (D-122 criterion 2).
 //!
-//! Reads the quarantined file, hashes it, checks what it really is and, for a
-//! PDF, whether it is digitally signed (W2.11), then
-//! copies it into the originals bucket (whose keys only the worker holds) and
+//! Reads the quarantined file, hashes it, has the virus scanner look at it
+//! (W3.3, D-193), checks what it really is and, for a PDF, whether it is
+//! digitally signed (W2.11), then copies it into the originals bucket (whose keys only the worker holds) and
 //! records the document, its first Version with its Original file (W2.1) and a
-//! log entry under the company guard. Rejected files stay in quarantine for review and expiry.
+//! log entry under the company guard. Rejected files stay in quarantine for
+//! 30 days (`jobs::ClearQuarantine`), and one that could not be checked
+//! completely until an admin decides (`src/quarantine.rs`). When the scanner
+//! or the file tools do not answer, the file waits: no answer is never a yes.
 //!
 //! A file sent as a new Version (W2.13, D-158) goes to its Document instead,
 //! if the person can still add one now that the checks are done. One attached
 //! on a Contact's or a Project's page (W6.4, D-180) is filed at once, if it
 //! still can be, and otherwise waits in the Inbox.
-//!
-//! Not in the spike: the antivirus scan (ClamAV) and OCR. They slot in here,
-//! between hashing and the copy, in Stage 2 and Stage 4.
 
 use std::io::BufReader;
+use std::path::Path;
 
 use laravel::config::Section;
 use laravel::db::{self, Transaction};
-use laravel::queue::{Queueable, job};
+use laravel::queue::{Attempt, Queueable, job};
 use laravel::str::{self, Ulid};
+use laravel::time::ToSpan;
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 
 use crate::access;
 use crate::activity::{self, Event};
+use crate::antivirus::{self, Antivirus, Verdict};
 use crate::attaching;
-use crate::formats;
+use crate::formats::{self, Kept, Treatment};
 use crate::http::handlers::uploads::Upload;
 use crate::jobs::RemoveFiles;
+use crate::quarantine::{self, Unchecked};
 use crate::signatures;
-use crate::storage::{Folder, Storage, s3_error};
+use crate::storage::{Folder, Marks, Storage, s3_error};
 use crate::tenancy;
+use crate::tools::{self, Ending, Task, Tools};
 use crate::versions;
 
 #[derive(Queueable)]
@@ -81,6 +86,61 @@ async fn reject(
     .await
 }
 
+/// Refuse the upload for its `virus`. The web server tells the people who
+/// must know (`quarantine::tell_of_viruses`).
+async fn infected(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    upload: &Upload,
+    sha256: &str,
+    virus: &str,
+) -> laravel::Result<()> {
+    let reason = quarantine::VIRUS;
+    db::query!(
+        tx,
+        "UPDATE uploads
+         SET status = 'rejected', sha256 = {sha256}, reject_reason = {reason}, virus = {virus},
+             accepted_by = NULL, released_at = NULL, updated_at = now()
+         WHERE id = {upload.id}"
+    )
+    .update()
+    .await?;
+    let event = Event::UploadInfected {
+        upload: upload.id,
+        filename: &upload.filename,
+        virus,
+        sha256,
+    };
+    activity::record(tx, company, Some(upload.user_id), &event).await
+}
+
+/// Hold the upload until an admin decides (D-048).
+async fn hold(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    upload: &Upload,
+    sha256: &str,
+    why: Unchecked,
+) -> laravel::Result<()> {
+    let (held_for, reason) = (why.name(), why.held());
+    db::query!(
+        tx,
+        "UPDATE uploads
+         SET status = 'held', sha256 = {sha256}, held_for = {held_for}, reject_reason = {reason},
+             accepted_by = NULL, updated_at = now()
+         WHERE id = {upload.id}"
+    )
+    .update()
+    .await?;
+    let event = Event::UploadHeld {
+        upload: upload.id,
+        filename: &upload.filename,
+        held_for,
+        sha256,
+    };
+    activity::record(tx, company, Some(upload.user_id), &event).await
+}
+
 /// The Document an upload to the Inbox becomes, named after its file.
 async fn new_document(
     tx: &mut Transaction<'_>,
@@ -97,18 +157,112 @@ async fn new_document(
     Ok(())
 }
 
-// A 1 GB file is read from one bucket and written to another (W3.2).
-#[job(name = "uploads.scan", queue = "scan", tries = 3, timeout = 30.minutes())]
+/// How long until the scanner is asked again: a minute more each time, and at
+/// most ten.
+fn wait(attempt: &Attempt, why: &laravel::Error) {
+    tracing::warn!(error = %why, "A file waits: it cannot be checked now");
+    attempt.release(i64::from(attempt.number()).clamp(1, 10).minutes());
+}
+
+/// What the checks say of a file.
+enum Found {
+    Virus(String),
+    /// For this reason, which its sender reads.
+    Refused(String),
+    /// Of this kind, and why it could not be checked completely, if so.
+    Accepted(&'static str, Option<Unchecked>),
+}
+
+/// The checks of the file at `file`, the virus scanner's first. `encrypted`
+/// says whether a PDF names encryption.
+///
+/// # Errors
+///
+/// The outer error is our own; the inner one says that the scanner or the
+/// file tools gave no answer, so the file must wait.
+async fn check(
+    antivirus: &Antivirus,
+    tools: &Tools,
+    file: &Path,
+    upload: &Upload,
+    encrypted: bool,
+) -> laravel::Result<laravel::Result<Found>> {
+    let verdict = match antivirus::scan(antivirus, file).await {
+        Ok(verdict) => verdict,
+        Err(error) => return Ok(Err(error)),
+    };
+    let mut unchecked = None;
+    match verdict {
+        Verdict::Clean => {}
+        // Let through by our staff, for this very content.
+        Verdict::Infected(_) if upload.released => {}
+        Verdict::Infected(virus) => return Ok(Ok(Found::Virus(virus))),
+        Verdict::Unfinished => unchecked = Some(Unchecked::Unfinished),
+    }
+
+    // What it really is (W3.4), away from the threads that serve others: the
+    // lists in a large archive are read from the disk.
+    let copy = std::fs::File::open(file)?;
+    let (name, declared) = (upload.filename.clone(), upload.size_bytes);
+    let judged = tokio::task::spawn_blocking(move || {
+        formats::judge(&mut BufReader::new(copy), &name, declared)
+    });
+    let format = match judged.await?? {
+        Ok(format) => format,
+        Err(reason) => return Ok(Ok(Found::Refused(reason))),
+    };
+    if format.treatment == Treatment::KeptOnly(Kept::Password) {
+        unchecked = Some(Unchecked::Password);
+    } else if encrypted && format.media_type == PDF {
+        // Many encrypted PDFs open for everyone and only ask not to be
+        // printed. Whether this one does, a real reader says.
+        let parts = file.with_file_name("parts");
+        tokio::fs::create_dir(&parts).await?;
+        match tools::run(tools, Task::CountPages, file, &parts).await {
+            Ok(Ending::Made(_)) => {}
+            Ok(Ending::NeedsPassword) => unchecked = Some(Unchecked::Password),
+            Ok(_) => unchecked = Some(Unchecked::Unfinished),
+            Err(error) => return Ok(Err(error)),
+        }
+    }
+    Ok(Ok(Found::Accepted(format.media_type, unchecked)))
+}
+
+const PDF: &str = "application/pdf";
+
+// A 1 GB file is read from one bucket and written to another (W3.2). While
+// the scanner does not answer the file waits, for as long as storage keeps it
+// (D-193); a job that fails for another reason is tried five times, and then
+// the file waits for us, who are told (`src/alerts.rs`).
+#[job(
+    name = "uploads.scan",
+    queue = "scan",
+    retry_for = 30.days(),
+    max_errors = 5,
+    backoff = [10.seconds(), 1.minutes(), 10.minutes()],
+    timeout = 30.minutes(),
+)]
 impl ScanUpload {
-    async fn handle(self, storage: Section<Storage>) -> laravel::Result<()> {
+    async fn handle(
+        self,
+        attempt: &Attempt,
+        storage: Section<Storage>,
+        antivirus: Section<Antivirus>,
+        tools: Section<Tools>,
+    ) -> laravel::Result<()> {
         let company = self.company_id;
         let found =
             tenancy::within_for_worker(company, async |tx| Upload::found(tx, self.upload_id).await);
-        let Some(upload) = found.await? else {
+        let Some(mut upload) = found.await? else {
             return Ok(());
         };
         if upload.status != "quarantined" {
             return Ok(()); // Already handled: jobs may run more than once.
+        }
+        // Before the file is fetched, which may be 1 GB.
+        if let Err(error) = antivirus::ready(&antivirus).await {
+            wait(attempt, &error);
+            return Ok(());
         }
 
         let quarantine = storage.quarantine()?;
@@ -120,16 +274,20 @@ impl ScanUpload {
             .await
             .map_err(s3_error)?;
 
-        // Stream to a private temp file while hashing; files can be gigabytes.
-        let temp = tempfile::NamedTempFile::new()?;
-        let mut file = tokio::fs::File::create(temp.path()).await?;
+        // Stream to a file in a folder only we can open, while hashing; files
+        // can be gigabytes.
+        let folder = tempfile::tempdir()?;
+        let copy = folder.path().join("file");
+        let mut file = tokio::fs::File::create(&copy).await?;
         let mut hasher = Sha256::new();
         let mut signature = signatures::Finder::default();
+        let mut encryption = signatures::Finder::encryption();
         let mut size: i64 = 0;
         while let Some(chunk) = object.body.next().await {
             let chunk = chunk.map_err(s3_error)?;
             hasher.update(&chunk);
             signature.read(&chunk);
+            encryption.read(&chunk);
             size += i64::try_from(chunk.len()).unwrap_or(i64::MAX);
             file.write_all(&chunk).await?;
         }
@@ -137,24 +295,37 @@ impl ScanUpload {
         drop(file);
         let sha256 = hex::encode(hasher.finalize());
 
-        // What it really is (W3.4), away from the threads that serve others:
-        // the lists in a large archive are read from the disk.
-        let copy = std::fs::File::open(temp.path())?;
-        let (name, declared) = (upload.filename.clone(), upload.size_bytes);
-        let judged = tokio::task::spawn_blocking(move || {
-            formats::judge(&mut BufReader::new(copy), &name, declared)
-        });
-        let mime_type = match judged.await?? {
-            Ok(format) => format.media_type,
-            Err(reason) => {
-                tenancy::within_for_worker(company, async |tx| {
+        // What someone let through is one content, never whatever is there.
+        if upload.sha256.as_ref() != Some(&sha256) {
+            upload.accepted = false;
+            upload.released = false;
+        }
+        let checked = check(&antivirus, &tools, &copy, &upload, encryption.found()).await?;
+        let (mime_type, unchecked) = match checked {
+            Err(error) => {
+                wait(attempt, &error);
+                return Ok(());
+            }
+            Ok(Found::Accepted(mime_type, unchecked)) if unchecked.is_none() || upload.accepted => {
+                (mime_type, unchecked)
+            }
+            Ok(found) => {
+                return tenancy::within_for_worker(company, async |tx| {
                     if !waits(tx, upload.id).await? {
                         return Ok(());
                     }
-                    reject(tx, company, &upload, &sha256, &reason).await
+                    match found {
+                        Found::Virus(virus) => {
+                            infected(tx, company, &upload, &sha256, &virus).await
+                        }
+                        Found::Refused(why) => reject(tx, company, &upload, &sha256, &why).await,
+                        Found::Accepted(_, why) => {
+                            let why = why.unwrap_or(Unchecked::Unfinished);
+                            hold(tx, company, &upload, &sha256, why).await
+                        }
+                    }
                 })
-                .await?;
-                return Ok(());
+                .await;
             }
         };
 
@@ -162,20 +333,23 @@ impl ScanUpload {
         // which files belong together (W3.1, D-188). An attempt that fails
         // from here on leaves a file that the nightly sweep takes away.
         let document = upload.for_document_id.unwrap_or_else(str::ulid);
-        let folder =
+        let own =
             tenancy::within_for_worker(company, async |tx| Folder::of(tx, company).await).await?;
         // Object before row (D-075): the receipt exists only once the file
         // is stored, and the Version cannot be recorded without it.
         // Only a PDF can be asked whether it is signed (W2.11, D-159).
-        let signed = (mime_type == "application/pdf").then(|| signature.found());
+        let marks = Marks {
+            digitally_signed: (mime_type == PDF).then(|| signature.found()),
+            unchecked,
+        };
         let stored = storage
             .put_original(
-                (&folder, document),
-                temp.path(),
+                (&own, document),
+                &copy,
                 sha256.clone(),
                 size,
                 mime_type,
-                signed,
+                marks,
             )
             .await?;
 
@@ -251,14 +425,6 @@ impl ScanUpload {
         .await?;
 
         // Only after the records are committed: drop the quarantined copy.
-        quarantine
-            .delete_object()
-            .bucket(&storage.quarantine_bucket)
-            .key(&upload.storage_key)
-            .send()
-            .await
-            .map_err(s3_error)?;
-
-        Ok(())
+        storage.drop_quarantined(&upload.storage_key).await
     }
 }

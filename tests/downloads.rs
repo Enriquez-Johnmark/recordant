@@ -8,7 +8,7 @@ mod support;
 use app::activity::DOWNLOAD_NOT_LOGGED;
 use app::models::User;
 use app::serving::NOT_NOW;
-use app::storage::{Folder, Storage};
+use app::storage::{Folder, Marks, Storage};
 use app::testing::{fixtures, same_text};
 use app::{tenancy, versions};
 use laravel::db;
@@ -46,7 +46,7 @@ async fn stored(office: &Office, document: Ulid, name: &str) -> laravel::Result<
             "a".repeat(64),
             size,
             "text/plain",
-            None,
+            Marks::clean(None),
         )
         .await?;
     let version = tenancy::within(company, async |tx| {
