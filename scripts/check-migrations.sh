@@ -12,6 +12,19 @@ cd "$(dirname "$0")/.."
 last_unchecked=0042
 last_unchecked_rust=2026_12_22_000015
 
+# These were on main before anyone saw what squawk says of them, so what is
+# allowed is named here, for that file alone: they swap the check on `alerts`,
+# which holds a handful of rows, or make an empty table, and each gives up
+# after 5 seconds of waiting for a lock. A new migration sets both time limits
+# and says why where it stands.
+swaps_a_check=ban-drop-constraint,constraint-missing-not-valid
+declare -A allowed=(
+  [0053_fixity_checks.sql]="$swaps_a_check"
+  [0054_activity_log_alerts.sql]="$swaps_a_check,require-statement-timeout"
+  [0055_security_log_copy.sql]="$swaps_a_check,require-statement-timeout"
+  [0056_deletion_ledger.sql]="$swaps_a_check,require-statement-timeout"
+)
+
 files=()
 for file in database/sql/*.sql; do
   name="${file##*/}"
@@ -29,5 +42,16 @@ for file in database/migrations/*.rs; do
   fi
 done
 
-squawk "${files[@]}"
+failed=0
+rest=()
+for file in "${files[@]}"; do
+  rules="${allowed[${file##*/}]:-}"
+  if [[ -z "$rules" ]]; then
+    rest+=("$file")
+  else
+    squawk --exclude "$rules" "$file" || failed=1
+  fi
+done
+squawk "${rest[@]}" || failed=1
+[[ $failed -eq 0 ]] || exit 1
 echo "${#files[@]} migrations checked."
