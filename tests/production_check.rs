@@ -11,8 +11,9 @@ use laravel::testing::prelude::*;
 
 // Made up. Beside the name of the setting, the scanner for secrets takes such
 // a value for a real one.
-const LONG_ENOUGH: &str = "SECRET-Q6-that-is-long-enough-to-be-a-key";
-const TOO_SHORT: &str = "SECRET-Q6-too-short";
+// The shortest a key may be: 32 characters.
+const LONG_ENOUGH: &str = "SECRET-Q6-just-as-long-as-needed";
+const TOO_SHORT: &str = "SECRET-Q6-one-letter-less-is-no";
 
 /// What a web server in production is given.
 const WEB: [(&str, &str); 32] = [

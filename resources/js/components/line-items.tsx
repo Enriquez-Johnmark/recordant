@@ -89,7 +89,7 @@ export function LineItems({ document, found, canAnswer }: { document: string; fo
                     {canAnswer && state === 'refused' && !shown && <Button variant="outline" size="sm" onClick={() => setShown(true)}>Show them again</Button>}
                     {canAnswer && (state === 'proposed' || shown) && <Button size="sm" disabled={busy} onClick={() => answer('confirmed')}>Confirm lines</Button>}
                     {state === 'confirmed' && auth.can.download && (
-                        <Button asChild variant="outline" size="sm"><a href={`${address}/download`}><Download aria-hidden /> Download as CSV</a></Button>
+                        <Button asChild variant="outline" size="sm"><a href={`${address}/download`} download><Download aria-hidden /> Download as CSV</a></Button>
                     )}
                     {canAnswer && state !== 'refused' && <Button variant="ghost" size="sm" disabled={busy} onClick={() => answer('refused')}>Refuse lines</Button>}
                 </div>

@@ -44,6 +44,9 @@ const STAY: &[&str] = &[
     "folder.grant_changed",
     "folder.moved",
     "folder.restricted_changed",
+    // How many files and Folders, and no name of one.
+    "import.started",
+    "import.stopped",
     "member.deactivated",
     "member.reactivated",
     "member.role_changed",

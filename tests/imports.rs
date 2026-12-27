@@ -267,6 +267,10 @@ async fn everything_wrong_with_the_files_and_folders_is_said_first(
     // And with anything wrong, nothing starts.
     let refused = post(&app, &office, maria, "/imports", wanted).await;
     refused.assert_invalid_messages(&[("files", imports::CHANGED)]);
+    // Nor when nothing in it can be sent.
+    let empty = asked(&office, &[("Empty.pdf", 0)]).await?;
+    let refused = post(&app, &office, maria, "/imports", empty).await;
+    refused.assert_invalid_messages(&[("files", imports::CHANGED)]);
     assert_eq!(count("imports").await?, 0);
 
     // What cannot be planned at all.
@@ -322,6 +326,33 @@ async fn everything_wrong_with_the_files_and_folders_is_said_first(
             .assert_not_found();
         }
     }
+    // Nor into one she can only file in: Folders are made in it.
+    fixtures::grant_person(a, office.personnel, maria.id, "contribute").await?;
+    for uri in ["/imports/check", "/imports"] {
+        let into = with(good.clone(), "folder", office.personnel);
+        post(&app, &office, maria, uri, into)
+            .await
+            .assert_forbidden();
+    }
+    // In a Confidential one that she manages, there may be one in which she
+    // only files.
+    let reviews = fixtures::folder(a, Some(office.personnel), "Reviews", true).await?;
+    fixtures::grant_person(a, reviews, office.jose.id, "manage").await?;
+    fixtures::grant_person(a, reviews, maria.id, "contribute").await?;
+    db::query!("UPDATE folder_grants SET level = 'manage' WHERE folder_id = {office.personnel} AND user_id = {maria.id}")
+        .update()
+        .await?;
+    let into = asked(
+        &office,
+        &[("Reviews/One.pdf", 1), ("Reviews/2026/Two.pdf", 1)],
+    )
+    .await?;
+    let into = with(into, "folder", office.personnel);
+    let answer = post(&app, &office, maria, "/imports/check", into).await;
+    let said = problems(&answer);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].1, "Reviews › 2026");
+    assert!(said[0].2.contains("You can't make a Folder there"));
     // Nor for someone who is no admin, whatever Folders they manage.
     let payroll = with(good, "folder", office.payroll);
     for uri in ["/imports/check", "/imports"] {
@@ -410,6 +441,19 @@ async fn everything_wrong_with_the_csv_file_is_said_by_row(
     assert_eq!(problems(&check(&ends(contract, "12/31/2026")).await), []);
     let said = problems(&check(&ends(contract, "31/12/2026")).await);
     assert_eq!((said[0].0, said[0].1.as_str()), (Some(2), "End date"));
+
+    // A field that is retired is none, though another type (the office's
+    // Waybill) has one like it.
+    let a = office.pair.a.company;
+    let (_, retired) = fixtures::custom_type(a, "Trip ticket", "Driver").await?;
+    db::query!("UPDATE document_type_fields SET retired_at = now() WHERE id = {retired}")
+        .update()
+        .await?;
+    let drives = |kind: &str| format!("File,Document type,Driver\nOne.pdf,{kind},Ben\n");
+    assert_eq!(problems(&check(&drives("Waybill")).await), []);
+    let said = problems(&check(&drives("Trip ticket")).await);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].2.contains("“Trip ticket” has no such field"));
 
     // With the day first the same date is right.
     let dated = "File,Document date\nOne.pdf,31/12/2026\n";
@@ -767,7 +811,7 @@ async fn an_import_carries_on_where_it_stopped(app: Application) -> laravel::Res
     db::query!("DELETE FROM uploads WHERE id = {first}")
         .delete()
         .await?;
-    app.delete(&format!("/uploads/{second}"))
+    app.delete(format!("/uploads/{second}"))
         .acting_as(maria)
         .with_session(in_a(&office))
         .await;
@@ -781,6 +825,18 @@ async fn an_import_carries_on_where_it_stopped(app: Application) -> laravel::Res
         "This file is not the one that was chosen when the import started.",
     )]);
     begin(9, 700).await.assert_not_found();
+    // Nor one that was left out, should a file as large be taken by now.
+    let id: Ulid = import.parse().map_err(|_| laravel::Error::msg("no id"))?;
+    db::query!(
+        "INSERT INTO import_files (company_id, import_id, number, path, size_bytes, left_out)
+         VALUES ({a}, {id}, 9, 'Large.pdf', 700, 'too_large')"
+    )
+    .insert()
+    .await?;
+    begin(9, 700).await.assert_not_found();
+    db::query!("DELETE FROM import_files WHERE number = 9")
+        .delete()
+        .await?;
     send(&app, &office, (&import, 2), &pdf(701)).await?;
 
     // Stopped, the rest stays out for good.
@@ -861,6 +917,11 @@ async fn only_whoever_started_an_import_sees_it(app: Application) -> laravel::Re
         )
         .await
         .assert_not_found();
+    }
+    let id: Ulid = import.parse().map_err(|_| laravel::Error::msg("no id"))?;
+    for (user, sees) in [(ana.id, false), (office.pair.both.id, true)] {
+        let found = tenancy::within(a, async |tx| imports::of(tx, user, id).await).await?;
+        assert_eq!(found.is_some(), sees);
     }
     let open: Option<bool> = db::query!("SELECT ended_at IS NULL FROM imports")
         .scalar()
@@ -1128,7 +1189,6 @@ async fn an_import_ends_and_its_report_goes(app: Application) -> laravel::Result
 #[laravel::test]
 async fn ten_thousand_files_have_a_report_of_each(app: Application) -> laravel::Result<()> {
     let office = office().await?;
-    let a = office.pair.a.company;
     let maria = &office.pair.both;
     let paths: Vec<String> = (1..=MOST_FILES)
         .map(|n| {

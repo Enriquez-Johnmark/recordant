@@ -400,10 +400,7 @@ fn with_details(
 ) -> laravel::Result<()> {
     let text = text.strip_prefix(csv::MARK).unwrap_or(text);
     let table = match cells(text) {
-        Ok(table) if !text.contains('\0') => table,
-        Ok(_) => {
-            invalid!(details => "This is not a CSV file. In Excel, use “Save as” and choose “CSV UTF-8”.")
-        }
+        Ok(table) => table,
         Err(row) => {
             invalid!(details => format!("A quotation mark that starts on row {row} is never closed."))
         }

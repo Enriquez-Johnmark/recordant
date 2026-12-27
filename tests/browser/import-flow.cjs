@@ -176,7 +176,9 @@ function put(root, name, more = '') {
   await again.waitForFunction(() => document.querySelector('dl dd')?.textContent === '30', null, { timeout: 90000 });
   // Fewer when storage has the bytes of some that the first tab did not finish.
   check(puts > 0 && puts <= 18, `only what was missing was sent: ${puts}`);
-  check(sql(`SELECT count(*) FROM documents d JOIN folders f ON f.id = d.folder_id WHERE f.name = 'Receipts' AND d.status = 'filed'`) === '30', 'each is filed once');
+  check(sql(`SELECT count(DISTINCT d.id) FROM import_files i JOIN uploads u ON u.id = i.upload_id JOIN documents d ON d.id = u.document_id JOIN folders f ON f.id = d.folder_id
+             WHERE i.import_id = '${second}' AND f.name = 'General' AND d.status = 'filed'`) === '30'
+    && sql(`SELECT count(*) FROM documents WHERE title LIKE 'Receipt __'`) === '30', 'each is filed once');
   await again.goto(`${base}/imports`); await again.waitForLoadState('networkidle');
   check(await again.getByRole('main').getByRole('listitem').count() === 2, 'both are listed');
   await both(again, 'imports');
