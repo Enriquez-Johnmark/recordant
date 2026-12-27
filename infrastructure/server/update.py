@@ -58,6 +58,9 @@ def unpacked(s3, bucket, wanted):
     """The folder of the release, fetched if it is not here yet."""
     releases = APP / "releases"
     releases.mkdir(parents=True, exist_ok=True)
+    # Only root changes what is here, whatever this server gives new folders.
+    for one in (APP, releases):
+        one.chmod(0o755)
     name = wanted["release"]
     if not re.fullmatch(r"[0-9a-f]{40}", name):
         sys.exit("update: a release is named after its commit")
@@ -76,6 +79,7 @@ def unpacked(s3, bucket, wanted):
     with tarfile.open(archive) as packed:
         packed.extractall(part, filter="data")
     archive.unlink()
+    run("chmod", "--recursive", "u=rwX,go=rX", part)
     # What the app writes is outside its release, which it cannot change.
     (part / "storage").symlink_to("/var/lib/recordant/storage")
     part.rename(folder)
@@ -90,8 +94,6 @@ def run(*command, **more):
 def main():
     if os.geteuid() != 0:
         sys.exit("update: run it as root")
-    # Whatever started this: only root changes what is made here.
-    os.umask(0o022)
     this = server()
     region = this["REGION"]
     s3 = boto3.client("s3", region_name=region)

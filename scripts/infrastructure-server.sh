@@ -18,6 +18,10 @@ ok() { echo "ok: $1"; }
 wrong() { echo "NOT SO: $1" >&2; exit 1; }
 as_app() { sudo -u recordant "$@"; }
 
+# GitHub gives every user of its machine the runtime folder of its own, which
+# no server has; the worker's programs would look for podman's things there.
+sudo sed -i '/^XDG_/d' /etc/environment
+
 echo "-- a database whose certificate is signed by an authority of its own"
 host=db.recordant.test
 echo "127.0.0.1 $host" | sudo tee -a /etc/hosts > /dev/null
