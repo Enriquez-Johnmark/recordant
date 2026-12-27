@@ -1,0 +1,154 @@
+//! What someone typed, as the words to look for (W4.4, W4.5, D-204). What a
+//! word finds is up to the database's `search_for`, which cuts text up the
+//! same way when it is kept and when it is looked for.
+
+use laravel::str::Ulid;
+
+use super::MOST_WORDS;
+use crate::document_types::DocumentType;
+
+/// One thing every result must have.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Term {
+    pub text: String,
+    /// It was between quotes: these words, in this order.
+    pub exact: bool,
+}
+
+/// Words so common that they tell nothing, in English and Filipino. They are
+/// looked for only when nothing else was typed, or between quotes.
+const EVERYDAY: [&str; 32] = [
+    "a", "an", "and", "ang", "are", "as", "at", "ay", "by", "for", "from", "in", "is", "it", "kay",
+    "mga", "na", "ng", "ni", "o", "of", "on", "or", "para", "sa", "si", "that", "the", "this",
+    "to", "was", "with",
+];
+
+fn is_everyday(word: &str) -> bool {
+    EVERYDAY.contains(&word.to_lowercase().as_str())
+}
+
+/// The words of `text`: those between quotes together, a number written in
+/// groups of three as one, and no everyday words unless they are all there
+/// is.
+#[must_use]
+pub fn terms(text: &str) -> Vec<Term> {
+    let mut all = Vec::new();
+    // Every second piece was between quotes; phones type curly ones.
+    for (piece, part) in text.split(['"', '“', '”']).enumerate() {
+        if piece % 2 == 1 {
+            all.push(Term {
+                text: part.trim().to_owned(),
+                exact: true,
+            });
+        } else {
+            all.extend(
+                in_groups(part)
+                    .into_iter()
+                    .map(|text| Term { text, exact: false }),
+            );
+        }
+    }
+    all.retain(|term| term.text.chars().any(char::is_alphanumeric));
+    let tells = |term: &Term| term.exact || !is_everyday(&term.text);
+    if all.iter().any(tells) {
+        all.retain(tells);
+    }
+    let mut once: Vec<Term> = Vec::new();
+    for term in all {
+        if !once.contains(&term) {
+            once.push(term);
+        }
+    }
+    once.truncate(MOST_WORDS);
+    once
+}
+
+/// The words of `text`, with a TIN typed as `123 456 789 000` in one piece.
+fn in_groups(text: &str) -> Vec<String> {
+    let digits = |word: &str, long: &[usize]| {
+        long.contains(&word.len()) && word.bytes().all(|byte| byte.is_ascii_digit())
+    };
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let mut found = Vec::new();
+    let mut at = 0;
+    while at < words.len() {
+        let three = words[at..]
+            .iter()
+            .take(4)
+            .take_while(|word| digits(word, &[3]))
+            .count();
+        let mut together = if three >= 3 { three } else { 1 };
+        if three == 3 && words.get(at + 3).is_some_and(|word| digits(word, &[5])) {
+            together = 4;
+        }
+        found.push(words[at..at + together].join(" "));
+        at += together;
+    }
+    found
+}
+
+/// Another name of a Document type, found in what was typed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Alias {
+    pub id: Ulid,
+    pub type_name: String,
+    /// As it was typed.
+    pub text: String,
+}
+
+/// The Document type `text` names by another of its names (D-023), such as
+/// "OR" or "2307", with what is left to look for. The longest name wins. One
+/// that is also an everyday word counts only in capitals, alone, or with a
+/// number beside it: "lease or rent" is no receipt.
+pub(super) fn type_named(text: &str, types: &[DocumentType]) -> Option<(Alias, String)> {
+    if text.contains(['"', '“', '”']) {
+        return None;
+    }
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let has_digit = |word: Option<&&str>| {
+        word.is_some_and(|word| word.bytes().any(|byte| byte.is_ascii_digit()))
+    };
+    let mut best: Option<(usize, usize, &DocumentType)> = None;
+    for one in types {
+        for alias in &one.aliases {
+            let parts: Vec<String> = alias.split_whitespace().map(str::to_lowercase).collect();
+            let long = parts.len();
+            if long == 0 || long > words.len() || best.is_some_and(|(_, best, _)| best >= long) {
+                continue;
+            }
+            let at = (0..=words.len() - long).find(|at| {
+                let here = &words[*at..*at + long];
+                let same = here
+                    .iter()
+                    .zip(&parts)
+                    .all(|(word, part)| bare(word).to_lowercase() == *part);
+                let meant = !is_everyday(alias)
+                    || words.len() == 1
+                    || here
+                        .iter()
+                        .all(|word| bare(word) == bare(word).to_uppercase())
+                    || has_digit(words.get(at + long))
+                    || (*at > 0 && has_digit(words.get(at - 1)));
+                same && meant
+            });
+            if let Some(at) = at {
+                best = Some((at, long, one));
+            }
+        }
+    }
+    let (at, long, one) = best?;
+    let left = [&words[..at], &words[at + long..]].concat().join(" ");
+    Some((
+        Alias {
+            id: one.id,
+            type_name: one.name.clone(),
+            text: words[at..at + long].join(" "),
+        },
+        left,
+    ))
+}
+
+/// A word without the dots, colons and the like around it.
+fn bare(word: &str) -> &str {
+    word.trim_matches(|c: char| !c.is_alphanumeric())
+}

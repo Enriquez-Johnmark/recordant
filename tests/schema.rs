@@ -228,7 +228,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "SELECT grantee || ' ' || table_name || ': ' || string_agg(privilege_type, ',' ORDER BY privilege_type) AS v
          FROM information_schema.role_table_grants
          WHERE table_schema = 'public'
-           AND grantee IN ('PUBLIC', 'recordant_app', 'recordant_worker', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain', 'recordant_copy')
+           AND grantee IN ('PUBLIC', 'recordant_app', 'recordant_worker', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain', 'recordant_copy', 'recordant_search')
          GROUP BY grantee, table_name
          ORDER BY 1",
     )
@@ -644,6 +644,30 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ]
     );
 
+    // Search looks words up without asking who may open what (W4.4, D-204),
+    // so its role reads words and keys, and the text of a page it is asked
+    // for by key; no title, no name, and no Folder.
+    let search_columns = strings(
+        "SELECT table_name || '.' || column_name || ': ' || privilege_type AS v
+         FROM information_schema.column_privileges
+         WHERE grantee = 'recordant_search'
+         ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(
+        search_columns,
+        [
+            "documents.company_id: SELECT",
+            "documents.id: SELECT",
+            "documents.words: SELECT",
+            "page_texts.body: SELECT",
+            "page_texts.company_id: SELECT",
+            "page_texts.page: SELECT",
+            "page_texts.version_id: SELECT",
+            "page_texts.words: SELECT"
+        ]
+    );
+
     // The staff console's role (W1.1, D-095): a company's own record, who
     // belongs (counted), file sizes, the preset roles and General Folder of a
     // new company (W2.7, never read back), and its first admin's invitation
@@ -750,6 +774,7 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
          FROM pg_proc p
          JOIN pg_namespace n ON n.oid = p.pronamespace
          WHERE n.nspname = 'public' AND has_function_privilege('recordant_app', p.oid, 'EXECUTE')
+           AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
          ORDER BY 1",
     )
     .await?;
@@ -762,6 +787,9 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "activity_people()",
             "app_company_id()",
             "app_user_visible(bigint)",
+            // How text is cut into words for search (W4.4, D-204), called by the
+            // columns that keep them as whoever writes the row.
+            "bare_numbers(text)",
             "block_changes()",
             // Links the entries this very transaction wrote (W5.1, D-161),
             // and not `chain_entry`, which it calls.
@@ -781,6 +809,8 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "deletion_copied(character varying,character varying)",
             "deletion_waits(timestamp with time zone)",
             "deletions_to_copy()",
+            // Looks words up; src/search/postgres.rs alone may (Semgrep).
+            "documents_with(tsquery[])",
             "file_is_sound(character varying,character varying)",
             "folder_access(bigint)",
             // Why someone can open a Folder, and who can (W2.9, D-154).
@@ -789,13 +819,17 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             // Deletes Security log rows past 2 years, and takes no date (W5.5).
             "forget_old_security_rows()",
             "invitation_company(text)",
+            "joined_numbers(text)",
             // Pure checks a CHECK and a trigger call as the app (W2.3).
             "names_are_tidy(text[],integer)",
+            "page_with_most(character varying[],tsquery[])",
             "people_of_this_company_alone()",
+            "plain_words(text)",
             // Permanent delete of what is in Trash (W2.10, D-155), and not
             // `blank_payloads`, which they call.
             "purge_trashed_document(character varying,boolean)",
             "purge_trashed_version(character varying,boolean)",
+            "search_for(text,boolean)",
             "security_add(character varying,text,bigint,bigint,character varying,character varying,text,inet,text)",
             // Copying it outside: what has no copy yet, and no more (W5.5).
             "security_copy_waits(timestamp with time zone)",
@@ -808,7 +842,12 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "user_company_ids(bigint)",
             // Whether every company of theirs deactivated someone (W7.1).
             "user_is_deactivated(bigint)",
-            "user_is_suspended(bigint)"
+            "user_is_suspended(bigint)",
+            "values_in(jsonb)",
+            "versions_with(tsquery[])",
+            "where_it_stands(character varying)",
+            "words_are_in(tsquery[],integer)",
+            "words_of(text)"
         ]
     );
 
@@ -868,6 +907,7 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
          FROM pg_proc p
          JOIN pg_namespace n ON n.oid = p.pronamespace
          WHERE n.nspname = 'public' AND has_function_privilege('recordant_worker', p.oid, 'EXECUTE')
+           AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e')
          ORDER BY 1",
     )
     .await?;
@@ -877,16 +917,22 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "activity_add(character varying,character varying,bigint,text,text,character varying,jsonb,integer,inet,text,timestamp with time zone)",
             "app_company_id()",
             "app_user_visible(bigint)",
+            // How text is cut into words for search (W4.4, D-204).
+            "bare_numbers(text)",
             "block_changes()",
             "chain_new_entries()",
             "file_is_sound(character varying,character varying)",
             "folder_access(bigint)",
             "folder_access_paths(bigint)",
             "folder_role_paths()",
+            "joined_numbers(text)",
             // Pure checks of what a row holds, called as whoever writes it.
             "names_are_tidy(text[],integer)",
+            "plain_words(text)",
             "text_is_tidy(text,integer)",
-            "type_detail_fits(text,text[],jsonb)"
+            "type_detail_fits(text,text[],jsonb)",
+            "values_in(jsonb)",
+            "words_of(text)"
         ]
     );
 
@@ -930,7 +976,7 @@ async fn roles_have_no_special_powers(_app: Application) -> laravel::Result<()> 
                                         OR (rolcanlogin AND rolname NOT IN ('recordant_app', 'recordant_worker'))
                                    THEN ' TOO POWERFUL' ELSE ' ok' END AS v
          FROM pg_roles
-         WHERE rolname IN ('recordant_app', 'recordant_worker', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain', 'recordant_copy')
+         WHERE rolname IN ('recordant_app', 'recordant_worker', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain', 'recordant_copy', 'recordant_search')
          ORDER BY 1",
     )
     .await?;
@@ -944,6 +990,7 @@ async fn roles_have_no_special_powers(_app: Application) -> laravel::Result<()> 
             "recordant_copy: ok",
             "recordant_lookup: ok",
             "recordant_purge: ok",
+            "recordant_search: ok",
             "recordant_worker: ok"
         ]
     );

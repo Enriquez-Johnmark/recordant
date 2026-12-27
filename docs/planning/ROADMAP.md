@@ -101,9 +101,9 @@ These come from decisions and are not repeated on each item.
 | 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Done: W1.1–W1.12 |
 | 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | Done: W2.1–W2.13 |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | In progress: open since 2026-12-23, on free tools (D-187). What needs real AWS storage, a separate server or staging waits |
-| 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | In progress (W4.1 is built, on free tools, and waits for search; W4.2 and W4.3 are done) |
+| 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | In progress (W4.1 to W4.6 are done, on free tools) |
 | 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1, W5.3, W5.4 and W5.5 are done, and W5.2 but for real storage) |
-| 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | In progress (W6.1 and W6.2 are done, before Stage 3 by the owner's choice; W6.4 is done; W6.3 is built except its search filters, which wait for W4.6) |
+| 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | Done 2026-12-27 (W6.1 to W6.4) |
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice, and W7.4) |
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
 | 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | In progress (W9.2 is done, before Stage 3, by the owner's choice) |
@@ -273,12 +273,12 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
-| [W4.1](#w41--ocr-pipeline) | OCR pipeline | F4.1, F4.2, F4.4, F4.5, F4.11 | W3.4 | Partly done |
+| [W4.1](#w41--ocr-pipeline) | OCR pipeline | F4.1, F4.2, F4.4, F4.5, F4.11 | W3.4 | Done |
 | [W4.2](#w42--page-clean-up-and-page-confidence) | Page clean-up and page confidence | F4.3, F4.8 | W4.1 | Done |
 | [W4.3](#w43--ocr-queue-cap-re-run-and-page-meter) | OCR queue, cap, re-run and page meter | F4.6, F4.7, F4.9, F4.10 | W4.1 | Done |
-| [W4.4](#w44--search-port-and-postgresql-adapter) | Search port and PostgreSQL adapter | F4.13, F4.14 | W4.1, W2.7 | Pending |
-| [W4.5](#w45--identifiers-and-type-aliases) | Identifiers and type aliases | F4.15, F4.16 | W4.4 | Pending |
-| [W4.6](#w46--snippets-filters-and-sorting) | Snippets, filters and sorting | F4.17, F4.18 | W4.4 | Pending |
+| [W4.4](#w44--search-port-and-postgresql-adapter) | Search port and PostgreSQL adapter | F4.13, F4.14 | W4.1, W2.7 | Done |
+| [W4.5](#w45--identifiers-and-type-aliases) | Identifiers and type aliases | F4.15, F4.16 | W4.4 | Done |
+| [W4.6](#w46--snippets-filters-and-sorting) | Snippets, filters and sorting | F4.17, F4.18 | W4.4 | Done |
 | [W4.7](#w47--search-privacy-and-measurements) | Search privacy and measurements | F4.19, F4.20 | W4.4 | Pending |
 | [W4.8](#w48--ocr-benchmark-and-search-and-leak-test) | OCR benchmark and search-and-leak test | F4.12, F4.21 | W4.3, W4.6, CT-10 | Pending |
 
@@ -299,7 +299,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 |---|---|---|---|---|
 | [W6.1](#w61--contacts) | Contacts | F6.1 | W1.2 | Done |
 | [W6.2](#w62--projects) | Projects | F6.2 | W6.1 | Done |
-| [W6.3](#w63--labelled-links) | Labelled Links | F6.3, F6.5, F6.6 | W6.2, W3.7 | Partly done |
+| [W6.3](#w63--labelled-links) | Labelled Links | F6.3, F6.5, F6.6 | W6.2, W3.7 | Done |
 | [W6.4](#w64--contact-and-project-pages) | Contact and Project pages | F6.4, F6.7, F6.8 | W6.3, W2.9 | Done |
 
 ### Stage 7 — Admin, export, backup and operations → Gate A
@@ -1312,7 +1312,7 @@ The reading engine is PaddleOCR, on our own servers (D-185, D-201). Docling join
 
 #### W4.1 — OCR pipeline
 
-**Status:** Partly done (built; the first box waits for search, W4.4) · **Features:** F4.1, F4.2, F4.4, F4.5, F4.11 · **Decisions:** D-026, D-031, D-044, D-049, D-185, D-201 · **Depends on:** W3.4
+**Status:** Done 2026-12-27 (D-201) · **Features:** F4.1, F4.2, F4.4, F4.5, F4.11 · **Decisions:** D-026, D-031, D-044, D-049, D-185, D-201 · **Depends on:** W3.4
 
 **Objective:** Read the text of every scan and photo on our own servers, without changing the Original file.
 
@@ -1324,7 +1324,7 @@ The reading engine is PaddleOCR, on our own servers (D-185, D-201). Docling join
 - No cloud OCR: documents never leave our servers for reading.
 
 **Acceptance criteria**
-- [ ] A scanned Filipino and English page is searchable after processing. *(Both are read and their text is kept; nothing searches it before W4.4, which ticks this.)*
+- [x] A scanned Filipino and English page is searchable after processing (`what_was_read_is_found`).
 - [x] A text PDF skips OCR (checked in the job record: each page says whether its words are the file's or a picture's) (`a_scanned_page_is_read_and_the_file_stays`).
 - [x] The Original file's hash is unchanged after OCR (`a_scanned_page_is_read_and_the_file_stays`).
 - [x] A signed scan's text goes in a sidecar and the signed PDF keeps its hash, with real OCR (from W2.11, D-159). The sidecar is the database (D-201) (`a_signed_scan_keeps_its_every_byte`).
@@ -1368,7 +1368,7 @@ The reading engine is PaddleOCR, on our own servers (D-185, D-201). Docling join
 
 #### W4.4 — Search port and PostgreSQL adapter
 
-**Status:** Pending · **Features:** F4.13, F4.14 · **Decisions:** D-064, D-065, D-121 · **Depends on:** W4.1, W2.7
+**Status:** Done 2026-12-27 (D-204) · **Features:** F4.13, F4.14 · **Decisions:** D-064, D-065, D-121, D-204 · **Depends on:** W4.1, W2.7
 
 **Objective:** One search interface with the access filter inside the query, so search can never show more than the user may open.
 
@@ -1378,39 +1378,45 @@ The reading engine is PaddleOCR, on our own servers (D-185, D-201). Docling join
 - Coverage by access: View sees details and Official text; Contribute and Manage also see Drafts; encrypted files are found by details only.
 
 **Acceptance criteria**
-- [ ] A word that appears only in a Draft is found by a Contribute holder and not by a View holder.
-- [ ] Facet counts equal the number of results the user can open.
-- [ ] The contract tests run against the PostgreSQL adapter in continuous integration.
+- [x] A word that appears only in a Draft is found by a Contribute holder and not by a View holder (`a_word_in_a_draft_is_for_those_who_contribute`).
+- [x] Facet counts equal the number of results the user can open (`the_counts_are_what_the_person_can_open`).
+- [x] The contract tests run against the PostgreSQL adapter in continuous integration (`tests/search.rs`, `what_is_closed_looks_like_what_is_nowhere` among them).
 
-**Tests:** contract tests; leak tests.
+**Built:** `src/search.rs` is the one way in, and `Engine` is what another search engine would implement; `src/search/postgres.rs` is today's. Migration 0060 keeps the words beside the details and the pages, so a change shows at once.
+
+**Tests:** `tests/search.rs` (the contract, leaks among it), `tests/search_page.rs`, `tests/schema.rs`; `scripts/large-database.sh` for its speed with 100,000 Documents.
 
 #### W4.5 — Identifiers and type aliases
 
-**Status:** Pending · **Features:** F4.15, F4.16 · **Decisions:** D-023, D-066 · **Depends on:** W4.4
+**Status:** Done 2026-12-27 (D-204) · **Features:** F4.15, F4.16 · **Decisions:** D-023, D-066, D-204 · **Depends on:** W4.4
 
 **Objective:** People find Documents by the numbers they actually type.
 
 **Scope:** TINs and invoice and receipt numbers normalised from details and OCR text, found with or without dashes or spaces; "OR" and "2307" become Document type filters.
 
 **Acceptance criteria**
-- [ ] `123-456-789-000` and `123456789000` find the same Document.
-- [ ] Searching "OR" filters to Payment Receipts.
+- [x] `123-456-789-000` and `123456789000` find the same Document (`numbers_are_found_with_or_without_dashes`).
+- [x] Searching "OR" filters to Payment Receipts (`another_name_of_a_type_chooses_it`).
 
-**Tests:** search tests.
+**Built:** numbers in groups are kept a second time as one word, in the same index, instead of in a table of their own (D-204).
+
+**Tests:** `tests/search.rs`.
 
 #### W4.6 — Snippets, filters and sorting
 
-**Status:** Pending · **Features:** F4.17, F4.18 · **Decisions:** D-071, R20 5.9 · **Depends on:** W4.4
+**Status:** Done 2026-12-27 (D-204) · **Features:** F4.17, F4.18 · **Decisions:** D-071, D-204, R20 5.9 · **Depends on:** W4.4
 
 **Objective:** Results show where the words are, and can be narrowed.
 
 **Scope:** snippets built in our code from per-page text, with page numbers; filters for Document type, Folder, dates, amount and status (Contact and Project filters arrive with W6.3).
 
 **Acceptance criteria**
-- [ ] A snippet shows the matching words and the page number.
-- [ ] Each filter narrows results correctly and combines with the others.
+- [x] A snippet shows the matching words and the page number (`a_search_is_answered_on_its_page`).
+- [x] Each filter narrows results correctly and combines with the others (`each_filter_narrows_the_results`).
 
-**Tests:** search tests.
+**Built:** the Search page (`resources/js/pages/Search.tsx`), in the menu for everyone, with the Contact and Project filters of W6.3.
+
+**Tests:** `tests/search.rs`, `tests/search_page.rs`, the unit tests in `src/search/snippets.rs`; `resources/js/lib/search.test.ts`; `tests/browser/search-flow.cjs`.
 
 #### W4.7 — Search privacy and measurements
 
@@ -1589,7 +1595,7 @@ Goal: Documents connected to clients and projects without copies. **Ends with:**
 
 #### W6.3 — Labelled Links
 
-**Status:** Partly done (built before Stage 3; only the search filters wait, for W4.6) · **Features:** F6.3, F6.5, F6.6 · **Decisions:** D-019, D-069, D-120, D-179 · **Depends on:** W6.2, W3.7
+**Status:** Done 2026-12-27 (D-179; its search filters came with W4.6) · **Features:** F6.3, F6.5, F6.6 · **Decisions:** D-019, D-069, D-120, D-179 · **Depends on:** W6.2, W3.7
 
 **Objective:** One Document can belong to many Contacts and Projects without copies.
 
@@ -1603,7 +1609,7 @@ Goal: Documents connected to clients and projects without copies. **Ends with:**
 **Acceptance criteria**
 - [x] One Document linked to three Contacts is stored once. Test: `one_document_belongs_to_three_contacts_and_a_project_and_is_kept_once`.
 - [x] Deleting a Project leaves its Documents in place, with the Link shown as deleted. Test: `deleting_a_contact_or_project_leaves_the_document_and_marks_the_link`.
-- [ ] Search can filter by Contact and Project. (Waits for search, W4.6.)
+- [x] Search can filter by Contact and Project (from W4.6). Test: `each_filter_narrows_the_results`.
 
 **Built:** Links on the Document page and in the filing panel, up to 50 on a Document and 10 while filing; `/link-types`, where an admin adds, renames, retires and brings back the company's types, beside Document types; seven types to start with; and `/projects/find`, which gives Projects to choose from by part of a name or code (`src/links.rs`; migrations 0045 and 0047). `resources/js/components/record-picker.tsx` is the picker that Contacts and Projects share.
 
@@ -3072,7 +3078,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 - [ ] Staging deploys automatically from green `main`, with smoke tests.
 - [ ] Rollback tried on staging and recorded.
 - [ ] Error tracking and health checks running, checked to contain no document content.
-- [x] Response-time budgets in CI: every main page answers within a second with 100,000 Documents, weekly and when what it reads changes (`scripts/large-database.sh`, D-174). Search joins it with W4.4.
+- [x] Response-time budgets in CI: every main page answers within a second with 100,000 Documents, weekly and when what it reads changes (`scripts/large-database.sh`, D-174). Search is in it since W4.4 (D-204); three words that are on every page of every file may take three seconds there.
 - [ ] Release checklist written ([RELEASING.md](../../RELEASING.md)) and used for the Gate A release.
 
 **Tests:** smoke tests; rollback record; performance checks.

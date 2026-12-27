@@ -5,8 +5,8 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     account, activity, auth, authenticator, company_settings, console, contacts, document_types,
     documents, folders, home, inbox, invitations, link_types, links, passkeys, passwords, people,
-    projects, reentry, relations, roles, saved_filters, scanning, switching, trash, uploads,
-    verification, versions,
+    projects, reentry, relations, roles, saved_filters, scanning, search, switching, trash,
+    uploads, verification, versions,
 };
 use crate::http::middleware::{
     end_long_sessions, read_only_while_leaving, refuse_other_companies_tabs, require_staff,
@@ -176,6 +176,8 @@ pub fn routes(route: &mut Router) {
                     route.post("/link-types/{type}/retired", link_types::retire);
                     // The Folder a sensitivity label suggests (W2.6, D-157).
                     route.post("/suggested-folders", document_types::suggest_folder);
+                    route.get("/search", search::index);
+                    route.post("/search", search::store);
                     route.get("/contacts", contacts::index);
                     route.post("/contacts", contacts::store);
                     route.get("/contacts/find", contacts::find);

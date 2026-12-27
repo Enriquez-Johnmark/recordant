@@ -16,9 +16,17 @@ const out = process.argv[2];
 // one plan for any values: each page is opened often enough to meet both.
 const TIMES = 12;
 const SLOWEST_MS = 1000;
-// Looking for words anywhere in a title reads every title until there is a
-// search index (W4.4), and is held to the time alone.
-const READS_ALL = '/related?text=';
+// Looking for words anywhere in a title reads every title, and a search for
+// a common word, or for none, goes through every Document once: these are
+// held to the time alone. One for a rare word reads only what has it (W4.4,
+// D-204).
+const EVERYWHERE = { text: 'lease renewed year' };
+// Three words that are on every page of every file are the worst a search can
+// be asked: PostgreSQL goes through all the pages for each. D-064 moves Search
+// to an engine of its own once one search in twenty takes over 1.5 seconds;
+// here it may take twice that, on a machine that also writes every plan down.
+const SLOWEST_SEARCH_MS = 3000;
+const readsAll = (address, form) => address.includes('/related?text=') || (form && !form.text?.startsWith('scan-'));
 
 const documents = Number(ask(`SELECT count(*) FROM documents WHERE company_id = '01KCCM${'1'.padStart(20, '0')}' AND status = 'filed'`));
 // In a small table, reading all of it is the right plan.
@@ -31,8 +39,8 @@ const shared = ask(`SELECT a.folder_id FROM users u, LATERAL folder_access(u.id)
                     WHERE u.email = 'person4@large.test' AND a.level_rank > 1 GROUP BY 1 ORDER BY count(*) DESC LIMIT 1`);
 const sharedDocument = ask(`SELECT id FROM documents WHERE folder_id = '${shared}' AND trashed_at IS NULL ORDER BY id LIMIT 1`);
 
-/** [address, what must be in the answer, so that an empty page is no pass]. */
-const everyone = (folder, document) => [
+/** [address, what must be in the answer, so that an empty page is no pass, and the form to send it, if any]. */
+const everyone = (folder, document, rare) => [
   ['/inbox', 'waiting.pdf'],
   [`/folders?folder=${folder}`, '"title":'],
   [`/folders?folder=${folder}&page=3`, '"title":'],
@@ -53,10 +61,18 @@ const everyone = (folder, document) => [
   [`/projects/${id('PR', 7)}`, 'Works at Lot 7'],
   [`/projects/${id('PR', 5)}`, '"link_types":"'],
   ['/account', 'Person'],
+  ['/search', '"answer":null'],
+  // One file says it, by its number with and without dashes; one title in
+  // six has the word; and every file says these.
+  ['/search', '"documents":[{', { text: `scan-${rare}` }],
+  ['/search', '"documents":[{', { text: 'permit', sort: 'oldest', dated_from: '2021-01-01' }],
+  ['/search', '"documents":[{', EVERYWHERE],
+  ['/search', '"documents":[{', { ...EVERYWHERE, page: '40', status: 'official' }],
+  ['/search', '"documents":[{', { type, sort: 'title' }],
 ];
 const readers = {
   'person1@large.test': [
-    ...everyone(long, id('DC', 20)),
+    ...everyone(long, id('DC', 20), 20),
     [`/folders?folder=${long}&type=${type}`, '"title":'],
     [`/folders?folder=${long}&type=${ranged}&value_from=2025-02-01&value_to=2026-10-31`, '"title":'],
     [`/folders?folder=${long}&tab=access`, 'Person'],
@@ -74,7 +90,7 @@ const readers = {
     ['/link-types', 'Contract of'],
     ['/company-settings', 'Dela Cruz'],
   ],
-  'person4@large.test': everyone(shared, sharedDocument).filter(([address]) => address !== '/inbox' && !address.includes('page=3')),
+  'person4@large.test': everyone(shared, sharedDocument, Number(sharedDocument.slice(-9))).filter(([address]) => address !== '/inbox' && !address.includes('page=3')),
 };
 
 /** The plans PostgreSQL has written since the last call. */
@@ -121,17 +137,20 @@ function readings(node, found = []) {
   const report = ['| Who | Page | Slowest | Queries | Most rows read of a large table |', '|---|---|---|---|---|'];
   const kept = [];
   for (const [email, pages] of Object.entries(readers)) {
-    const { request } = await signIn(browser, email);
+    const context = await signIn(browser, email);
+    const { request } = context;
+    const token = async () => decodeURIComponent((await context.cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN').value);
     const who = email === 'person1@large.test' ? 'Admin' : 'Team';
-    for (const [address, wanted] of pages) {
+    for (const [address, wanted, form] of pages) {
       await plans();
       const times = [];
       for (let time = 0; time < TIMES; time++) {
+        const headers = form && { 'x-xsrf-token': await token() };
         const from = performance.now();
-        const answer = await request.get(`${base}${address}`, { maxRedirects: 0 });
+        const answer = form ? await request.post(`${base}${address}`, { form, headers, maxRedirects: 0 }) : await request.get(`${base}${address}`, { maxRedirects: 0 });
         const body = (await answer.text()).replaceAll('&quot;', '"');
         times.push(performance.now() - from);
-        if (answer.status() !== 200 || !body.includes(wanted)) throw new Error(`${address} as ${email} answered ${answer.status()} without ${wanted}`);
+        if (answer.status() !== 200 || !body.includes(wanted)) throw new Error(`${address} ${form ? JSON.stringify(form) : ''} as ${email} answered ${answer.status()} without ${wanted}`);
       }
       const ran = await plans();
       if (ran.length === 0) throw new Error(`no plan was logged for ${address}`);
@@ -141,12 +160,12 @@ function readings(node, found = []) {
       const usual = times.slice(1).sort((a, b) => a - b)[Math.floor((TIMES - 1) / 2)];
       // One opening held up by something else, or a page that is slow?
       if (slowest > 2 * usual && slowest - usual > 200) console.log(`  ${new Date().toISOString()} one opening of the next took ${Math.round(slowest)} ms, most ${Math.round(usual)} ms`);
-      const shown = address.replace(/01[0-9A-Z]{24}/g, '…');
+      const shown = `${address}${form ? ` ${JSON.stringify(form)}` : ''}`.replace(/01[0-9A-Z]{24}/g, '…');
       report.push(`| ${who} | \`${shown}\` | ${Math.round(slowest)} ms | ${Math.round(ran.length / TIMES)} | ${worst ? `${worst.rows.toLocaleString('en')} of \`${worst.table}\` (${worst.how})` : 'none'} |`);
       console.log(`${who} ${shown}: ${Math.round(slowest)} ms, ${worst ? `${worst.rows} rows of ${worst.table} by ${worst.how}` : 'no large table'}`);
       if (worst) kept.push({ who, address, ...worst });
-      if (slowest > SLOWEST_MS) faults.push(`${who} ${address} took ${Math.round(slowest)} ms (most openings ${Math.round(usual)} ms)`);
-      if (worst && worst.rows > MOST_ROWS && !address.includes(READS_ALL)) faults.push(`${who} ${address} read ${worst.rows} rows of ${worst.table} (${worst.how})`);
+      if (slowest > (form?.text === EVERYWHERE.text ? SLOWEST_SEARCH_MS : SLOWEST_MS)) faults.push(`${who} ${shown} took ${Math.round(slowest)} ms (most openings ${Math.round(usual)} ms)`);
+      if (worst && worst.rows > MOST_ROWS && !readsAll(address, form)) faults.push(`${who} ${shown} read ${worst.rows} rows of ${worst.table} (${worst.how})`);
     }
   }
   await browser.close();

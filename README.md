@@ -161,7 +161,7 @@ Set `TRUSTED_PROXIES` to the load balancer's addresses: the sign-in limits and b
 REQUIRE_STORAGE=1 REQUIRE_TOOLS=1 REQUIRE_ANTIVIRUS=1 cargo test --locked
 ```
 
-779 Rust tests, 133 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
+796 Rust tests, 138 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -263,6 +263,12 @@ The Folder list check (W2.13) adds Finance with 57 Documents, a Staff colleague 
 
 ```bash
 node tests/browser/folder-list-flow.cjs /tmp/recordant-folder-list
+```
+
+The Search check (W4.6) adds Documents whose files have been read, some of them closed to a Staff colleague, with `psql`. The colleague finds a word in a scan with its page, a TIN without its dashes and "2307" as a type, narrows by type, Folder and date, turns the page and goes Back; a word that is only in a closed file finds nothing, like one that is nowhere, and no address holds what was typed. The page is checked on a phone. It needs the demo seed on a fresh database:
+
+```bash
+node tests/browser/search-flow.cjs /tmp/recordant-search
 ```
 
 The saved filters check (W2.12) adds Finance with three Documents, a Staff colleague and a Viewer, with `psql`. The colleague opens the built-in filters, saves one of his own, renames it, shares it after reading who will see what, puts another list in its place and deletes it; the Viewer uses the shared one, cannot change it, and keeps one nobody else sees. The page is checked on a phone. It needs the demo seed on a fresh database:
@@ -405,6 +411,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/quarantine.rs`, `src/console/uploads.rs` | What did not pass the checks (W3.3, D-193): held for an admin, refused, or released by us with `upload:release <company> <upload> --reason "…"` |
 | `src/duplicates.rs` | The same file twice in a company (W3.8, D-194): stored once, and in the Inbox a choice to use the one that is there |
 | `src/reading.rs`, `src/jobs/read_version.rs`, `src/console/text.rs`, `containers/reader/` | Reads the text of every file, page by page, for search (W4.1, D-201): `text:catch-up [company]`, every night, sends what nobody read |
+| `src/search.rs`, `src/search/`, `src/http/handlers/search.rs` | Search (W4.4 to W4.6, D-204): the Documents a person may open whose details, or the text of whose files, hold every word they typed. PostgreSQL looks the words up (`database/sql/0060_search.sql`) |
 | `src/fixity.rs`, `src/jobs/check_files.rs`, `src/console/fixity.rs` | Whether each stored file is still what was stored (W5.3, D-196): `fixity:check [company] [--all]` every night, `fixity:watch` every hour, `fixity:report [company]`; [what to do when one is not](docs/planning/FIXITY-PROCEDURE.md) |
 | `src/alerts.rs` | The emails to us when files wait, or the virus scanner is silent or has old signatures (W3.3) |
 | `src/http/middleware/headers.rs` | What every answer tells the browser to refuse (Q6, D-170): scripts that are not ours, sending to other sites, frames, and keeping a copy |

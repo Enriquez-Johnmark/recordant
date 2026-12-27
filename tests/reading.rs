@@ -5,9 +5,10 @@ mod support;
 
 use app::jobs::{ReadMissing, ReadVersion};
 use app::reading::{self, How, Turn};
+use app::search::Postgres;
 use app::storage::Marks;
 use app::tenancy;
-use app::testing::look_alike;
+use app::testing::{fixtures, look_alike};
 use app::tools::Tools;
 use laravel::db;
 use laravel::queue;
@@ -17,6 +18,7 @@ use support::arriving::{scan, sent};
 use support::reading::{
     AN_HOUR, pages, progress, read, read_whole, sample, storage, tools, version_of,
 };
+use support::search::titles;
 use support::storage::{app_with_storage, configure_with_storage, storage_running};
 use support::tools::tools_ready;
 use tempfile::TempDir;
@@ -95,6 +97,35 @@ async fn a_scanned_page_is_read_and_the_file_stays(_app: Application) -> laravel
     let again = reading::read(&storage(), &none, of, AN_HOUR).await?;
     assert_eq!(again, Turn::Over);
     assert_eq!(self::pages(version).await?.len(), 3);
+    Ok(())
+}
+
+/// What was read is found by search, a scan in Filipino and one in English
+/// alike (W4.4, D-204).
+#[laravel::test(app = app_with_storage)]
+async fn what_was_read_is_found(_app: Application) -> laravel::Result<()> {
+    if !storage_running() || !tools_ready() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    let (company, maria) = (pair.a.company, pair.both.id);
+    let general = fixtures::folder(company, None, "Scans", false).await?;
+    for (title, file, typed) in [
+        ("Kasunduan", "reading/scan.jpg", "dalawang deposito"),
+        ("Bill", "reading/invoice-straight.jpg", "cement 29,400"),
+    ] {
+        let version = version_of(&pair, &sample(file), "image/jpeg", Marks::clean(None)).await?;
+        db::query!(
+            "UPDATE documents SET title = {title}, status = 'filed', filed_at = now(), filed_by = {maria}, folder_id = {general}
+             WHERE id = (SELECT document_id FROM versions WHERE id = {version})"
+        )
+        .update()
+        .await?;
+        let nothing = titles(&Postgres, company, maria, typed).await?;
+        assert_eq!(nothing, [""; 0], "before it is read");
+        read(&pair, version).await?;
+        assert_eq!(titles(&Postgres, company, maria, typed).await?, [title]);
+    }
     Ok(())
 }
 

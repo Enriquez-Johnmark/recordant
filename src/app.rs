@@ -25,6 +25,11 @@ pub fn configure() -> ApplicationBuilder {
         .with_routing(|routing, _| {
             routing.web(routes::web::routes);
         })
+        .with_errors(|errors, _| {
+            // What someone searches for is kept nowhere, also when the form
+            // it came in is refused (D-067, D-204).
+            errors.dont_flash(["text"]);
+        })
         .with_middleware(|middleware, config| {
             // The balancer's word for who is asking, and no one else's (Q6,
             // D-177).

@@ -118,7 +118,8 @@ rules:
       (src/trash.rs, W2.10, which joins folder_access() itself: everywhere
       else a trashed Document is a 404) and a company's export of all its
       records (src/export.rs, D-181, which our operator runs for one of its
-      admins and no page reaches) read documents directly.
+      admins and no page reaches) read documents directly, and search
+      (src/search/postgres.rs, D-204), whose one query joins folder_access().
     paths:
       include: ["/src/"]
       exclude:
@@ -128,9 +129,23 @@ rules:
         - "/src/activity.rs"
         - "/src/http/handlers/inbox.rs"
         - "/src/jobs/"
+        - "/src/search/postgres.rs"
         - "/src/trash.rs"
         - "/src/testing.rs"
     pattern-regex: '(?i)\b(from|join)\s+documents\b'
+
+  - id: recordant.words-only-looked-up-by-search
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      The database's functions that look words up (documents_with,
+      versions_with, page_with_most) see every Folder of the company, and ask
+      nobody what they may open (W4.4, D-204). Only src/search/postgres.rs
+      calls them, whose query keeps what the person can open and no more.
+    paths:
+      include: ["/src/"]
+      exclude: ["/src/search/postgres.rs"]
+    pattern-regex: '(?i)\b(documents_with|versions_with|words_are_in|page_with_most)\s*\('
 
   - id: recordant.text-only-through-its-reader
     languages: [rust]

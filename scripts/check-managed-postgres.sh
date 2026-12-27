@@ -74,7 +74,7 @@ admin -c "CREATE ROLE $PROVISIONER LOGIN CREATEROLE CREATEDB PASSWORD '$PROVISIO
 # give the administrator the hold on them that it has on those it creates.
 admin <<SQL
 SELECT format('GRANT %I TO $PROVISIONER WITH ADMIN TRUE, INHERIT FALSE, SET FALSE', rolname) FROM pg_roles
-WHERE rolname IN ('recordant_app', 'recordant_worker', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain', 'recordant_copy') \gexec
+WHERE rolname IN ('recordant_app', 'recordant_worker', 'recordant_purge', 'recordant_lookup', 'recordant_console', 'recordant_chain', 'recordant_copy', 'recordant_search') \gexec
 SQL
 provisioner -c "CREATE ROLE $OWNER LOGIN PASSWORD '$OWNER'"
 provision() { provisioner -v owner="$OWNER" -v database="$DB" -f database/provision.sql >/dev/null; }
@@ -156,6 +156,11 @@ BEGIN
         WHERE p.proname IN ('chain_text', 'chain_entry', 'chain_new_entries')
           AND r.rolname = 'recordant_chain') <> 3 THEN
         RAISE EXCEPTION 'the hash chain functions are not all owned by recordant_chain';
+    END IF;
+    IF (SELECT count(*) FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
+        WHERE p.proname IN ('documents_with', 'versions_with', 'words_are_in', 'page_with_most')
+          AND r.rolname = 'recordant_search') <> 4 THEN
+        RAISE EXCEPTION 'the functions that look words up are not all owned by recordant_search';
     END IF;
     IF (SELECT r.rolname FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
         WHERE p.proname = 'activity_people') IS DISTINCT FROM 'recordant_lookup' THEN
@@ -250,6 +255,7 @@ refused_as_app "permission denied to set role" "SET ROLE $OWNER"
 refused_as_app "permission denied to set role" "SET ROLE recordant_console"
 refused_as_app "permission denied to set role" "SET ROLE recordant_chain"
 refused_as_app "permission denied to set role" "SET ROLE recordant_copy"
+refused_as_app "permission denied to set role" "SET ROLE recordant_search"
 refused_as_app "permission denied to set role" "SET ROLE recordant_purge"
 refused_as_app "must be owner of table" "ALTER TABLE memberships NO FORCE ROW LEVEL SECURITY"
 refused_as_app "permission denied for table companies" "INSERT INTO companies (id, name, slug) VALUES ('01KC0000000000000000000XYZ', 'x', 'x')"

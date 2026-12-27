@@ -1,5 +1,5 @@
 import { usePage } from '@inertiajs/react';
-import { Activity, BookUser, BriefcaseBusiness, CalendarClock, CircleUserRound, FileStack, FolderTree, Inbox, Settings, Trash2, Users } from 'lucide-react';
+import { Activity, BookUser, BriefcaseBusiness, CalendarClock, CircleUserRound, FileStack, FolderTree, Inbox, Search, Settings, Trash2, Users } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import { toast } from 'sonner';
 import { useProjectWord } from '@/components/project-parts';
@@ -12,6 +12,7 @@ import type { SharedProps } from '@/types';
 // person may use, are listed; People is for company admins (W1.4, D-145).
 // Folders is for everyone: each sees the Folders they can open (W2.7), and
 // a filed Document's page is reached from there (W2.13).
+// So is Search, which finds what each can open (W4.6, D-204).
 // So is Contacts (W6.1, D-163): who may change them is up to the page.
 // So is Projects (W6.2, D-164), by the company's own word for them.
 // So is Trash: each sees what they may restore (W2.10, D-155).
@@ -21,6 +22,7 @@ import type { SharedProps } from '@/types';
 // switches company for someone in several (W1.5, D-146).
 const inbox = { label: 'Inbox', href: '/inbox', icon: Inbox, also: '/scanning' };
 const folders = { label: 'Folders', href: '/folders', icon: FolderTree, also: '/documents' };
+const search = { label: 'Search', href: '/search', icon: Search };
 const contacts = { label: 'Contacts', href: '/contacts', icon: BookUser };
 const trash = { label: 'Trash', href: '/trash', icon: Trash2 };
 const people = { label: 'People', href: '/people', icon: Users, also: '/roles' };
@@ -50,8 +52,8 @@ export default function CompanyLayout({ bleed = false, children }: { bleed?: boo
     const { many } = useProjectWord();
     const projects = { label: many, href: '/projects', icon: BriefcaseBusiness };
     const sections = auth.can.admin
-        ? [inbox, folders, contacts, projects, trash, people, documentTypes, activity, settings, account]
-        : [inbox, folders, contacts, projects, trash, account];
+        ? [inbox, folders, search, contacts, projects, trash, people, documentTypes, activity, settings, account]
+        : [inbox, folders, search, contacts, projects, trash, account];
     return (
         <ShellLayout company={auth.company} label="Recordant" sections={sections} bleed={bleed}
             notice={auth.company?.readable_until && <Leaving company={auth.company.name} until={auth.company.readable_until} />}>

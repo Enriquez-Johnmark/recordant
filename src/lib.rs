@@ -48,6 +48,7 @@ pub mod relations;
 pub mod roles;
 pub mod routes;
 pub mod saved_filters;
+pub mod search;
 pub mod security;
 pub mod sensitivity;
 pub mod serving;

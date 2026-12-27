@@ -50,6 +50,11 @@ CRITICAL = {
     # Whether stored files stay as they were (W5.3), measured 2026-12-27.
     "src/fixity.rs": 98.0,
     "src/reading.rs": 95.0,
+    # Search (W4.4 to W4.6), measured 2026-12-27.
+    "src/search.rs": 95.0,
+    "src/search/postgres.rs": 95.0,
+    "src/search/snippets.rs": 95.0,
+    "src/search/words.rs": 95.0,
     "src/jobs/check_files.rs": 95.0,
     # The uncovered lines map errors from the TOTP and QR libraries that
     # cannot be triggered from outside; corrupt secrets are tested.

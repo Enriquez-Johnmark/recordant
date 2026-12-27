@@ -342,6 +342,17 @@ pub async fn choices(tx: &mut Transaction<'_>, text: &str) -> laravel::Result<Ve
     .await
 }
 
+/// The name of one of the company's Projects, deleted or not.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn name_of(tx: &mut Transaction<'_>, id: Ulid) -> laravel::Result<Option<String>> {
+    db::query!(tx, "SELECT name FROM projects WHERE id = {id}")
+        .scalar()
+        .await
+}
+
 /// One Project, for its page.
 #[derive(Debug, Serialize)]
 pub struct Project {

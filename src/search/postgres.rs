@@ -1,0 +1,265 @@
+//! Search by PostgreSQL's own full-text search (W4.4, D-121, D-204).
+
+use laravel::db::{self, Transaction};
+use laravel::str::Ulid;
+use serde_json::json;
+
+use super::{Count, Engine, Hit, PER_PAGE, Results, Term, Text, Wanted};
+use crate::access::Level;
+use crate::details;
+
+/// The database holds the words (`database/sql/0060_search.sql`), so there is
+/// nothing to keep in step.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Postgres;
+
+#[derive(db::FromRow)]
+struct Row {
+    #[db(json)]
+    hits: Vec<Hit>,
+    total: i64,
+    #[db(json)]
+    types: Vec<Count>,
+    #[db(json)]
+    folders: Vec<Count>,
+}
+
+/// The most rows a search counts on, before it takes a word to be a common
+/// one, for which PostgreSQL plans another way.
+const FEW: i32 = 2000;
+
+/// What the words come to, which the search itself is planned for: with
+/// words that are rare it goes from one row to the next, and with common
+/// ones through all of them once.
+#[derive(db::FromRow)]
+struct Read {
+    /// As the database compares them; text that holds no word is not here.
+    #[db(json)]
+    words: serde_json::Value,
+    /// A bit for each word.
+    mask: i32,
+    /// The Document types with one of them in their name, and which.
+    #[db(json)]
+    types: serde_json::Value,
+    /// Whether one of those has them all.
+    in_a_type: bool,
+    /// How many rows have one, counted until there are [`FEW`].
+    about: i32,
+}
+
+impl Read {
+    /// More than there are, though someone adds some at this moment; none
+    /// for a common word.
+    fn at_most(&self) -> Option<i64> {
+        (self.about < FEW).then_some(i64::from(self.about) * 2 + 100)
+    }
+}
+
+/// The words as the database reads them.
+fn typed(terms: &[Term]) -> serde_json::Value {
+    terms
+        .iter()
+        .map(|term| json!({ "text": term.text, "exact": term.exact }))
+        .collect()
+}
+
+impl Engine for Postgres {
+    async fn find(
+        &self,
+        tx: &mut Transaction<'_>,
+        user: i64,
+        wanted: &Wanted,
+    ) -> laravel::Result<Results> {
+        let terms = typed(&wanted.terms);
+        let folders = wanted.folders.as_ref().map(|folders| json!(folders));
+        let today = details::today()?;
+        let drafts_from = Level::Contribute.rank();
+        let status = wanted.status.map(super::Status::name);
+        let sort = wanted.sort.name();
+        let (least, most) = (&wanted.amount_from, &wanted.amount_to);
+        let skip = (wanted.page - 1) * PER_PAGE;
+        let read = db::query!(
+            tx,
+            "WITH typed AS MATERIALIZED (
+                 SELECT word, row_number() OVER (ORDER BY place)::integer - 1 AS bit
+                 FROM (SELECT search_for(t.value ->> 'text', (t.value ->> 'exact')::boolean) AS word, t.place
+                       FROM jsonb_array_elements({terms}::jsonb) WITH ORDINALITY AS t (value, place)) t
+                 WHERE word IS NOT NULL
+             ),
+             words AS MATERIALIZED (
+                 SELECT coalesce(array_agg(word ORDER BY bit), ARRAY[]::tsquery[]) AS every, (1 << count(*)::integer) - 1 AS mask FROM typed
+             ),
+             in_type AS MATERIALIZED (
+                 SELECT o.id, bit_or(1 << t.bit) AS mask
+                 FROM document_types o
+                 JOIN typed t ON words_of(o.name) @@ t.word
+                 GROUP BY o.id
+             )
+             SELECT to_jsonb(every::text[]) AS words, mask,
+                    coalesce((SELECT jsonb_agg(jsonb_build_object('id', id, 'mask', mask)) FROM in_type), '[]') AS types,
+                    EXISTS (SELECT 1 FROM in_type WHERE in_type.mask = words.mask) AS in_a_type,
+                    words_are_in(every, {FEW}) AS about
+             FROM words"
+        )
+        .select_one_as::<Read>()
+        .await?;
+        let Some(read) = read else {
+            return Ok(Results::default());
+        };
+        let (words, types, mask) = (&read.words, &read.types, read.mask);
+        let (in_a_type, at_most) = (read.in_a_type, read.at_most());
+        let all = mask == 0 || at_most.is_none();
+        let row = db::query!(
+            tx,
+            "WITH a AS MATERIALIZED (SELECT folder_id, level_rank FROM folder_access({user})),
+             words AS MATERIALIZED (
+                 SELECT ARRAY(SELECT word::tsquery FROM jsonb_array_elements_text({words}::jsonb) WITH ORDINALITY AS w (word, place)
+                              ORDER BY place) AS every
+             ),
+             in_type AS MATERIALIZED (
+                 SELECT o.value ->> 'id' AS id, (o.value ->> 'mask')::integer AS mask FROM jsonb_array_elements({types}::jsonb) AS o
+             ),
+             in_details AS MATERIALIZED (SELECT * FROM documents_with((SELECT every FROM words)) LIMIT {at_most}),
+             in_text AS MATERIALIZED (
+                 SELECT s.document_id, w.version_id, s.state = 'official' AS official, w.mask
+                 FROM (SELECT * FROM versions_with((SELECT every FROM words)) LIMIT {at_most}) w
+                 JOIN version_states s ON s.version_id = w.version_id
+                 WHERE s.state IN ('official', 'draft') AND s.trashed_at IS NULL
+             ),
+             in_drafts AS MATERIALIZED (
+                 SELECT document_id, array_agg(version_id) AS versions, array_agg(mask) AS masks
+                 FROM in_text WHERE NOT official GROUP BY document_id
+             ),
+             -- What has one of the words, or is of a type that has them all.
+             touched AS MATERIALIZED (
+                 SELECT document_id AS id FROM in_details
+                 UNION SELECT document_id FROM in_text
+                 UNION SELECT d.id FROM documents d
+                       JOIN in_type o ON o.id = d.document_type_id
+                       WHERE {in_a_type} AND o.mask = {mask}
+             ),
+             -- What of it the person can open. For common words, and for none,
+             -- every Document is looked at once.
+             open AS MATERIALIZED (
+                 SELECT d.id, d.document_type_id, d.folder_id, a.level_rank, lower(d.title) AS title,
+                        coalesce(o.mask, 0) | coalesce(w.mask, 0) AS mask,
+                        coalesce(o.mask, 0) | coalesce(w.in_title, 0) AS in_title,
+                        coalesce(d.document_date, (coalesce(d.filed_at, d.created_at) AT TIME ZONE 'Asia/Manila')::date) AS day,
+                        coalesce(d.expiry_date < {today}, false) AS expired
+                 FROM documents d
+                 JOIN a ON a.folder_id = d.folder_id
+                 LEFT JOIN in_type o ON o.id = d.document_type_id
+                 LEFT JOIN in_details w ON w.document_id = d.id
+                 WHERE d.trashed_at IS NULL
+                   AND ({all} OR d.id = ANY (ARRAY(SELECT id FROM touched)))
+                   AND ({wanted.dated_from}::date IS NULL OR d.document_date >= {wanted.dated_from})
+                   AND ({wanted.dated_to}::date IS NULL OR d.document_date <= {wanted.dated_to})
+                   AND ({wanted.currency}::text IS NULL OR d.currency = {wanted.currency})
+                   AND ({least}::numeric IS NULL OR d.amount >= {least})
+                   AND ({most}::numeric IS NULL OR d.amount <= {most})
+                   AND ({wanted.contact}::text IS NULL
+                        OR EXISTS (SELECT 1 FROM document_links l WHERE l.document_id = d.id AND l.contact_id = {wanted.contact}))
+                   AND ({wanted.project}::text IS NULL
+                        OR EXISTS (SELECT 1 FROM document_links l WHERE l.document_id = d.id AND l.project_id = {wanted.project}))
+             ),
+             -- Whatever the details lack of the words, one Version has: the
+             -- Official one, or else the newest Draft, by its id, which begins
+             -- with the time it was made. A Draft only for Contribute (D-053,
+             -- D-065).
+             matching AS MATERIALIZED (
+                 SELECT open.*, coalesce(v.official, v.draft) AS version_id, v.official IS NOT NULL AS official,
+                        (open.in_title = {mask})::integer * 2 + (open.mask = {mask})::integer AS place
+                 FROM open
+                 LEFT JOIN in_text t ON t.official AND t.document_id = open.id
+                 LEFT JOIN in_drafts r ON r.document_id = open.id
+                 CROSS JOIN LATERAL (
+                     SELECT CASE WHEN open.mask | t.mask = {mask} THEN t.version_id END AS official,
+                            CASE WHEN r.versions IS NOT NULL AND open.level_rank >= {drafts_from}
+                                 THEN (SELECT max(d.id) FROM unnest(r.versions, r.masks) AS d (id, mask)
+                                       WHERE open.mask | d.mask = {mask}) END AS draft
+                 ) v
+                 WHERE open.mask = {mask} OR v.official IS NOT NULL OR v.draft IS NOT NULL
+             ),
+             found AS MATERIALIZED (
+                 SELECT m.*,
+                        {wanted.document_type}::text IS NULL OR m.document_type_id = {wanted.document_type} AS of_type,
+                        {folders}::jsonb IS NULL OR jsonb_exists({folders}::jsonb, m.folder_id) AS in_folder
+                 FROM matching m
+                 WHERE CASE {status}::text
+                           WHEN 'official' THEN EXISTS (SELECT 1 FROM version_states s
+                               WHERE s.document_id = m.id AND s.state = 'official' AND s.trashed_at IS NULL)
+                           WHEN 'no_official' THEN NOT EXISTS (SELECT 1 FROM version_states s
+                               WHERE s.document_id = m.id AND s.state = 'official' AND s.trashed_at IS NULL)
+                           -- Only Contribute is told of a Draft (D-053, D-158).
+                           WHEN 'waiting_draft' THEN m.level_rank >= {drafts_from}
+                                AND EXISTS (SELECT 1 FROM version_states s
+                                    WHERE s.document_id = m.id AND s.state = 'draft' AND s.trashed_at IS NULL)
+                                AND (SELECT s.waiting_draft FROM where_it_stands(m.id) s) IS NOT NULL
+                           WHEN 'expired' THEN m.expired
+                           ELSE true
+                       END
+             ),
+             page AS (
+                 SELECT f.*, row_number() OVER () AS place
+                 FROM (SELECT f.id, f.document_type_id, f.folder_id, f.level_rank, f.expired, f.version_id, f.official
+                       FROM found f
+                       WHERE f.of_type AND f.in_folder
+                       ORDER BY CASE WHEN {sort}::text = 'best' THEN f.place END DESC,
+                                CASE WHEN {sort}::text = 'title' THEN f.title END,
+                                CASE WHEN {sort}::text = 'oldest' THEN f.day END,
+                                f.day DESC, f.title, f.id
+                       LIMIT {PER_PAGE} OFFSET {skip}) f
+             )
+             SELECT coalesce((SELECT jsonb_agg(jsonb_build_object(
+                                 'id', p.id, 'title', d.title, 'type_name', t.name, 'folder_id', p.folder_id,
+                                 'reference', d.reference, 'document_date', d.document_date,
+                                 'amount', round(d.amount, 2)::text, 'currency', d.currency, 'expired', p.expired,
+                                 'official', s.official IS NOT NULL,
+                                 'waiting_draft', CASE WHEN p.level_rank >= {drafts_from} THEN s.waiting_draft END,
+                                 'version', CASE WHEN p.version_id IS NOT NULL THEN jsonb_build_object(
+                                     'id', p.version_id, 'number', v.number, 'draft', NOT p.official) END)
+                                 ORDER BY p.place)
+                              FROM page p
+                              JOIN documents d ON d.id = p.id
+                              JOIN document_types t ON t.id = p.document_type_id
+                              LEFT JOIN versions v ON v.id = p.version_id
+                              CROSS JOIN LATERAL where_it_stands(p.id) s), '[]') AS hits,
+                    (SELECT count(*) FROM found f WHERE f.of_type AND f.in_folder) AS total,
+                    coalesce((SELECT jsonb_agg(jsonb_build_object('id', c.document_type_id, 'documents', c.documents))
+                              FROM (SELECT document_type_id, count(*) AS documents FROM found
+                                    WHERE in_folder GROUP BY document_type_id) c), '[]') AS types,
+                    coalesce((SELECT jsonb_agg(jsonb_build_object('id', c.folder_id, 'documents', c.documents))
+                              FROM (SELECT folder_id, count(*) AS documents FROM found
+                                    WHERE of_type GROUP BY folder_id) c), '[]') AS folders"
+        )
+        .select_one_as::<Row>()
+        .await?;
+        Ok(row.map_or_else(Results::default, |row| Results {
+            hits: row.hits,
+            total: row.total,
+            types: row.types,
+            folders: row.folders,
+        }))
+    }
+
+    async fn texts(
+        &self,
+        tx: &mut Transaction<'_>,
+        versions: &[Ulid],
+        terms: &[Term],
+    ) -> laravel::Result<Vec<Text>> {
+        let (versions, terms) = (json!(versions), typed(terms));
+        db::query!(
+            tx,
+            "SELECT p.version_id, p.page, p.body
+             FROM page_with_most(
+                 ARRAY(SELECT jsonb_array_elements_text({versions}::jsonb)),
+                 ARRAY(SELECT word FROM (
+                           SELECT search_for(t.value ->> 'text', (t.value ->> 'exact')::boolean) AS word
+                           FROM jsonb_array_elements({terms}::jsonb) AS t (value)) t
+                       WHERE word IS NOT NULL)) p"
+        )
+        .select_as::<Text>()
+        .await
+    }
+}

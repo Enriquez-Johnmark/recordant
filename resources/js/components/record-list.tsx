@@ -10,13 +10,20 @@ export function Blank() {
     return <span className="text-muted-foreground"><span aria-hidden>–</span><span className="sr-only">Not recorded</span></span>;
 }
 
-/** Previous and Next, for a list longer than a page. `shown` are on this one. */
-export function ListPages({ page, perPage, shown, total, url }: { page: number; perPage: number; shown: number; total: number; url: (page: number) => string }) {
+/**
+ * Previous and Next, for a list longer than a page. `shown` are on this one.
+ * Another page has an address, or is asked for with `onPage` where the list
+ * has none, as Search.
+ */
+export function ListPages({ page, perPage, shown, total, url, onPage }: { page: number; perPage: number; shown: number; total: number } & (
+    { url: (page: number) => string; onPage?: undefined } | { url?: undefined; onPage: (page: number) => void }
+)) {
     const pages = Math.ceil(total / perPage);
     if (pages <= 1) return null;
     const first = (page - 1) * perPage + 1;
     const step = (label: string, to: number, content: ReactNode) => (to < 1 || to > pages
         ? <Button variant="outline" size="sm" disabled key={label}>{content}</Button>
+        : onPage ? <Button type="button" variant="outline" size="sm" key={label} onClick={() => onPage(to)}>{content}</Button>
         : <Button variant="outline" size="sm" asChild key={label}><Link href={url(to)} preserveState>{content}</Link></Button>);
     return (
         <nav aria-label="Pages of the list" className="flex flex-wrap items-center justify-between gap-3 border-t px-5 py-3 sm:px-6">

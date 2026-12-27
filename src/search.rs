@@ -1,0 +1,503 @@
+//! Search (W4.4 to W4.6, D-204): the Documents a person may open whose
+//! details, or the text of whose files, hold every word they typed.
+//!
+//! - **One way in.** [`find`] is what the page asks. The words are looked up
+//!   by an [`Engine`]: PostgreSQL's today (`postgres`), and another later if
+//!   ever needed (D-064, W16.1). `tests/search.rs` holds the contract every
+//!   engine keeps, and runs it against each.
+//! - **No hints (D-056).** The person's level on each Folder is joined inside
+//!   the query, and the results, the total and the counts beside the filters
+//!   come from that one query. View searches the details and the Official
+//!   Version; Contribute and above also the Drafts (D-065). A word that is
+//!   only in something closed gives exactly what a word that is nowhere
+//!   gives.
+//! - **What is typed is never kept (D-067).** It comes in the body of a
+//!   request, never in an address, and goes into no log, table or cache.
+
+mod postgres;
+mod snippets;
+mod words;
+
+use std::collections::HashMap;
+
+use laravel::db::{self, Transaction};
+use laravel::numeric::Decimal;
+use laravel::str::Ulid;
+use laravel::time::civil::Date;
+use serde::{Deserialize, Serialize};
+
+pub use self::postgres::Postgres;
+pub use self::snippets::{Part, Snippet};
+pub use self::words::{Term, terms};
+use crate::access::Seen;
+use crate::details::YEARS;
+use crate::document_types::{self, CURRENCIES, DocumentType};
+
+/// How many Documents a page of results holds.
+pub const PER_PAGE: i64 = 20;
+
+/// The most words one search looks for; what follows is left out.
+pub const MOST_WORDS: usize = 12;
+
+/// The most of what someone typed that is read.
+pub const LONGEST: usize = 200;
+
+/// Where a Document stands, to narrow the results by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    Official,
+    /// It has no Official Version, whatever the reason (D-158).
+    NoOfficial,
+    /// A Draft newer than its Official Version waits. Only someone who
+    /// contributes to the Folder is told of one, so View finds none by it.
+    WaitingDraft,
+    Expired,
+}
+
+impl Status {
+    /// The one with this name.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        [
+            Self::Official,
+            Self::NoOfficial,
+            Self::WaitingDraft,
+            Self::Expired,
+        ]
+        .into_iter()
+        .find(|one| one.name() == name)
+    }
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Official => "official",
+            Self::NoOfficial => "no_official",
+            Self::WaitingDraft => "waiting_draft",
+            Self::Expired => "expired",
+        }
+    }
+}
+
+/// What comes first.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Sort {
+    /// Every word in the title, then every word in the details, then the
+    /// rest; the newest first in each.
+    #[default]
+    Best,
+    Newest,
+    Oldest,
+    Title,
+}
+
+impl Sort {
+    /// The one with this name.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        [Self::Best, Self::Newest, Self::Oldest, Self::Title]
+            .into_iter()
+            .find(|one| one.name() == name)
+    }
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Best => "best",
+            Self::Newest => "newest",
+            Self::Oldest => "oldest",
+            Self::Title => "title",
+        }
+    }
+}
+
+/// A search. What does not fit is left out, not refused: a refused form would
+/// keep what was typed in the session.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Asked {
+    pub text: Option<String>,
+    /// Look for the word itself where it is also another name of a Document
+    /// type (D-023).
+    pub as_typed: bool,
+    #[serde(rename = "type")]
+    pub document_type: Option<Ulid>,
+    /// A Folder, with those inside it.
+    pub folder: Option<Ulid>,
+    pub contact: Option<Ulid>,
+    pub project: Option<Ulid>,
+    pub dated_from: Option<Date>,
+    pub dated_to: Option<Date>,
+    pub currency: Option<String>,
+    pub amount_from: Option<String>,
+    pub amount_to: Option<String>,
+    pub status: Option<Status>,
+    pub sort: Option<Sort>,
+    pub page: Option<i64>,
+}
+
+impl Asked {
+    /// These without what does not fit, as `document_list::Asked` does.
+    fn fitting(self) -> Self {
+        let date = |date: Option<Date>| date.filter(|date| YEARS.contains(&date.year()));
+        let number =
+            |text: Option<String>| text.and_then(|text| document_types::decimal(text.trim(), 2));
+        let (amount_from, amount_to) = (number(self.amount_from), number(self.amount_to));
+        let currency = self
+            .currency
+            .filter(|currency| CURRENCIES.contains(&currency.as_str()))
+            .or_else(|| {
+                (amount_from.is_some() || amount_to.is_some()).then(|| CURRENCIES[0].to_owned())
+            });
+        Self {
+            text: self
+                .text
+                .map(|text| text.chars().filter(|c| *c != '\0').take(LONGEST).collect()),
+            dated_from: date(self.dated_from),
+            dated_to: date(self.dated_to),
+            currency,
+            amount_from,
+            amount_to,
+            page: self.page.map(|page| page.max(1)),
+            ..self
+        }
+    }
+
+    /// Whether anything narrows the results besides the words.
+    fn narrows(&self) -> bool {
+        self.document_type.is_some()
+            || self.folder.is_some()
+            || self.contact.is_some()
+            || self.project.is_some()
+            || self.dated_from.is_some()
+            || self.dated_to.is_some()
+            || self.currency.is_some()
+            || self.status.is_some()
+    }
+}
+
+/// What an engine is asked for.
+#[derive(Clone, Debug, Default)]
+pub struct Wanted {
+    pub terms: Vec<Term>,
+    pub document_type: Option<Ulid>,
+    /// Only Documents directly in one of these.
+    pub folders: Option<Vec<Ulid>>,
+    pub contact: Option<Ulid>,
+    pub project: Option<Ulid>,
+    pub dated_from: Option<Date>,
+    pub dated_to: Option<Date>,
+    pub currency: Option<String>,
+    pub amount_from: Option<Decimal>,
+    pub amount_to: Option<Decimal>,
+    pub status: Option<Status>,
+    pub sort: Sort,
+    pub page: i64,
+}
+
+/// A Document found.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Hit {
+    pub id: Ulid,
+    pub title: String,
+    pub type_name: String,
+    pub folder_id: Ulid,
+    pub reference: Option<String>,
+    pub document_date: Option<Date>,
+    pub amount: Option<String>,
+    pub currency: Option<String>,
+    pub expired: bool,
+    /// Whether it has an Official Version.
+    pub official: bool,
+    /// As in a Folder's list: only for someone who contributes (D-158).
+    pub waiting_draft: Option<i32>,
+    /// The Version whose text has the words that its details do not.
+    pub version: Option<Found>,
+}
+
+/// The Version words were found in.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Found {
+    pub id: Ulid,
+    pub number: i32,
+    pub draft: bool,
+}
+
+/// How many of the results one choice of a filter would leave.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Count {
+    pub id: Ulid,
+    pub documents: i64,
+}
+
+/// What an engine found, all from one query.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Results {
+    pub hits: Vec<Hit>,
+    pub total: i64,
+    /// Of each Document type, whatever type is chosen.
+    pub types: Vec<Count>,
+    /// Directly in each Folder, whatever Folder is chosen.
+    pub folders: Vec<Count>,
+}
+
+/// The page of a Version with the most of the words.
+#[derive(Clone, Debug, PartialEq, Eq, db::FromRow)]
+pub struct Text {
+    pub version_id: Ulid,
+    pub page: i32,
+    pub body: String,
+}
+
+/// Looks words up. Everything an engine gives back is for `user` alone.
+pub trait Engine {
+    /// The Documents of the company of the open transaction that `user` can
+    /// open and that match.
+    fn find(
+        &self,
+        tx: &mut Transaction<'_>,
+        user: i64,
+        wanted: &Wanted,
+    ) -> impl Future<Output = laravel::Result<Results>> + Send;
+
+    /// Where in each of `versions` the words are. Ask only for Versions
+    /// [`find`](Self::find) gave.
+    fn texts(
+        &self,
+        tx: &mut Transaction<'_>,
+        versions: &[Ulid],
+        terms: &[Term],
+    ) -> impl Future<Output = laravel::Result<Vec<Text>>> + Send;
+}
+
+/// One result, as the page shows it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Shown {
+    pub id: Ulid,
+    pub title: String,
+    pub type_name: String,
+    /// Its Folder with those it is in, as far as the person can open them.
+    pub folder: String,
+    pub reference: Option<String>,
+    pub document_date: Option<Date>,
+    pub amount: Option<String>,
+    pub currency: Option<String>,
+    pub expired: bool,
+    pub official: bool,
+    pub waiting_draft: Option<i32>,
+    pub snippet: Option<Snippet>,
+}
+
+/// One choice of a filter, with how many results it would leave.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Choice {
+    pub id: Ulid,
+    pub name: String,
+    pub documents: i64,
+}
+
+/// A word that was read as a Document type (D-023).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ReadAs {
+    pub text: String,
+    pub type_name: String,
+}
+
+/// What a search found, as the page shows it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Answer {
+    /// What was really applied.
+    pub asked: Asked,
+    pub read_as: Option<ReadAs>,
+    pub documents: Vec<Shown>,
+    pub total: i64,
+    pub types: Vec<Choice>,
+    pub folders: Vec<Choice>,
+}
+
+/// Search the company of the open transaction for `user`; none when nothing
+/// was asked for. `types` are all of the company's, and `seen` the Folders
+/// this same person can open, which name what was found.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn find(
+    tx: &mut Transaction<'_>,
+    engine: &impl Engine,
+    user: i64,
+    asked: Asked,
+    types: &[DocumentType],
+    seen: &[Seen],
+) -> laravel::Result<Option<Answer>> {
+    let mut asked = asked.fitting();
+    let mut read_as = None;
+    let mut text = asked.text.clone().unwrap_or_default();
+    // Asked again with the type it was read as, it is the same search.
+    if !asked.as_typed
+        && let Some((alias, left)) = words::type_named(&text, types)
+        && asked.document_type.is_none_or(|chosen| chosen == alias.id)
+    {
+        read_as = Some(ReadAs {
+            text: alias.text,
+            type_name: alias.type_name,
+        });
+        asked.document_type = Some(alias.id);
+        text = left;
+    }
+    let terms = terms(&text);
+    if terms.is_empty() && !asked.narrows() {
+        return Ok(None);
+    }
+
+    let tree = Tree::of(seen);
+    let number = |text: &Option<String>| text.as_ref().and_then(|text| text.parse().ok());
+    let mut wanted = Wanted {
+        document_type: asked.document_type,
+        folders: asked.folder.map(|folder| tree.inside(folder)),
+        contact: asked.contact,
+        project: asked.project,
+        dated_from: asked.dated_from,
+        dated_to: asked.dated_to,
+        currency: asked.currency.clone(),
+        amount_from: number(&asked.amount_from),
+        amount_to: number(&asked.amount_to),
+        status: asked.status,
+        sort: asked.sort.unwrap_or_default(),
+        page: asked.page.unwrap_or(1),
+        terms,
+    };
+    let mut results = engine.find(tx, user, &wanted).await?;
+    // A page past the last one, after something was filed elsewhere.
+    let last = ((results.total + PER_PAGE - 1) / PER_PAGE).max(1);
+    if wanted.page > last {
+        (asked.page, wanted.page) = (Some(last), last);
+        results = engine.find(tx, user, &wanted).await?;
+    }
+
+    let versions: Vec<Ulid> = results
+        .hits
+        .iter()
+        .filter_map(|hit| hit.version.as_ref())
+        .map(|version| version.id)
+        .collect();
+    let texts = if versions.is_empty() {
+        Vec::new()
+    } else {
+        engine.texts(tx, &versions, &wanted.terms).await?
+    };
+    let documents = results
+        .hits
+        .into_iter()
+        .map(|hit| shown(hit, seen, &texts, &wanted.terms))
+        .collect();
+    let mut by_type: Vec<Choice> = results
+        .types
+        .into_iter()
+        .map(|count| Choice {
+            name: types
+                .iter()
+                .find(|one| one.id == count.id)
+                .map(|one| one.name.clone())
+                .unwrap_or_default(),
+            id: count.id,
+            documents: count.documents,
+        })
+        .collect();
+    // What is chosen is always there, to be seen and taken away.
+    if let Some(chosen) = asked.document_type
+        && !by_type.iter().any(|choice| choice.id == chosen)
+        && let Some(one) = types.iter().find(|one| one.id == chosen)
+    {
+        by_type.push(Choice {
+            id: one.id,
+            name: one.name.clone(),
+            documents: 0,
+        });
+    }
+    by_type.sort_by_key(|choice| (-choice.documents, choice.name.to_lowercase()));
+    Ok(Some(Answer {
+        folders: tree.with_those_inside(&results.folders, asked.folder),
+        asked,
+        read_as,
+        documents,
+        total: results.total,
+        types: by_type,
+    }))
+}
+
+fn shown(hit: Hit, seen: &[Seen], texts: &[Text], terms: &[Term]) -> Shown {
+    let snippet = hit.version.and_then(|version| {
+        let text = texts.iter().find(|text| text.version_id == version.id)?;
+        Some(snippets::cut(text, version.number, version.draft, terms))
+    });
+    Shown {
+        folder: seen
+            .iter()
+            .find(|folder| folder.id == hit.folder_id)
+            .map(|folder| folder.path.clone())
+            .unwrap_or_default(),
+        id: hit.id,
+        title: hit.title,
+        type_name: hit.type_name,
+        reference: hit.reference,
+        document_date: hit.document_date,
+        amount: hit.amount,
+        currency: hit.currency,
+        expired: hit.expired,
+        official: hit.official,
+        waiting_draft: hit.waiting_draft,
+        snippet,
+    }
+}
+
+/// The Folders the person can open, and which is in which. A company may have
+/// thousands, so each is looked up, never looked for.
+struct Tree<'a> {
+    seen: &'a [Seen],
+    parents: HashMap<Ulid, Option<Ulid>>,
+}
+
+impl<'a> Tree<'a> {
+    fn of(seen: &'a [Seen]) -> Self {
+        let parents = seen.iter().map(|one| (one.id, one.parent_id)).collect();
+        Self { seen, parents }
+    }
+
+    /// `folder`, the Folder it is in, and so on up, as far as the person sees.
+    fn ways_up(&self, folder: Ulid) -> impl Iterator<Item = Ulid> {
+        let known = Some(folder).filter(|one| self.parents.contains_key(one));
+        std::iter::successors(known, |one| {
+            self.parents[one].filter(|up| self.parents.contains_key(up))
+        })
+    }
+
+    /// `folder` and every Folder inside it the person can open; none when
+    /// they cannot open `folder` itself.
+    fn inside(&self, folder: Ulid) -> Vec<Ulid> {
+        self.seen
+            .iter()
+            .map(|one| one.id)
+            .filter(|one| self.ways_up(*one).any(|up| up == folder))
+            .collect()
+    }
+
+    /// The Folders with results, each counting those inside it, as choosing
+    /// it would, and the one chosen. In the order of the Folders page.
+    fn with_those_inside(&self, direct: &[Count], chosen: Option<Ulid>) -> Vec<Choice> {
+        let mut counted: HashMap<Ulid, i64> = HashMap::new();
+        for count in direct {
+            for folder in self.ways_up(count.id) {
+                *counted.entry(folder).or_default() += count.documents;
+            }
+        }
+        self.seen
+            .iter()
+            .map(|folder| Choice {
+                id: folder.id,
+                name: folder.path.clone(),
+                documents: counted.get(&folder.id).copied().unwrap_or_default(),
+            })
+            .filter(|choice| choice.documents > 0 || chosen == Some(choice.id))
+            .collect()
+    }
+}

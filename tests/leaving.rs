@@ -299,6 +299,13 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
         .await;
     file.assert_ok();
     assert!(file.text().contains(&office.pia.name), "{}", file.text());
+    // Searching is reading, though it is sent as a form.
+    app.post("/search")
+        .acting_as(&office.pair.both)
+        .with_session(in_a(&office))
+        .form([("text", "lease")])
+        .await
+        .assert_ok();
     app.post(format!("/companies/{b}/switch"))
         .acting_as(&office.pair.both)
         .with_session(in_a(&office))

@@ -1,0 +1,862 @@
+//! What every search engine must keep (W4.4, W4.5, D-064, D-204): it finds
+//! what a person may open, by the words they typed, and gives no sign of
+//! anything else. It is run against [`ENGINE`]. Company B is A's look-alike
+//! and holds the same words.
+
+mod support;
+
+use app::search::{Answer, Asked, MOST_WORDS, PER_PAGE, Postgres, Sort, Status};
+use app::testing::fixtures;
+use laravel::db;
+use laravel::str::{self, Ulid};
+use laravel::testing::prelude::*;
+use laravel::time::civil::date;
+use support::folders::office;
+use support::search::{document, find, says, titles, words};
+
+/// The engine the contract is run against. Another one (W16.1) runs every
+/// test here as well before it takes over.
+const ENGINE: Postgres = Postgres;
+
+/// What makes a search of nothing look the same whoever asks: everything
+/// but the words asked for.
+fn emptied(answer: Option<Answer>) -> Option<Answer> {
+    answer.map(|answer| Answer {
+        asked: Asked::default(),
+        ..answer
+    })
+}
+
+#[laravel::test]
+async fn a_word_in_a_draft_is_for_those_who_contribute(_app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    fixtures::grant_person(a, office.contracts, office.vera.id, "view").await?;
+    let lease = document(a, office.contracts, "Lease of Unit 9", maria).await?;
+    says(a, lease, maria, ("withdrawn", &["earnest money"])).await?;
+    says(a, lease, maria, ("official", &["rent is due"])).await?;
+    says(a, lease, maria, ("draft", &["escalation of rent"])).await?;
+    let trashed = says(a, lease, maria, ("draft", &["penthouse"])).await?;
+    db::query!("UPDATE version_states SET trashed_at = now(), trashed_by = {maria} WHERE version_id = {trashed}")
+        .update()
+        .await?;
+
+    let lease = ["Lease of Unit 9"];
+    for (text, jose, vera) in [
+        ("due", &lease[..], &lease[..]),
+        ("escalation", &lease, &[]),
+        // A word of the title, and one of the Draft.
+        ("unit escalation", &lease, &[]),
+        // Neither Version has both.
+        ("due escalation", &[], &[]),
+        // Only "Include history" will find these (W9.3).
+        ("earnest", &[], &[]),
+        ("penthouse", &[], &[]),
+    ] {
+        assert_eq!(
+            titles(&ENGINE, a, office.jose.id, text).await?,
+            jose,
+            "{text}"
+        );
+        assert_eq!(
+            titles(&ENGINE, a, office.vera.id, text).await?,
+            vera,
+            "{text}"
+        );
+    }
+
+    let from = async |user: i64, text: &str| -> laravel::Result<Option<(i32, bool)>> {
+        let found = find(&ENGINE, a, user, words(text))
+            .await?
+            .expect("an answer");
+        Ok(found.documents[0]
+            .snippet
+            .as_ref()
+            .map(|snippet| (snippet.version, snippet.draft)))
+    };
+    let jose = office.jose.id;
+    // In both, the Official one is shown.
+    assert_eq!(from(jose, "rent").await?, Some((2, false)));
+    assert_eq!(from(jose, "escalation").await?, Some((3, true)));
+    assert_eq!(from(jose, "lease").await?, None);
+    // And View is not told that a Draft waits.
+    let waits = async |user| -> laravel::Result<Option<i32>> {
+        let found = find(&ENGINE, a, user, words("due"))
+            .await?
+            .expect("an answer");
+        Ok(found.documents[0].waiting_draft)
+    };
+    assert_eq!(
+        (waits(jose).await?, waits(office.vera.id).await?),
+        (Some(3), None)
+    );
+    Ok(())
+}
+
+/// D-056: the answer for a word that is only in what someone cannot open is
+/// the answer for a word that is nowhere, counts and all.
+#[laravel::test]
+async fn what_is_closed_looks_like_what_is_nowhere(_app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, b) = (office.pair.a.company, office.pair.b.company);
+    let maria = office.pair.both.id;
+    fixtures::grant_person(a, office.contracts, office.vera.id, "view").await?;
+    let secret = async |company, folder, title: &str| -> laravel::Result<Ulid> {
+        let id = document(company, folder, title, maria).await?;
+        says(company, id, maria, ("official", &["quintessence"])).await?;
+        db::query!("UPDATE documents SET reference = 'QX-7788' WHERE id = {id}")
+            .update()
+            .await?;
+        Ok(id)
+    };
+    secret(b, office.pair.b.folders[0], "Quicksilver of B").await?;
+    secret(a, office.payroll, "Quicksilver payroll").await?;
+    secret(a, office.personnel, "Quicksilver of someone").await?;
+    let trashed = secret(a, office.contracts, "Quicksilver in Trash").await?;
+    db::query!(
+        "UPDATE documents SET trashed_at = now(), trashed_by = {maria} WHERE id = {trashed}"
+    )
+    .update()
+    .await?;
+    // In the Inbox still.
+    fixtures::document(a, "Quicksilver unfiled", maria).await?;
+
+    let vera = office.vera.id;
+    let nowhere = emptied(find(&ENGINE, a, vera, words("zzyzx")).await?);
+    assert_eq!(nowhere.as_ref().map(|answer| answer.total), Some(0));
+    for text in [
+        "quintessence",
+        "quicksilver",
+        "QX-7788",
+        "qx7788",
+        "\"quintessence\"",
+    ] {
+        let answer = emptied(find(&ENGINE, a, vera, words(text)).await?);
+        assert_eq!(answer, nowhere, "{text}");
+    }
+    // Asking for the Folder itself says no more than asking for one that is
+    // not there.
+    for status in [Status::Official, Status::NoOfficial, Status::WaitingDraft] {
+        let in_folder = |folder| Asked {
+            folder: Some(folder),
+            status: Some(status),
+            ..Asked::default()
+        };
+        let answer = emptied(find(&ENGINE, a, vera, in_folder(office.payroll)).await?);
+        let not_there = emptied(find(&ENGINE, a, vera, in_folder(str::ulid())).await?);
+        assert_eq!(answer.as_ref().map(|answer| answer.total), Some(0));
+        assert_eq!(answer, not_there, "a Folder she cannot open");
+    }
+    // An admin finds what they may open: not what is Confidential.
+    assert_eq!(
+        titles(&ENGINE, a, maria, "quintessence").await?,
+        ["Quicksilver payroll"]
+    );
+    assert_eq!(
+        titles(&ENGINE, b, maria, "quintessence").await?,
+        ["Quicksilver of B"]
+    );
+    Ok(())
+}
+
+/// The total, how many are listed, and each choice with its number.
+type Counted = (i64, Vec<i64>, Vec<(String, i64)>);
+
+#[laravel::test]
+async fn the_counts_are_what_the_person_can_open(_app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    let contract = fixtures::preset_type(a, "contract").await?;
+    for (folder, title) in [
+        (office.general, "Pumice one"),
+        (office.contracts, "Pumice two"),
+        (office.contracts, "Pumice three"),
+        (office.payroll, "Pumice four"),
+        (office.personnel, "Pumice five"),
+    ] {
+        let id = document(a, folder, title, maria).await?;
+        if title != "Pumice two" {
+            db::query!("UPDATE documents SET document_type_id = {contract} WHERE id = {id}")
+                .update()
+                .await?;
+        }
+    }
+    let count = async |user, asked: Asked| -> laravel::Result<Counted> {
+        let answer = find(&ENGINE, a, user, asked).await?.expect("an answer");
+        assert_eq!(
+            usize::try_from(answer.total).ok(),
+            Some(answer.documents.len())
+        );
+        Ok((
+            answer.total,
+            answer.types.iter().map(|one| one.documents).collect(),
+            answer
+                .folders
+                .into_iter()
+                .map(|one| (one.name, one.documents))
+                .collect(),
+        ))
+    };
+    let folders = |all: &[(&str, i64)]| -> Vec<(String, i64)> {
+        all.iter()
+            .map(|(name, n)| ((*name).to_owned(), *n))
+            .collect()
+    };
+    // Jose: everything but nothing hidden; a Folder counts those inside it.
+    let jose = office.jose.id;
+    assert_eq!(
+        count(jose, words("pumice")).await?,
+        (
+            5,
+            vec![4, 1],
+            folders(&[
+                ("Contracts", 3),
+                ("Contracts › Payroll", 1),
+                ("General", 1),
+                ("Personnel", 1)
+            ])
+        )
+    );
+    // Pia: not Payroll, nor Personnel, by no count.
+    let pia = office.pia.id;
+    assert_eq!(
+        count(pia, words("pumice")).await?,
+        (3, vec![2, 1], folders(&[("Contracts", 2), ("General", 1)]))
+    );
+    // Choosing one gives exactly what it said, and leaves the others their
+    // counts.
+    let chosen = |folder, document_type| Asked {
+        folder,
+        document_type,
+        ..words("pumice")
+    };
+    assert_eq!(
+        count(jose, chosen(Some(office.contracts), None)).await?.0,
+        3
+    );
+    assert_eq!(
+        count(pia, chosen(Some(office.contracts), None)).await?,
+        (2, vec![1, 1], folders(&[("Contracts", 2), ("General", 1)]))
+    );
+    assert_eq!(
+        count(pia, chosen(None, Some(contract))).await?,
+        (2, vec![2, 1], folders(&[("Contracts", 1), ("General", 1)]))
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn every_word_must_be_there(_app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    let bill = document(a, office.general, "Power bill", maria).await?;
+    says(
+        a,
+        bill,
+        maria,
+        (
+            "official",
+            &["Manila Electric Company", "Due in March 2026"],
+        ),
+    )
+    .await?;
+    let field = {
+        let (document_type, field) = fixtures::custom_type(a, "Bill", "Meter").await?;
+        db::query!(
+            "UPDATE documents SET document_type_id = {document_type}, reference = 'Ref 55', paper_original = 'kept',
+                    paper_location = 'Box 12', type_details = jsonb_build_object({field}::text, 'Sampaloc') WHERE id = {bill}"
+        )
+        .update()
+        .await?;
+        field
+    };
+    assert!(!field.to_string().is_empty());
+    let found = ["Power bill"];
+    for (text, expected) in [
+        ("manila march", &found[..]),
+        ("electric power", &found),
+        // Its type, a detail, where the paper is.
+        ("bill march", &found),
+        ("sampaloc electric", &found),
+        ("box 12 power", &found),
+        ("ref 55", &found),
+        ("manila april", &[]),
+        ("the march of the power", &found),
+        ("\"electric company\"", &found),
+        ("\"company electric\"", &[]),
+        ("\"electric march\"", &[]),
+        ("“electric company” march", &found),
+        // What is no word is not looked for, and neither is code.
+        ("power -- %", &found),
+        ("power & !march | (", &found),
+        ("power:* march", &found),
+        ("'; DROP TABLE documents", &[]),
+        ("the", &[]),
+    ] {
+        assert_eq!(titles(&ENGINE, a, maria, text).await?, expected, "{text}");
+    }
+    // The name of a field is not a value.
+    let named = titles(&ENGINE, a, maria, &field.to_string()).await?;
+    assert_eq!(named, [""; 0]);
+    // Nothing asked is no search.
+    for text in ["", "  ", "-- ! \"\""] {
+        assert_eq!(find(&ENGINE, a, maria, words(text)).await?, None, "{text}");
+    }
+    // More words than are looked for: the rest is left out.
+    let many = format!(
+        "{}nowhere",
+        "power bill manila electric ".repeat(MOST_WORDS)
+    );
+    assert_eq!(titles(&ENGINE, a, maria, &many).await?, found);
+    Ok(())
+}
+
+#[laravel::test]
+async fn words_are_found_as_people_type_them(_app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    let deed = document(a, office.general, "Kasunduan sa Pag-upa", maria).await?;
+    let body =
+        "Barangay San Isidro, Parañaque City. Receipts of ABC Realty, Inc. Total ₱1,080,000.50";
+    says(a, deed, maria, ("official", &[body])).await?;
+    let found = ["Kasunduan sa Pag-upa"];
+    for (text, expected) in [
+        ("PARANAQUE", &found[..]),
+        ("parañaque", &found),
+        // Decomposed, as some phones type it.
+        ("paran\u{303}aque", &found),
+        ("kasunduan", &found),
+        ("upa", &found),
+        ("pag-upa", &found),
+        ("receipt", &found),
+        ("receipts", &found),
+        // The beginning of a word, but not its middle.
+        ("real", &found),
+        ("ealty", &[]),
+        ("1080000", &found),
+        ("1,080,000", &found),
+        ("₱1,080,000.50", &found),
+        ("108", &[]),
+        ("ABC Realty Inc.", &found),
+    ] {
+        assert_eq!(titles(&ENGINE, a, maria, text).await?, expected, "{text}");
+    }
+    Ok(())
+}
+
+/// D-066: however a number is written, it is the same number.
+#[laravel::test]
+async fn numbers_are_found_with_or_without_dashes(_app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    for (title, body) in [
+        ("Dashes", "VAT REG TIN: 123-456-789-000"),
+        ("Plain", "TIN 123456789000"),
+        ("Spaces", "TIN 123 456 789 000"),
+        ("Boxes", "TIN 1 2 3 4 5 6 7 8 9 0 0 0"),
+        ("Another", "TIN 123-456-780-000"),
+    ] {
+        let id = document(a, office.general, title, maria).await?;
+        says(a, id, maria, ("official", &[body])).await?;
+    }
+    for (title, body) in [
+        ("Zeros", "TIN 000-101-528-000"),
+        ("Bare zeros", "TIN 000101528000"),
+    ] {
+        let id = document(a, office.general, title, maria).await?;
+        says(a, id, maria, ("official", &[body])).await?;
+    }
+    let invoice = document(a, office.general, "Invoice", maria).await?;
+    db::query!("UPDATE documents SET reference = 'SI-2026-00123' WHERE id = {invoice}")
+        .update()
+        .await?;
+    says(a, invoice, maria, ("official", &["Receipt No. 0012345"])).await?;
+
+    let sorted = async |text: &str| -> laravel::Result<Vec<String>> {
+        let mut titles = titles(&ENGINE, a, maria, text).await?;
+        titles.sort();
+        Ok(titles)
+    };
+    let same = ["Boxes", "Dashes", "Plain", "Spaces"];
+    for text in [
+        "123-456-789-000",
+        "123456789000",
+        "123 456 789 000",
+        "123-456-789",
+        "123456789",
+        "123 456 789",
+    ] {
+        assert_eq!(sorted(text).await?, same, "{text}");
+    }
+    for text in [
+        "SI-2026-00123",
+        "si202600123",
+        "SI 2026 00123",
+        "si-2026-00123",
+        "0012345",
+        "12345",
+    ] {
+        assert_eq!(sorted(text).await?, ["Invoice"], "{text}");
+    }
+    for text in [
+        "000101528000",
+        "000-101-528-000",
+        "000 101 528 000",
+        "000101528",
+        "000-101-528",
+    ] {
+        assert_eq!(sorted(text).await?, ["Bare zeros", "Zeros"], "{text}");
+    }
+    for text in ["2026-00124", "1234", "012-345"] {
+        assert_eq!(sorted(text).await?, [""; 0], "{text}");
+    }
+    Ok(())
+}
+
+/// D-023: "OR" and "2307" are other names of Document types.
+#[laravel::test]
+async fn another_name_of_a_type_chooses_it(_app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    let receipts = fixtures::preset_type(a, "payment_receipt").await?;
+    let certificates = fixtures::preset_type(a, "bir_2307").await?;
+    let receipt = document(a, office.general, "Meralco payment", maria).await?;
+    let certificate = document(a, office.general, "Withheld in March", maria).await?;
+    for (id, kind) in [(receipt, receipts), (certificate, certificates)] {
+        db::query!("UPDATE documents SET document_type_id = {kind} WHERE id = {id}")
+            .update()
+            .await?;
+    }
+    let letter = document(a, office.general, "Lease or sale", maria).await?;
+    says(
+        a,
+        letter,
+        maria,
+        ("official", &["OR no. 4521, form 2307, rent or sale"]),
+    )
+    .await?;
+
+    let read = async |text: &str| -> laravel::Result<(Vec<String>, Option<String>)> {
+        let answer = find(&ENGINE, a, maria, words(text))
+            .await?
+            .expect("an answer");
+        Ok((
+            answer.documents.into_iter().map(|one| one.title).collect(),
+            answer.read_as.map(|read| {
+                assert!(answer.asked.document_type.is_some());
+                read.text
+            }),
+        ))
+    };
+    let one = |title: &str, read: &str| (vec![title.to_owned()], Some(read.to_owned()));
+    assert_eq!(read("OR").await?, one("Meralco payment", "OR"));
+    assert_eq!(read("or").await?, one("Meralco payment", "or"));
+    assert_eq!(read("OR Meralco").await?, one("Meralco payment", "OR"));
+    assert_eq!(
+        read("official receipt").await?,
+        one("Meralco payment", "official receipt")
+    );
+    assert_eq!(read("2307").await?, one("Withheld in March", "2307"));
+    assert_eq!(read("2307 march").await?, one("Withheld in March", "2307"));
+    // The number is looked for among receipts.
+    assert_eq!(read("or 4521").await?, (vec![], Some("or".to_owned())));
+    // An everyday "or", and words between quotes, are only words.
+    assert_eq!(
+        read("rent or sale").await?,
+        (vec!["Lease or sale".to_owned()], None)
+    );
+    assert_eq!(read("\"2307\"").await?.1, None);
+
+    let answer = async |asked| find(&ENGINE, a, maria, asked).await;
+    let as_typed = answer(Asked {
+        as_typed: true,
+        ..words("2307")
+    });
+    let as_typed = as_typed.await?.expect("an answer");
+    assert_eq!((as_typed.total, as_typed.read_as), (2, None));
+    // Asked again with what the answer applied, it is the same search; with
+    // another type, the word is a word.
+    let first = answer(words("OR")).await?.expect("an answer");
+    let again = answer(first.asked.clone()).await?;
+    assert_eq!(again, Some(first));
+    let other = answer(Asked {
+        document_type: Some(certificates),
+        ..words("OR")
+    });
+    assert_eq!(
+        other.await?.map(|answer| (answer.total, answer.read_as)),
+        Some((0, None))
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn each_filter_narrows_the_results(_app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    let contact = fixtures::contact(a, "ABC Realty", None, maria).await?;
+    let project = fixtures::project(a, "Tower One", None, None, maria).await?;
+    let one = document(a, office.contracts, "Slate one", maria).await?;
+    let two = document(a, office.payroll, "Slate two", maria).await?;
+    document(a, office.general, "Slate three", maria).await?;
+    says(a, one, maria, ("official", &["x"])).await?;
+    says(a, one, maria, ("draft", &["x"])).await?;
+    says(a, two, maria, ("draft", &["x"])).await?;
+    db::query!(
+        "UPDATE documents SET document_date = '2026-03-31', amount = 100.5, currency = 'PHP', expiry_date = '2020-01-01' WHERE id = {one}"
+    )
+    .update()
+    .await?;
+    db::query!("UPDATE documents SET document_date = '2026-04-01', amount = 100.51, currency = 'USD' WHERE id = {two}")
+        .update()
+        .await?;
+    for (document, contact, project) in [(one, Some(contact), None), (two, None, Some(project))] {
+        let (id, named) = (
+            str::ulid(),
+            if contact.is_some() {
+                "contact"
+            } else {
+                "project"
+            },
+        );
+        db::query!(
+            "INSERT INTO document_links (company_id, id, document_id, contact_id, project_id, type_id, created_by)
+             SELECT {a}, {id}, {document}, {contact}, {project}, t.id, {maria} FROM link_types t
+             WHERE t.company_id = {a} AND CASE {named} WHEN 'contact' THEN t.for_contacts ELSE t.for_projects END
+             ORDER BY t.id LIMIT 1"
+        )
+        .insert()
+        .await?;
+    }
+
+    let slate = || Asked {
+        sort: Some(Sort::Title),
+        ..words("slate")
+    };
+    let text = |text: &str| Some(text.to_owned());
+    let cases = [
+        ("nothing", slate(), &["one", "three", "two"][..]),
+        (
+            "a Folder",
+            Asked {
+                folder: Some(office.contracts),
+                ..slate()
+            },
+            &["one", "two"],
+        ),
+        (
+            "another's Folder",
+            Asked {
+                folder: Some(office.pair.b.folders[0]),
+                ..slate()
+            },
+            &[],
+        ),
+        (
+            "from",
+            Asked {
+                dated_from: Some(date(2026, 4, 1)),
+                ..slate()
+            },
+            &["two"],
+        ),
+        (
+            "to",
+            Asked {
+                dated_to: Some(date(2026, 3, 31)),
+                ..slate()
+            },
+            &["one"],
+        ),
+        (
+            "a year of no record",
+            Asked {
+                dated_from: Some(date(9999, 1, 1)),
+                ..slate()
+            },
+            &["one", "three", "two"],
+        ),
+        (
+            "at least",
+            Asked {
+                amount_from: text("100.50"),
+                ..slate()
+            },
+            &["one"],
+        ),
+        (
+            "at most",
+            Asked {
+                amount_to: text("100.49"),
+                ..slate()
+            },
+            &[],
+        ),
+        (
+            "no number",
+            Asked {
+                amount_to: text("much"),
+                ..slate()
+            },
+            &["one", "three", "two"],
+        ),
+        (
+            "a currency",
+            Asked {
+                currency: text("USD"),
+                amount_to: text("1,000"),
+                ..slate()
+            },
+            &["two"],
+        ),
+        (
+            "a Contact",
+            Asked {
+                contact: Some(contact),
+                ..slate()
+            },
+            &["one"],
+        ),
+        (
+            "a Project",
+            Asked {
+                project: Some(project),
+                ..slate()
+            },
+            &["two"],
+        ),
+        (
+            "Official",
+            Asked {
+                status: Some(Status::Official),
+                ..slate()
+            },
+            &["one"],
+        ),
+        (
+            "no Official",
+            Asked {
+                status: Some(Status::NoOfficial),
+                ..slate()
+            },
+            &["three", "two"],
+        ),
+        (
+            "a Draft",
+            Asked {
+                status: Some(Status::WaitingDraft),
+                ..slate()
+            },
+            &["one", "two"],
+        ),
+        (
+            "expired",
+            Asked {
+                status: Some(Status::Expired),
+                ..slate()
+            },
+            &["one"],
+        ),
+        (
+            "two at once",
+            Asked {
+                status: Some(Status::WaitingDraft),
+                dated_to: Some(date(2026, 3, 31)),
+                ..slate()
+            },
+            &["one"],
+        ),
+        (
+            "no words",
+            Asked {
+                text: None,
+                contact: Some(contact),
+                ..slate()
+            },
+            &["one"],
+        ),
+    ];
+    for (what, asked, expected) in cases {
+        let answer = find(&ENGINE, a, maria, asked).await?.expect("an answer");
+        let found: Vec<String> = answer
+            .documents
+            .iter()
+            .map(|one| one.title.replace("Slate ", ""))
+            .collect();
+        assert_eq!(found, expected, "{what}");
+        assert_eq!(
+            answer.total,
+            i64::try_from(expected.len()).unwrap_or(0),
+            "{what}"
+        );
+    }
+    // Someone with View finds none by a Draft they are not told of.
+    fixtures::grant_person(a, office.contracts, office.vera.id, "view").await?;
+    let waiting = Asked {
+        status: Some(Status::WaitingDraft),
+        ..slate()
+    };
+    let answer = find(&ENGINE, a, office.vera.id, waiting).await?;
+    assert_eq!(answer.map(|answer| answer.total), Some(0));
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_best_come_first(_app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    for (title, reference, body, dated) in [
+        ("Basalt deed", None, None, "2024-05-01"),
+        ("Basalt plan", None, None, "2025-05-01"),
+        ("A letter", Some("Basalt 7"), None, "2026-05-01"),
+        ("Minutes", None, Some("on basalt"), "2026-12-01"),
+        ("Notes", None, Some("on basalt"), "2026-12-02"),
+    ] {
+        let id = document(a, office.general, title, maria).await?;
+        db::query!("UPDATE documents SET reference = {reference}, document_date = {dated}::date WHERE id = {id}")
+            .update()
+            .await?;
+        if let Some(body) = body {
+            says(a, id, maria, ("official", &[body])).await?;
+        }
+    }
+    for (sort, expected) in [
+        (
+            None,
+            ["Basalt plan", "Basalt deed", "A letter", "Notes", "Minutes"],
+        ),
+        (
+            Some(Sort::Newest),
+            ["Notes", "Minutes", "A letter", "Basalt plan", "Basalt deed"],
+        ),
+        (
+            Some(Sort::Oldest),
+            ["Basalt deed", "Basalt plan", "A letter", "Minutes", "Notes"],
+        ),
+        (
+            Some(Sort::Title),
+            ["A letter", "Basalt deed", "Basalt plan", "Minutes", "Notes"],
+        ),
+    ] {
+        let asked = Asked {
+            sort,
+            ..words("basalt")
+        };
+        let answer = find(&ENGINE, a, maria, asked).await?.expect("an answer");
+        let found: Vec<&str> = answer
+            .documents
+            .iter()
+            .map(|one| one.title.as_str())
+            .collect();
+        assert_eq!(found, expected, "{sort:?}");
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_long_list_comes_in_pages(_app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    for n in 1..=PER_PAGE + 1 {
+        document(a, office.general, &format!("Chalk {n:02}"), maria).await?;
+    }
+    let page = async |page| -> laravel::Result<(Vec<String>, i64, Option<i64>)> {
+        let asked = Asked {
+            page: Some(page),
+            sort: Some(Sort::Title),
+            ..words("chalk")
+        };
+        let answer = find(&ENGINE, a, maria, asked).await?.expect("an answer");
+        let titles = answer.documents.into_iter().map(|one| one.title).collect();
+        Ok((titles, answer.total, answer.asked.page))
+    };
+    let (first, total, _) = page(1).await?;
+    assert_eq!((first.len(), total), (20, 21));
+    assert_eq!(first[0], "Chalk 01");
+    let last = (vec!["Chalk 21".to_owned()], 21, Some(2));
+    assert_eq!(page(2).await?, last);
+    // A page that is no longer there gives the last one.
+    assert_eq!(page(9).await?, last);
+    assert_eq!(page(-3).await?.0[0], "Chalk 01");
+    Ok(())
+}
+
+/// Nothing is kept beside the records that could lag behind them.
+#[laravel::test]
+async fn a_change_shows_at_once(_app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria, pia) = (office.pair.a.company, office.pair.both.id, office.pia.id);
+    let id = document(a, office.payroll, "Granite", maria).await?;
+    let version = says(a, id, maria, ("official", &["feldspar"])).await?;
+    assert_eq!(titles(&ENGINE, a, pia, "feldspar").await?, [""; 0]);
+    let general = office.general;
+    db::query!("UPDATE documents SET folder_id = {general}, title = 'Marble' WHERE id = {id}")
+        .update()
+        .await?;
+    assert_eq!(titles(&ENGINE, a, pia, "feldspar").await?, ["Marble"]);
+    assert_eq!(titles(&ENGINE, a, pia, "granite").await?, [""; 0]);
+    db::query!("UPDATE page_texts SET body = 'mica' WHERE version_id = {version}")
+        .update()
+        .await?;
+    assert_eq!(titles(&ENGINE, a, pia, "feldspar").await?, [""; 0]);
+    assert_eq!(titles(&ENGINE, a, pia, "mica marble").await?, ["Marble"]);
+    Ok(())
+}
+
+/// The functions that look words up skip the company guard, so each keeps
+/// to the company of the open transaction by itself (D-204), and answers the
+/// app's own login alone.
+#[laravel::test]
+async fn words_are_looked_up_in_one_company(_app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, b, maria) = (
+        office.pair.a.company,
+        office.pair.b.company,
+        office.pair.both.id,
+    );
+    let mut theirs = Vec::new();
+    for (company, folder) in [(a, office.general), (b, office.pair.b.folders[0])] {
+        let id = document(company, folder, "Tourmaline", maria).await?;
+        theirs.push((
+            id,
+            says(company, id, maria, ("official", &["tourmaline"])).await?,
+        ));
+    }
+    let versions = json!([theirs[0].1, theirs[1].1]);
+    let looked_up = async |company: Option<Ulid>| {
+        db::transaction(async |tx| {
+            // As the web server's own login.
+            let company = company.map(|id| id.to_string()).unwrap_or_default();
+            db::query!(
+                tx,
+                "SELECT set_config('role', 'recordant_app', true), set_config('app.company_id', {company}, true)"
+            )
+            .select()
+            .await?;
+            db::query!(
+                tx,
+                "WITH q AS (SELECT ARRAY[search_for('tourmaline', false)] AS words,
+                                   ARRAY(SELECT jsonb_array_elements_text({versions}::jsonb))::varchar[] AS versions)
+                 SELECT (SELECT string_agg(f.document_id, ',') FROM q, documents_with(q.words) f) AS documents,
+                        (SELECT string_agg(f.version_id, ',') FROM q, versions_with(q.words) f) AS versions,
+                        (SELECT string_agg(f.version_id, ',') FROM q, page_with_most(q.versions, q.words) f) AS pages"
+            )
+            .select_one_as::<(Option<String>, Option<String>, Option<String>)>()
+            .await
+        })
+        .await
+    };
+    for (company, (document, version)) in [a, b].into_iter().zip(theirs) {
+        let (document, version) = (document.to_string(), version.to_string());
+        assert_eq!(
+            looked_up(Some(company)).await?,
+            Some((Some(document), Some(version.clone()), Some(version)))
+        );
+    }
+    let refused = looked_up(None).await.expect_err("no company is set");
+    assert!(
+        refused.to_string().contains("no company is set"),
+        "{refused}"
+    );
+    Ok(())
+}

@@ -1,7 +1,8 @@
 //! A company that is leaving can read and download, and change nothing
 //! (W7.3, D-200). The database refuses changes as well; this answers before
 //! it with words. The People page still works, so that someone who should no
-//! longer get in can be kept out, and so does the switch to another company.
+//! longer get in can be kept out, and so do the switch to another company and
+//! a search, which is sent as a form but changes nothing.
 
 use laravel::auth::Authenticated;
 use laravel::http::{Next, Request, Response, middleware};
@@ -13,7 +14,7 @@ use crate::models::User;
 use crate::{leaving, tenancy};
 
 /// What may still be sent, by how its address starts.
-const STILL_WORKS: [&str; 3] = ["/people/", "/companies/", "/activity/export"];
+const STILL_WORKS: [&str; 4] = ["/people/", "/companies/", "/activity/export", "/search"];
 
 #[middleware]
 pub async fn read_only_while_leaving(

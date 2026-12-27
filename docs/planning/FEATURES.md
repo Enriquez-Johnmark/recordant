@@ -144,12 +144,12 @@ Everything Recordant will do, from the first line of code to the final product, 
 
 | ID | Feature | Details | From |
 |---|---|---|---|
-| F4.13 | Search port | One swappable search interface with a PostgreSQL full-text adapter. The access filter runs inside the query; counts and facets come from the same query; shared contract tests | D-064, D-121 |
-| F4.14 | Coverage by access | View: details and Official text. Contribute and Manage: Drafts too. Encrypted files: details only | D-065 |
-| F4.15 | Identifiers | TINs and invoice and receipt numbers are normalised from details and OCR text, and found with or without dashes or spaces | D-066 |
-| F4.16 | Type aliases | "OR" and "2307" become Document type filters | D-023, D-066 |
-| F4.17 | Snippets | Built in our code from per-page text, with page numbers | R20 5.9 |
-| F4.18 | Filters and sorting | Document type, Folder, dates, amount, status; Contact and Project filters are added with Stage 6 | D-071 |
+| F4.13 | Search port | One swappable search interface with a PostgreSQL full-text adapter. The access filter runs inside the query; counts and facets come from the same query; shared contract tests | D-064, D-121, D-204 |
+| F4.14 | Coverage by access | View: details and Official text. Contribute and Manage: Drafts too. Encrypted files: details only | D-065, D-204 |
+| F4.15 | Identifiers | TINs and invoice and receipt numbers, in the details and in the text, are found with or without dashes or spaces | D-066, D-204 |
+| F4.16 | Type aliases | "OR" and "2307" become Document type filters; the page says so and offers to search for the word itself | D-023, D-066, D-204 |
+| F4.17 | Snippets | Built in our code from per-page text, with page numbers | R20 5.9, D-204 |
+| F4.18 | Filters and sorting | Document type, Folder, dates, amount, status; Contact and Project | D-071, D-204 |
 | F4.19 | Search privacy | No suggestions; search terms never stored; only daily counts | D-067 |
 | F4.20 | Search measurements | Time per search, zero-result rate, searchable-text size; watched for the move to a search engine (F16.1) | D-064 |
 | F4.21 | Search and leak test | Taglish, typos, identifier formats; a word only in a Confidential folder must look identical to a word that doesn't exist | D-068 |

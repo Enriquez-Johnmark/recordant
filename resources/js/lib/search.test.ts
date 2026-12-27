@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { type Answer, type Asked, choiceLabel, detailsLine, formOf, inUse, NOTHING, placeOf, problemsOf, resultLine, toSend, withoutFilters } from './search.ts';
+
+const asked: Asked = {
+    text: 'OR Meralco', as_typed: false, type: 'receipts', folder: null, contact: null, project: null, dated_from: null, dated_to: null,
+    currency: null, amount_from: null, amount_to: null, status: null, sort: null, page: 2,
+};
+const answer: Answer = { asked, read_as: { text: 'OR', type_name: 'Payment Receipt' }, documents: [], total: 0, types: [], folders: [] };
+const form = formOf(asked);
+
+test('the form shows what was applied, and starts at the first page', () => {
+    assert.deepEqual(form, { ...NOTHING, text: 'OR Meralco', type: 'receipts' });
+    assert.deepEqual(formOf(null), NOTHING);
+    // The pesos the server adds are no filter of their own.
+    assert.equal(formOf({ ...asked, amount_from: '5', currency: 'PHP' }).currency, '');
+    assert.equal(formOf({ ...asked, currency: 'PHP' }).currency, 'PHP');
+    assert.equal(formOf({ ...asked, amount_to: '5', currency: 'USD' }).currency, 'USD');
+    assert.equal(formOf({ ...asked, as_typed: true }).as_typed, 'yes');
+});
+
+test('a type that a word was read as goes with the word', () => {
+    assert.equal(toSend({ ...form, text: 'lease' }, answer).type, '');
+    // One chosen by hand stays.
+    assert.equal(toSend({ ...form, text: 'lease', type: 'leases' }, answer).type, 'leases');
+    assert.equal(toSend({ ...form, text: 'lease' }, { ...answer, read_as: null }).type, 'receipts');
+    assert.deepEqual(toSend({ ...form, sort: 'title' }, answer), { ...form, sort: 'title' });
+    // Every type, for the same words, means the word itself.
+    assert.equal(toSend({ ...form, type: '' }, answer).as_typed, 'yes');
+    assert.equal(toSend({ ...form, type: '' }, { ...answer, read_as: null }).as_typed, '');
+    // Which holds for these words alone.
+    const typed = { ...answer, read_as: null, asked: { ...asked, as_typed: true, type: null } };
+    assert.equal(toSend({ ...formOf(typed.asked), folder: 'one' }, typed).as_typed, 'yes');
+    assert.equal(toSend({ ...formOf(typed.asked), text: 'SI' }, typed).as_typed, '');
+    assert.deepEqual(toSend(form, null), form);
+});
+
+test('filters are counted and cleared, the words and the order kept', () => {
+    const used = { ...form, sort: 'title', status: 'expired', contact: 'c', amount_to: '5' };
+    assert.deepEqual(inUse(used), { all: 4, further: 2 });
+    assert.deepEqual(withoutFilters(used), { ...NOTHING, text: 'OR Meralco', sort: 'title' });
+});
+
+test('an amount that cannot be read is said to be one', () => {
+    assert.deepEqual(problemsOf({ ...NOTHING, amount_from: '1,234.50', amount_to: '9' }), {});
+    assert.deepEqual(Object.keys(problemsOf({ ...NOTHING, amount_from: 'much', amount_to: '1.234' })), ['amount_from', 'amount_to']);
+});
+
+test('results are said in words', () => {
+    assert.deepEqual([0, 1, 1234].map(resultLine), ['No results', '1 result', '1,234 results']);
+    assert.equal(choiceLabel({ id: 'a', name: 'Contract' }), 'Contract');
+    assert.equal(choiceLabel({ id: 'a', name: 'Contract', documents: 0 }), 'Contract (0)');
+    const result = {
+        id: 'a', title: 'Bill', type_name: 'Invoice', folder: 'Finance › Payables', reference: null, document_date: '2026-03-31', amount: '8452.30', currency: 'PHP',
+        expired: false, official: true, waiting_draft: null, snippet: null,
+    };
+    assert.equal(detailsLine(result), 'Invoice · Finance › Payables · Mar 31, 2026 · PHP 8,452.30');
+    assert.equal(placeOf({ draft: false, version: 1, page: 2 }), 'Page 2');
+    assert.equal(placeOf({ draft: true, version: 3, page: 2 }), 'Draft, Version 3, page 2');
+});

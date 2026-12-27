@@ -1,0 +1,186 @@
+//! The Search page (W4.6, D-204): a search is sent as a form, answered on
+//! the page itself, and what was typed stays nowhere (D-067). What it finds
+//! is in `tests/search.rs`.
+
+mod support;
+
+use app::testing::fixtures;
+use laravel::db;
+use laravel::testing::TestResponse;
+use laravel::testing::prelude::*;
+use serde_json::Value;
+use support::folders::{Office, in_a, office};
+use support::search::{document, says};
+
+/// The page after a search, and its props.
+async fn search(
+    app: &Application,
+    office: &Office,
+    form: &[(&str, &str)],
+) -> (TestResponse, Value) {
+    let page = app
+        .post("/search")
+        .acting_as(&office.pia)
+        .with_session(in_a(office))
+        .form(form)
+        .await;
+    page.assert_ok();
+    let prop = |name: &str| {
+        page.assert_inertia()
+            .prop(name)
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
+    let found = json!({ "answer": prop("answer"), "contact": prop("contact") });
+    (page, found)
+}
+
+#[laravel::test]
+async fn a_search_is_answered_on_its_page(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    let lease = document(a, office.contracts, "Lease of Unit 9", maria).await?;
+    says(
+        a,
+        lease,
+        maria,
+        ("official", &["Nothing here", "<b>Rent</b> is due monthly"]),
+    )
+    .await?;
+    let payroll = document(a, office.payroll, "Rent of the payroll office", maria).await?;
+
+    // Before anything was asked: what the filters offer, and no answer.
+    let page = app
+        .get("/search")
+        .acting_as(&office.pia)
+        .with_session(in_a(&office))
+        .await;
+    page.assert_ok();
+    let start = page.assert_inertia();
+    assert_eq!(start.prop("answer"), Some(&Value::Null));
+    assert_eq!(
+        start.prop("folders"),
+        Some(&json!([
+            { "id": office.contracts, "name": "Contracts" },
+            { "id": office.general, "name": "General" },
+        ]))
+    );
+
+    let (_, found) = search(&app, &office, &[("text", "rent due")]).await;
+    let answer = &found["answer"];
+    assert_eq!(
+        (
+            &answer["total"],
+            &answer["documents"][0]["id"],
+            &answer["documents"][0]["snippet"]
+        ),
+        (
+            &json!(1),
+            &json!(lease),
+            // Parts of text, for the browser to mark: never markup.
+            &json!({
+                "version": 1, "draft": false, "page": 2, "more_before": false, "more_after": false,
+                "parts": [
+                    { "text": "<b>", "found": false }, { "text": "Rent", "found": true },
+                    { "text": "</b> is ", "found": false }, { "text": "due", "found": true },
+                    { "text": " monthly", "found": false },
+                ],
+            })
+        )
+    );
+    assert_eq!(answer["asked"]["text"], json!("rent due"));
+    assert_eq!(
+        answer["folders"],
+        json!([{ "id": office.contracts, "name": "Contracts", "documents": 1 }])
+    );
+
+    // Nothing of what she cannot open, by its words or by its Folder.
+    let (hidden, found) = search(
+        &app,
+        &office,
+        &[("text", "payroll"), ("folder", &office.payroll.to_string())],
+    )
+    .await;
+    assert_eq!(
+        (&found["answer"]["total"], &found["answer"]["folders"]),
+        (&json!(0), &json!([]))
+    );
+    for secret in ["Payroll", "Rent of", &payroll.to_string()] {
+        assert!(!hidden.text().contains(secret), "{secret}");
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_value_that_does_not_fit_is_passed_over(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    document(a, office.contracts, "Limestone", maria).await?;
+    let theirs = fixtures::contact(office.pair.b.company, "Their client", None, maria).await?;
+    let ours = fixtures::contact(a, "Our client", None, maria).await?;
+    let total = async |form: &[(&str, &str)]| {
+        let mut all = vec![("text", "limestone")];
+        all.extend(form);
+        let (_, found) = search(&app, &office, &all).await;
+        (found["answer"]["total"].clone(), found["contact"].clone())
+    };
+    for (name, value) in [
+        ("type", "nonsense"),
+        ("folder", "nonsense"),
+        ("dated_from", "yesterday"),
+        ("dated_to", "0001-01-01"),
+        ("amount_from", "NaN"),
+        ("amount_to", "1e400"),
+        ("currency", "XXX"),
+        ("status", "secret"),
+        ("sort", "random()"),
+        ("page", "99999999999999999999"),
+        ("page", "-1"),
+        ("as_typed", "maybe"),
+        // As if it had not been asked for: nothing says it is someone's.
+        ("contact", &theirs.to_string()),
+        ("project", &theirs.to_string()),
+    ] {
+        assert_eq!(
+            total(&[(name, value)]).await,
+            (json!(1), json!(null)),
+            "{name}"
+        );
+    }
+    assert_eq!(
+        total(&[("contact", &ours.to_string())]).await,
+        (json!(0), json!("Our client"))
+    );
+    Ok(())
+}
+
+/// D-067: a search is kept in no table, the session's among them, whether it
+/// was answered or refused.
+#[laravel::test]
+async fn what_was_typed_is_kept_nowhere(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let word = "kalamansi";
+    search(&app, &office, &[("text", word)]).await;
+    let refused = app
+        .post("/search")
+        .acting_as(&office.pia)
+        .with_session(in_a(&office))
+        .from("/search")
+        .form([("text", word), ("text[more]", word), ("page[a]", word)])
+        .await;
+    refused.assert_session_missing("_old_input.text");
+    let tables: Vec<(String, Option<bool>)> = db::query!(
+        "SELECT c.relname::text,
+                query_to_xml(format('SELECT 1 FROM %I t WHERE t::text ILIKE %L LIMIT 1', c.relname, '%' || {word} || '%'), true, true, '')::text LIKE '%<row%'
+         FROM pg_class c WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace"
+    )
+    .select_as()
+    .await?;
+    assert!(tables.len() > 30);
+    let holding: Vec<_> = tables
+        .iter()
+        .filter(|(_, holds)| *holds != Some(false))
+        .collect();
+    assert!(holding.is_empty(), "{holding:?}");
+    Ok(())
+}

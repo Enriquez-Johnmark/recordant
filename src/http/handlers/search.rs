@@ -1,0 +1,124 @@
+//! The Search page (W4.6, D-204). A search is sent as a form and answered on
+//! the page itself: what was typed is in no address, so in no log of
+//! addresses and no bookmark, and nothing is flashed to the session (D-067).
+//! Reloading the page empties it.
+
+use laravel::auth::Authenticated;
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use laravel::str::Ulid;
+use serde::Serialize;
+
+use crate::abilities::{self, Ability};
+use crate::access::{self, Level};
+use crate::models::User;
+use crate::search::{self, Asked, PER_PAGE, Postgres};
+use crate::{contacts, document_types, projects, tenancy};
+
+/// The form. Everything is read as text, so that a value of the wrong kind
+/// is passed over like any other that does not fit, and never refused.
+#[laravel::input]
+#[validate(authenticated)]
+pub struct Sent {
+    text: Option<String>,
+    as_typed: Option<String>,
+    #[serde(rename = "type")]
+    document_type: Option<String>,
+    folder: Option<String>,
+    contact: Option<String>,
+    project: Option<String>,
+    dated_from: Option<String>,
+    dated_to: Option<String>,
+    currency: Option<String>,
+    amount_from: Option<String>,
+    amount_to: Option<String>,
+    status: Option<String>,
+    sort: Option<String>,
+    page: Option<String>,
+}
+
+impl From<Sent> for Asked {
+    fn from(sent: Sent) -> Self {
+        fn read<T: std::str::FromStr>(text: Option<String>) -> Option<T> {
+            text?.trim().parse().ok()
+        }
+        Self {
+            as_typed: sent.as_typed.as_deref() == Some("yes"),
+            document_type: read(sent.document_type),
+            folder: read(sent.folder),
+            contact: read(sent.contact),
+            project: read(sent.project),
+            dated_from: read(sent.dated_from),
+            dated_to: read(sent.dated_to),
+            status: sent.status.as_deref().and_then(search::Status::from_name),
+            sort: sent.sort.as_deref().and_then(search::Sort::from_name),
+            page: read(sent.page),
+            text: sent.text,
+            currency: sent.currency,
+            amount_from: sent.amount_from,
+            amount_to: sent.amount_to,
+        }
+    }
+}
+
+/// What a filter offers before anything was searched for.
+#[derive(Serialize)]
+struct Offered {
+    id: Ulid,
+    name: String,
+}
+
+/// The page with nothing searched for yet.
+pub async fn index(user: Authenticated<User>, session: Session) -> laravel::Result<Page> {
+    page(&session, user.id, Asked::default()).await
+}
+
+/// The page with what was found.
+pub async fn store(
+    user: Authenticated<User>,
+    session: Session,
+    Valid(sent): Valid<Sent>,
+) -> laravel::Result<Page> {
+    page(&session, user.id, sent.into()).await
+}
+
+async fn page(session: &Session, user: i64, mut asked: Asked) -> laravel::Result<Page> {
+    let access = abilities::require(session, user, Ability::Use).await?;
+    let (answer, types, folders, contact, project) = tenancy::within(access.company, async |tx| {
+        let contact = match asked.contact {
+            Some(id) => contacts::name_of(tx, id).await?,
+            None => None,
+        };
+        let project = match asked.project {
+            Some(id) => projects::name_of(tx, id).await?,
+            None => None,
+        };
+        // None of this company's: as if it had not been asked for.
+        asked.contact = asked.contact.filter(|_| contact.is_some());
+        asked.project = asked.project.filter(|_| project.is_some());
+        let types = document_types::all(tx).await?;
+        let folders = access::folders(tx, user, Level::View).await?;
+        let answer = search::find(tx, &Postgres, user, asked, &types, &folders).await?;
+        let types: Vec<Offered> = types
+            .into_iter()
+            .map(|one| Offered {
+                id: one.id,
+                name: one.name,
+            })
+            .collect();
+        let folders: Vec<Offered> = folders
+            .into_iter()
+            .map(|one| Offered {
+                id: one.id,
+                name: one.path,
+            })
+            .collect();
+        Ok((answer, types, folders, contact, project))
+    })
+    .await?;
+    let per_page = PER_PAGE;
+    Ok(inertia::render(
+        "Search",
+        props! { answer, types, folders, contact, project, per_page },
+    ))
+}

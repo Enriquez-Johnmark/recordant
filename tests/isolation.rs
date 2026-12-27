@@ -518,6 +518,16 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Some(Ability::Use),
     ),
     ("GET", "/projects/find", Sweep::OnlyOwn, Some(Ability::Use)),
+    // It lists the Folders and Document types to choose from.
+    ("GET", "/search", Sweep::OnlyOwn, Some(Ability::Use)),
+    (
+        "POST",
+        "/search",
+        Sweep::NoCompanyData(
+            "changes nothing; another company's words and ids find nothing (tests/search.rs, tests/search_page.rs)",
+        ),
+        Some(Ability::Use),
+    ),
     (
         "GET",
         "/projects/deleted",
@@ -1019,7 +1029,9 @@ async fn call_as(
     });
     match (method, route) {
         ("GET", _) => app.get(uri).acting_as(person).with_session(session).await,
-        ("POST", "/activity/export") => app.post(uri).acting_as(person).with_session(session).await,
+        ("POST", "/activity/export" | "/search") => {
+            app.post(uri).acting_as(person).with_session(session).await
+        }
         ("POST", "/inbox/{document}/file") => {
             app.post(uri)
                 .acting_as(person)
@@ -1546,7 +1558,7 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         "/roles" => a_ids[0].to_string(),
         "/company-settings" => format!("\"settings\":{{\"name\":\"{}\"", pair.a.name),
         // The Folders page lists A's Contracts Folder.
-        "/folders" => pair.a.folders[1].to_string(),
+        "/folders" | "/search" => pair.a.folders[1].to_string(),
         "/contacts" | "/contacts/find" => pair.a.contacts[0].to_string(),
         "/projects" | "/projects/find" => pair.a.projects[0].to_string(),
         // The Link types page lists A's About type (the invitation and what

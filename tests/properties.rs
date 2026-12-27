@@ -11,6 +11,7 @@ use app::access::{self, Level};
 use app::activity::{self, Event};
 use app::folders::{self, GranteeId};
 use app::formats;
+use app::search::Postgres;
 use app::signatures::Finder;
 use app::testing::{fixtures, look_alike, reentered};
 use app::{abilities, chain, contact_import, contacts, tenancy, tin, versions};
@@ -795,6 +796,78 @@ fn bytes() -> impl Strategy<Value = Vec<u8>> {
         .prop_map(|(start, pieces)| [start.as_bytes(), &pieces.concat()].concat())
 }
 
+// Search (W4.4 to W4.6, D-204).
+
+/// What a page may say, and how someone may type it.
+fn on_a_page() -> impl Strategy<Value = (String, String)> {
+    let known = select(vec![
+        ("Parañaque", "PARANAQUE"),
+        ("Receipts", "receipt"),
+        ("Pag-upa", "pag-upa"),
+        ("₱1,080,000.50", "1080000"),
+        ("SI-2026-00123", "si202600123"),
+        ("SI-2026-00124", "SI 2026 00124"),
+        ("123-456-789-000", "123456789000"),
+        ("123456780000", "123-456-780"),
+        ("000 101 528 000", "000101528000"),
+        ("0012345", "12345"),
+        ("OR", "\"OR\""),
+        ("ng", "ng"),
+        ("(Seal)", "seal"),
+        ("ﬁle", "file"),
+    ])
+    .prop_map(|(said, typed)| (said.to_owned(), typed.to_owned()));
+    let word = "[a-zñáéíóúüA-Z]{3,9}".prop_map(|word| (word.clone(), word));
+    prop_oneof![3 => known, 1 => word]
+}
+
+/// What the database finds and what the page then marks follow the same
+/// rules, written twice (`0060_search.sql` and `src/search/snippets.rs`).
+#[laravel::test]
+async fn what_is_found_is_marked_where_it_stands(_app: Application) -> laravel::Result<()> {
+    let office = support::folders::office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    let id = support::search::document(a, office.general, "Slate", maria).await?;
+    let version = support::search::says(a, id, maria, ("official", &["-"])).await?;
+    let gap = select(vec![" ", "\n", ", ", ". ", "; ", " (", "  \t"]);
+    let page = (vec((on_a_page(), gap), 1..40), any::<Index>());
+    hold(300, page, async |(pieces, which)| {
+        let body: String = pieces
+            .iter()
+            .map(|((said, _), gap)| format!("{said}{gap}"))
+            .collect();
+        let (said, typed) = &which.get(pieces).0;
+        db::query!("UPDATE page_texts SET body = {body} WHERE version_id = {version}")
+            .update()
+            .await?;
+        let asked = support::search::words(typed);
+        let answer = support::search::find(&Postgres, a, maria, asked).await?;
+        let snippet = answer
+            .and_then(|answer| answer.documents.into_iter().next())
+            .and_then(|found| found.snippet);
+        let Some(snippet) = snippet else {
+            return ensure(false, || {
+                format!("{typed} is not found, where it says {said}")
+            });
+        };
+        ensure(snippet.parts.iter().any(|part| part.found), || {
+            format!("{typed} is found, but not marked: {snippet:?}")
+        })?;
+        // What is shown is what the page says, and nothing else.
+        let tidy = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let shown: String = snippet
+            .parts
+            .iter()
+            .map(|part| part.text.as_str())
+            .collect();
+        ensure(tidy(&body).contains(&tidy(&shown)), || {
+            format!("{shown} is not what it says")
+        })
+    })
+    .await;
+    Ok(())
+}
+
 #[laravel::test]
 async fn whatever_is_sent_gets_an_answer(app: Application) -> laravel::Result<()> {
     let pair = look_alike::create().await?;
@@ -861,6 +934,41 @@ async fn whatever_is_sent_gets_an_answer(app: Application) -> laravel::Result<()
             .collect();
         page + &query.join("&")
     });
+    // A search is a form (D-204).
+    let typed = prop_oneof![
+        2 => "\\PC{0,60}",
+        1 => vec(select(vec!["\"", "'", "\\", ":*", "&", "!", "<->", "(", ")", "OR", "2307", " ", "-", "a", "123", "ñ", "\0", "“"]), 0..30)
+            .prop_map(|pieces| pieces.concat()),
+    ];
+    let narrowed = (typed, any::<Index>(), any::<String>());
+    hold(300, narrowed, async |(text, name, value)| {
+        let names = [
+            "type",
+            "folder",
+            "contact",
+            "project",
+            "status",
+            "sort",
+            "page",
+            "dated_from",
+            "amount_to",
+            "currency",
+            "as_typed",
+        ];
+        let answer = app
+            .post("/search")
+            .acting_as(&pair.both)
+            .with_session(json!({ "company_id": a.to_string() }))
+            .form([
+                ("text", text.as_str()),
+                (names[name.index(names.len())], value.as_str()),
+            ])
+            .await;
+        ensure(answer.status().is_success(), || {
+            format!("{text} answered {}", answer.status())
+        })
+    })
+    .await;
     hold(400, address, async |address| {
         let answer = app
             .get(address)

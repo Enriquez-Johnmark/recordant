@@ -9,6 +9,7 @@ pub mod cases;
 pub mod folders;
 pub mod passkey;
 pub mod reading;
+pub mod search;
 pub mod security;
 pub mod storage;
 pub mod switching;
