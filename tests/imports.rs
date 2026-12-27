@@ -930,6 +930,51 @@ async fn only_whoever_started_an_import_sees_it(app: Application) -> laravel::Re
     Ok(())
 }
 
+/// The Folder of an import, and one that the page is opened for, by name and
+/// only while the person can open it.
+#[laravel::test]
+async fn the_pages_name_only_folders_one_can_open(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let a = office.pair.a.company;
+    let maria = &office.pair.both;
+    let zinc = fixtures::folder(a, None, "Zinc", false).await?;
+    let body = with(asked(&office, &[("One.pdf", 1)]).await?, "folder", zinc);
+    let import = start(&app, &office, body).await;
+    let named = async || {
+        let listed = prop(&app, &office, maria, "/imports", "imports").await;
+        let page = prop(
+            &app,
+            &office,
+            maria,
+            &format!("/imports/{import}"),
+            "import",
+        )
+        .await;
+        [
+            listed[0]["folder_name"].clone(),
+            page["folder_name"].clone(),
+        ]
+    };
+    let into = async |folder: Ulid| {
+        let uri = format!("/imports/new?folder={folder}");
+        prop(&app, &office, maria, &uri, "into").await
+    };
+    assert_eq!(named().await, [json!("Zinc"), json!("Zinc")]);
+    assert_eq!(into(zinc).await, json!(zinc.to_string()));
+
+    // Confidential since, without a place in it for her.
+    fixtures::grant_person(a, zinc, office.jose.id, "manage").await?;
+    db::query!(
+        "UPDATE folders SET restricted = true, marked_confidential = true WHERE id = {zinc}"
+    )
+    .update()
+    .await?;
+    assert_eq!(named().await, [Value::Null, Value::Null]);
+    assert_eq!(into(zinc).await, Value::Null);
+    assert_eq!(into(laravel::str::ulid()).await, Value::Null);
+    Ok(())
+}
+
 /// Someone else made the Folder since the check: it is used.
 #[laravel::test]
 async fn a_folder_that_is_there_by_then_is_used(app: Application) -> laravel::Result<()> {

@@ -271,6 +271,11 @@ async fn whoever_knows_the_password_unlocks_a_pdf(app: Application) -> laravel::
     // It is read now, and found by its words.
     queue.assert_pushed_where::<ReadVersion>(|job| job.version_id == version && !job.later);
     assert_eq!(found(&office, "Rizal Avenue").await?, 0);
+    let waits: Option<i64> =
+        db::query!("SELECT count(*) FROM version_texts WHERE version_id = {version}")
+            .scalar()
+            .await?;
+    assert_eq!(waits, Some(1), "it waits to be read");
     read(&office.pair, version).await?;
     assert_eq!(progress(version).await?, read_whole(1));
     assert!(pages(version).await?[0].0.contains("Rizal Avenue"));
@@ -644,6 +649,19 @@ async fn a_virus_inside_closes_the_file(app: Application) -> laravel::Result<()>
     unlocking::tell_of_viruses(a).await?;
     mail.assert_queued_times::<VirusUnlocked>(2);
 
+    // Another virus than the one they were told of is news.
+    db::query!("UPDATE unlockings SET virus = 'Another' WHERE version_id = {version}")
+        .update()
+        .await?;
+    unlocking::tell_of_viruses(a).await?;
+    mail.assert_queued_times::<VirusUnlocked>(2);
+    give(&app, &office, pia, number, PASSWORD)
+        .await
+        .assert_redirect();
+    work(&app, &office, version).await;
+    unlocking::tell_of_viruses(a).await?;
+    mail.assert_queued_times::<VirusUnlocked>(4);
+
     // One that finds it clean opens it: the scanner was wrong.
     let (good, good_number) = locked(&office, "contract.docx").await?;
     db::query!(
@@ -663,6 +681,60 @@ async fn a_virus_inside_closes_the_file(app: Application) -> laravel::Result<()>
         .await
         .assert_ok();
     fetch(&app, &office, pia, good_number).await.assert_ok();
+    Ok(())
+}
+
+/// A copy that cannot be kept in the end, because the password was given up
+/// meanwhile or the database failed, stays nowhere.
+#[laravel::test(app = app_with_storage)]
+async fn a_copy_that_is_not_kept_leaves_nothing(app: Application) -> laravel::Result<()> {
+    if !storage_running() || !tools_ready() {
+        return Ok(());
+    }
+    let office = office().await?;
+    let a = office.pair.a.company;
+    let _queue = queue::fake();
+    let (version, number) = locked(&office, "invoice.pdf").await?;
+    let before = copies(a, version).await?;
+    give(&app, &office, &office.jose, number, PASSWORD)
+        .await
+        .assert_redirect();
+
+    // The moment between the copy and its row, held still.
+    db::query!(
+        "CREATE FUNCTION pg_temp.gone() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NULL; END'"
+    )
+    .statement()
+    .await?;
+    db::query!(
+        "CREATE TRIGGER a_gone BEFORE UPDATE ON unlockings FOR EACH ROW EXECUTE FUNCTION pg_temp.gone()"
+    )
+    .statement()
+    .await?;
+    work(&app, &office, version).await;
+    assert_eq!(copies(a, version).await?, before, "given up meanwhile");
+    assert!(logged(a, "version.unlocked").await?.is_empty());
+    db::query!("DROP TRIGGER a_gone ON unlockings")
+        .statement()
+        .await?;
+
+    db::query!(
+        "CREATE FUNCTION pg_temp.fails() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''no room''; END'"
+    )
+    .statement()
+    .await?;
+    db::query!(
+        "CREATE TRIGGER a_fails BEFORE INSERT ON derived_files FOR EACH ROW EXECUTE FUNCTION pg_temp.fails()"
+    )
+    .statement()
+    .await?;
+    app.job(UnlockFile {
+        company_id: a,
+        version_id: version,
+    })
+    .await
+    .assert_failed();
+    assert_eq!(copies(a, version).await?, before, "the database failed");
     Ok(())
 }
 
