@@ -247,6 +247,8 @@ async function signIn(p, email) {
   await admin.locator('#version-note').waitFor(); await admin.keyboard.type('Checked');
   await reach(admin, admin.getByRole('button', { name: 'Mark Official', exact: true }), 'the form’s own'); await admin.keyboard.press('Enter');
   await said(admin, 'Version marked Official.');
+  // Its button is gone, so the focus goes to the title first.
+  await admin.waitForFunction(() => document.activeElement?.tagName === 'H1');
   await reach(admin, admin.getByRole('button', { name: 'Withdraw, v1' }), 'Withdraw'); await admin.keyboard.press('Enter');
   await admin.locator('#version-reason').waitFor(); await admin.keyboard.type('Only a test');
   await reach(admin, withdraw.or(admin.getByRole('region', { name: 'Withdraw v1' })).getByRole('button', { name: 'Withdraw v1' }), 'its confirmation'); await admin.keyboard.press('Enter');
