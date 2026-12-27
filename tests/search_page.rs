@@ -4,6 +4,9 @@
 
 mod support;
 
+use std::time::{Duration, Instant};
+
+use app::search::rest_of_the_step;
 use app::testing::fixtures;
 use laravel::db;
 use laravel::testing::TestResponse;
@@ -105,10 +108,65 @@ async fn a_search_is_answered_on_its_page(app: Application) -> laravel::Result<(
         (&found["answer"]["total"], &found["answer"]["folders"]),
         (&json!(0), &json!([]))
     );
-    for secret in ["Payroll", "Rent of", &payroll.to_string()] {
-        assert!(!hidden.text().contains(secret), "{secret}");
+    for closed in ["Payroll", "Rent of", &payroll.to_string()] {
+        assert!(!hidden.text().contains(closed), "{closed}");
     }
     Ok(())
+}
+
+/// D-056, D-206: a word that is only in what someone cannot open gives the
+/// very page a word that is nowhere gives, and no sooner or later.
+#[laravel::test]
+async fn a_closed_word_gives_the_page_of_a_word_that_is_nowhere(
+    app: Application,
+) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, b) = (office.pair.a.company, office.pair.b.company);
+    let maria = office.pair.both.id;
+    for (company, folder) in [
+        (a, office.payroll),
+        (a, office.personnel),
+        (b, office.pair.b.folders[0]),
+    ] {
+        let id = document(company, folder, "Quintessence", maria).await?;
+        says(company, id, maria, ("official", &["quintessence"])).await?;
+    }
+    // As the browser gets it: everything the page is made of, and its size.
+    let gets = async |word: &str| {
+        let began = Instant::now();
+        let page = app
+            .post("/search")
+            .acting_as(&office.pia)
+            .with_session(in_a(&office))
+            .header("X-Inertia", "true")
+            .form([("text", word)])
+            .await;
+        page.assert_ok();
+        let took = began.elapsed();
+        assert!(took >= Duration::from_millis(250), "{took:?}");
+        assert!(page.text().contains(word));
+        page.text().replace(word, "the word")
+    };
+    assert_eq!(gets("quintessence").await, gets("zzyzxzzyzxzz").await);
+    Ok(())
+}
+
+#[test]
+fn an_answer_leaves_at_whole_steps() {
+    for (took, wait) in [
+        (0, 250),
+        (1, 249),
+        (249, 1),
+        (250, 250),
+        (260, 240),
+        (1400, 100),
+    ] {
+        assert_eq!(
+            rest_of_the_step(Duration::from_millis(took)),
+            Duration::from_millis(wait),
+            "{took}"
+        );
+    }
 }
 
 #[laravel::test]

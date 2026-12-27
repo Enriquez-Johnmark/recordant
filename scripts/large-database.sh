@@ -8,7 +8,9 @@
 #      (scripts/large/pages.cjs);
 #   4. saves it, restores it under another name, and compares the two;
 #   5. has three admins change the same things of the restored one at the same
-#      moment (scripts/large/at-once.cjs, D-176).
+#      moment (scripts/large/at-once.cjs, D-176);
+#   6. compares how long Search takes for a word in closed Documents and for
+#      one that is nowhere (scripts/large/hints.cjs, D-206).
 #
 # Needs PostgreSQL 16's programs, a built app and front end, npm ci, .env and
 # scripts/storage-server.py running: the check of the Activity log asks it for
@@ -150,8 +152,11 @@ DATABASE_URL="postgres://recordant_app@127.0.0.1:$port/restored" DB_MAX_CONNECTI
   "$app" serve --port "$LARGE_WEB_PORT" > "$out/web-at-once.log" 2>&1 & web=$!
 until_it_answers
 LARGE_ADMIN="$admin/restored" node scripts/large/at-once.cjs || stop "people doing things at the same moment get errors, or break a rule"
-kill "$web"; wait "$web" 2>/dev/null || true; web=""
 took "ok: nothing breaks when three admins change the same things at once"
+
+LARGE_ADMIN="$admin/restored" node scripts/large/hints.cjs || stop "how fast Search answers says what is in closed Documents"
+kill "$web"; wait "$web" 2>/dev/null || true; web=""
+took "ok: Search answers as fast for a word in closed Documents as for one that is nowhere"
 
 as_app restored activity:verify > "$out/verify.log" || { tail -5 "$out/verify.log" >&2; stop "the restored Activity log's chain is broken"; }
 took "ok: the restored Activity log's chain holds, with what they did"

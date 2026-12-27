@@ -1,0 +1,16 @@
+SERVICE INVOICE No. 004512
+
+Santos Hardware and Construction Supply
+45 Rizal Avenue, Quezon City          VAT Reg. TIN 009-876-543-00001
+
+Sold to: Dela Cruz Trading Corporation       Date: March 14, 2026
+Terms: 30 days                               P.O. No.: DCT-2026-0318
+
+Quantity   Description                     Unit price        Amount
+120 bags   Portland cement, 40 kg             245.00     29,400.00
+35 pcs     Deformed steel bar, 12 mm          312.50     10,937.50
+8 rolls    Tie wire, gauge 16                 940.00      7,520.00
+
+VATable sales 42,729.91     VAT (12%) 5,127.59     TOTAL AMOUNT DUE 47,857.50
+
+Received the above goods in good order and condition. Interest of 2% per month is charged on overdue accounts.

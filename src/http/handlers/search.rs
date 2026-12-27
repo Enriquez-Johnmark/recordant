@@ -81,7 +81,10 @@ pub async fn store(
     session: Session,
     Valid(sent): Valid<Sent>,
 ) -> laravel::Result<Page> {
-    page(&session, user.id, sent.into()).await
+    let began = Instant::now();
+    let page = page(&session, user.id, sent.into()).await;
+    tokio::time::sleep(search::rest_of_the_step(began.elapsed())).await;
+    page
 }
 
 async fn page(session: &Session, user: i64, mut asked: Asked) -> laravel::Result<Page> {

@@ -121,6 +121,8 @@ async function signIn(p, email) {
   await accessible(jose, 'the relations to choose from', '[role=listbox]');
   await jose.keyboard.press('Escape'); await jose.getByRole('listbox').waitFor({ state: 'hidden' });
   check(await form.isVisible(), 'Escape closes the list and not the form');
+  // The focus comes back from the list a moment after it closed.
+  await jose.waitForFunction(() => document.activeElement?.getAttribute('role') === 'combobox');
   await jose.keyboard.press('Tab');
   await jose.keyboard.type('nothing like it');
   await form.getByText('No Document you can open has this').waitFor();

@@ -1,0 +1,56 @@
+file,kind,words
+invoices/straight.jpg,Number,009-876-543-00001
+invoices/straight.jpg,Number,00987654300001
+invoices/straight.jpg,Number,004512
+invoices/straight.jpg,Number,4512
+invoices/straight.jpg,Number,DCT-2026-0318
+invoices/straight.jpg,Name,santos hardware
+invoices/straight.jpg,Name,Dela Cruz Trading
+invoices/straight.jpg,Word,portland cement
+invoices/straight.jpg,Number,"47,857.50"
+invoices/askew.jpg,Number,009-876-543-00001
+invoices/askew.jpg,Number,00987654300001
+invoices/askew.jpg,Number,004512
+invoices/askew.jpg,Number,4512
+invoices/askew.jpg,Number,DCT-2026-0318
+invoices/askew.jpg,Name,santos hardware
+invoices/askew.jpg,Name,Dela Cruz Trading
+invoices/askew.jpg,Word,portland cement
+invoices/askew.jpg,Number,"47,857.50"
+invoices/photo.jpg,Number,009-876-543-00001
+invoices/photo.jpg,Number,00987654300001
+invoices/photo.jpg,Number,004512
+invoices/photo.jpg,Number,4512
+invoices/photo.jpg,Number,DCT-2026-0318
+invoices/photo.jpg,Name,santos hardware
+invoices/photo.jpg,Name,Dela Cruz Trading
+invoices/photo.jpg,Word,portland cement
+invoices/photo.jpg,Number,"47,857.50"
+letters/upa.txt,Word,kasunduan
+letters/upa.txt,Word,pag-upa
+letters/upa.txt,Word,upa malolos
+letters/upa.txt,Name,bayanihan bakeshop
+letters/upa.txt,Name,Dimaculangan
+letters/upa.txt,Number,18500
+letters/upa.txt,Number,"₱18,500.00"
+letters/upa.txt,Typing mistake,kasundaun
+letters/upa.txt,Typing mistake,bakeshp
+letters/paniningil.txt,Word,overdue balance
+letters/paniningil.txt,Word,deposit slip
+letters/paniningil.txt,Word,"""bago mag-june 30"""
+letters/paniningil.txt,Name,Liwayway
+letters/paniningil.txt,Number,SOA-2026-0147
+letters/paniningil.txt,Number,SOA 2026 0147
+letters/paniningil.txt,Number,soa20260147
+letters/paniningil.txt,Number,234567891
+letters/paniningil.txt,Number,234 567 891 00000
+letters/paniningil.txt,Number,8812
+letters/paniningil.txt,Number,32960.75
+letters/paniningil.txt,Typing mistake,liwaway
+letters/pagpupulong.txt,Word,katitikan
+letters/pagpupulong.txt,Word,drainage project bidding
+letters/pagpupulong.txt,Word,canvass supplier
+letters/pagpupulong.txt,Name,peñaflor
+letters/pagpupulong.txt,Name,PENAFLOR
+letters/pagpupulong.txt,Name,barangay masagana
+letters/pagpupulong.txt,Typing mistake,kagawd

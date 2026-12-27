@@ -166,7 +166,10 @@ async function signIn(p, email) {
   await accessible(jose, 'the types to choose from', '[role=listbox]');
   await jose.keyboard.type('Contract'); await jose.keyboard.press('Enter');
   await jose.getByRole('listbox').waitFor({ state: 'hidden' });
+  // The focus comes back from the list a moment after it closed.
+  await jose.waitForFunction(() => document.activeElement?.getAttribute('role') === 'combobox');
   await jose.keyboard.press('Tab');
+  await jose.waitForFunction(() => document.activeElement?.matches('input[list]'));
   await jose.keyboard.type('sant');
   await jose.waitForFunction(() => document.querySelectorAll('datalist option').length === 2);
   await jose.keyboard.type('os realty and property management corporation of quezon city');

@@ -1,0 +1,7 @@
+set,file,text
+Invoices,invoices/straight.jpg,invoices/invoice.txt
+Invoices,invoices/askew.jpg,invoices/invoice.txt
+Phone photos,invoices/photo.jpg,invoices/invoice.txt
+Filipino and Taglish letters,letters/upa.txt,letters/upa.txt
+Filipino and Taglish letters,letters/paniningil.txt,letters/paniningil.txt
+Filipino and Taglish letters,letters/pagpupulong.txt,letters/pagpupulong.txt

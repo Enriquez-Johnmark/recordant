@@ -465,6 +465,7 @@ recordant/                      (repository root, in the Laravel for Rust layout
     │   ├── FIXITY-PROCEDURE.md     ← what to do when a stored file is not what was stored
     │   ├── FEATURES.md             ← every feature, zero to final, in 17 build stages (D-126)
     │   ├── DECISION-LOG.md         ← confirmed decisions (D-001 onward)
+    │   ├── OCR-BENCHMARK.md        ← how to gather the pages of the OCR benchmark and run it
     │   ├── OPEN-QUESTIONS.md       ← unanswered questions, with owner
     │   ├── MASTER-PLAN.md          ← planning phases, gates and working method
     │   ├── PROJECT-CONTEXT.md      ← known / assumed / unknown / must-not-assume

@@ -368,7 +368,7 @@ fn decoded(file: &[u8]) -> Cow<'_, str> {
 /// spreadsheet shows, so an empty line keeps its number. A quoted cell may
 /// hold commas, line breaks and doubled quotation marks. When one is never
 /// closed, the error is the row it starts on.
-fn cells(text: &str) -> Result<Vec<Vec<String>>, usize> {
+pub fn cells(text: &str) -> Result<Vec<Vec<String>>, usize> {
     let mut rows = Vec::new();
     let mut row = Vec::new();
     let mut cell = String::new();

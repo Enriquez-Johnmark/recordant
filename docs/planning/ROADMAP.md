@@ -101,7 +101,7 @@ These come from decisions and are not repeated on each item.
 | 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Done: W1.1–W1.12 |
 | 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | Done: W2.1–W2.13 |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | In progress: open since 2026-12-23, on free tools (D-187). What needs real AWS storage, a separate server or staging waits |
-| 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | In progress (W4.1 to W4.7 are done, on free tools) |
+| 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | In progress (W4.1 to W4.7 are done, on free tools; W4.8 waits for the benchmark pages) |
 | 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1, W5.3, W5.4 and W5.5 are done, and W5.2 but for real storage) |
 | 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | Done 2026-12-27 (W6.1 to W6.4) |
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice, and W7.4) |
@@ -280,7 +280,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W4.5](#w45--identifiers-and-type-aliases) | Identifiers and type aliases | F4.15, F4.16 | W4.4 | Done |
 | [W4.6](#w46--snippets-filters-and-sorting) | Snippets, filters and sorting | F4.17, F4.18 | W4.4 | Done |
 | [W4.7](#w47--search-privacy-and-measurements) | Search privacy and measurements | F4.19, F4.20 | W4.4 | Done |
-| [W4.8](#w48--ocr-benchmark-and-search-and-leak-test) | OCR benchmark and search-and-leak test | F4.12, F4.21 | W4.3, W4.6, CT-10 | Pending |
+| [W4.8](#w48--ocr-benchmark-and-search-and-leak-test) | OCR benchmark and search-and-leak test | F4.12, F4.21 | W4.3, W4.6, CT-10 | In progress (waits for the pages, CT-10) |
 
 ### Stage 5 — Activity log and integrity
 
@@ -1436,7 +1436,7 @@ The reading engine is PaddleOCR, on our own servers (D-185, D-201). Docling join
 
 #### W4.8 — OCR benchmark and search-and-leak test
 
-**Status:** Pending · **Features:** F4.12, F4.21 · **Decisions:** D-050, D-068 · **Depends on:** W4.3, W4.6, CT-10
+**Status:** In progress (D-206): the leak test and the program are done; the benchmark waits for its pages (CT-10) · **Features:** F4.12, F4.21 · **Decisions:** D-050, D-068, D-206 · **Depends on:** W4.3, W4.6, CT-10
 
 **Objective:** Prove reading and search are good enough, and that search leaks nothing.
 
@@ -1447,10 +1447,12 @@ The reading engine is PaddleOCR, on our own servers (D-185, D-201). Docling join
 
 **Acceptance criteria**
 - [ ] Benchmark run and scored; the result recorded against the owner's pass bar.
-- [ ] Search test passes its written cases.
-- [ ] Leak test passes.
+- [ ] Search test passes its written cases. On made-up pages it does (`pages_are_read_and_found_again`): Taglish words, names and numbers however they are written. Open: the same on the benchmark's pages, and typing mistakes, which wait for W9.4.
+- [x] Leak test passes: the same results, counts, page and time (`what_is_closed_looks_like_what_is_nowhere`, `a_closed_word_gives_the_page_of_a_word_that_is_nowhere`, `an_answer_leaves_at_whole_steps`).
 
-**Tests:** benchmark script; search and leak test suite. **Feeds:** W8.6 (Gate B).
+**Built:** `scripts/benchmark.sh`, which reads a folder of pages and scores them, with [how to gather the pages](OCR-BENCHMARK.md); and answers of Search that leave at whole quarters of a second.
+
+**Tests:** `tests/benchmark.rs`, `tests/search_page.rs`, `tests/search.rs`. **Feeds:** W8.6 (Gate B).
 
 ---
 
@@ -2743,7 +2745,7 @@ These are not developer work, but work items depend on them. Owners and timing f
 | CT-07 | Lawyer review of the claims list, or open items recorded as accepted risks | Lawyer, owner | Gate B (W8.7) | D-029 | Pending |
 | CT-08 | Choose hosting that meets the requirements; settle the backup region | Owner, developers | Staging, W7.7, Gate A | D-125, D-187, OQ-030 | **AWS Singapore chosen (D-187).** Nothing bought and no account opened yet; the backup region and the rest are on hold |
 | CT-09 | Name the on-call person and backup; prepare the runbook and break-glass kit | Owner | W7.6, Gate A | D-087 | Pending |
-| CT-10 | Gather the OCR benchmark page set (240 pages, no client documents); owner calibration session | Owner and staff | W4.8 | D-050 | Pending |
+| CT-10 | Gather the OCR benchmark page set (240 pages, no client documents), as [OCR-BENCHMARK.md](OCR-BENCHMARK.md) says; owner calibration session | Owner and staff | W4.8 | D-050 | Pending |
 | CT-11 | Trademark (IPOPHL) and domain checks for **Recordant** | Owner | Gate B, W15.6 | D-132, OQ-033 | Pending |
 | CT-12 | Choose the first external client by D-127; agree free-pilot terms in writing | Owner | Gate B (W8.7) | D-126, D-127 | Pending |
 | CT-13 | Copier check at the first client | Owner (at the client) | W10.4 | D-094, OQ-019 | Pending |

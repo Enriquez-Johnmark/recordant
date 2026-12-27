@@ -10,7 +10,7 @@
 //!   come from that one query. View searches the details and the Official
 //!   Version; Contribute and above also the Drafts (D-065). A word that is
 //!   only in something closed gives exactly what a word that is nowhere
-//!   gives.
+//!   gives, and as fast ([`rest_of_the_step`]).
 //! - **What is typed is never kept (D-067).** It comes in the body of a
 //!   request, never in an address, and goes into no log, table or cache.
 //!   Only counts are (`watch`, W4.7).
@@ -21,6 +21,7 @@ pub mod watch;
 mod words;
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use laravel::db::{self, Transaction};
 use laravel::numeric::Decimal;
@@ -37,6 +38,19 @@ use crate::document_types::{self, CURRENCIES, DocumentType};
 
 /// How many Documents a page of results holds.
 pub const PER_PAGE: i64 = 20;
+
+/// An answer leaves only at whole steps of this long after the question.
+const STEP: Duration = Duration::from_millis(250);
+
+/// How long an answer that took `took` waits before it is given. The words
+/// are looked up in the whole company, and what the person may not open is
+/// left out after that; so without this, how fast an answer comes would say
+/// whether many closed Documents hold a word (D-206).
+#[must_use]
+pub fn rest_of_the_step(took: Duration) -> Duration {
+    let into = took.as_nanos() % STEP.as_nanos();
+    STEP - Duration::from_nanos(u64::try_from(into).unwrap_or(0))
+}
 
 /// The most words one search looks for; what follows is left out.
 pub const MOST_WORDS: usize = 12;
