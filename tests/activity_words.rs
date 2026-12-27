@@ -180,6 +180,21 @@ fn what_happens_to_a_document_is_one_plain_sentence() {
             "v2 became Superseded by v3",
         ),
         ("version.withdrawn", json!({}), "Maria withdrew v2"),
+        (
+            "version.integrity_failed",
+            json!({ "found": "changed" }),
+            "A check found that the stored file of v2 has changed",
+        ),
+        (
+            "version.integrity_failed",
+            json!({ "found": "missing" }),
+            "A check found that the stored file of v2 is gone",
+        ),
+        (
+            "version.integrity_restored",
+            json!({ "found": "sound" }),
+            "A check found that the stored file of v2 is right again",
+        ),
         ("version.trashed", json!({}), "Maria moved v2 to Trash"),
         ("version.restored", json!({}), "Maria took v2 out of Trash"),
         ("document.viewed", Value::Null, "Maria viewed v2"),

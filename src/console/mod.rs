@@ -5,6 +5,7 @@ use laravel::schedule::{self, Schedule};
 pub mod activity_chain;
 pub mod company_export;
 pub mod database_login;
+pub mod fixity;
 pub mod production_settings;
 pub mod retention;
 pub mod staff;
@@ -40,5 +41,15 @@ fn schedule(schedule: &mut Schedule) {
     schedule
         .command("storage:sweep")
         .daily_at("19:10")
+        .on_one_runner();
+    // 22:40 in Manila, when few people send files (W5.3, D-196).
+    schedule
+        .command("fixity:check")
+        .daily_at("14:40")
+        .on_one_runner();
+    schedule
+        .command("fixity:watch")
+        .hourly_at(25)
+        .without_overlapping()
         .on_one_runner();
 }

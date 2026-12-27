@@ -251,6 +251,10 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("document_types", "DELETE,SELECT"),
         ("documents", "INSERT,SELECT,UPDATE"),
         ("failed_jobs", rw),
+        // What a check of a stored file found is the worker's to add, and
+        // whether the admins were told is the app's (W5.3, D-196).
+        ("fixity_checks", "SELECT"),
+        ("fixity_notices", "DELETE,INSERT,SELECT"),
         // Folders and their grants (W2.7, D-151).
         ("folder_grants", rw),
         ("folders", rw),
@@ -337,6 +341,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_worker document_type_fields: SELECT".to_owned(),
         "recordant_worker document_types: SELECT".to_owned(),
         format!("recordant_worker failed_jobs: {rw}"),
+        "recordant_worker fixity_checks: INSERT,SELECT".to_owned(),
         format!("recordant_worker jobs: {rw}"),
         "recordant_worker link_types: SELECT".to_owned(),
         "recordant_worker original_files: INSERT,SELECT".to_owned(),
@@ -710,6 +715,7 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "console_invite_first_admin(character varying,character varying,text,text,text,bigint,timestamp with time zone,timestamp with time zone)",
             "console_resend_first_admin(character varying,text,bigint,timestamp with time zone,timestamp with time zone)",
             "console_set_company_status(character varying,text)",
+            "file_is_sound(character varying,character varying)",
             "folder_access(bigint)",
             // Why someone can open a Folder, and who can (W2.9, D-154).
             "folder_access_paths(bigint)",
@@ -797,6 +803,7 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "app_user_visible(bigint)",
             "block_changes()",
             "chain_new_entries()",
+            "file_is_sound(character varying,character varying)",
             "folder_access(bigint)",
             "folder_access_paths(bigint)",
             "folder_role_paths()",

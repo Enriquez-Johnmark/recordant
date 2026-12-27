@@ -73,6 +73,8 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("version.superseded", Kind::Documents),
     ("version.withdrawn", Kind::Documents),
     ("version.labels_changed", Kind::Documents),
+    ("version.integrity_failed", Kind::Documents),
+    ("version.integrity_restored", Kind::Documents),
     ("version.trashed", Kind::Documents),
     ("version.restored", Kind::Documents),
     ("version.permanently_deleted", Kind::Documents),
@@ -440,6 +442,21 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
             format!("changed the labels of {version}"),
             changes(&values["old"], &values["new"], &Value::Null),
         ),
+        "version.integrity_failed" => Said {
+            by_someone: false,
+            ..Said::did(match text(&values["found"]) {
+                Some("missing") => {
+                    format!("A check found that the stored file of {version} is gone")
+                }
+                _ => format!("A check found that the stored file of {version} has changed"),
+            })
+        },
+        "version.integrity_restored" => Said {
+            by_someone: false,
+            ..Said::did(format!(
+                "A check found that the stored file of {version} is right again"
+            ))
+        },
         "version.trashed" => Said::did(format!("moved {version} to Trash")),
         "version.restored" => Said::did(format!("took {version} out of Trash")),
         "version.permanently_deleted" => deleted(

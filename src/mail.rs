@@ -72,6 +72,18 @@ pub struct TwoStepResetByAdmin {
     pub login_url: String,
 }
 
+/// Sent to a company's admins when a stored file of theirs is not what was
+/// stored, and when that is over (W5.3, D-196). It names no file: see
+/// `fixity::tell`.
+#[derive(Debug, Mailable)]
+#[mail(subject = "{subject}")]
+pub struct FileNoLongerMatches {
+    pub subject: String,
+    pub name: String,
+    pub company: String,
+    pub over: bool,
+}
+
 /// Sent to the sender of a file with a virus and to the company's admins
 /// (W3.3, D-047). It names no file: see `quarantine::tell_of_viruses`.
 #[derive(Debug, Mailable)]

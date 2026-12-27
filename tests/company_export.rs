@@ -499,6 +499,8 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     // Where our storage keeps the company's files (D-188, D-070).
     ("companies", &["storage_folder"]),
     ("shared_files", &["*"]),
+    // That we told its admins of a file (W5.3).
+    ("fixity_notices", &["*"]),
     ("invitations", &["token_hash"]),
     // Which filters are private: none of those is here (D-160).
     ("saved_filters", &["private_to"]),

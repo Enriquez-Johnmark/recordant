@@ -42,6 +42,10 @@ versions              Every Version: its state, labels, file name, SHA-256,
                       and in "file" where it is in this folder. "unchecked"
                       says why one could not be checked for viruses
                       completely: "password" or "unfinished".
+fixity_checks         Each time a Version's stored file was compared with its
+                      SHA-256: "sound" when it was the same, "changed" or
+                      "missing" when not. Files are checked at least every 90
+                      days.
 link_types, document_links
                       Which Document belongs to which Contact or Project,
                       and how.

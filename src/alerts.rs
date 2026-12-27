@@ -1,5 +1,5 @@
 //! What we are told by email when the checks of files are in trouble (W3.3,
-//! D-193), until W7.6 brings on-call and the rest: once when something
+//! D-193) or a stored file is not what was stored (W5.3, D-196), until W7.6 brings on-call and the rest: once when something
 //! starts and once when it is over. No company and no file is named.
 
 use std::str::FromStr;
@@ -67,11 +67,19 @@ pub enum Kind {
     /// The scanner gives no answer, or the worker that asks it is down.
     ScannerSilent,
     SignaturesOld,
+    /// A stored file is not what was stored (W5.3).
+    FileChanged,
+    /// A stored file was not checked for 90 days (W5.3).
+    ChecksLate,
 }
 
-impl Kind {
-    pub const ALL: [Self; 3] = [Self::FilesWait, Self::ScannerSilent, Self::SignaturesOld];
+/// What [`look`] sees to, every minute.
+const OF_CHECKS: [Kind; 3] = [Kind::FilesWait, Kind::ScannerSilent, Kind::SignaturesOld];
 
+/// What [`look_at_stored_files`] sees to, every hour.
+const OF_STORED_FILES: [Kind; 2] = [Kind::FileChanged, Kind::ChecksLate];
+
+impl Kind {
     /// The stored name.
     #[must_use]
     pub const fn name(self) -> &'static str {
@@ -79,6 +87,8 @@ impl Kind {
             Self::FilesWait => "files_wait",
             Self::ScannerSilent => "scanner_silent",
             Self::SignaturesOld => "signatures_old",
+            Self::FileChanged => "file_changed",
+            Self::ChecksLate => "checks_late",
         }
     }
 
@@ -97,6 +107,14 @@ impl Kind {
                 "The virus scanner's signatures are old",
                 "They are more than 48 hours old. When they are 7 days old, files are no longer checked and wait. Look at the updater's container.",
             ),
+            Self::FileChanged => (
+                "A stored file is not what was stored",
+                "At least one stored file changed or is gone. Treat it as a security incident until it is explained, and follow the fixity procedure. The command fixity:report says which company, and the worker's log which file.",
+            ),
+            Self::ChecksLate => (
+                "Stored files are not being checked",
+                "At least one stored file was not checked for more than 90 days. Look at the scan worker, its failed jobs and the command fixity:report.",
+            ),
         }
     }
 
@@ -106,6 +124,8 @@ impl Kind {
             Self::FilesWait => "Files are being checked again",
             Self::ScannerSilent => "The virus scanner answers again",
             Self::SignaturesOld => "The virus scanner has new signatures",
+            Self::FileChanged => "Every stored file is what was stored again",
+            Self::ChecksLate => "Stored files are being checked again",
         }
     }
 }
@@ -158,8 +178,30 @@ async fn wrong(companies: &[Ulid]) -> laravel::Result<Vec<Kind>> {
 /// Returns the database's or the queue's error. What could not be told is
 /// told by the next run.
 pub async fn look(to: &Recipients, companies: &[Ulid]) -> laravel::Result<()> {
-    let wrong = wrong(companies).await?;
-    for kind in Kind::ALL {
+    compare(to, &OF_CHECKS, &wrong(companies).await?).await
+}
+
+/// The same for the regular checks of stored files (W5.3, D-196): whether
+/// one `failed` and whether one is `late`, in any company. The scheduler
+/// runs this every hour.
+///
+/// # Errors
+///
+/// As [`look`].
+pub async fn look_at_stored_files(
+    to: &Recipients,
+    failed: bool,
+    late: bool,
+) -> laravel::Result<()> {
+    let wrong: Vec<Kind> = [(failed, Kind::FileChanged), (late, Kind::ChecksLate)]
+        .into_iter()
+        .filter_map(|(is, kind)| is.then_some(kind))
+        .collect();
+    compare(to, &OF_STORED_FILES, &wrong).await
+}
+
+async fn compare(to: &Recipients, kinds: &[Kind], wrong: &[Kind]) -> laravel::Result<()> {
+    for &kind in kinds {
         let name = kind.name();
         let known: Option<i64> =
             db::query!("SELECT extract(epoch FROM since)::bigint FROM alerts WHERE kind = {name}")

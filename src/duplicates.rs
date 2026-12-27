@@ -184,7 +184,8 @@ pub(crate) async fn tell(
 }
 
 /// The company's file with this content, for another Version, if it has one.
-/// It says nothing of who may know of that file: tell nobody.
+/// It says nothing of who may know of that file: tell nobody. One that a
+/// check found changed or gone is not used again (W5.3).
 ///
 /// # Errors
 ///
@@ -198,7 +199,8 @@ pub(crate) async fn stored_already(
 ) -> laravel::Result<Option<Stored>> {
     let key: Option<String> = db::query!(
         tx,
-        "SELECT storage_key FROM original_files WHERE sha256 = {sha256}
+        "SELECT storage_key FROM original_files
+         WHERE sha256 = {sha256} AND file_is_sound(company_id, version_id)
          ORDER BY created_at, version_id LIMIT 1"
     )
     .scalar()

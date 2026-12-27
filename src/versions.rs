@@ -34,6 +34,7 @@ use serde::Serialize;
 use crate::access::{self, Level};
 use crate::activity::{self, Event, Who};
 use crate::document_types;
+use crate::fixity::Checked;
 use crate::quarantine::Unchecked;
 use crate::storage::Stored;
 
@@ -592,6 +593,9 @@ pub struct OriginalFile {
     /// `password` or `unfinished` when it was let in without being checked
     /// completely (W3.3, D-193); none for every other.
     pub unchecked: Option<String>,
+    /// When it was last compared with what was stored; none before the first
+    /// time, in the night after it arrived (W5.3, D-196).
+    pub checked: Option<Checked>,
 }
 
 /// The Official Version, as someone with View sees it (D-053, D-158):
@@ -694,6 +698,8 @@ struct SeenRow {
     note: Option<String>,
     signature: Option<String>,
     unchecked: Option<String>,
+    checked_at: Option<String>,
+    sound: bool,
     sha256: String,
 }
 
@@ -715,6 +721,10 @@ pub(crate) async fn official_of(
                 size: row.size_bytes,
                 media_type: row.media_type,
                 unchecked: row.unchecked,
+                checked: row.checked_at.map(|at| Checked {
+                    at,
+                    sound: row.sound,
+                }),
             },
             number: row.number,
             labels: Labels {
@@ -762,6 +772,10 @@ pub(crate) async fn all_of(
                 size: row.size_bytes,
                 media_type: row.media_type,
                 unchecked: row.unchecked,
+                checked: row.checked_at.map(|at| Checked {
+                    at,
+                    sound: row.sound,
+                }),
             },
             number: row.number,
             state: row.state,
@@ -796,7 +810,11 @@ async fn seen(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<Vec<S
                 m.actor_id AS marked_by_id, mu.name AS marked_by, m.note,
                 CASE WHEN o.digitally_signed THEN 'signed'
                      WHEN o.media_type = 'application/pdf' AND o.digitally_signed IS NULL THEN 'not_checked'
-                END AS signature, o.unchecked, o.sha256
+                END AS signature, o.unchecked, o.sha256,
+                (SELECT to_char(max(f.checked_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
+                 FROM fixity_checks f
+                 WHERE f.company_id = v.company_id AND f.version_id = v.id) AS checked_at,
+                file_is_sound(v.company_id, v.id) AS sound
          FROM versions v
          JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
          JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id

@@ -102,7 +102,7 @@ These come from decisions and are not repeated on each item.
 | 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | Done: W2.1–W2.13 |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | In progress: open since 2026-12-23, on free tools (D-187). What needs real AWS storage, a separate server or staging waits |
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
-| 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1 and W5.4 are done, and the retention half of W5.5, before Stage 3, by the owner's choice) |
+| 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1, W5.3 and W5.4 are done, and the retention half of W5.5) |
 | 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | In progress (W6.1 and W6.2 are done, before Stage 3 by the owner's choice; W6.4 is done; W6.3 is built except its search filters, which wait for W4.6) |
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice) |
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
@@ -288,7 +288,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 |---|---|---|---|---|
 | [W5.1](#w51--hash-chain) | Hash chain | F5.7 | W2.4 | Done |
 | [W5.2](#w52--log-digest-and-nightly-verification) | Log digest and nightly verification | F5.8 | W5.1, W3.1 | Pending |
-| [W5.3](#w53--fixity-checks) | Fixity checks | F5.9 | W3.3 | Pending |
+| [W5.3](#w53--fixity-checks) | Fixity checks | F5.9 | W3.3 | Done |
 | [W5.4](#w54--activity-page) | Activity page | F5.10 | W2.4, W2.9 | Done |
 | [W5.5](#w55--security-log-copy-and-retention) | Security log copy and retention | F5.11, F5.12 | W1.10 | Partly done |
 | [W5.6](#w56--tamper-evident-claim-gate) | "Tamper-evident" claim gate | F5.13 | W5.1, W5.2 | Pending |
@@ -1482,18 +1482,20 @@ Goal: a tamper-evident log and fixity checks. The log writer itself was built in
 
 #### W5.3 — Fixity checks
 
-**Status:** Pending · **Features:** F5.9 · **Decisions:** D-031 · **Depends on:** W3.3
+**Status:** Done · **Features:** F5.9 · **Decisions:** D-031, D-061, D-196 · **Depends on:** W3.3
 
 **Objective:** Prove stored files are still exactly what was uploaded.
 
 **Scope:** re-hash on arrival, move and restore; a rolling 90-day pass over all Original files plus a nightly random sample; "Integrity last verified" on each Document; a written procedure for a mismatch.
 
 **Acceptance criteria**
-- [ ] A file changed in storage is caught by the next check and raises an alert.
-- [ ] Every Original file is checked at least once in 90 days (report).
-- [ ] The Document page shows the last verification date.
+- [x] A file changed in storage is caught by the next check and raises an alert (`a_changed_file_is_found_and_never_given_out`, `a_missing_file_is_found`).
+- [x] Every Original file is checked at least once in 90 days (`every_file_is_checked_within_90_days`, and the command `fixity:report`).
+- [x] The Document page shows the last verification date (`a_changed_file_is_found_and_never_given_out`, and the `document` browser flow).
 
-**Tests:** job tests; storage tamper test.
+**Built:** `src/fixity.rs`, the job `storage.check` (`src/jobs/check_files.rs`) and the commands `fixity:check`, `fixity:watch` and `fixity:report`; what was found stays in `fixity_checks`; [the procedure for a mismatch](FIXITY-PROCEDURE.md).
+
+**Tests:** `tests/fixity.rs`, which changes and removes files in storage itself; `tests/browser/document-flow.cjs`.
 
 #### W5.4 — Activity page
 

@@ -35,6 +35,7 @@ use serde_json::{Value, json};
 use crate::abilities::{Abilities, Ability};
 use crate::access::Level;
 use crate::activity_words::{self, Kind, Names, Telling, Told};
+use crate::fixity::Outcome;
 use crate::links::To;
 use crate::relations::Relation;
 use crate::sensitivity::Sensitivity;
@@ -232,6 +233,13 @@ pub enum Event<'a> {
         number: i32,
         reason: &'a str,
         note: Option<&'a str>,
+    },
+    /// A check found a Version's stored file changed or gone, or found it as
+    /// it was stored again after that (W5.3, D-196).
+    VersionFileChecked {
+        version: Ulid,
+        number: i32,
+        outcome: Outcome,
     },
     /// A Version's revision label or issue status changed (W2.6, D-157).
     VersionLabelsChanged {
@@ -765,6 +773,20 @@ impl Event<'_> {
                     "reason": reason,
                     "note": note,
                 }),
+            ),
+            Self::VersionFileChecked {
+                version,
+                number,
+                outcome,
+            } => (
+                if *outcome == Outcome::Sound {
+                    "version.integrity_restored"
+                } else {
+                    "version.integrity_failed"
+                },
+                "version",
+                Some(*version),
+                json!({ "number": number, "found": outcome.name() }),
             ),
             Self::VersionLabelsChanged {
                 version,

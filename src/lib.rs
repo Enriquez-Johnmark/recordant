@@ -20,6 +20,7 @@ pub mod document_types;
 pub mod duplicates;
 pub mod export;
 pub mod factors;
+pub mod fixity;
 pub mod folders;
 pub mod formats;
 pub mod forms;

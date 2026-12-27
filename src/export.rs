@@ -285,6 +285,7 @@ pub const LISTS: &[(&str, &[&str])] = &[
             "file",
         ],
     ),
+    ("fixity_checks", &["version_id", "checked_at", "outcome"]),
     (
         "document_links",
         &[
@@ -401,6 +402,8 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
              JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id
              JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
              ORDER BY v.document_id, v.number) x
+         UNION ALL SELECT 'fixity_checks', row_to_json(x)::text, NULL FROM (
+             SELECT version_id, checked_at, outcome FROM fixity_checks ORDER BY version_id, checked_at) x
          UNION ALL SELECT 'document_links', row_to_json(x)::text, NULL FROM (
              SELECT id, document_id, type_id, contact_id, project_id, created_by, created_at
              FROM document_links ORDER BY id) x

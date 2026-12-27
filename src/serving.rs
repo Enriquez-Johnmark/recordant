@@ -20,6 +20,9 @@ use crate::versions::State;
 /// What someone is told when storage does not give a file.
 pub const NOT_NOW: &str = "This file can't be opened right now. Try again in a few minutes.";
 
+/// What someone is told of a file that is no longer what was stored (W5.3).
+pub const NOT_AS_STORED: &str = "This file is no longer exactly what was stored, so it can't be given out. We are looking into it.";
+
 /// A file on its way to someone who may have it.
 pub struct Given<S> {
     pub name: String,
@@ -36,6 +39,7 @@ struct Found {
     filename: String,
     media_type: String,
     size_bytes: i64,
+    sound: bool,
 }
 
 /// Version `number` of a Document in a Folder the person can open, if they
@@ -49,7 +53,8 @@ async fn found(
     let level = gate.folder(tx, folder, Level::View).await?;
     let found = db::query!(
         tx,
-        "SELECT s.state, o.storage_key, o.filename, o.media_type, o.size_bytes
+        "SELECT s.state, o.storage_key, o.filename, o.media_type, o.size_bytes,
+                file_is_sound(v.company_id, v.id) AS sound
          FROM versions v
          JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id
          JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
@@ -71,8 +76,8 @@ async fn found(
 /// # Errors
 ///
 /// 404 when the person cannot open the Document or may not know of this
-/// Version; a 503 when the log entry cannot be written or storage does not
-/// give the file. Nothing of the file is given with any of them.
+/// Version; a 503 when the file is not what was stored (D-196), the log
+/// entry cannot be written or storage does not give the file. Nothing of the file is given with any of them.
 pub async fn original(
     storage: &Storage,
     company: Ulid,
@@ -84,6 +89,9 @@ pub async fn original(
         found(tx, gate, version).await
     })
     .await?;
+    if !found.sound {
+        laravel::abort!(503, NOT_AS_STORED);
+    }
     // Opened first, so that a file storage cannot give leaves no entry that
     // says it was downloaded.
     let opened = match storage.open_original(&found.storage_key).await {
