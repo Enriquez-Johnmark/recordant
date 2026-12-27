@@ -65,9 +65,9 @@ async fn an_admin_sees_what_the_company_uses(app: Application) -> laravel::Resul
     );
 
     // One file in two Documents is stored once; two of one size are two.
-    let trashed = filed(&office, office.contracts, "one", 1000).await?;
+    filed(&office, office.contracts, "one", 1000).await?;
     filed(&office, office.personnel, "one", 1000).await?;
-    filed(&office, office.payroll, "two", 1000).await?;
+    let trashed = filed(&office, office.payroll, "two", 1000).await?;
     // In Trash it still takes its space.
     trash_document(a, trashed, office.pair.both.id).await?;
     for (month, pages) in [("2025-12-01", 9), ("2026-02-01", 5), ("2027-01-01", 7)] {
