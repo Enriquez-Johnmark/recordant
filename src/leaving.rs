@@ -264,6 +264,7 @@ async fn finish(company: Ulid, storage: &Storage) -> laravel::Result<Deleted> {
     storage.remove_every_copy(&folder.prefix()).await?;
     storage.empty_quarantine(&folder).await?;
     storage.empty_exports(&folder).await?;
+    storage.drop_derived(&folder.prefix()).await?;
     of(company)
         .await?
         .ok_or_else(|| laravel::Error::msg("the company is still there"))

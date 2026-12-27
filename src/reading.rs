@@ -27,6 +27,7 @@ use tokio::io::AsyncWriteExt;
 use crate::access::{self, Level};
 use crate::activity::{self, Event};
 use crate::jobs::ReadVersion;
+use crate::pdfa::Piece;
 use crate::storage::{Storage, s3_error};
 use crate::tools::{self, Ending, Task, Tools};
 use crate::{formats, tenancy, versions};
@@ -100,10 +101,16 @@ enum From {
     Nothing,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+/// Words, and where they stand on their page, as `read.py` says: x, y, the
+/// angle, the length and the height ([`Piece`]).
+type Place = (String, f64, f64, f64, f64, f64);
+
+#[derive(Debug, PartialEq)]
 struct Page {
     body: String,
     from: From,
+    /// Where the words stand, of a page read from a picture (W9.5).
+    places: Vec<Place>,
     /// Whether a picture of it was looked at, which is what the page meter
     /// counts (D-097).
     looked: bool,
@@ -150,7 +157,7 @@ pub async fn read(
     };
     let folder = tempfile::tempdir()?;
     let file = folder.path().join("file");
-    if !fetch(storage, &work, &file).await? {
+    if !fetch(storage, (&work.storage_key, &work.sha256), &file).await? {
         // The regular checks tell whoever must know (W5.3).
         tracing::warn!(%company, %version, "A file is not read: it is not the one that was stored");
         return Ok(Turn::Over);
@@ -221,10 +228,14 @@ async fn begin(
     .await
 }
 
-/// Copy the file of `work` to `to`. Returns whether it is the one that was
-/// stored.
-async fn fetch(storage: &Storage, work: &Work, to: &Path) -> laravel::Result<bool> {
-    let Some(mut body) = storage.original(&work.storage_key).await? else {
+/// Copy the file `key` to `to`. Returns whether it is the one that was
+/// stored, by its hash.
+pub(crate) async fn fetch(
+    storage: &Storage,
+    (key, sha256): (&str, &str),
+    to: &Path,
+) -> laravel::Result<bool> {
+    let Some(mut body) = storage.original(key).await? else {
         return Ok(false);
     };
     let mut file = tokio::fs::File::create(to).await?;
@@ -235,7 +246,7 @@ async fn fetch(storage: &Storage, work: &Work, to: &Path) -> laravel::Result<boo
         file.write_all(&bytes).await?;
     }
     file.flush().await?;
-    Ok(hex::encode(hash.finalize()) == work.sha256)
+    Ok(hex::encode(hash.finalize()) == sha256)
 }
 
 /// A file that was opened, with the number of its pages.
@@ -347,6 +358,7 @@ impl Source {
                 for page in &ready[first as usize - 1..last as usize] {
                     pages.push(Page {
                         body: page.body.clone(),
+                        places: Vec::new(),
                         ..*page
                     });
                 }
@@ -412,6 +424,7 @@ fn better(own: String, seen: Option<Said>, looked: bool) -> Page {
             #[expect(clippy::cast_possible_truncation, reason = "from 0 to 100")]
             from: From::Picture((seen.sure.unwrap_or(0.0).clamp(0.0, 1.0) * 100.0).round() as i16),
             body: seen.text,
+            places: seen.places,
             looked,
         },
         _ => Page {
@@ -431,6 +444,7 @@ impl Page {
         Self {
             body,
             from,
+            places: Vec::new(),
             looked: false,
         }
     }
@@ -479,10 +493,13 @@ struct Parts {
 struct Said {
     text: String,
     sure: Option<f64>,
+    #[serde(default)]
+    places: Vec<Place>,
 }
 
-/// More than this is no page: a letter takes at most 12 bytes as JSON.
-const LONGEST_PART: u64 = LONGEST as u64 * 12 + 1024;
+/// More than this is no page: a letter takes at most 12 bytes as JSON, and
+/// is there once more with its place.
+const LONGEST_PART: u64 = LONGEST as u64 * 48;
 
 impl Parts {
     fn path(&self, part: usize) -> PathBuf {
@@ -507,6 +524,160 @@ impl Parts {
         let said = self.text(1).unwrap_or_default();
         said.trim().parse().unwrap_or(0)
     }
+}
+
+/// A Version whose words can be put on a copy of it (W9.5).
+#[derive(db::FromRow)]
+pub(crate) struct Placed {
+    pub version_id: Ulid,
+    pub pages: i32,
+    /// When it was read, in microseconds since 1970.
+    pub read_at: i64,
+}
+
+/// Those of `versions` that were read to the end, with a page at least that
+/// was read from a picture, and where the words stand on every such page.
+/// Ask only for ones the person may open.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn placed(
+    tx: &mut Transaction<'_>,
+    versions: &[Ulid],
+) -> laravel::Result<Vec<Placed>> {
+    let versions = json!(versions);
+    db::query!(
+        tx,
+        "SELECT t.version_id, t.pages, (extract(epoch FROM t.updated_at) * 1000000)::bigint AS read_at
+         FROM version_texts t
+         JOIN page_texts p ON p.company_id = t.company_id AND p.version_id = t.version_id AND p.read_from = 'picture'
+         LEFT JOIN page_places w ON w.company_id = p.company_id AND w.version_id = p.version_id AND w.page = p.page
+         WHERE t.version_id = ANY (ARRAY(SELECT jsonb_array_elements_text({versions}::jsonb)))
+           AND t.state = 'read' AND t.pages_done = t.pages
+         GROUP BY t.company_id, t.version_id
+         HAVING count(w.page) = count(*)"
+    )
+    .select_as::<Placed>()
+    .await
+}
+
+/// Pages of `file` as they look, for a searchable copy (W9.5): each a JPEG,
+/// how wide it is in points if the file says so, and the words it has with
+/// their places. The words are the page's own, or those that were read from
+/// a picture of it. The inner error says why it cannot be done.
+///
+/// # Errors
+///
+/// Returns the database's error, or that no container can be started here.
+pub(crate) async fn sheets(
+    tools: &Tools,
+    (company, version): (Ulid, Ulid),
+    how: How,
+    file: &Path,
+    folder: &Path,
+    (first, last): (u32, u32),
+) -> laravel::Result<Result<Vec<Sheet>, Ending>> {
+    let mut read = read_places(company, version, (first, last)).await?;
+    let mut sheets = Vec::new();
+    if how == How::Photo {
+        for page in first..=last {
+            // The very picture that was read, so that the words fit on it.
+            let task = Task::Photo {
+                page: page - 1,
+                size: PHOTO,
+            };
+            let jpeg = match run(tools, task, file, folder).await? {
+                Ok(parts) => parts.path(1),
+                Err(ending) => return Ok(Err(ending)),
+            };
+            let words = read.remove(&page).unwrap_or_default();
+            sheets.push(Sheet {
+                jpeg,
+                wide: None,
+                words: pieces(words),
+            });
+        }
+        return Ok(Ok(sheets));
+    }
+    let parts = match run(tools, Task::Sheets { first, last }, file, folder).await? {
+        Ok(parts) => parts,
+        Err(ending) => return Ok(Err(ending)),
+    };
+    let many = (last - first + 1) as usize;
+    if parts.count != many * 2 {
+        return Ok(Err(Ending::Unreadable));
+    }
+    for (page, part) in (first..=last).zip((1..).step_by(2)) {
+        let own: Option<OfTheFile> = parts
+            .text(part + 1)
+            .and_then(|said| serde_json::from_str(&said).ok());
+        let Some(own) = own else {
+            return Ok(Err(Ending::Unreadable));
+        };
+        sheets.push(Sheet {
+            jpeg: parts.path(part),
+            wide: Some(own.wide),
+            words: pieces(read.remove(&page).unwrap_or(own.places)),
+        });
+    }
+    Ok(Ok(sheets))
+}
+
+/// A page as it looks.
+pub(crate) struct Sheet {
+    pub jpeg: PathBuf,
+    pub wide: Option<f64>,
+    pub words: Vec<Piece>,
+}
+
+/// What `read.py sheets` says of a page, besides its picture.
+#[derive(Deserialize)]
+struct OfTheFile {
+    wide: f64,
+    places: Vec<Place>,
+}
+
+fn pieces(places: Vec<Place>) -> Vec<Piece> {
+    places
+        .into_iter()
+        .map(|(text, x, y, angle, length, height)| Piece {
+            text,
+            x,
+            y,
+            angle,
+            length,
+            height,
+        })
+        .collect()
+}
+
+#[derive(db::FromRow)]
+struct OnAPage {
+    page: i32,
+    places: String,
+}
+
+/// Where the words stand on those of the pages that were read from pictures.
+async fn read_places(
+    company: Ulid,
+    version: Ulid,
+    (first, last): (u32, u32),
+) -> laravel::Result<HashMap<u32, Vec<Place>>> {
+    let (first, last) = (i32::try_from(first)?, i32::try_from(last)?);
+    let rows = tenancy::within_for_worker(company, async |tx| {
+        db::query!(
+            tx,
+            "SELECT page, places::text AS places FROM page_places
+             WHERE version_id = {version} AND page BETWEEN {first} AND {last}"
+        )
+        .select_as::<OnAPage>()
+        .await
+    })
+    .await?;
+    rows.into_iter()
+        .map(|row| Ok((u32::try_from(row.page)?, serde_json::from_str(&row.places)?)))
+        .collect()
 }
 
 /// Run `task` in a folder of its own inside `folder`. The inner error says
@@ -590,6 +761,22 @@ async fn keep(
             )
             .insert()
             .await?;
+            db::query!(
+                tx,
+                "DELETE FROM page_places WHERE version_id = {version} AND page = {page}"
+            )
+            .delete()
+            .await?;
+            if from == "picture" {
+                let places = serde_json::to_string(&content.places)?.replace("\\u0000", "");
+                db::query!(
+                    tx,
+                    "INSERT INTO page_places (company_id, version_id, page, places)
+                     VALUES ({company}, {version}, {page}, {places}::text::jsonb)"
+                )
+                .insert()
+                .await?;
+            }
         }
         if looked > 0 {
             db::query!(

@@ -34,9 +34,11 @@ export type Who = { kind: 'member'; name: string } | { kind: 'left' } | { kind: 
 
 export type VersionLabels = { revision_label: string | null; issue_status: string | null };
 
+export type Copy = 'none' | 'making' | 'ready' | 'failed';
+
 /** The file of a Version as it was sent, which is never changed. */
-/** `checked`: when it was last compared with what was stored, and whether it was the same (W5.3). `first_pages`: how many of its pages can be searched, when it is longer than we read (W4.3). `hard_pages`: where the reader was unsure, and `no_words`: it found none (W9.4). */
-export type OriginalFile = { name: string; size: number; media_type: string; unchecked: Unchecked; checked: { at: string; sound: boolean } | null; first_pages: number | null; hard_pages: number[]; no_words: boolean };
+/** `checked`: when it was last compared with what was stored, and whether it was the same (W5.3). `first_pages`: how many of its pages can be searched, when it is longer than we read (W4.3). `hard_pages`: where the reader was unsure, and `no_words`: it found none (W9.4). `copy`: how it stands with its searchable copy; null when it can have none (W9.5). */
+export type OriginalFile = { name: string; size: number; media_type: string; unchecked: Unchecked; checked: { at: string; sound: boolean } | null; first_pages: number | null; hard_pages: number[]; no_words: boolean; copy: Copy | null };
 
 /** What is said of a file with more pages than we read (W4.3, D-203). */
 export function partlySearchable(pages: number): string {

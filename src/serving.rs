@@ -14,6 +14,7 @@ use laravel::stream::Stream;
 
 use crate::access::{self, Gate, Level};
 use crate::activity::{self, Access, Origin};
+use crate::searchable::{self, Copy};
 use crate::storage::Storage;
 use crate::versions::State;
 
@@ -34,6 +35,7 @@ pub struct Given<S> {
 /// What is stored of a Version the person may open.
 #[derive(db::FromRow)]
 struct Found {
+    id: Ulid,
     state: String,
     storage_key: String,
     filename: String,
@@ -53,7 +55,7 @@ async fn found(
     let level = gate.folder(tx, folder, Level::View).await?;
     let found = db::query!(
         tx,
-        "SELECT s.state, o.storage_key, o.filename, o.media_type, o.size_bytes,
+        "SELECT v.id, s.state, o.storage_key, o.filename, o.media_type, o.size_bytes,
                 file_is_sound(v.company_id, v.id) AS sound
          FROM versions v
          JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id
@@ -68,6 +70,82 @@ async fn found(
         }
         _ => laravel::abort!(404),
     }
+}
+
+/// The key of `version`, a Document and a number, that the person can open.
+///
+/// # Errors
+///
+/// 404 when they cannot or may not know of it, or the database's error.
+pub(crate) async fn may_open(
+    tx: &mut Transaction<'_>,
+    gate: &mut Gate,
+    version: (Ulid, i32),
+) -> laravel::Result<Ulid> {
+    Ok(found(tx, gate, version).await?.id)
+}
+
+#[derive(db::FromRow)]
+struct Copied {
+    storage_key: String,
+    media_type: String,
+    size_bytes: i64,
+}
+
+/// The searchable copy of `version` (W9.5, D-213), as [`original`] gives the
+/// file itself.
+///
+/// # Errors
+///
+/// As [`original`], and 404 when there is no copy that is up to date.
+pub async fn searchable_copy(
+    storage: &Storage,
+    company: Ulid,
+    user: i64,
+    version: (Ulid, i32),
+    origin: &Origin,
+) -> laravel::Result<Given<impl Stream<Item = laravel::Result<Bytes>> + Send + use<>>> {
+    let (found, copy) = access::within(company, user, async |tx, gate| {
+        let found = found(tx, gate, version).await?;
+        let id = found.id;
+        if searchable::of(tx, &[id]).await?.get(&id) != Some(&Copy::Ready) {
+            laravel::abort!(404);
+        }
+        let copy = db::query!(
+            tx,
+            "SELECT storage_key, media_type, size_bytes FROM derived_files
+             WHERE version_id = {id} AND kind = 'searchable'"
+        )
+        .select_one_as::<Copied>()
+        .await?;
+        match copy {
+            Some(copy) => Ok((found, copy)),
+            None => laravel::abort!(404),
+        }
+    })
+    .await?;
+    let opened = match storage.open_derived(&copy.storage_key).await {
+        Ok(opened) => opened,
+        Err(error) => {
+            laravel::report(error);
+            laravel::abort!(503, NOT_NOW);
+        }
+    };
+    let logged = activity::record_access(
+        company,
+        user,
+        Access::CopyDownloaded,
+        version.0,
+        version.1,
+        origin,
+    )
+    .await?;
+    Ok(Given {
+        name: searchable::name(&found.filename),
+        media_type: copy.media_type,
+        size: copy.size_bytes,
+        content: opened.give(logged),
+    })
 }
 
 /// The Original file of `version`, a Document and a number, for `user`, who holds the `download`

@@ -249,6 +249,14 @@ pub fn routes(route: &mut Router) {
                         "/documents/{document}/versions/{number}/download",
                         versions::download,
                     );
+                    route.post(
+                        "/documents/{document}/versions/{number}/searchable-copy",
+                        versions::make_copy,
+                    );
+                    route.get(
+                        "/documents/{document}/versions/{number}/searchable-copy/download",
+                        versions::download_copy,
+                    );
 
                     // Trash (W2.10, D-155): moving a Document or one Version
                     // there and back; deleting it permanently is for admins, with

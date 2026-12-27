@@ -3,6 +3,9 @@
 # (W4.1, D-201), which src/tools.rs runs for each file: recordant-tools and
 # recordant-reader.
 #
+# With --tests also the validator of PDF/A that the tests ask about our
+# searchable copies (W9.5, D-213), which no server needs.
+#
 # TOOLS_ENGINE says which program makes it: docker (the default), or podman.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -15,3 +18,8 @@ for name in http_proxy https_proxy; do
 done
 "$engine" build "${through[@]}" --tag recordant-tools containers/tools
 "$engine" build "${through[@]}" --tag recordant-reader containers/reader
+
+if [ "${1:-}" = --tests ]; then
+  # veraPDF 1.30, kept in step with tests/support/pdfs.rs.
+  "$engine" pull --quiet verapdf/cli@sha256:63368707c56282f201d51c04b6697e0f25ba80fae48a855955cecb31512f2d88
+fi

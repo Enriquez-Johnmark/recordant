@@ -4,6 +4,7 @@
 // it, when it was last compared with what was stored (W5.3, D-196).
 import { Link, usePage } from '@inertiajs/react';
 import { Download, FileSearch, ScanText, ShieldQuestion, TriangleAlert } from 'lucide-react';
+import { SearchableCopy } from '@/components/searchable-copy';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { hardToRead, type OriginalFile, partlySearchable } from '@/lib/document-page';
@@ -26,6 +27,7 @@ export function VersionFile({ document, number, file }: { document: string; numb
                         <a href={`/documents/${document}/versions/${number}/download`} aria-label={`Download, v${number}`}><Download aria-hidden /> Download</a>
                     </Button>
                 )}
+                {auth.can.download && file.copy && <SearchableCopy document={document} number={number} copy={file.copy} />}
             </div>
             {file.checked && (file.checked.sound ? (
                 <p className="mt-1 text-xs text-muted-foreground">Integrity last verified {formatDate(file.checked.at)}</p>

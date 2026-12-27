@@ -79,6 +79,8 @@ pub async fn left_of(document: Ulid, versions: &[Ulid]) -> laravel::Result<i64> 
               + (SELECT count(*) FROM original_files WHERE version_id IN ({...versions}))
               + (SELECT count(*) FROM version_texts WHERE version_id IN ({...versions}))
               + (SELECT count(*) FROM page_texts WHERE version_id IN ({...versions}))
+              + (SELECT count(*) FROM page_places WHERE version_id IN ({...versions}))
+              + (SELECT count(*) FROM searchable_copies WHERE version_id IN ({...versions}))
               + (SELECT count(*) FROM derived_files WHERE version_id IN ({...versions}))"
     )
     .scalar()

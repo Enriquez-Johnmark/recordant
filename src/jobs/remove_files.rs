@@ -49,6 +49,8 @@ impl RemoveFiles {
             }
             tenancy::within_for_worker(company, async |tx| {
                 unless_named(tx, key, async || {
+                    // Of either kind: a name is in one of the two buckets.
+                    storage.drop_derived(key).await?;
                     if self.every_copy {
                         storage.remove_every_copy(key).await
                     } else {
@@ -74,6 +76,7 @@ impl RemoveFiles {
                     "a Document whose files are to be erased still has some",
                 ));
             }
+            storage.drop_derived(&folder.of_document(document)).await?;
             for key in storage.every_name(&folder.of_document(document)).await? {
                 // One that another Document uses too stays (W3.8, D-070).
                 tenancy::within_for_worker(company, async |tx| {

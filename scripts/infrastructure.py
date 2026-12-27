@@ -54,6 +54,8 @@ KEY_NAMES = {
     "web-digests": ("web", "DIGESTS"),
     "web-ledger": ("web", "LEDGER"),
     "web-security": ("web", "SECURITY"),
+    "web-derived": ("web", "DERIVED"),
+    "worker-derived": ("worker", "DERIVED"),
     "web-exports": ("web", "EXPORTS"),
     "worker-exports": ("worker", "EXPORTS"),
     "worker-quarantine": ("worker", "QUARANTINE"),
@@ -268,6 +270,7 @@ def other_settings(made):
         "STORAGE_REGION": REGION,
         "QUARANTINE_BUCKET": buckets["recordant-quarantine"],
         "ORIGINALS_BUCKET": buckets["recordant-originals"],
+        "DERIVED_BUCKET": buckets["recordant-derived"],
         "EXPORTS_BUCKET": buckets["recordant-exports"],
     }
     web = {

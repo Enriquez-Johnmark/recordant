@@ -80,7 +80,7 @@ jobs:
           grep -q "Storage is ready" "$RUNNER_TEMP/storage.log" || { cat "$RUNNER_TEMP/storage.log"; exit 1; }
 
       - name: The image of the file tools (W3.4)
-        run: scripts/tools-image.sh
+        run: scripts/tools-image.sh --tests
 
       - name: Start the virus scanner (W3.4)
         run: scripts/clamav.sh start

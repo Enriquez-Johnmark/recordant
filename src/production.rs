@@ -250,6 +250,10 @@ fn web_server(config: &Config, asked: &mut Asked) {
         "LEDGER_ACCESS_KEY_ID and LEDGER_SECRET_ACCESS_KEY must be set: a restore would bring back what was permanently deleted.",
     );
     asked.wrong(
+        !has_key(storage.derived_key.as_ref(), storage.derived_secret.as_ref()),
+        "DERIVED_ACCESS_KEY_ID and DERIVED_SECRET_ACCESS_KEY must be set: nobody could download a searchable copy.",
+    );
+    asked.wrong(
         !has_key(storage.exports_key.as_ref(), storage.exports_secret.as_ref()),
         "EXPORTS_ACCESS_KEY_ID and EXPORTS_SECRET_ACCESS_KEY must be set: without them no company can export its records itself.",
     );
@@ -271,6 +275,10 @@ fn scan_worker(config: &Config, asked: &mut Asked) {
             storage.originals_secret.as_ref(),
         ),
         "ORIGINALS_ACCESS_KEY_ID and ORIGINALS_SECRET_ACCESS_KEY must be set.",
+    );
+    asked.wrong(
+        !has_key(storage.derived_key.as_ref(), storage.derived_secret.as_ref()),
+        "DERIVED_ACCESS_KEY_ID and DERIVED_SECRET_ACCESS_KEY must be set: a copy of something that was erased would stay in storage.",
     );
     asked.wrong(
         !has_key(storage.exports_key.as_ref(), storage.exports_secret.as_ref()),

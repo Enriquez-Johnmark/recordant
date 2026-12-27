@@ -61,7 +61,7 @@ pub struct InFolder {
 pub enum Versions {
     /// For View: the Official one alone, if there is one.
     Official {
-        official: Option<Official>,
+        official: Option<Box<Official>>,
     },
     All {
         all: Vec<Row>,
@@ -179,7 +179,7 @@ async fn read(
         Versions::All { all }
     } else {
         Versions::Official {
-            official: versions::official_of(tx, document).await?,
+            official: versions::official_of(tx, document).await?.map(Box::new),
         }
     };
     // One more than is shown says whether there are more.

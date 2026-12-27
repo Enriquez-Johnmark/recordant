@@ -494,6 +494,8 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ("derived_files", &["*"]),
     ("version_texts", &["*"]),
     ("page_texts", &["*"]),
+    ("page_places", &["*"]),
+    ("searchable_copies", &["*"]),
     // The words of what is in the export already, for search (D-204).
     ("documents", &["words"]),
     // How much we read for it, which is on its settings page (D-097).

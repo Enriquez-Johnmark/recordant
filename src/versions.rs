@@ -37,6 +37,7 @@ use crate::document_types;
 use crate::fixity::Checked;
 use crate::quarantine::Unchecked;
 use crate::reading::{self, HowRead};
+use crate::searchable::{self, Copy};
 use crate::storage::Stored;
 
 /// A Version just recorded.
@@ -626,6 +627,9 @@ pub struct OriginalFile {
     /// them, and whether it found no word at all (W9.4, D-211).
     pub hard_pages: Vec<i32>,
     pub no_words: bool,
+    /// How it stands with its searchable copy (W9.5, D-213); none when it
+    /// can have none.
+    pub copy: Option<Copy>,
 }
 
 /// The Official Version, as someone with View sees it (D-053, D-158):
@@ -737,12 +741,16 @@ struct SeenRow {
     sha256: String,
 }
 
-async fn how_read(
-    tx: &mut Transaction<'_>,
-    rows: &[SeenRow],
-) -> laravel::Result<HashMap<Ulid, HowRead>> {
+type Read = HashMap<Ulid, (HowRead, Option<Copy>)>;
+
+async fn how_read(tx: &mut Transaction<'_>, rows: &[SeenRow]) -> laravel::Result<Read> {
     let versions: Vec<Ulid> = rows.iter().map(|row| row.id).collect();
-    reading::how_read(tx, &versions).await
+    let copies = searchable::of(tx, &versions).await?;
+    let read = reading::how_read(tx, &versions).await?;
+    Ok(read
+        .into_iter()
+        .map(|(version, read)| (version, (read, copies.get(&version).copied())))
+        .collect())
 }
 
 /// The Official Version of `document`, for someone with View.
@@ -760,7 +768,7 @@ pub(crate) async fn official_of(
     Ok(rows
         .into_iter()
         .map(|row| (read.remove(&row.id).unwrap_or_default(), row))
-        .map(|(read, row)| Official {
+        .map(|((read, copy), row)| Official {
             file: OriginalFile {
                 name: row.filename,
                 size: row.size_bytes,
@@ -773,6 +781,7 @@ pub(crate) async fn official_of(
                 first_pages: read.first_pages,
                 hard_pages: read.hard_pages,
                 no_words: read.no_words,
+                copy,
             },
             number: row.number,
             labels: Labels {
@@ -812,7 +821,7 @@ pub(crate) async fn all_of(
     Ok(rows
         .into_iter()
         .map(|row| (read.remove(&row.id).unwrap_or_default(), row))
-        .map(|(read, row)| Row {
+        .map(|((read, copy), row)| Row {
             same_as: first.get(&row.sha256).copied().filter(|n| *n < row.number),
             can: Can::new(level, &row.state, row.created_by == Some(actor), others),
             out_of_date: row.state == State::Draft.name() && row.based_on != official,
@@ -829,6 +838,7 @@ pub(crate) async fn all_of(
                 first_pages: read.first_pages,
                 hard_pages: read.hard_pages,
                 no_words: read.no_words,
+                copy,
             },
             number: row.number,
             state: row.state,

@@ -70,6 +70,18 @@ pub struct Storage {
     #[env("ORIGINALS_READ_SECRET_ACCESS_KEY")]
     pub originals_read_secret: Option<String>,
 
+    /// What is made of an Original file and can be made again (W9.5).
+    #[env("DERIVED_BUCKET", default = "recordant-derived")]
+    pub derived_bucket: String,
+
+    /// The web server's reads one by its name; the worker's adds and removes
+    /// them. Neither may do the other's.
+    #[env("DERIVED_ACCESS_KEY_ID")]
+    pub derived_key: Option<String>,
+
+    #[env("DERIVED_SECRET_ACCESS_KEY")]
+    pub derived_secret: Option<String>,
+
     /// Fingerprints of each company's Activity log, which nobody can change
     /// or remove (W5.2, D-197).
     #[env("DIGESTS_BUCKET", default = "recordant-digests")]
@@ -196,6 +208,19 @@ impl Storage {
         )
     }
 
+    /// Client for the bucket of Derived files (W9.5).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when this process has no such keys.
+    pub fn derived(&self) -> laravel::Result<Client> {
+        self.client(
+            "derived files",
+            self.derived_key.as_deref(),
+            self.derived_secret.as_deref(),
+        )
+    }
+
     /// Client for the bucket of the Activity log's digests (W5.2).
     ///
     /// # Errors
@@ -294,6 +319,33 @@ impl Storage {
     }
 }
 
+/// Remove every file of `bucket` whose name starts with `prefix`, from a
+/// bucket that keeps nothing of what is removed.
+async fn empty(client: &Client, bucket: &str, prefix: &str) -> laravel::Result<()> {
+    loop {
+        // Always from the start: what was on a page is gone after it.
+        let page = client
+            .list_objects_v2()
+            .bucket(bucket)
+            .prefix(prefix)
+            .send()
+            .await
+            .map_err(s3_error)?;
+        for key in page.contents().iter().filter_map(|file| file.key()) {
+            client
+                .delete_object()
+                .bucket(bucket)
+                .key(key)
+                .send()
+                .await
+                .map_err(s3_error)?;
+        }
+        if page.is_truncated() != Some(true) {
+            return Ok(());
+        }
+    }
+}
+
 /// Every name there is under `prefix` in a bucket with versions, once each,
 /// also of what was removed.
 async fn names_ever(
@@ -389,6 +441,13 @@ impl Folder {
         key.strip_prefix(&self.0)
             .is_some_and(|rest| rest.starts_with('/'))
     }
+}
+
+/// Where a company's files are kept for as long as a row names them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kept {
+    Originals,
+    Derived,
 }
 
 /// A file found in storage.
@@ -623,6 +682,59 @@ impl Storage {
         Ok(())
     }
 
+    /// Keep a file made of an Original file of `document`, and return its
+    /// name. Its row in `derived_files` comes after it.
+    ///
+    /// # Errors
+    ///
+    /// Returns the disk's or the storage error.
+    pub async fn put_derived(
+        &self,
+        (folder, document): (&Folder, Ulid),
+        file: &std::path::Path,
+        media_type: &str,
+    ) -> laravel::Result<String> {
+        let key = folder.new_file(document);
+        self.derived()?
+            .put_object()
+            .bucket(&self.derived_bucket)
+            .key(&key)
+            .content_type(media_type)
+            .body(ByteStream::from_path(file).await.map_err(s3_error)?)
+            .send()
+            .await
+            .map_err(s3_error)?;
+        Ok(key)
+    }
+
+    /// Open a Derived file for someone who may have it. Nothing of it can be
+    /// had before the access is logged ([`Opened::give`]).
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error, also when it is not there.
+    pub async fn open_derived(&self, key: &str) -> laravel::Result<Opened> {
+        let object = self
+            .derived()?
+            .get_object()
+            .bucket(&self.derived_bucket)
+            .key(key)
+            .send()
+            .await
+            .map_err(s3_error)?;
+        Ok(Opened(object.body))
+    }
+
+    /// Remove every Derived file whose name starts with `prefix`, which may
+    /// be a whole name. The bucket keeps none of them.
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error; what is left is found by the next attempt.
+    pub async fn drop_derived(&self, prefix: &str) -> laravel::Result<()> {
+        empty(&self.derived()?, &self.derived_bucket, prefix).await
+    }
+
     /// Start writing an export at `key` (W9.6).
     ///
     /// # Errors
@@ -693,23 +805,7 @@ impl Storage {
     ///
     /// Returns the storage error; what is left is found by the next attempt.
     pub async fn empty_exports(&self, folder: &Folder) -> laravel::Result<()> {
-        loop {
-            // Always from the start: what was on a page is gone after it.
-            let page = self
-                .exports()?
-                .list_objects_v2()
-                .bucket(&self.exports_bucket)
-                .prefix(folder.prefix())
-                .send()
-                .await
-                .map_err(s3_error)?;
-            for key in page.contents().iter().filter_map(|object| object.key()) {
-                self.drop_export(key).await?;
-            }
-            if page.is_truncated() != Some(true) {
-                return Ok(());
-            }
-        }
+        empty(&self.exports()?, &self.exports_bucket, &folder.prefix()).await
     }
 
     /// Remove whatever of a company is still in quarantine, when it has left
@@ -719,23 +815,12 @@ impl Storage {
     ///
     /// Returns the storage error; what is left is found by the next attempt.
     pub async fn empty_quarantine(&self, folder: &Folder) -> laravel::Result<()> {
-        loop {
-            // Always from the start: what was on a page is gone after it.
-            let page = self
-                .quarantine()?
-                .list_objects_v2()
-                .bucket(&self.quarantine_bucket)
-                .prefix(folder.prefix())
-                .send()
-                .await
-                .map_err(s3_error)?;
-            if page.contents().is_empty() {
-                return Ok(());
-            }
-            for key in page.contents().iter().filter_map(|file| file.key()) {
-                self.drop_quarantined(key).await?;
-            }
-        }
+        empty(
+            &self.quarantine()?,
+            &self.quarantine_bucket,
+            &folder.prefix(),
+        )
+        .await
     }
 
     /// Drop the parts of an upload nobody finished; none left is not an
@@ -848,8 +933,8 @@ impl Storage {
         names_ever(&self.ledger()?, &self.ledger_bucket, prefix).await
     }
 
-    /// One page of the files in `folder` of the originals bucket, and where
-    /// the next one starts; none when this was the last.
+    /// One page of the files in `folder` that are kept `there`, and where the
+    /// next one starts; none when this was the last.
     ///
     /// # Errors
     ///
@@ -857,12 +942,16 @@ impl Storage {
     pub async fn files_in(
         &self,
         folder: &Folder,
+        there: Kept,
         from: Option<String>,
     ) -> laravel::Result<(Vec<Found>, Option<String>)> {
-        let page = self
-            .originals()?
+        let (client, bucket) = match there {
+            Kept::Originals => (self.originals()?, &self.originals_bucket),
+            Kept::Derived => (self.derived()?, &self.derived_bucket),
+        };
+        let page = client
             .list_objects_v2()
-            .bucket(&self.originals_bucket)
+            .bucket(bucket)
             .prefix(folder.prefix())
             .set_continuation_token(from)
             .send()

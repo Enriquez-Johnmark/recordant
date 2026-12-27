@@ -95,7 +95,7 @@ jobs:
           cp .env.example .env
 
       - name: The image of the file tools (W3.4)
-        run: scripts/tools-image.sh
+        run: scripts/tools-image.sh --tests
 
       - name: The virus scanner (W3.4)
         run: scripts/clamav.sh start

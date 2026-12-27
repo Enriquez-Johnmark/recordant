@@ -163,9 +163,13 @@ BEGIN
     -- The words of each, one page (W4.1).
     INSERT INTO version_texts (company_id, version_id, state, pages, pages_done)
     SELECT company, version_id, 'read', 1, 1 FROM original_files WHERE company_id = company;
-    INSERT INTO page_texts (company_id, version_id, page, body, read_from)
-    SELECT company, version_id, 1, repeat('The lease between both parties is renewed for a year. ', 30) || filename, 'file'
+    INSERT INTO page_texts (company_id, version_id, page, body, read_from, sure)
+    SELECT company, version_id, 1, repeat('The lease between both parties is renewed for a year. ', 30) || filename, 'picture', 97
     FROM original_files WHERE company_id = company;
+    INSERT INTO page_places (company_id, version_id, page, places)
+    SELECT company, version_id, 1, (SELECT jsonb_agg(jsonb_build_array('The lease between both parties', 800, 300 * line, 0, 7000, 180)) FROM generate_series(1, 40) line)
+    FROM original_files WHERE company_id = company;
+    INSERT INTO searchable_copies (company_id, version_id) SELECT company, version_id FROM original_files WHERE company_id = company;
     INSERT INTO pages_read (company_id, month, pages)
     SELECT company, (date_trunc('month', now()) - k * interval '1 month')::date, 1000 FROM generate_series(0, 11) k;
     INSERT INTO search_counts (company_id, day, searches, found_nothing, over_500_ms, over_1500_ms, text_bytes)

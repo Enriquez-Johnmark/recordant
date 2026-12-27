@@ -85,6 +85,9 @@ pub enum Task {
     /// The words on pages of a PDF read from pictures of them (W4.1), each
     /// page a part: what the reader says of it, as JSON.
     ReadPdf { first: u32, last: u32 },
+    /// Pages of a PDF as they look, two parts each: a JPEG picture, and the
+    /// words the page has of its own with their places, as JSON (W9.5).
+    Sheets { first: u32, last: u32 },
     /// The words on a photo, a JPEG, as one such part.
     ReadPhoto,
     /// The words of an email, as one such part.
@@ -97,9 +100,11 @@ impl Task {
     /// The image of the program that does it.
     fn image(self, tools: &Tools) -> &str {
         match self {
-            Self::ReadPdf { .. } | Self::ReadPhoto | Self::ReadEmail | Self::ReadDiagram => {
-                &tools.reader_image
-            }
+            Self::ReadPdf { .. }
+            | Self::Sheets { .. }
+            | Self::ReadPhoto
+            | Self::ReadEmail
+            | Self::ReadDiagram => &tools.reader_image,
             _ => &tools.image,
         }
     }
@@ -145,6 +150,7 @@ impl Task {
                  done"
             ),
             Self::ReadPdf { first, last } => read(&format!("pdf {first} {last}")),
+            Self::Sheets { first, last } => read(&format!("sheets {first} {last}")),
             Self::ReadPhoto => read("picture"),
             Self::ReadEmail => read("email"),
             Self::ReadDiagram => read("diagram"),

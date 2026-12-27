@@ -10,7 +10,7 @@ use app::abilities::Abilities;
 use app::activity;
 use app::jobs::ScanUpload;
 use app::models::User;
-use app::storage::{Folder, Storage};
+use app::storage::{Folder, Kept, Storage};
 use app::tenancy;
 use app::testing::fixtures;
 use laravel::db;
@@ -143,7 +143,7 @@ async fn kept(office: &Office, file: &[u8]) -> laravel::Result<bool> {
         .expect("the copies");
     // What never became a Version leaves no copy to bring back (D-188).
     assert!(copies.delete_markers().is_empty(), "only removed");
-    for found in storage.files_in(&folder, None).await?.0 {
+    for found in storage.files_in(&folder, Kept::Originals, None).await?.0 {
         let held = storage.original(&found.key).await?.expect("just listed");
         if held.collect().await.expect("its body").into_bytes() == file {
             return Ok(true);

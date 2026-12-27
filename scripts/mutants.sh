@@ -63,6 +63,8 @@ digests       | digests storage restore
 ledger        | restore
 leaving       | leaving
 exports       | company_export_page
+searchable    | searchable_copies
+pdfa          | pdfa searchable_copies
 zip           | zip company_export_page
 activity      | activity activity_page activity_words document_page access_log roles factors invitations sign_in_log contacts same_file restore fixity
 versions      | versions version_states version_marking version_labels new_versions trash permanent_delete document_page inbox same_file

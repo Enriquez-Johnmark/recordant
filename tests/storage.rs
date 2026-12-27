@@ -10,7 +10,7 @@ mod support;
 use std::collections::BTreeSet;
 
 use app::jobs::{RemoveFiles, SweepStorage};
-use app::storage::{Folder, Marks, Storage, Stored};
+use app::storage::{Folder, Kept, Marks, Storage, Stored};
 use app::testing::{fixtures, look_alike, reentered};
 use app::trash::{self, Category};
 use app::{abilities, tenancy, versions};
@@ -44,6 +44,8 @@ fn web() -> Application {
             ("SECURITY_SECRET_ACCESS_KEY", "dev-web-security"),
             ("LEDGER_ACCESS_KEY_ID", "dev-web-ledger"),
             ("LEDGER_SECRET_ACCESS_KEY", "dev-web-ledger"),
+            ("DERIVED_ACCESS_KEY_ID", "dev-web-derived"),
+            ("DERIVED_SECRET_ACCESS_KEY", "dev-web-derived"),
             ("EXPORTS_ACCESS_KEY_ID", "dev-web-exports"),
             ("EXPORTS_SECRET_ACCESS_KEY", "dev-web-exports"),
         ])
@@ -59,6 +61,8 @@ fn worker() -> Application {
             ("QUARANTINE_SECRET_ACCESS_KEY", "dev-worker-quarantine"),
             ("ORIGINALS_ACCESS_KEY_ID", "dev-worker-originals"),
             ("ORIGINALS_SECRET_ACCESS_KEY", "dev-worker-originals"),
+            ("DERIVED_ACCESS_KEY_ID", "dev-worker-derived"),
+            ("DERIVED_SECRET_ACCESS_KEY", "dev-worker-derived"),
             ("EXPORTS_ACCESS_KEY_ID", "dev-worker-exports"),
             ("EXPORTS_SECRET_ACCESS_KEY", "dev-worker-exports"),
         ])
@@ -221,9 +225,11 @@ async fn the_web_apps_keys_start_uploads_read_checked_files_and_nothing_else(
     }
     // It adds a digest and lists them (W5.2), adds to the Security log's
     // copy (W5.5), adds what was deleted for good and lists it (W7.4), makes
-    // exports and gives them out (W9.6), and can take nothing away.
+    // exports and gives them out (W9.6), gives out a searchable copy (W9.5),
+    // and can take nothing away.
     let (digests, security) = (storage.digests()?, storage.security()?);
     let (ledger, exports) = (storage.ledger()?, storage.exports()?);
+    let derived = storage.derived()?;
     for (key, its, may) in [
         (
             &digests,
@@ -233,6 +239,7 @@ async fn the_web_apps_keys_start_uploads_read_checked_files_and_nothing_else(
         (&security, "recordant-security", &["put", "start"]),
         (&ledger, "recordant-ledger", &["put", "start", "versions"]),
         (&exports, "recordant-exports", &["put", "start", "get"]),
+        (&derived, "recordant-derived", &["get"]),
     ] {
         for bucket in [ORIGINALS, QUARANTINE].into_iter().chain(OTHERS) {
             let may = if bucket == its { may } else { &[] };
@@ -257,8 +264,9 @@ async fn each_of_the_workers_keys_is_for_one_bucket(_app: Application) -> larave
     }
     let storage = storage();
     let (unchecked, checked) = (storage.quarantine()?, storage.originals()?);
-    // It removes an export that was withdrawn and can read none (W9.6).
-    let exports = storage.exports()?;
+    // It removes an export that was withdrawn (W9.6), adds and removes
+    // searchable copies (W9.5), and can read neither.
+    let (exports, derived) = (storage.exports()?, storage.derived()?);
     for bucket in [ORIGINALS, QUARANTINE].into_iter().chain(OTHERS) {
         let may: &[_] = if bucket == "recordant-exports" {
             &["delete", "list"]
@@ -266,6 +274,12 @@ async fn each_of_the_workers_keys_is_for_one_bucket(_app: Application) -> larave
             &[]
         };
         may_do_nothing_in(&exports, bucket, may).await;
+        let may: &[_] = if bucket == "recordant-derived" {
+            &["put", "start", "delete", "list"]
+        } else {
+            &[]
+        };
+        may_do_nothing_in(&derived, bucket, may).await;
     }
     may_do_nothing_in(&unchecked, ORIGINALS, &[]).await;
     may_do_nothing_in(&unchecked, QUARANTINE, &["get", "delete", "list"]).await;
@@ -795,7 +809,14 @@ async fn the_sweep_stops_when_there_are_too_many(app: Application) -> laravel::R
     // With one fewer they are what an ordinary bad week leaves.
     storage().remove_every_copy(&last).await?;
     app.job(sweep()).await.assert_succeeded();
-    assert_eq!(storage().files_in(&folder, None).await?.0.len(), 0);
+    assert_eq!(
+        storage()
+            .files_in(&folder, Kept::Originals, None)
+            .await?
+            .0
+            .len(),
+        0
+    );
     Ok(())
 }
 

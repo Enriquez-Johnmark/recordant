@@ -82,6 +82,7 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("version.permanently_deleted", Kind::Documents),
     ("document.viewed", Kind::Access),
     ("document.downloaded", Kind::Access),
+    ("document.copy_downloaded", Kind::Access),
     ("activity.exported", Kind::Access),
     ("company.exported", Kind::Access),
     ("company.export_asked", Kind::Access),
@@ -427,6 +428,9 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
         "document.permanently_deleted" => deleted("deleted it permanently", values),
         "document.viewed" => Said::did(format!("viewed {version}")),
         "document.downloaded" => Said::did(format!("downloaded {version}")),
+        "document.copy_downloaded" => {
+            Said::did(format!("downloaded the searchable copy of {version}"))
+        }
         "version.added" => Said::did(format!(
             "added {version}{}",
             place("from", text(&values["filename"]))

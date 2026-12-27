@@ -157,7 +157,7 @@ rules:
     paths:
       include: ["/src/"]
       exclude: ["/src/reading.rs"]
-    pattern-regex: '(?i)\b(from|join|into|update)\s+(page_texts|version_texts)\b'
+    pattern-regex: '(?i)\b(from|join|into|update)\s+(page_texts|version_texts|page_places)\b'
 
   - id: recordant.permanent-delete-only-through-trash
     languages: [rust]

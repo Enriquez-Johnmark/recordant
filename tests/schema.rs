@@ -296,6 +296,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("saved_filters", "DELETE,INSERT,SELECT"),
         // What the worker last heard from the virus scanner (W3.3).
         ("scanner_reports", "SELECT"),
+        // Asked for by the app, made by the worker (W9.5, D-213).
+        ("searchable_copies", "INSERT,SELECT"),
         // Our Security log: the app adds rows and never reads them (D-147).
         // The Folder a label suggests (W2.6): its Folder alone may change.
         ("sensitivity_folders", "DELETE,INSERT,SELECT"),
@@ -355,12 +357,14 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge link_types: DELETE,SELECT".to_owned(),
         "recordant_purge memberships: DELETE,SELECT".to_owned(),
         "recordant_purge original_files: DELETE,SELECT".to_owned(),
+        "recordant_purge page_places: SELECT".to_owned(),
         "recordant_purge page_texts: SELECT".to_owned(),
         "recordant_purge pages_read: DELETE,SELECT".to_owned(),
         "recordant_purge projects: DELETE,SELECT".to_owned(),
         "recordant_purge roles: DELETE,SELECT".to_owned(),
         "recordant_purge saved_filters: DELETE,SELECT".to_owned(),
         "recordant_purge search_counts: DELETE,SELECT".to_owned(),
+        "recordant_purge searchable_copies: SELECT".to_owned(),
         "recordant_purge security_copies_due: SELECT".to_owned(),
         // Only rows past their 2 years, by policy and trigger (W5.5, D-168).
         "recordant_purge security_log: DELETE".to_owned(),
@@ -376,7 +380,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // columns, they are in `the_worker_has_the_columns_its_jobs_use`.
         "recordant_worker activity_log: INSERT".to_owned(),
         "recordant_worker activity_payloads: INSERT".to_owned(),
-        "recordant_worker derived_files: SELECT".to_owned(),
+        // The searchable copies it makes (W9.5).
+        "recordant_worker derived_files: DELETE,INSERT,SELECT".to_owned(),
         "recordant_worker document_links: INSERT".to_owned(),
         "recordant_worker document_type_fields: SELECT".to_owned(),
         "recordant_worker document_types: SELECT".to_owned(),
@@ -385,10 +390,13 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         format!("recordant_worker jobs: {rw}"),
         "recordant_worker link_types: SELECT".to_owned(),
         "recordant_worker original_files: INSERT,SELECT".to_owned(),
+        // Where words stand, which it reads to put them on a copy (W9.5).
+        "recordant_worker page_places: DELETE,INSERT,SELECT".to_owned(),
         // The text of a file (W4.1): it never reads a page back.
         "recordant_worker page_texts: INSERT".to_owned(),
         "recordant_worker pages_read: INSERT,SELECT".to_owned(),
         "recordant_worker scanner_reports: SELECT".to_owned(),
+        "recordant_worker searchable_copies: SELECT".to_owned(),
         "recordant_worker server_reports: INSERT,SELECT".to_owned(),
         "recordant_worker shared_files: INSERT".to_owned(),
         "recordant_worker upload_attachments: SELECT".to_owned(),
@@ -437,13 +445,18 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     // (W4.3).
     let text_columns = strings(
         "SELECT privilege_type || ' ' || table_name || '.' || column_name AS v FROM information_schema.column_privileges
-         WHERE grantee = 'recordant_app' AND table_name IN ('version_texts', 'page_texts')
+         WHERE grantee = 'recordant_app' AND table_name IN ('version_texts', 'page_texts', 'page_places', 'searchable_copies')
+           AND NOT (table_name = 'searchable_copies' AND privilege_type <> 'UPDATE')
          ORDER BY 1",
     )
     .await?;
     assert_eq!(
         text_columns,
         [
+            // That a page's words have places, for a searchable copy (W9.5).
+            "SELECT page_places.company_id",
+            "SELECT page_places.page",
+            "SELECT page_places.version_id",
             "SELECT page_texts.company_id",
             "SELECT page_texts.page",
             "SELECT page_texts.read_from",
@@ -454,7 +467,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "SELECT version_texts.pages",
             "SELECT version_texts.pages_done",
             "SELECT version_texts.state",
+            "SELECT version_texts.updated_at",
             "SELECT version_texts.version_id",
+            "UPDATE searchable_copies.state",
             "UPDATE version_texts.asked_at",
         ]
     );
@@ -963,13 +978,14 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "link_types UPDATE: company_id",
             "memberships SELECT: company_id,deactivated_at,role_id,user_id",
             // Text read again takes the place of the old; it reads none (W4.3).
-            "page_texts SELECT: company_id,page,version_id",
+            "page_texts SELECT: company_id,page,read_from,version_id",
             "page_texts UPDATE: body,read_from,sure",
             "pages_read UPDATE: pages",
             "projects SELECT: company_id,deleted_at,id",
             "projects UPDATE: company_id",
             "roles SELECT: abilities,company_id,id",
             "scanner_reports UPDATE: answered_at,asked_at,signatures_made_at",
+            "searchable_copies UPDATE: state,text_of",
             "server_reports UPDATE: clock_off,disk_used,reported_at",
             "uploads UPDATE: accepted_by,cleared_at,document_id,held_for,reject_reason,released_at,sha256,status,updated_at,virus",
             "version_states UPDATE: changed_at,state",

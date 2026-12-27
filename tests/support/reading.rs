@@ -9,7 +9,7 @@ use app::testing::look_alike::Pair;
 use app::tools::Tools;
 use app::versions;
 use laravel::db;
-use laravel::str::Ulid;
+use laravel::str::{self, Ulid};
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 
@@ -99,4 +99,50 @@ pub async fn pages(version: Ulid) -> laravel::Result<Vec<(String, String, Option
 
 pub async fn read(pair: &Pair, version: Ulid) -> laravel::Result<Turn> {
     reading::read(&storage(), &tools(), (pair.a.company, version), AN_HOUR).await
+}
+
+/// Add the next Version of a document: a scan of one page that was read,
+/// with the searchable copy someone asked for (W9.5). Neither file is in
+/// storage.
+pub async fn copied_scan(company: Ulid, document: Ulid, created_by: i64) -> laravel::Result<Ulid> {
+    let (id, copy) = (str::ulid(), str::ulid());
+    db::query!(
+        "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename, digitally_signed)
+         VALUES ({company}, {id}, (SELECT storage_folder || '/' || {id} FROM companies WHERE id = {company}), repeat('a', 64), 10, 'application/pdf', 'scan.pdf', false)"
+    )
+    .insert()
+    .await?;
+    db::query!(
+        "INSERT INTO versions (company_id, id, document_id, created_by)
+         VALUES ({company}, {id}, {document}, {created_by})"
+    )
+    .insert()
+    .await?;
+    db::query!(
+        "INSERT INTO version_texts (company_id, version_id, state, pages, pages_done, updated_at)
+         VALUES ({company}, {id}, 'read', 1, 1, '2026-12-01')"
+    )
+    .insert()
+    .await?;
+    db::query!(
+        "WITH page AS (INSERT INTO page_texts (company_id, version_id, page, body, read_from, sure)
+             VALUES ({company}, {id}, 1, 'Lease', 'picture', 98) RETURNING company_id, version_id, page)
+         INSERT INTO page_places (company_id, version_id, page, places)
+         SELECT company_id, version_id, page, '[[\"Lease\", 1000, 1000, 0, 2000, 200]]' FROM page"
+    )
+    .insert()
+    .await?;
+    db::query!(
+        "INSERT INTO searchable_copies (company_id, version_id, state, text_of)
+         VALUES ({company}, {id}, 'ready', '2026-12-01')"
+    )
+    .insert()
+    .await?;
+    db::query!(
+        "INSERT INTO derived_files (company_id, id, version_id, kind, storage_key, sha256, size_bytes, media_type)
+         VALUES ({company}, {copy}, {id}, 'searchable', (SELECT storage_folder || '/' || {copy} FROM companies WHERE id = {company}), repeat('c', 64), 12, 'application/pdf')"
+    )
+    .insert()
+    .await?;
+    Ok(id)
 }

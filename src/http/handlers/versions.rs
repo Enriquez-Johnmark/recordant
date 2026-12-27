@@ -7,19 +7,22 @@
 //!
 //! Downloading one (W3.6, D-192) needs the `download` ability and View.
 
+use bytes::Bytes;
 use laravel::auth::Authenticated;
 use laravel::config::Section;
 use laravel::http::Download;
 use laravel::inertia;
 use laravel::prelude::*;
 use laravel::str::Ulid;
+use laravel::stream::Stream;
 use laravel::validation::{Sometimes, invalid};
 
 use crate::abilities::{self, Ability};
 use crate::activity::Origin;
 use crate::models::User;
+use crate::serving::{self, Given};
 use crate::storage::Storage;
-use crate::{reading, serving, versions};
+use crate::{reading, searchable, versions};
 
 /// What a withdrawal without a reason is told.
 pub const REASON_NEEDED: &str = "Say why this Version is withdrawn.";
@@ -130,9 +133,41 @@ pub async fn download(
     let origin = Origin::of(&request);
     let version = (document, number);
     let file = serving::original(&storage, access.company, user.id, version, &origin).await?;
-    Ok(Download::try_stream(file.name, file.content)
+    Ok(saved(file))
+}
+
+/// Have a searchable copy made of a Version (W9.5, D-213). For whoever may
+/// download it: that is what it is for.
+pub async fn make_copy(
+    user: Authenticated<User>,
+    session: Session,
+    Params((document, number)): Params<(Ulid, i32)>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Download).await?;
+    searchable::ask(access.company, user.id, (document, number)).await?;
+    Ok(Redirect::to(format!("/documents/{document}")))
+}
+
+pub async fn download_copy(
+    user: Authenticated<User>,
+    session: Session,
+    storage: Section<Storage>,
+    Params((document, number)): Params<(Ulid, i32)>,
+    request: Request,
+) -> laravel::Result<Download> {
+    let access = abilities::require(&session, user.id, Ability::Download).await?;
+    let origin = Origin::of(&request);
+    let version = (document, number);
+    let file =
+        serving::searchable_copy(&storage, access.company, user.id, version, &origin).await?;
+    Ok(saved(file))
+}
+
+/// `file` as an answer that the browser saves.
+fn saved(file: Given<impl Stream<Item = laravel::Result<Bytes>> + Send + 'static>) -> Download {
+    Download::try_stream(file.name, file.content)
         .content_type(file.media_type)
         .with_header("content-length", file.size.to_string())
         .with_header("x-content-type-options", "nosniff")
-        .with_header("content-security-policy", "sandbox; default-src 'none'"))
+        .with_header("content-security-policy", "sandbox; default-src 'none'")
 }

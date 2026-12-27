@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use app::ledger::{self, Item};
 use app::mail::Alert;
-use app::storage::{Folder, Marks, Storage};
+use app::storage::{Folder, Kept, Marks, Storage};
 use app::testing::fixtures;
 use app::testing::look_alike;
 use app::{leaving, tenancy, versions};
@@ -40,6 +40,8 @@ fn operator() -> Application {
             ("DIGESTS_SECRET_ACCESS_KEY", "dev-web-digests"),
             ("EXPORTS_ACCESS_KEY_ID", "dev-tests-exports"),
             ("EXPORTS_SECRET_ACCESS_KEY", "dev-tests-exports"),
+            ("DERIVED_ACCESS_KEY_ID", "dev-tests-derived"),
+            ("DERIVED_SECRET_ACCESS_KEY", "dev-tests-derived"),
             ("LEDGER_ACCESS_KEY_ID", "dev-web-ledger"),
             ("LEDGER_SECRET_ACCESS_KEY", "dev-web-ledger"),
             ("ALERTS_TO", "ops@recordant.test"),
@@ -135,6 +137,22 @@ async fn held(company: Ulid) -> laravel::Result<String> {
         .await
         .expect("the tests' own key puts");
     Ok(key)
+}
+
+/// A searchable copy (W9.5), under the name its row has.
+async fn copied(company: Ulid) -> laravel::Result<()> {
+    let file = tempfile::NamedTempFile::new()?;
+    let folder = folder_of(company).await?;
+    storage()
+        .put_derived((&folder, str::ulid()), file.path(), "application/pdf")
+        .await?;
+    Ok(())
+}
+
+async fn copies_of(company: Ulid) -> laravel::Result<usize> {
+    let folder = folder_of(company).await?;
+    let found = storage().files_in(&folder, Kept::Derived, None).await?;
+    Ok(found.0.len())
 }
 
 /// An export the company made (W9.6), under the name its row has.
@@ -368,6 +386,7 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
         "invitations",
         "memberships",
         // What a file says changes nothing of it (W4.1).
+        "page_places",
         "page_texts",
         "pages_read",
         // Searching still works, and is counted (W4.7).
@@ -606,6 +625,8 @@ async fn all_of_it_goes_and_nothing_of_another_company(app: Application) -> lara
     held(a).await?;
     stored(b, theirs, maria).await?;
     held(b).await?;
+    copied(a).await?;
+    copied(b).await?;
     exported(a).await?;
     exported(b).await?;
     more_rows(&office).await?;
@@ -666,10 +687,12 @@ async fn all_of_it_goes_and_nothing_of_another_company(app: Application) -> lara
     assert!(storage().every_name(&prefix).await?.is_empty());
     assert_eq!(quarantined(a).await?, 0);
     assert_eq!(exports_of(a).await?, 0);
+    assert_eq!(copies_of(a).await?, 0);
     let prefix = folder_of(b).await?.prefix();
     assert_eq!(storage().every_name(&prefix).await?.len(), 1);
     assert_eq!(quarantined(b).await?, 1);
     assert_eq!(exports_of(b).await?, 1);
+    assert_eq!(copies_of(b).await?, 1);
 
     accounts_are_empty(&office, &app).await?;
     let said: Option<bool> = db::query!(
@@ -741,6 +764,14 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
     )
     .insert()
     .await?;
+    db::query!(
+        "INSERT INTO page_places (company_id, version_id, page, places) VALUES ({a}, {version}, 1, '[]')"
+    )
+    .insert()
+    .await?;
+    db::query!("INSERT INTO searchable_copies (company_id, version_id) VALUES ({a}, {version})")
+        .insert()
+        .await?;
     db::query!("INSERT INTO pages_read (company_id, month, pages) VALUES ({a}, '2026-12-01', 1)")
         .insert()
         .await?;

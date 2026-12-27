@@ -1,5 +1,6 @@
 //! Runs on the worker, for one company at a time: the files in its folder of
-//! the originals bucket that no row names (W3.1, D-075, D-188). An upload
+//! the originals bucket, and of the one for Derived files (W9.5), that no row
+//! names (W3.1, D-075, D-188). An upload
 //! that stopped half-way leaves one, and so does a removal that failed.
 //!
 //! Those older than 7 days are removed, and can be brought back for 35 days.
@@ -13,7 +14,7 @@ use laravel::queue::{Queueable, job};
 use laravel::str::Ulid;
 
 use super::remove_files::unless_named;
-use crate::storage::{Folder, Storage};
+use crate::storage::{Folder, Kept, Storage};
 use crate::tenancy;
 
 /// How old a file must be: longer than anything takes that stores a file
@@ -36,13 +37,17 @@ impl SweepStorage {
         let company = self.company_id;
         let folder =
             tenancy::within_for_worker(company, async |tx| Folder::of(tx, company).await).await?;
-        let unnamed = unnamed(&storage, company, &folder).await?;
+        let mut unnamed = Vec::new();
+        for there in [Kept::Originals, Kept::Derived] {
+            let found = no_row_names(&storage, there, company, &folder).await?;
+            unnamed.extend(found.into_iter().map(|key| (there, key)));
+        }
         let found = unnamed.len();
         if found == 0 {
             return Ok(());
         }
         if self.report_only {
-            tracing::warn!(%company, found, first = %unnamed[0], "Files in storage that no Version names; nothing was removed");
+            tracing::warn!(%company, found, first = %unnamed[0].1, "Files in storage that no Version names; nothing was removed");
             return Ok(());
         }
         if found > MOST {
@@ -52,9 +57,13 @@ impl SweepStorage {
             )));
         }
         let mut removed = Vec::new();
-        for key in &unnamed {
+        for (there, key) in &unnamed {
             if tenancy::within_for_worker(company, async |tx| {
-                unless_named(tx, key, async || storage.remove(key).await).await
+                unless_named(tx, key, async || match there {
+                    Kept::Originals => storage.remove(key).await,
+                    Kept::Derived => storage.drop_derived(key).await,
+                })
+                .await
             })
             .await?
             {
@@ -66,9 +75,11 @@ impl SweepStorage {
     }
 }
 
-/// The files in `folder` that are old enough and that no row names.
-async fn unnamed(
+/// The files in `folder`, kept `there`, that are old enough and that no row
+/// names.
+async fn no_row_names(
     storage: &Storage,
+    there: Kept,
     company: Ulid,
     folder: &Folder,
 ) -> laravel::Result<Vec<String>> {
@@ -76,7 +87,7 @@ async fn unnamed(
     let mut unnamed = Vec::new();
     let mut from = None;
     loop {
-        let (files, next) = storage.files_in(folder, from).await?;
+        let (files, next) = storage.files_in(folder, there, from).await?;
         let old: Vec<String> = files
             .into_iter()
             .filter(|file| is_old(file.since.as_second(), now))

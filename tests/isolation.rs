@@ -30,6 +30,7 @@ use laravel::str::{self, Ulid};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::json;
+use support::reading::copied_scan;
 use support::storage::storage_running;
 use support::trash::{filed, trash_document, trash_version};
 
@@ -773,6 +774,18 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::ForeignIds,
         Some(Ability::Download),
     ),
+    (
+        "POST",
+        "/documents/{document}/versions/{number}/searchable-copy",
+        Sweep::ForeignIds,
+        Some(Ability::Download),
+    ),
+    (
+        "GET",
+        "/documents/{document}/versions/{number}/searchable-copy/download",
+        Sweep::ForeignIds,
+        Some(Ability::Download),
+    ),
     ("GET", "/trash", Sweep::OnlyOwn, Some(Ability::Use)),
     // Nothing is asked for, so it lists what the page itself does.
     ("POST", "/trash", Sweep::OnlyOwn, Some(Ability::Use)),
@@ -1072,7 +1085,8 @@ async fn call_as(
             | "/search"
             | "/trash"
             | "/company-export"
-            | "/company-export/{export}/open",
+            | "/company-export/{export}/open"
+            | "/documents/{document}/versions/{number}/searchable-copy",
         ) => {
             app.post(uri).acting_as(person).with_session(session).await
         }
@@ -1672,6 +1686,7 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'contacts', (SELECT json_agg(c ORDER BY c.id) FROM contacts c WHERE c.company_id = {company}),
             'contact_people', (SELECT json_agg(p ORDER BY p.id) FROM contact_people p WHERE p.company_id = {company}),
             'projects', (SELECT json_agg(p ORDER BY p.id) FROM projects p WHERE p.company_id = {company}),
+            'copies', (SELECT json_agg(c ORDER BY c.version_id) FROM searchable_copies c WHERE c.company_id = {company}),
             'exports', (SELECT json_agg(e ORDER BY e.id) FROM company_exports e WHERE e.company_id = {company}),
             'company', (SELECT row_to_json(c) FROM companies c WHERE c.id = {company}),
             'grants', (SELECT json_agg(g ORDER BY g.id) FROM folder_grants g WHERE g.company_id = {company}),
@@ -1963,6 +1978,16 @@ const LEVELS: &[(&str, &str, Level)] = &[
         "/documents/{document}/versions/{number}/download",
         Level::View,
     ),
+    (
+        "POST",
+        "/documents/{document}/versions/{number}/searchable-copy",
+        Level::View,
+    ),
+    (
+        "GET",
+        "/documents/{document}/versions/{number}/searchable-copy/download",
+        Level::View,
+    ),
     ("POST", "/versions/{version}/trash", Level::Manage),
     ("POST", "/trash/documents/{document}/restore", Level::Manage),
     ("POST", "/trash/versions/{version}/restore", Level::Manage),
@@ -2068,12 +2093,9 @@ async fn vault(pair: &Pair, name: &str) -> laravel::Result<Vault> {
     fixtures::grant_person(company, folder, jose, "manage").await?;
     fixtures::confidential(company, folder).await?;
     let grant = fixtures::grant_role(company, folder, "Viewer", "view").await?;
-    let document = filed(company, folder, "Pay scale", jose).await?;
-    let official: Option<Ulid> =
-        db::query!("SELECT id FROM versions WHERE document_id = {document}")
-            .scalar()
-            .await?;
-    let official = official.expect("its first Version");
+    let document = fixtures::document(company, "Pay scale", jose).await?;
+    fixtures::file(company, document, folder).await?;
+    let official = copied_scan(company, document, jose).await?;
     fixtures::state(company, official, "official").await?;
     let draft = fixtures::version(company, document, jose).await?;
     let trashed_version = fixtures::version(company, document, jose).await?;

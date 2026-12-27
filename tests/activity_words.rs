@@ -205,6 +205,11 @@ fn what_happens_to_a_document_is_one_plain_sentence() {
         ("document.viewed", Value::Null, "Maria viewed v2"),
         ("document.downloaded", Value::Null, "Maria downloaded v2"),
         (
+            "document.copy_downloaded",
+            Value::Null,
+            "Maria downloaded the searchable copy of v2",
+        ),
+        (
             "document.permanently_deleted",
             json!({ "category": "disposal" }),
             "Maria deleted it permanently",

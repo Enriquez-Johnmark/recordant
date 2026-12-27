@@ -3,12 +3,17 @@ nothing. src/tools.rs says what to run:
 
     read.py picture            a photo or a page as a JPEG
     read.py pdf FIRST LAST     pages of a PDF, as pictures of them
+    read.py sheets FIRST LAST  pages of a PDF, as they look (see `sheets`)
     read.py email              the words of an email
     read.py diagram            the words of a Visio (.vsdx) or draw.io file
 
 The file is /in/file. Each page becomes one file in /tmp/out, named so that
-their order is the pages' own: {"text": "...", "sure": 0.98}, where `sure` is
-how sure the reader is of a picture, from 0 to 1.
+their order is the pages' own: {"text": "...", "sure": 0.98, "places": [...]},
+where `sure` is how sure the reader is of a picture, from 0 to 1, and `places`
+where the words stand on it: [words, x, y, angle, length, height] for each
+piece of a line, in ten-thousandths of the picture's width, from its upper
+left corner. x and y are where the words begin, at the foot of the letters;
+the angle is which way they run, 0 to the right and 90 down.
 """
 
 import base64
@@ -35,9 +40,12 @@ LONGEST = 4000
 MOST = 200_000
 
 
-def page(number, text, sure=None):
+def page(number, text, sure=None, places=None):
     text = text.replace("\x00", "").strip()[:MOST]
-    content = json.dumps({"text": text, "sure": sure}, ensure_ascii=False)
+    said = {"text": text, "sure": sure}
+    if places is not None:
+        said["places"] = places
+    content = json.dumps(said, ensure_ascii=False)
     (OUT / f"{number:06}").write_text(content, encoding="utf-8", errors="replace")
 
 
@@ -122,6 +130,26 @@ def lines(pieces):
     )
 
 
+def places(pieces, width):
+    """Where the pieces stand on a picture so wide."""
+    unit = 10_000 / width
+    said = []
+    for corners, turned, text, _ in pieces:
+        way = math.radians(runs(corners, turned))
+        ahead, foot = (math.cos(way), math.sin(way)), (-math.sin(way), math.cos(way))
+        along = [x * ahead[0] + y * ahead[1] for x, y in corners]
+        down = [x * foot[0] + y * foot[1] for x, y in corners]
+        # The corner that is furthest back and furthest down begins them.
+        first = max(range(4), key=lambda corner: down[corner] - along[corner])
+        x, y = corners[first]
+        length, height = max(along) - min(along), max(down) - min(down)
+        said.append(
+            [text.replace("\x00", ""), *(round(float(part) * unit) for part in (x, y)), round(math.degrees(way), 1)]
+            + [round(float(part) * unit) for part in (length, height)]
+        )
+    return said
+
+
 def read(engine, number, picture):
     import cv2
 
@@ -134,7 +162,7 @@ def read(engine, number, picture):
         return page(number, "", 0.0)
     letters = sum(len(text) for *_, text, _ in pieces)
     sure = sum(score * len(text) for *_, text, score in pieces) / letters
-    page(number, lines(pieces), round(float(sure), 3))
+    page(number, lines(pieces), round(float(sure), 3), places(pieces, picture.shape[1]))
 
 
 def picture():
@@ -152,6 +180,60 @@ def pdf(first, last):
         sheet = document[number - 1]
         scale = min(DOTS / 72, LONGEST / max(*sheet.get_size(), 1))
         read(engine, number, sheet.render(scale=scale).to_numpy())
+
+
+def sheets(first, last):
+    """Pages as they look, each two files: a JPEG, and the words the page has
+    of its own with where they stand, for a copy whose pages are pictures
+    (W9.5, D-213): {"wide": points, "places": [...]}."""
+    import pypdfium2
+
+    document = pypdfium2.PdfDocument(FILE)
+    for number in range(first, last + 1):
+        sheet = document[number - 1]
+        width, height = sheet.get_size()
+        scale = min(DOTS / 72, LONGEST / max(width, height, 1))
+        picture = sheet.render(scale=scale).to_pil().convert("RGB")
+        # One without colour is kept so, and takes less room.
+        if grey(picture):
+            picture = picture.convert("L")
+        picture.save(OUT / f"{number:06}-1", "JPEG", quality=80, optimize=True)
+        said = {"wide": width, "places": own_places(sheet, width, height)}
+        (OUT / f"{number:06}-2").write_text(json.dumps(said, ensure_ascii=False), encoding="utf-8", errors="replace")
+
+
+def grey(picture):
+    from PIL import ImageChops
+
+    red, green, blue = picture.split()
+    apart = (ImageChops.difference(*two).getextrema()[1] for two in ((red, green), (green, blue)))
+    # A grey page that was a JPEG before has a trace of colour here and there.
+    return max(apart) <= 8
+
+
+def own_places(sheet, width, height):
+    """The words a page has of its own, a line or a part of one at a time."""
+    words, unit = sheet.get_textpage(), 10_000 / max(width, 1)
+    said, left = [], MOST
+    turned = sheet.get_rotation()
+    left_edge, foot, _, _ = sheet.get_cropbox()
+    for index in range(words.count_rects()):
+        low_x, low_y, high_x, high_y = words.get_rect(index)
+        text = " ".join(words.get_text_bounded(low_x, low_y, high_x, high_y).replace("\x00", "").split())
+        left -= len(text)
+        if not text or left < 0:
+            continue
+        # From the PDF's own corner, below, to the one people see.
+        low_x, high_x, low_y, high_y = low_x - left_edge, high_x - left_edge, low_y - foot, high_y - foot
+        long, tall = high_x - low_x, high_y - low_y
+        x, y = {
+            0: (low_x, height - low_y),
+            90: (low_y, low_x),
+            180: (width - low_x, low_y),
+            270: (width - low_y, height - low_x),
+        }[turned]
+        said.append([text, *(round(part * unit) for part in (x, y)), turned, round(long * unit), round(tall * unit)])
+    return said
 
 
 def plain(markup):
@@ -205,4 +287,4 @@ def drawio():
 
 if __name__ == "__main__":
     what, *pages = sys.argv[1:]
-    {"picture": picture, "pdf": pdf, "email": mail, "diagram": diagram}[what](*map(int, pages))
+    {"picture": picture, "pdf": pdf, "sheets": sheets, "email": mail, "diagram": diagram}[what](*map(int, pages))

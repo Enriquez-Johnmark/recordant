@@ -10,6 +10,7 @@ pub mod cases;
 pub mod folders;
 pub mod logs;
 pub mod passkey;
+pub mod pdfs;
 pub mod reading;
 pub mod search;
 pub mod security;

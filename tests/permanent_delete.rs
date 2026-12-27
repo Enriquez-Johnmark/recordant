@@ -624,6 +624,8 @@ fn worker() -> Application {
             ("STORAGE_ENDPOINT", ENDPOINT),
             ("ORIGINALS_ACCESS_KEY_ID", "dev-worker-originals"),
             ("ORIGINALS_SECRET_ACCESS_KEY", "dev-worker-originals"),
+            ("DERIVED_ACCESS_KEY_ID", "dev-worker-derived"),
+            ("DERIVED_SECRET_ACCESS_KEY", "dev-worker-derived"),
         ])
         .create()
 }

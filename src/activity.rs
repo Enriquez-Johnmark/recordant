@@ -1452,6 +1452,8 @@ pub enum Access {
     Viewed,
     /// Downloaded. Every download is an entry of its own.
     Downloaded,
+    /// Its searchable copy, which we made, was downloaded (W9.5).
+    CopyDownloaded,
 }
 
 impl Access {
@@ -1459,6 +1461,7 @@ impl Access {
         match self {
             Self::Viewed => "document.viewed",
             Self::Downloaded => "document.downloaded",
+            Self::CopyDownloaded => "document.copy_downloaded",
         }
     }
 
@@ -1467,7 +1470,7 @@ impl Access {
     pub const fn refusal(self) -> &'static str {
         match self {
             Self::Viewed => VIEW_NOT_LOGGED,
-            Self::Downloaded => DOWNLOAD_NOT_LOGGED,
+            Self::Downloaded | Self::CopyDownloaded => DOWNLOAD_NOT_LOGGED,
         }
     }
 }
@@ -1558,7 +1561,7 @@ pub async fn record_access(
     // The application clock, so tests can travel across a bucket.
     let bucket = match access {
         Access::Viewed => i64::try_from(bucket_start(mfa::now())).ok(),
-        Access::Downloaded => None,
+        Access::Downloaded | Access::CopyDownloaded => None,
     };
     let written = tenancy::within(company, async |tx| {
         db::query!(

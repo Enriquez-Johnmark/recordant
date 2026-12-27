@@ -18,7 +18,8 @@ BUCKETS = {
     "recordant-quarantine": {"expire": 40, "browser": True},
     # The Original files. What is deleted or overwritten stays 35 days.
     "recordant-originals": {"versions": True, "old_versions": DAYS_TO_UNDO},
-    # Previews and text, which can be made again (W3.4, W3.6).
+    # What is made of an Original file and can be made again: searchable
+    # copies (W9.5), and the pictures to come (W3.6).
     "recordant-derived": {},
     # The exports that companies make themselves (W9.6, D-212).
     "recordant-exports": {"expire": 7},
@@ -65,6 +66,14 @@ KEYS = {
     # Adds to the copy of the Security log, and can neither read nor remove
     # any of it (W5.5, D-198).
     "web-security": {"recordant-security/*": ["PutObject"]},
+    # Gives a searchable copy to someone who may download it (W9.5, D-213).
+    "web-derived": {"recordant-derived/*": ["GetObject"]},
+    # Adds and removes them, and lists them to find what no row names. It has
+    # no need to read one.
+    "worker-derived": {
+        "recordant-derived": ["ListBucket"],
+        "recordant-derived/*": ["PutObject", "DeleteObject"],
+    },
     # Adds the export of a company and gives it to the admin who asked. It
     # can neither list what is there nor remove any of it (W9.6, D-212).
     "web-exports": {"recordant-exports/*": ["PutObject", "GetObject", "AbortMultipartUpload"]},

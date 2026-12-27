@@ -172,6 +172,7 @@ async fn with_the_log_unwritable_no_receipt_is_given(_app: Application) -> larav
     for (access, message) in [
         (Access::Viewed, VIEW_NOT_LOGGED),
         (Access::Downloaded, DOWNLOAD_NOT_LOGGED),
+        (Access::CopyDownloaded, DOWNLOAD_NOT_LOGGED),
     ] {
         let Err(refusal) =
             activity::record_access(s.company, s.alice, access, s.document, 1, &origin()).await
