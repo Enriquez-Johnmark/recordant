@@ -163,8 +163,14 @@ function readings(node, found = []) {
       const times = [];
       for (let time = 0; time < TIMES; time++) {
         const headers = form && { 'x-xsrf-token': await token() };
-        const from = performance.now();
-        const answer = form ? await request.post(`${base}${address}`, { form, headers, maxRedirects: 0 }) : await request.get(`${base}${address}`, { maxRedirects: 0 });
+        let from, answer;
+        for (;;) {
+          from = performance.now();
+          answer = form ? await request.post(`${base}${address}`, { form, headers, maxRedirects: 0 }) : await request.get(`${base}${address}`, { maxRedirects: 0 });
+          if (answer.status() !== 429) break;
+          // Quicker than one person may ask: go on when they may again.
+          await new Promise((done) => setTimeout(done, 1000 * Number(answer.headers()['retry-after'] ?? 60)));
+        }
         const body = (await answer.text()).replaceAll('&quot;', '"');
         times.push(performance.now() - from);
         if (answer.status() !== 200 || !body.includes(wanted)) throw new Error(`${address} ${form ? JSON.stringify(form) : ''} as ${email} answered ${answer.status()} without ${wanted}`);
