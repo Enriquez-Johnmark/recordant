@@ -412,9 +412,13 @@ pub async fn remove(company: Ulid, actor: i64, document: Ulid, id: Ulid) -> lara
         let Some(linked) = found.into_iter().find(|linked| linked.id == id) else {
             laravel::abort!(404)
         };
-        db::query!(tx, "DELETE FROM document_links WHERE id = {id}")
-            .update()
+        let removed = db::query!(tx, "DELETE FROM document_links WHERE id = {id}")
+            .delete()
             .await?;
+        if removed == 0 {
+            // Someone else was first, and has the entry.
+            laravel::abort!(404)
+        }
         let event = Event::DocumentUnlinked {
             document,
             link_type: &linked.link_type,

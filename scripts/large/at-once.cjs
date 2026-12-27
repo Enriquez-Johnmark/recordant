@@ -224,7 +224,13 @@ async function session(browser, email) {
       const contact = ask(`SELECT id FROM contacts WHERE company_id = '${company}' AND deleted_at IS NULL ORDER BY random() LIMIT 1`);
       const link_type = ask(`SELECT id FROM link_types WHERE company_id = '${company}' AND name = 'Contract of'`);
       const answers = await nine((send) => send('POST', `/documents/${document}/links`, { to: 'contact', id: contact, link_type }));
-      return [answers, { 'one Link': count(`document_links WHERE document_id = '${document}' AND type_id = '${link_type}'`) === 1, 'one is logged': logged('document.linked', document) === 1 }];
+      return [answers, { 'one Link': count(`document_links WHERE document_id = '${document}' AND type_id = '${link_type}' AND contact_id = '${contact}'`) === 1, 'one is logged': logged('document.linked', document) === 1 }];
+    },
+    async 'one Link removed nine times'() {
+      const [document] = documents(1);
+      const [link] = ask(`SELECT id FROM document_links WHERE document_id = '${document}'`).split('\n');
+      const answers = await nine((send) => send('DELETE', `/documents/${document}/links/${link}`));
+      return [answers, { 'it is gone': count(`document_links WHERE id = '${link}'`) === 0, 'one is logged': logged('document.unlinked', document) === 1 }];
     },
     async 'one name given to nine Link types'() {
       const name = `Type ${some()}`;
