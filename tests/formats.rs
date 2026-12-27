@@ -6,7 +6,7 @@ mod support;
 
 use std::io::{Cursor, Write};
 
-use app::formats::{Format, Kept, Treatment, judge};
+use app::formats::{Format, Kept, Treatment, judge, words};
 use support::zips::zip;
 
 const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -546,4 +546,18 @@ fn a_text_is_told_apart_to_its_last_rule() {
         text("a.eml", "MIME-Version: 1.0\n\nTo: Ben"),
         full("text/plain")
     );
+}
+
+/// What Search reads of a note or a list, however it was saved (W4.1).
+#[test]
+fn the_words_of_a_note_are_read_as_they_were_saved() {
+    for (content, expected) in [
+        ("Peñaflor, ₱5".as_bytes(), "Peñaflor, ₱5"),
+        (b"Pe\xf1aflor", "Peñaflor"),
+        (b"\xff\xfeP\0e\0\xf1\0a\0", "Peña"),
+        // What is no text is marked, and the rest is still there.
+        (b"rent \0 due", "rent \0 due"),
+    ] {
+        assert_eq!(words(content), expected);
+    }
 }

@@ -6,11 +6,13 @@ mod support;
 
 use app::abilities;
 use app::duplicates;
+use app::jobs::RemoveFiles;
 use app::storage::{Folder, Marks, Storage, Stored};
 use app::tenancy;
 use app::testing::{fixtures, reentered};
 use app::trash::{self, Category};
 use laravel::db;
+use laravel::queue;
 use laravel::str::Ulid;
 use laravel::testing::prelude::*;
 use sha2::{Digest, Sha256};
@@ -180,6 +182,14 @@ async fn two_at_once_leave_one_file(app: Application) -> laravel::Result<()> {
     assert_eq!(used.key(), first);
     assert_eq!(kept(&own).await?, (false, 0), "it never was a record");
     assert!(kept(&first).await?.0);
+    // A job that is run again finds its own file, and has nothing removed.
+    let sent = queue::fake();
+    let again = tenancy::within(a, async |tx| {
+        duplicates::store_once(tx, &storage, a, used).await
+    })
+    .await?;
+    assert_eq!(again.key(), first);
+    sent.assert_pushed_times::<RemoveFiles>(0);
     Ok(())
 }
 

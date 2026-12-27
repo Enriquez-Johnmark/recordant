@@ -171,6 +171,8 @@ async fn an_admin_has_a_version_read_again(app: Application) -> laravel::Result<
     let sent = queue::fake();
     // Nothing to read again before it was read.
     tenancy::within_for_worker(a, async |tx| reading::wait(tx, a, version, PDF).await).await?;
+    let waits = Some(("reading".to_owned(), None, 0, None));
+    assert_eq!(progress(version).await?, waits);
     assert_eq!(offered().await, [false, false]);
     for version in [version, unread] {
         again(version, maria)

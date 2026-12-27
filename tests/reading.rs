@@ -44,6 +44,9 @@ fn every_kind_we_show_is_read_and_no_other() {
     for (kind, expected) in [
         (PDF, Some(How::Pdf)),
         ("application/msword", Some(How::Office("doc"))),
+        ("application/vnd.ms-excel", Some(How::Office("xls"))),
+        ("application/vnd.ms-powerpoint", Some(How::Office("ppt"))),
+        ("application/rtf", Some(How::Office("rtf"))),
         ("application/vnd.visio", Some(How::Office("vsd"))),
         ("image/heif", Some(How::Photo)),
         ("text/csv", Some(How::Words)),
