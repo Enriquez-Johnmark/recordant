@@ -106,7 +106,7 @@ These come from decisions and are not repeated on each item.
 | 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | Done 2026-12-27 (W6.1 to W6.4) |
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice, and W7.2 and W7.4, and W7.6 and W7.7 in part) |
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
-| 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | In progress (W9.2 is done, before Stage 3, by the owner's choice) |
+| 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | In progress (W9.2, W9.3 and W9.7 are done, before their stage) |
 | 10 | Workflow | W10.1–W10.7 | Approvals, reminders, requests, scan-to-email | Pending |
 | 11 | Records management and evidence | W11.1–W11.7 | Retention, legal hold, disposal, evidence pack | Pending |
 | 12 | Sharing and client portal | W12.1–W12.3 | Share links and external users | Pending |
@@ -333,7 +333,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 |---|---|---|---|---|
 | [W9.1](#w91--support-access-workflow) | Support access workflow | F9.1 | W8.7 | Pending |
 | [W9.2](#w92--stale-draft-warning-and-related-documents) | Stale-draft warning and related documents | F9.2, F9.3 | W2.2 | Done |
-| [W9.3](#w93--include-history-and-search-trash) | Include history and Search Trash | F9.4 | W4.4, W2.10 | Pending |
+| [W9.3](#w93--include-history-and-search-trash) | Include history and Search Trash | F9.4 | W4.4, W2.10 | Done |
 | [W9.4](#w94--taglish-synonyms-and-the-ocr-quality-flag) | Taglish synonyms and the OCR-quality flag | F9.5, F9.6 | W4.4, W4.2 | Pending |
 | [W9.5](#w95--searchable-pdfa-copy) | Searchable PDF/A copy | F9.7 | W4.1 | Pending |
 | [W9.6](#w96--self-service-export) | Self-service export | F9.8 | W7.3 | Pending |
@@ -1910,15 +1910,17 @@ Goal: what the second client needs. **Ends with:** the second-client gate (see �
 
 #### W9.3 — Include history and Search Trash
 
-**Status:** Pending · **Features:** F9.4 · **Decisions:** D-065, D-090 · **Depends on:** W4.4, W2.10
+**Status:** Done 2026-12-27 (D-210) · **Features:** F9.4 · **Decisions:** D-065, D-090, D-210 · **Depends on:** W4.4, W2.10
 
 **Scope:** an "include history" switch that adds Superseded and Withdrawn text to results; Trash search for Manage holders.
 
 **Acceptance criteria**
-- [ ] Withdrawn text is found only with the switch on.
-- [ ] Trash search is refused for users without Manage.
+- [x] Withdrawn text is found only with the switch on. Tests: `older_versions_are_found_only_when_asked_for`, `older_versions_are_for_those_who_contribute`.
+- [x] Trash search is refused for users without Manage. Test: `it_is_refused_without_manage`.
 
-**Tests:** search tests.
+**Built:** "Include older Versions" on the Search page, for whoever contributes to a Folder, and a search box on the Trash page, for whoever manages one (`history` and `find_in_trash` in `src/search.rs`, `trash::search`). No migration.
+
+**Tests:** `tests/search.rs`, `tests/search_page.rs`, `tests/trash_search.rs`; `tests/browser/search-flow.cjs` and `tests/browser/trash-flow.cjs`.
 
 #### W9.4 — Taglish synonyms and the OCR-quality flag
 
