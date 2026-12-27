@@ -149,6 +149,24 @@ function made(name, size) {
   console.log(`checked in ${Math.round((Date.now() - began) / 1000)} s`);
   check(sql("SELECT sha256 || ' ' || size_bytes FROM original_files WHERE filename = 'Tower drawings.pdf'") === `${large.sha256} ${SIZE}`, 'and it is the same file, byte for byte');
 
+  // Another item is chosen just before a file arrives, and its answer, which
+  // knows nothing of the file, comes while the page asks what arrived. That
+  // cancels the question; the file is shown all the same.
+  const seen = {}; const until = Object.fromEntries(['chosen', 'asked', 'answer'].map((what) => [what, new Promise((resolve) => { seen[what] = resolve; })]));
+  let first = true;
+  const hold = async (route) => {
+    if (!route.request().headers()['x-inertia-partial-data']) {
+      const response = await route.fetch(); seen.chosen(); await until.answer; await route.fulfill({ response });
+    } else if (first) { first = false; seen.asked(); } else await route.continue();
+  };
+  await p.route('**/inbox*', hold);
+  await row.getByRole('link').click(); await until.chosen;
+  await p.setInputFiles('[data-testid=upload-input]', made('Late.pdf', MB).file); await until.asked;
+  seen.answer(); await p.waitForURL('**/inbox?item=*');
+  await p.getByRole('list', { name: 'Inbox items' }).locator('li', { hasText: 'Late.pdf' }).getByText('Ready', { exact: true }).waitFor({ timeout: 20000 });
+  console.log('ok: what arrived is shown when another item is chosen just then');
+  await p.unroute('**/inbox*', hold);
+
   // Stopped: storage and the database forget it.
   const stopped = made('Wrong file.pdf', 40 * MB);
   await p.route(/recordant-quarantine.*partNumber=5/, () => {});

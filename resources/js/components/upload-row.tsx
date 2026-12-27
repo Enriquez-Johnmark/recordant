@@ -26,15 +26,27 @@ export function useUploadsHere(home: string, only: string[], onSent?: (upload: U
     useEffect(() => {
         told.current = onSent;
     });
+    const open = useRef(false);
+    useEffect(() => {
+        open.current = true;
+        return () => { open.current = false; };
+    }, []);
     useEffect(() => {
         for (const upload of here) {
             if (upload.state !== 'sent' || !upload.id || seen.current.has(upload.id)) continue;
             seen.current.add(upload.id);
-            // After the page is up to date: a small file may be checked already.
-            router.reload({ only, onFinish: () => {
+            const read = () => router.reload({ only, onFinish: (visit) => {
+                // Choosing another item just then cancels it, and the page
+                // would never show what arrived: read again after that.
+                if (open.current && (visit.cancelled || visit.interrupted)) {
+                    setTimeout(read, 100);
+                    return;
+                }
+                // After the page is up to date: a small file may be checked already.
                 stopUpload(upload.key);
                 told.current?.(upload);
             } });
+            read();
         }
     }, [here, only]);
     return here;
