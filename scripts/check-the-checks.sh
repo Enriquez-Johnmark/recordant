@@ -110,6 +110,9 @@ seed_threats()   { sed -i 's/`a_reset_link_works_once`/`a_threat_test_that_was_r
 seed_migration() { printf 'ALTER TABLE documents ADD COLUMN planted timestamptz NOT NULL DEFAULT clock_timestamp();\n' > database/sql/9999_planted.sql; }
 
 coverage_run() {
+  # A build of its own, as large as the one before it: a GitHub runner has no
+  # room for both, and nothing after this needs the first.
+  if [[ "$CARGO_TARGET_DIR" == "$ROOT/target/check-the-checks" ]]; then rm -rf "$CARGO_TARGET_DIR/debug"; fi
   # The tests' own output is long: only what failed is worth reading.
   if ! cargo llvm-cov --locked --json --summary-only --output-path "$WORK/coverage.json" >"$WORK/tests" 2>&1; then
     grep -E '^test .*FAILED|panicked at|^error' -A2 "$WORK/tests" | head -60
