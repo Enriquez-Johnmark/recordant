@@ -40,7 +40,7 @@ This repository is the application, in the Laravel for Rust layout (D-136), with
 - Node 22 or newer
 - PostgreSQL 16 or newer, with a user that may create databases (the tests make one copy per parallel test)
 - For the upload tests and the browser flows, a stand-in for S3: `scripts/storage-server.py`, which runs [moto](https://github.com/getmoto/moto) (`pip install "moto[server]==5.2.7"`) with our buckets and holds each key to what it may do, as AWS would.
-- Docker, for the tools that open files (W3.4). `scripts/tools-image.sh` makes their images, about 1 GB, and another 1 GB for the one that reads text (W4.1), once and again when `containers/` changes. `scripts/clamav.sh start` runs the virus scanner, which takes about 1 GB of memory; without it no file is let in (W3.3). On a machine that cannot run it, `scripts/scanner-stand-in.py /tmp/recordant-clamav/socket/clamd.sock` answers in its place and finds nothing but the test virus.
+- Docker, for the tools that open files (W3.4). `scripts/tools-image.sh --tests` makes their images, about 1 GB, and another 1 GB for the one that reads text (W4.1), once and again when `containers/` changes, and fetches the PDF/A validator that the tests ask (W9.5). `scripts/clamav.sh start` runs the virus scanner, which takes about 1 GB of memory; without it no file is let in (W3.3). On a machine that cannot run it, `scripts/scanner-stand-in.py /tmp/recordant-clamav/socket/clamd.sock` answers in its place and finds nothing but the test virus.
 - For `scripts/check.sh`: `cargo install --locked cargo-deny cargo-audit cargo-llvm-cov`, `pip install semgrep==1.189.0 squawk-cli==2.75.0`, `psql`, and Python 3
 
 ## Run it
@@ -361,6 +361,18 @@ The Trash check (W2.10) adds a Staff colleague who manages Leases, a Viewer, a D
 node tests/browser/trash-flow.cjs /tmp/recordant-trash
 ```
 
+The searchable copy check (W9.5) adds a filed scan with two Versions with `psql`. The demo admin asks for a copy of the second with the keyboard, sees that it is being made and then ready without loading the page again, and downloads it; the first could not be made and offers another try. What the worker makes is put there by hand. It needs `boto3`, which comes with the storage server:
+
+```bash
+scripts/browser-flows.sh searchable-copy
+```
+
+The export check (W9.6) has the demo admin ask for an export of every record with their password, see it being made and download the ZIP file, which another program opens; then it shows how a failed, a withdrawn and an old one read:
+
+```bash
+scripts/browser-flows.sh export
+```
+
 The held files check (W3.3) has the demo admin send a file with the test virus, which is refused and says why, and two that cannot be checked completely, which wait under "Held files". They refuse one and accept the other after their password; it is filed, and its Document says "Not fully checked". A new Version is held in the same way, and our staff lets the first one through. It needs the stand-in scanner, which `scripts/browser-flows.sh` starts:
 
 ```bash
@@ -436,6 +448,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/quarantine.rs`, `src/console/uploads.rs` | What did not pass the checks (W3.3, D-193): held for an admin, refused, or released by us with `upload:release <company> <upload> --reason "…"` |
 | `src/duplicates.rs` | The same file twice in a company (W3.8, D-194): stored once, and in the Inbox a choice to use the one that is there |
 | `src/reading.rs`, `src/jobs/read_version.rs`, `src/console/text.rs`, `containers/reader/` | Reads the text of every file, page by page, for search (W4.1, D-201): `text:catch-up [company]`, every night, sends what nobody read |
+| `src/searchable.rs`, `src/pdfa.rs`, `src/jobs/make_searchable.rs` | The searchable copy of a scan (W9.5, D-213): asked for on the Document page, made on the worker of the page pictures and the words that were read, as PDF/A, and kept as a Derived file; none of a signed PDF |
 | `src/search.rs`, `src/search/`, `src/http/handlers/search.rs` | Search (W4.4 to W4.6, D-204): the Documents a person may open whose details, or the text of whose files, hold every word they typed, older Versions too when asked for, and what is in Trash on its page (W9.3). PostgreSQL looks the words up (`database/sql/0060_search.sql`) |
 | `src/search/watch.rs`, `src/console/search.rs` | How search does, for us (W4.7, D-205): how many searches a day, how many found nothing or were slow, and `search:measure`, every night, for how much text there is. On the staff console's Search page, beside the limits that would call for a search engine |
 | `src/usage.rs` | What a company uses (W7.2, D-207): the storage of its files, each stored file once, and the scanned pages read each month. On the Usage page for its admins; our staff see the same in the console |

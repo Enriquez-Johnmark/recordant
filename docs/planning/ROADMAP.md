@@ -335,7 +335,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W9.2](#w92--stale-draft-warning-and-related-documents) | Stale-draft warning and related documents | F9.2, F9.3 | W2.2 | Done |
 | [W9.3](#w93--include-history-and-search-trash) | Include history and Search Trash | F9.4 | W4.4, W2.10 | Done |
 | [W9.4](#w94--taglish-synonyms-and-the-ocr-quality-flag) | Taglish synonyms and the OCR-quality flag | F9.5, F9.6 | W4.4, W4.2 | Done |
-| [W9.5](#w95--searchable-pdfa-copy) | Searchable PDF/A copy | F9.7 | W4.1 | Pending |
+| [W9.5](#w95--searchable-pdfa-copy) | Searchable PDF/A copy | F9.7 | W4.1 | Done |
 | [W9.6](#w96--self-service-export) | Self-service export | F9.8 | W7.3 | Done |
 | [W9.7](#w97--range-filters) | Range filters | F9.9 (dropped, D-184), F9.10 | W6.3, W2.5 | Done |
 | [W9.8](#w98--quarterly-drill-and-second-client-gate-review) | Quarterly drill and second-client gate review | F9.11 | W9.1, W8.2 | Pending |
@@ -1308,7 +1308,7 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 
 Goal: search inside every scan, and only what you may see. **Ends with:** scans are read on our own servers and found by words, identifiers and filters, with no leaks across Folders.
 
-The reading engine is PaddleOCR, on our own servers (D-185, D-201). Docling joins it with the first item that uses tables or charts, and OCRmyPDF for the searchable PDF (W9.5).
+The reading engine is PaddleOCR, on our own servers (D-185, D-201). Docling joins it with the first item that uses tables or charts. The searchable PDF (W9.5) is made from what it read (D-213).
 
 #### W4.1 — OCR pipeline
 
@@ -1938,15 +1938,17 @@ Goal: what the second client needs. **Ends with:** the second-client gate (see �
 
 #### W9.5 — Searchable PDF/A copy
 
-**Status:** Pending · **Features:** F9.7 · **Decisions:** D-049, D-090 · **Depends on:** W4.1
+**Status:** Done 2026-12-27 (D-213) · **Features:** F9.7 · **Decisions:** D-049, D-090, D-159, D-213 · **Depends on:** W4.1
 
-**Scope:** a searchable PDF/A Derived copy for unsigned scans; signed PDFs are skipped (W2.11).
+**Scope:** a searchable PDF/A Derived copy of an unsigned scan or a photo, made on the worker when someone who may download the Version asks for it on the Document page; signed PDFs are skipped (W2.11).
 
 **Acceptance criteria**
-- [ ] The copy passes a PDF/A validator (for example veraPDF).
-- [ ] No copy is made for a signed PDF.
+- [x] The copy passes a PDF/A validator (for example veraPDF). Tests: `it_is_pdf_a_and_its_words_are_found`, `a_scan_gets_a_searchable_copy_as_pdf_a`, `photos_get_one_too`.
+- [x] No copy is made for a signed PDF. Test: `no_copy_is_made_of_a_signed_pdf`.
 
-**Tests:** pipeline tests.
+**Built:** `src/pdfa.rs` (the file), `src/searchable.rs` (asking, making and keeping one), `src/jobs/make_searchable.rs`, where each word stands from `containers/reader/` and `src/reading.rs`, the bucket for Derived files with a key for each side, and `resources/js/components/searchable-copy.tsx`. Migration 0068.
+
+**Tests:** `tests/searchable_copies.rs`, `tests/pdfa.rs`, `tests/storage.rs`, `tests/leaving.rs`; `tests/browser/searchable-copy-flow.cjs`.
 
 #### W9.6 — Self-service export
 

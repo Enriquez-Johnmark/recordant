@@ -127,7 +127,7 @@ Everything Recordant will do, from the first line of code to the final product, 
 
 | ID | Feature | Details | From |
 |---|---|---|---|
-| F4.1 | OCR engine | Self-hosted PaddleOCR for text in English, Filipino and Cebuano; Docling for tables and charts once something uses them; OCRmyPDF for the searchable PDF | D-049, D-185, D-201 |
+| F4.1 | OCR engine | Self-hosted PaddleOCR for text in English, Filipino and Cebuano; Docling for tables and charts once something uses them | D-049, D-185, D-201 |
 | F4.2 | What gets OCR'd | Scanned PDFs, phone photos, JPEG/PNG/HEIC and multi-page TIFF. PDFs and Office files that already contain text use that text with no OCR | D-044, D-049 |
 | F4.3 | Page clean-up | Pages that lie askew, on their side or upside down are read in the right order | D-202 |
 | F4.4 | Text stored separately | Text is kept page by page in the database, apart from the file; the Original file is never changed | D-026, D-031 |
@@ -231,7 +231,7 @@ Everything Recordant will do, from the first line of code to the final product, 
 | F9.4 | Include history and Search Trash | Superseded and Withdrawn text on request; Trash search for Manage holders | D-065, D-090 |
 | F9.5 | Taglish synonyms | *resibo* → receipt, and similar | D-090 |
 | F9.6 | "OCR quality low" flag | From page confidence (F4.8) | D-090 |
-| F9.7 | Searchable PDF/A copy | For unsigned scans | D-049, D-090 |
+| F9.7 | Searchable PDF/A copy | Of an unsigned scan or a photo, made when someone who may download asks for it | D-049, D-090, D-213 |
 | F9.8 | Self-service export button | Company admins export without our help | D-090 |
 | F9.9 | ~~Link-granted View~~ | **Dropped:** only Folders give access | D-184 |
 | F9.10 | Range filters on custom fields | Number and date ranges on type-specific details | D-071 |
