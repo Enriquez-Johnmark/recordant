@@ -1,0 +1,11 @@
+# What the scanner for secrets (gitleaks, in CI) took for one and is none. Each
+# line is one finding: its commit, file, rule and line. A line is added only
+# after someone looked at the value, and never for a real secret, which is
+# replaced where it is used.
+#
+# Two made-up values of UNLOCK_KEY in a test of the settings (W14.7):
+# "SECRET-Q6-too-short" and "SECRET-Q6-that-is-long-enough-to-be-a-key".
+d6d5024efff7fe65b1f139ee2e1cdc15115379eb:tests/production_check.rs:generic-api-key:43
+d6d5024efff7fe65b1f139ee2e1cdc15115379eb:tests/production_check.rs:generic-api-key:64
+d6d5024efff7fe65b1f139ee2e1cdc15115379eb:tests/production_check.rs:generic-api-key:214
+d6d5024efff7fe65b1f139ee2e1cdc15115379eb:tests/production_check.rs:generic-api-key:266

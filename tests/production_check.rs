@@ -9,6 +9,11 @@ use app::testing::fixtures;
 use laravel::db;
 use laravel::testing::prelude::*;
 
+// Made up. Beside the name of the setting, the scanner for secrets takes such
+// a value for a real one.
+const LONG_ENOUGH: &str = "SECRET-Q6-that-is-long-enough-to-be-a-key";
+const TOO_SHORT: &str = "SECRET-Q6-too-short";
+
 /// What a web server in production is given.
 const WEB: [(&str, &str); 32] = [
     ("APP_ENV", "production"),
@@ -40,7 +45,7 @@ const WEB: [(&str, &str); 32] = [
     ("DERIVED_SECRET_ACCESS_KEY", "SECRET-Q6"),
     ("EXPORTS_ACCESS_KEY_ID", "a-key"),
     ("EXPORTS_SECRET_ACCESS_KEY", "SECRET-Q6"),
-    ("UNLOCK_KEY", "SECRET-Q6-that-is-long-enough-to-be-a-key"),
+    ("UNLOCK_KEY", LONG_ENOUGH),
     ("ALERTS_TO", "ops@recordant.test"),
     ("TRUSTED_PROXIES", "10.0.0.5, 10.1.0.0/16"),
 ];
@@ -61,7 +66,7 @@ const WORKER: [(&str, &str); 16] = [
     ("DERIVED_SECRET_ACCESS_KEY", "SECRET-Q6"),
     ("EXPORTS_ACCESS_KEY_ID", "a-key"),
     ("EXPORTS_SECRET_ACCESS_KEY", "SECRET-Q6"),
-    ("UNLOCK_KEY", "SECRET-Q6-that-is-long-enough-to-be-a-key"),
+    ("UNLOCK_KEY", LONG_ENOUGH),
     ("TOOLS_ENGINE", "podman"),
     ("ANTIVIRUS_SOCKET", "/run/recordant/clamd.sock"),
 ];
@@ -211,7 +216,7 @@ fn each_unsafe_setting_is_named() {
         ("EXPORTS_ACCESS_KEY_ID", "", "EXPORTS_ACCESS_KEY_ID"),
         ("EXPORTS_SECRET_ACCESS_KEY", "", "EXPORTS_ACCESS_KEY_ID"),
         ("UNLOCK_KEY", "", "UNLOCK_KEY"),
-        ("UNLOCK_KEY", "SECRET-Q6-too-short", "UNLOCK_KEY"),
+        ("UNLOCK_KEY", TOO_SHORT, "UNLOCK_KEY"),
         (
             "UNLOCK_KEY",
             "dev-unlock-key-of-this-machine-alone",
@@ -263,7 +268,7 @@ fn each_unsafe_setting_of_the_worker_is_named() {
         ("EXPORTS_ACCESS_KEY_ID", "", "EXPORTS_ACCESS_KEY_ID"),
         ("EXPORTS_SECRET_ACCESS_KEY", "", "EXPORTS_ACCESS_KEY_ID"),
         ("UNLOCK_KEY", "", "UNLOCK_KEY"),
-        ("UNLOCK_KEY", "SECRET-Q6-too-short", "UNLOCK_KEY"),
+        ("UNLOCK_KEY", TOO_SHORT, "UNLOCK_KEY"),
         (
             "UNLOCK_KEY",
             "dev-unlock-key-of-this-machine-alone",
