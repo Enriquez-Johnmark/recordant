@@ -19,6 +19,7 @@ use app::storage::Storage;
 use app::testing::reentered;
 use app::trash::{self, Again, Category};
 use app::{abilities, chain, digests};
+use aws_sdk_s3::types::ChecksumAlgorithm;
 use laravel::db;
 use laravel::mail;
 use laravel::queue;
@@ -386,6 +387,40 @@ async fn what_cannot_go_is_named(app: Application) -> laravel::Result<()> {
     app.command(&format!("restore:finish {} \"Another\"", a_moment_ago()))
         .await
         .assert_successful();
+    Ok(())
+}
+
+/// Something in the ledger that is not an entry of ours may stand for a
+/// delete nobody can read, so that company is not finished. Others are.
+#[laravel::test(app = web)]
+async fn what_cannot_be_read_in_the_ledger_is_named(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let office = office().await?;
+    let (a, b) = (office.pair.a.company, office.pair.b.company);
+    let storage = storage();
+    let name = format!("{a}/notes.json");
+    storage
+        .ledger()?
+        .put_object()
+        .bucket(&storage.ledger_bucket)
+        .key(&name)
+        .checksum_algorithm(ChecksumAlgorithm::Sha256)
+        .body(b"{}".to_vec().into())
+        .send()
+        .await
+        .expect("the ledger's key adds");
+    app.command(&format!(
+        "restore:finish {} \"A disk failed\"",
+        a_moment_ago()
+    ))
+    .await
+    .assert_exit_code(1)
+    .assert_error_output_contains(&format!(
+        "({a}): NOT FINISHED: {name} is in the ledger and is not one of ours"
+    ))
+    .assert_output_contains(&format!("({b}): 0 items deleted again"));
     Ok(())
 }
 

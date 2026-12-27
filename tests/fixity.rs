@@ -390,6 +390,49 @@ async fn every_file_is_checked_within_90_days(app: Application) -> laravel::Resu
     Ok(())
 }
 
+/// A turn stops after a minute, so that files people send are not kept
+/// waiting, and the rest of the run comes behind them.
+#[laravel::test(app = app_with_storage)]
+async fn a_turn_makes_room_after_a_minute(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let two = two().await?;
+    let (a, jose) = (two.a, two.office.jose.id);
+    for n in 0..20_u8 {
+        let stored = put(a, two.document, &[n; 12]).await?;
+        of(a, two.document, jose, &stored).await?;
+    }
+    let checks = async || -> laravel::Result<i64> {
+        let checks: Option<i64> = db::query!("SELECT count(*) FROM fixity_checks")
+            .scalar()
+            .await?;
+        Ok(checks.unwrap_or_default())
+    };
+    let queue = queue::fake();
+    let began = fixity::now();
+    let slow = async {
+        while checks().await? == 0 {
+            tokio::task::yield_now().await;
+        }
+        app.travel(2.minutes());
+        laravel::Result::<()>::Ok(())
+    };
+    let (job, travelled) = tokio::join!(app.job(night(a)), slow);
+    job.assert_succeeded();
+    travelled?;
+    assert!(checks().await? < 21, "it went on");
+    queue.assert_pushed_times::<CheckFiles>(1);
+    queue.assert_pushed_where::<CheckFiles>(|rest| {
+        rest.company_id == a
+            && !rest.every
+            && rest
+                .since
+                .is_some_and(|since| (began..began + 60_000_000).contains(&since))
+    });
+    Ok(())
+}
+
 /// A run stops after twenty hours, whatever is left: the next one goes on.
 #[laravel::test(app = app_with_storage)]
 async fn a_run_stops_after_twenty_hours(app: Application) -> laravel::Result<()> {

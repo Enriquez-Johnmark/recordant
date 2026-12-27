@@ -13,9 +13,9 @@ use laravel::console::{Console, command};
 use laravel::db;
 use laravel::time::{Timestamp, ToSpan};
 
-use super::activity_chain::{Company, many};
+use super::activity_chain::{Company, look, many};
 use crate::alerts::{self, Alerts};
-use crate::chain::{self, Break, Kept};
+use crate::chain::{self, Break, Broken, Kept};
 use crate::security::{self, Event};
 use crate::storage::Storage;
 use crate::trash::{self, Again};
@@ -143,10 +143,7 @@ async fn one(
             .filter(|digest| digest.entries > checked.entries)
             .collect(),
         Some(broken) => {
-            return Err(laravel::Error::msg(format!(
-                "its Activity log is not as it was, apart from the restore: {}",
-                broken.why.sentence()
-            )));
+            return Err(not_as_it_was(&broken));
         }
     };
     for digest in &gone {
@@ -182,10 +179,15 @@ async fn one(
     }
     security::record(Event::RestoreFinished { company: id }).await?;
 
-    let now = chain::check(id, &digests::of(storage, id).await?.kept).await?;
-    let now = now.now().ok_or_else(|| {
-        laravel::Error::msg("its Activity log does not hold after this command's own entries")
-    })?;
-    digests::keep(storage, id, &now).await?;
-    Ok(done)
+    // Nothing excuses more than that gap.
+    let (now, _) = look(storage, id, true).await?;
+    now.broken
+        .map_or(Ok(done), |broken| Err(not_as_it_was(&broken)))
+}
+
+fn not_as_it_was(broken: &Broken) -> laravel::Error {
+    laravel::Error::msg(format!(
+        "its Activity log is not as it was, apart from the restore: {}",
+        broken.why.sentence()
+    ))
 }

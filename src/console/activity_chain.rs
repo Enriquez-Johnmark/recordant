@@ -29,7 +29,11 @@ pub(super) struct Company {
 
 /// Check a company's chain, also with its digests where this process may
 /// read them, and with `keep` add today's when all of it holds.
-async fn look(storage: &Storage, company: Ulid, keep: bool) -> laravel::Result<(Checked, Digests)> {
+pub(super) async fn look(
+    storage: &Storage,
+    company: Ulid,
+    keep: bool,
+) -> laravel::Result<(Checked, Digests)> {
     let digests = if storage.digests().is_ok() {
         digests::of(storage, company).await?
     } else {
