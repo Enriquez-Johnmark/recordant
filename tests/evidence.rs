@@ -401,3 +401,86 @@ async fn no_pack_without_its_entry(app: Application) -> laravel::Result<()> {
     assert_eq!(made(a).await?, []);
     Ok(())
 }
+
+/// What was not checked, or could not be, is said and never passed over.
+#[laravel::test(app = app_with_storage)]
+async fn it_says_what_was_not_checked(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, &office.pair.both);
+    let document = stored(a, office.contracts, maria.id, FILE).await?;
+    db::query!("UPDATE documents SET paper_original = 'none' WHERE id = {document}")
+        .update()
+        .await?;
+    checked(document, "2026-12-01 20:00+00", "missing").await?;
+    checked(document, "2026-12-02 20:00+00", "sound").await?;
+    let origin = Origin::new(IpAddr::V4(Ipv4Addr::LOCALHOST), "curl/8.0");
+    let reader = Reader {
+        user: maria.id,
+        abilities: abilities::Abilities::NONE.with(abilities::Ability::Admin),
+    };
+    let pdf = "application/pdf";
+    for (media_type, signed, unchecked, signature, viruses) in [
+        (
+            pdf,
+            Some(true),
+            None,
+            "The file contains one. Whether it is valid was not checked.",
+            "nothing found",
+        ),
+        (
+            pdf,
+            None,
+            Some("password"),
+            "not looked for",
+            "not possible, as the file has a password. An admin let it in.",
+        ),
+        (
+            "image/png",
+            None,
+            Some("unfinished"),
+            "looked for in PDF files only",
+            "not finished. An admin let it in.",
+        ),
+    ] {
+        // A file record never changes, but for a superuser who says so.
+        db::query!("SET LOCAL session_replication_role = replica")
+            .statement()
+            .await?;
+        db::query!(
+            "UPDATE original_files SET media_type = {media_type}, digitally_signed = {signed}, unchecked = {unchecked}
+             WHERE version_id = (SELECT id FROM versions WHERE document_id = {document})"
+        )
+        .update()
+        .await?;
+        db::query!("SET LOCAL session_replication_role = origin")
+            .statement()
+            .await?;
+        let (_, content) = evidence::pack(&storage(), (a, reader), (document, 1), &origin).await?;
+        let mut whole = Vec::new();
+        let mut content = pin!(content);
+        while let Some(piece) = content.next().await {
+            whole.extend_from_slice(&piece?);
+        }
+        let file = tempfile::NamedTempFile::new()?;
+        file.as_file().write_all(&whole)?;
+        let script = "import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); print(z.read('about.txt').decode()); print(z.read('checks.csv').decode())";
+        let said = Command::new("python3")
+            .args(["-I", "-X", "utf8", "-c", script])
+            .arg(file.path())
+            .output()?;
+        let said = String::from_utf8(said.stdout)?;
+        for line in [
+            format!("Digital signature:  {signature}"),
+            format!("Virus check:        {viruses}"),
+            "Paper original:     none".to_owned(),
+            r#""2026-12-02 04:00:00 +08:00","The file was not there""#.to_owned(),
+        ] {
+            assert!(said.lines().any(|one| one == line), "{line} in\n{said}");
+        }
+    }
+    drop(app);
+    Ok(())
+}
