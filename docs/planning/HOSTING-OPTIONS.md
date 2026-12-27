@@ -149,7 +149,7 @@ US dollars a month, before tax, each line rounded.
 5. Name who answers alerts (D-087).
 6. Accept AWS's data processing terms, and have the lawyer look at them with A12 and A26.
 
-Everything else is built from code (W7.7), and starts with staging.
+Everything else is built from code (W7.7), and starts with staging: [infrastructure/README.md](../../infrastructure/README.md) says how, and what each step needs. A separate download address (4) is no longer needed: the app gives files out itself (D-192).
 
 ## Sources
 

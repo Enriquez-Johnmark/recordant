@@ -2,7 +2,7 @@
 
 One pass through this list for every release (ROADMAP Q8). Copy it into the release's record, tick each line as it is done, and write down who did it, when, and the commit. A line that cannot be ticked stops the release.
 
-There is no production yet: AWS Singapore is chosen, but no account is opened yet (CT-08, D-187). Lines marked **(host)** get their exact commands then, and the first full pass is the Gate A release.
+There is no production yet: AWS Singapore is chosen, but no account is opened yet (CT-08, D-187). [infrastructure/README.md](infrastructure/README.md) has the commands for the lines marked **(host)** (W7.7, D-209); they were tried on a stand-in alone, and the first full pass is the Gate A release.
 
 ## 1. Before
 
@@ -15,7 +15,7 @@ There is no production yet: AWS Singapore is chosen, but no account is opened ye
 
 ## 2. Staging
 
-- [ ] The build that will go to production is on staging: the same files, not a second build. **(host)**
+- [ ] The build that will go to production is on staging: the same files, not a second build. `release staging` and later `release production` are run from the same folder, with nothing built in between. **(host)**
 - [ ] `migrate` ran as the owner, never as the app's login.
 - [ ] `db:check-login` passes for the web server's login, and `db:check-login --worker` for the scan worker's.
 - [ ] The file tools (W3.4): Podman runs as the worker's own user, `TOOLS_ENGINE=podman scripts/tools-image.sh` has made their image there, and `podman run --rm --memory 64m --pids-limit 10 recordant-tools true` works: without the limits that the tools ask for, no file is opened. **(host)**

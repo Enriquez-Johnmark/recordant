@@ -5,7 +5,7 @@
 ## How we hear that something is wrong
 
 - **By email**, to every address in `ALERTS_TO` on the web server: once when it starts, once a day while it lasts, and once when it is over. No company and no file is named.
-- **From a monitor outside our servers**, which asks `https://<our address>/health` every minute and tells us when the answer is not `ok`. A server that is down, a scheduler that stopped or a mail provider that refuses us cannot send an email about it. The monitor is chosen with the hosting (W7.7), and it must reach a phone.
+- **From a monitor outside our servers**, which asks `https://<our address>/health` every minute and tells us when the answer is not `ok`. A server that is down, a scheduler that stopped or a mail provider that refuses us cannot send an email about it. It is AWS's own, Route 53, from several countries (W7.7, D-209), and tells the addresses in `told`: the person on call sets their phone to ring for its emails, or gets a text message, which is one line more in `infrastructure/site/watch.tf`.
 
 Try both before the pilot, and again whenever the people or the addresses change:
 
