@@ -254,6 +254,7 @@ pub fn routes(route: &mut Router) {
                     // there and back; deleting it permanently is for admins, with
                     // a re-entry.
                     route.get("/trash", trash::show);
+                    route.post("/trash", trash::search);
                     route.post("/documents/{document}/trash", trash::trash_document);
                     route.post("/versions/{version}/trash", trash::trash_version);
                     route.post(

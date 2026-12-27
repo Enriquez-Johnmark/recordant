@@ -20,7 +20,7 @@ mod snippets;
 pub mod watch;
 mod words;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use laravel::db::{self, Transaction};
@@ -35,6 +35,7 @@ pub use self::words::{Term, terms};
 use crate::access::Seen;
 use crate::details::YEARS;
 use crate::document_types::{self, CURRENCIES, DocumentType};
+use crate::versions::State;
 
 /// How many Documents a page of results holds.
 pub const PER_PAGE: i64 = 20;
@@ -135,6 +136,9 @@ pub struct Asked {
     /// Look for the word itself where it is also another name of a Document
     /// type (D-023).
     pub as_typed: bool,
+    /// Look in Superseded and Withdrawn Versions as well (W9.3, D-210), in
+    /// Folders where the person contributes: only there are they told of one.
+    pub history: bool,
     #[serde(rename = "type")]
     pub document_type: Option<Ulid>,
     /// A Folder, with those inside it.
@@ -195,6 +199,7 @@ impl Asked {
 #[derive(Clone, Debug, Default)]
 pub struct Wanted {
     pub terms: Vec<Term>,
+    pub history: bool,
     pub document_type: Option<Ulid>,
     /// Only Documents directly in one of these.
     pub folders: Option<Vec<Ulid>>,
@@ -235,7 +240,7 @@ pub struct Hit {
 pub struct Found {
     pub id: Ulid,
     pub number: i32,
-    pub draft: bool,
+    pub state: State,
 }
 
 /// How many of the results one choice of a filter would leave.
@@ -274,6 +279,15 @@ pub trait Engine {
         user: i64,
         wanted: &Wanted,
     ) -> impl Future<Output = laravel::Result<Results>> + Send;
+
+    /// What is in Trash and matches (W9.3, D-210), Documents and single
+    /// Versions, in Folders `user` manages and no others.
+    fn find_in_trash(
+        &self,
+        tx: &mut Transaction<'_>,
+        user: i64,
+        terms: &[Term],
+    ) -> impl Future<Output = laravel::Result<HashSet<Ulid>>> + Send;
 
     /// Where in each of `versions` the words are. Ask only for Versions
     /// [`find`](Self::find) gave.
@@ -368,6 +382,7 @@ pub async fn find(
     let tree = Tree::of(seen);
     let number = |text: &Option<String>| text.as_ref().and_then(|text| text.parse().ok());
     let mut wanted = Wanted {
+        history: asked.history,
         document_type: asked.document_type,
         folders: asked.folder.map(|folder| tree.inside(folder)),
         contact: asked.contact,
@@ -441,10 +456,31 @@ pub async fn find(
     }))
 }
 
+/// What in Trash matches `text`, for someone who manages Folders, all of
+/// what these words are in (W9.3, D-210); none when it holds no word. Only
+/// `trash::search`, which refuses everyone else, asks this.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn in_trash(
+    tx: &mut Transaction<'_>,
+    engine: &impl Engine,
+    user: i64,
+    text: &str,
+) -> laravel::Result<Option<HashSet<Ulid>>> {
+    let text: String = text.chars().take(LONGEST).collect();
+    let terms = terms(&text);
+    if terms.is_empty() {
+        return Ok(None);
+    }
+    engine.find_in_trash(tx, user, &terms).await.map(Some)
+}
+
 fn shown(hit: Hit, seen: &[Seen], texts: &[Text], terms: &[Term]) -> Shown {
     let snippet = hit.version.and_then(|version| {
         let text = texts.iter().find(|text| text.version_id == version.id)?;
-        Some(snippets::cut(text, version.number, version.draft, terms))
+        Some(snippets::cut(text, version.number, version.state, terms))
     });
     Shown {
         folder: seen

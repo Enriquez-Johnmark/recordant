@@ -16,7 +16,7 @@
 //! - The files go last (row before object, D-075), by a job on the worker,
 //!   which alone holds the originals bucket's keys.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use laravel::db::{self, Transaction};
 use laravel::str::Ulid;
@@ -28,6 +28,7 @@ use crate::activity::{self, Event};
 use crate::jobs::RemoveFiles;
 use crate::ledger::{self, Item};
 use crate::reentry::Reentered;
+use crate::search::{self, Postgres};
 use crate::{tenancy, versions};
 
 /// Why something is deleted permanently (D-082, D-155).
@@ -202,15 +203,53 @@ struct TrashedRow {
 /// # Errors
 ///
 /// Returns the database's error.
-pub async fn list(company: Ulid, user: i64, abilities: Abilities) -> laravel::Result<Vec<Trashed>> {
-    tenancy::within(company, async |tx| {
-        let folders: HashMap<Ulid, (String, Level)> =
-            access::folders(tx, user, Level::Contribute)
-                .await?
-                .into_iter()
-                .map(|folder| (folder.id, (folder.path, folder.level)))
-                .collect();
-        let rows = db::query!(
+pub async fn list(company: Ulid, user: i64, abilities: Abilities) -> laravel::Result<Listed> {
+    tenancy::within(company, async |tx| listed(tx, user, abilities, None).await).await
+}
+
+/// What [`list`] gives that `text` is in: a Document in Trash by its details
+/// or the words of any of its Versions, and a single Version by the
+/// Document's details or its own words. Only in Folders `user` manages (W9.3,
+/// D-065, D-210), so a Draft of their own elsewhere is not found.
+///
+/// # Errors
+///
+/// 403 when they manage no Folder, or the database's error.
+pub async fn search(
+    company: Ulid,
+    user: i64,
+    abilities: Abilities,
+    text: &str,
+) -> laravel::Result<Listed> {
+    access::within(company, user, async |tx, gate| {
+        gate.some_folder(tx, Level::Manage).await?;
+        let found = search::in_trash(tx, &Postgres, user, text).await?;
+        listed(tx, user, abilities, found.as_ref()).await
+    })
+    .await
+}
+
+/// What the page shows.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Listed {
+    pub items: Vec<Trashed>,
+    /// Whether they may search in Trash: they manage a Folder.
+    pub can_search: bool,
+}
+
+/// What is in Trash for `user`; with `only`, those of it.
+async fn listed(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    abilities: Abilities,
+    only: Option<&HashSet<Ulid>>,
+) -> laravel::Result<Listed> {
+    let folders: HashMap<Ulid, (String, Level)> = access::folders(tx, user, Level::Contribute)
+        .await?
+        .into_iter()
+        .map(|folder| (folder.id, (folder.path, folder.level)))
+        .collect();
+    let mut rows = db::query!(
             tx,
             // What is in Trash first, then who may see it: the other way round
             // reads every Document of every Folder (Q5, D-174).
@@ -242,32 +281,38 @@ pub async fn list(company: Ulid, user: i64, abilities: Abilities) -> laravel::Re
         )
         .select_as::<TrashedRow>()
         .await?;
-        let admin = abilities.has(Ability::Admin);
-        let deletes = |row: &TrashedRow| {
-            admin && matches!(folders.get(&row.folder_id), Some((_, Level::Manage)))
-        };
-        let items: Vec<Ulid> = rows.iter().filter(|row| deletes(row)).map(|row| row.id).collect();
-        let mut elsewhere = elsewhere(tx, user, &items).await?;
-        Ok(rows
-            .into_iter()
-            .filter_map(|row| {
-                let can_delete = deletes(&row);
-                let (folder, _) = folders.get(&row.folder_id)?;
-                Some(Trashed {
-                    can_delete,
-                    elsewhere: elsewhere.remove(&row.id),
-                    kind: row.kind,
-                    id: row.id,
-                    title: row.title,
-                    number: row.number,
-                    folder: folder.clone(),
-                    by: row.by,
-                    at: row.at,
-                })
+    if let Some(only) = only {
+        rows.retain(|row| only.contains(&row.id));
+    }
+    let can_search = folders.values().any(|(_, level)| *level == Level::Manage);
+    let admin = abilities.has(Ability::Admin);
+    let deletes =
+        |row: &TrashedRow| admin && matches!(folders.get(&row.folder_id), Some((_, Level::Manage)));
+    let items: Vec<Ulid> = rows
+        .iter()
+        .filter(|row| deletes(row))
+        .map(|row| row.id)
+        .collect();
+    let mut elsewhere = elsewhere(tx, user, &items).await?;
+    let items = rows
+        .into_iter()
+        .filter_map(|row| {
+            let can_delete = deletes(&row);
+            let (folder, _) = folders.get(&row.folder_id)?;
+            Some(Trashed {
+                can_delete,
+                elsewhere: elsewhere.remove(&row.id),
+                kind: row.kind,
+                id: row.id,
+                title: row.title,
+                number: row.number,
+                folder: folder.clone(),
+                by: row.by,
+                at: row.at,
             })
-            .collect())
-    })
-    .await
+        })
+        .collect();
+    Ok(Listed { items, can_search })
 }
 
 /// Move `document` to Trash, with its Versions and everything else about it

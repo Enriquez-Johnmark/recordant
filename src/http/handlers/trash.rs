@@ -7,6 +7,8 @@
 //! Moving something to Trash is here too, from the Document page (W2.13): a
 //! Version's move returns there, and the whole Document's to its Folder.
 
+use std::time::Instant;
+
 use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
@@ -15,7 +17,8 @@ use laravel::validation::invalid;
 
 use crate::abilities::{self, Ability};
 use crate::models::User;
-use crate::trash::{self, Category};
+use crate::search::rest_of_the_step;
+use crate::trash::{self, Category, Listed};
 use crate::{reentry, versions};
 
 /// What a permanent delete without a category is told.
@@ -26,8 +29,38 @@ pub const REASON_NEEDED: &str = "Say why this is deleted. The Activity log keeps
 
 pub async fn show(user: Authenticated<User>, session: Session) -> laravel::Result<Page> {
     let access = abilities::require(&session, user.id, Ability::Use).await?;
-    let items = trash::list(access.company, user.id, access.abilities).await?;
-    Ok(inertia::render("trash/Index", props! { items => items }))
+    let listed = trash::list(access.company, user.id, access.abilities).await?;
+    Ok(page(listed, None))
+}
+
+/// What to look for in Trash. It stays on the page and in no address, as on
+/// the Search page (D-067).
+#[laravel::input]
+#[validate(authenticated)]
+pub struct Sought {
+    text: Option<String>,
+}
+
+pub async fn search(
+    user: Authenticated<User>,
+    session: Session,
+    Valid(sought): Valid<Sought>,
+) -> laravel::Result<Page> {
+    let began = Instant::now();
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let text = sought.text.unwrap_or_default();
+    let listed = trash::search(access.company, user.id, access.abilities, &text).await?;
+    // How fast it comes says nothing of closed Folders (D-206).
+    tokio::time::sleep(rest_of_the_step(began.elapsed())).await;
+    Ok(page(
+        listed,
+        Some(text).filter(|text| !text.trim().is_empty()),
+    ))
+}
+
+fn page(listed: Listed, sought: Option<String>) -> Page {
+    let Listed { items, can_search } = listed;
+    inertia::render("trash/Index", props! { items, can_search, sought })
 }
 
 pub async fn trash_document(

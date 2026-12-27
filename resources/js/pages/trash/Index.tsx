@@ -1,24 +1,34 @@
 // The Trash page (W2.10, D-155): the Documents and single Versions the person
-// may restore, latest first. Restoring happens at once. Deleting permanently
+// may restore, latest first. Whoever manages a Folder can search in it by the
+// words of details and files (W9.3); the form is posted, so what they type is
+// in no address (D-067). Restoring happens at once. Deleting permanently
 // is for company admins, one item at a time, in a dialog that needs a
 // category and a reason and asks for the password again (W1.9). The empty
 // page says the same whether Trash is empty or holds only what the person
 // may not see (D-056). Items are moved here from the Document page (W2.13).
-import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { CircleCheck, Copy } from 'lucide-react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { CircleCheck, Copy, SearchIcon } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { FieldError } from '@/components/field-error';
 import { useReentry } from '@/components/reentry-dialog';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { formatDate } from '@/lib/format';
 import { elsewhereLine } from '@/lib/same-file';
-import { DELETE_CATEGORIES, itemName, itemUrl, type TrashedItem } from '@/lib/trash';
+import { DELETE_CATEGORIES, foundLine, itemName, itemUrl, type TrashedItem } from '@/lib/trash';
 
-export default function Index({ items }: { items: TrashedItem[] }) {
+type Props = {
+    items: TrashedItem[];
+    can_search: boolean;
+    /** The words looked for; none when everything is listed. */
+    sought: string | null;
+};
+
+export default function Index({ items, can_search: canSearch, sought }: Props) {
     const flash = usePage().flash as { status?: unknown } | undefined;
     const status = typeof flash?.status === 'string' ? flash.status : null;
 
@@ -40,7 +50,14 @@ export default function Index({ items }: { items: TrashedItem[] }) {
                 )}
             </output>
 
-            {items.length === 0 ? (
+            {canSearch && (items.length > 0 || sought !== null) && <SearchTrash key={sought} sought={sought} found={items.length} />}
+
+            {items.length === 0 && sought !== null ? (
+                <section className="mt-6 max-w-prose rounded-lg border bg-card p-6">
+                    <h2 className="text-base font-semibold">Nothing in Trash matches</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">Try fewer words, or only the beginning of a word. Only Folders you manage are searched.</p>
+                </section>
+            ) : items.length === 0 ? (
                 <section className="mt-8 max-w-prose rounded-lg border bg-card p-6">
                     <h2 className="text-base font-semibold">Nothing here for you to restore</h2>
                     <p className="mt-1 text-sm text-muted-foreground">
@@ -48,7 +65,7 @@ export default function Index({ items }: { items: TrashedItem[] }) {
                     </p>
                 </section>
             ) : (
-                <div className="relative mt-8 overflow-x-auto rounded-lg border bg-card">
+                <div className={`relative overflow-x-auto rounded-lg border bg-card ${canSearch ? 'mt-6' : 'mt-8'}`}>
                     <table className="w-full min-w-[44rem] text-sm">
                         <thead className="bg-muted text-left">
                             <tr className="border-b">
@@ -65,6 +82,38 @@ export default function Index({ items }: { items: TrashedItem[] }) {
                 </div>
             )}
         </CompanyLayout>
+    );
+}
+
+function SearchTrash({ sought, found }: { sought: string | null; found: number }) {
+    const [text, setText] = useState(sought ?? '');
+    const [busy, setBusy] = useState(false);
+
+    function submit(event: FormEvent) {
+        event.preventDefault();
+        router.post('/trash', { text }, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) });
+    }
+
+    return (
+        <search className="mt-8 block">
+            <form onSubmit={submit} aria-busy={busy} className="flex max-w-2xl gap-2">
+                <Label htmlFor="trash-text" className="sr-only">Words to look for in Trash</Label>
+                <div className="relative min-w-0 grow">
+                    <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                    <Input id="trash-text" type="search" autoComplete="off" maxLength={200} aria-describedby="trash-tip" className="bg-card pl-9" value={text} onChange={(event) => setText(event.target.value)} />
+                </div>
+                <Button type="submit" variant="outline">Search Trash</Button>
+            </form>
+            <p id="trash-tip" className="mt-2 max-w-prose text-xs text-muted-foreground">By a title or another detail, or the words in the files, in the Folders you manage.</p>
+            <div aria-live="polite">
+                {sought !== null && (
+                    <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                        <span className="min-w-0 break-words">{foundLine(found, sought)}</span>
+                        <Link href="/trash" className={`${buttonVariants({ variant: 'link', size: 'sm' })} h-auto p-0`}>Show everything</Link>
+                    </p>
+                )}
+            </div>
+        </search>
     );
 }
 

@@ -154,6 +154,23 @@ impl Gate {
         Ok(held)
     }
 
+    /// Refuse with a 403 unless the person holds `needs` on some Folder.
+    ///
+    /// # Errors
+    ///
+    /// Returns 403 or the database's error.
+    pub async fn some_folder(
+        &mut self,
+        tx: &mut Transaction<'_>,
+        needs: Level,
+    ) -> laravel::Result<()> {
+        if !holds_somewhere(tx, self.user, needs).await? {
+            self.refused = Some(needs);
+            laravel::abort!(403, needs.refusal());
+        }
+        Ok(())
+    }
+
     /// Refuse unless the person holds `needs` on the Folder of the filed
     /// Document `document`, as [`Gate::folder`] does; an Inbox item has no
     /// Folder yet and is a 404 here, and so is a Document in Trash (W2.10,
@@ -922,7 +939,21 @@ pub async fn level(
 ///
 /// Returns the database's error.
 pub async fn can_file_somewhere(tx: &mut Transaction<'_>, user: i64) -> laravel::Result<bool> {
-    let needs = Level::Contribute.rank();
+    holds_somewhere(tx, user, Level::Contribute).await
+}
+
+/// Whether `user` holds `needs` on at least one Folder of the company of the
+/// open transaction.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn holds_somewhere(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    needs: Level,
+) -> laravel::Result<bool> {
+    let needs = needs.rank();
     let can: Option<bool> = db::query!(
         tx,
         "SELECT EXISTS (SELECT 1 FROM folder_access({user}) WHERE level_rank >= {needs})"

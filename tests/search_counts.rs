@@ -58,12 +58,13 @@ async fn each_search_is_counted_once(app: Application) -> laravel::Result<()> {
     search(&app, &office, &[("text", "basalt"), ("page", "2")]).await;
     search(&app, &office, &[("text", "gneiss")]).await;
     search(&app, &office, &[("text", "basalt"), ("sort", "title")]).await;
+    search(&app, &office, &[("text", "basalt"), ("page", "1")]).await;
     let all: Vec<_> = counted()
         .await?
         .into_iter()
         .map(|(company, searches, nothing, ..)| (company, searches, nothing))
         .collect();
-    assert_eq!(all, [(a, 3, 1)]);
+    assert_eq!(all, [(a, 4, 1)]);
 
     Ok(())
 }

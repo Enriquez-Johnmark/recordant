@@ -747,6 +747,8 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Some(Ability::Download),
     ),
     ("GET", "/trash", Sweep::OnlyOwn, Some(Ability::Use)),
+    // Nothing is asked for, so it lists what the page itself does.
+    ("POST", "/trash", Sweep::OnlyOwn, Some(Ability::Use)),
     (
         "POST",
         "/documents/{document}/trash",
@@ -1037,7 +1039,7 @@ async fn call_as(
     });
     match (method, route) {
         ("GET", _) => app.get(uri).acting_as(person).with_session(session).await,
-        ("POST", "/activity/export" | "/search") => {
+        ("POST", "/activity/export" | "/search" | "/trash") => {
             app.post(uri).acting_as(person).with_session(session).await
         }
         ("POST", "/inbox/{document}/file") => {

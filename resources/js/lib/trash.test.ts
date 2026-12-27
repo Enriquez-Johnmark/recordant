@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { DELETE_CATEGORIES, itemName, itemUrl } from './trash.ts';
+import { DELETE_CATEGORIES, foundLine, itemName, itemUrl } from './trash.ts';
 
 test('a Document goes by its title and a Version by its number and Document', () => {
     assert.equal(itemName({ kind: 'document', title: 'Lease contract', number: null }), 'Lease contract');
@@ -17,4 +17,8 @@ test('only a clean-up or mistake is said to be recoverable, for up to 120 days',
         assert.equal(hint.includes('may be recoverable for up to 120 days'), value === 'clean_up', value);
         assert.equal(hint.includes('can never be recovered'), value !== 'clean_up', value);
     }
+});
+
+test('a search in Trash says how many it found', () => {
+    assert.deepEqual([0, 1, 1200].map((found) => foundLine(found, ' rent ')), ['0 items in Trash for “rent”', '1 item in Trash for “rent”', '1,200 items in Trash for “rent”']);
 });

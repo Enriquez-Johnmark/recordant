@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { type Answer, type Asked, choiceLabel, detailsLine, formOf, inUse, NOTHING, placeOf, problemsOf, resultLine, toSend, withoutFilters } from './search.ts';
 
 const asked: Asked = {
-    text: 'OR Meralco', as_typed: false, type: 'receipts', folder: null, contact: null, project: null, dated_from: null, dated_to: null,
+    text: 'OR Meralco', as_typed: false, history: false, type: 'receipts', folder: null, contact: null, project: null, dated_from: null, dated_to: null,
     currency: null, amount_from: null, amount_to: null, status: null, sort: null, page: 2,
 };
 const answer: Answer = { asked, read_as: { text: 'OR', type_name: 'Payment Receipt' }, documents: [], total: 0, types: [], folders: [] };
@@ -17,6 +17,7 @@ test('the form shows what was applied, and starts at the first page', () => {
     assert.equal(formOf({ ...asked, currency: 'PHP' }).currency, 'PHP');
     assert.equal(formOf({ ...asked, amount_to: '5', currency: 'USD' }).currency, 'USD');
     assert.equal(formOf({ ...asked, as_typed: true }).as_typed, 'yes');
+    assert.equal(formOf({ ...asked, history: true }).history, 'yes');
 });
 
 test('a type that a word was read as goes with the word', () => {
@@ -36,9 +37,9 @@ test('a type that a word was read as goes with the word', () => {
 });
 
 test('filters are counted and cleared, the words and the order kept', () => {
-    const used = { ...form, sort: 'title', status: 'expired', contact: 'c', amount_to: '5' };
+    const used = { ...form, history: 'yes', sort: 'title', status: 'expired', contact: 'c', amount_to: '5' };
     assert.deepEqual(inUse(used), { all: 4, further: 2 });
-    assert.deepEqual(withoutFilters(used), { ...NOTHING, text: 'OR Meralco', sort: 'title' });
+    assert.deepEqual(withoutFilters(used), { ...NOTHING, text: 'OR Meralco', history: 'yes', sort: 'title' });
 });
 
 test('an amount that cannot be read is said to be one', () => {
@@ -55,6 +56,8 @@ test('results are said in words', () => {
         expired: false, official: true, waiting_draft: null, snippet: null,
     };
     assert.equal(detailsLine(result), 'Invoice · Finance › Payables · Mar 31, 2026 · PHP 8,452.30');
-    assert.equal(placeOf({ draft: false, version: 1, page: 2 }), 'Page 2');
-    assert.equal(placeOf({ draft: true, version: 3, page: 2 }), 'Draft, Version 3, page 2');
+    assert.equal(placeOf({ state: 'official', version: 1, page: 2 }), 'Page 2');
+    assert.equal(placeOf({ state: 'draft', version: 3, page: 2 }), 'Draft, Version 3, page 2');
+    assert.equal(placeOf({ state: 'withdrawn', version: 1, page: 4 }), 'Withdrawn, Version 1, page 4');
+    assert.equal(placeOf({ state: 'superseded', version: 2, page: 1 }), 'Superseded, Version 2, page 1');
 });

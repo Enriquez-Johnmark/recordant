@@ -82,7 +82,7 @@ async fn a_search_is_answered_on_its_page(app: Application) -> laravel::Result<(
             &json!(lease),
             // Parts of text, for the browser to mark: never markup.
             &json!({
-                "version": 1, "draft": false, "page": 2, "more_before": false, "more_after": false,
+                "version": 1, "state": "official", "page": 2, "more_before": false, "more_after": false,
                 "parts": [
                     { "text": "<b>", "found": false }, { "text": "Rent", "found": true },
                     { "text": "</b> is ", "found": false }, { "text": "due", "found": true },
@@ -110,6 +110,38 @@ async fn a_search_is_answered_on_its_page(app: Application) -> laravel::Result<(
     );
     for closed in ["Payroll", "Rent of", &payroll.to_string()] {
         assert!(!hidden.text().contains(closed), "{closed}");
+    }
+    Ok(())
+}
+
+/// W9.3 (D-210): the switch for older Versions is offered to whoever
+/// contributes to a Folder, and does nothing for anyone else.
+#[laravel::test]
+async fn older_versions_are_for_those_who_contribute(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    fixtures::grant_person(a, office.contracts, office.vera.id, "view").await?;
+    let lease = document(a, office.contracts, "Lease of Unit 9", maria).await?;
+    says(a, lease, maria, ("withdrawn", &["earnest money"])).await?;
+    for (person, offered, total) in [(&office.pia, true, 1), (&office.vera, false, 0)] {
+        for (sent, total) in [("yes", total), ("no", 0), ("", 0)] {
+            let page = app
+                .post("/search")
+                .acting_as(person)
+                .with_session(in_a(&office))
+                .form([("text", "earnest"), ("history", sent)])
+                .await;
+            page.assert_ok();
+            let page = page.assert_inertia();
+            assert_eq!(page.prop("history"), Some(&json!(offered)));
+            let answer = page.prop("answer").expect("an answer");
+            assert_eq!(answer["total"], json!(total), "{sent}");
+            if total > 0 {
+                let snippet = &answer["documents"][0]["snippet"];
+                assert_eq!(snippet["state"], json!("withdrawn"));
+                assert_eq!(snippet["version"], json!(1));
+            }
+        }
     }
     Ok(())
 }

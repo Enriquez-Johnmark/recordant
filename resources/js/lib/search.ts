@@ -7,6 +7,8 @@ import { formatAmount, formatCount, formatDay } from './format.ts';
 export type Asked = {
     text: string | null;
     as_typed: boolean;
+    /** Older Versions too (W9.3). */
+    history: boolean;
     type: string | null;
     folder: string | null;
     contact: string | null;
@@ -21,9 +23,11 @@ export type Asked = {
     page: number | null;
 };
 
+export type VersionState = 'draft' | 'official' | 'superseded' | 'withdrawn';
+
 export type Snippet = {
     version: number;
-    draft: boolean;
+    state: VersionState;
     page: number;
     parts: { text: string; found: boolean }[];
     more_before: boolean;
@@ -76,6 +80,7 @@ export const SORTS = [
 export type SearchForm = {
     text: string;
     as_typed: string;
+    history: string;
     type: string;
     folder: string;
     contact: string;
@@ -91,7 +96,7 @@ export type SearchForm = {
 };
 
 export const NOTHING: SearchForm = {
-    text: '', as_typed: '', type: '', folder: '', contact: '', project: '', dated_from: '', dated_to: '', currency: '', amount_from: '', amount_to: '', status: '', sort: '', page: '',
+    text: '', as_typed: '', history: '', type: '', folder: '', contact: '', project: '', dated_from: '', dated_to: '', currency: '', amount_from: '', amount_to: '', status: '', sort: '', page: '',
 };
 
 /** The form as `asked` was: what the server applied, not what was typed wrong. */
@@ -101,6 +106,7 @@ export function formOf(asked: Asked | null): SearchForm {
     return {
         text: asked.text ?? '',
         as_typed: asked.as_typed ? 'yes' : '',
+        history: asked.history ? 'yes' : '',
         type: asked.type ?? '',
         folder: asked.folder ?? '',
         contact: asked.contact ?? '',
@@ -178,7 +184,9 @@ export function detailsLine(result: Result): string {
     ].filter(Boolean).join(' · ');
 }
 
-/** Where the words of a snippet are. */
-export function placeOf({ draft, version, page }: Pick<Snippet, 'draft' | 'version' | 'page'>): string {
-    return draft ? `Draft, Version ${version}, page ${page}` : `Page ${page}`;
+const STATE_WORDS = { draft: 'Draft', superseded: 'Superseded', withdrawn: 'Withdrawn' };
+
+/** Where the words of a snippet are; the Official Version is the one meant when none is named. */
+export function placeOf({ state, version, page }: Pick<Snippet, 'state' | 'version' | 'page'>): string {
+    return state === 'official' ? `Page ${page}` : `${STATE_WORDS[state]}, Version ${version}, page ${page}`;
 }

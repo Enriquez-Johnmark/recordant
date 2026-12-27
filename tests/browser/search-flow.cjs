@@ -5,7 +5,8 @@ const crypto = require('crypto');
 // the words marked; narrows the results by type and Folder, whose counts are
 // hers alone; finds a TIN written another way; is told that "OR" was read as
 // a Document type and searches for the word instead; and finds nothing of a
-// Folder closed to her. What she types is never in the address, and Back
+// Folder closed to her. With older Versions included she finds what a
+// withdrawn one says (W9.3). What she types is never in the address, and Back
 // from a Document shows her results again. axe runs on every state, and a
 // phone shows them without scrolling sideways. Needs the web server on a
 // fresh database with the demo seed; the check adds the rest with `psql`.
@@ -83,6 +84,8 @@ function document(n, { title, folder, type, dated = null, reference = null, page
   document(2, { title: 'Meralco payment, 8 April 2026', folder: id('FD', 2), type: 'Payment Receipt', dated: '2026-04-08', pages: ['OR No. 4521 received from Acme for the Meralco account, March billing'] });
   document(3, { title: 'Rent or purchase of the generator', folder: id('FD', 1), type: 'Supporting Document', pages: ['Shall we rent or buy? See OR 4521.'] });
   document(4, { title: 'Meralco takeover, for the board', folder: id('FD', 3), type: 'Supporting Document', pages: ['Meralco March secretproject'] });
+  document(5, { title: 'Lease of the old branch', folder: id('FD', 1), type: 'Contract', pages: ['Cover page', 'Basement parking is included for two vehicles.'] });
+  sql(`UPDATE version_states SET state = 'withdrawn', reason = 'The branch has closed' WHERE version_id = '${id('VR', 5)}'`);
   for (let n = 10; n < 35; n += 1) document(n, { title: `Water bill ${n}`, folder: id('FD', 1), type: 'Invoice (purchase)', dated: '2025-01-15', pages: ['Maynilad'] });
 
   const browser = await launch();
@@ -154,6 +157,20 @@ function document(n, { title, folder, type, dated = null, reference = null, page
   check((await pia.content()).includes('Board only') === false, 'the closed Folder is not named');
   await accessible(pia, 'a search that finds nothing');
   await shot(pia, '5-nothing');
+
+  // Older Versions are looked in only when she asks for them.
+  await box.fill('basement parking'); await pia.keyboard.press('Enter');
+  await pia.getByText('Older Versions are not looked in unless you include them.').waitFor();
+  const older = pia.getByRole('checkbox', { name: 'Include older Versions' });
+  await older.focus(); await pia.keyboard.press('Space');
+  await pia.getByRole('heading', { name: '1 result', exact: true }).waitFor();
+  check(await results.getByText('Withdrawn, Version 1, page 2').count() === 1, 'the older Version and its page are named');
+  check(await older.isChecked() && await older.evaluate((el) => el === document.activeElement), 'the switch stays on, and keeps the focus');
+  await accessible(pia, 'older Versions included');
+  await shot(pia, '5b-older');
+  await pia.keyboard.press('Space');
+  await pia.getByRole('heading', { name: 'No Document matches' }).waitFor();
+  check(true, 'and without them it is not found again');
 
   // An amount that cannot be read is put right before anything is asked.
   await pia.getByRole('button', { name: 'More filters' }).click();

@@ -29,7 +29,7 @@ use std::collections::HashMap;
 use laravel::db::{self, Transaction};
 use laravel::str::{self, Ulid};
 use laravel::validation::invalid;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::access::{self, Level};
 use crate::activity::{self, Event, Who};
@@ -112,7 +112,8 @@ pub(crate) async fn hold_file(tx: &mut Transaction<'_>, key: &str) -> laravel::R
 }
 
 /// A Version's state (W2.2, D-150, D-037, D-038).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum State {
     /// Not the official one yet: every Version starts here.
     Draft,

@@ -2,10 +2,10 @@
 //! (W7.3, D-200). The database refuses changes as well; this answers before
 //! it with words. The People page still works, so that someone who should no
 //! longer get in can be kept out, and so do the switch to another company and
-//! a search, which is sent as a form but changes nothing.
+//! a search, in Trash too, which is sent as a form but changes nothing.
 
 use laravel::auth::Authenticated;
-use laravel::http::{Next, Request, Response, middleware};
+use laravel::http::{Method, Next, Request, Response, middleware};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde_json::json;
@@ -24,7 +24,12 @@ pub async fn read_only_while_leaving(
     next: Next,
 ) -> laravel::Result<Response> {
     let path = request.uri().path();
-    if request.method().is_safe() || STILL_WORKS.iter().any(|start| path.starts_with(start)) {
+    // The page's own address alone: what comes after it restores and deletes.
+    let reads = path == "/trash" && request.method() == Method::POST;
+    if request.method().is_safe()
+        || reads
+        || STILL_WORKS.iter().any(|start| path.starts_with(start))
+    {
         return Ok(next.run(request).await);
     }
     let Some((company, _)) = tenancy::working(&session, user.id).await? else {

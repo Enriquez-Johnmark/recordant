@@ -7,6 +7,7 @@ mod support;
 
 use app::search::{Answer, Asked, MOST_WORDS, PER_PAGE, Postgres, Sort, Status};
 use app::testing::fixtures;
+use app::versions::State;
 use laravel::db;
 use laravel::str::{self, Ulid};
 use laravel::testing::prelude::*;
@@ -50,7 +51,7 @@ async fn a_word_in_a_draft_is_for_those_who_contribute(_app: Application) -> lar
         ("unit escalation", &lease, &[]),
         // Neither Version has both.
         ("due escalation", &[], &[]),
-        // Only "Include history" will find these (W9.3).
+        // Only with older Versions (W9.3), and never what is in Trash.
         ("earnest", &[], &[]),
         ("penthouse", &[], &[]),
     ] {
@@ -66,19 +67,19 @@ async fn a_word_in_a_draft_is_for_those_who_contribute(_app: Application) -> lar
         );
     }
 
-    let from = async |user: i64, text: &str| -> laravel::Result<Option<(i32, bool)>> {
+    let from = async |user: i64, text: &str| -> laravel::Result<Option<(i32, State)>> {
         let found = find(&ENGINE, a, user, words(text))
             .await?
             .expect("an answer");
         Ok(found.documents[0]
             .snippet
             .as_ref()
-            .map(|snippet| (snippet.version, snippet.draft)))
+            .map(|snippet| (snippet.version, snippet.state)))
     };
     let jose = office.jose.id;
     // In both, the Official one is shown.
-    assert_eq!(from(jose, "rent").await?, Some((2, false)));
-    assert_eq!(from(jose, "escalation").await?, Some((3, true)));
+    assert_eq!(from(jose, "rent").await?, Some((2, State::Official)));
+    assert_eq!(from(jose, "escalation").await?, Some((3, State::Draft)));
     assert_eq!(from(jose, "lease").await?, None);
     // And View is not told that a Draft waits.
     let waits = async |user| -> laravel::Result<Option<i32>> {
@@ -98,7 +99,118 @@ async fn a_word_in_a_draft_is_for_those_who_contribute(_app: Application) -> lar
             .await?
             .expect("the lease");
     says(a, lease, maria, ("draft", &["escalation again"])).await?;
-    assert_eq!(from(jose, "escalation").await?, Some((5, true)));
+    assert_eq!(from(jose, "escalation").await?, Some((5, State::Draft)));
+    Ok(())
+}
+
+/// W9.3 (D-065, D-210): what is Superseded or Withdrawn is found on request,
+/// by whoever contributes to the Folder; whoever Views it sees no difference.
+#[laravel::test]
+async fn older_versions_are_found_only_when_asked_for(_app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    fixtures::grant_person(a, office.contracts, office.vera.id, "view").await?;
+    let lease = document(a, office.contracts, "Lease of Unit 9", maria).await?;
+    // The next one that is marked Official supersedes the one before it.
+    says(a, lease, maria, ("official", &["earnest money", "rent"])).await?;
+    says(a, lease, maria, ("withdrawn", &["earnest deposit"])).await?;
+    says(a, lease, maria, ("draft", &["escalation of rent"])).await?;
+    says(a, lease, maria, ("official", &["escalation"])).await?;
+    let trashed = says(a, lease, maria, ("withdrawn", &["penthouse"])).await?;
+    says(a, lease, maria, ("official", &["rent is due"])).await?;
+    db::query!("UPDATE version_states SET trashed_at = now(), trashed_by = {maria} WHERE version_id = {trashed}")
+        .update()
+        .await?;
+
+    let ask = async |user: i64, text: &str, history: bool| {
+        let asked = Asked {
+            history,
+            ..words(text)
+        };
+        find(&ENGINE, a, user, asked).await
+    };
+    let from = async |user: i64, text: &str, history: bool| -> laravel::Result<_> {
+        let found = ask(user, text, history).await?.expect("an answer");
+        assert_eq!(found.total, i64::try_from(found.documents.len())?, "{text}");
+        assert_eq!(found.asked.history, history);
+        Ok(found.documents.first().map(|one| {
+            let snippet = one.snippet.as_ref();
+            snippet.map(|snippet| (snippet.version, snippet.state))
+        }))
+    };
+    let jose = office.jose.id;
+    for (text, without, with) in [
+        // The newest that has it.
+        ("earnest", None, Some(Some((2, State::Withdrawn)))),
+        ("money", None, Some(Some((1, State::Superseded)))),
+        // A word of the title, and one of an older Version.
+        ("unit money", None, Some(Some((1, State::Superseded)))),
+        // No Version has both.
+        ("money deposit", None, None),
+        // The Official Version comes first, and then a Draft, also when an
+        // older one was added after it.
+        (
+            "rent",
+            Some(Some((6, State::Official))),
+            Some(Some((6, State::Official))),
+        ),
+        (
+            "escalation",
+            Some(Some((3, State::Draft))),
+            Some(Some((3, State::Draft))),
+        ),
+        // What the details have needs no Version.
+        ("lease", Some(None), Some(None)),
+        ("penthouse", None, None),
+    ] {
+        assert_eq!(from(jose, text, false).await?, without, "{text}");
+        assert_eq!(from(jose, text, true).await?, with, "{text}, with history");
+    }
+    // Someone who Views, or cannot open the Folder, is told of none of it.
+    for person in [office.vera.id, office.pair.both.id] {
+        let blind = person == office.vera.id;
+        for text in ["earnest", "escalation", "rent"] {
+            let (mut with, without) = (
+                ask(person, text, true).await?.expect("an answer"),
+                ask(person, text, false).await?.expect("an answer"),
+            );
+            with.asked.history = false;
+            assert_eq!(with == without, blind || text != "earnest", "{text}");
+        }
+    }
+    assert_eq!(from(office.vera.id, "earnest", true).await?, None);
+    let b = office.pair.b.company;
+    let elsewhere = Asked {
+        history: true,
+        ..words("earnest")
+    };
+    let found = find(&ENGINE, b, maria, elsewhere).await?;
+    assert_eq!(found.expect("an answer").total, 0);
+    Ok(())
+}
+
+/// A rare word is looked up in another way than a common one, by how many
+/// have it. Either way every Document is found.
+#[laravel::test]
+async fn every_document_with_a_word_is_found_however_many(
+    _app: Application,
+) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    let first = document(a, office.contracts, "Ledger", maria).await?;
+    for (word, many) in [("basalt", 300_i64), ("gneiss", 4_200)] {
+        db::query!(
+            "INSERT INTO documents (company_id, id, title, status, folder_id, document_type_id, created_by, filed_by, filed_at)
+             SELECT company_id, new_ulid(), {word} || ' ' || n, status, folder_id, document_type_id, created_by, filed_by, filed_at
+             FROM documents, generate_series(1, {many}) n WHERE id = {first}"
+        )
+        .insert()
+        .await?;
+        let found = find(&ENGINE, a, maria, words(word))
+            .await?
+            .expect("an answer");
+        assert_eq!(found.total, many, "{word}");
+    }
     Ok(())
 }
 

@@ -47,7 +47,7 @@ jobs/check_files | fixity
 reading       | reading reading_queue
 jobs/read_version | reading reading_queue
 search        | search search_page properties
-search/postgres | search search_page
+search/postgres | search search_page trash_search
 search/snippets | search properties
 search/watch  | search_counts
 search/words  | search search_page properties
@@ -65,7 +65,7 @@ versions      | versions version_states version_marking version_labels new_versi
 storage       | storage uploads versions signatures headers permanent_delete company_export duplicates
 jobs/sweep_storage | storage
 jobs/remove_files  | storage permanent_delete new_versions duplicates
-trash         | trash trash_rules permanent_delete restore storage activity_words same_file
+trash         | trash trash_search trash_rules permanent_delete restore storage activity_words same_file
 production    | production_check
 invitations   | invitations invitation_links invitation_records confidential_notices
 folders       | folder_changes folders folder_pages confidential_pages confidential_folders

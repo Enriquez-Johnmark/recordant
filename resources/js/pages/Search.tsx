@@ -34,6 +34,8 @@ type Props = {
     /** The names of the Contact and the Project asked for. */
     contact: string | null;
     project: string | null;
+    /** Whether older Versions can be looked in: only by someone who contributes somewhere. */
+    history: boolean;
     per_page: number;
 };
 
@@ -100,11 +102,25 @@ export default function Search(props: Props) {
                     <p id="search-tip" className="mt-2 text-xs text-muted-foreground">
                         Every word must be there. A TIN or invoice number is found with or without its dashes, and “words in quotes” only side by side.
                     </p>
+                    {props.history && (
+                        <div className="mt-4 flex items-start gap-2.5">
+                            <input id="search-history" type="checkbox" checked={form.history === 'yes'} aria-describedby="search-history-hint" className="mt-0.5 size-4 shrink-0 accent-primary"
+                                onChange={(event) => {
+                                    const next = { ...form, history: event.target.checked ? 'yes' : '' };
+                                    if (answer) search(next);
+                                    else setForm(next);
+                                }} />
+                            <div className="min-w-0">
+                                <Label htmlFor="search-history" className="leading-5">Include older Versions</Label>
+                                <p id="search-history-hint" className="mt-0.5 text-xs text-muted-foreground">Superseded or withdrawn ones, in the Folders you contribute to.</p>
+                            </div>
+                        </div>
+                    )}
                 </div>
 
                 <Filters {...props} round={answers} form={form} problems={problems} onChange={setForm} onChoose={search} onClear={() => search(withoutFilters(form), toResults)} />
                 {answer ? (
-                    <Results answer={answer} perPage={props.per_page} summary={summary}
+                    <Results answer={answer} perPage={props.per_page} summary={summary} leftOut={props.history && !answer.asked.history}
                         onSort={(sort) => search({ ...formOf(answer.asked), sort })}
                         onPage={(page) => search({ ...formOf(answer.asked), page: String(page) }, toResults)}
                         onAsTyped={() => search({ ...formOf(answer.asked), type: '' }, toResults)} />
@@ -209,7 +225,7 @@ function Filters({ answer, types, folders, contact, project, round, form, proble
     );
 }
 
-function Results({ answer, perPage, summary, onSort, onPage, onAsTyped }: { answer: Answer; perPage: number; summary: RefObject<HTMLHeadingElement | null>; onSort: (sort: string) => void; onPage: (page: number) => void; onAsTyped: () => void }) {
+function Results({ answer, perPage, summary, leftOut, onSort, onPage, onAsTyped }: { answer: Answer; perPage: number; summary: RefObject<HTMLHeadingElement | null>; leftOut: boolean; onSort: (sort: string) => void; onPage: (page: number) => void; onAsTyped: () => void }) {
     const { asked, documents, read_as: read, total } = answer;
     return (
         <section aria-labelledby="results-title" className="min-w-0 rounded-lg border bg-card">
@@ -238,6 +254,7 @@ function Results({ answer, perPage, summary, onSort, onPage, onAsTyped }: { answ
                     <h3 className="text-base font-semibold">No Document matches</h3>
                     <p className="mt-1 max-w-prose text-sm text-muted-foreground">
                         Try fewer words, only the beginning of a word, or fewer filters. The words of a new file can be found a few minutes after it arrives.
+                        {leftOut && ' Older Versions are not looked in unless you include them.'}
                     </p>
                 </div>
             ) : (

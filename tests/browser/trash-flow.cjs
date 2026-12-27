@@ -6,7 +6,8 @@ const crypto = require('crypto');
 // choosing a category and a reason, with her password asked for in between
 // and nothing typed twice. Jose, Staff, manages the Folder: he may restore
 // but gets no Delete permanently. Vera, a Viewer, gets the same page as for
-// an empty Trash. The page and its dialog are checked on a phone.
+// an empty Trash. Jose finds what is there by its words (W9.3). The page and its
+// dialog are checked on a phone.
 // Needs the web server on a fresh
 // database with the demo seed; the check adds the people, the Folder and
 // what is in Trash with `psql` (the Move to Trash buttons come with W2.13).
@@ -86,6 +87,10 @@ async function signIn(p, email) {
   sql(`UPDATE version_states SET trashed_at = now() - interval '1 day', trashed_by = (SELECT id FROM users WHERE email = 'demo@acme.test')
        WHERE document_id = '${lease}' AND version_id = (SELECT id FROM versions WHERE document_id = '${lease}' AND number = 2)`);
   sql(`UPDATE documents SET trashed_at = now(), trashed_by = (SELECT id FROM users WHERE email = 'jose@acme.test') WHERE id = '${permit}'`);
+  sql(`INSERT INTO version_texts (company_id, version_id, state, pages, pages_done)
+       SELECT company_id, id, 'read', 1, 1 FROM versions WHERE document_id = '${lease}' AND number = 2`);
+  sql(`INSERT INTO page_texts (company_id, version_id, page, body, read_from)
+       SELECT company_id, id, 1, 'The rent escalation is five percent a year.', 'file' FROM versions WHERE document_id = '${lease}' AND number = 2`);
 
   const b = await launch();
   console.log('screenshots in', dir);
@@ -109,6 +114,7 @@ async function signIn(p, email) {
   await vera.waitForURL('**/trash');
   check(await vera.getByRole('heading', { name: 'Nothing here for you to restore' }).isVisible(), 'Vera reaches Trash from the sidebar and has nothing to restore');
   check(!/permit|Lease contract|jose@acme\.test/.test(await vera.content()), 'and nothing on her page names what is there');
+  check(await vera.getByRole('searchbox').count() === 0, 'and she is offered no search in it');
   await shot(vera, '01-empty');
 
   // 2. Jose manages the Folder: both items, Restore, and no permanent delete.
@@ -117,6 +123,25 @@ async function signIn(p, email) {
   await open(jose);
   check(await rows(jose).count() === 2, 'Jose sees both items');
   check(await jose.getByRole('button', { name: /permanently/ }).count() === 0, 'and no Delete permanently');
+
+  // 2b. He searches in Trash with the keyboard alone (W9.3): by a detail, by
+  // what a file says, and for what is not there.
+  const sought = jose.getByRole('searchbox', { name: 'Words to look for in Trash' });
+  await sought.focus();
+  await jose.keyboard.type('warehouses'); await jose.keyboard.press('Enter');
+  await jose.getByText('1 item in Trash for “warehouses”').waitFor();
+  check(await permitRow(jose).count() === 1 && await rows(jose).count() === 1, 'a word of the title finds the permit alone');
+  await sought.fill('rent escalation'); await jose.keyboard.press('Enter');
+  await jose.getByText('1 item in Trash for “rent escalation”').waitFor();
+  check(/v2 of Lease contract, Unit 3B/.test(await rows(jose).first().textContent()), 'words of its file find the Version');
+  check(jose.url() === `${base}/trash`, 'the address says nothing of what was typed');
+  await shot(jose, '02b-search');
+  await sought.fill('gneiss'); await jose.keyboard.press('Enter');
+  await jose.getByRole('heading', { name: 'Nothing in Trash matches' }).waitFor();
+  await shot(jose, '02c-nothing');
+  await jose.getByRole('link', { name: 'Show everything' }).click();
+  await jose.getByText('for “gneiss”').waitFor({ state: 'detached' });
+  check(await rows(jose).count() === 2 && await sought.inputValue() === '', 'and everything is a click away');
 
   // 3. The admin restores the Version.
   const demo = await page();

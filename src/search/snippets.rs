@@ -9,6 +9,7 @@ use serde::Serialize;
 use unicode_normalization::UnicodeNormalization;
 
 use super::{Term, Text};
+use crate::versions::State;
 
 /// How much of the page is shown, in letters.
 const LONG: usize = 220;
@@ -30,7 +31,7 @@ pub struct Part {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Snippet {
     pub version: i32,
-    pub draft: bool,
+    pub state: State,
     pub page: i32,
     pub parts: Vec<Part>,
     /// The page says more before it, or after it.
@@ -44,7 +45,7 @@ struct Word {
     at: Range<usize>,
 }
 
-pub(super) fn cut(text: &Text, version: i32, draft: bool, terms: &[Term]) -> Snippet {
+pub(super) fn cut(text: &Text, version: i32, state: State, terms: &[Term]) -> Snippet {
     let body = text.body.as_str();
     let found = places(body, terms);
     let shown = window(body, &found);
@@ -61,7 +62,7 @@ pub(super) fn cut(text: &Text, version: i32, draft: bool, terms: &[Term]) -> Sni
     push(&mut parts, &body[at..shown.end], false);
     Snippet {
         version,
-        draft,
+        state,
         page: text.page,
         parts,
         more_before: !body[..shown.start].trim().is_empty(),

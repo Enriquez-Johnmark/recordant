@@ -24,6 +24,7 @@ use crate::{contacts, document_types, projects, tenancy};
 pub struct Sent {
     text: Option<String>,
     as_typed: Option<String>,
+    history: Option<String>,
     #[serde(rename = "type")]
     document_type: Option<String>,
     folder: Option<String>,
@@ -46,6 +47,7 @@ impl From<Sent> for Asked {
         }
         Self {
             as_typed: sent.as_typed.as_deref() == Some("yes"),
+            history: sent.history.as_deref() == Some("yes"),
             document_type: read(sent.document_type),
             folder: read(sent.folder),
             contact: read(sent.contact),
@@ -89,45 +91,49 @@ pub async fn store(
 
 async fn page(session: &Session, user: i64, mut asked: Asked) -> laravel::Result<Page> {
     let access = abilities::require(session, user, Ability::Use).await?;
-    let (answer, types, folders, contact, project) = tenancy::within(access.company, async |tx| {
-        let contact = match asked.contact {
-            Some(id) => contacts::name_of(tx, id).await?,
-            None => None,
-        };
-        let project = match asked.project {
-            Some(id) => projects::name_of(tx, id).await?,
-            None => None,
-        };
-        // None of this company's: as if it had not been asked for.
-        asked.contact = asked.contact.filter(|_| contact.is_some());
-        asked.project = asked.project.filter(|_| project.is_some());
-        let types = document_types::all(tx).await?;
-        let folders = access::folders(tx, user, Level::View).await?;
-        let began = Instant::now();
-        let answer = search::find(tx, &Postgres, user, asked, &types, &folders).await?;
-        if let Some(answer) = &answer {
-            watch::count(tx, answer, began.elapsed()).await?;
-        }
-        let types: Vec<Offered> = types
-            .into_iter()
-            .map(|one| Offered {
-                id: one.id,
-                name: one.name,
-            })
-            .collect();
-        let folders: Vec<Offered> = folders
-            .into_iter()
-            .map(|one| Offered {
-                id: one.id,
-                name: one.path,
-            })
-            .collect();
-        Ok((answer, types, folders, contact, project))
-    })
-    .await?;
+    let (answer, types, folders, contact, project, history) =
+        tenancy::within(access.company, async |tx| {
+            let contact = match asked.contact {
+                Some(id) => contacts::name_of(tx, id).await?,
+                None => None,
+            };
+            let project = match asked.project {
+                Some(id) => projects::name_of(tx, id).await?,
+                None => None,
+            };
+            // None of this company's: as if it had not been asked for.
+            asked.contact = asked.contact.filter(|_| contact.is_some());
+            asked.project = asked.project.filter(|_| project.is_some());
+            let types = document_types::all(tx).await?;
+            let folders = access::folders(tx, user, Level::View).await?;
+            let began = Instant::now();
+            let answer = search::find(tx, &Postgres, user, asked, &types, &folders).await?;
+            if let Some(answer) = &answer {
+                watch::count(tx, answer, began.elapsed()).await?;
+            }
+            let types: Vec<Offered> = types
+                .into_iter()
+                .map(|one| Offered {
+                    id: one.id,
+                    name: one.name,
+                })
+                .collect();
+            // Whoever only Views is told of no older Version (D-053), so not of
+            // a way to look in them either.
+            let history = folders.iter().any(|one| one.level >= Level::Contribute);
+            let folders: Vec<Offered> = folders
+                .into_iter()
+                .map(|one| Offered {
+                    id: one.id,
+                    name: one.path,
+                })
+                .collect();
+            Ok((answer, types, folders, contact, project, history))
+        })
+        .await?;
     let per_page = PER_PAGE;
     Ok(inertia::render(
         "Search",
-        props! { answer, types, folders, contact, project, per_page },
+        props! { answer, types, folders, contact, project, history, per_page },
     ))
 }

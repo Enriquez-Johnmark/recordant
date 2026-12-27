@@ -1,5 +1,6 @@
 // What the Trash page says (W2.10, D-155).
-import type { Elsewhere } from '@/lib/same-file';
+import { formatCount } from './format.ts';
+import type { Elsewhere } from './same-file.ts';
 
 export type TrashedItem = {
     kind: 'document' | 'version';
@@ -17,6 +18,11 @@ export type TrashedItem = {
 /** A whole Document by its title, a single Version as "v3 of Lease contract". */
 export function itemName(item: Pick<TrashedItem, 'kind' | 'title' | 'number'>) {
     return item.kind === 'version' ? `v${item.number} of ${item.title}` : item.title;
+}
+
+/** What is said of a search in Trash. */
+export function foundLine(found: number, sought: string) {
+    return `${found === 1 ? '1 item' : `${formatCount(found)} items`} in Trash for “${sought.trim()}”`;
 }
 
 /** Where a trashed item is restored or deleted. */

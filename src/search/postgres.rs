@@ -1,5 +1,7 @@
 //! Search by PostgreSQL's own full-text search (W4.4, D-121, D-204).
 
+use std::collections::HashSet;
+
 use laravel::db::{self, Transaction};
 use laravel::str::Ulid;
 use serde_json::json;
@@ -22,6 +24,12 @@ struct Row {
     types: Vec<Count>,
     #[db(json)]
     folders: Vec<Count>,
+}
+
+/// A Document or a Version in Trash.
+#[derive(db::FromRow)]
+struct Item {
+    id: Ulid,
 }
 
 /// The most rows a search counts on, before it takes a word to be a common
@@ -74,6 +82,7 @@ impl Engine for Postgres {
         let folders = wanted.folders.as_ref().map(|folders| json!(folders));
         let today = details::today()?;
         let drafts_from = Level::Contribute.rank();
+        let history = wanted.history;
         let status = wanted.status.map(super::Status::name);
         let sort = wanted.sort.name();
         let (least, most) = (&wanted.amount_from, &wanted.amount_to);
@@ -121,13 +130,14 @@ impl Engine for Postgres {
              ),
              in_details AS MATERIALIZED (SELECT * FROM documents_with((SELECT every FROM words)) LIMIT {at_most}),
              in_text AS MATERIALIZED (
-                 SELECT s.document_id, w.version_id, s.state = 'official' AS official, w.mask
+                 SELECT s.document_id, w.version_id, s.state = 'official' AS official, s.state = 'draft' AS draft, w.mask
                  FROM (SELECT * FROM versions_with((SELECT every FROM words)) LIMIT {at_most}) w
                  JOIN version_states s ON s.version_id = w.version_id
-                 WHERE s.state IN ('official', 'draft') AND s.trashed_at IS NULL
+                 WHERE ({history} OR s.state IN ('official', 'draft')) AND s.trashed_at IS NULL
              ),
-             in_drafts AS MATERIALIZED (
-                 SELECT document_id, array_agg(version_id) AS versions, array_agg(mask) AS masks
+             -- Drafts, and with `history` what is Superseded or Withdrawn.
+             in_others AS MATERIALIZED (
+                 SELECT document_id, array_agg(version_id) AS versions, array_agg(mask) AS masks, array_agg(draft) AS drafts
                  FROM in_text WHERE NOT official GROUP BY document_id
              ),
              -- What has one of the words, or is of a type that has them all.
@@ -163,22 +173,24 @@ impl Engine for Postgres {
                         OR EXISTS (SELECT 1 FROM document_links l WHERE l.document_id = d.id AND l.project_id = {wanted.project}))
              ),
              -- Whatever the details lack of the words, one Version has: the
-             -- Official one, or else the newest Draft, by its id, which begins
-             -- with the time it was made. A Draft only for Contribute (D-053,
+             -- Official one, or else the newest Draft, or else the newest of
+             -- the older ones, by its id, which begins with the time it was
+             -- made. All but the Official one only for Contribute (D-053,
              -- D-065).
              matching AS MATERIALIZED (
-                 SELECT open.*, coalesce(v.official, v.draft) AS version_id, v.official IS NOT NULL AS official,
+                 SELECT open.*, coalesce(v.official, v.other) AS version_id,
                         (open.in_title = {mask})::integer * 2 + (open.mask = {mask})::integer AS place
                  FROM open
                  LEFT JOIN in_text t ON t.official AND t.document_id = open.id
-                 LEFT JOIN in_drafts r ON r.document_id = open.id
+                 LEFT JOIN in_others r ON r.document_id = open.id
                  CROSS JOIN LATERAL (
                      SELECT CASE WHEN open.mask | t.mask = {mask} THEN t.version_id END AS official,
                             CASE WHEN r.versions IS NOT NULL AND open.level_rank >= {drafts_from}
-                                 THEN (SELECT max(d.id) FROM unnest(r.versions, r.masks) AS d (id, mask)
-                                       WHERE open.mask | d.mask = {mask}) END AS draft
+                                 THEN (SELECT o.id FROM unnest(r.versions, r.masks, r.drafts) AS o (id, mask, draft)
+                                       WHERE open.mask | o.mask = {mask}
+                                       ORDER BY o.draft DESC, o.id DESC LIMIT 1) END AS other
                  ) v
-                 WHERE open.mask = {mask} OR v.official IS NOT NULL OR v.draft IS NOT NULL
+                 WHERE open.mask = {mask} OR v.official IS NOT NULL OR v.other IS NOT NULL
              ),
              found AS MATERIALIZED (
                  SELECT m.*,
@@ -201,7 +213,7 @@ impl Engine for Postgres {
              ),
              page AS (
                  SELECT f.*, row_number() OVER () AS place
-                 FROM (SELECT f.id, f.document_type_id, f.folder_id, f.level_rank, f.expired, f.version_id, f.official
+                 FROM (SELECT f.id, f.document_type_id, f.folder_id, f.level_rank, f.expired, f.version_id
                        FROM found f
                        WHERE f.of_type AND f.in_folder
                        ORDER BY CASE WHEN {sort}::text = 'best' THEN f.place END DESC,
@@ -217,12 +229,13 @@ impl Engine for Postgres {
                                  'official', s.official IS NOT NULL,
                                  'waiting_draft', CASE WHEN p.level_rank >= {drafts_from} THEN s.waiting_draft END,
                                  'version', CASE WHEN p.version_id IS NOT NULL THEN jsonb_build_object(
-                                     'id', p.version_id, 'number', v.number, 'draft', NOT p.official) END)
+                                     'id', p.version_id, 'number', v.number, 'state', q.state) END)
                                  ORDER BY p.place)
                               FROM page p
                               JOIN documents d ON d.id = p.id
                               JOIN document_types t ON t.id = p.document_type_id
                               LEFT JOIN versions v ON v.id = p.version_id
+                              LEFT JOIN version_states q ON q.version_id = p.version_id
                               CROSS JOIN LATERAL where_it_stands(p.id) s), '[]') AS hits,
                     (SELECT count(*) FROM found f WHERE f.of_type AND f.in_folder) AS total,
                     coalesce((SELECT jsonb_agg(jsonb_build_object('id', c.document_type_id, 'documents', c.documents))
@@ -240,6 +253,65 @@ impl Engine for Postgres {
             types: row.types,
             folders: row.folders,
         }))
+    }
+
+    async fn find_in_trash(
+        &self,
+        tx: &mut Transaction<'_>,
+        user: i64,
+        terms: &[Term],
+    ) -> laravel::Result<HashSet<Ulid>> {
+        let (terms, manages) = (typed(terms), Level::Manage.rank());
+        let found = db::query!(
+            tx,
+            "WITH a AS MATERIALIZED (SELECT folder_id FROM folder_access({user}) WHERE level_rank >= {manages}),
+             typed AS MATERIALIZED (
+                 SELECT word, row_number() OVER (ORDER BY place)::integer - 1 AS bit
+                 FROM (SELECT search_for(t.value ->> 'text', (t.value ->> 'exact')::boolean) AS word, t.place
+                       FROM jsonb_array_elements({terms}::jsonb) WITH ORDINALITY AS t (value, place)) t
+                 WHERE word IS NOT NULL
+             ),
+             words AS MATERIALIZED (
+                 SELECT coalesce(array_agg(word ORDER BY bit), ARRAY[]::tsquery[]) AS every, (1 << count(*)::integer) - 1 AS mask FROM typed
+             ),
+             in_type AS MATERIALIZED (
+                 SELECT o.id, bit_or(1 << t.bit) AS mask
+                 FROM document_types o
+                 JOIN typed t ON words_of(o.name) @@ t.word
+                 GROUP BY o.id
+             ),
+             -- What is there first: it is little, and what has a common word
+             -- is much.
+             binned AS MATERIALIZED (
+                 SELECT d.id AS document_id, NULL::text AS version_id, d.folder_id, d.document_type_id
+                 FROM documents d WHERE d.trashed_at IS NOT NULL
+                 UNION ALL
+                 SELECT d.id, s.version_id, d.folder_id, d.document_type_id
+                 FROM version_states s
+                 JOIN documents d ON d.id = s.document_id
+                 WHERE s.trashed_at IS NOT NULL AND d.trashed_at IS NULL
+             ),
+             in_details AS MATERIALIZED (SELECT * FROM documents_with((SELECT every FROM words))),
+             in_text AS MATERIALIZED (SELECT * FROM versions_with((SELECT every FROM words))),
+             seen AS MATERIALIZED (
+                 SELECT b.document_id, b.version_id, coalesce(o.mask, 0) | coalesce(w.mask, 0) AS mask
+                 FROM binned b
+                 JOIN a ON a.folder_id = b.folder_id
+                 LEFT JOIN in_type o ON o.id = b.document_type_id
+                 LEFT JOIN in_details w ON w.document_id = b.document_id
+             )
+             SELECT coalesce(b.version_id, b.document_id) AS id
+             FROM seen b
+             CROSS JOIN words
+             WHERE b.mask = words.mask
+                OR EXISTS (SELECT 1 FROM version_states s
+                           JOIN in_text t ON t.version_id = s.version_id
+                           WHERE s.document_id = b.document_id AND (b.version_id IS NULL OR s.version_id = b.version_id)
+                             AND b.mask | t.mask = words.mask)"
+        )
+        .select_as::<Item>()
+        .await?;
+        Ok(found.into_iter().map(|item| item.id).collect())
     }
 
     async fn texts(
