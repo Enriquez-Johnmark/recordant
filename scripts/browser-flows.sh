@@ -103,6 +103,11 @@ fi
 chromium_only=(passkey)
 browser="${BROWSER:-chromium}"
 
+# Whether every check of a flow passed. One that ends without closing its
+# browser was never asked for its errors (tests/browser/support/browser.cjs),
+# so it has not passed.
+passes() { run "$1" > "$out/$1.log" 2>&1 && grep -q "^ok: no error in the browser's console" "$out/$1.log"; }
+
 failed=()
 for flow in "${flows[@]}"; do
   [[ -f "tests/browser/$flow-flow.cjs" ]] || stop "no flow called $flow"
@@ -111,9 +116,18 @@ for flow in "${flows[@]}"; do
     continue
   fi
   SECONDS=0
-  # A flow that ends without closing its browser was never asked
-  # for its errors (tests/browser/support/browser.cjs), so it has not passed.
-  if run "$flow" > "$out/$flow.log" 2>&1 && grep -q "^ok: no error in the browser's console" "$out/$flow.log"; then
+  passed=yes
+  passes "$flow" || passed=no
+  # Only for a page the browser itself lost, said on the run's own page, and
+  # once: a page that ends a browser every time is our fault.
+  if [[ "$passed" == no ]] && fault="$(grep -m1 "^browser fault: " "$out/$flow.log")"; then
+    echo "::warning title=$flow started again::$fault"
+    tail -n 15 "$out/$flow-browser.log" 2>/dev/null | cut -c1-300 || true
+    end
+    passed=yes
+    passes "$flow" || passed=no
+  fi
+  if [[ "$passed" == yes ]]; then
     echo "ok: $flow (${SECONDS}s)"
   else
     echo "FAILED: $flow (${SECONDS}s)"

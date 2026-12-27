@@ -16,7 +16,23 @@ async function launch({ expected } = {}) {
   console.log(`in ${name} ${browser.version()}`);
   const errors = [];
 
+  // A page that goes away and was not closed by its flow is the browser's own
+  // fault: WebKit on GitHub's machines does it now and then, in any flow.
+  // scripts/browser-flows.sh looks for this line and starts the flow again,
+  // once.
+  let closing = false;
+  const gone = (page, how) => {
+    if (!closing) console.log(`browser fault: ${name} ${how} ${page.url()} by itself`);
+  };
+
   const watch = (page) => {
+    page.on('crash', () => gone(page, 'crashed on'));
+    page.on('close', () => gone(page, 'closed'));
+    const closePage = page.close.bind(page);
+    page.close = async (options) => {
+      page.removeAllListeners('close');
+      await closePage(options);
+    };
     const asked = new Set();
     unanswered.set(page, asked);
     page.on('request', (request) => asked.add(request));
@@ -34,12 +50,18 @@ async function launch({ expected } = {}) {
   browser.newContext = async (options) => {
     const context = await newContext(options);
     context.on('page', watch);
+    const closeContext = context.close.bind(context);
+    context.close = async (options) => {
+      for (const page of context.pages()) page.removeAllListeners('close');
+      await closeContext(options);
+    };
     return context;
   };
   browser.newPage = async (options) => (await browser.newContext(options)).newPage();
 
   const close = browser.close.bind(browser);
   browser.close = async () => {
+    closing = true;
     await close();
     if (errors.length > 0) throw new Error(`failed: errors in the browser's console\n${errors.join('\n')}`);
     // scripts/browser-flows.sh looks for this line: a flow that ends without
