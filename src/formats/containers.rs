@@ -49,7 +49,7 @@ fn number(bytes: &[u8]) -> u64 {
 }
 
 /// A file on disk or in memory.
-trait Source: Read + Seek {}
+pub trait Source: Read + Seek {}
 impl<T: Read + Seek> Source for T {}
 
 /// Where the zip's list of contents starts, and how many entries it has.
@@ -179,7 +179,7 @@ pub struct Entry {
 }
 
 /// What is in a zip, in order; none when it is damaged.
-pub fn list(file: &mut (impl Read + Seek), size: u64) -> io::Result<Option<Vec<Entry>>> {
+pub fn list(file: &mut dyn Source, size: u64) -> io::Result<Option<Vec<Entry>>> {
     let mut entries = Vec::new();
     let whole = each_entry(file, size, &mut |name, header| {
         entries.push(Entry {
@@ -193,7 +193,7 @@ pub fn list(file: &mut (impl Read + Seek), size: u64) -> io::Result<Option<Vec<E
 }
 
 /// What a zip is: an Office file of today, or an archive.
-pub fn zip(file: &mut (impl Read + Seek), size: u64) -> io::Result<Result<Office, &'static str>> {
+pub fn zip(file: &mut dyn Source, size: u64) -> io::Result<Result<Office, &'static str>> {
     let mut seen = Seen::default();
     if !each_entry(file, size, &mut |name, header| seen.entry(name, header))? {
         return Ok(Err(DAMAGED));
@@ -248,7 +248,7 @@ fn open_xml(types: &str, macros: bool) -> Option<Office> {
 
 /// What a file of the older kind is: Word, Excel and PowerPoint 97, Visio,
 /// Outlook, or a file of today locked with a password.
-pub fn ole(file: &mut (impl Read + Seek), size: u64) -> io::Result<Result<Office, &'static str>> {
+pub fn ole(file: &mut dyn Source, size: u64) -> io::Result<Result<Office, &'static str>> {
     if size > MOST_OF_AN_OLE {
         return Ok(Err(
             "This file is too large for its old format. Save it in a newer one, or as a PDF.",
