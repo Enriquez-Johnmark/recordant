@@ -8,9 +8,12 @@ When the port answers, everything is ready. Nothing is kept on disk.
 Usage: scripts/storage-server.py [port]   (pip install "moto[server]")
 """
 
+import functools
+import inspect
 import json
 import os
 import sys
+import threading
 
 os.environ.setdefault("MOTO_PORT", sys.argv[1] if len(sys.argv) > 1 else "9000")
 
@@ -25,6 +28,7 @@ from moto.core.authorization import ActionAuthenticatorMixin
 from moto.iam.access_control import S3IAMRequest
 from moto.iam.models import iam_backends
 from moto.s3.exceptions import S3AccessDeniedError
+from moto.s3.models import S3Backend
 from moto.s3.responses import ACTION_MAP
 from moto.server import ThreadedMotoServer, main
 
@@ -73,6 +77,25 @@ def check_signed_addresses_too(self, iam_request_cls, resource="*"):
 ActionAuthenticatorMixin._authenticate_and_authorize_action = check_signed_addresses_too
 # moto takes a question about a bucket's lock for one about what is in it.
 ACTION_MAP["BUCKET"]["GET"]["object-lock"] = "GetBucketObjectLockConfiguration"
+
+# moto answers many requests at once and keeps everything in plain dicts, so
+# of two changes at the same moment one could be lost, and a list could fail
+# halfway. Here each waits for the one before it.
+one_at_a_time = threading.RLock()
+
+
+def in_turn(method):
+    @functools.wraps(method)
+    def waits(*args, **named):
+        with one_at_a_time:
+            return method(*args, **named)
+
+    return waits
+
+
+for name, method in list(vars(S3Backend).items()):
+    if inspect.isfunction(method) and not name.startswith("__"):
+        setattr(S3Backend, name, in_turn(method))
 
 # Set up on a port of its own; both serve the same storage.
 setup = ThreadedMotoServer(ip_address="127.0.0.1", port=0, verbose=False)

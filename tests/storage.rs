@@ -601,9 +601,10 @@ async fn every_name_is_found_past_the_first_page(_app: Application) -> laravel::
     let prefix = folder.of_document(document);
     let client = storage().originals()?.clone();
     let mut sending = tokio::task::JoinSet::new();
-    for n in 0..1002 {
-        // One file in many copies, and another after it.
-        let key = format!("{prefix}{}", if n < 1001 { "a" } else { "b" });
+    // Each a file of its own: of many copies of one, sent at the same time,
+    // the stand-in for S3 loses some.
+    let expected: BTreeSet<String> = (0..1002).map(|n| format!("{prefix}{n:04}")).collect();
+    for (n, key) in expected.iter().enumerate() {
         let put = client.put_object().bucket(ORIGINALS).key(key);
         sending.spawn(put.body(b"%PDF".to_vec().into()).send());
         if n % 20 == 19 {
@@ -615,11 +616,7 @@ async fn every_name_is_found_past_the_first_page(_app: Application) -> laravel::
     while let Some(sent) = sending.join_next().await {
         sent?.expect("stored");
     }
-    let names = storage().every_name(&prefix).await?;
-    assert_eq!(
-        names,
-        BTreeSet::from([format!("{prefix}a"), format!("{prefix}b")])
-    );
+    assert_eq!(storage().every_name(&prefix).await?, expected);
     storage().remove_every_copy(&prefix).await?;
     assert_eq!(storage().every_name(&prefix).await?, BTreeSet::new());
     Ok(())
