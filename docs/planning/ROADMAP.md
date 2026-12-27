@@ -265,7 +265,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W3.5](#w35--processing-server) | Processing server | F3.7 | W0.3 | Partly done |
 | [W3.6](#w36--previews-and-downloads) | Previews and downloads | F3.9, F3.10 | W3.4, W2.4 | In progress |
 | [W3.7](#w37--inbox-filing-and-capture-record) | Inbox, filing and capture record | F3.11, F3.12, F3.13, F3.15 | W3.3, W2.2, W2.7 | Pending |
-| [W3.8](#w38--duplicates) | Duplicates | F3.14 | W3.3 | Pending |
+| [W3.8](#w38--duplicates) | Duplicates | F3.14 | W3.3 | In progress |
 | [W3.9](#w39--scanner-guide) | Scanner guide | F3.18 | W3.2 | Pending |
 | [W3.10](#w310--stage-3-end-to-end-check) | Stage 3 end-to-end check | All of Stage 3 | W3.1–W3.9 | Pending |
 
@@ -1263,7 +1263,7 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 
 #### W3.8 — Duplicates
 
-**Status:** Pending · **Features:** F3.14 · **Decisions:** D-042, D-070 · **Depends on:** W3.3
+**Status:** In progress · **Features:** F3.14 · **Decisions:** D-042, D-056, D-070, D-194 · **Depends on:** W3.3
 
 **Objective:** The same file isn't stored twice in a company.
 
