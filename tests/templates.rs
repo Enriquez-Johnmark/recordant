@@ -9,8 +9,10 @@ use std::collections::BTreeMap;
 use std::io::{Cursor, Read};
 
 use app::models::User;
+use app::projects::Word;
 use app::storage::Marks;
 use app::templates::{EMPTY, NAME_IT, fill, places};
+use app::tenancy;
 use app::testing::fixtures;
 use app::zip::Zip;
 use flate2::read::DeflateDecoder;
@@ -225,6 +227,17 @@ fn a_file_that_cannot_be_filled_says_why() {
     zip.end().expect("its end");
     zip.finish().expect("the list");
     assert!(why(&zip.take()).contains("too large"));
+    // Nor half of that twice.
+    let mut zip = Zip::new(Timestamp::now()).expect("a zip");
+    for name in ["word/media/image1.bmp", "word/media/image2.bmp"] {
+        zip.start(name, true).expect("a file");
+        for _ in 0..101 {
+            zip.write(&vec![0; 1_048_576]).expect("its content");
+        }
+        zip.end().expect("its end");
+    }
+    zip.finish().expect("the list");
+    assert!(why(&zip.take()).contains("too large"));
 }
 
 /// The Lease contract with a letter as its Official Version, read.
@@ -437,6 +450,8 @@ async fn what_is_made_has_the_right_data_and_is_a_draft(app: Application) -> lar
         page.text()
     };
     assert!(told(jose).await.contains("from the template “"));
+    let activity = get(&app, &office, &office.pair.both, "/activity").await;
+    assert!(activity.text().contains("from the template “"));
     db::query!("UPDATE documents SET folder_id = {office.payroll} WHERE id = {template}")
         .update()
         .await?;
@@ -449,6 +464,36 @@ async fn what_is_made_has_the_right_data_and_is_a_draft(app: Application) -> lar
             .await?;
     assert_eq!(versions, Some(3));
     Ok(())
+}
+
+/// A company may call its Projects what it likes, and a word that begins
+/// other places stays with those.
+#[test]
+fn a_word_for_projects_takes_no_other_place() {
+    let places = |one: &str| {
+        app::templates::every_place(&Word {
+            one: one.to_owned(),
+            many: format!("{one}s"),
+        })
+    };
+    let holds = |places: &[String], place: &str| places.iter().any(|one| one == place);
+    let work_order = places("Work Order");
+    assert!(holds(&work_order, "workorder.code"));
+    assert!(!holds(&work_order, "project.code"));
+    for taken in ["Contact", "Company"] {
+        let places = places(taken);
+        for place in [
+            "contact.name",
+            "company.name",
+            "project.name",
+            "project.code",
+        ] {
+            assert!(holds(&places, place), "{taken}: {place}");
+        }
+        assert_eq!(places.len(), work_order.len());
+        let own = format!("{}.code", taken.to_lowercase());
+        assert!(!holds(&places, &own), "{own}");
+    }
 }
 
 #[laravel::test(app = app_with_storage)]
@@ -498,6 +543,25 @@ async fn only_what_someone_can_open_is_a_template_to_them(app: Application) -> l
             .scalar()
             .await?;
     let version = version.expect("a Version");
+    // The database gives the places of one company alone.
+    for (company, seen) in [(a, vec![version]), (office.pair.b.company, vec![])] {
+        let found: Vec<Ulid> = tenancy::within(company, async |tx| {
+            db::query!(tx, "SELECT version_id FROM places_written()")
+                .select()
+                .await?
+                .iter()
+                .map(|row| row.try_get("version_id"))
+                .collect()
+        })
+        .await?;
+        assert_eq!(found, seen);
+    }
+    // Its own page says that a Document can be made from it.
+    let says_so = async || {
+        let page = get(&app, &office, pia, &format!("/documents/{template}")).await;
+        page.assert_inertia().prop("template").cloned()
+    };
+    assert_eq!(says_so().await, Some(json!(true)));
     // Each of these makes it no template, and is put back.
     for (breaks, mends) in [
         (
@@ -512,6 +576,18 @@ async fn only_what_someone_can_open_is_a_template_to_them(app: Application) -> l
             "UPDATE documents SET trashed_at = now(), trashed_by = created_by WHERE id = '$1'",
             "UPDATE documents SET trashed_at = NULL, trashed_by = NULL WHERE id = '$1'",
         ),
+        // Brackets in a file of another kind are not places.
+        (
+            of_the_file("media_type = 'application/pdf'").as_str(),
+            of_the_file(&format!("media_type = '{WORD}'")).as_str(),
+        ),
+        // Nobody could look into it (D-193).
+        (
+            of_the_file("unchecked = 'unfinished'").as_str(),
+            of_the_file("unchecked = NULL").as_str(),
+        ),
+        // It is no longer what was stored (D-196).
+        (found("changed", 1).as_str(), found("sound", 2).as_str()),
     ] {
         change(breaks, template).await?;
         assert!(!is_there(pia).await, "{breaks}");
@@ -524,6 +600,8 @@ async fn only_what_someone_can_open_is_a_template_to_them(app: Application) -> l
         .await
         .assert_forbidden();
     get(&app, &office, pia, &page).await.assert_forbidden();
+    fixtures::grant_person(a, office.contracts, pia.id, "view").await?;
+    assert_eq!(says_so().await, Some(json!(false)));
 
     // A Draft is not used, nor is a Withdrawn one.
     fixtures::state(a, version, "withdrawn").await?;
@@ -638,28 +716,115 @@ async fn a_template_that_closed_meanwhile_is_not_used(app: Application) -> larav
     let (_, _, mut body) = asked(&office).await?;
     // Another Folder, which she keeps.
     body["folder"] = json!(office.general);
+    let gone = "The template is no longer there, or you can no longer open it.";
+    let large = "The template is too large to fill.";
+    let payroll = format!(
+        "UPDATE documents SET folder_id = '{}' WHERE id = '$1'",
+        office.payroll
+    );
+    // Each is put back before the next.
+    for (breaks, why, mends) in [
+        (
+            payroll,
+            gone,
+            format!(
+                "UPDATE documents SET folder_id = '{}' WHERE id = '$1'",
+                office.contracts
+            ),
+        ),
+        (
+            "UPDATE documents SET trashed_at = now(), trashed_by = created_by WHERE id = '$1'"
+                .to_owned(),
+            gone,
+            "UPDATE documents SET trashed_at = NULL, trashed_by = NULL WHERE id = '$1'".to_owned(),
+        ),
+        (
+            of_the_file("unchecked = 'unfinished'"),
+            gone,
+            of_the_file("unchecked = NULL"),
+        ),
+        (
+            of_the_file("size_bytes = size_bytes + 31457280"),
+            large,
+            of_the_file("size_bytes = size_bytes - 31457280"),
+        ),
+        (found("changed", 1), gone, found("sound", 2)),
+    ] {
+        let queue: QueueFake = queue::fake();
+        make(&app, &office, pia, template, &body)
+            .await
+            .assert_redirect();
+        drop(queue);
+        change(&breaks, template).await?;
+        let upload: Option<Ulid> = db::query!("SELECT upload_id FROM upload_templates")
+            .scalar()
+            .await?;
+        let upload = upload.expect("one waits");
+        app.job(scan(a, upload)).await;
+        let kept: Option<Value> = db::query!(
+            "SELECT json_build_array(status, reject_reason, document_id, (SELECT count(*) FROM upload_templates))
+             FROM uploads WHERE id = {upload}"
+        )
+        .scalar()
+        .await?;
+        assert_eq!(kept, Some(json!(["rejected", why, null, 0])), "{breaks}");
+        change(&mends, template).await?;
+    }
+    Ok(())
+}
+
+/// The Project may be deleted in between: the Document is made as it was
+/// asked for, without that Link.
+#[laravel::test(app = app_with_storage)]
+async fn a_project_deleted_meanwhile_loses_its_link_alone(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let office = office().await?;
+    let (a, pia) = (office.pair.a.company, &office.pia);
+    let template = template(&office, &letter(LETTER, "")).await?;
+    let (contact, project, body) = asked(&office).await?;
     let queue: QueueFake = queue::fake();
     make(&app, &office, pia, template, &body)
         .await
         .assert_redirect();
     drop(queue);
-    db::query!("UPDATE documents SET folder_id = {office.payroll} WHERE id = {template}")
-        .update()
-        .await?;
+    db::query!(
+        "UPDATE projects SET deleted_at = now(), deleted_by = {pia.id} WHERE id = {project}"
+    )
+    .update()
+    .await?;
     let upload: Option<Ulid> = db::query!("SELECT upload_id FROM upload_templates")
         .scalar()
         .await?;
-    let upload = upload.expect("one waits");
-    app.job(scan(a, upload)).await;
-    let kept: Option<Value> = db::query!(
-        "SELECT json_build_array(status, reject_reason, document_id, (SELECT count(*) FROM upload_templates))
-         FROM uploads WHERE id = {upload}"
+    app.job(scan(a, upload.expect("one waits")))
+        .await
+        .assert_succeeded();
+    let made: Option<Value> = db::query!(
+        "SELECT json_build_array(d.status, (SELECT json_agg(coalesce(l.contact_id, l.project_id)) FROM document_links l WHERE l.document_id = d.id))
+         FROM documents d WHERE d.company_id = {a} AND d.title LIKE 'Demand%'"
     )
     .scalar()
     .await?;
-    let why = "The template is no longer there, or you can no longer open it.";
-    assert_eq!(kept, Some(json!(["rejected", why, null, 0])));
+    assert_eq!(made, Some(json!(["filed", [contact]])));
     Ok(())
+}
+
+/// Changes what never changes in the app: the record of a template's file.
+fn of_the_file(change: &str) -> String {
+    format!(
+        "SET LOCAL session_replication_role = replica;
+         UPDATE original_files SET {change} WHERE version_id = (SELECT max(id) FROM versions WHERE document_id = '$1');
+         SET LOCAL session_replication_role = origin"
+    )
+}
+
+/// What a check of the template's file found, so many hours from now (W5.3).
+fn found(outcome: &str, hours: u8) -> String {
+    format!(
+        "INSERT INTO fixity_checks (company_id, version_id, checked_at, outcome)
+         SELECT company_id, max(id), now() + interval '{hours} hours', '{outcome}' FROM versions WHERE document_id = '$1' GROUP BY company_id"
+    )
 }
 
 /// The scanner could not look into what was made: an admin decides, as on

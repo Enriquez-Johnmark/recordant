@@ -90,6 +90,36 @@ async fn company_tables_have_forced_row_level_security(_app: Application) -> lar
     Ok(())
 }
 
+/// The app and the worker see the rows of the company they work in and no
+/// others, whatever a query asks: the rule of each table, in its own words. A
+/// table with another rule is named here with it.
+#[laravel::test]
+async fn each_company_table_shows_one_company_alone(_app: Application) -> laravel::Result<()> {
+    let others = strings(
+        "SELECT p.polrelid::regclass || '.' || p.polname || ': ' || coalesce(pg_get_expr(p.polqual, p.polrelid), '-')
+                || ' / ' || coalesce(pg_get_expr(p.polwithcheck, p.polrelid), '-') AS v
+         FROM pg_policy p
+         WHERE p.polroles && ARRAY['recordant_app'::regrole::oid, 'recordant_worker'::regrole::oid, 0::oid]
+           AND NOT (p.polcmd = '*'
+                AND pg_get_expr(p.polqual, p.polrelid) = '((company_id)::text = app_company_id())'
+                AND pg_get_expr(p.polwithcheck, p.polrelid) = '((company_id)::text = app_company_id())')
+           AND p.polrelid NOT IN ('jobs'::regclass, 'failed_jobs'::regclass)",
+    )
+    .await?;
+    assert_eq!(
+        others,
+        [
+            "companies.company_isolation: ((id)::text = app_company_id()) / ((id)::text = app_company_id())",
+            "passkeys.passkeys_by_person: app_user_visible(user_id) / app_user_visible(user_id)",
+            "recovery_codes.recovery_codes_by_person: app_user_visible(user_id) / app_user_visible(user_id)",
+            // Our own log: the app only adds to it (D-147).
+            "security_log.app_adds: - / true",
+            "users.users_by_company: app_user_visible(id) / app_user_visible(id)",
+        ]
+    );
+    Ok(())
+}
+
 /// A reference from one company-scoped table to another must include
 /// `company_id`, so a row can never point at another company's row. Row-level
 /// security checks only the row being written, not the row it points at.
