@@ -271,6 +271,12 @@ The Search check (W4.6) adds Documents whose files have been read, some of them 
 node tests/browser/search-flow.cjs /tmp/recordant-search
 ```
 
+The check of the staff console's Search page (W4.7) reads it before anyone searched, with two weeks of counts within the limits, and with one over, on a desktop and a phone. It needs the demo seed on a fresh database:
+
+```bash
+node tests/browser/search-counts-flow.cjs /tmp/recordant-search-counts
+```
+
 The saved filters check (W2.12) adds Finance with three Documents, a Staff colleague and a Viewer, with `psql`. The colleague opens the built-in filters, saves one of his own, renames it, shares it after reading who will see what, puts another list in its place and deletes it; the Viewer uses the shared one, cannot change it, and keeps one nobody else sees. The page is checked on a phone. It needs the demo seed on a fresh database:
 
 ```bash
@@ -393,7 +399,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/abilities.rs`, `src/roles.rs` | The ability check every company route uses (`abilities::require`), and role changes (admins only, logged with old and new values) |
 | `database/sql/` | Tables, forced row-level security, write-once triggers, roles and grants (`0004_ulid_keys.sql` is the current table shape; `0005_fail_closed.sql` makes a missing company an error) |
 | `database/provision.sql` | Roles and database an administrator creates once per environment |
-| `src/console/database_login.rs` | `db:check-login`: refuses a database login that could escape isolation |
+| `src/console/database_login.rs` | `db:check-login`: refuses a database login that could escape isolation, and a database that would keep what people type in its log (W4.7) |
 | `src/production.rs`, `src/console/production_settings.rs` | `production:check`: names each setting that is not safe for production, and which addresses may say whose request they pass on (Q6, D-177) |
 | `src/http/handlers/account.rs` | The Account page at `/account` (W1.7, D-141): the person's signed-in devices, signing out the others, and changing the password; both ask for the current password |
 | `src/console/staff.rs`, `src/http/handlers/console.rs` | Our staff: `staff:create <email> <name>` makes a staff account, and the staff console at `/console` lists, creates, suspends and reactivates companies through the console's database functions, without reading document content (W1.1), and invites a new company's first admin (W1.4). Anyone who is not staff gets a 404 there |
@@ -412,6 +418,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/duplicates.rs` | The same file twice in a company (W3.8, D-194): stored once, and in the Inbox a choice to use the one that is there |
 | `src/reading.rs`, `src/jobs/read_version.rs`, `src/console/text.rs`, `containers/reader/` | Reads the text of every file, page by page, for search (W4.1, D-201): `text:catch-up [company]`, every night, sends what nobody read |
 | `src/search.rs`, `src/search/`, `src/http/handlers/search.rs` | Search (W4.4 to W4.6, D-204): the Documents a person may open whose details, or the text of whose files, hold every word they typed. PostgreSQL looks the words up (`database/sql/0060_search.sql`) |
+| `src/search/watch.rs`, `src/console/search.rs` | How search does, for us (W4.7, D-205): how many searches a day, how many found nothing or were slow, and `search:measure`, every night, for how much text there is. On the staff console's Search page, beside the limits that would call for a search engine |
 | `src/fixity.rs`, `src/jobs/check_files.rs`, `src/console/fixity.rs` | Whether each stored file is still what was stored (W5.3, D-196): `fixity:check [company] [--all]` every night, `fixity:watch` every hour, `fixity:report [company]`; [what to do when one is not](docs/planning/FIXITY-PROCEDURE.md) |
 | `src/alerts.rs` | The emails to us when files wait, or the virus scanner is silent or has old signatures (W3.3) |
 | `src/http/middleware/headers.rs` | What every answer tells the browser to refuse (Q6, D-170): scripts that are not ours, sending to other sites, frames, and keeping a copy |

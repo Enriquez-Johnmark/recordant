@@ -30,7 +30,7 @@ From OVHcloud's own pages, read on 22 December 2026. Nothing has been tried ther
 
 - **Database copies go to Canada** unless another region is named. Name Sydney.
 - **A save is confirmed before it is on the disk** (`synchronous_commit` is off). `database/provision.sql` now turns it on for our logins, and CI checks it.
-- **Slow queries are logged with the values in them**, which could put search terms and names in a log (D-067). Turn it off with `log_min_duration_statement`.
+- **Slow queries are logged with the values in them**, which could put search terms and names in a log (D-067). Set `log_parameter_max_length` to 0, which keeps the statement and leaves the values out; `db:check-login` refuses a database without it (D-205).
 - **Encryption of files** is asked for on each bucket.
 - If the database's main machine fails, the last moments before it can still be lost: its standby is always slightly behind. This is within D-079 (5 minutes). Both machines are in the same place in Singapore.
 

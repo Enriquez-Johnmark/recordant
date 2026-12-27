@@ -327,6 +327,8 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
         // What a file says changes nothing of it (W4.1).
         "page_texts",
         "pages_read",
+        // Searching still works, and is counted (W4.7).
+        "search_counts",
         "security_log",
         "shared_files",
         "uploads",
@@ -686,6 +688,11 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
     db::query!("INSERT INTO pages_read (company_id, month, pages) VALUES ({a}, '2026-12-01', 1)")
         .insert()
         .await?;
+    db::query!(
+        "INSERT INTO search_counts (company_id, day, searches) VALUES ({a}, '2026-12-01', 1)"
+    )
+    .insert()
+    .await?;
     let folder = folder_of(a).await?.prefix();
     db::query!(
         "INSERT INTO derived_files (company_id, id, version_id, kind, storage_key, sha256, size_bytes, media_type)

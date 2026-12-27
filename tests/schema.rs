@@ -317,6 +317,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_chain activity_chain: INSERT,SELECT".to_owned(),
         "recordant_chain activity_log: SELECT".to_owned(),
         "recordant_chain activity_payloads: SELECT".to_owned(),
+        // The staff console reads how search does, in counts (W4.7).
+        "recordant_console search_counts: SELECT".to_owned(),
         // Reads a row of the Security log until its copy is kept (W5.5).
         // And a permanent delete until it is in the ledger (W7.4).
         "recordant_copy deletions_due: DELETE,SELECT".to_owned(),
@@ -351,6 +353,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge projects: DELETE,SELECT".to_owned(),
         "recordant_purge roles: DELETE,SELECT".to_owned(),
         "recordant_purge saved_filters: DELETE,SELECT".to_owned(),
+        "recordant_purge search_counts: DELETE,SELECT".to_owned(),
         "recordant_purge security_copies_due: SELECT".to_owned(),
         // Only rows past their 2 years, by policy and trigger (W5.5, D-168).
         "recordant_purge security_log: DELETE".to_owned(),
@@ -361,6 +364,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge version_states: DELETE,SELECT".to_owned(),
         "recordant_purge version_texts: SELECT".to_owned(),
         "recordant_purge versions: DELETE,SELECT".to_owned(),
+        "recordant_search search_counts: INSERT,SELECT".to_owned(),
         // What the scan worker's jobs use (W3.5, D-189); where it is fewer
         // columns, they are in `the_worker_has_the_columns_its_jobs_use`.
         "recordant_worker activity_log: INSERT".to_owned(),
@@ -664,7 +668,27 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "page_texts.company_id: SELECT",
             "page_texts.page: SELECT",
             "page_texts.version_id: SELECT",
-            "page_texts.words: SELECT"
+            "page_texts.words: SELECT",
+            // Counts of searches alone (W4.7, D-205).
+            "search_counts.company_id: INSERT",
+            "search_counts.company_id: SELECT",
+            "search_counts.day: INSERT",
+            "search_counts.day: SELECT",
+            "search_counts.found_nothing: INSERT",
+            "search_counts.found_nothing: SELECT",
+            "search_counts.found_nothing: UPDATE",
+            "search_counts.over_1500_ms: INSERT",
+            "search_counts.over_1500_ms: SELECT",
+            "search_counts.over_1500_ms: UPDATE",
+            "search_counts.over_500_ms: INSERT",
+            "search_counts.over_500_ms: SELECT",
+            "search_counts.over_500_ms: UPDATE",
+            "search_counts.searches: INSERT",
+            "search_counts.searches: SELECT",
+            "search_counts.searches: UPDATE",
+            "search_counts.text_bytes: INSERT",
+            "search_counts.text_bytes: SELECT",
+            "search_counts.text_bytes: UPDATE"
         ]
     );
 
@@ -756,7 +780,15 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "roles.created_at: SELECT",
             "roles.id: INSERT,SELECT",
             "roles.name: INSERT,SELECT",
-            "roles.preset: INSERT"
+            "roles.preset: INSERT",
+            // How many searches a company made, and of what no word (W4.7).
+            "search_counts.company_id: SELECT",
+            "search_counts.day: SELECT",
+            "search_counts.found_nothing: SELECT",
+            "search_counts.over_1500_ms: SELECT",
+            "search_counts.over_500_ms: SELECT",
+            "search_counts.searches: SELECT",
+            "search_counts.text_bytes: SELECT"
         ]
     );
 
@@ -800,10 +832,15 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "console_create_company(character varying,text,text,text,text)",
             "console_invite_first_admin(character varying,character varying,text,text,text,bigint,timestamp with time zone,timestamp with time zone)",
             "console_resend_first_admin(character varying,text,bigint,timestamp with time zone,timestamp with time zone)",
+            // Counts alone, for our staff (W4.7, D-205).
+            "console_search_counts(date)",
             "console_set_company_status(character varying,text)",
             // The end of a contract, and everything of a company that left
             // once its 30 days are over (W7.3, D-200).
             "console_set_leaving(character varying,timestamp with time zone)",
+            // One search more today: a day, whether it found something, and how
+            // long it took; never its words.
+            "count_search(date,boolean,integer)",
             "delete_this_company()",
             // Keeping permanent deletes outside too (W7.4).
             "deletion_copied(character varying,character varying)",
@@ -820,6 +857,7 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "forget_old_security_rows()",
             "invitation_company(text)",
             "joined_numbers(text)",
+            "measure_text(date)",
             // Pure checks a CHECK and a trigger call as the app (W2.3).
             "names_are_tidy(text[],integer)",
             "page_with_most(character varying[],tsquery[])",

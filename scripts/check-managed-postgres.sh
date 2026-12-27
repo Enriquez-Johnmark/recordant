@@ -144,8 +144,8 @@ BEGIN
     END IF;
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
                WHERE p.proname LIKE 'console\_%' AND r.rolname <> 'recordant_console')
-       OR (SELECT count(*) FROM pg_proc WHERE proname LIKE 'console\_%') <> 8 THEN
-        RAISE EXCEPTION 'the eight console functions are not all owned by recordant_console';
+       OR (SELECT count(*) FROM pg_proc WHERE proname LIKE 'console\_%') <> 9 THEN
+        RAISE EXCEPTION 'the nine console functions are not all owned by recordant_console';
     END IF;
     IF (SELECT count(*) FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
         WHERE p.proname IN ('blank_payloads', 'purge_trashed_document', 'purge_trashed_version', 'delete_this_company')
@@ -158,9 +158,9 @@ BEGIN
         RAISE EXCEPTION 'the hash chain functions are not all owned by recordant_chain';
     END IF;
     IF (SELECT count(*) FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
-        WHERE p.proname IN ('documents_with', 'versions_with', 'words_are_in', 'page_with_most')
-          AND r.rolname = 'recordant_search') <> 4 THEN
-        RAISE EXCEPTION 'the functions that look words up are not all owned by recordant_search';
+        WHERE p.proname IN ('documents_with', 'versions_with', 'words_are_in', 'page_with_most', 'count_search', 'measure_text')
+          AND r.rolname = 'recordant_search') <> 6 THEN
+        RAISE EXCEPTION 'the functions of search are not all owned by recordant_search';
     END IF;
     IF (SELECT r.rolname FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
         WHERE p.proname = 'activity_people') IS DISTINCT FROM 'recordant_lookup' THEN

@@ -13,6 +13,7 @@ use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::models::User;
+use crate::search::watch;
 use crate::security::{self, Event};
 use crate::{invitations, leaving, reentry};
 
@@ -74,6 +75,16 @@ pub async fn companies(_staff: Authenticated<User>) -> laravel::Result<Page> {
     Ok(inertia::render(
         "console/Companies",
         props! { companies => companies },
+    ))
+}
+
+/// How search does (W4.7, D-205): counts alone, never what was looked for.
+pub async fn search(_staff: Authenticated<User>) -> laravel::Result<Page> {
+    let watched = watch::watched().await?;
+    let (enough, most_text) = (watch::ENOUGH, watch::MOST_TEXT);
+    Ok(inertia::render(
+        "console/Search",
+        props! { watched, enough, most_text },
     ))
 }
 

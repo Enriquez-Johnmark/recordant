@@ -66,8 +66,10 @@ log_directory = 'log'
 log_filename = 'plans'
 log_destination = 'jsonlog'
 log_file_mode = 0644
-# So that a page opened slowly shows whether a statement took the time.
+# So that a page opened slowly shows whether a statement took the time. As
+# on a real server, without the values in it (W4.7).
 log_min_duration_statement = 250
+log_parameter_max_length = 0
 CONF
 as_server "$bin/pg_ctl" -D "$server/data" -w -l "$server/start.log" start > /dev/null
 admin="postgres://admin@127.0.0.1:$port"
@@ -98,6 +100,8 @@ ask large -c "CHECKPOINT"
 sync
 took "ok: $documents Documents are in, with their Versions, files, uploads and log"
 
+# Before the plans are written: a real server never does that (W4.7).
+as_app large db:check-login > /dev/null || stop "the app is not using its own login, or the database's log keeps what people type"
 # From here on, the plan of every query the app runs, inside functions too.
 ask postgres -c "ALTER DATABASE large SET session_preload_libraries = 'auto_explain'" \
   -c "ALTER DATABASE large SET auto_explain.log_min_duration = 0" \
@@ -105,7 +109,6 @@ ask postgres -c "ALTER DATABASE large SET session_preload_libraries = 'auto_expl
   -c "ALTER DATABASE large SET auto_explain.log_timing = off" \
   -c "ALTER DATABASE large SET auto_explain.log_format = 'json'" \
   -c "ALTER DATABASE large SET auto_explain.log_nested_statements = on"
-as_app large db:check-login > /dev/null || stop "the app is not using its own login"
 export LARGE_WEB_PORT="${LARGE_WEB_PORT:-8099}"
 # Two connections, so a statement soon runs often enough for PostgreSQL to
 # try the one plan it keeps for any values, as it does on a busy server.

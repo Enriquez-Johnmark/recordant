@@ -311,6 +311,7 @@ pub fn routes(route: &mut Router) {
             // made (staff:create); 404 for everyone else.
             route.middleware(require_staff).group(|route| {
                 route.get("/console", console::companies);
+                route.get("/console/search", console::search);
                 route.post("/console/companies", console::create_company);
                 route.post("/console/companies/{company}/suspend", console::suspend);
                 route.post(

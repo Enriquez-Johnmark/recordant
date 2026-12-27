@@ -13,9 +13,11 @@
 //!   gives.
 //! - **What is typed is never kept (D-067).** It comes in the body of a
 //!   request, never in an address, and goes into no log, table or cache.
+//!   Only counts are (`watch`, W4.7).
 
 mod postgres;
 mod snippets;
+pub mod watch;
 mod words;
 
 use std::collections::HashMap;

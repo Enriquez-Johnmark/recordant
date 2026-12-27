@@ -263,7 +263,7 @@ async fn no_console_route_shows_document_content(app: Application) -> laravel::R
             (methods.join("|"), route.uri.clone())
         })
         .collect();
-    assert_eq!(routes.len(), 9, "console routes changed: {routes:?}");
+    assert_eq!(routes.len(), 10, "console routes changed: {routes:?}");
 
     for (method, uri) in &routes {
         let response = match (method.as_str(), uri.as_str()) {
@@ -271,6 +271,14 @@ async fn no_console_route_shows_document_content(app: Application) -> laravel::R
                 let page = app.get("/console").acting_as(&sam).await;
                 page.assert_ok();
                 // The page does show the companies, so "no content" means something.
+                page.assert_see(pair.a.name).assert_see(pair.b.name);
+                page
+            }
+            // How search does: counts, never what was searched for (W4.7).
+            ("GET", "/console/search") => {
+                app.command("search:measure").await.assert_successful();
+                let page = app.get("/console/search").acting_as(&sam).await;
+                page.assert_ok();
                 page.assert_see(pair.a.name).assert_see(pair.b.name);
                 page
             }

@@ -168,6 +168,8 @@ BEGIN
     FROM original_files WHERE company_id = company;
     INSERT INTO pages_read (company_id, month, pages)
     SELECT company, (date_trunc('month', now()) - k * interval '1 month')::date, 1000 FROM generate_series(0, 11) k;
+    INSERT INTO search_counts (company_id, day, searches, found_nothing, over_500_ms, over_1500_ms, text_bytes)
+    SELECT company, current_date - k, 200, 9, 6, 2, 1000000000 FROM generate_series(1, 400) k;
     -- Each Document is linked to a Contact, and one in three to a Project.
     INSERT INTO document_links (company_id, id, document_id, type_id, contact_id, project_id, created_by)
     SELECT company, new_ulid(), pg_temp.made('DC', base + n), t.id,

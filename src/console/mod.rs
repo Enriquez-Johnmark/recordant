@@ -10,6 +10,7 @@ pub mod fixity;
 pub mod production_settings;
 pub mod restore;
 pub mod retention;
+pub mod search;
 pub mod staff;
 pub mod storage_sweep;
 pub mod text;
@@ -73,6 +74,11 @@ fn schedule(schedule: &mut Schedule) {
     schedule
         .command("text:catch-up")
         .daily_at("20:40")
+        .on_one_runner();
+    // 04:55 in Manila (W4.7, D-205).
+    schedule
+        .command("search:measure")
+        .daily_at("20:55")
         .on_one_runner();
     // 08:05 in Manila (W7.3, D-200).
     schedule

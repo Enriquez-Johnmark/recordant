@@ -54,6 +54,7 @@ CRITICAL = {
     "src/search.rs": 95.0,
     "src/search/postgres.rs": 95.0,
     "src/search/snippets.rs": 95.0,
+    "src/search/watch.rs": 95.0,
     "src/search/words.rs": 95.0,
     "src/jobs/check_files.rs": 95.0,
     # The uncovered lines map errors from the TOTP and QR libraries that

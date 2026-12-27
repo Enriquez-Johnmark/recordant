@@ -905,6 +905,7 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Some(Ability::Admin),
     ),
     ("GET", "/console", Sweep::StaffOnly, None),
+    ("GET", "/console/search", Sweep::StaffOnly, None),
     ("POST", "/console/companies", Sweep::StaffOnly, None),
     (
         "POST",

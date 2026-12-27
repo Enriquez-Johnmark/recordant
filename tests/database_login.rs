@@ -3,7 +3,7 @@
 //! starts; these tests show what it accepts and what it refuses. The managed
 //! PostgreSQL check also runs it with a real recordant_app login.
 
-use app::console::database_login::{APP_ROLE, WORKER_ROLE, login_problems};
+use app::console::database_login::{APP_ROLE, WORKER_ROLE, log_problems, login_problems};
 use laravel::db;
 use laravel::testing::prelude::*;
 
@@ -105,6 +105,39 @@ async fn every_way_out_is_reported(_app: Application) -> laravel::Result<()> {
         login_problems("no_such_role", APP_ROLE).await?,
         ["does not exist", "is not recordant_app"]
     );
+
+    Ok(())
+}
+
+/// A database that keeps slow statements with their values would keep what
+/// people search for (W4.7, D-067).
+#[laravel::test]
+async fn a_database_that_keeps_what_people_type_is_named(_app: Application) -> laravel::Result<()> {
+    // As PostgreSQL comes, it keeps no slow statement.
+    assert_eq!(log_problems().await?, Vec::<String>::new());
+
+    db::query!("SELECT set_config('log_min_duration_statement', '1000', true)")
+        .select()
+        .await?;
+    let problems = log_problems().await?;
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].contains("set log_parameter_max_length to 0"));
+    // The statement alone holds no value.
+    db::query!("SELECT set_config('log_parameter_max_length', '0', true)")
+        .select()
+        .await?;
+    assert_eq!(log_problems().await?, Vec::<String>::new());
+
+    db::query!(
+        "SELECT set_config('log_parameter_max_length_on_error', '100', true),
+                set_config('auto_explain.log_min_duration', '0', true)"
+    )
+    .select()
+    .await?;
+    let problems = log_problems().await?;
+    assert_eq!(problems.len(), 2, "{problems:?}");
+    assert!(problems[0].contains("log_parameter_max_length_on_error"));
+    assert!(problems[1].contains("auto_explain"));
 
     Ok(())
 }

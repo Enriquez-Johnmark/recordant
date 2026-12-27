@@ -498,6 +498,8 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ("documents", &["words"]),
     // How much we read for it, which is on its settings page (D-097).
     ("pages_read", &["*"]),
+    // Ours: how often people searched, never for what (D-205).
+    ("search_counts", &["*"]),
     // Ours, not the company's: ids and event names alone (D-148).
     ("security_log", &["*"]),
     // Our own keys, and what would open an account.

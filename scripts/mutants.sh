@@ -49,6 +49,7 @@ jobs/read_version | reading reading_queue
 search        | search search_page properties
 search/postgres | search search_page
 search/snippets | search properties
+search/watch  | search_counts
 search/words  | search search_page properties
 jobs/scan_upload | quarantine uploads attaching new_versions signatures same_file
 jobs/clear_quarantine | quarantine

@@ -3,6 +3,8 @@
 //! addresses and no bookmark, and nothing is flashed to the session (D-067).
 //! Reloading the page empties it.
 
+use std::time::Instant;
+
 use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
@@ -12,7 +14,7 @@ use serde::Serialize;
 use crate::abilities::{self, Ability};
 use crate::access::{self, Level};
 use crate::models::User;
-use crate::search::{self, Asked, PER_PAGE, Postgres};
+use crate::search::{self, Asked, PER_PAGE, Postgres, watch};
 use crate::{contacts, document_types, projects, tenancy};
 
 /// The form. Everything is read as text, so that a value of the wrong kind
@@ -98,7 +100,11 @@ async fn page(session: &Session, user: i64, mut asked: Asked) -> laravel::Result
         asked.project = asked.project.filter(|_| project.is_some());
         let types = document_types::all(tx).await?;
         let folders = access::folders(tx, user, Level::View).await?;
+        let began = Instant::now();
         let answer = search::find(tx, &Postgres, user, asked, &types, &folders).await?;
+        if let Some(answer) = &answer {
+            watch::count(tx, answer, began.elapsed()).await?;
+        }
         let types: Vec<Offered> = types
             .into_iter()
             .map(|one| Offered {

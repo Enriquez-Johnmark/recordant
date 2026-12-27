@@ -150,8 +150,8 @@ Everything Recordant will do, from the first line of code to the final product, 
 | F4.16 | Type aliases | "OR" and "2307" become Document type filters; the page says so and offers to search for the word itself | D-023, D-066, D-204 |
 | F4.17 | Snippets | Built in our code from per-page text, with page numbers | R20 5.9, D-204 |
 | F4.18 | Filters and sorting | Document type, Folder, dates, amount, status; Contact and Project | D-071, D-204 |
-| F4.19 | Search privacy | No suggestions; search terms never stored; only daily counts | D-067 |
-| F4.20 | Search measurements | Time per search, zero-result rate, searchable-text size; watched for the move to a search engine (F16.1) | D-064 |
+| F4.19 | Search privacy | No suggestions; search terms never stored, in the database's own log either; only daily counts | D-067, D-205 |
+| F4.20 | Search measurements | How many searches were slow or found nothing, and searchable-text size, on a page of the staff console; watched for the move to a search engine (F16.1) | D-064, D-205 |
 | F4.21 | Search and leak test | Taglish, typos, identifier formats; a word only in a Confidential folder must look identical to a word that doesn't exist | D-068 |
 
 ## Stage 5 — Activity log and integrity

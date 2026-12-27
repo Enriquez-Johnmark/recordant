@@ -101,7 +101,7 @@ These come from decisions and are not repeated on each item.
 | 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Done: W1.1–W1.12 |
 | 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | Done: W2.1–W2.13 |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | In progress: open since 2026-12-23, on free tools (D-187). What needs real AWS storage, a separate server or staging waits |
-| 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | In progress (W4.1 to W4.6 are done, on free tools) |
+| 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | In progress (W4.1 to W4.7 are done, on free tools) |
 | 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1, W5.3, W5.4 and W5.5 are done, and W5.2 but for real storage) |
 | 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | Done 2026-12-27 (W6.1 to W6.4) |
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice, and W7.4) |
@@ -279,7 +279,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W4.4](#w44--search-port-and-postgresql-adapter) | Search port and PostgreSQL adapter | F4.13, F4.14 | W4.1, W2.7 | Done |
 | [W4.5](#w45--identifiers-and-type-aliases) | Identifiers and type aliases | F4.15, F4.16 | W4.4 | Done |
 | [W4.6](#w46--snippets-filters-and-sorting) | Snippets, filters and sorting | F4.17, F4.18 | W4.4 | Done |
-| [W4.7](#w47--search-privacy-and-measurements) | Search privacy and measurements | F4.19, F4.20 | W4.4 | Pending |
+| [W4.7](#w47--search-privacy-and-measurements) | Search privacy and measurements | F4.19, F4.20 | W4.4 | Done |
 | [W4.8](#w48--ocr-benchmark-and-search-and-leak-test) | OCR benchmark and search-and-leak test | F4.12, F4.21 | W4.3, W4.6, CT-10 | Pending |
 
 ### Stage 5 — Activity log and integrity
@@ -1420,17 +1420,19 @@ The reading engine is PaddleOCR, on our own servers (D-185, D-201). Docling join
 
 #### W4.7 — Search privacy and measurements
 
-**Status:** Pending · **Features:** F4.19, F4.20 · **Decisions:** D-064, D-067 · **Depends on:** W4.4
+**Status:** Done 2026-12-27 (D-205) · **Features:** F4.19, F4.20 · **Decisions:** D-064, D-067, D-205 · **Depends on:** W4.4
 
 **Objective:** Search terms are never kept, and search speed is watched.
 
 **Scope:** no suggestions; terms never stored or logged; only daily counts. Measured: time per search, zero-result rate, searchable-text size, compared against the D-064 triggers for moving to a search engine (W16.1).
 
 **Acceptance criteria**
-- [ ] A search for a unique test word leaves no trace of it in logs, database or metrics (test).
-- [ ] The measurements appear on an internal dashboard.
+- [x] A search for a unique test word leaves no trace of it in logs, database or metrics (`what_was_typed_is_in_no_table_and_no_log`, also when the search fails).
+- [x] The measurements appear on an internal dashboard: the staff console's Search page (`our_staff_see_how_search_does`).
 
-**Tests:** privacy test; metrics check.
+**Built:** counts per company and day, written by the database alone (`database/sql/0061_search_counts.sql`); the nightly `search:measure`; the Search page of the staff console; and `db:check-login` names a database whose own log would keep what people type.
+
+**Tests:** `tests/search_counts.rs`, `tests/database_login.rs`; `resources/js/lib/search-watch.test.ts`; `tests/browser/search-counts-flow.cjs`.
 
 #### W4.8 — OCR benchmark and search-and-leak test
 

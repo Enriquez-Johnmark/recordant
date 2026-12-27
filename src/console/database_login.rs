@@ -61,7 +61,42 @@ pub async fn login_problems(role: &str, wanted: &str) -> laravel::Result<Vec<Str
         .collect()
 }
 
-/// Check that this connection's database login is the restricted role.
+/// Whether the database would write what people type in its own log: with a
+/// slow statement it keeps the values, such as the words someone searched for
+/// (W4.7, D-067). It writes no slow statement unless told to, and leaves the
+/// values out with `log_parameter_max_length = 0`.
+///
+/// # Errors
+///
+/// Returns the query's error.
+pub async fn log_problems() -> laravel::Result<Vec<String>> {
+    let rows = db::query!(
+        "SELECT problem FROM (
+             SELECT 1 AS n, 'writes the values of statements in its log: set log_parameter_max_length to 0' AS problem
+             WHERE current_setting('log_parameter_max_length') <> '0'
+               AND (current_setting('log_min_duration_statement') <> '-1'
+                    OR current_setting('log_min_duration_sample') <> '-1'
+                    OR current_setting('log_transaction_sample_rate') <> '0'
+                    OR current_setting('log_duration') = 'on'
+                    OR current_setting('log_statement') <> 'none')
+             UNION ALL
+             SELECT 2, 'writes the values of failed statements in its log: set log_parameter_max_length_on_error to 0'
+             WHERE current_setting('log_parameter_max_length_on_error') <> '0'
+             UNION ALL
+             SELECT 3, 'writes plans in its log, which hold the values of statements: set auto_explain.log_min_duration to -1'
+             WHERE coalesce(current_setting('auto_explain.log_min_duration', true), '-1') <> '-1'
+         ) problems
+         ORDER BY n"
+    )
+    .select()
+    .await?;
+    rows.iter()
+        .map(|row| row.try_get::<String>("problem"))
+        .collect()
+}
+
+/// Check that this connection's database login is the restricted role, and
+/// that the database writes nobody's words in its log.
 #[command("db:check-login")]
 pub async fn check_login(
     /// Check the login of the scan worker instead of the web server's.
@@ -79,12 +114,16 @@ pub async fn check_login(
         .await?
         .unwrap_or_default();
     let problems = login_problems(&login, wanted).await?;
+    let logged = log_problems().await?;
+    for problem in &logged {
+        console.error(format!("The database {problem}."));
+    }
 
     if problems.is_empty() {
         console.success(format!(
             "The database login {login} is the restricted {name} role: no special powers, no other roles, owns nothing."
         ));
-        return Ok(0);
+        return Ok(u8::from(!logged.is_empty()));
     }
 
     for problem in &problems {
