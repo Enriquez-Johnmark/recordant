@@ -1,6 +1,7 @@
 # What the reader needs (W4.1, D-201), each file named by its fingerprint. The
-# three at the start of this line are chosen; the rest is what they need:
-# rapidocr==3.10.1 onnxruntime==1.32.0 pypdfium2==5.16.1
+# four in the next line are chosen; the rest is what they need. The last reads
+# QR codes and barcodes (W14.5, D-218).
+# rapidocr==3.10.1 onnxruntime==1.32.0 pypdfium2==5.16.1 zxing-cpp==3.2.2
 # Made anew with: pip-compile --generate-hashes --strip-extras --no-header --no-annotate
 certifi==2026.11.20 \
     --hash=sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f \
@@ -605,3 +606,29 @@ tqdm==4.70.2 \
 urllib3==2.8.1 \
     --hash=sha256:12e17a1ecf5a4b92c85b50e43c624b039033bf0ffadb98f77cd8e53fa57b0435 \
     --hash=sha256:e7d3300530d62cdca7358781619e2d9ec169098e948ec0a2c5bef45b652f6b95
+zxing-cpp==3.2.2 \
+    --hash=sha256:0900cf96c74979ca1359a9a704740a39c6a49955ffc36ea46eb42c69cd6716ec \
+    --hash=sha256:1424409725e2757c1eca2990e9854425f917448b840e579b4f74682868ea62ac \
+    --hash=sha256:336a92a726094af3755bf45a2c1e1df123675210661d13c3f6a66d5fe89f85f7 \
+    --hash=sha256:38d29f4fa4bdec620ac777fbc5fdc354f4dcbec8894b1cfcb584b6a847fc9738 \
+    --hash=sha256:3d04af63cc4b09fa9533130e805bd1aff9cc5057f2a664ea83e491e6fe92e309 \
+    --hash=sha256:3ee88cbfc8cb3373c93e22de0f3ab7c7ba591dee1aec8340752dc138d6398497 \
+    --hash=sha256:502b51f89772e382dc15a24e9b32940ed79eec1a338be66b38b01184b413ff80 \
+    --hash=sha256:53751d1c5c8b2b02bb6d681a7db42fead56e61e3206ddad823f763ed039f86ab \
+    --hash=sha256:54788ed1f06d6f9aedbd2bc43c3b1d49aba368248c02e3b769b4281e7b1def37 \
+    --hash=sha256:5bada888d68e3d6317ae118227aa4aa5d321c3a2d402fd745a02f7bb34403fb5 \
+    --hash=sha256:6ec6171bd14ba6cfa4b8d3ad97d1a06c165c659531ad7351a2860ce8bcf64914 \
+    --hash=sha256:740147d018fabcbe586a5ab12c15de705f978d9f125137c4b49666334275facb \
+    --hash=sha256:7b85e0b019df946db9d0020e866188ff4d9d0973496e2069449e01606040ad97 \
+    --hash=sha256:859637920334e347881d562dee33ae3737362e0623de71c1209f6e41acce372e \
+    --hash=sha256:90c9c43b053b8a9d2fb646be464ff69c3f57a86ba27e68aeb6f73227b003e13c \
+    --hash=sha256:a5fc5c94ffbe6d50dff72206803cc07d95da65a6689f4870be48dbf562af6d1d \
+    --hash=sha256:a77bc3f220a1146e4acdc5d3145c257f83af55bc7878634b36900640d082959e \
+    --hash=sha256:b78c9609f4ec3caeda0fd8d1ebe426915092b1918fc120a8b772f2033238006c \
+    --hash=sha256:be2fa49cf657774f0cf529280d32a053fc2da49c7ddda6521d22cf64355e412f \
+    --hash=sha256:be37dd0e99423eb3663a2599b90c492de773fec8a088afea1f9331f82f36d871 \
+    --hash=sha256:bf36676ab13f5c9f084ade185b9bdafd590f7a88eba9f3aec56f1c61483d303f \
+    --hash=sha256:c1af0751d3dd74d1a62da0801c876dea24b1bbbb990ba316b4fa68e57cc820db \
+    --hash=sha256:c6278d073d51d661f0ebee31cc418cbe63421da0227fe09ee291036ebe1882e6 \
+    --hash=sha256:c805d3bf81a90e5be6f1c22712758480801e55dd9c9c7e952f99ccd9a1201c6a \
+    --hash=sha256:eebc2d793d90f0a50d9d2c8a5a706acda725d5f7eb6ff9c4620a9dee55de0a18

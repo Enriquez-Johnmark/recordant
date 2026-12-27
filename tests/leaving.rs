@@ -440,6 +440,17 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
         .filter(|table| !still_changes.contains(table.as_str()))
         .collect();
     assert_eq!(refusing(a).await?, expected);
+    // Deleting was tried. Adding and changing are refused by the same trigger:
+    // 4, 8 and 16 stand for a row added, deleted and changed.
+    let whole: Option<String> = db::query!(
+        "SELECT string_agg(tgrelid::regclass::text, ' ') FROM pg_trigger
+         WHERE tgfoid = 'refuse_while_leaving'::regproc AND tgtype & 28 = 28 AND tgenabled = 'O'"
+    )
+    .scalar()
+    .await?;
+    let whole = whole.unwrap_or_default();
+    let whole: BTreeSet<String> = whole.split_whitespace().map(ToOwned::to_owned).collect();
+    assert_eq!(whole, expected);
     assert_eq!(refusing(b).await?, BTreeSet::new());
     let settings = async |company: Ulid| {
         tenancy::within(company, async |tx| {
@@ -775,6 +786,7 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
     db::query!("INSERT INTO searchable_copies (company_id, version_id) VALUES ({a}, {version})")
         .insert()
         .await?;
+    support::findings::found(a, version, Some("OR-1"), None).await?;
     db::query!("INSERT INTO pages_read (company_id, month, pages) VALUES ({a}, '2026-12-01', 1)")
         .insert()
         .await?;

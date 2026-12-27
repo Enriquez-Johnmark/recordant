@@ -7,6 +7,7 @@ pub mod antivirus;
 pub mod arriving;
 pub mod benchmark;
 pub mod cases;
+pub mod findings;
 pub mod folders;
 pub mod logs;
 pub mod passkey;

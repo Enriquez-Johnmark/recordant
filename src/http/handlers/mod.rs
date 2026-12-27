@@ -14,6 +14,7 @@ pub mod health;
 pub mod home;
 pub mod inbox;
 pub mod invitations;
+pub mod line_items;
 pub mod link_types;
 pub mod links;
 pub mod passkeys;

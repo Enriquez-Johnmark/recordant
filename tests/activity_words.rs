@@ -200,6 +200,16 @@ fn what_happens_to_a_document_is_one_plain_sentence() {
             json!({}),
             "Maria had the text of v2 read again",
         ),
+        (
+            "version.lines_confirmed",
+            json!({}),
+            "Maria confirmed the line items found in v2",
+        ),
+        (
+            "version.lines_refused",
+            json!({}),
+            "Maria refused the line items found in v2",
+        ),
         ("version.trashed", json!({}), "Maria moved v2 to Trash"),
         ("version.restored", json!({}), "Maria took v2 out of Trash"),
         ("document.viewed", Value::Null, "Maria viewed v2"),
@@ -208,6 +218,11 @@ fn what_happens_to_a_document_is_one_plain_sentence() {
             "document.copy_downloaded",
             Value::Null,
             "Maria downloaded the searchable copy of v2",
+        ),
+        (
+            "document.lines_downloaded",
+            Value::Null,
+            "Maria downloaded the line items of v2",
         ),
         (
             "document.evidence_packed",

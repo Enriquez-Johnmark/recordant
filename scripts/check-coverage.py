@@ -73,6 +73,10 @@ CRITICAL = {
     # Documents made from a template (W14.10).
     "src/templates.rs": 95.0,
     "src/templates/word.rs": 95.0,
+    # What codes and tables on a page say (W14.5).
+    "src/findings.rs": 95.0,
+    "src/findings/codes.rs": 95.0,
+    "src/findings/lines.rs": 95.0,
     "src/jobs/check_files.rs": 95.0,
     # The uncovered lines map errors from the TOTP and QR libraries that
     # cannot be triggered from outside; corrupt secrets are tested.

@@ -90,6 +90,11 @@ pub enum Task {
     Sheets { first: u32, last: u32 },
     /// The words on a photo, a JPEG, as one such part.
     ReadPhoto,
+    /// The QR codes and barcodes on pages of a PDF, and the words each page
+    /// has of its own with their places: each page a part, as JSON (W14.5).
+    PdfCodes { first: u32, last: u32 },
+    /// The QR codes and barcodes on a photo, a JPEG, as one such part.
+    PhotoCodes,
     /// The words of an email, as one such part.
     ReadEmail,
     /// The words of a Visio or draw.io file, each page one such part.
@@ -103,6 +108,8 @@ impl Task {
             Self::ReadPdf { .. }
             | Self::Sheets { .. }
             | Self::ReadPhoto
+            | Self::PdfCodes { .. }
+            | Self::PhotoCodes
             | Self::ReadEmail
             | Self::ReadDiagram => &tools.reader_image,
             _ => &tools.image,
@@ -152,6 +159,8 @@ impl Task {
             Self::ReadPdf { first, last } => read(&format!("pdf {first} {last}")),
             Self::Sheets { first, last } => read(&format!("sheets {first} {last}")),
             Self::ReadPhoto => read("picture"),
+            Self::PdfCodes { first, last } => read(&format!("codes {first} {last}")),
+            Self::PhotoCodes => read("codes"),
             Self::ReadEmail => read("email"),
             Self::ReadDiagram => read("diagram"),
         }

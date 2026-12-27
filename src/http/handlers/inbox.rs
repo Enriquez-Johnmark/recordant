@@ -25,6 +25,7 @@ use crate::access::{self, Level};
 use crate::activity::{self, Event};
 use crate::details::{self, PaperOriginal};
 use crate::duplicates::{self, Copies};
+use crate::findings::{self, ForFiling};
 use crate::links::{self, Chosen, To};
 use crate::models::User;
 use crate::sensitivity::{self, Sensitivity};
@@ -87,6 +88,8 @@ struct Shown {
     item: InboxItem,
     #[serde(flatten)]
     copies: Copies,
+    /// The number in a code on it, which the filing form starts with (W14.5).
+    found: ForFiling,
 }
 
 #[laravel::query]
@@ -306,8 +309,12 @@ pub async fn show(
 
     // The same file in Recordant already, where they may know of it (W3.8).
     let documents: Vec<Ulid> = items.iter().filter_map(|item| item.document_id).collect();
-    let mut same = tenancy::within(company, async |tx| {
-        duplicates::of_items(tx, user.id, &documents).await
+    let versions: Vec<Ulid> = items.iter().filter_map(|item| item.version_id).collect();
+    let (mut same, mut found) = tenancy::within(company, async |tx| {
+        Ok((
+            duplicates::of_items(tx, user.id, &documents).await?,
+            findings::of_items(tx, &versions).await?,
+        ))
     })
     .await?;
     let items: Vec<Shown> = items
@@ -316,6 +323,10 @@ pub async fn show(
             copies: item
                 .document_id
                 .and_then(|id| same.remove(&id))
+                .unwrap_or_default(),
+            found: item
+                .version_id
+                .and_then(|id| found.remove(&id))
                 .unwrap_or_default(),
             item,
         })

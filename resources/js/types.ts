@@ -1,3 +1,4 @@
+import type { FoundReference } from '@/lib/findings';
 import type { SameFile } from '@/lib/same-file';
 
 export type User = { id: number; name: string; email: string; is_staff: boolean };
@@ -52,6 +53,8 @@ export type InboxItem = {
     hard_to_read: boolean;
     /** How many more there are than `same` lists. */
     same_more: number;
+    /** The number in a code on it (W14.5), and whether it is still to be looked for. */
+    found: { reference: FoundReference | null; coming: boolean };
 };
 
 /** Why a file could not be checked completely (W3.3, D-193); null for one that was. */

@@ -4,6 +4,8 @@ nothing. src/tools.rs says what to run:
     read.py picture            a photo or a page as a JPEG
     read.py pdf FIRST LAST     pages of a PDF, as pictures of them
     read.py sheets FIRST LAST  pages of a PDF, as they look (see `sheets`)
+    read.py codes              the codes on a photo (see `codes`)
+    read.py codes FIRST LAST   those on pages of a PDF
     read.py email              the words of an email
     read.py diagram            the words of a Visio (.vsdx) or draw.io file
 
@@ -212,28 +214,99 @@ def grey(picture):
 
 
 def own_places(sheet, width, height):
-    """The words a page has of its own, a line or a part of one at a time."""
+    """The words a page has of its own, a line or a part of one at a time.
+    They are put together from the letters, each where it stands: what pdfium
+    calls a part of a line is a letter or two where they are set close."""
+    import math
+
+    import pypdfium2.raw as raw
+    from ctypes import byref
+
     words, unit = sheet.get_textpage(), 10_000 / max(width, 1)
-    said, left = [], MOST
     turned = sheet.get_rotation()
-    left_edge, foot, _, _ = sheet.get_cropbox()
-    for index in range(words.count_rects()):
-        low_x, low_y, high_x, high_y = words.get_rect(index)
-        text = " ".join(words.get_text_bounded(low_x, low_y, high_x, high_y).replace("\x00", "").split())
-        left -= len(text)
-        if not text or left < 0:
+    left_edge, foot_edge, _, _ = sheet.get_cropbox()
+    said, now, left = [], None, MOST
+
+    def seen(x, y):
+        """From the PDF's own corner, below, to the one people see."""
+        x, y = x - left_edge, y - foot_edge
+        return {0: (x, height - y), 90: (y, x), 180: (width - x, y), 270: (width - y, height - x)}[turned]
+
+    def end():
+        text = "".join(now["text"]).encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+        text = " ".join(text.split())
+        if text:
+            cos, sin = math.cos(math.radians(now["way"])), math.sin(math.radians(now["way"]))
+            x = now["from"] * cos - now["foot"] * sin
+            y = now["from"] * sin + now["foot"] * cos
+            long, tall = now["to"] - now["from"], now["foot"] - now["top"]
+            said.append([text, *(round(part * unit) for part in (x, y)), now["way"], round(long * unit), round(tall * unit)])
+
+    for index in range(min(words.count_chars(), MOST)):
+        code = raw.FPDFText_GetUnicode(words, index)
+        # A hyphen at the end of a line is a 2 to pdfium.
+        letter = "-" if code == 2 else chr(code)
+        if code == 0 or letter in "\r\n":
             continue
-        # From the PDF's own corner, below, to the one people see.
-        low_x, high_x, low_y, high_y = low_x - left_edge, high_x - left_edge, low_y - foot, high_y - foot
-        long, tall = high_x - low_x, high_y - low_y
-        x, y = {
-            0: (low_x, height - low_y),
-            90: (low_y, low_x),
-            180: (width - low_x, low_y),
-            270: (width - low_y, height - low_x),
-        }[turned]
-        said.append([text, *(round(part * unit) for part in (x, y)), turned, round(long * unit), round(tall * unit)])
+        if letter.isspace():
+            if now:
+                now["text"].append(" ")
+            continue
+        box = raw.FS_RECTF()
+        if not raw.FPDFText_GetLooseCharBox(words, index, byref(box)):
+            continue
+        way = round(turned - math.degrees(raw.FPDFText_GetCharAngle(words, index)), 1) % 360
+        cos, sin = math.cos(math.radians(way)), math.sin(math.radians(way))
+        corners = [seen(x, y) for x in (box.left, box.right) for y in (box.bottom, box.top)]
+        along = [x * cos + y * sin for x, y in corners]
+        across = [y * cos - x * sin for x, y in corners]
+        start, stop, top, foot = min(along), max(along), min(across), max(across)
+        tall = max(foot - top, 0.01)
+        # The same line, and no further away than two spaces.
+        goes_on = now and now["way"] == way and abs(now["foot"] - foot) < tall / 2 and -tall / 2 < start - now["to"] < tall / 2
+        if not goes_on:
+            if now:
+                end()
+            now = {"text": [], "way": way, "from": start, "to": stop, "top": top, "foot": foot}
+        now["text"].append(letter)
+        now["to"], now["top"], now["foot"] = max(now["to"], stop), min(now["top"], top), max(now["foot"], foot)
+    if now:
+        end()
     return said
+
+
+def codes(first=None, last=None):
+    """The QR codes and barcodes of each page, one file for each (W14.5,
+    D-218): {"codes": [["square", "OR-2026-0042"]], "places": [...]}, a
+    "square" or a "bars" code with what it holds. `places` are the words the
+    page has of its own, where a table is looked for. The barcodes of goods
+    are not asked for: they say nothing of the Document."""
+    if first is None:
+        import cv2
+
+        return found(1, cv2.imread(FILE, cv2.IMREAD_GRAYSCALE), [])
+    import pypdfium2
+
+    document = pypdfium2.PdfDocument(FILE)
+    for number in range(first, last + 1):
+        sheet = document[number - 1]
+        width, height = sheet.get_size()
+        scale = min(DOTS / 72, LONGEST / max(width, height, 1))
+        picture = sheet.render(scale=scale, grayscale=True).to_numpy()
+        found(number, picture, own_places(sheet, width, height))
+
+
+def found(number, picture, places):
+    import zxingcpp
+
+    kind = zxingcpp.BarcodeFormat
+    square = {kind.QRCode, kind.MicroQRCode, kind.RMQRCode, kind.DataMatrix, kind.PDF417, kind.Aztec}
+    bars = {kind.Code128, kind.Code39, kind.Code93}
+    said = []
+    for one in zxingcpp.read_barcodes(picture, formats=[*square, *bars])[:20]:
+        said.append(["square" if one.symbology in square else "bars", one.text.replace("\x00", "")[:4000]])
+    content = json.dumps({"codes": said, "places": places}, ensure_ascii=False)
+    (OUT / f"{number:06}").write_text(content, encoding="utf-8", errors="replace")
 
 
 def plain(markup):
@@ -287,4 +360,4 @@ def drawio():
 
 if __name__ == "__main__":
     what, *pages = sys.argv[1:]
-    {"picture": picture, "pdf": pdf, "sheets": sheets, "email": mail, "diagram": diagram}[what](*map(int, pages))
+    {"picture": picture, "pdf": pdf, "sheets": sheets, "codes": codes, "email": mail, "diagram": diagram}[what](*map(int, pages))

@@ -345,6 +345,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("upload_templates", "DELETE,INSERT,SELECT"),
         ("uploads", rw),
         ("users", rw),
+        // What the worker found on its pages; the app answers for someone
+        // (W14.5, D-218).
+        ("version_findings", "SELECT"),
         // A Version's state: added as a Draft with each Version, then moved
         // only through its state and label columns, never deleted (W2.2, D-150).
         ("version_states", "INSERT,SELECT"),
@@ -408,6 +411,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge upload_attachments: DELETE,SELECT".to_owned(),
         "recordant_purge upload_templates: DELETE,SELECT".to_owned(),
         "recordant_purge uploads: DELETE,SELECT".to_owned(),
+        "recordant_purge version_findings: SELECT".to_owned(),
         "recordant_purge version_states: DELETE,SELECT".to_owned(),
         "recordant_purge version_texts: SELECT".to_owned(),
         "recordant_purge versions: DELETE,SELECT".to_owned(),
@@ -439,6 +443,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_worker upload_templates: DELETE,SELECT".to_owned(),
         // It clears away what nobody finished sending (W3.3).
         "recordant_worker uploads: DELETE,SELECT".to_owned(),
+        // The codes and lines it finds on a page (W14.5).
+        "recordant_worker version_findings: INSERT,SELECT".to_owned(),
         "recordant_worker version_states: INSERT,SELECT".to_owned(),
         "recordant_worker version_texts: INSERT,SELECT".to_owned(),
         "recordant_worker versions: INSERT,SELECT".to_owned(),
@@ -482,8 +488,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     // (W4.3).
     let text_columns = strings(
         "SELECT privilege_type || ' ' || table_name || '.' || column_name AS v FROM information_schema.column_privileges
-         WHERE grantee = 'recordant_app' AND table_name IN ('version_texts', 'page_texts', 'page_places', 'searchable_copies')
-           AND NOT (table_name = 'searchable_copies' AND privilege_type <> 'UPDATE')
+         WHERE grantee = 'recordant_app' AND table_name IN ('version_texts', 'page_texts', 'page_places', 'searchable_copies', 'version_findings')
+           AND NOT (table_name IN ('searchable_copies', 'version_findings') AND privilege_type <> 'UPDATE')
          ORDER BY 1",
     )
     .await?;
@@ -507,6 +513,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "SELECT version_texts.updated_at",
             "SELECT version_texts.version_id",
             "UPDATE searchable_copies.state",
+            "UPDATE version_findings.decided_at",
+            "UPDATE version_findings.decided_by",
+            "UPDATE version_findings.lines_state",
             "UPDATE version_texts.asked_at",
         ]
     );
@@ -1041,6 +1050,7 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "searchable_copies UPDATE: state,text_of",
             "server_reports UPDATE: clock_off,disk_used,reported_at",
             "uploads UPDATE: accepted_by,cleared_at,document_id,held_for,reject_reason,released_at,sha256,size_bytes,status,updated_at,virus",
+            "version_findings UPDATE: decided_at,decided_by,lines,lines_state,reference,reference_page,reference_square,text_of",
             "version_states UPDATE: changed_at,state",
             "version_texts UPDATE: asked_at,pages,pages_done,reason,state,updated_at",
         ]

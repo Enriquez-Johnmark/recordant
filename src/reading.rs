@@ -30,7 +30,7 @@ use crate::jobs::ReadVersion;
 use crate::pdfa::Piece;
 use crate::storage::{Storage, s3_error};
 use crate::tools::{self, Ending, Task, Tools};
-use crate::{formats, tenancy, versions};
+use crate::{findings, formats, tenancy, versions};
 
 /// A page with fewer letters and digits of its own than this is read as a
 /// picture too: a scan often has only the name of the scanner's app.
@@ -650,6 +650,124 @@ fn pieces(places: Vec<Place>) -> Vec<Piece> {
             height,
         })
         .collect()
+}
+
+/// A file whose text was read, which nobody looked at since for codes and
+/// line items (W14.5).
+#[derive(db::FromRow)]
+pub(crate) struct ToLookAt {
+    pub version_id: Ulid,
+    pub storage_key: String,
+    pub sha256: String,
+    media_type: String,
+    pub pages: i32,
+    pub pages_done: i32,
+    /// When its text was read, in microseconds since 1970.
+    pub read_at: i64,
+}
+
+impl ToLookAt {
+    /// How it is looked at.
+    pub fn how(&self) -> How {
+        how(&self.media_type).unwrap_or(How::Pdf)
+    }
+}
+
+/// `version`, or every Version of the company, when it is still to be looked
+/// at: not one nobody could check (D-193) or that is damaged (D-196).
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn to_look_at(
+    tx: &mut Transaction<'_>,
+    version: Option<Ulid>,
+) -> laravel::Result<Vec<ToLookAt>> {
+    let mut found = db::query!(
+        tx,
+        "SELECT t.version_id, o.storage_key, o.sha256, o.media_type, t.pages, t.pages_done,
+                (extract(epoch FROM t.updated_at) * 1000000)::bigint AS read_at
+         FROM version_texts t
+         JOIN original_files o ON o.company_id = t.company_id AND o.version_id = t.version_id
+         LEFT JOIN version_findings f ON f.company_id = t.company_id AND f.version_id = t.version_id
+         WHERE ({version}::varchar IS NULL OR t.version_id = {version})
+           AND t.state = 'read' AND t.asked_at IS NULL AND t.pages_done > 0
+           AND o.unchecked IS NULL AND file_is_sound(o.company_id, o.version_id)
+           AND f.text_of IS DISTINCT FROM t.updated_at
+         ORDER BY t.version_id DESC"
+    )
+    .select_as::<ToLookAt>()
+    .await?;
+    found.retain(|one| findings::looked_at(&one.media_type).is_some());
+    Ok(found)
+}
+
+/// What is on a page besides its text.
+#[derive(Debug, Default, Deserialize)]
+pub(crate) struct OnPage {
+    /// The kind of each code and what it holds, as `read.py codes` says.
+    pub codes: Vec<(String, String)>,
+    /// Where the words stand.
+    pub places: Vec<Place>,
+}
+
+/// What is on the first `many` pages of `file` (W14.5). A page that cannot
+/// be looked at has what was read of it before, or nothing.
+///
+/// # Errors
+///
+/// Returns the database's error, or that no container can be started here.
+pub(crate) async fn on_pages(
+    tools: &Tools,
+    (company, version): (Ulid, Ulid),
+    how: How,
+    file: &Path,
+    folder: &Path,
+    many: u32,
+) -> laravel::Result<Vec<OnPage>> {
+    let mut read = read_places(company, version, (1, many)).await?;
+    let mut pages: Vec<OnPage> = Vec::new();
+    let said = |parts: &Parts, part| Some(serde_json::from_str(&parts.text(part)?).ok()?);
+    let together = Task::PdfCodes {
+        first: 1,
+        last: many,
+    };
+    let together = match how {
+        How::Photo => None,
+        _ => run(tools, together, file, folder).await?.ok(),
+    };
+    for page in 1..=many {
+        let part = usize::try_from(page)?;
+        let on = if how == How::Photo {
+            // The very picture that was read.
+            let task = Task::Photo {
+                page: page - 1,
+                size: PHOTO,
+            };
+            match run(tools, task, file, folder).await? {
+                Ok(jpeg) => run(tools, Task::PhotoCodes, &jpeg.path(1), folder).await?,
+                Err(ending) => Err(ending),
+            }
+            .ok()
+            .and_then(|parts| said(&parts, 1))
+        } else if let Some(together) = &together {
+            said(together, part)
+        } else {
+            // One bad page does not take the others along.
+            let alone = Task::PdfCodes {
+                first: page,
+                last: page,
+            };
+            let alone = run(tools, alone, file, folder).await?;
+            alone.ok().and_then(|parts| said(&parts, 1))
+        };
+        let mut on: OnPage = on.unwrap_or_default();
+        if let Some(places) = read.remove(&page) {
+            on.places = places;
+        }
+        pages.push(on);
+    }
+    Ok(pages)
 }
 
 #[derive(db::FromRow)]

@@ -173,6 +173,11 @@ BEGIN
     SELECT company, version_id, 1, (SELECT jsonb_agg(jsonb_build_array('The lease between both parties', 800, 300 * line, 0, 7000, 180)) FROM generate_series(1, 40) line)
     FROM original_files WHERE company_id = company;
     INSERT INTO searchable_copies (company_id, version_id) SELECT company, version_id FROM original_files WHERE company_id = company;
+    -- The number in a code, and three lines, on each of them (W14.5).
+    INSERT INTO version_findings (company_id, version_id, text_of, reference, reference_page, reference_square, lines, lines_state)
+    SELECT company, version_id, now(), 'SI-' || filename, 1, true,
+           '{"page": 1, "columns": ["Qty", "Description", "Amount"], "amounts": 2, "rows": [["1", "Rice", "10.00"], ["2", "Oil", "20.00"], ["3", "Salt", "30.00"]], "off": [], "total": ["Total", "60.00"], "adds_up": true, "more": false}', 'proposed'
+    FROM original_files WHERE company_id = company;
     INSERT INTO pages_read (company_id, month, pages)
     SELECT company, (date_trunc('month', now()) - k * interval '1 month')::date, 1000 FROM generate_series(0, 11) k;
     INSERT INTO search_counts (company_id, day, searches, found_nothing, over_500_ms, over_1500_ms, text_bytes)

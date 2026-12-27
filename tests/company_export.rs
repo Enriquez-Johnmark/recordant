@@ -389,9 +389,42 @@ async fn every_list_is_exact_and_holds_nothing_of_another_company(
     )
     .insert()
     .await?;
+    // Line items someone confirmed, and some that nobody did (W14.5).
+    let lines = support::findings::lines();
+    let [confirmed, proposed] = [pair.a.versions[0], pair.a.versions[1]];
+    for version in [confirmed, proposed] {
+        support::findings::found(a, version, Some("OR-1"), Some(&lines)).await?;
+    }
+    db::query!(
+        "UPDATE version_findings SET lines_state = 'confirmed', decided_by = {maria}, decided_at = now()
+         WHERE version_id = {confirmed}"
+    )
+    .update()
+    .await?;
     let folder = TempDir::new()?;
     let folder = folder.path();
     lists_of_a(&pair, folder).await?;
+
+    let items = list(folder, "line_items");
+    assert_eq!(items.len(), 12, "three lines of four cells");
+    assert!(items.iter().all(|row| {
+        row["version_id"] == json!(confirmed) && row["confirmed_by"] == json!(maria)
+    }));
+    let cell = &items[5];
+    let place = [
+        &cell["line"],
+        &cell["column"],
+        &cell["heading"],
+        &cell["cell"],
+    ];
+    let expected = [
+        json!(2),
+        json!(2),
+        json!("Particulars"),
+        json!("=Cooking oil"),
+    ];
+    assert_eq!(place, expected.each_ref());
+    assert!(text(folder, "lists/line_items.csv").contains("\"'=Cooking oil\""));
 
     let documents = list(folder, "documents");
     let row = documents
@@ -498,6 +531,18 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ("page_texts", &["*"]),
     ("page_places", &["*"]),
     ("searchable_copies", &["*"]),
+    // What a code or a table says is only proposed (W14.5): a number someone
+    // took is in the details, and lines are here once confirmed.
+    (
+        "version_findings",
+        &[
+            "text_of",
+            "reference",
+            "reference_page",
+            "reference_square",
+            "lines_state",
+        ],
+    ),
     // The words of what is in the export already, for search (D-204).
     ("documents", &["words"]),
     ("contacts", &["words"]),
@@ -543,12 +588,26 @@ const NAMED: &[(&str, &str, &str, &str)] = &[
     ),
     ("original_files", "version_id", "versions", "id"),
     ("version_states", "version_id", "versions", "id"),
+    ("version_findings", "lines", "line_items", "cell"),
+    (
+        "version_findings",
+        "decided_by",
+        "line_items",
+        "confirmed_by",
+    ),
+    (
+        "version_findings",
+        "decided_at",
+        "line_items",
+        "confirmed_at",
+    ),
 ];
 
 fn list_of(table: &str) -> &str {
     match table {
         "memberships" => "people",
         "original_files" | "version_states" => "versions",
+        "version_findings" => "line_items",
         "activity_log" | "activity_chain" | "activity_payloads" => "activity",
         other => other,
     }

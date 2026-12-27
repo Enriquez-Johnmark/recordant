@@ -101,6 +101,7 @@ The lines nothing crosses unchecked: browser to app; app to database, as `record
 | A list of our storage gets out | Names are random and say nothing of a company or a file | `a_name_in_storage_says_nothing` |
 | Copies left after an erasure | Every stored copy goes, of Versions deleted before too. One that another Document uses as well stays, and the admin reads so first | `what_is_erased_leaves_no_copy`, `an_admin_reads_that_a_copy_stays` |
 | Someone sends a file to find out whether the company has it | Nothing is said of a Document they cannot open, in any way they are answered. A second copy is stored a moment faster, which we accept: they would need the exact file | `a_duplicate_out_of_sight_changes_nothing` |
+| A QR code or a table on a page that says something false, or leads somewhere | An address in a code is never opened or shown. What a page says is only proposed, and recorded when someone who can change the Document takes it | `a_code_is_a_reference_only_when_it_says_so`, `only_what_was_confirmed_is_shown_to_everyone` |
 | A signed PDF broken by us | It is never rewritten | `tests/signatures.rs` |
 
 ### Our side

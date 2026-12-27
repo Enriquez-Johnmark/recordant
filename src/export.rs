@@ -290,6 +290,18 @@ pub const LISTS: &[(&str, &[&str])] = &[
     ),
     ("fixity_checks", &["version_id", "checked_at", "outcome"]),
     (
+        "line_items",
+        &[
+            "version_id",
+            "line",
+            "column",
+            "heading",
+            "cell",
+            "confirmed_by",
+            "confirmed_at",
+        ],
+    ),
+    (
         "document_links",
         &[
             "id",
@@ -407,6 +419,13 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
              ORDER BY v.document_id, v.number) x
          UNION ALL SELECT 'fixity_checks', row_to_json(x)::text, NULL FROM (
              SELECT version_id, checked_at, outcome FROM fixity_checks ORDER BY version_id, checked_at) x
+         UNION ALL SELECT 'line_items', row_to_json(x)::text, NULL FROM (
+             SELECT f.version_id, l.line, c.position AS \"column\", f.lines #>> ARRAY['columns', (c.position - 1)::text] AS heading,
+                    c.cell, f.decided_by AS confirmed_by, f.decided_at AS confirmed_at
+             FROM version_findings f
+             CROSS JOIN LATERAL jsonb_array_elements(f.lines -> 'rows') WITH ORDINALITY AS l (cells, line)
+             CROSS JOIN LATERAL jsonb_array_elements_text(l.cells) WITH ORDINALITY AS c (cell, position)
+             WHERE f.lines_state = 'confirmed' ORDER BY f.version_id, l.line, c.position) x
          UNION ALL SELECT 'document_links', row_to_json(x)::text, NULL FROM (
              SELECT id, document_id, type_id, contact_id, project_id, created_by, created_at
              FROM document_links ORDER BY id) x

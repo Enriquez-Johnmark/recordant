@@ -1,6 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import { CheckCircle2, Fingerprint, ShieldQuestion, Signature } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { AmountInput } from '@/components/amount-input';
 import { DateDetail } from '@/components/date-detail';
 import { FilingLinks } from '@/components/document-links';
@@ -16,6 +16,7 @@ import { useProjectWord } from '@/components/project-parts';
 import { SameFileNotice } from '@/components/same-file-notice';
 import { TypeFields } from '@/components/type-fields';
 import { TypePicker } from '@/components/type-picker';
+import { codeOn } from '@/lib/findings';
 import { formatSize } from '@/lib/format';
 import type { ChosenLink, LinkType } from '@/lib/links';
 import { signatureLine } from '@/lib/signatures';
@@ -46,7 +47,7 @@ export function FilingPanel({ item, types, linkTypes, folders, suggested }: { it
         document_type: '',
         file_as: 'official' as 'official' | 'draft',
         title: titleFromName,
-        reference: '',
+        reference: item.found.reference?.number ?? '',
         document_date: '',
         amount: '',
         currency: 'PHP',
@@ -65,6 +66,16 @@ export function FilingPanel({ item, types, linkTypes, folders, suggested }: { it
     });
     // What the person chose themselves, which nothing changes for them (D-157).
     const [byHand, setByHand] = useState({ sensitivity: false, folder: false });
+    // The number in a code (W14.5, D-218), which may come after the form is
+    // open: it takes an empty field nobody touched, and nothing else.
+    const { reference } = item.found;
+    const [typedReference, setTypedReference] = useState(false);
+    const { setData } = form;
+    const number = reference?.number;
+    useEffect(() => {
+        if (number !== undefined && !typedReference) setData('reference', number);
+    }, [number, typedReference, setData]);
+    const fromCode = reference !== null && form.data.reference === reference.number;
     const chosen = types.find((t) => t.id === form.data.document_type) ?? null;
     const label = form.data.sensitivity;
     const isSuggested = !byHand.folder && label !== '' && form.data.folder !== '' && suggested[label] === form.data.folder;
@@ -164,7 +175,12 @@ export function FilingPanel({ item, types, linkTypes, folders, suggested }: { it
                     <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-2">
                             <Label htmlFor="reference">Reference no.</Label>
-                            <Input id="reference" value={form.data.reference} maxLength={255} aria-invalid={!!form.errors.reference || undefined} onChange={(e) => form.setData('reference', e.target.value)} />
+                            <Input id="reference" value={form.data.reference} maxLength={255} aria-invalid={!!form.errors.reference || undefined} aria-describedby={fromCode ? 'reference-hint' : undefined}
+                                onChange={(e) => {
+                                    setTypedReference(true);
+                                    form.setData('reference', e.target.value);
+                                }} />
+                            {fromCode && !form.errors.reference && <p id="reference-hint" className="text-xs text-muted-foreground">From {codeOn(reference)}. Check it.</p>}
                             <FieldError message={form.errors.reference} />
                         </div>
                         <DateDetail id="document_date" label="Document date" value={form.data.document_date} error={form.errors.document_date} onChange={(v) => form.setData('document_date', v)} />

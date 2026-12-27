@@ -4,9 +4,9 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     account, activity, auth, authenticator, company_export, company_settings, console, contacts,
-    document_types, documents, folders, home, inbox, invitations, link_types, links, passkeys,
-    passwords, people, personal_data, projects, reentry, relations, roles, saved_filters, scanning,
-    search, switching, templates, trash, uploads, usage, verification, versions,
+    document_types, documents, folders, home, inbox, invitations, line_items, link_types, links,
+    passkeys, passwords, people, personal_data, projects, reentry, relations, roles, saved_filters,
+    scanning, search, switching, templates, trash, uploads, usage, verification, versions,
 };
 use crate::http::middleware::{
     end_long_sessions, read_only_while_leaving, refuse_other_companies_tabs, require_staff,
@@ -261,6 +261,16 @@ pub fn routes(route: &mut Router) {
                     route.get(
                         "/documents/{document}/versions/{number}/searchable-copy/download",
                         versions::download_copy,
+                    );
+                    // Its line items (W14.5, D-218): Contribute answers for
+                    // them, and those confirmed can be downloaded.
+                    route.post(
+                        "/documents/{document}/versions/{number}/line-items",
+                        line_items::answer,
+                    );
+                    route.get(
+                        "/documents/{document}/versions/{number}/line-items/download",
+                        line_items::download,
                     );
                     // The evidence pack (W11.5, D-214), for whoever manages the
                     // Folder with a role that downloads and exports. The first

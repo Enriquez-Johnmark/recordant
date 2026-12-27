@@ -10,7 +10,9 @@ import { Fragment, type ReactNode, useCallback, useRef } from 'react';
 import { EntryPanel } from '@/components/entry-panel';
 import { DetailsForm, MoveForm } from '@/components/document-forms';
 import { LinkForm, LinkList } from '@/components/document-links';
+import { UseReference } from '@/components/found-reference';
 import { InPlace, useOneOpen } from '@/components/in-place';
+import { LineItems } from '@/components/line-items';
 import { OnTheWay, useNewVersion, VersionInput } from '@/components/new-version';
 import { useProjectWord } from '@/components/project-parts';
 import { RelatedList, RelateForm } from '@/components/related-documents';
@@ -37,6 +39,7 @@ import {
     waitingDraft,
     whoName,
 } from '@/lib/document-page';
+import type { Found, FoundReference } from '@/lib/findings';
 import { folderUrl, type Reason } from '@/lib/folders';
 import { formatAmount, formatDate, formatDay } from '@/lib/format';
 import type { DocumentLink, LinkType } from '@/lib/links';
@@ -63,13 +66,15 @@ type Props = {
     link_types?: LinkType[];
     /** It has places to fill, and they may use it (W14.10). */
     template: boolean;
+    /** The number in a code, from Contribute, and line items (W14.5). */
+    found: Found;
     /** Only with Manage. */
     everyone?: Everyone;
     /** Their own new Versions on the way; from Contribute, as `types`. */
     arriving?: Arriving[];
 };
 
-export default function Show({ document, folder, versions, types, activity, targets, why, related, links, link_types, template, everyone, arriving }: Props) {
+export default function Show({ document, folder, versions, types, activity, targets, why, related, links, link_types, template, found, everyone, arriving }: Props) {
     const { many } = useProjectWord();
     const heading = useRef<HTMLHeadingElement>(null);
     const { open, toggle, close } = useOneOpen<OpenForm>(useCallback(() => heading.current, []));
@@ -149,13 +154,13 @@ export default function Show({ document, folder, versions, types, activity, targ
                 )}
             </output>
 
-            <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
+            <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_auto_1fr]">
                 {'all' in versions ? <AllVersions document={document.document} versions={versions.all} official={official?.number ?? null} onTheWay={arriving && <OnTheWay sending={sending} sent={sent} arriving={arriving} />}>{(version) => (
                     <VersionActions document={document.document} version={version} official={official?.number ?? null} issueStatuses={types?.find((type) => type.id === document.type_id)?.issue_statuses ?? []}
                         main={version.id === waiting?.id} open={open} onToggle={toggle} onClose={close} />
                 )}</AllVersions> : <OnlyOfficial document={document.document} official={versions.official} />}
-                <div className="grid min-w-0 gap-6 lg:row-span-2">
-                    <Details document={document} />
+                <div className="grid min-w-0 gap-6 lg:row-span-3">
+                    <Details document={document} found={types ? found.reference : null} />
                     {(links.length > 0 || link_types) && (
                         <Panel id="links-title" title={`Contacts and ${many}`}>
                             {links.length > 0
@@ -195,6 +200,7 @@ export default function Show({ document, folder, versions, types, activity, targ
                         )}
                     </Panel>
                 </div>
+                {found.lines && <LineItems key={found.lines.found_in} document={document.document} found={found.lines} canAnswer={types !== undefined} />}
                 {/* Last, since it is the longest: on a phone the details come before it. */}
                 {activity && <EntryPanel page={`/documents/${document.document}`} about={document.document} empty="Nothing has happened to this Document yet." panel={activity} />}
             </div>
@@ -279,7 +285,7 @@ function VersionItem({ document, version, official, children }: { document: stri
     );
 }
 
-function Details({ document }: { document: DocumentDetails }) {
+function Details({ document, found }: { document: DocumentDetails; found: FoundReference | null }) {
     const { standard } = document;
     const { paper } = standard;
     const rows: { label: string; value: string | null; mono?: boolean }[] = [
@@ -310,6 +316,7 @@ function Details({ document }: { document: DocumentDetails }) {
                 ))}
             </dl>
             {missing.length > 0 && <p className="mt-4 text-xs text-muted-foreground">Not recorded: {missing.join(', ')}.</p>}
+            {found && !standard.reference && <UseReference document={document} found={found} />}
 
             <h3 className="mt-5 border-t pt-4 text-sm font-semibold">Paper original</h3>
             <p className="mt-1 text-sm">{paperLine(paper.original) ?? <span className="text-muted-foreground">Not recorded</span>}</p>

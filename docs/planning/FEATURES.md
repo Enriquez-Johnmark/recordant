@@ -304,8 +304,8 @@ Each pack adds Document types and fields, a Folder template, the right word for 
 | F14.1 | AI field extraction | Proposes the date, amount, TIN, supplier and reference number; the user confirms before saving; metered; never used to train models | D-014, D-033 |
 | F14.2 | Auto-suggest filing | Suggests the Document type, Folder, Contact and Project from content | **New** |
 | F14.3 | Auto-split scans | Splits one batch scan into Documents at blank pages or separator sheets | **New** |
-| F14.4 | Barcodes and QR codes | Reads them into details | **New** |
-| F14.5 | Table extraction | Line items from invoices and statements | **New** |
+| F14.4 | Barcodes and QR codes | The reference number in one is proposed when filing. **Built** | D-218 |
+| F14.5 | Table extraction | Line items from invoices and statements, for someone to confirm. **Built** | D-218 |
 | F14.6 | More reading engines | Opt-in picture and diagram descriptions by the Claude API; a larger self-hosted model on a GPU server, only if the benchmark requires it; handwriting through an opt-in engine | D-049, D-131, D-185 |
 | F14.7 | Unlock encrypted files | A password-unlock that makes a searchable Derived copy | D-048 |
 | F14.8 | Per-user search suggestions | While someone types, up to six titles of Documents they can open; nothing that is typed is kept. **Built** | D-067, D-216 |

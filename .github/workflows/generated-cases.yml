@@ -11,6 +11,7 @@ on:
       - "fuzz/**"
       - "scripts/fuzz.sh"
       - "src/contact_import.rs"
+      - "src/findings/**"
       - "src/formats.rs"
       - "src/formats/**"
       - "src/signatures.rs"

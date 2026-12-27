@@ -261,6 +261,13 @@ pub enum Event<'a> {
     },
     /// An admin had the text of a Version read again (W4.3, D-203).
     VersionReadAgain { version: Ulid, number: i32 },
+    /// Someone confirmed the line items found in it, or refused them (W14.5,
+    /// D-218). What they say is not here: it is in the file.
+    VersionLinesAnswered {
+        version: Ulid,
+        number: i32,
+        confirmed: bool,
+    },
     /// A Document in Trash was deleted permanently. `title` is none for a
     /// data-subject erasure, which keeps no title or filename.
     DocumentPermanentlyDeleted {
@@ -831,6 +838,20 @@ impl Event<'_> {
                 "document",
                 Some(*document),
                 json!({}),
+            ),
+            Self::VersionLinesAnswered {
+                version,
+                number,
+                confirmed,
+            } => (
+                if *confirmed {
+                    "version.lines_confirmed"
+                } else {
+                    "version.lines_refused"
+                },
+                "version",
+                Some(*version),
+                json!({ "number": number }),
             ),
             Self::VersionReadAgain { version, number } => (
                 "version.read_again",
@@ -1474,6 +1495,8 @@ pub enum Access {
     CopyDownloaded,
     /// The evidence pack of it was made (W11.5), with the file in it.
     EvidencePack,
+    /// The line items that were found in it and confirmed (W14.5).
+    LinesDownloaded,
 }
 
 impl Access {
@@ -1483,6 +1506,7 @@ impl Access {
             Self::Downloaded => "document.downloaded",
             Self::CopyDownloaded => "document.copy_downloaded",
             Self::EvidencePack => "document.evidence_packed",
+            Self::LinesDownloaded => "document.lines_downloaded",
         }
     }
 
@@ -1491,7 +1515,10 @@ impl Access {
     pub const fn refusal(self) -> &'static str {
         match self {
             Self::Viewed => VIEW_NOT_LOGGED,
-            Self::Downloaded | Self::CopyDownloaded | Self::EvidencePack => DOWNLOAD_NOT_LOGGED,
+            Self::Downloaded
+            | Self::CopyDownloaded
+            | Self::EvidencePack
+            | Self::LinesDownloaded => DOWNLOAD_NOT_LOGGED,
         }
     }
 }
@@ -1582,7 +1609,10 @@ pub async fn record_access(
     // The application clock, so tests can travel across a bucket.
     let bucket = match access {
         Access::Viewed => i64::try_from(bucket_start(mfa::now())).ok(),
-        Access::Downloaded | Access::CopyDownloaded | Access::EvidencePack => None,
+        Access::Downloaded
+        | Access::CopyDownloaded
+        | Access::EvidencePack
+        | Access::LinesDownloaded => None,
     };
     let written = tenancy::within(company, async |tx| {
         db::query!(

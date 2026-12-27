@@ -10,8 +10,10 @@ use laravel::config::Section;
 use laravel::queue::{Queueable, job};
 use laravel::str::Ulid;
 
+use crate::jobs::LookAtPages;
 use crate::reading::{self, Turn};
 use crate::storage::Storage;
+use crate::tenancy;
 use crate::tools::Tools;
 
 #[derive(Queueable)]
@@ -54,7 +56,15 @@ impl ReadVersion {
         let of = (self.company_id, self.version_id);
         let turn = Duration::from_secs(tools.reading_seconds);
         match reading::read(&storage, &tools, of, turn).await? {
-            Turn::Over => Ok(()),
+            // For codes and line items (W14.5): it knows whether there is
+            // something to look at.
+            Turn::Over => {
+                let look = LookAtPages {
+                    company_id: self.company_id,
+                    version_id: self.version_id,
+                };
+                look.send(self.later).await
+            }
             Turn::More => self.send().await,
         }
     }
@@ -83,6 +93,17 @@ impl ReadMissing {
             }
             .send()
             .await?;
+        }
+        // Those read before we looked for codes and line items, or whose job
+        // was lost (W14.5).
+        let missed =
+            tenancy::within_for_worker(company_id, async |tx| reading::to_look_at(tx, None).await);
+        for one in missed.await? {
+            let look = LookAtPages {
+                company_id,
+                version_id: one.version_id,
+            };
+            look.send(true).await?;
         }
         Ok(())
     }

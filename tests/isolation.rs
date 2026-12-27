@@ -53,6 +53,9 @@ enum Sweep {
     StaffOnly,
 }
 
+/// The lines `support::findings::found` puts there, as an answer names them.
+const LINES_FOUND: &str = "1796083200000000";
+
 /// Every route, as `route:list` shows it (methods without HEAD), how it is
 /// swept, and the ability it needs in the signed-in company (`None` for
 /// routes outside any company: sign-in, the welcome page).
@@ -831,6 +834,18 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::ForeignIds,
         Some(Ability::Download),
     ),
+    (
+        "POST",
+        "/documents/{document}/versions/{number}/line-items",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "GET",
+        "/documents/{document}/versions/{number}/line-items/download",
+        Sweep::ForeignIds,
+        Some(Ability::Download),
+    ),
     // It needs `export` too: tests/evidence.rs.
     (
         "POST",
@@ -1168,6 +1183,13 @@ async fn call_as(
             | "/documents/{document}/versions/{number}/evidence-pack",
         ) => {
             app.post(uri).acting_as(person).with_session(session).await
+        }
+        ("POST", "/documents/{document}/versions/{number}/line-items") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("answer", "confirmed"), ("found_in", LINES_FOUND)])
+                .await
         }
         ("POST", "/inbox/{document}/file") => {
             app.post(uri)
@@ -1779,6 +1801,7 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'contact_people', (SELECT json_agg(p ORDER BY p.id) FROM contact_people p WHERE p.company_id = {company}),
             'projects', (SELECT json_agg(p ORDER BY p.id) FROM projects p WHERE p.company_id = {company}),
             'copies', (SELECT json_agg(c ORDER BY c.version_id) FROM searchable_copies c WHERE c.company_id = {company}),
+            'found', (SELECT json_agg(f ORDER BY f.version_id) FROM version_findings f WHERE f.company_id = {company}),
             'exports', (SELECT json_agg(e ORDER BY e.id) FROM company_exports e WHERE e.company_id = {company}),
             'company', (SELECT row_to_json(c) FROM companies c WHERE c.id = {company}),
             'grants', (SELECT json_agg(g ORDER BY g.id) FROM folder_grants g WHERE g.company_id = {company}),
@@ -2082,6 +2105,16 @@ const LEVELS: &[(&str, &str, Level)] = &[
     ),
     (
         "POST",
+        "/documents/{document}/versions/{number}/line-items",
+        Level::Contribute,
+    ),
+    (
+        "GET",
+        "/documents/{document}/versions/{number}/line-items/download",
+        Level::View,
+    ),
+    (
+        "POST",
         "/documents/{document}/versions/{number}/evidence-pack",
         Level::Manage,
     ),
@@ -2205,6 +2238,11 @@ async fn vault(pair: &Pair, name: &str) -> laravel::Result<Vault> {
     fixtures::file(company, document, folder).await?;
     let official = copied_scan(company, document, jose).await?;
     fixtures::state(company, official, "official").await?;
+    let lines = support::findings::lines();
+    support::findings::found(company, official, Some("OR-1"), Some(&lines)).await?;
+    db::query!("UPDATE version_findings SET lines_state = 'confirmed', decided_by = {jose}, decided_at = now() WHERE version_id = {official}")
+        .update()
+        .await?;
     let draft = fixtures::version(company, document, jose).await?;
     let trashed_version = fixtures::version(company, document, jose).await?;
     trash_version(company, trashed_version, jose).await?;

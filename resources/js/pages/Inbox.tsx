@@ -41,7 +41,8 @@ function extension(name: string) {
 export default function Inbox({ items, held, waiting, selected, document_types, folders, suggested_folders, link_types }: Props) {
     const flash = usePage().flash as { toast?: string } | undefined;
     const current = items.find((item) => item.id === selected) ?? null;
-    const checking = items.some((item) => item.status === 'quarantined');
+    // The reference number in a code on it comes a moment after the check (W14.5).
+    const checking = items.some((item) => item.status === 'quarantined' || item.found.coming);
 
     // While a file is in its security check, refresh the list every 2 seconds.
     const { start, stop } = usePoll(2000, { only: ['items', 'held', 'waiting', 'selected'] }, { autoStart: false });

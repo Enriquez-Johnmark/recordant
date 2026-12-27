@@ -118,6 +118,10 @@ _Avoid_: Form, model, master, merge document
 Words between double brackets in a Template, filled with what a Contact, a Project or the Company has (D-217).
 _Avoid_: Placeholder, merge field, variable, tag
 
+**Line items**:
+The rows of a table of amounts on a page, such as those of an invoice, found when the file is read. They are a proposal until someone confirms them (D-218).
+_Avoid_: Entries (those of the Activity log), rows, extracted data
+
 **Folder**:
 The place a Document lives. It decides who may see and manage it.
 _Avoid_: Cabinet, workspace, directory

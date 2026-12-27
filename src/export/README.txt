@@ -48,6 +48,10 @@ fixity_checks         Each time a Version's stored file was compared with its
                       SHA-256: "sound" when it was the same, "changed" or
                       "missing" when not. Files are checked at least every 90
                       days.
+line_items            The lines of an invoice or the like that were found on
+                      the pages of a Version and that someone confirmed: one
+                      row for each cell, with its line, its column and the
+                      heading of that column, as they are on the page.
 link_types, document_links
                       Which Document belongs to which Contact or Project,
                       and how.
