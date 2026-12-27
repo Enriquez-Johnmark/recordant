@@ -108,6 +108,10 @@ browser="${BROWSER:-chromium}"
 # so it has not passed.
 passes() { run "$1" > "$out/$1.log" 2>&1 && grep -q "^ok: no error in the browser's console" "$out/$1.log"; }
 
+# Whether our own programs were refused something by the database. The page may
+# look right all the same: a job that is lost shows nothing.
+refused() { grep -hm3 "row-level security policy\|permission denied for" "$out/$1-web.log" "$out/$1-worker.log"; }
+
 failed=()
 for flow in "${flows[@]}"; do
   [[ -f "tests/browser/$flow-flow.cjs" ]] || stop "no flow called $flow"
@@ -126,6 +130,10 @@ for flow in "${flows[@]}"; do
     end
     passed=yes
     passes "$flow" || passed=no
+  fi
+  if refused "$flow"; then
+    echo "the database refused our own program something (above)"
+    passed=no
   fi
   if [[ "$passed" == yes ]]; then
     echo "ok: $flow (${SECONDS}s)"

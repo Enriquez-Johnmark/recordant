@@ -93,10 +93,22 @@ async fn the_worker_reads_nothing_that_signs_people_in(_app: Application) -> lar
 }
 
 /// Emails wait in the queue's table with the links in them. The worker sees
-/// its own queue and its own failed jobs, and can put nothing in another.
+/// its own queues and its own failed jobs, and can put nothing in another.
+/// Its own are those its programs on a server work on.
 #[laravel::test]
-async fn the_worker_sees_its_own_queue_alone(_app: Application) -> laravel::Result<()> {
-    for queue in ["scan", "mail", "default"] {
+async fn the_worker_sees_its_own_queues_alone(_app: Application) -> laravel::Result<()> {
+    let own = [
+        include_str!("../infrastructure/server/worker/recordant-scan.service"),
+        include_str!("../infrastructure/server/worker/recordant-read.service"),
+    ]
+    .map(|service| {
+        let (_, rest) = service.split_once("queue:work --queue=").expect("a queue");
+        rest.lines().next().expect("its names")
+    })
+    .join(",");
+    assert_eq!(own, "scan,read,read-later");
+    let every = own.split(',').chain(["mail", "default", "export"]);
+    for queue in every.clone() {
         db::query!(
             "INSERT INTO jobs (queue, payload, available_at, created_at) VALUES ({queue}, {queue}, now(), now())"
         )
@@ -117,7 +129,7 @@ async fn the_worker_sees_its_own_queue_alone(_app: Application) -> laravel::Resu
                 &format!("SELECT string_agg(payload, ',' ORDER BY id) FROM {table}")
             )
             .await,
-            "answer: scan",
+            format!("answer: {own}"),
             "{table}"
         );
         for change in [
@@ -127,17 +139,38 @@ async fn the_worker_sees_its_own_queue_alone(_app: Application) -> laravel::Resu
             let changed = format!(
                 "WITH c AS ({change} RETURNING queue) SELECT string_agg(queue, ',') FROM c"
             );
-            assert_eq!(as_worker("", &changed).await, "answer: scan", "{change}");
+            let mut changed: Vec<String> = as_worker("", &changed)
+                .await
+                .trim_start_matches("answer: ")
+                .split(',')
+                .map(str::to_owned)
+                .collect();
+            changed.sort_unstable();
+            assert_eq!(changed, ["read", "read-later", "scan"], "{change}");
         }
         let moved = as_worker("", &format!("UPDATE {table} SET queue = 'mail'")).await;
         assert!(moved.contains("row-level security policy"), "{moved}");
     }
-    let sent = as_worker(
-        "",
-        "INSERT INTO jobs (queue, payload, available_at, created_at) VALUES ('mail', 'x', now(), now())",
-    )
-    .await;
-    assert!(sent.contains("row-level security policy"), "{sent}");
+    // One file it has checked waits to be read (W4.1), and no other job of
+    // its making.
+    for queue in every {
+        let sent = as_worker(
+            "",
+            &format!(
+                "INSERT INTO jobs (queue, payload, available_at, created_at)
+                 VALUES ('{queue}', 'x', now(), now()) RETURNING queue::text"
+            ),
+        )
+        .await;
+        if own.split(',').any(|one| one == queue) {
+            assert_eq!(sent, format!("answer: {queue}"));
+        } else {
+            assert!(
+                sent.contains("row-level security policy"),
+                "{queue}: {sent}"
+            );
+        }
+    }
 
     // The app works on every queue: it sends the mail.
     let all: Option<i64> = db::transaction(async |tx| {
@@ -152,7 +185,7 @@ async fn the_worker_sees_its_own_queue_alone(_app: Application) -> laravel::Resu
         .await
     })
     .await?;
-    assert_eq!(all, Some(6));
+    assert_eq!(all, Some(12));
 
     Ok(())
 }
