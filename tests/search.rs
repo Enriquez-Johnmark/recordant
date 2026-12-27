@@ -10,6 +10,7 @@ use app::testing::fixtures;
 use laravel::db;
 use laravel::str::{self, Ulid};
 use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
 use laravel::time::civil::date;
 use support::folders::office;
 use support::search::{document, find, says, titles, words};
@@ -90,6 +91,31 @@ async fn a_word_in_a_draft_is_for_those_who_contribute(_app: Application) -> lar
         (waits(jose).await?, waits(office.vera.id).await?),
         (Some(3), None)
     );
+    // Of two Drafts that have the words, the newer.
+    let lease =
+        db::query!("SELECT id FROM documents WHERE title = 'Lease of Unit 9' AND company_id = {a}")
+            .scalar::<Ulid>()
+            .await?
+            .expect("the lease");
+    says(a, lease, maria, ("draft", &["escalation again"])).await?;
+    assert_eq!(from(jose, "escalation").await?, Some((5, true)));
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_page_with_most_of_the_words_is_quoted(_app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    let lease = document(a, office.contracts, "Lease", maria).await?;
+    let pages = ["a deposit", "deposit and rent", "rent and deposit"];
+    says(a, lease, maria, ("official", &pages)).await?;
+    for (text, page) in [("deposit", 1), ("rent", 2), ("rent deposit", 2)] {
+        let found = find(&ENGINE, a, maria, words(text))
+            .await?
+            .expect("an answer");
+        let snippet = found.documents[0].snippet.as_ref();
+        assert_eq!(snippet.map(|snippet| snippet.page), Some(page), "{text}");
+    }
     Ok(())
 }
 
@@ -242,6 +268,15 @@ async fn the_counts_are_what_the_person_can_open(_app: Application) -> laravel::
         count(pia, chosen(None, Some(contract))).await?,
         (2, vec![2, 1], folders(&[("Contracts", 1), ("General", 1)]))
     );
+    // The chosen one stays among the choices, or nobody could take it away.
+    let none = Asked {
+        folder: Some(office.general),
+        ..words("two")
+    };
+    assert_eq!(
+        count(pia, none).await?,
+        (0, vec![], folders(&[("Contracts", 1), ("General", 0)]))
+    );
     Ok(())
 }
 
@@ -316,8 +351,7 @@ async fn words_are_found_as_people_type_them(_app: Application) -> laravel::Resu
     let office = office().await?;
     let (a, maria) = (office.pair.a.company, office.pair.both.id);
     let deed = document(a, office.general, "Kasunduan sa Pag-upa", maria).await?;
-    let body =
-        "Barangay San Isidro, Parañaque City. Receipts of ABC Realty, Inc. Total ₱1,080,000.50";
+    let body = "Barangay San Isidro, Parañaque City. Receipts of ABC Realty, Inc. Total ₱1,080,000.50, corporate basilica";
     says(a, deed, maria, ("official", &[body])).await?;
     let found = ["Kasunduan sa Pag-upa"];
     for (text, expected) in [
@@ -333,6 +367,9 @@ async fn words_are_found_as_people_type_them(_app: Application) -> laravel::Resu
         // The beginning of a word, but not its middle.
         ("real", &found),
         ("ealty", &[]),
+        // An "s" is taken off only where it makes a plural.
+        ("basis", &[]),
+        ("corps", &found),
         ("1080000", &found),
         ("1,080,000", &found),
         ("₱1,080,000.50", &found),
@@ -491,23 +528,28 @@ async fn another_name_of_a_type_chooses_it(_app: Application) -> laravel::Result
 }
 
 #[laravel::test]
-async fn each_filter_narrows_the_results(_app: Application) -> laravel::Result<()> {
+async fn each_filter_narrows_the_results(app: Application) -> laravel::Result<()> {
     let office = office().await?;
     let (a, maria) = (office.pair.a.company, office.pair.both.id);
     let contact = fixtures::contact(a, "ABC Realty", None, maria).await?;
     let project = fixtures::project(a, "Tower One", None, None, maria).await?;
     let one = document(a, office.contracts, "Slate one", maria).await?;
     let two = document(a, office.payroll, "Slate two", maria).await?;
-    document(a, office.general, "Slate three", maria).await?;
+    let three = document(a, office.general, "Slate three", maria).await?;
     says(a, one, maria, ("official", &["x"])).await?;
     says(a, one, maria, ("draft", &["x"])).await?;
     says(a, two, maria, ("draft", &["x"])).await?;
+    // A Draft older than the Official Version waits for nobody.
+    says(a, three, maria, ("draft", &["x"])).await?;
+    says(a, three, maria, ("official", &["x"])).await?;
+    // Four in the morning in London is noon in Manila, the same day.
+    app.travel_to("2026-12-27T04:00:00Z".parse::<Timestamp>()?);
     db::query!(
         "UPDATE documents SET document_date = '2026-03-31', amount = 100.5, currency = 'PHP', expiry_date = '2020-01-01' WHERE id = {one}"
     )
     .update()
     .await?;
-    db::query!("UPDATE documents SET document_date = '2026-04-01', amount = 100.51, currency = 'USD' WHERE id = {two}")
+    db::query!("UPDATE documents SET document_date = '2026-04-01', amount = 100.51, currency = 'USD', expiry_date = '2026-12-27' WHERE id = {two}")
         .update()
         .await?;
     for (document, contact, project) in [(one, Some(contact), None), (two, None, Some(project))] {
@@ -593,6 +635,14 @@ async fn each_filter_narrows_the_results(_app: Application) -> laravel::Result<(
             &[],
         ),
         (
+            "at most, itself",
+            Asked {
+                amount_to: text("100.50"),
+                ..slate()
+            },
+            &["one"],
+        ),
+        (
             "no number",
             Asked {
                 amount_to: text("much"),
@@ -631,7 +681,7 @@ async fn each_filter_narrows_the_results(_app: Application) -> laravel::Result<(
                 status: Some(Status::Official),
                 ..slate()
             },
-            &["one"],
+            &["one", "three"],
         ),
         (
             "no Official",
@@ -639,7 +689,7 @@ async fn each_filter_narrows_the_results(_app: Application) -> laravel::Result<(
                 status: Some(Status::NoOfficial),
                 ..slate()
             },
-            &["three", "two"],
+            &["two"],
         ),
         (
             "a Draft",
@@ -698,6 +748,7 @@ async fn each_filter_narrows_the_results(_app: Application) -> laravel::Result<(
     };
     let answer = find(&ENGINE, a, office.vera.id, waiting).await?;
     assert_eq!(answer.map(|answer| answer.total), Some(0));
+    app.travel_back();
     Ok(())
 }
 
@@ -839,9 +890,10 @@ async fn words_are_looked_up_in_one_company(_app: Application) -> laravel::Resul
                                    ARRAY(SELECT jsonb_array_elements_text({versions}::jsonb))::varchar[] AS versions)
                  SELECT (SELECT string_agg(f.document_id, ',') FROM q, documents_with(q.words) f) AS documents,
                         (SELECT string_agg(f.version_id, ',') FROM q, versions_with(q.words) f) AS versions,
-                        (SELECT string_agg(f.version_id, ',') FROM q, page_with_most(q.versions, q.words) f) AS pages"
+                        (SELECT string_agg(f.version_id, ',') FROM q, page_with_most(q.versions, q.words) f) AS pages,
+                        (SELECT words_are_in(q.words, 10) FROM q) AS rows"
             )
-            .select_one_as::<(Option<String>, Option<String>, Option<String>)>()
+            .select_one_as::<(Option<String>, Option<String>, Option<String>, i32)>()
             .await
         })
         .await
@@ -850,7 +902,7 @@ async fn words_are_looked_up_in_one_company(_app: Application) -> laravel::Resul
         let (document, version) = (document.to_string(), version.to_string());
         assert_eq!(
             looked_up(Some(company)).await?,
-            Some((Some(document), Some(version.clone()), Some(version)))
+            Some((Some(document), Some(version.clone()), Some(version), 2))
         );
     }
     let refused = looked_up(None).await.expect_err("no company is set");
