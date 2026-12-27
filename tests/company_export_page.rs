@@ -703,6 +703,53 @@ async fn an_export_that_fails_says_so(app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
+/// One that breaks off halfway leaves nothing in storage, and begins again
+/// when its job is tried again.
+#[laravel::test(app = app_with_storage)]
+async fn an_export_that_breaks_off_leaves_nothing(_app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let office = office().await?;
+    let mail = mail::fake();
+    let (a, maria) = (office.pair.a.company, &office.pair.both);
+    let export = Ulid::new();
+    db::query!(
+        "INSERT INTO company_exports (company_id, id, asked_by, asked_at) VALUES ({a}, {export}, {maria.id}, now())"
+    )
+    .insert()
+    .await?;
+    let folder = tenancy::within(a, async |tx| Folder::of(tx, a).await).await?;
+    let begun = async || -> laravel::Result<usize> {
+        let list = storage()
+            .exports()?
+            .list_multipart_uploads()
+            .bucket("recordant-exports")
+            .prefix(folder.prefix())
+            .send()
+            .await
+            .map_err(|error| laravel::Error::msg(format!("{error:?}")))?;
+        Ok(list.uploads().len())
+    };
+
+    db::query!("ALTER TABLE contacts RENAME COLUMN name TO called")
+        .unprepared()
+        .await?;
+    let made = exports::make(a, export, &storage()).await;
+    assert!(made.is_err(), "the Contacts cannot be read");
+    assert_eq!(begun().await?, 0);
+    assert_eq!(states(a).await?.last().map(String::as_str), Some("running"));
+    mail.assert_queued_times::<ExportOver>(0);
+
+    db::query!("ALTER TABLE contacts RENAME COLUMN called TO name")
+        .unprepared()
+        .await?;
+    exports::make(a, export, &storage()).await?;
+    assert_eq!(states(a).await?.last().map(String::as_str), Some("ready"));
+    assert!(zip_of(a).await?.is_some());
+    Ok(())
+}
+
 /// A company that is leaving takes its records along this way too, and its
 /// own export counts as one when it is deleted.
 #[laravel::test(app = app_with_storage)]

@@ -58,6 +58,13 @@ CRITICAL = {
     "src/search/snippets.rs": 95.0,
     "src/search/watch.rs": 95.0,
     "src/search/words.rs": 95.0,
+    # A company's own export and searchable copies (W9.6, W9.5), measured
+    # 2026-12-27.
+    "src/exports.rs": 96.0,
+    "src/zip.rs": 98.0,
+    "src/http/handlers/company_export.rs": 100.0,
+    "src/searchable.rs": 95.0,
+    "src/pdfa.rs": 98.0,
     "src/jobs/check_files.rs": 95.0,
     # The uncovered lines map errors from the TOTP and QR libraries that
     # cannot be triggered from outside; corrupt secrets are tested.

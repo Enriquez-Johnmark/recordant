@@ -108,13 +108,11 @@ pub async fn searchable_copy(
     let (found, copy) = access::within(company, user, async |tx, gate| {
         let found = found(tx, gate, version).await?;
         let id = found.id;
-        if searchable::of(tx, &[id]).await?.get(&id) != Some(&Copy::Ready) {
-            laravel::abort!(404);
-        }
+        let ready = searchable::of(tx, &[id]).await?.get(&id) == Some(&Copy::Ready);
         let copy = db::query!(
             tx,
             "SELECT storage_key, media_type, size_bytes FROM derived_files
-             WHERE version_id = {id} AND kind = 'searchable'"
+             WHERE version_id = {id} AND kind = 'searchable' AND {ready}"
         )
         .select_one_as::<Copied>()
         .await?;

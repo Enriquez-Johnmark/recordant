@@ -133,7 +133,7 @@ iam.put_user_policy(
     UserName="tests-quarantine", PolicyName="storage", PolicyDocument=json.dumps(storage_layout.policy(both))
 )
 iam.create_access_key(UserName="tests-quarantine")
-both = {"recordant-exports": ["ListBucket"], "recordant-exports/*": ["PutObject", "GetObject", "AbortMultipartUpload", "DeleteObject"]}
+both = {"recordant-exports": ["ListBucket", "ListBucketMultipartUploads"], "recordant-exports/*": ["PutObject", "GetObject", "AbortMultipartUpload", "DeleteObject"]}
 iam.create_user(UserName="tests-exports")
 iam.put_user_policy(
     UserName="tests-exports", PolicyName="storage", PolicyDocument=json.dumps(storage_layout.policy(both))
