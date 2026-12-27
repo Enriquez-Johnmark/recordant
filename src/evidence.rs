@@ -28,8 +28,9 @@ use crate::csv;
 use crate::details::{self, Details, Paper, PaperOriginal};
 use crate::export::safe_name;
 use crate::reentry::Reentered;
-use crate::serving::{NOT_AS_STORED, NOT_NOW};
+use crate::serving::{self, NOT_AS_STORED, NOT_NOW};
 use crate::storage::Storage;
+use crate::unlocking::{self, INFECTED};
 use crate::zip::Zip;
 
 /// The most entries of the Activity log in one, the newest. No Document has
@@ -61,6 +62,8 @@ struct Facts {
     /// In UTC (`2026-12-22T09:00:00Z`).
     added_at: String,
     sound: bool,
+    /// A copy without its password was checked for viruses (W14.7).
+    unlocked: bool,
 }
 
 #[derive(db::FromRow)]
@@ -234,7 +237,9 @@ async fn facts(
                 o.storage_key, o.sha256, o.filename, o.media_type, o.size_bytes, o.digitally_signed, o.unchecked,
                 v.created_by AS added_by,
                 to_char(v.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS added_at,
-                file_is_sound(v.company_id, v.id) AS sound
+                file_is_sound(v.company_id, v.id) AS sound,
+                EXISTS (SELECT 1 FROM derived_files d
+                        WHERE d.company_id = v.company_id AND d.version_id = v.id AND d.kind = 'unlocked') AS unlocked
          FROM versions v
          JOIN companies c ON c.id = v.company_id
          JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id
@@ -248,6 +253,10 @@ async fn facts(
     };
     if !facts.sound {
         laravel::abort!(503, NOT_AS_STORED);
+    }
+    let id = serving::may_open(tx, gate, (document, number)).await?;
+    if unlocking::virus_in(tx, id).await?.is_some() {
+        laravel::abort!(503, INFECTED);
     }
     Ok((facts, folder))
 }
@@ -315,6 +324,9 @@ async fn texts(
         },
         viruses = match facts.unchecked.as_deref() {
             None => "nothing found",
+            Some("password") if facts.unlocked => {
+                "nothing found, in a copy made with the file's password after an admin let it in"
+            }
             Some("password") => "not possible, as the file has a password. An admin let it in.",
             Some(_) => "not finished. An admin let it in.",
         },

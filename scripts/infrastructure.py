@@ -303,6 +303,12 @@ def other_settings(made):
     # no authenticator app fits any more.
     if not made.has("web", "APP_KEY"):
         made.write("web", "APP_KEY", "base64:" + base64.b64encode(secrets.token_bytes(32)).decode())
+    # The one key both servers have (W14.7): passwords of files that wait for
+    # the worker are under it. Made again, one that waits is asked for again.
+    if not (made.has("web", "UNLOCK_KEY") and made.has("worker", "UNLOCK_KEY")):
+        key = secrets.token_urlsafe(32)
+        for server in ("web", "worker"):
+            made.write(server, "UNLOCK_KEY", key)
 
 
 def git(*args):

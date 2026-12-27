@@ -173,6 +173,7 @@ async fn with_the_log_unwritable_no_receipt_is_given(_app: Application) -> larav
         (Access::Viewed, VIEW_NOT_LOGGED),
         (Access::Downloaded, DOWNLOAD_NOT_LOGGED),
         (Access::CopyDownloaded, DOWNLOAD_NOT_LOGGED),
+        (Access::UnlockedDownloaded, DOWNLOAD_NOT_LOGGED),
         (Access::EvidencePack, DOWNLOAD_NOT_LOGGED),
     ] {
         let Err(refusal) =

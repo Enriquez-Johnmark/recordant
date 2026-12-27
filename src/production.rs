@@ -25,6 +25,7 @@ use crate::alerts::Alerts;
 use crate::antivirus::Antivirus;
 use crate::storage::Storage;
 use crate::tools::Tools;
+use crate::unlocking::Sealing;
 
 /// The load balancer in front of the app. Requests from these addresses
 /// alone say whose request they pass on and that it came over HTTPS; the
@@ -168,6 +169,11 @@ fn any_server(config: &Config, asked: &mut Asked) {
             storage.quarantine_secret.as_ref(),
         ),
         "QUARANTINE_ACCESS_KEY_ID and QUARANTINE_SECRET_ACCESS_KEY must be set.",
+    );
+    let key = config.section::<Sealing>().key.as_deref();
+    asked.wrong(
+        key.is_none_or(|key| key.len() < 32 || key.starts_with("dev-")),
+        "UNLOCK_KEY must be a long random key, the same on both servers and used nowhere else: the passwords of files wait under it.",
     );
 }
 

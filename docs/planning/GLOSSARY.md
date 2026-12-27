@@ -118,6 +118,10 @@ _Avoid_: Form, model, master, merge document
 Words between double brackets in a Template, filled with what a Contact, a Project or the Company has (D-217).
 _Avoid_: Placeholder, merge field, variable, tag
 
+**Unlocked copy**:
+A copy of a file that opens only with a password, made without the password once someone gave it. A Derived file: the Original file stays the record (D-219).
+_Avoid_: Decrypted file, unprotected version
+
 **Line items**:
 The rows of a table of amounts on a page, such as those of an invoice, found when the file is read. They are a proposal until someone confirms them (D-218).
 _Avoid_: Entries (those of the Activity log), rows, extracted data

@@ -43,7 +43,8 @@ documents             Every Document and its details. status is "inbox" until
 versions              Every Version: its state, labels, file name, SHA-256,
                       and in "file" where it is in this folder. "unchecked"
                       says why one could not be checked for viruses
-                      completely: "password" or "unfinished".
+                      completely: "password" or "unfinished", and "virus"
+                      names the one found when its password was given later.
 fixity_checks         Each time a Version's stored file was compared with its
                       SHA-256: "sound" when it was the same, "changed" or
                       "missing" when not. Files are checked at least every 90

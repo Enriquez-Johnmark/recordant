@@ -178,6 +178,10 @@ BEGIN
     SELECT company, version_id, now(), 'SI-' || filename, 1, true,
            '{"page": 1, "columns": ["Qty", "Description", "Amount"], "amounts": 2, "rows": [["1", "Rice", "10.00"], ["2", "Oil", "20.00"], ["3", "Salt", "30.00"]], "off": [], "total": ["Total", "60.00"], "adds_up": true, "more": false}', 'proposed'
     FROM original_files WHERE company_id = company;
+    -- One in twenty was tried with a wrong password (W14.7).
+    INSERT INTO unlockings (company_id, version_id, state, reason, asked_by)
+    SELECT v.company_id, v.id, 'failed', 'wrong_password', v.created_by
+    FROM versions v WHERE v.company_id = company AND hashtext(v.id) % 20 = 0 AND v.created_by IS NOT NULL;
     INSERT INTO pages_read (company_id, month, pages)
     SELECT company, (date_trunc('month', now()) - k * interval '1 month')::date, 1000 FROM generate_series(0, 11) k;
     INSERT INTO search_counts (company_id, day, searches, found_nothing, over_500_ms, over_1500_ms, text_bytes)

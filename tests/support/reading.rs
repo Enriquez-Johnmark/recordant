@@ -101,6 +101,44 @@ pub async fn read(pair: &Pair, version: Ulid) -> laravel::Result<Turn> {
     reading::read(&storage(), &tools(), (pair.a.company, version), AN_HOUR).await
 }
 
+/// Make the file of the scans of `document` ([`copied_scan`]) one with a
+/// password, whose copy without it is there (W14.7), as the superuser.
+pub async fn unlocked(document: Ulid) -> laravel::Result<()> {
+    db::transaction(async |tx| {
+        tx.query("SET LOCAL session_replication_role = replica")
+            .statement()
+            .await?;
+        db::query!(
+            tx,
+            "UPDATE original_files SET unchecked = 'password'
+             WHERE version_id IN (SELECT id FROM versions WHERE document_id = {document})"
+        )
+        .update()
+        .await?;
+        db::query!(
+            tx,
+            "UPDATE derived_files SET kind = 'unlocked' WHERE kind = 'searchable'
+             AND version_id IN (SELECT id FROM versions WHERE document_id = {document})"
+        )
+        .update()
+        .await?;
+        tx.query("SET LOCAL session_replication_role = origin")
+            .statement()
+            .await?;
+        db::query!(
+            tx,
+            "INSERT INTO unlockings (company_id, version_id, state, asked_by)
+             SELECT v.company_id, v.id, 'ready', v.created_by FROM versions v
+             JOIN derived_files d ON d.company_id = v.company_id AND d.version_id = v.id
+             WHERE v.document_id = {document} AND d.kind = 'unlocked'"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    })
+    .await
+}
+
 /// Add the next Version of a document: a scan of one page that was read,
 /// with the searchable copy someone asked for (W9.5). Neither file is in
 /// storage.

@@ -10,10 +10,12 @@ RUN apt-get update -q \
  && apt-get install -y -q --no-install-recommends python3 python3-venv \
  && rm -rf /var/lib/apt/lists/*
 
+# olefile2.py is for the Python before this one, and nothing loads it.
 COPY requirements.txt /reader/
 RUN python3 -m venv /reader/python \
  && /reader/python/bin/pip install -q --no-cache-dir --no-compile --require-hashes --only-binary :all: \
       -r /reader/requirements.txt \
+ && rm /reader/python/lib/python3*/site-packages/olefile/olefile2.py \
  && /reader/python/bin/python -m compileall -q /reader/python
 
 COPY read.py /reader/

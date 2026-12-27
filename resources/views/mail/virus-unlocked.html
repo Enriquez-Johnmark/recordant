@@ -1,0 +1,19 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>A virus was found in a file</h1>
+    <p>Hello {{ name }},</p>
+    <p>
+        {% if own %}You{% else %}{{ asker }}{% endif %} gave the password of a file of {{ company }} on {{ at }} (Philippine time).
+        A virus was found inside it: {{ virus }}. Nobody can download the file from Recordant now.
+    </p>
+    <p>
+        The file was in Recordant before, because one that needs a password can't be checked. Whoever downloaded it and
+        opened it may have the virus on their computer. Have those computers checked.
+    </p>
+    <p>
+        The Activity page shows which file it is and who downloaded it, if you can open its Folder.
+        If you think the file is safe, write to us.
+    </p>
+{% endblock %}

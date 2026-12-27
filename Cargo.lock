@@ -4222,6 +4222,7 @@ dependencies = [
 name = "recordant"
 version = "0.0.1"
 dependencies = [
+ "aes-gcm",
  "async-trait",
  "aws-sdk-s3",
  "aws-smithy-http-client",

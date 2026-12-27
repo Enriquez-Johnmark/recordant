@@ -8,7 +8,7 @@ use laravel::str::Ulid;
 
 use crate::alerts::{self, Alerts};
 use crate::jobs::{AskScanner, ClearQuarantine};
-use crate::quarantine;
+use crate::{quarantine, unlocking};
 
 async fn companies() -> laravel::Result<Vec<Ulid>> {
     db::query!("SELECT id FROM console_companies()")
@@ -26,6 +26,9 @@ pub async fn watch(alerts: Section<Alerts>) -> laravel::Result<u8> {
     for &company in &companies {
         // One company's failure keeps no other from being told.
         if let Err(error) = quarantine::tell_of_viruses(company).await {
+            laravel::report(error);
+        }
+        if let Err(error) = unlocking::tell_of_viruses(company).await {
             laravel::report(error);
         }
     }

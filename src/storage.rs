@@ -724,6 +724,27 @@ impl Storage {
         Ok(key)
     }
 
+    /// A Derived file, for the worker that makes something else of it (W14.7);
+    /// none when it is not there.
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error.
+    pub async fn derived_file(&self, key: &str) -> laravel::Result<Option<ByteStream>> {
+        let answer = self
+            .derived()?
+            .get_object()
+            .bucket(&self.derived_bucket)
+            .key(key)
+            .send()
+            .await;
+        match answer {
+            Ok(object) => Ok(Some(object.body)),
+            Err(SdkError::ServiceError(error)) if error.err().is_no_such_key() => Ok(None),
+            Err(error) => Err(s3_error(error)),
+        }
+    }
+
     /// Open a Derived file for someone who may have it. Nothing of it can be
     /// had before the access is logged ([`Opened::give`]).
     ///

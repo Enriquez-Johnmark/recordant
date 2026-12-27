@@ -17,7 +17,7 @@ use laravel::str::Ulid;
 use crate::activity::{self, Event};
 use crate::quarantine::{DAYS_KEPT, NOBODY_DECIDED};
 use crate::storage::Storage;
-use crate::tenancy;
+use crate::{tenancy, unlocking};
 
 const DAY: i64 = 24 * 60 * 60;
 
@@ -120,6 +120,7 @@ impl ClearQuarantine {
             })
             .await?;
         }
-        Ok(())
+        // Nor does the password of a file nobody tried (W14.7).
+        unlocking::tidy(&storage, company).await
     }
 }

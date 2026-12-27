@@ -130,8 +130,15 @@ struct Work {
     storage_key: String,
     sha256: String,
     media_type: String,
+    unlocked: bool,
     pages: Option<i32>,
     pages_done: i32,
+}
+
+impl Work {
+    fn file(&self) -> (&str, &str, bool) {
+        (&self.storage_key, &self.sha256, self.unlocked)
+    }
 }
 
 /// Read pages of `version` until `turn` is over. A page that cannot be read
@@ -157,7 +164,7 @@ pub async fn read(
     };
     let folder = tempfile::tempdir()?;
     let file = folder.path().join("file");
-    if !fetch(storage, (&work.storage_key, &work.sha256), &file).await? {
+    if !fetch_readable(storage, work.file(), &file).await? {
         // The regular checks tell whoever must know (W5.3).
         tracing::warn!(%company, %version, "A file is not read: it is not the one that was stored");
         return Ok(Turn::Over);
@@ -194,6 +201,7 @@ pub async fn read(
 
 /// What there is to do for `version`, if anything: not when it was read, when
 /// nobody could check its file (D-193), or when its file is damaged (D-196).
+/// Of a file with a password, its unlocked copy is read (D-219).
 async fn begin(
     tx: &mut Transaction<'_>,
     company: Ulid,
@@ -202,8 +210,8 @@ async fn begin(
     db::query!(
         tx,
         "INSERT INTO version_texts (company_id, version_id)
-         SELECT company_id, version_id FROM original_files
-         WHERE version_id = {version} AND unchecked IS NULL AND file_is_sound({company}, {version})
+         SELECT company_id, version_id FROM readable_files
+         WHERE version_id = {version} AND file_is_sound({company}, {version})
          ON CONFLICT DO NOTHING"
     )
     .insert()
@@ -219,23 +227,58 @@ async fn begin(
     .await?;
     db::query!(
         tx,
-        "SELECT o.storage_key, o.sha256, o.media_type, t.pages, t.pages_done
+        "SELECT o.storage_key, o.sha256, o.media_type, o.unlocked, t.pages, t.pages_done
          FROM version_texts t
-         JOIN original_files o ON o.company_id = t.company_id AND o.version_id = t.version_id
+         JOIN readable_files o ON o.company_id = t.company_id AND o.version_id = t.version_id
          WHERE t.version_id = {version} AND t.state = 'reading' AND file_is_sound({company}, {version})"
     )
     .select_one_as::<Work>()
     .await
 }
 
-/// Copy the file `key` to `to`. Returns whether it is the one that was
-/// stored, by its hash.
+/// Forget what was read of `version`, and what was found on its pages: its
+/// file is locked again (W14.7).
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn forget(tx: &mut Transaction<'_>, version: Ulid) -> laravel::Result<()> {
+    db::query!(
+        tx,
+        "DELETE FROM version_findings WHERE version_id = {version}"
+    )
+    .delete()
+    .await?;
+    // Its pages go with it.
+    db::query!(tx, "DELETE FROM version_texts WHERE version_id = {version}")
+        .delete()
+        .await?;
+    Ok(())
+}
+
+/// Copy the Original file `key` to `to`. Returns whether it is the one that
+/// was stored, by its hash.
 pub(crate) async fn fetch(
     storage: &Storage,
     (key, sha256): (&str, &str),
     to: &Path,
 ) -> laravel::Result<bool> {
-    let Some(mut body) = storage.original(key).await? else {
+    fetch_readable(storage, (key, sha256, false), to).await
+}
+
+/// The same of a row of `readable_files`: the last says whether it is the
+/// unlocked copy of a file.
+pub(crate) async fn fetch_readable(
+    storage: &Storage,
+    (key, sha256, unlocked): (&str, &str, bool),
+    to: &Path,
+) -> laravel::Result<bool> {
+    let body = if unlocked {
+        storage.derived_file(key).await?
+    } else {
+        storage.original(key).await?
+    };
+    let Some(mut body) = body else {
         return Ok(false);
     };
     let mut file = tokio::fs::File::create(to).await?;
@@ -657,9 +700,10 @@ fn pieces(places: Vec<Place>) -> Vec<Piece> {
 #[derive(db::FromRow)]
 pub(crate) struct ToLookAt {
     pub version_id: Ulid,
-    pub storage_key: String,
-    pub sha256: String,
+    storage_key: String,
+    sha256: String,
     media_type: String,
+    unlocked: bool,
     pub pages: i32,
     pub pages_done: i32,
     /// When its text was read, in microseconds since 1970.
@@ -667,6 +711,10 @@ pub(crate) struct ToLookAt {
 }
 
 impl ToLookAt {
+    pub fn file(&self) -> (&str, &str, bool) {
+        (&self.storage_key, &self.sha256, self.unlocked)
+    }
+
     /// How it is looked at.
     pub fn how(&self) -> How {
         how(&self.media_type).unwrap_or(How::Pdf)
@@ -685,14 +733,14 @@ pub(crate) async fn to_look_at(
 ) -> laravel::Result<Vec<ToLookAt>> {
     let mut found = db::query!(
         tx,
-        "SELECT t.version_id, o.storage_key, o.sha256, o.media_type, t.pages, t.pages_done,
+        "SELECT t.version_id, o.storage_key, o.sha256, o.media_type, o.unlocked, t.pages, t.pages_done,
                 (extract(epoch FROM t.updated_at) * 1000000)::bigint AS read_at
          FROM version_texts t
-         JOIN original_files o ON o.company_id = t.company_id AND o.version_id = t.version_id
+         JOIN readable_files o ON o.company_id = t.company_id AND o.version_id = t.version_id
          LEFT JOIN version_findings f ON f.company_id = t.company_id AND f.version_id = t.version_id
          WHERE ({version}::varchar IS NULL OR t.version_id = {version})
            AND t.state = 'read' AND t.asked_at IS NULL AND t.pages_done > 0
-           AND o.unchecked IS NULL AND file_is_sound(o.company_id, o.version_id)
+           AND file_is_sound(o.company_id, o.version_id)
            AND f.text_of IS DISTINCT FROM t.updated_at
          ORDER BY t.version_id DESC"
     )
@@ -957,8 +1005,8 @@ pub async fn wait(
         db::query!(
             tx,
             "INSERT INTO version_texts (company_id, version_id)
-             SELECT company_id, version_id FROM original_files
-             WHERE company_id = {company} AND version_id = {version} AND unchecked IS NULL
+             SELECT company_id, version_id FROM readable_files
+             WHERE company_id = {company} AND version_id = {version}
              ON CONFLICT DO NOTHING"
         )
         .insert()
@@ -1183,9 +1231,9 @@ pub async fn unread(company: Ulid) -> laravel::Result<Vec<Ulid>> {
     let rows = tenancy::within_for_worker(company, async |tx| {
         db::query!(
             tx,
-            "SELECT o.version_id, o.media_type FROM original_files o
+            "SELECT o.version_id, o.media_type FROM readable_files o
              LEFT JOIN version_texts t ON t.company_id = o.company_id AND t.version_id = o.version_id
-             WHERE o.unchecked IS NULL AND file_is_sound(o.company_id, o.version_id)
+             WHERE file_is_sound(o.company_id, o.version_id)
                AND (t.version_id IS NULL OR t.asked_at IS NOT NULL OR (t.state = 'reading' AND t.updated_at < now() - interval '1 day'))
              ORDER BY o.version_id DESC"
         )

@@ -189,6 +189,12 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             virus: DETAIL,
             reason: REASON,
         },
+        // What was found when its password was given (W14.7).
+        Event::VersionInfected {
+            version: str::ulid(),
+            number: 1,
+            virus: DETAIL,
+        },
         Event::DocumentUploaded {
             document,
             upload: str::ulid(),

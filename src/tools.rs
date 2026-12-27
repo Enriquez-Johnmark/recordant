@@ -95,6 +95,11 @@ pub enum Task {
     PdfCodes { first: u32, last: u32 },
     /// The QR codes and barcodes on a photo, a JPEG, as one such part.
     PhotoCodes,
+    /// A PDF that opens with a password, as one without it (W14.7). Give the
+    /// password with [`unlock`].
+    UnlockPdf,
+    /// The same of a Word, Excel or PowerPoint file.
+    UnlockOffice,
     /// The words of an email, as one such part.
     ReadEmail,
     /// The words of a Visio or draw.io file, each page one such part.
@@ -110,6 +115,7 @@ impl Task {
             | Self::ReadPhoto
             | Self::PdfCodes { .. }
             | Self::PhotoCodes
+            | Self::UnlockOffice
             | Self::ReadEmail
             | Self::ReadDiagram => &tools.reader_image,
             _ => &tools.image,
@@ -161,6 +167,15 @@ impl Task {
             Self::ReadPhoto => read("picture"),
             Self::PdfCodes { first, last } => read(&format!("codes {first} {last}")),
             Self::PhotoCodes => read("codes"),
+            // It ends with 3 when it made the file and has something to say
+            // of the one it was given.
+            Self::UnlockPdf => {
+                "qpdf --decrypt --password-file=- /in/file /tmp/out/1 2> /tmp/said; code=$?
+                 grep -q 'invalid password' /tmp/said && echo 'Incorrect password' >&2
+                 [ $code = 0 ] || [ $code = 3 ]"
+                    .to_owned()
+            }
+            Self::UnlockOffice => read("unlock"),
             Self::ReadEmail => read("email"),
             Self::ReadDiagram => read("diagram"),
         }
@@ -197,7 +212,25 @@ pub enum Ending {
 ///
 /// When the container could not be started, or `into` not written.
 pub async fn run(tools: &Tools, task: Task, file: &Path, into: &Path) -> laravel::Result<Ending> {
-    run_in(task.image(tools), tools, &task.script(), file, into).await
+    run_in((task.image(tools), &task.script()), tools, None, file, into).await
+}
+
+/// [`run`] for a file that opens with `password`. It goes to the program
+/// through a pipe, so it is in no list of what runs and in no file. A wrong
+/// one ends with [`Ending::NeedsPassword`].
+///
+/// # Errors
+///
+/// As [`run`].
+pub async fn unlock(
+    tools: &Tools,
+    task: Task,
+    password: &str,
+    file: &Path,
+    into: &Path,
+) -> laravel::Result<Ending> {
+    let what = (task.image(tools), task.script());
+    run_in((what.0, &what.1), tools, Some(password), file, into).await
 }
 
 /// [`run`] with any script, for the tests of the container itself.
@@ -212,20 +245,24 @@ pub async fn run_script(
     file: &Path,
     into: &Path,
 ) -> laravel::Result<Ending> {
-    run_in(&tools.image, tools, script, file, into).await
+    run_in((&tools.image, script), tools, None, file, into).await
 }
 
 async fn run_in(
-    image: &str,
+    what: (&str, &str),
     tools: &Tools,
-    script: &str,
+    secret: Option<&str>,
     file: &Path,
     into: &Path,
 ) -> laravel::Result<Ending> {
     tokio::fs::set_permissions(file, Permissions::from_mode(0o444)).await?;
     let name = format!("recordant-{}", str::ulid());
     let started = Instant::now();
-    let mut container = start(image, tools, &name, script, file)?;
+    let mut container = start(what, tools, &name, secret.is_some(), file)?;
+    if let (Some(secret), Some(mut to)) = (secret, container.stdin.take()) {
+        // A container that did not start does not read it: that is seen below.
+        let _ = to.write_all(secret.as_bytes()).await;
+    }
 
     let mut errors = container.stderr.take().expect("a pipe");
     // All of it is read, or the program would wait for us; the start is kept.
@@ -282,10 +319,10 @@ async fn run_in(
 }
 
 fn start(
-    image: &str,
+    (image, script): (&str, &str),
     tools: &Tools,
     name: &str,
-    script: &str,
+    listens: bool,
     file: &Path,
 ) -> std::io::Result<Child> {
     let memory = format!("{}m", tools.memory_mib);
@@ -304,6 +341,7 @@ fn start(
     );
     Command::new(&tools.engine)
         .args(["run", "--rm", "--name", name, "--pull", "never"])
+        .args(listens.then_some("--interactive"))
         .args(["--network", "none", "--read-only", "--cap-drop", "ALL"])
         .args(["--security-opt", "no-new-privileges"])
         .args(["--user", "65534:65534", "--env", "HOME=/tmp"])
@@ -317,7 +355,11 @@ fn start(
         .args(["--env", &format!("SCRIPT={script}")])
         .arg(image)
         .args(["sh", "-c", &around])
-        .stdin(Stdio::null())
+        .stdin(if listens {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true)

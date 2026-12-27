@@ -531,6 +531,16 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ("page_texts", &["*"]),
     ("page_places", &["*"]),
     ("searchable_copies", &["*"]),
+    // A view: which of the files above is read (W14.7).
+    ("readable_files", &["*"]),
+    // The copy without a password is made again by who knows it (W14.7), and
+    // the Activity log says who did.
+    (
+        "unlockings",
+        &[
+            "state", "reason", "sealed", "asked_by", "asked_at", "told_at",
+        ],
+    ),
     // What a code or a table says is only proposed (W14.5): a number someone
     // took is in the details, and lines are here once confirmed.
     (
@@ -588,6 +598,7 @@ const NAMED: &[(&str, &str, &str, &str)] = &[
     ),
     ("original_files", "version_id", "versions", "id"),
     ("version_states", "version_id", "versions", "id"),
+    ("unlockings", "version_id", "versions", "id"),
     ("version_findings", "lines", "line_items", "cell"),
     (
         "version_findings",
@@ -606,7 +617,7 @@ const NAMED: &[(&str, &str, &str, &str)] = &[
 fn list_of(table: &str) -> &str {
     match table {
         "memberships" => "people",
-        "original_files" | "version_states" => "versions",
+        "original_files" | "version_states" | "unlockings" => "versions",
         "version_findings" => "line_items",
         "activity_log" | "activity_chain" | "activity_payloads" => "activity",
         other => other,

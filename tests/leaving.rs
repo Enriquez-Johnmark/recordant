@@ -787,6 +787,12 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
         .insert()
         .await?;
     support::findings::found(a, version, Some("OR-1"), None).await?;
+    db::query!(
+        "INSERT INTO unlockings (company_id, version_id, sealed, asked_by)
+         SELECT company_id, id, 'x', created_by FROM versions WHERE id = {version}"
+    )
+    .insert()
+    .await?;
     db::query!("INSERT INTO pages_read (company_id, month, pages) VALUES ({a}, '2026-12-01', 1)")
         .insert()
         .await?;

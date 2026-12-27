@@ -268,6 +268,18 @@ pub enum Event<'a> {
         number: i32,
         confirmed: bool,
     },
+    /// Someone gave the password of its file, and there is a copy that opens
+    /// without it (W14.7, D-219).
+    VersionUnlocked { version: Ulid, number: i32 },
+    /// That copy was taken away again, with its text.
+    VersionLockedAgain { version: Ulid, number: i32 },
+    /// A virus was found in its file when it was unlocked.
+    VersionInfected {
+        version: Ulid,
+        number: i32,
+        /// The virus, as the scanner calls it.
+        virus: &'a str,
+    },
     /// A Document in Trash was deleted permanently. `title` is none for a
     /// data-subject erasure, which keeps no title or filename.
     DocumentPermanentlyDeleted {
@@ -852,6 +864,28 @@ impl Event<'_> {
                 "version",
                 Some(*version),
                 json!({ "number": number }),
+            ),
+            Self::VersionUnlocked { version, number } => (
+                "version.unlocked",
+                "version",
+                Some(*version),
+                json!({ "number": number }),
+            ),
+            Self::VersionLockedAgain { version, number } => (
+                "version.locked_again",
+                "version",
+                Some(*version),
+                json!({ "number": number }),
+            ),
+            Self::VersionInfected {
+                version,
+                number,
+                virus,
+            } => (
+                "version.virus_found",
+                "version",
+                Some(*version),
+                json!({ "number": number, "virus": virus }),
             ),
             Self::VersionReadAgain { version, number } => (
                 "version.read_again",
@@ -1497,6 +1531,8 @@ pub enum Access {
     EvidencePack,
     /// The line items that were found in it and confirmed (W14.5).
     LinesDownloaded,
+    /// The copy that opens without its password (W14.7).
+    UnlockedDownloaded,
 }
 
 impl Access {
@@ -1507,6 +1543,7 @@ impl Access {
             Self::CopyDownloaded => "document.copy_downloaded",
             Self::EvidencePack => "document.evidence_packed",
             Self::LinesDownloaded => "document.lines_downloaded",
+            Self::UnlockedDownloaded => "document.unlocked_downloaded",
         }
     }
 
@@ -1518,7 +1555,8 @@ impl Access {
             Self::Downloaded
             | Self::CopyDownloaded
             | Self::EvidencePack
-            | Self::LinesDownloaded => DOWNLOAD_NOT_LOGGED,
+            | Self::LinesDownloaded
+            | Self::UnlockedDownloaded => DOWNLOAD_NOT_LOGGED,
         }
     }
 }
@@ -1612,7 +1650,8 @@ pub async fn record_access(
         Access::Downloaded
         | Access::CopyDownloaded
         | Access::EvidencePack
-        | Access::LinesDownloaded => None,
+        | Access::LinesDownloaded
+        | Access::UnlockedDownloaded => None,
     };
     let written = tenancy::within(company, async |tx| {
         db::query!(

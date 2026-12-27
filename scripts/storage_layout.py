@@ -72,7 +72,7 @@ KEYS = {
     # no need to read one.
     "worker-derived": {
         "recordant-derived": ["ListBucket"],
-        "recordant-derived/*": ["PutObject", "DeleteObject"],
+        "recordant-derived/*": ["GetObject", "PutObject", "DeleteObject"],
     },
     # Adds the export of a company and gives it to the admin who asked. It
     # can neither list what is there nor remove any of it (W9.6, D-212).

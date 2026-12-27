@@ -77,6 +77,8 @@ CRITICAL = {
     "src/findings.rs": 95.0,
     "src/findings/codes.rs": 95.0,
     "src/findings/lines.rs": 95.0,
+    # The password of a file and the copy without it (W14.7).
+    "src/unlocking.rs": 95.0,
     "src/jobs/check_files.rs": 95.0,
     # The uncovered lines map errors from the TOTP and QR libraries that
     # cannot be triggered from outside; corrupt secrets are tested.

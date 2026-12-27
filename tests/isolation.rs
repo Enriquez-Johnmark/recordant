@@ -841,6 +841,24 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Some(Ability::Use),
     ),
     (
+        "POST",
+        "/documents/{document}/versions/{number}/unlocked-copy",
+        Sweep::ForeignIds,
+        Some(Ability::Download),
+    ),
+    (
+        "DELETE",
+        "/documents/{document}/versions/{number}/unlocked-copy",
+        Sweep::ForeignIds,
+        Some(Ability::Download),
+    ),
+    (
+        "GET",
+        "/documents/{document}/versions/{number}/unlocked-copy/download",
+        Sweep::ForeignIds,
+        Some(Ability::Download),
+    ),
+    (
         "GET",
         "/documents/{document}/versions/{number}/line-items/download",
         Sweep::ForeignIds,
@@ -1183,6 +1201,13 @@ async fn call_as(
             | "/documents/{document}/versions/{number}/evidence-pack",
         ) => {
             app.post(uri).acting_as(person).with_session(session).await
+        }
+        ("POST", "/documents/{document}/versions/{number}/unlocked-copy") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("password", "Blue Lamp 7")])
+                .await
         }
         ("POST", "/documents/{document}/versions/{number}/line-items") => {
             app.post(uri)
@@ -1591,6 +1616,17 @@ async fn call_as(
 
 /// Fill every `{parameter}` of a route with `id`, but a Version's number,
 /// which every Document has a first of.
+/// Passkey options allow 20 a minute per person (W1.5) and the password of a
+/// file 10 (W14.7), and the sweep sends one per id: with a minute between
+/// them the answer is the route's own.
+fn let_a_minute_pass(app: &Application, method: &str, route: &str) {
+    if route == "/companies/{company}/switch/passkey/options"
+        || (method == "POST" && route.ends_with("/unlocked-copy"))
+    {
+        app.travel(61.seconds());
+    }
+}
+
 fn with_id(route: &str, id: Ulid) -> String {
     let route = route.replace("{number}", "1");
     let mut uri = String::new();
@@ -1801,6 +1837,7 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'contact_people', (SELECT json_agg(p ORDER BY p.id) FROM contact_people p WHERE p.company_id = {company}),
             'projects', (SELECT json_agg(p ORDER BY p.id) FROM projects p WHERE p.company_id = {company}),
             'copies', (SELECT json_agg(c ORDER BY c.version_id) FROM searchable_copies c WHERE c.company_id = {company}),
+            'unlocked', (SELECT json_agg(u ORDER BY u.version_id) FROM unlockings u WHERE u.company_id = {company}),
             'found', (SELECT json_agg(f ORDER BY f.version_id) FROM version_findings f WHERE f.company_id = {company}),
             'exports', (SELECT json_agg(e ORDER BY e.id) FROM company_exports e WHERE e.company_id = {company}),
             'company', (SELECT row_to_json(c) FROM companies c WHERE c.id = {company}),
@@ -1868,12 +1905,7 @@ async fn company_a_never_reaches_company_b(app: Application) -> laravel::Result<
                     );
                 }
                 for uri in filled(route, &foreign, &pair.b).await? {
-                    // Passkey options allow 20 a minute per person (W1.5), and
-                    // the sweep sends one per id of company B: let a minute
-                    // pass between them, so the 404 is the route's own.
-                    if *route == "/companies/{company}/switch/passkey/options" {
-                        app.travel(61.seconds());
-                    }
+                    let_a_minute_pass(&app, method, route);
                     let response = call(&app, &pair, method, route, &uri).await;
                     assert_eq!(
                         response.status().as_u16(),
@@ -1983,6 +2015,7 @@ async fn a_role_without_the_ability_reaches_nothing(app: Application) -> laravel
             vec![(*route).to_owned()]
         };
         for uri in uris {
+            let_a_minute_pass(&app, method, route);
             let response = call_as(&app, &ana, pair.a.company, method, route, &uri).await;
             assert_eq!(
                 response.status().as_u16(),
@@ -2107,6 +2140,21 @@ const LEVELS: &[(&str, &str, Level)] = &[
         "POST",
         "/documents/{document}/versions/{number}/line-items",
         Level::Contribute,
+    ),
+    (
+        "POST",
+        "/documents/{document}/versions/{number}/unlocked-copy",
+        Level::Contribute,
+    ),
+    (
+        "DELETE",
+        "/documents/{document}/versions/{number}/unlocked-copy",
+        Level::Contribute,
+    ),
+    (
+        "GET",
+        "/documents/{document}/versions/{number}/unlocked-copy/download",
+        Level::View,
     ),
     (
         "GET",
@@ -2389,6 +2437,13 @@ async fn each_level_reaches_what_it_allows_and_no_more(app: Application) -> lara
             let name = level.map_or("nothing", Level::name);
             let own = vault(&pair, &format!("Vault {at} {role} {name}")).await?;
             fixtures::grant_person(company, own.folder, person.id, name).await?;
+            if route.contains("/unlocked-copy") {
+                support::reading::unlocked(own.document).await?;
+            }
+            // The worker takes a copy away (tests/unlocking.rs), not this app,
+            // which has no storage.
+            let _worker = (*method == "DELETE" && route.ends_with("/unlocked-copy"))
+                .then(laravel::queue::fake);
             let response = call_as(&app, person, company, method, route, &own.uri(route)).await;
             let status = response.status().as_u16();
             let to = response.headers().get("location");

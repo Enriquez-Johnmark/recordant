@@ -54,7 +54,7 @@ pub async fn look(
     };
     let folder = tempfile::tempdir()?;
     let file = folder.path().join("file");
-    if !reading::fetch(storage, (&work.storage_key, &work.sha256), &file).await? {
+    if !reading::fetch_readable(storage, work.file(), &file).await? {
         // The regular checks tell whoever must know (W5.3).
         return Ok(());
     }

@@ -39,6 +39,7 @@ use crate::quarantine::Unchecked;
 use crate::reading::{self, HowRead};
 use crate::searchable::{self, Copy};
 use crate::storage::Stored;
+use crate::unlocking::{self, Unlocked};
 
 /// A Version just recorded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -630,6 +631,9 @@ pub struct OriginalFile {
     /// How it stands with its searchable copy (W9.5, D-213); none when it
     /// can have none.
     pub copy: Option<Copy>,
+    /// How it stands with the copy that opens without its password (W14.7,
+    /// D-219); none for a file that has none, or that we cannot unlock.
+    pub unlock: Option<Unlocked>,
 }
 
 /// The Official Version, as someone with View sees it (D-053, D-158):
@@ -744,15 +748,23 @@ struct SeenRow {
     sha256: String,
 }
 
-type Read = HashMap<Ulid, (HowRead, Option<Copy>)>;
+type Read = HashMap<Ulid, (HowRead, Option<Copy>, Option<Unlocked>)>;
 
 async fn how_read(tx: &mut Transaction<'_>, rows: &[SeenRow]) -> laravel::Result<Read> {
     let versions: Vec<Ulid> = rows.iter().map(|row| row.id).collect();
     let copies = searchable::of(tx, &versions).await?;
-    let read = reading::how_read(tx, &versions).await?;
-    Ok(read
+    let mut unlocked = unlocking::of(tx, &versions).await?;
+    let mut read = reading::how_read(tx, &versions).await?;
+    Ok(versions
         .into_iter()
-        .map(|(version, read)| (version, (read, copies.get(&version).copied())))
+        .map(|version| {
+            let about = (
+                read.remove(&version).unwrap_or_default(),
+                copies.get(&version).copied(),
+                unlocked.remove(&version),
+            );
+            (version, about)
+        })
         .collect())
 }
 
@@ -771,7 +783,7 @@ pub(crate) async fn official_of(
     Ok(rows
         .into_iter()
         .map(|row| (read.remove(&row.id).unwrap_or_default(), row))
-        .map(|((read, copy), row)| Official {
+        .map(|((read, copy, unlock), row)| Official {
             file: OriginalFile {
                 name: row.filename,
                 size: row.size_bytes,
@@ -785,6 +797,7 @@ pub(crate) async fn official_of(
                 hard_pages: read.hard_pages,
                 no_words: read.no_words,
                 copy,
+                unlock: unlock.map(Unlocked::for_a_reader),
             },
             number: row.number,
             labels: Labels {
@@ -824,7 +837,7 @@ pub(crate) async fn all_of(
     Ok(rows
         .into_iter()
         .map(|row| (read.remove(&row.id).unwrap_or_default(), row))
-        .map(|((read, copy), row)| Row {
+        .map(|((read, copy, unlock), row)| Row {
             same_as: first.get(&row.sha256).copied().filter(|n| *n < row.number),
             can: Can::new(level, &row.state, row.created_by == Some(actor), others),
             out_of_date: row.state == State::Draft.name() && row.based_on != official,
@@ -842,6 +855,7 @@ pub(crate) async fn all_of(
                 hard_pages: read.hard_pages,
                 no_words: read.no_words,
                 copy,
+                unlock,
             },
             number: row.number,
             state: row.state,

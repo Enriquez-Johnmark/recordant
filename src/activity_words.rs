@@ -77,6 +77,9 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("version.integrity_failed", Kind::Documents),
     ("version.integrity_restored", Kind::Documents),
     ("version.read_again", Kind::Documents),
+    ("version.unlocked", Kind::Documents),
+    ("version.locked_again", Kind::Documents),
+    ("version.virus_found", Kind::Documents),
     ("version.lines_confirmed", Kind::Documents),
     ("version.lines_refused", Kind::Documents),
     ("version.trashed", Kind::Documents),
@@ -87,6 +90,7 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("document.copy_downloaded", Kind::Access),
     ("document.evidence_packed", Kind::Access),
     ("document.lines_downloaded", Kind::Access),
+    ("document.unlocked_downloaded", Kind::Access),
     ("activity.exported", Kind::Access),
     ("company.exported", Kind::Access),
     ("company.export_asked", Kind::Access),
@@ -455,6 +459,9 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
         }
         "document.evidence_packed" => Said::did(format!("made the evidence pack of {version}")),
         "document.lines_downloaded" => Said::did(format!("downloaded the line items of {version}")),
+        "document.unlocked_downloaded" => {
+            Said::did(format!("downloaded the unlocked copy of {version}"))
+        }
         "version.added" => Said::did(format!(
             "added {version}{}",
             place("from", text(&values["filename"]))
@@ -491,6 +498,12 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
             ))
         },
         "version.read_again" => Said::did(format!("had the text of {version} read again")),
+        "version.unlocked" => Said::did(format!("unlocked {version} with its password")),
+        "version.locked_again" => Said::did(format!("removed the unlocked copy of {version}")),
+        "version.virus_found" => Said::did(format!(
+            "unlocked {version}, in which a virus{} was found",
+            text(&values["virus"]).map_or_else(String::new, |virus| format!(" ({virus})")),
+        )),
         "version.lines_confirmed" => {
             Said::did(format!("confirmed the line items found in {version}"))
         }

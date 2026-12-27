@@ -106,7 +106,7 @@ Everything Recordant will do, from the first line of code to the final product, 
 | F3.2 | Phone capture | The phone's own scanner app, then a mobile-friendly upload page; HEIC accepted; nothing installed on client PCs | D-016, D-098g |
 | F3.3 | Fail-closed pipeline | Quarantine → validate and hash → ClamAV → promote → process → Inbox; nothing is visible before a clean verdict | D-047 |
 | F3.4 | Failure handling | Scanner down: files wait, alert at 15 minutes. Infected: blocked, uploader and admins told. Also covers corrupt files, timeouts, stale signatures and abandoned uploads | D-047 |
-| F3.5 | Password-protected files | Held; a company admin may accept the risk (logged); "Encrypted" badge, no preview or search | D-048 |
+| F3.5 | Password-protected files | Held; a company admin may accept the risk (logged); "Encrypted" badge, no preview or search until someone unlocks it (F14.7) | D-048, D-219 |
 | F3.6 | Tool isolation | Each file tool (ClamAV, Gotenberg/LibreOffice, Tika, Poppler, Tesseract, libvips) in its own unprivileged container, with no network and with limits; a separate ClamAV updater | D-051, D-110f |
 | F3.7 | Processing server | Workers on their own server with their own settings and a limited database user | D-077, D-099 |
 | F3.8 | File formats | Full support for PDF, scans, Office, images (including HEIC and multi-page TIFF) and email; SVG shown only as a cleaned picture; the text of Visio and draw.io files is read; store-only for archives, CAD, audio/video and macro files; others rejected | D-044, D-186 |
@@ -145,7 +145,7 @@ Everything Recordant will do, from the first line of code to the final product, 
 | ID | Feature | Details | From |
 |---|---|---|---|
 | F4.13 | Search port | One swappable search interface with a PostgreSQL full-text adapter. The access filter runs inside the query; counts and facets come from the same query; shared contract tests | D-064, D-121, D-204 |
-| F4.14 | Coverage by access | View: details and Official text. Contribute and Manage: Drafts too. Encrypted files: details only | D-065, D-204 |
+| F4.14 | Coverage by access | View: details and Official text. Contribute and Manage: Drafts too. Encrypted files: details only, until one is unlocked | D-065, D-204, D-219 |
 | F4.15 | Identifiers | TINs and invoice and receipt numbers, in the details and in the text, are found with or without dashes or spaces | D-066, D-204 |
 | F4.16 | Type aliases | "OR" and "2307" become Document type filters; the page says so and offers to search for the word itself | D-023, D-066, D-204 |
 | F4.17 | Snippets | Built in our code from per-page text, with page numbers | R20 5.9, D-204 |
@@ -307,7 +307,7 @@ Each pack adds Document types and fields, a Folder template, the right word for 
 | F14.4 | Barcodes and QR codes | The reference number in one is proposed when filing. **Built** | D-218 |
 | F14.5 | Table extraction | Line items from invoices and statements, for someone to confirm. **Built** | D-218 |
 | F14.6 | More reading engines | Opt-in picture and diagram descriptions by the Claude API; a larger self-hosted model on a GPU server, only if the benchmark requires it; handwriting through an opt-in engine | D-049, D-131, D-185 |
-| F14.7 | Unlock encrypted files | A password-unlock that makes a searchable Derived copy | D-048 |
+| F14.7 | Unlock encrypted files | Someone who knows the password has a copy made without it, checked for viruses, found by search and downloaded. **Built**, except its preview (W3.6) | D-048, D-219 |
 | F14.8 | Per-user search suggestions | While someone types, up to six titles of Documents they can open; nothing that is typed is kept. **Built** | D-067, D-216 |
 | F14.9 | E-signatures | Sign and request signatures, after legal research | D-014 |
 | F14.13 | Signature status | Shows whether a signed PDF's signature is intact, plus the Supreme Court verification link where one applies | Section 10 |

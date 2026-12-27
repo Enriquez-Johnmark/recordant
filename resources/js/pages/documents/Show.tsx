@@ -279,7 +279,7 @@ function VersionItem({ document, version, official, children }: { document: stri
             )}
             {reason && <p className="mt-1 text-sm break-words whitespace-pre-line">Reason: {reason}</p>}
             {marked?.note && <p className="mt-1 text-sm break-words whitespace-pre-line">Note: {marked.note}</p>}
-            <VersionFile document={document} number={version.number} file={version.file} />
+            <VersionFile document={document} number={version.number} file={version.file} changes />
             {children}
         </li>
     );

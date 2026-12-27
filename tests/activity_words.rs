@@ -201,6 +201,21 @@ fn what_happens_to_a_document_is_one_plain_sentence() {
             "Maria had the text of v2 read again",
         ),
         (
+            "version.unlocked",
+            json!({}),
+            "Maria unlocked v2 with its password",
+        ),
+        (
+            "version.locked_again",
+            json!({}),
+            "Maria removed the unlocked copy of v2",
+        ),
+        (
+            "version.virus_found",
+            json!({ "virus": "Eicar-Test-Signature" }),
+            "Maria unlocked v2, in which a virus (Eicar-Test-Signature) was found",
+        ),
+        (
             "version.lines_confirmed",
             json!({}),
             "Maria confirmed the line items found in v2",
@@ -218,6 +233,11 @@ fn what_happens_to_a_document_is_one_plain_sentence() {
             "document.copy_downloaded",
             Value::Null,
             "Maria downloaded the searchable copy of v2",
+        ),
+        (
+            "document.unlocked_downloaded",
+            Value::Null,
+            "Maria downloaded the unlocked copy of v2",
         ),
         (
             "document.lines_downloaded",

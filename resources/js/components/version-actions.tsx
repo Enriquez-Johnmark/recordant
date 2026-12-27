@@ -51,7 +51,7 @@ export function VersionActions({ document, version, official, issueStatuses, mai
         can.withdraw && button('withdraw', 'Withdraw'),
         can.label && button('labels', 'Edit labels'),
         can.read_again && button('read-again', 'Read text again'),
-        can.evidence && version.file.checked?.sound !== false && auth.can.download && auth.can.export && button('evidence', 'Evidence pack'),
+        can.evidence && version.file.checked?.sound !== false && !version.file.unlock?.virus && auth.can.download && auth.can.export && button('evidence', 'Evidence pack'),
         can.trash && button('trash', 'Move to Trash'),
     ].filter(Boolean);
 

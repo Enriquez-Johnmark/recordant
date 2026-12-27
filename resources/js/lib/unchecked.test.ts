@@ -10,3 +10,9 @@ test('a file nobody could check says which kind it is, and never that it is safe
     assert.match(heldLine('password'), /only with a password/);
     assert.match(heldLine('unfinished'), /too large or packed too deeply/);
 });
+
+test('once someone looked inside, nothing says that nobody could', () => {
+    assert.match(uncheckedMeaning('password'), /could not be checked/);
+    assert.doesNotMatch(uncheckedMeaning('password', true), /could not be checked/);
+    assert.match(uncheckedMeaning('unfinished', true), /could not be checked/);
+});

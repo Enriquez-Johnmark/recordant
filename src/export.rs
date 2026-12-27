@@ -285,6 +285,7 @@ pub const LISTS: &[(&str, &[&str])] = &[
             "sha256",
             "digitally_signed",
             "unchecked",
+            "virus",
             "file",
         ],
     ),
@@ -412,10 +413,11 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
              SELECT v.id, v.document_id, v.number, v.based_on, s.state, s.reason, s.changed_at,
                     s.revision_label, s.issue_status, s.trashed_at, s.trashed_by, v.created_by,
                     v.created_at, o.filename, o.media_type, o.size_bytes, o.sha256, o.digitally_signed,
-                    o.unchecked, o.storage_key
+                    o.unchecked, u.virus, o.storage_key
              FROM versions v
              JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id
              JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
+             LEFT JOIN unlockings u ON u.company_id = v.company_id AND u.version_id = v.id
              ORDER BY v.document_id, v.number) x
          UNION ALL SELECT 'fixity_checks', row_to_json(x)::text, NULL FROM (
              SELECT version_id, checked_at, outcome FROM fixity_checks ORDER BY version_id, checked_at) x

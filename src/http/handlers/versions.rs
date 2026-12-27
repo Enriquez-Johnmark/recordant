@@ -11,18 +11,20 @@
 use bytes::Bytes;
 use laravel::auth::Authenticated;
 use laravel::config::Section;
+use laravel::hash::Password;
 use laravel::http::Download;
 use laravel::inertia;
 use laravel::prelude::*;
 use laravel::str::Ulid;
 use laravel::stream::Stream;
-use laravel::validation::{Sometimes, invalid};
+use laravel::validation::{Sometimes, ValidRequest, invalid};
 
 use crate::abilities::{self, Ability};
 use crate::activity::{Origin, Reader};
 use crate::models::User;
 use crate::serving::{self, Given};
 use crate::storage::Storage;
+use crate::unlocking::{self, Sealing};
 use crate::{evidence, reading, reentry, searchable, versions};
 
 /// What a withdrawal without a reason is told.
@@ -161,6 +163,55 @@ pub async fn download_copy(
     let version = (document, number);
     let file =
         serving::searchable_copy(&storage, access.company, user.id, version, &origin).await?;
+    Ok(saved(file))
+}
+
+/// The password of a file, given once (W14.7, D-219). In a `Password`, so
+/// that it is never flashed or logged.
+#[laravel::input]
+#[validate(authenticated)]
+pub struct Unlock {
+    #[validate(required)]
+    password: Password,
+}
+
+/// Have a file that opens only with a password unlocked. For whoever changes
+/// the Document and downloads: they could do the same on their own computer.
+pub async fn unlock(
+    user: Authenticated<User>,
+    session: Session,
+    sealing: Section<Sealing>,
+    Params((document, number)): Params<(Ulid, i32)>,
+    form: ValidRequest<Unlock>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Download).await?;
+    let version = (document, number);
+    unlocking::ask(&sealing, access.company, user.id, version, &form.password).await?;
+    Ok(Redirect::to(format!("/documents/{document}")))
+}
+
+/// Take the unlocked copy away again.
+pub async fn lock_again(
+    user: Authenticated<User>,
+    session: Session,
+    Params((document, number)): Params<(Ulid, i32)>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Download).await?;
+    unlocking::remove(access.company, user.id, (document, number)).await?;
+    Ok(Redirect::to(format!("/documents/{document}")))
+}
+
+pub async fn download_unlocked(
+    user: Authenticated<User>,
+    session: Session,
+    storage: Section<Storage>,
+    Params((document, number)): Params<(Ulid, i32)>,
+    request: Request,
+) -> laravel::Result<Download> {
+    let access = abilities::require(&session, user.id, Ability::Download).await?;
+    let origin = Origin::of(&request);
+    let version = (document, number);
+    let file = serving::unlocked_copy(&storage, access.company, user.id, version, &origin).await?;
     Ok(saved(file))
 }
 

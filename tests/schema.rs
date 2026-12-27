@@ -339,6 +339,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("sessions", rw),
         // Which files a Document used that another was stored for (W3.8).
         ("shared_files", "INSERT,SELECT"),
+        // It writes a password for the worker and never reads one (W14.7,
+        // D-219): the columns are below.
+        ("unlockings", "INSERT"),
         // Where a file was sent never changes (W6.4, D-180).
         ("upload_attachments", "INSERT,SELECT"),
         // What a file is made of goes once it is made (W14.10, D-217).
@@ -408,6 +411,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge security_log: DELETE".to_owned(),
         "recordant_purge sensitivity_folders: DELETE,SELECT".to_owned(),
         "recordant_purge shared_files: DELETE,SELECT".to_owned(),
+        "recordant_purge unlockings: SELECT".to_owned(),
         "recordant_purge upload_attachments: DELETE,SELECT".to_owned(),
         "recordant_purge upload_templates: DELETE,SELECT".to_owned(),
         "recordant_purge uploads: DELETE,SELECT".to_owned(),
@@ -435,18 +439,24 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // The text of a file (W4.1): it never reads a page back.
         "recordant_worker page_texts: INSERT".to_owned(),
         "recordant_worker pages_read: INSERT,SELECT".to_owned(),
+        // The file that is read of a Version (W14.7), under the worker's own
+        // rights and rows.
+        "recordant_worker readable_files: SELECT".to_owned(),
         "recordant_worker scanner_reports: SELECT".to_owned(),
         "recordant_worker searchable_copies: SELECT".to_owned(),
         "recordant_worker server_reports: INSERT,SELECT".to_owned(),
         "recordant_worker shared_files: INSERT".to_owned(),
+        // The password goes once it was tried (W14.7).
+        "recordant_worker unlockings: DELETE,SELECT".to_owned(),
         "recordant_worker upload_attachments: SELECT".to_owned(),
         "recordant_worker upload_templates: DELETE,SELECT".to_owned(),
         // It clears away what nobody finished sending (W3.3).
         "recordant_worker uploads: DELETE,SELECT".to_owned(),
-        // The codes and lines it finds on a page (W14.5).
-        "recordant_worker version_findings: INSERT,SELECT".to_owned(),
+        // The codes and lines it finds on a page (W14.5). They and the text go
+        // with an unlocked copy (W14.7).
+        "recordant_worker version_findings: DELETE,INSERT,SELECT".to_owned(),
         "recordant_worker version_states: INSERT,SELECT".to_owned(),
-        "recordant_worker version_texts: INSERT,SELECT".to_owned(),
+        "recordant_worker version_texts: DELETE,INSERT,SELECT".to_owned(),
         "recordant_worker versions: INSERT,SELECT".to_owned(),
     ])
     .collect();
@@ -488,7 +498,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     // (W4.3).
     let text_columns = strings(
         "SELECT privilege_type || ' ' || table_name || '.' || column_name AS v FROM information_schema.column_privileges
-         WHERE grantee = 'recordant_app' AND table_name IN ('version_texts', 'page_texts', 'page_places', 'searchable_copies', 'version_findings')
+         WHERE grantee = 'recordant_app' AND table_name IN ('version_texts', 'page_texts', 'page_places', 'searchable_copies', 'version_findings', 'unlockings')
            AND NOT (table_name IN ('searchable_copies', 'version_findings') AND privilege_type <> 'UPDATE')
          ORDER BY 1",
     )
@@ -505,6 +515,14 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "SELECT page_texts.read_from",
             "SELECT page_texts.sure",
             "SELECT page_texts.version_id",
+            "SELECT unlockings.asked_at",
+            "SELECT unlockings.asked_by",
+            "SELECT unlockings.company_id",
+            "SELECT unlockings.reason",
+            "SELECT unlockings.state",
+            "SELECT unlockings.told_at",
+            "SELECT unlockings.version_id",
+            "SELECT unlockings.virus",
             "SELECT version_texts.asked_at",
             "SELECT version_texts.company_id",
             "SELECT version_texts.pages",
@@ -513,6 +531,12 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "SELECT version_texts.updated_at",
             "SELECT version_texts.version_id",
             "UPDATE searchable_copies.state",
+            "UPDATE unlockings.asked_at",
+            "UPDATE unlockings.asked_by",
+            "UPDATE unlockings.reason",
+            "UPDATE unlockings.sealed",
+            "UPDATE unlockings.state",
+            "UPDATE unlockings.told_at",
             "UPDATE version_findings.decided_at",
             "UPDATE version_findings.decided_by",
             "UPDATE version_findings.lines_state",
@@ -1049,6 +1073,7 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "scanner_reports UPDATE: answered_at,asked_at,signatures_made_at",
             "searchable_copies UPDATE: state,text_of",
             "server_reports UPDATE: clock_off,disk_used,reported_at",
+            "unlockings UPDATE: reason,sealed,state,told_at,virus",
             "uploads UPDATE: accepted_by,cleared_at,document_id,held_for,reject_reason,released_at,sha256,size_bytes,status,updated_at,virus",
             "version_findings UPDATE: decided_at,decided_by,lines,lines_state,reference,reference_page,reference_square,text_of",
             "version_states UPDATE: changed_at,state",

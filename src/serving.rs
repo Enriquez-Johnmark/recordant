@@ -16,6 +16,7 @@ use crate::access::{self, Gate, Level};
 use crate::activity::{self, Access, Origin};
 use crate::searchable::{self, Copy};
 use crate::storage::Storage;
+use crate::unlocking::{self, INFECTED};
 use crate::versions::State;
 
 /// What someone is told when storage does not give a file.
@@ -122,6 +123,70 @@ pub async fn searchable_copy(
         }
     })
     .await?;
+    let name = searchable::name(&found.filename);
+    let access = Access::CopyDownloaded;
+    derived(
+        storage,
+        (company, user),
+        version,
+        (name, copy),
+        access,
+        origin,
+    )
+    .await
+}
+
+/// The copy of `version` that opens without its password (W14.7, D-219), as
+/// [`original`] gives the file itself.
+///
+/// # Errors
+///
+/// As [`original`], and 404 when there is no such copy.
+pub async fn unlocked_copy(
+    storage: &Storage,
+    company: Ulid,
+    user: i64,
+    version: (Ulid, i32),
+    origin: &Origin,
+) -> laravel::Result<Given<impl Stream<Item = laravel::Result<Bytes>> + Send + use<>>> {
+    let (found, copy) = access::within(company, user, async |tx, gate| {
+        let found = found(tx, gate, version).await?;
+        let copy = db::query!(
+            tx,
+            "SELECT d.storage_key, d.media_type, d.size_bytes FROM derived_files d
+             JOIN unlockings u ON u.company_id = d.company_id AND u.version_id = d.version_id
+             WHERE d.version_id = {found.id} AND d.kind = 'unlocked' AND u.state = 'ready'"
+        )
+        .select_one_as::<Copied>()
+        .await?;
+        match copy {
+            Some(copy) => Ok((found, copy)),
+            None => laravel::abort!(404),
+        }
+    })
+    .await?;
+    let name = unlocking::name(&found.filename);
+    let access = Access::UnlockedDownloaded;
+    derived(
+        storage,
+        (company, user),
+        version,
+        (name, copy),
+        access,
+        origin,
+    )
+    .await
+}
+
+/// A file we made of `version`, which the person was found to be allowed.
+async fn derived(
+    storage: &Storage,
+    (company, user): (Ulid, i64),
+    version: (Ulid, i32),
+    (name, copy): (String, Copied),
+    access: Access,
+    origin: &Origin,
+) -> laravel::Result<Given<impl Stream<Item = laravel::Result<Bytes>> + Send + use<>>> {
     let opened = match storage.open_derived(&copy.storage_key).await {
         Ok(opened) => opened,
         Err(error) => {
@@ -129,17 +194,10 @@ pub async fn searchable_copy(
             laravel::abort!(503, NOT_NOW);
         }
     };
-    let logged = activity::record_access(
-        company,
-        user,
-        Access::CopyDownloaded,
-        version.0,
-        version.1,
-        origin,
-    )
-    .await?;
+    let logged =
+        activity::record_access(company, user, access, version.0, version.1, origin).await?;
     Ok(Given {
-        name: searchable::name(&found.filename),
+        name,
         media_type: copy.media_type,
         size: copy.size_bytes,
         content: opened.give(logged),
@@ -152,7 +210,8 @@ pub async fn searchable_copy(
 /// # Errors
 ///
 /// 404 when the person cannot open the Document or may not know of this
-/// Version; a 503 when the file is not what was stored (D-196), the log
+/// Version; a 503 when the file is not what was stored (D-196), a virus was
+/// found in it when it was unlocked (D-219), the log
 /// entry cannot be written or storage does not give the file. Nothing of the file is given with any of them.
 pub async fn original(
     storage: &Storage,
@@ -161,12 +220,17 @@ pub async fn original(
     version: (Ulid, i32),
     origin: &Origin,
 ) -> laravel::Result<Given<impl Stream<Item = laravel::Result<Bytes>> + Send + use<>>> {
-    let found = access::within(company, user, async |tx, gate| {
-        found(tx, gate, version).await
+    let (found, virus) = access::within(company, user, async |tx, gate| {
+        let found = found(tx, gate, version).await?;
+        let virus = unlocking::virus_in(tx, found.id).await?;
+        Ok((found, virus))
     })
     .await?;
     if !found.sound {
         laravel::abort!(503, NOT_AS_STORED);
+    }
+    if virus.is_some() {
+        laravel::abort!(503, INFECTED);
     }
     // Opened first, so that a file storage cannot give leaves no entry that
     // says it was downloaded.

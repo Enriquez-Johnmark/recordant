@@ -403,7 +403,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W14.4](#w144--auto-split-scans) | Auto-split scans | F14.3 | W3.7 | Pending |
 | [W14.5](#w145--barcodes-qr-codes-and-table-extraction) | Barcodes, QR codes and table extraction | F14.4, F14.5 | W4.1 | Done (2026-12-27) |
 | [W14.6](#w146--more-reading-engines) | More reading engines | F14.6 | W4.8 | Pending |
-| [W14.7](#w147--unlock-encrypted-files) | Unlock encrypted files | F14.7 | W3.3 | Pending |
+| [W14.7](#w147--unlock-encrypted-files) | Unlock encrypted files | F14.7 | W3.3 | Partly done |
 | [W14.8](#w148--per-user-search-suggestions) | Per-user search suggestions | F14.8 | W4.4 | Done (2026-12-27) |
 | [W14.9](#w149--e-signatures-and-signature-status) | E-signatures and signature status | F14.9, F14.13 | W2.11, RS-08 | Pending |
 | [W14.10](#w1410--document-templates) | Document templates | F14.10 | W6.2 | Done (2026-12-27) |
@@ -2354,12 +2354,15 @@ Goal: AI help that stays opt-in and reviewed, Recordant Memory, and signing. All
 
 #### W14.7 — Unlock encrypted files
 
-**Status:** Pending · **Features:** F14.7 · **Decisions:** D-048 · **Depends on:** W3.3
+**Status:** Partly done (2026-12-28), before its stage (D-219) · **Features:** F14.7 · **Decisions:** D-048, D-219 · **Depends on:** W3.3
 
 **Scope:** a user enters the password; a searchable Derived copy is made; the Original stays as it was; the password is not stored.
 
 **Acceptance criteria**
-- [ ] After unlocking, the file is previewable and searchable; the password is in no log or table.
+- [x] After unlocking, the file is searchable; the password is in no log or table (`whoever_knows_the_password_unlocks_a_pdf`, `an_office_file_is_unlocked_too`, `the_password_is_nowhere`, `tests/browser/unlocking-flow.cjs`).
+- [ ] After unlocking, the file is previewable. Open: the previews are W3.6's. `readable_files` already gives the file one is made from.
+
+**Built:** migration 0074, `src/unlocking.rs`, `src/jobs/unlock_file.rs`; qpdf and msoffcrypto-tool in the containers; "Unlock with password" on the Document page.
 
 **Tests:** pipeline tests.
 

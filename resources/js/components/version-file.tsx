@@ -5,29 +5,34 @@
 import { Link, usePage } from '@inertiajs/react';
 import { Download, FileSearch, ScanText, ShieldQuestion, TriangleAlert } from 'lucide-react';
 import { SearchableCopy } from '@/components/searchable-copy';
+import { UnlockedCopy } from '@/components/unlocked-copy';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { hardToRead, type OriginalFile, partlySearchable } from '@/lib/document-page';
 import { formatDate, formatSize } from '@/lib/format';
 import { uncheckedLine, uncheckedMeaning } from '@/lib/unchecked';
+import { virusInside } from '@/lib/unlocking';
 import type { SharedProps } from '@/types';
 
-export function VersionFile({ document, number, file }: { document: string; number: number; file: OriginalFile }) {
+/** `changes`: whether the person may change the Document. */
+export function VersionFile({ document, number, file, changes = false }: { document: string; number: number; file: OriginalFile; changes?: boolean }) {
     const { auth } = usePage<SharedProps>().props;
     const hard = hardToRead(file);
+    const virus = file.unlock?.virus;
     return (
         <div className="mt-3">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <p className="min-w-0 text-sm break-words">
                     {file.name} <span className="whitespace-nowrap text-muted-foreground tabular-nums">{formatSize(file.size)}</span>
                 </p>
-                {auth.can.download && file.checked?.sound !== false && (
+                {auth.can.download && file.checked?.sound !== false && !virus && (
                     <Button asChild variant="outline" size="sm">
                         {/* The browser saves what comes and stays on the page. */}
                         <a href={`/documents/${document}/versions/${number}/download`} aria-label={`Download, v${number}`}><Download aria-hidden /> Download</a>
                     </Button>
                 )}
                 {auth.can.download && file.copy && <SearchableCopy document={document} number={number} copy={file.copy} />}
+                {auth.can.download && file.unlock && <UnlockedCopy document={document} number={number} unlock={file.unlock} changes={changes} />}
             </div>
             {file.checked && (file.checked.sound ? (
                 <p className="mt-1 text-xs text-muted-foreground">Integrity last verified {formatDate(file.checked.at)}</p>
@@ -37,8 +42,13 @@ export function VersionFile({ document, number, file }: { document: string; numb
                     This file is no longer exactly what was stored, so it can’t be downloaded. We are looking into it. Last checked {formatDate(file.checked.at)}.
                 </p>
             ))}
+            {virus && (
+                <p className="mt-2 flex max-w-prose items-start gap-2 text-sm text-destructive">
+                    <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />{virusInside(virus)}
+                </p>
+            )}
             {file.unchecked && (
-                <p className="mt-2 text-xs text-muted-foreground"><Badge variant="secondary" className="mr-2 text-warn"><ShieldQuestion aria-hidden /> {uncheckedLine(file.unchecked)}</Badge>{uncheckedMeaning(file.unchecked)}</p>
+                <p className="mt-2 text-xs text-muted-foreground"><Badge variant="secondary" className="mr-2 text-warn"><ShieldQuestion aria-hidden /> {uncheckedLine(file.unchecked)}</Badge>{uncheckedMeaning(file.unchecked, Boolean(virus) || file.unlock?.state === 'ready')}</p>
             )}
             {file.first_pages !== null && (
                 <p className="mt-2 text-xs text-muted-foreground"><Badge variant="secondary" className="mr-2"><FileSearch aria-hidden /> Partly searchable</Badge>{partlySearchable(file.first_pages)}</p>

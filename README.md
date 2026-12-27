@@ -83,7 +83,7 @@ A second worker reads the text of each file, for search (W4.1). It is a process 
 scripts/worker.sh queue:work --queue=read,read-later
 ```
 
-The web server's `.env` has a key that starts uploads and one that reads a checked file for a download (W3.6). The worker's `.env.worker` has the keys that write, so only the worker can add checked files. It has no `APP_KEY` and nothing else that opens a session or sends an email (D-189).
+The web server's `.env` has a key that starts uploads and one that reads a checked file for a download (W3.6). The worker's `.env.worker` has the keys that write, so only the worker can add checked files. Both have `UNLOCK_KEY`, under which the password of a file waits for the worker (W14.7). The worker's has no `APP_KEY` and nothing else that opens a session or sends an email (D-189).
 
 Email (password reset links) goes out from its own queue, with the web server's environment:
 
@@ -295,6 +295,12 @@ The line items check (W14.5) sends an invoice to the Inbox, where the number in 
 node tests/browser/line-items-flow.cjs /tmp/recordant-lines
 ```
 
+The unlocking check (W14.7) adds a Document with three files that open only with a password, with `psql`. The demo admin gives a wrong password and then the right one in a dialog that says what it means, downloads the copy and takes it away again; a virus inside closes the second file, and the third has a signature and is not offered. Someone who only reads and downloads gets the copy and none of the rest. It passes with 0 axe violations, on a desktop and a phone:
+
+```bash
+node tests/browser/unlocking-flow.cjs /tmp/recordant-unlocking
+```
+
 The check of the staff console's Search page (W4.7) reads it before anyone searched, with two weeks of counts within the limits, and with one over, on a desktop and a phone. It needs the demo seed on a fresh database:
 
 ```bash
@@ -476,6 +482,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/personal_data.rs`, `src/http/handlers/personal_data.rs` | What a company holds about one person who asks, and erasing it (W11.4, D-215): the report on the Personal data page and as a CSV file, a Contact erased for good, and the details of chosen Activity log entries |
 | `src/templates.rs`, `src/templates/word.rs`, `src/http/handlers/templates.rs` | Making a Document from a template (W14.10, D-217): an ordinary Word Document with places such as `{{contact.name}}`, filled with a Contact’s and a Project’s data by the scan worker and filed as a Draft |
 | `src/findings.rs`, `src/findings/`, `src/jobs/look_at_pages.rs`, `src/http/handlers/line_items.rs` | What codes and tables on a page say (W14.5, D-218): the reference number in a QR code or barcode, which the filing form starts with, and the line items of an invoice, which someone confirms or refuses on the Document page |
+| `src/unlocking.rs`, `src/jobs/unlock_file.rs` | Unlocking a file that opens only with a password (W14.7, D-219): who gives it, how it reaches the worker and is forgotten, the copy without it and its checks, and what happens when a virus is inside |
 | `src/evidence.rs`, `src/evidence/` | The evidence pack of one Version (W11.5, D-214): the Original file with its SHA-256, its checks, the Document's Activity log and a draft affidavit, as a ZIP file made while it is downloaded. Its words are in the folder, for a lawyer to read |
 | `src/search.rs`, `src/search/`, `src/http/handlers/search.rs` | Search (W4.4 to W4.6, D-204): the Documents a person may open whose details, or the text of whose files, hold every word they typed, older Versions too when asked for, and what is in Trash on its page (W9.3). PostgreSQL looks the words up (`database/sql/0060_search.sql`) |
 | `src/search/watch.rs`, `src/console/search.rs` | How search does, for us (W4.7, D-205): how many searches a day, how many found nothing or were slow, and `search:measure`, every night, for how much text there is. On the staff console's Search page, beside the limits that would call for a search engine |

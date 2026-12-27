@@ -128,6 +128,23 @@ pub struct VirusFound {
     pub at: String,
 }
 
+/// Sent when a virus was found in a file as it was unlocked (W14.7), to who
+/// gave its password and to the company's admins. It names no file: see
+/// `unlocking::tell_of_viruses`.
+#[derive(Debug, Mailable)]
+#[mail(subject = "A virus was found in a file")]
+pub struct VirusUnlocked {
+    pub name: String,
+    pub asker: String,
+    /// Whether it goes to who gave the password.
+    pub own: bool,
+    pub company: String,
+    /// The virus, as the scanner calls it.
+    pub virus: String,
+    /// When the password was given, as people in the Philippines read it.
+    pub at: String,
+}
+
 /// Sent to us when the checks of files are in trouble, and when that is over
 /// (W3.3, D-193). See `src/alerts.rs`.
 #[derive(Debug, Mailable)]

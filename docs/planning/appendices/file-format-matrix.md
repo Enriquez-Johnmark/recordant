@@ -8,7 +8,7 @@
 | Scanned PDF | **Full** | Page images | OCR | Main use case |
 | PDF/A | **Full** | Page images | Text layer / OCR | |
 | Digitally signed or e-notarized PDF | **Full, read-only** | Page images | Text sidecar only | **Never rewritten** (D-031) |
-| Password-protected PDF | **Store-only** + "Encrypted" badge | — | — | Common for bank statements; release rule in Section 12 |
+| Password-protected PDF, DOCX, XLSX, PPTX and their older kinds | **Store-only** + "Encrypted" badge, until someone gives the password (D-219) | — | Extracted from the unlocked copy | Common for bank statements; release rule in Section 12. A signed PDF is not unlocked |
 | DOCX / DOC | **Full** | Converted to PDF → page images | Extracted | Macro versions (`.docm`) store-only |
 | XLSX / XLS | **Full** | Converted → page images (wide sheets may page badly) | Extracted | `.xlsm` store-only |
 | CSV / TXT | **Full** | Escaped text or table, first part | Direct | CSV: formula-injection warning on download |

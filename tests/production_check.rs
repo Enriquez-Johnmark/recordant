@@ -10,7 +10,7 @@ use laravel::db;
 use laravel::testing::prelude::*;
 
 /// What a web server in production is given.
-const WEB: [(&str, &str); 31] = [
+const WEB: [(&str, &str); 32] = [
     ("APP_ENV", "production"),
     ("APP_DEBUG", "false"),
     ("APP_URL", "https://app.recordant.test"),
@@ -40,13 +40,14 @@ const WEB: [(&str, &str); 31] = [
     ("DERIVED_SECRET_ACCESS_KEY", "SECRET-Q6"),
     ("EXPORTS_ACCESS_KEY_ID", "a-key"),
     ("EXPORTS_SECRET_ACCESS_KEY", "SECRET-Q6"),
+    ("UNLOCK_KEY", "SECRET-Q6-that-is-long-enough-to-be-a-key"),
     ("ALERTS_TO", "ops@recordant.test"),
     ("TRUSTED_PROXIES", "10.0.0.5, 10.1.0.0/16"),
 ];
 
 /// What the processing server is given (W3.5, D-189): nothing of the web
 /// server's but the way to storage.
-const WORKER: [(&str, &str); 15] = [
+const WORKER: [(&str, &str); 16] = [
     ("APP_ENV", "production"),
     ("APP_DEBUG", "false"),
     ("LOG_LEVEL", "info"),
@@ -60,6 +61,7 @@ const WORKER: [(&str, &str); 15] = [
     ("DERIVED_SECRET_ACCESS_KEY", "SECRET-Q6"),
     ("EXPORTS_ACCESS_KEY_ID", "a-key"),
     ("EXPORTS_SECRET_ACCESS_KEY", "SECRET-Q6"),
+    ("UNLOCK_KEY", "SECRET-Q6-that-is-long-enough-to-be-a-key"),
     ("TOOLS_ENGINE", "podman"),
     ("ANTIVIRUS_SOCKET", "/run/recordant/clamd.sock"),
 ];
@@ -208,6 +210,13 @@ fn each_unsafe_setting_is_named() {
         ("DERIVED_SECRET_ACCESS_KEY", "", "DERIVED_ACCESS_KEY_ID"),
         ("EXPORTS_ACCESS_KEY_ID", "", "EXPORTS_ACCESS_KEY_ID"),
         ("EXPORTS_SECRET_ACCESS_KEY", "", "EXPORTS_ACCESS_KEY_ID"),
+        ("UNLOCK_KEY", "", "UNLOCK_KEY"),
+        ("UNLOCK_KEY", "SECRET-Q6-too-short", "UNLOCK_KEY"),
+        (
+            "UNLOCK_KEY",
+            "dev-unlock-key-of-this-machine-alone",
+            "UNLOCK_KEY",
+        ),
         ("TRUSTED_PROXIES", "", "TRUSTED_PROXIES"),
     ] {
         let problems = found(&[DATABASE, KEY, (name, value)], false);
@@ -253,6 +262,13 @@ fn each_unsafe_setting_of_the_worker_is_named() {
         ("DERIVED_SECRET_ACCESS_KEY", "", "DERIVED_ACCESS_KEY_ID"),
         ("EXPORTS_ACCESS_KEY_ID", "", "EXPORTS_ACCESS_KEY_ID"),
         ("EXPORTS_SECRET_ACCESS_KEY", "", "EXPORTS_ACCESS_KEY_ID"),
+        ("UNLOCK_KEY", "", "UNLOCK_KEY"),
+        ("UNLOCK_KEY", "SECRET-Q6-too-short", "UNLOCK_KEY"),
+        (
+            "UNLOCK_KEY",
+            "dev-unlock-key-of-this-machine-alone",
+            "UNLOCK_KEY",
+        ),
         ("APP_KEY", KEY.1, "APP_KEY"),
         ("APP_PREVIOUS_KEYS", KEY.1, "APP_KEY"),
         ("MAIL_MAILER", "resend", "MAIL_MAILER"),

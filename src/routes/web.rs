@@ -262,6 +262,23 @@ pub fn routes(route: &mut Router) {
                         "/documents/{document}/versions/{number}/searchable-copy/download",
                         versions::download_copy,
                     );
+                    // A copy of a file that opens with a password, without it
+                    // (W14.7, D-219). The password is guessed no faster than
+                    // the file allows on anyone's own computer.
+                    route
+                        .post(
+                            "/documents/{document}/versions/{number}/unlocked-copy",
+                            versions::unlock,
+                        )
+                        .middleware(Throttle::per_minute(10).bucket("unlock"));
+                    route.delete(
+                        "/documents/{document}/versions/{number}/unlocked-copy",
+                        versions::lock_again,
+                    );
+                    route.get(
+                        "/documents/{document}/versions/{number}/unlocked-copy/download",
+                        versions::download_unlocked,
+                    );
                     // Its line items (W14.5, D-218): Contribute answers for
                     // them, and those confirmed can be downloaded.
                     route.post(

@@ -6,6 +6,7 @@ nothing. src/tools.rs says what to run:
     read.py sheets FIRST LAST  pages of a PDF, as they look (see `sheets`)
     read.py codes              the codes on a photo (see `codes`)
     read.py codes FIRST LAST   those on pages of a PDF
+    read.py unlock             an Office file without its password
     read.py email              the words of an email
     read.py diagram            the words of a Visio (.vsdx) or draw.io file
 
@@ -335,6 +336,22 @@ def diagram():
         drawio()
 
 
+def unlock():
+    """Takes the password off a Word, Excel or PowerPoint file (W14.7). It
+    comes through the pipe, whole: it may have spaces at its ends."""
+    import msoffcrypto
+    from msoffcrypto.exceptions import InvalidKeyError
+
+    password = sys.stdin.read()
+    with open(FILE, "rb") as file, open(OUT / "1", "wb") as out:
+        locked = msoffcrypto.OfficeFile(file)
+        try:
+            locked.load_key(password=password, verify_password=True)
+        except InvalidKeyError:
+            sys.exit("Incorrect password")
+        locked.decrypt(out)
+
+
 def visio():
     with zipfile.ZipFile(FILE) as archive:
         names = [name for name in archive.namelist() if re.fullmatch(r"visio/pages/page\d+\.xml", name)]
@@ -360,4 +377,4 @@ def drawio():
 
 if __name__ == "__main__":
     what, *pages = sys.argv[1:]
-    {"picture": picture, "pdf": pdf, "sheets": sheets, "codes": codes, "email": mail, "diagram": diagram}[what](*map(int, pages))
+    {"picture": picture, "pdf": pdf, "sheets": sheets, "codes": codes, "unlock": unlock, "email": mail, "diagram": diagram}[what](*map(int, pages))
