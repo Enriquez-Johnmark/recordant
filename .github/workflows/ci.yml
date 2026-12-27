@@ -47,6 +47,10 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgres://recordant:recordant@127.0.0.1/recordant
+      # Every file of tests is a program of its own, and with what a debugger
+      # needs they fill the runner's disk. Nobody debugs them there, and a
+      # failure names its file and line without it.
+      CARGO_PROFILE_DEV_DEBUG: "0"
       # Upload tests must run, never skip (tests/uploads.rs).
       REQUIRE_STORAGE: "1"
       # And those of the file tools and the virus scanner.
