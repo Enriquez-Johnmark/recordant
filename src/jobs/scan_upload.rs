@@ -29,9 +29,9 @@ use crate::access;
 use crate::activity::{self, Event};
 use crate::antivirus::{self, Antivirus, Verdict};
 use crate::attaching;
+use crate::duplicates;
 use crate::formats::{self, Kept, Treatment};
 use crate::http::handlers::uploads::Upload;
-use crate::jobs::RemoveFiles;
 use crate::quarantine::{self, Unchecked};
 use crate::signatures;
 use crate::storage::{Folder, Marks, Storage, s3_error};
@@ -342,16 +342,21 @@ impl ScanUpload {
             digitally_signed: (mime_type == PDF).then(|| signature.found()),
             unchecked,
         };
-        let stored = storage
-            .put_original(
-                (&own, document),
-                &copy,
-                sha256.clone(),
-                size,
-                mime_type,
-                marks,
-            )
-            .await?;
+        // The same content is stored once in a company (W3.8, D-070).
+        let again = tenancy::within_for_worker(company, async |tx| {
+            duplicates::stored_already(tx, &storage, (&sha256, size), mime_type, marks).await
+        })
+        .await?;
+        let (stored, new) = match again {
+            Some(stored) => (stored, false),
+            None => {
+                let to = (&own, document);
+                let stored = storage
+                    .put_original(to, &copy, sha256.clone(), size, mime_type, marks)
+                    .await?;
+                (stored, true)
+            }
+        };
 
         tenancy::within_for_worker(company, async |tx| {
             // The Document first, as everything that changes one holds it.
@@ -364,18 +369,16 @@ impl ScanUpload {
                 if let (true, Some(reason)) = (waiting, refused) {
                     reject(tx, company, &upload, &sha256, reason).await?;
                 }
-                // No row names the file just stored. It never was a record,
-                // and its Document may just have been erased: no copy stays.
-                RemoveFiles {
-                    company_id: company,
-                    keys: vec![stored.key().to_owned()],
-                    every_copy: true,
-                    erased_document: None,
+                if new {
+                    duplicates::spare(company, &stored).await?;
                 }
-                .dispatch()
-                .await?;
                 return Ok(());
             }
+            let stored = if new {
+                duplicates::store_once(tx, &storage, company, stored).await?
+            } else {
+                stored
+            };
 
             if upload.for_document_id.is_none() {
                 new_document(tx, company, document, &upload).await?;

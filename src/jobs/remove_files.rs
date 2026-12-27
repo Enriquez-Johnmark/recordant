@@ -24,8 +24,8 @@ pub struct RemoveFiles {
     /// Remove each for good, instead of keeping it for 35 days.
     pub every_copy: bool,
     /// The whole Document that was disposed of or erased. The files of
-    /// Versions deleted from it before then go for good too, whose rows, and
-    /// so their names, are gone.
+    /// Versions deleted from it before then go for good too, whose rows are
+    /// gone: they are found by what their names start with.
     pub erased_document: Option<Ulid>,
 }
 
@@ -60,15 +60,27 @@ impl RemoveFiles {
             .await?;
         }
         if let Some(document) = self.erased_document {
-            let files = folder.of_document(document);
-            let left =
-                tenancy::within_for_worker(company, async |tx| any_in(tx, &files).await).await?;
-            if left {
+            let left: Option<bool> = tenancy::within_for_worker(company, async |tx| {
+                db::query!(
+                    tx,
+                    "SELECT EXISTS (SELECT 1 FROM versions WHERE document_id = {document})"
+                )
+                .scalar()
+                .await
+            })
+            .await?;
+            if left != Some(false) {
                 return Err(laravel::Error::msg(
                     "a Document whose files are to be erased still has some",
                 ));
             }
-            storage.remove_every_copy(&files).await?;
+            for key in storage.every_name(&folder.of_document(document)).await? {
+                // One that another Document uses too stays (W3.8, D-070).
+                tenancy::within_for_worker(company, async |tx| {
+                    unless_named(tx, &key, async || storage.remove_every_copy(&key).await).await
+                })
+                .await?;
+            }
         }
         Ok(())
     }
@@ -90,12 +102,12 @@ pub(super) async fn unless_named(
     Ok(true)
 }
 
-/// Whether a row of the company names `start`, or a file that starts so.
-async fn any_in(tx: &mut Transaction<'_>, start: &str) -> laravel::Result<bool> {
+/// Whether a row of the company names `key`.
+async fn any_in(tx: &mut Transaction<'_>, key: &str) -> laravel::Result<bool> {
     let named: Option<bool> = db::query!(
         tx,
-        "SELECT EXISTS (SELECT 1 FROM original_files WHERE starts_with(storage_key, {start}))
-             OR EXISTS (SELECT 1 FROM derived_files WHERE starts_with(storage_key, {start}))"
+        "SELECT EXISTS (SELECT 1 FROM original_files WHERE storage_key = {key})
+             OR EXISTS (SELECT 1 FROM derived_files WHERE storage_key = {key})"
     )
     .scalar()
     .await?;

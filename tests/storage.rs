@@ -328,8 +328,10 @@ async fn a_name_in_storage_says_nothing(app: Application) -> laravel::Result<()>
             names.push(name);
         }
     }
-    // The same file twice has two names, all in the company's folder.
-    assert_eq!(names.iter().collect::<BTreeSet<_>>().len(), 4, "{names:?}");
+    // The same file twice has two names on its way in, and is kept once
+    // (D-070): all in the company's folder.
+    assert_eq!(names.iter().collect::<BTreeSet<_>>().len(), 3, "{names:?}");
+    assert_eq!(names[1], names[3]);
     let (ours, theirs) = (folder_of(company).await?, folder_of(pair.b.company).await?);
     assert!(
         names

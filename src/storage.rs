@@ -13,6 +13,7 @@
 //! What a file is called says nothing about the company or the file
 //! ([`Folder`]).
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use aws_sdk_s3::Client;
@@ -365,6 +366,42 @@ impl Storage {
         })
     }
 
+    /// The receipt for another Version of what is stored at `key` (W3.8,
+    /// D-070), which the caller read from a row of the same company with this
+    /// hash. None when it is not there or not of this size: then the file is
+    /// stored as if it were the first.
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error.
+    pub async fn use_again(
+        &self,
+        key: &str,
+        sha256: String,
+        size: i64,
+        media_type: &'static str,
+        marks: Marks,
+    ) -> laravel::Result<Option<Stored>> {
+        let there = self
+            .originals()?
+            .head_object()
+            .bucket(&self.originals_bucket)
+            .key(key)
+            .send()
+            .await;
+        match there {
+            Ok(file) => Ok((file.content_length() == Some(size)).then(|| Stored {
+                key: key.to_owned(),
+                sha256,
+                size,
+                media_type,
+                marks,
+            })),
+            Err(error) if error.as_service_error().is_some_and(|e| e.is_not_found()) => Ok(None),
+            Err(error) => Err(s3_error(error)),
+        }
+    }
+
     /// Check that a Version's Original file is still in the documents
     /// bucket. The scan asks once its rows are written and their file is
     /// held ([`crate::versions::add`]), so that no Version is ever recorded
@@ -519,6 +556,37 @@ impl Storage {
             if !found {
                 return Ok(());
             }
+        }
+    }
+
+    /// The name of everything stored under `prefix`, once each, also of what
+    /// was removed and can still be brought back.
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error.
+    pub async fn every_name(&self, prefix: &str) -> laravel::Result<BTreeSet<String>> {
+        let client = self.originals()?;
+        let mut names = BTreeSet::new();
+        let (mut key, mut version) = (None, None);
+        loop {
+            let page = client
+                .list_object_versions()
+                .bucket(&self.originals_bucket)
+                .prefix(prefix)
+                .set_key_marker(key)
+                .set_version_id_marker(version)
+                .send()
+                .await
+                .map_err(s3_error)?;
+            let files = page.versions().iter().filter_map(|v| v.key());
+            let marks = page.delete_markers().iter().filter_map(|m| m.key());
+            names.extend(files.chain(marks).map(ToOwned::to_owned));
+            if page.is_truncated() != Some(true) {
+                return Ok(names);
+            }
+            key = page.next_key_marker().map(ToOwned::to_owned);
+            version = page.next_version_id_marker().map(ToOwned::to_owned);
         }
     }
 

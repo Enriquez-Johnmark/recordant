@@ -281,6 +281,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // The Folder a label suggests (W2.6): its Folder alone may change.
         ("sensitivity_folders", "DELETE,INSERT,SELECT"),
         ("sessions", rw),
+        // Which files a Document used that another was stored for (W3.8).
+        ("shared_files", "INSERT,SELECT"),
         // Where a file was sent never changes (W6.4, D-180).
         ("upload_attachments", "INSERT,SELECT"),
         ("uploads", rw),
@@ -321,6 +323,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // Only rows past their 2 years, by policy and trigger (W5.5, D-168).
         "recordant_purge security_log: DELETE".to_owned(),
         "recordant_purge sensitivity_folders: DELETE,SELECT".to_owned(),
+        "recordant_purge shared_files: SELECT".to_owned(),
         "recordant_purge upload_attachments: DELETE,SELECT".to_owned(),
         "recordant_purge uploads: DELETE,SELECT".to_owned(),
         "recordant_purge version_states: DELETE,SELECT".to_owned(),
@@ -338,6 +341,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_worker link_types: SELECT".to_owned(),
         "recordant_worker original_files: INSERT,SELECT".to_owned(),
         "recordant_worker scanner_reports: SELECT".to_owned(),
+        "recordant_worker shared_files: INSERT".to_owned(),
         "recordant_worker upload_attachments: SELECT".to_owned(),
         // It clears away what nobody finished sending (W3.3).
         "recordant_worker uploads: DELETE,SELECT".to_owned(),

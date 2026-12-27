@@ -496,8 +496,9 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ("security_log", &["*"]),
     // Our own keys, and what would open an account.
     ("original_files", &["storage_key", "created_at"]),
-    // Where our storage keeps the company's files (D-188).
+    // Where our storage keeps the company's files (D-188, D-070).
     ("companies", &["storage_folder"]),
+    ("shared_files", &["*"]),
     ("invitations", &["token_hash"]),
     // Which filters are private: none of those is here (D-160).
     ("saved_filters", &["private_to"]),
