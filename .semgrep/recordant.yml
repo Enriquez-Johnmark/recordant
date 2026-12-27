@@ -132,6 +132,18 @@ rules:
         - "/src/testing.rs"
     pattern-regex: '(?i)\b(from|join)\s+documents\b'
 
+  - id: recordant.text-only-through-its-reader
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      What a file says is read and kept by src/reading.rs alone (W4.1, D-201):
+      whoever shows it, or finds something by it, must ask first whether the
+      person may open the Version, or the words of a closed Folder get out.
+    paths:
+      include: ["/src/"]
+      exclude: ["/src/reading.rs"]
+    pattern-regex: '(?i)\b(from|join|into|update)\s+(page_texts|version_texts)\b'
+
   - id: recordant.permanent-delete-only-through-trash
     languages: [rust]
     severity: ERROR

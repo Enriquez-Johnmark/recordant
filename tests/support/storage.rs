@@ -12,19 +12,21 @@ pub const ENDPOINT: &str = "http://127.0.0.1:9000";
 /// quarantine may do what either may. `tests/storage.rs` tries each on its
 /// own, and the browser flows run the two apart.
 pub fn app_with_storage() -> Application {
-    app::testing::configure()
-        .with_envs([
-            ("STORAGE_ENDPOINT", ENDPOINT),
-            ("QUARANTINE_ACCESS_KEY_ID", "dev-tests-quarantine"),
-            ("QUARANTINE_SECRET_ACCESS_KEY", "dev-tests-quarantine"),
-            ("ORIGINALS_ACCESS_KEY_ID", "dev-worker-originals"),
-            ("ORIGINALS_SECRET_ACCESS_KEY", "dev-worker-originals"),
-            ("ORIGINALS_READ_ACCESS_KEY_ID", "dev-web-originals"),
-            ("ORIGINALS_READ_SECRET_ACCESS_KEY", "dev-web-originals"),
-            ("UPLOAD_PART_MIB", "5"),
-            ("ANTIVIRUS_SOCKET", stand_in()),
-        ])
-        .create()
+    configure_with_storage().create()
+}
+
+pub fn configure_with_storage() -> laravel::foundation::ApplicationBuilder {
+    app::testing::configure().with_envs([
+        ("STORAGE_ENDPOINT", ENDPOINT),
+        ("QUARANTINE_ACCESS_KEY_ID", "dev-tests-quarantine"),
+        ("QUARANTINE_SECRET_ACCESS_KEY", "dev-tests-quarantine"),
+        ("ORIGINALS_ACCESS_KEY_ID", "dev-worker-originals"),
+        ("ORIGINALS_SECRET_ACCESS_KEY", "dev-worker-originals"),
+        ("ORIGINALS_READ_ACCESS_KEY_ID", "dev-web-originals"),
+        ("ORIGINALS_READ_SECRET_ACCESS_KEY", "dev-web-originals"),
+        ("UPLOAD_PART_MIB", "5"),
+        ("ANTIVIRUS_SOCKET", stand_in()),
+    ])
 }
 
 /// The same storage, but an originals bucket that does not exist: every

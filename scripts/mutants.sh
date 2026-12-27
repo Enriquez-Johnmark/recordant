@@ -44,6 +44,8 @@ alerts        | quarantine
 duplicates    | duplicates same_file permanent_delete
 fixity        | fixity
 jobs/check_files | fixity
+reading       | reading
+jobs/read_version | reading
 jobs/scan_upload | quarantine uploads attaching new_versions signatures same_file
 jobs/clear_quarantine | quarantine
 formats       | formats

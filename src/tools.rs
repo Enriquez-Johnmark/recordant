@@ -32,9 +32,19 @@ pub struct Tools {
     #[env("TOOLS_IMAGE", default = "recordant-tools")]
     pub image: String,
 
+    /// The image of `containers/reader/`, which reads text (W4.1, D-201),
+    /// made by the same script.
+    #[env("READER_IMAGE", default = "recordant-reader")]
+    pub reader_image: String,
+
     /// How long one file may take.
     #[env("TOOLS_SECONDS", default = 120)]
     pub seconds: u64,
+
+    /// How long the text of one file is read before the others have a turn
+    /// (W4.1).
+    #[env("READING_SECONDS", default = 120)]
+    pub reading_seconds: u64,
 
     /// How much memory it may use, its temporary folder included.
     #[env("TOOLS_MEMORY_MIB", default = 2048)]
@@ -63,9 +73,33 @@ pub enum Task {
     Photo { page: u32, size: u32 },
     /// An SVG as a PNG: a picture of it, with nothing of its code.
     Drawing { width: u32 },
+    /// How many pages a photo's file has: one part, a number. Only a TIFF
+    /// has more than one.
+    CountPhotos,
+    /// The words that pages of a PDF have of their own, each page a part.
+    PdfText { first: u32, last: u32 },
+    /// The words on pages of a PDF read from pictures of them (W4.1), each
+    /// page a part: what the reader says of it, as JSON.
+    ReadPdf { first: u32, last: u32 },
+    /// The words on a photo, a JPEG, as one such part.
+    ReadPhoto,
+    /// The words of an email, as one such part.
+    ReadEmail,
+    /// The words of a Visio or draw.io file, each page one such part.
+    ReadDiagram,
 }
 
 impl Task {
+    /// The image of the program that does it.
+    fn image(self, tools: &Tools) -> &str {
+        match self {
+            Self::ReadPdf { .. } | Self::ReadPhoto | Self::ReadEmail | Self::ReadDiagram => {
+                &tools.reader_image
+            }
+            _ => &tools.image,
+        }
+    }
+
     /// The script run in the container. The file is `/in/file`; what is left
     /// in `/tmp/out` is handed back, in the order of its names.
     fn script(self) -> String {
@@ -92,8 +126,30 @@ impl Task {
             Self::Drawing { width } => format!(
                 "rsvg-convert --format png --width {width} --height {width} --keep-aspect-ratio --background-color white --output /tmp/out/1.png < /in/file"
             ),
+            Self::CountPhotos => {
+                "vipsheader -a /in/file > /tmp/info; code=$?
+                 sed -n 's/^n-pages: *//p' /tmp/info > /tmp/out/1
+                 [ -s /tmp/out/1 ] || echo 1 > /tmp/out/1
+                 [ \"$code\" = 0 ]"
+                    .to_owned()
+            }
+            Self::PdfText { first, last } => format!(
+                "page={first}
+                 while [ \"$page\" -le {last} ]; do
+                     pdftotext -enc UTF-8 -nopgbrk -f \"$page\" -l \"$page\" /in/file \"/tmp/out/$(printf %06d \"$page\")\" || exit 1
+                     page=$((page + 1))
+                 done"
+            ),
+            Self::ReadPdf { first, last } => read(&format!("pdf {first} {last}")),
+            Self::ReadPhoto => read("picture"),
+            Self::ReadEmail => read("email"),
+            Self::ReadDiagram => read("diagram"),
         }
     }
+}
+
+fn read(what: &str) -> String {
+    format!("/reader/python/bin/python /reader/read.py {what}")
 }
 
 /// How it went. Only a machine that cannot run containers is an error: then
@@ -122,7 +178,7 @@ pub enum Ending {
 ///
 /// When the container could not be started, or `into` not written.
 pub async fn run(tools: &Tools, task: Task, file: &Path, into: &Path) -> laravel::Result<Ending> {
-    run_script(tools, &task.script(), file, into).await
+    run_in(task.image(tools), tools, &task.script(), file, into).await
 }
 
 /// [`run`] with any script, for the tests of the container itself.
@@ -137,10 +193,20 @@ pub async fn run_script(
     file: &Path,
     into: &Path,
 ) -> laravel::Result<Ending> {
+    run_in(&tools.image, tools, script, file, into).await
+}
+
+async fn run_in(
+    image: &str,
+    tools: &Tools,
+    script: &str,
+    file: &Path,
+    into: &Path,
+) -> laravel::Result<Ending> {
     tokio::fs::set_permissions(file, Permissions::from_mode(0o444)).await?;
     let name = format!("recordant-{}", str::ulid());
     let started = Instant::now();
-    let mut container = start(tools, &name, script, file)?;
+    let mut container = start(image, tools, &name, script, file)?;
 
     let mut errors = container.stderr.take().expect("a pipe");
     // All of it is read, or the program would wait for us; the start is kept.
@@ -196,7 +262,13 @@ pub async fn run_script(
     Ok(ending)
 }
 
-fn start(tools: &Tools, name: &str, script: &str, file: &Path) -> std::io::Result<Child> {
+fn start(
+    image: &str,
+    tools: &Tools,
+    name: &str,
+    script: &str,
+    file: &Path,
+) -> std::io::Result<Child> {
     let memory = format!("{}m", tools.memory_mib);
     let mount = format!(
         "type=bind,source={},destination=/in/file,readonly",
@@ -224,7 +296,7 @@ fn start(tools: &Tools, name: &str, script: &str, file: &Path) -> std::io::Resul
         .args(["--log-driver", "none"])
         .args(["--mount", &mount])
         .args(["--env", &format!("SCRIPT={script}")])
-        .arg(&tools.image)
+        .arg(image)
         .args(["sh", "-c", &around])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

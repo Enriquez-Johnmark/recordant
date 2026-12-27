@@ -316,9 +316,12 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
         "fixity_notices",
         "invitations",
         "memberships",
+        // What a file says changes nothing of it (W4.1).
+        "page_texts",
         "security_log",
         "shared_files",
         "uploads",
+        "version_texts",
     ]);
     // Asked in one statement: after an error the test's transaction is over.
     let grant = tables().await?.join(", ");
@@ -652,6 +655,14 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
     let version = version.expect("a Version");
     db::query!(
         "INSERT INTO fixity_checks (company_id, version_id, checked_at, outcome) VALUES ({a}, {version}, now(), 'sound')"
+    )
+    .insert()
+    .await?;
+    db::query!(
+        "WITH read AS (INSERT INTO version_texts (company_id, version_id, state, pages, pages_done)
+             VALUES ({a}, {version}, 'read', 1, 1) RETURNING company_id, version_id)
+         INSERT INTO page_texts (company_id, version_id, page, body, read_from)
+         SELECT company_id, version_id, 1, 'What it says', 'file' FROM read"
     )
     .insert()
     .await?;

@@ -68,27 +68,35 @@ async fn a_tool_can_reach_nothing(_app: Application) -> laravel::Result<()> {
             try "see the engine" ls /var/run/docker.sock
             try "read the file" grep -q Hello /in/file
         } > /tmp/out/1"#;
-    let (ending, folder) = script(&settings(30), tried).await?;
-    assert_eq!(ending, Ending::Made(1));
-    assert_eq!(
-        String::from_utf8(part(&folder, 1))?
-            .lines()
-            .collect::<Vec<_>>(),
-        [
-            "networks: lo ",
-            "routes: 0",
-            "connect: no",
-            "ask for a name: no",
-            "who: 65534:65534",
-            "rights: 0000000000000000 1",
-            "write to the system: no",
-            "write to the file: no",
-            "the file: ro",
-            "run its own program: no",
-            "see the engine: no",
-            "read the file: yes",
-        ]
-    );
+    // The programs that open files, and the one that reads text (W4.1).
+    let mut reader = settings(30);
+    reader.image = reader.reader_image.clone();
+    assert_ne!(reader.image, settings(30).image);
+    for tools in [settings(30), reader] {
+        let (ending, folder) = script(&tools, tried).await?;
+        assert_eq!(ending, Ending::Made(1), "{}", tools.image);
+        assert_eq!(
+            String::from_utf8(part(&folder, 1))?
+                .lines()
+                .collect::<Vec<_>>(),
+            [
+                "networks: lo ",
+                "routes: 0",
+                "connect: no",
+                "ask for a name: no",
+                "who: 65534:65534",
+                "rights: 0000000000000000 1",
+                "write to the system: no",
+                "write to the file: no",
+                "the file: ro",
+                "run its own program: no",
+                "see the engine: no",
+                "read the file: yes",
+            ],
+            "{}",
+            tools.image
+        );
+    }
     Ok(())
 }
 

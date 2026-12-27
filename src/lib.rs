@@ -41,6 +41,7 @@ pub mod passwords;
 pub mod production;
 pub mod projects;
 pub mod quarantine;
+pub mod reading;
 pub mod recovery;
 pub mod reentry;
 pub mod relations;

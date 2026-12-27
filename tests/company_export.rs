@@ -492,6 +492,8 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ("upload_attachments", &["*"]),
     // Made from the files, and made again when needed (D-149).
     ("derived_files", &["*"]),
+    ("version_texts", &["*"]),
+    ("page_texts", &["*"]),
     // Ours, not the company's: ids and event names alone (D-148).
     ("security_log", &["*"]),
     // Our own keys, and what would open an account.

@@ -344,6 +344,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge link_types: DELETE,SELECT".to_owned(),
         "recordant_purge memberships: DELETE,SELECT".to_owned(),
         "recordant_purge original_files: DELETE,SELECT".to_owned(),
+        "recordant_purge page_texts: SELECT".to_owned(),
         "recordant_purge projects: DELETE,SELECT".to_owned(),
         "recordant_purge roles: DELETE,SELECT".to_owned(),
         "recordant_purge saved_filters: DELETE,SELECT".to_owned(),
@@ -355,6 +356,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge upload_attachments: DELETE,SELECT".to_owned(),
         "recordant_purge uploads: DELETE,SELECT".to_owned(),
         "recordant_purge version_states: DELETE,SELECT".to_owned(),
+        "recordant_purge version_texts: SELECT".to_owned(),
         "recordant_purge versions: DELETE,SELECT".to_owned(),
         // What the scan worker's jobs use (W3.5, D-189); where it is fewer
         // columns, they are in `the_worker_has_the_columns_its_jobs_use`.
@@ -369,12 +371,15 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         format!("recordant_worker jobs: {rw}"),
         "recordant_worker link_types: SELECT".to_owned(),
         "recordant_worker original_files: INSERT,SELECT".to_owned(),
+        // The text of a file (W4.1): it never reads a page back.
+        "recordant_worker page_texts: INSERT".to_owned(),
         "recordant_worker scanner_reports: SELECT".to_owned(),
         "recordant_worker shared_files: INSERT".to_owned(),
         "recordant_worker upload_attachments: SELECT".to_owned(),
         // It clears away what nobody finished sending (W3.3).
         "recordant_worker uploads: DELETE,SELECT".to_owned(),
         "recordant_worker version_states: INSERT,SELECT".to_owned(),
+        "recordant_worker version_texts: INSERT,SELECT".to_owned(),
         "recordant_worker versions: INSERT,SELECT".to_owned(),
     ])
     .collect();
@@ -825,6 +830,7 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "scanner_reports UPDATE: answered_at,asked_at,signatures_made_at",
             "uploads UPDATE: accepted_by,cleared_at,document_id,held_for,reject_reason,released_at,sha256,status,updated_at,virus",
             "version_states UPDATE: changed_at,state",
+            "version_texts UPDATE: pages,pages_done,reason,state,updated_at",
         ]
     );
 

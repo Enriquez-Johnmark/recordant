@@ -32,6 +32,7 @@ use crate::attaching;
 use crate::duplicates;
 use crate::formats::{self, Kept, Treatment};
 use crate::http::handlers::uploads::Upload;
+use crate::jobs::ReadVersion;
 use crate::quarantine::{self, Unchecked};
 use crate::signatures;
 use crate::storage::{Folder, Marks, Storage, s3_error};
@@ -358,7 +359,7 @@ impl ScanUpload {
             }
         };
 
-        tenancy::within_for_worker(company, async |tx| {
+        let version = tenancy::within_for_worker(company, async |tx| {
             // The Document first, as everything that changes one holds it.
             let refused = match upload.for_document_id {
                 Some(document) => access::cannot_add_version(tx, upload.user_id, document).await?,
@@ -372,7 +373,7 @@ impl ScanUpload {
                 if new {
                     duplicates::spare(company, &stored).await?;
                 }
-                return Ok(());
+                return Ok(None);
             }
             let stored = if new {
                 duplicates::store_once(tx, &storage, company, stored).await?
@@ -425,9 +426,20 @@ impl ScanUpload {
             } else {
                 duplicates::tell(tx, company, upload.user_id, document).await?;
             }
-            Ok(())
+            Ok(Some(version.id))
         })
         .await?;
+
+        // Its text, for search (W4.1). One that is lost here is found at night.
+        if let Some(version_id) = version {
+            let read = ReadVersion {
+                company_id: company,
+                version_id,
+            };
+            if let Err(error) = read.dispatch().await {
+                laravel::report(error);
+            }
+        }
 
         // Only after the records are committed: drop the quarantined copy.
         storage.drop_quarantined(&upload.storage_key).await

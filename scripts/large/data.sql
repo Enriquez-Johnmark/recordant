@@ -160,6 +160,12 @@ BEGIN
     INSERT INTO fixity_checks (company_id, version_id, checked_at, outcome)
     SELECT company, o.version_id, now() - (mod(o.size_bytes, 80) + 80 * k) * interval '1 day', 'sound'
     FROM original_files o, generate_series(0, 3) k WHERE o.company_id = company;
+    -- The words of each, one page (W4.1).
+    INSERT INTO version_texts (company_id, version_id, state, pages, pages_done)
+    SELECT company, version_id, 'read', 1, 1 FROM original_files WHERE company_id = company;
+    INSERT INTO page_texts (company_id, version_id, page, body, read_from)
+    SELECT company, version_id, 1, repeat('The lease between both parties is renewed for a year. ', 30) || filename, 'file'
+    FROM original_files WHERE company_id = company;
     -- Each Document is linked to a Contact, and one in three to a Project.
     INSERT INTO document_links (company_id, id, document_id, type_id, contact_id, project_id, created_by)
     SELECT company, new_ulid(), pg_temp.made('DC', base + n), t.id,

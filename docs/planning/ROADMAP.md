@@ -101,7 +101,7 @@ These come from decisions and are not repeated on each item.
 | 1 | Accounts, companies, login, isolation | W1.1–W1.12 | Two companies fully isolated, with tests | Done: W1.1–W1.12 |
 | 2 | Documents, Versions, types, Folders, permissions (+ log writer) | W2.1–W2.13 | Documents can be created, versioned and protected | Done: W2.1–W2.13 |
 | 3 | Capture, file pipeline, virus scanning, previews | W3.1–W3.10 | Upload → scan → Inbox → filed → preview | In progress: open since 2026-12-23, on free tools (D-187). What needs real AWS storage, a separate server or staging waits |
-| 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | Pending |
+| 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | In progress (W4.1 is built, on free tools, and waits for search; W4.2 is done) |
 | 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1, W5.3, W5.4 and W5.5 are done, and W5.2 but for real storage) |
 | 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | In progress (W6.1 and W6.2 are done, before Stage 3 by the owner's choice; W6.4 is done; W6.3 is built except its search filters, which wait for W4.6) |
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice, and W7.4) |
@@ -273,8 +273,8 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
-| [W4.1](#w41--ocr-pipeline) | OCR pipeline | F4.1, F4.2, F4.4, F4.5, F4.11 | W3.4 | In progress |
-| [W4.2](#w42--page-clean-up-and-page-confidence) | Page clean-up and page confidence | F4.3, F4.8 | W4.1 | Pending |
+| [W4.1](#w41--ocr-pipeline) | OCR pipeline | F4.1, F4.2, F4.4, F4.5, F4.11 | W3.4 | Partly done |
+| [W4.2](#w42--page-clean-up-and-page-confidence) | Page clean-up and page confidence | F4.3, F4.8 | W4.1 | Done |
 | [W4.3](#w43--ocr-queue-cap-re-run-and-page-meter) | OCR queue, cap, re-run and page meter | F4.6, F4.7, F4.9, F4.10 | W4.1 | Pending |
 | [W4.4](#w44--search-port-and-postgresql-adapter) | Search port and PostgreSQL adapter | F4.13, F4.14 | W4.1, W2.7 | Pending |
 | [W4.5](#w45--identifiers-and-type-aliases) | Identifiers and type aliases | F4.15, F4.16 | W4.4 | Pending |
@@ -1312,7 +1312,7 @@ The reading engine is PaddleOCR, on our own servers (D-185, D-201). Docling join
 
 #### W4.1 — OCR pipeline
 
-**Status:** In progress (cloud-1) · **Features:** F4.1, F4.2, F4.4, F4.5, F4.11 · **Decisions:** D-026, D-031, D-044, D-049, D-185, D-201 · **Depends on:** W3.4
+**Status:** Partly done (built; the first box waits for search, W4.4) · **Features:** F4.1, F4.2, F4.4, F4.5, F4.11 · **Decisions:** D-026, D-031, D-044, D-049, D-185, D-201 · **Depends on:** W3.4
 
 **Objective:** Read the text of every scan and photo on our own servers, without changing the Original file.
 
@@ -1324,25 +1324,25 @@ The reading engine is PaddleOCR, on our own servers (D-185, D-201). Docling join
 - No cloud OCR: documents never leave our servers for reading.
 
 **Acceptance criteria**
-- [ ] A scanned Filipino and English page is searchable after processing.
-- [ ] A text PDF skips OCR (checked in the job record).
-- [ ] The Original file's hash is unchanged after OCR.
-- [ ] A signed scan's text goes in a sidecar and the signed PDF keeps its hash, with real OCR (from W2.11, D-159).
-- [ ] The engine containers have no network access.
+- [ ] A scanned Filipino and English page is searchable after processing. *(Both are read and their text is kept; nothing searches it before W4.4, which ticks this.)*
+- [x] A text PDF skips OCR (checked in the job record: each page says whether its words are the file's or a picture's) (`a_scanned_page_is_read_and_the_file_stays`).
+- [x] The Original file's hash is unchanged after OCR (`a_scanned_page_is_read_and_the_file_stays`).
+- [x] A signed scan's text goes in a sidecar and the signed PDF keeps its hash, with real OCR (from W2.11, D-159). The sidecar is the database (D-201) (`a_signed_scan_keeps_its_every_byte`).
+- [x] The engine containers have no network access (`a_tool_can_reach_nothing`).
 
 **Tests:** pipeline tests with sample pages; hash checks.
 
 #### W4.2 — Page clean-up and page confidence
 
-**Status:** Pending · **Features:** F4.3, F4.8 · **Decisions:** New (confirm at stage start) · **Depends on:** W4.1
+**Status:** Done 2026-12-27 (D-202) · **Features:** F4.3, F4.8 · **Decisions:** D-202 · **Depends on:** W4.1
 
 **Objective:** Straighten pages before reading, and record how sure the reader was.
 
-**Scope:** automatic rotation and deskew before OCR; a confidence score stored per page (used by the "OCR quality low" flag, W9.4).
+**Scope:** pages that lie askew, on their side or upside down are read in the right order, without turning their picture (D-202); a confidence score stored per page (used by the "OCR quality low" flag, W9.4).
 
 **Acceptance criteria**
-- [ ] A page scanned upside down or skewed by 5° reads as well as a straight one in the test set.
-- [ ] Every OCR'd page has a stored confidence score.
+- [x] A page scanned upside down or skewed by 5° reads as well as a straight one in the test set (`a_page_reads_the_same_however_it_lay`).
+- [x] Every OCR'd page has a stored confidence score (`a_page_reads_the_same_however_it_lay`; the database refuses one without).
 
 **Tests:** pipeline tests.
 

@@ -12,6 +12,7 @@ pub mod restore;
 pub mod retention;
 pub mod staff;
 pub mod storage_sweep;
+pub mod text;
 pub mod two_step;
 pub mod uploads;
 
@@ -67,6 +68,11 @@ fn schedule(schedule: &mut Schedule) {
     schedule
         .command("queue:flush --hours=168")
         .daily_at("19:30")
+        .on_one_runner();
+    // 04:40 in Manila (W4.1, D-201).
+    schedule
+        .command("text:catch-up")
+        .daily_at("20:40")
         .on_one_runner();
     // 08:05 in Manila (W7.3, D-200).
     schedule

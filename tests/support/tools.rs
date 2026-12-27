@@ -1,16 +1,16 @@
-//! Whether the file tools can run here (W3.4): Docker, and the image that
+//! Whether the file tools can run here (W3.4): Docker, and the images that
 //! `scripts/tools-image.sh` makes. A test that needs them asks
 //! [`tools_ready`] first.
 
 use std::process::{Command, Stdio};
 use std::sync::LazyLock;
 
-/// Whether the image is there. Where it must be (`REQUIRE_TOOLS=1`, as in
+/// Whether the images are there. Where it must be (`REQUIRE_TOOLS=1`, as in
 /// CI), a missing one fails the test instead of passing it over.
 pub fn tools_ready() -> bool {
     static READY: LazyLock<bool> = LazyLock::new(|| {
         Command::new("docker")
-            .args(["image", "inspect", "recordant-tools"])
+            .args(["image", "inspect", "recordant-tools", "recordant-reader"])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
@@ -19,7 +19,7 @@ pub fn tools_ready() -> bool {
     if !*READY {
         assert!(
             std::env::var_os("REQUIRE_TOOLS").is_none(),
-            "REQUIRE_TOOLS is set, but the image recordant-tools is not there: scripts/tools-image.sh"
+            "REQUIRE_TOOLS is set, but the images are not all there: scripts/tools-image.sh"
         );
         eprintln!("Skipped: the file tools are not there (scripts/tools-image.sh).");
     }

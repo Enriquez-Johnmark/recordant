@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Makes the image of the file tools (W3.4, D-190), which src/tools.rs runs for
-# each file: scripts/tools-image.sh [tag, recordant-tools when not given]
+# Makes the images of the file tools (W3.4, D-190) and of the reader of text
+# (W4.1, D-201), which src/tools.rs runs for each file: recordant-tools and
+# recordant-reader.
 #
 # TOOLS_ENGINE says which program makes it: docker (the default), or podman.
 set -euo pipefail
@@ -12,4 +13,5 @@ through=()
 for name in http_proxy https_proxy; do
   if [ -n "${!name:-}" ]; then through+=(--network host --build-arg "$name=${!name}"); fi
 done
-"$engine" build "${through[@]}" --tag "${1:-recordant-tools}" containers/tools
+"$engine" build "${through[@]}" --tag recordant-tools containers/tools
+"$engine" build "${through[@]}" --tag recordant-reader containers/reader

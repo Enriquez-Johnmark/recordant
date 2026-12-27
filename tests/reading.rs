@@ -1,0 +1,635 @@
+//! W4.1 (D-201): the text of every file, page by page: read on our own
+//! servers, kept beside the file and never in it.
+
+mod support;
+
+use std::time::Duration;
+
+use app::jobs::{ReadMissing, ReadVersion};
+use app::reading::{self, How, Turn};
+use app::storage::{Folder, Marks, Storage};
+use app::tenancy;
+use app::testing::look_alike::{self, Pair};
+use app::tools::Tools;
+use app::versions;
+use laravel::db;
+use laravel::queue;
+use laravel::str::Ulid;
+use laravel::testing::prelude::*;
+use sha2::{Digest, Sha256};
+use support::arriving::{scan, sent};
+use support::storage::{app_with_storage, configure_with_storage, storage_running};
+use support::tools::tools_ready;
+use tempfile::TempDir;
+
+const AN_HOUR: Duration = Duration::from_secs(3600);
+
+fn storage() -> Storage {
+    laravel::config().section::<Storage>().clone()
+}
+
+fn tools() -> Tools {
+    Tools::clone(laravel::config().section::<Tools>())
+}
+
+fn sample(name: &str) -> Vec<u8> {
+    std::fs::read(format!("tests/files/{name}")).expect("the sample")
+}
+
+/// A Version of A's last Document with `content` as its file.
+async fn version_of(
+    pair: &Pair,
+    content: &[u8],
+    media_type: &'static str,
+    marks: Marks,
+) -> laravel::Result<Ulid> {
+    let (a, document) = (pair.a.company, *pair.a.documents.last().expect("one"));
+    let place = TempDir::new()?;
+    let file = place.path().join("file");
+    std::fs::write(&file, content)?;
+    let folder = tenancy::within(a, async |tx| Folder::of(tx, a).await).await?;
+    let stored = storage()
+        .put_original(
+            (&folder, document),
+            &file,
+            hex::encode(Sha256::digest(content)),
+            i64::try_from(content.len())?,
+            media_type,
+            marks,
+        )
+        .await?;
+    let version = tenancy::within(a, async |tx| {
+        versions::add(tx, a, document, &stored, "file", Some(pair.both.id)).await
+    });
+    Ok(version.await?.id)
+}
+
+/// How far the reading is: state, pages, pages done and the reason.
+type Progress = Option<(String, Option<i32>, i32, Option<String>)>;
+
+async fn progress(version: Ulid) -> laravel::Result<Progress> {
+    let row = db::query!(
+        "SELECT state, pages, pages_done, reason FROM version_texts WHERE version_id = {version}"
+    )
+    .select_one()
+    .await?;
+    row.map(|row| {
+        Ok((
+            row.try_get("state")?,
+            row.try_get("pages")?,
+            row.try_get("pages_done")?,
+            row.try_get("reason")?,
+        ))
+    })
+    .transpose()
+}
+
+fn read_whole(pages: i32) -> Progress {
+    Some(("read".to_owned(), Some(pages), pages, None))
+}
+
+/// Each page's words, where they came from and how sure the reader was.
+async fn pages(version: Ulid) -> laravel::Result<Vec<(String, String, Option<i16>)>> {
+    let rows = db::query!(
+        "SELECT body, read_from, sure FROM page_texts WHERE version_id = {version} ORDER BY page"
+    )
+    .select()
+    .await?;
+    rows.iter()
+        .map(|row| {
+            Ok((
+                row.try_get("body")?,
+                row.try_get("read_from")?,
+                row.try_get("sure")?,
+            ))
+        })
+        .collect()
+}
+
+async fn read(pair: &Pair, version: Ulid) -> laravel::Result<Turn> {
+    reading::read(&storage(), &tools(), (pair.a.company, version), AN_HOUR).await
+}
+
+/// The stored file, as storage has it now.
+async fn stored(version: Ulid) -> laravel::Result<Vec<u8>> {
+    let key: Option<String> =
+        db::query!("SELECT storage_key FROM original_files WHERE version_id = {version}")
+            .scalar()
+            .await?;
+    let body = storage().original(&key.expect("a key")).await?;
+    let content = body.expect("the file").collect().await;
+    Ok(content
+        .map_err(app::storage::s3_error)?
+        .into_bytes()
+        .to_vec())
+}
+
+const PDF: &str = "application/pdf";
+
+#[test]
+fn every_kind_we_show_is_read_and_no_other() {
+    for (kind, expected) in [
+        (PDF, Some(How::Pdf)),
+        ("application/msword", Some(How::Office("doc"))),
+        ("application/vnd.visio", Some(How::Office("vsd"))),
+        ("image/heif", Some(How::Photo)),
+        ("text/csv", Some(How::Words)),
+        ("message/rfc822", Some(How::Email)),
+        ("application/vnd.jgraph.mxfile", Some(How::Diagram)),
+        ("image/svg+xml", None),
+        ("application/zip", None),
+        ("image/vnd.dwg", None),
+        ("application/x-ole-storage", None),
+    ] {
+        assert_eq!(reading::how(kind), expected, "{kind}");
+    }
+}
+
+/// A page with words of its own, a scanned one in Filipino and an empty one:
+/// each is read the way it needs, and the file stays as it came.
+#[laravel::test(app = app_with_storage)]
+async fn a_scanned_page_is_read_and_the_file_stays(_app: Application) -> laravel::Result<()> {
+    if !storage_running() || !tools_ready() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    let mixed = sample("reading/mixed.pdf");
+    let version = version_of(&pair, &mixed, PDF, Marks::clean(Some(false))).await?;
+    assert_eq!(read(&pair, version).await?, Turn::Over);
+
+    assert_eq!(progress(version).await?, read_whole(3));
+    let pages = pages(version).await?;
+    let [(own, from, sure), (seen, picture, how_sure), empty] = pages.as_slice() else {
+        panic!("three pages: {pages:?}");
+    };
+    // The page with words was not read as a picture.
+    assert_eq!((from.as_str(), sure), ("file", &None));
+    assert!(own.contains("KASUNDUAN SA PAGPAPAUPA"), "{own}");
+    assert_eq!(picture, "picture");
+    assert!(how_sure.is_some_and(|sure| sure >= 80), "{how_sure:?}");
+    for words in [
+        "KASUNDUAN SA PAGPAPAUPA",
+        "ika-14 ng Marso 2026",
+        "Barangay Poblacion",
+    ] {
+        assert!(seen.contains(words), "{words} in {seen}");
+    }
+    assert_eq!(empty, &(String::new(), "nothing".to_owned(), None));
+    assert_eq!(stored(version).await?, mixed);
+
+    // Once is enough: nothing is even started.
+    let mut none = tools();
+    none.engine = "/nonexistent/docker".to_owned();
+    let of = (pair.a.company, version);
+    let again = reading::read(&storage(), &none, of, AN_HOUR).await?;
+    assert_eq!(again, Turn::Over);
+    assert_eq!(self::pages(version).await?.len(), 3);
+    Ok(())
+}
+
+/// A signed scan: its text is kept beside it, and not a byte of it changes.
+#[laravel::test(app = app_with_storage)]
+async fn a_signed_scan_keeps_its_every_byte(app: Application) -> laravel::Result<()> {
+    if !storage_running() || !tools_ready() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    let mut signed = sample("reading/scan.pdf");
+    signed.extend_from_slice(b"\n% /Type /Sig /ByteRange [0 10 20 30]\n");
+    let upload = sent(pair.a.company, &pair.both, "Kasunduan.pdf", &signed, None).await?;
+    let sent_on = queue::fake();
+    app.job(scan(pair.a.company, upload))
+        .await
+        .assert_succeeded();
+    let row = db::query!(
+        "SELECT o.version_id, o.digitally_signed FROM uploads u
+         JOIN versions v ON v.document_id = u.document_id
+         JOIN original_files o ON o.version_id = v.id WHERE u.id = {upload}"
+    )
+    .select_one()
+    .await?
+    .expect("a Version");
+    let version: Ulid = row.try_get("version_id")?;
+    assert_eq!(row.try_get::<Option<bool>>("digitally_signed")?, Some(true));
+
+    // The scan sent it to be read, in the queue behind its own.
+    sent_on.assert_pushed_where::<ReadVersion>(|job| {
+        job.company_id == pair.a.company && job.version_id == version
+    });
+    app.job(ReadVersion {
+        company_id: pair.a.company,
+        version_id: version,
+    })
+    .await
+    .assert_succeeded();
+    let pages = pages(version).await?;
+    assert_eq!(pages.len(), 1);
+    assert!(pages[0].0.contains("NAGPAPAUPA"), "{pages:?}");
+    assert_eq!(stored(version).await?, signed);
+    let derived: Option<i64> = db::query!("SELECT count(*) FROM derived_files")
+        .scalar()
+        .await?;
+    assert_eq!(derived, Some(0));
+    Ok(())
+}
+
+/// How many of the words `said` has in the order of `written`, in hundredths.
+fn in_order(written: &str, said: &str) -> usize {
+    let said: Vec<_> = said.split_whitespace().collect();
+    let mut row = vec![0; said.len() + 1];
+    for word in written.split_whitespace() {
+        let mut before = 0;
+        for (at, other) in said.iter().enumerate() {
+            let here = row[at + 1];
+            row[at + 1] = if word == *other {
+                before + 1
+            } else {
+                here.max(row[at])
+            };
+            before = here;
+        }
+    }
+    row[said.len()] * 100 / written.split_whitespace().count()
+}
+
+/// W4.2 (D-202): however a page lay on the scanner, its lines are read from
+/// the top down, and an amount stays beside what it is for.
+#[laravel::test(app = app_with_storage)]
+async fn a_page_reads_the_same_however_it_lay(_app: Application) -> laravel::Result<()> {
+    if !storage_running() || !tools_ready() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    let written = String::from_utf8(sample("reading/invoice.txt"))?;
+    for lay in ["straight", "askew", "upside-down", "on-its-side", "photo"] {
+        let photo = sample(&format!("reading/invoice-{lay}.jpg"));
+        let version = version_of(&pair, &photo, "image/jpeg", Marks::clean(None)).await?;
+        read(&pair, version).await?;
+        let pages = pages(version).await?;
+        let (said, from, sure) = &pages[0];
+        let right = in_order(&written, said);
+        assert!(right >= 90, "{lay}: {right}% of {said}");
+        assert!(
+            said.lines()
+                .any(|line| line.contains("cement") && line.contains("29,400.00")),
+            "{lay}: {said}"
+        );
+        assert_eq!(from, "picture");
+        assert!(sure.is_some_and(|sure| sure >= 90), "{lay}: {sure:?}");
+    }
+    Ok(())
+}
+
+/// Word, Excel and PowerPoint files, photos, emails, lists and diagrams.
+#[laravel::test(app = app_with_storage)]
+async fn each_kind_gives_its_words(_app: Application) -> laravel::Result<()> {
+    if !storage_running() || !tools_ready() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    let office = |kind: &str| format!("application/vnd.openxmlformats-officedocument.{kind}");
+    let word = office("wordprocessingml.document").leak();
+    let excel = office("spreadsheetml.sheet").leak();
+    let slides = office("presentationml.presentation").leak();
+    for (file, kind, count, words, from) in [
+        ("formats/letter.docx", &*word, 1, "", "file"),
+        ("formats/sheet.xlsx", &*excel, 1, "", "file"),
+        ("formats/slide.pptx", &*slides, 1, "", "file"),
+        (
+            "reading/scan.jpg",
+            "image/jpeg",
+            1,
+            "dalawang buwang deposito",
+            "picture",
+        ),
+        (
+            "reading/two-scans.tiff",
+            "image/tiff",
+            2,
+            "SERVICE INVOICE",
+            "picture",
+        ),
+        (
+            "formats/email.eml",
+            "message/rfc822",
+            1,
+            "Subject: Signed lease",
+            "file",
+        ),
+        ("formats/list.csv", "text/csv", 1, "", "file"),
+        (
+            "formats/diagram.vsdx",
+            "application/vnd.ms-visio.drawing",
+            1,
+            "Approve invoice",
+            "file",
+        ),
+        (
+            "formats/diagram.drawio",
+            "application/vnd.jgraph.mxfile",
+            1,
+            "Approve invoice",
+            "file",
+        ),
+    ] {
+        let version = version_of(&pair, &sample(file), kind, Marks::clean(None)).await?;
+        assert_eq!(read(&pair, version).await?, Turn::Over, "{file}");
+        assert_eq!(progress(version).await?, read_whole(count), "{file}");
+        let pages = pages(version).await?;
+        assert!(pages[0].0.contains(words), "{file}: {pages:?}");
+        assert!(!pages[0].0.is_empty(), "{file}: {pages:?}");
+        assert_eq!(pages[0].1, from, "{file}");
+    }
+    Ok(())
+}
+
+fn app_with_short_turns() -> Application {
+    configure_with_storage()
+        .with_env("READING_SECONDS", "0")
+        .create()
+}
+
+/// A long file is read in turns, each going on where the last one stopped.
+#[laravel::test(app = app_with_short_turns)]
+async fn a_long_file_is_read_in_turns(app: Application) -> laravel::Result<()> {
+    if !storage_running() || !tools_ready() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    let twelve = sample("reading/twelve.pdf");
+    let version = version_of(&pair, &twelve, PDF, Marks::clean(Some(false))).await?;
+    let job = || ReadVersion {
+        company_id: pair.a.company,
+        version_id: version,
+    };
+    let sent_on = queue::fake();
+    app.job(job()).await.assert_succeeded();
+    sent_on.assert_pushed_where::<ReadVersion>(|job| job.version_id == version);
+    let so_far = Some(("reading".to_owned(), Some(12), 10, None));
+    assert_eq!(progress(version).await?, so_far);
+
+    app.job(job()).await.assert_succeeded();
+    sent_on.assert_pushed_times::<ReadVersion>(1);
+    assert_eq!(progress(version).await?, read_whole(12));
+    for (number, (words, ..)) in (1..).zip(pages(version).await?) {
+        let start = format!("Page {number} of the lease");
+        assert!(words.starts_with(&start), "{number}: {words}");
+    }
+    Ok(())
+}
+
+/// A file nothing can be read of says why, and is not tried for ever.
+#[laravel::test(app = app_with_storage)]
+async fn a_file_that_cannot_be_read_says_why(_app: Application) -> laravel::Result<()> {
+    if !storage_running() || !tools_ready() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    let marks = Marks::clean(Some(false));
+    for (content, why) in [
+        (sample("formats/locked.pdf"), "needs_password"),
+        (b"%PDF-1.4 and nothing more".to_vec(), "unreadable"),
+    ] {
+        let version = version_of(&pair, &content, PDF, marks).await?;
+        for _ in 0..2 {
+            assert_eq!(read(&pair, version).await?, Turn::Over);
+            let failed = Some(("failed".to_owned(), None, 0, Some(why.to_owned())));
+            assert_eq!(progress(version).await?, failed);
+        }
+        assert_eq!(pages(version).await?, []);
+    }
+    Ok(())
+}
+
+/// An engine that does what the real one does, except what `refused` names.
+fn engine_refusing(refused: &str) -> laravel::Result<(TempDir, Tools)> {
+    use std::os::unix::fs::PermissionsExt;
+    let place = TempDir::new()?;
+    let program = place.path().join("engine");
+    let mut tools = tools();
+    let script = format!(
+        "#!/bin/sh\ncase \"$*\" in {refused}) exit 1;; esac\nexec {} \"$@\"\n",
+        tools.engine
+    );
+    std::fs::write(&program, script)?;
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))?;
+    tools.engine = program.display().to_string();
+    Ok((place, tools))
+}
+
+/// A page the reader fails on does not take the others along.
+#[laravel::test(app = app_with_storage)]
+async fn one_bad_page_is_left_out_alone(_app: Application) -> laravel::Result<()> {
+    if !storage_running() || !tools_ready() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    let mixed = sample("reading/mixed.pdf");
+    let version = version_of(&pair, &mixed, PDF, Marks::clean(Some(false))).await?;
+    let refused = r#"*"pdf 2 3"*|*"pdf 3 3"*"#;
+    let (_place, tools) = engine_refusing(refused)?;
+    let of = (pair.a.company, version);
+    let turn = reading::read(&storage(), &tools, of, AN_HOUR).await?;
+    assert_eq!(turn, Turn::Over);
+    assert_eq!(progress(version).await?, read_whole(3));
+    let from: Vec<_> = pages(version)
+        .await?
+        .into_iter()
+        .map(|page| page.1)
+        .collect();
+    assert_eq!(from, ["file", "picture", "nothing"]);
+    Ok(())
+}
+
+/// Where no container starts the file waits, and one that is not what was
+/// stored is never read.
+#[laravel::test(app = app_with_storage)]
+async fn a_file_waits_until_it_can_be_read(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    let content = sample("reading/twelve.pdf");
+    let version = version_of(&pair, &content, PDF, Marks::clean(Some(false))).await?;
+    let of = (pair.a.company, version);
+    let mut none = tools();
+    none.engine = "/nonexistent/docker".to_owned();
+    assert!(reading::read(&storage(), &none, of, AN_HOUR).await.is_err());
+    let waiting = Some(("reading".to_owned(), None, 0, None));
+    assert_eq!(progress(version).await?, waiting);
+
+    let note = version_of(&pair, b"Before", "text/plain", Marks::clean(None)).await?;
+    let key: Option<String> =
+        db::query!("SELECT storage_key FROM original_files WHERE version_id = {note}")
+            .scalar()
+            .await?;
+    let key = key.expect("a key");
+    storage()
+        .originals()?
+        .put_object()
+        .bucket(&storage().originals_bucket)
+        .key(&key)
+        .body(b"After!".to_vec().into())
+        .send()
+        .await
+        .map_err(app::storage::s3_error)?;
+    let job = ReadVersion {
+        company_id: pair.a.company,
+        version_id: note,
+    };
+    app.job(job).await.assert_succeeded();
+    assert_eq!(progress(note).await?, waiting);
+    assert_eq!(pages(note).await?, []);
+    Ok(())
+}
+
+/// What nobody read is found at night: not what was read, is being read,
+/// failed, is only kept, or may not be opened.
+#[laravel::test(app = app_with_storage)]
+async fn what_was_missed_is_found_at_night(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    let a = pair.a.company;
+    db::query!(
+        "INSERT INTO version_texts (company_id, version_id, state, pages, pages_done)
+         SELECT company_id, version_id, 'read', 0, 0 FROM original_files"
+    )
+    .insert()
+    .await?;
+    assert_eq!(reading::unread(a).await?, Vec::<Ulid>::new());
+
+    let note = async |text: &str| {
+        version_of(&pair, text.as_bytes(), "text/plain", Marks::clean(None)).await
+    };
+    let missed = note("one").await?;
+    let lost = note("two").await?;
+    let at_it = note("three").await?;
+    let damaged = note("four").await?;
+    version_of(&pair, b"PK", "application/zip", Marks::clean(None)).await?;
+    let unchecked = Marks {
+        digitally_signed: None,
+        unchecked: Some(app::quarantine::Unchecked::Unfinished),
+    };
+    let accepted = version_of(&pair, b"five", "text/plain", unchecked).await?;
+    for (version, ago) in [(lost, 25), (at_it, 23)] {
+        db::query!(
+            "INSERT INTO version_texts (company_id, version_id, updated_at)
+             VALUES ({a}, {version}, now() - make_interval(hours => {ago}))"
+        )
+        .insert()
+        .await?;
+    }
+    db::query!(
+        "INSERT INTO fixity_checks (company_id, version_id, checked_at, outcome)
+         VALUES ({a}, {damaged}, now(), 'changed')"
+    )
+    .insert()
+    .await?;
+    assert_eq!(reading::unread(a).await?, [lost, missed]);
+    // Nor when asked for by name.
+    for version in [damaged, accepted] {
+        assert_eq!(read(&pair, version).await?, Turn::Over);
+        assert_eq!(progress(version).await?, None);
+    }
+
+    let sent_on = queue::fake();
+    app.command(&format!("text:catch-up {a}"))
+        .await
+        .assert_successful();
+    sent_on.assert_pushed_where::<ReadMissing>(|job| job.company_id == a);
+    app.job(ReadMissing { company_id: a })
+        .await
+        .assert_succeeded();
+    sent_on.assert_pushed_times::<ReadVersion>(2);
+    app.command("text:catch-up 01ARZ3NDEKTSV4RRFFQ69G5FAV")
+        .await
+        .assert_exit_code(1)
+        .assert_error_output_contains("No company has the id");
+    app.command("schedule:list")
+        .await
+        .assert_output_contains("text:catch-up");
+    Ok(())
+}
+
+/// A company's text is its own, and the web server has no right to it yet.
+#[laravel::test(app = app_with_storage)]
+async fn text_is_for_the_worker_of_its_company_alone(_app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    let version = version_of(&pair, b"Lihim", "text/plain", Marks::clean(None)).await?;
+    // B's worker cannot read it, by its id either.
+    let of = (pair.b.company, version);
+    assert_eq!(
+        reading::read(&storage(), &tools(), of, AN_HOUR).await?,
+        Turn::Over
+    );
+    assert_eq!(progress(version).await?, None);
+    assert_eq!(read(&pair, version).await?, Turn::Over);
+    assert_eq!(
+        pages(version).await?,
+        [("Lihim".to_owned(), "file".to_owned(), None)]
+    );
+
+    let seen = async |company: Ulid| {
+        tenancy::within_for_worker(company, async |tx| {
+            db::query!(
+                tx,
+                "SELECT count(*) FROM version_texts WHERE version_id = {version}"
+            )
+            .scalar::<i64>()
+            .await
+        })
+        .await
+    };
+    assert_eq!(seen(pair.a.company).await?, Some(1));
+    assert_eq!(seen(pair.b.company).await?, Some(0));
+    let web = tenancy::within(pair.a.company, async |tx| {
+        db::query!(tx, "SELECT body FROM page_texts").select().await
+    })
+    .await;
+    let why = format!("{:#}", web.expect_err("refused"));
+    assert!(
+        why.contains("permission denied for table page_texts"),
+        "{why}"
+    );
+    Ok(())
+}
+
+/// A list too long for one page is cut between lines, and a letter that can
+/// be written in two ways is kept in one.
+#[laravel::test(app = app_with_storage)]
+async fn a_long_list_is_kept_in_parts(_app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    let line = "Pen\u{303}aflor, 1,250.00\n";
+    let list = line.repeat(6000);
+    let version = version_of(&pair, list.as_bytes(), "text/csv", Marks::clean(None)).await?;
+    read(&pair, version).await?;
+    let pages = pages(version).await?;
+    assert_eq!(pages.len(), 2);
+    let lines: Vec<_> = pages.iter().flat_map(|(words, ..)| words.lines()).collect();
+    assert_eq!(lines, vec!["Pe\u{f1}aflor, 1,250.00"; 6000]);
+
+    // The database takes no NUL, and one unbroken line is cut all the same.
+    let mut unbroken = "a\0b".to_owned();
+    unbroken.push_str(&"x".repeat(200_000));
+    let version = version_of(&pair, unbroken.as_bytes(), "text/plain", Marks::clean(None)).await?;
+    read(&pair, version).await?;
+    let lengths: Vec<_> = self::pages(version)
+        .await?
+        .iter()
+        .map(|page| page.0.len())
+        .collect();
+    assert_eq!(lengths, [199_999, 3]);
+
+    let nothing = version_of(&pair, b" \n \n", "text/plain", Marks::clean(None)).await?;
+    read(&pair, nothing).await?;
+    assert_eq!(progress(nothing).await?, read_whole(0));
+    Ok(())
+}

@@ -129,12 +129,12 @@ Everything Recordant will do, from the first line of code to the final product, 
 |---|---|---|---|
 | F4.1 | OCR engine | Self-hosted PaddleOCR for text in English, Filipino and Cebuano; Docling for tables and charts once something uses them; OCRmyPDF for the searchable PDF | D-049, D-185, D-201 |
 | F4.2 | What gets OCR'd | Scanned PDFs, phone photos, JPEG/PNG/HEIC and multi-page TIFF. PDFs and Office files that already contain text use that text with no OCR | D-044, D-049 |
-| F4.3 | Page clean-up | Automatic rotation and deskew before OCR | **New** |
+| F4.3 | Page clean-up | Pages that lie askew, on their side or upside down are read in the right order | D-202 |
 | F4.4 | Text stored separately | Text is kept page by page in the database, apart from the file; the Original file is never changed | D-026, D-031 |
 | F4.5 | Signed PDFs | A text sidecar only; never rewritten | D-049 |
 | F4.6 | OCR queue | Runs on the processing server; new captures first, back-file scans after; retries; backlog shown to admins | D-077, D-099 |
 | F4.7 | OCR cap | Text indexed up to a cap per Version, set from benchmark throughput; "partly searchable" badge beyond it | D-098k |
-| F4.8 | Page confidence | Confidence stored per page (used by F9.6) | **New** |
+| F4.8 | Page confidence | Confidence stored per page (used by F9.6) | D-202 |
 | F4.9 | Re-run OCR | A company admin can re-run OCR, for example after the reader became better | **New** |
 | F4.10 | OCR page meter | Pages OCR'd per company per month | D-097 |
 | F4.11 | No cloud OCR | Documents never leave our servers for OCR | D-049 |

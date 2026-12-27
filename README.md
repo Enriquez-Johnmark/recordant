@@ -40,7 +40,7 @@ This repository is the application, in the Laravel for Rust layout (D-136), with
 - Node 22 or newer
 - PostgreSQL 16 or newer, with a user that may create databases (the tests make one copy per parallel test)
 - For the upload tests and the browser flows, a stand-in for S3: `scripts/storage-server.py`, which runs [moto](https://github.com/getmoto/moto) (`pip install "moto[server]==5.2.7"`) with our buckets and holds each key to what it may do, as AWS would.
-- Docker, for the tools that open files (W3.4). `scripts/tools-image.sh` makes their image, about 1 GB, once and again when `containers/tools/` changes. `scripts/clamav.sh start` runs the virus scanner, which takes about 1 GB of memory; without it no file is let in (W3.3). On a machine that cannot run it, `scripts/scanner-stand-in.py /tmp/recordant-clamav/socket/clamd.sock` answers in its place and finds nothing but the test virus.
+- Docker, for the tools that open files (W3.4). `scripts/tools-image.sh` makes their images, about 1 GB, and another 1 GB for the one that reads text (W4.1), once and again when `containers/` changes. `scripts/clamav.sh start` runs the virus scanner, which takes about 1 GB of memory; without it no file is let in (W3.3). On a machine that cannot run it, `scripts/scanner-stand-in.py /tmp/recordant-clamav/socket/clamd.sock` answers in its place and finds nothing but the test virus.
 - For `scripts/check.sh`: `cargo install --locked cargo-deny cargo-audit cargo-llvm-cov`, `pip install semgrep==1.189.0 squawk-cli==2.75.0`, `psql`, and Python 3
 
 ## Run it
@@ -75,6 +75,12 @@ Run the web server and, separately, the worker with its own environment and noth
 
 ```bash
 scripts/worker.sh
+```
+
+A second worker reads the text of each file, for search (W4.1). It is a process of its own, so that a file someone sends never waits for its checks behind a long scan:
+
+```bash
+scripts/worker.sh queue:work --queue=read
 ```
 
 The web server's `.env` has a key that starts uploads and one that reads a checked file for a download (W3.6). The worker's `.env.worker` has the keys that write, so only the worker can add checked files. It has no `APP_KEY` and nothing else that opens a session or sends an email (D-189).
@@ -155,7 +161,7 @@ Set `TRUSTED_PROXIES` to the load balancer's addresses: the sign-in limits and b
 REQUIRE_STORAGE=1 REQUIRE_TOOLS=1 REQUIRE_ANTIVIRUS=1 cargo test --locked
 ```
 
-762 Rust tests, 132 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
+774 Rust tests, 132 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -398,6 +404,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/jobs/scan_upload.rs` | The worker's job: hash, virus scan, check the real file type, move to the originals bucket, record |
 | `src/quarantine.rs`, `src/console/uploads.rs` | What did not pass the checks (W3.3, D-193): held for an admin, refused, or released by us with `upload:release <company> <upload> --reason "…"` |
 | `src/duplicates.rs` | The same file twice in a company (W3.8, D-194): stored once, and in the Inbox a choice to use the one that is there |
+| `src/reading.rs`, `src/jobs/read_version.rs`, `src/console/text.rs`, `containers/reader/` | Reads the text of every file, page by page, for search (W4.1, D-201): `text:catch-up [company]`, every night, sends what nobody read |
 | `src/fixity.rs`, `src/jobs/check_files.rs`, `src/console/fixity.rs` | Whether each stored file is still what was stored (W5.3, D-196): `fixity:check [company] [--all]` every night, `fixity:watch` every hour, `fixity:report [company]`; [what to do when one is not](docs/planning/FIXITY-PROCEDURE.md) |
 | `src/alerts.rs` | The emails to us when files wait, or the virus scanner is silent or has old signatures (W3.3) |
 | `src/http/middleware/headers.rs` | What every answer tells the browser to refuse (Q6, D-170): scripts that are not ours, sending to other sites, frames, and keeping a copy |

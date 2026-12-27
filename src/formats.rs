@@ -118,6 +118,12 @@ fn refused(reason: &'static str) -> Result<Format, String> {
     Err(reason.to_owned())
 }
 
+/// The words of a note or a list. Whatever cannot be read in it is marked.
+#[must_use]
+pub fn words(content: &[u8]) -> String {
+    text::read(content, false).unwrap_or_else(|| String::from_utf8_lossy(content).into_owned())
+}
+
 /// The part of a name after its last dot, in small letters. Windows leaves
 /// out dots and spaces at the end of a name, so `a.exe. ` runs too.
 fn ending(name: &str) -> String {

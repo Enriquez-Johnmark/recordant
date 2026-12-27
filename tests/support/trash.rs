@@ -59,7 +59,9 @@ pub async fn whole(document: Ulid) -> laravel::Result<String> {
             'versions', (SELECT json_agg(v ORDER BY v.number) FROM versions v WHERE v.document_id = {document}),
             'states', (SELECT json_agg(s ORDER BY s.version_id) FROM version_states s WHERE s.document_id = {document}),
             'originals', (SELECT json_agg(o ORDER BY o.version_id) FROM original_files o
-                          JOIN versions v ON v.id = o.version_id WHERE v.document_id = {document})
+                          JOIN versions v ON v.id = o.version_id WHERE v.document_id = {document}),
+            'words', (SELECT json_agg(p ORDER BY p.version_id, p.page) FROM page_texts p
+                      JOIN versions v ON v.id = p.version_id WHERE v.document_id = {document})
          )::text"
     )
     .scalar()
@@ -75,6 +77,8 @@ pub async fn left_of(document: Ulid, versions: &[Ulid]) -> laravel::Result<i64> 
               + (SELECT count(*) FROM versions WHERE id IN ({...versions}))
               + (SELECT count(*) FROM version_states WHERE version_id IN ({...versions}))
               + (SELECT count(*) FROM original_files WHERE version_id IN ({...versions}))
+              + (SELECT count(*) FROM version_texts WHERE version_id IN ({...versions}))
+              + (SELECT count(*) FROM page_texts WHERE version_id IN ({...versions}))
               + (SELECT count(*) FROM derived_files WHERE version_id IN ({...versions}))"
     )
     .scalar()

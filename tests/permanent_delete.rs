@@ -76,7 +76,17 @@ async fn a_document_is_deleted_with_everything_of_it(app: Application) -> larave
     .await?;
     let kept = filed(a, office.contracts, "Deed of sale", maria.id).await?;
     let theirs = *office.pair.b.documents.last().expect("B's Lease");
+    // The words of every Version (W4.1).
+    db::query!(
+        "WITH read AS (INSERT INTO version_texts (company_id, version_id, state, pages, pages_done)
+             SELECT company_id, version_id, 'read', 1, 1 FROM original_files RETURNING company_id, version_id)
+         INSERT INTO page_texts (company_id, version_id, page, body, read_from)
+         SELECT company_id, version_id, 1, 'What it says', 'file' FROM read"
+    )
+    .insert()
+    .await?;
     let others = (whole(kept).await?, whole(theirs).await?);
+    assert!(others.0.contains("What it says"), "{}", others.0);
 
     trash_version(a, v2, maria.id).await?;
     trash_document(a, document, maria.id).await?;
