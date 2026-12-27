@@ -246,6 +246,10 @@ fn web_server(config: &Config, asked: &mut Asked) {
         "SECURITY_ACCESS_KEY_ID and SECURITY_SECRET_ACCESS_KEY must be set: the Security log would have no copy outside the database.",
     );
     asked.wrong(
+        !has_key(storage.ledger_key.as_ref(), storage.ledger_secret.as_ref()),
+        "LEDGER_ACCESS_KEY_ID and LEDGER_SECRET_ACCESS_KEY must be set: a restore would bring back what was permanently deleted.",
+    );
+    asked.wrong(
         config.section::<Alerts>().to.is_empty(),
         "ALERTS_TO must hold our own addresses: nobody would know that files wait, or that the virus scanner is down.",
     );

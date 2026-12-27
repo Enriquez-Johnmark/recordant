@@ -27,6 +27,7 @@ use std::net::IpAddr;
 use laravel::db::{self, Transaction};
 use laravel::http::Request;
 use laravel::str::{self, Ulid};
+use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use laravel::validation::invalid;
 use serde::{Deserialize, Serialize};
@@ -507,6 +508,15 @@ pub enum Event<'a> {
     /// Our staff exported every record of the company, because this admin of
     /// theirs asked (W7.3, D-181).
     CompanyExported { asked_by: i64, reason: &'a str },
+    /// We restored the database from a backup made at `to`, so what happened
+    /// after it is gone (W7.4, D-199). `entries` is how many entries were
+    /// left, and `lost` at least how many were not, as far as a digest says.
+    RestoredFromBackup {
+        to: Timestamp,
+        reason: &'a str,
+        entries: i64,
+        lost: i64,
+    },
     /// A company admin reset a member's two-step sign-in (W1.6).
     TwoStepReset { removed: TwoStepRemoved },
     /// Our operator reset someone's two-step sign-in (`mfa:reset`, W1.6).
@@ -1242,6 +1252,22 @@ impl Event<'_> {
                 None,
                 json!({ "user_id": asked_by, "reason": reason }),
             ),
+            Self::RestoredFromBackup {
+                to,
+                reason,
+                entries,
+                lost,
+            } => (
+                "company.restored_from_backup",
+                "company",
+                None,
+                json!({
+                    "to": to.to_string(),
+                    "reason": reason,
+                    "entries": entries,
+                    "lost": lost,
+                }),
+            ),
             Self::TwoStepReset { removed } => (
                 "member.two_step_reset",
                 "user",
@@ -1326,6 +1352,44 @@ fn invitation_parts(
         Some(invitation),
         json!({ "email": email, "role": role, "by": by.name() }),
     )
+}
+
+/// Say in the log that it was restored from a backup made at `to`; false
+/// when it says so already, as for a command that is run again.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn mark_restored(
+    company: Ulid,
+    to: Timestamp,
+    reason: &str,
+    (entries, lost): (i64, i64),
+) -> laravel::Result<bool> {
+    let moment = to.to_string();
+    tenancy::within(company, async |tx| {
+        let there: Option<bool> = db::query!(
+            tx,
+            "SELECT EXISTS (
+                 SELECT 1 FROM activity_log l
+                 JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
+                 WHERE l.action = 'company.restored_from_backup' AND p.payload ->> 'to' = {moment})"
+        )
+        .scalar()
+        .await?;
+        if there == Some(true) {
+            return Ok(false);
+        }
+        let event = Event::RestoredFromBackup {
+            to,
+            reason,
+            entries,
+            lost,
+        };
+        record(tx, company, None, &event).await?;
+        Ok(true)
+    })
+    .await
 }
 
 /// Add `event` to `company`'s Activity log, in the caller's transaction,

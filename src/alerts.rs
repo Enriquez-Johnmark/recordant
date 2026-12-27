@@ -79,6 +79,8 @@ pub enum Kind {
     LogUnchecked,
     /// Rows of our Security log have no copy outside the database (W5.5).
     SecurityLogWaits,
+    /// A permanent delete is not in the ledger outside the database (W7.4).
+    DeletionWaits,
 }
 
 /// What [`look`] sees to, every minute.
@@ -103,6 +105,7 @@ impl Kind {
             Self::LogChanged => "log_changed",
             Self::LogUnchecked => "log_unchecked",
             Self::SecurityLogWaits => "security_log_waits",
+            Self::DeletionWaits => "deletion_waits",
         }
     }
 
@@ -141,6 +144,10 @@ impl Kind {
                 "The Security log is not being copied",
                 "At least one row of our Security log has waited more than 15 minutes for its copy outside the database. Run the command security:copy: it says why.",
             ),
+            Self::DeletionWaits => (
+                "Permanent deletes are not being kept outside the database",
+                "At least one permanent delete has waited more than 15 minutes for its entry in the ledger. A restore from backup would bring back what was deleted. Run the command ledger:copy: it says why.",
+            ),
         }
     }
 
@@ -155,6 +162,7 @@ impl Kind {
             Self::LogChanged => "Every Activity log is as it was written again",
             Self::LogUnchecked => "Every Activity log was checked again",
             Self::SecurityLogWaits => "The Security log is being copied again",
+            Self::DeletionWaits => "Permanent deletes are kept outside the database again",
         }
     }
 }
@@ -259,12 +267,25 @@ pub async fn look_at_the_security_log(to: &Recipients) -> laravel::Result<()> {
     let waits: Option<bool> = db::query!("SELECT security_copy_waits(to_timestamp({since}))")
         .scalar()
         .await?;
-    let wrong: &[Kind] = if waits == Some(true) {
-        &[Kind::SecurityLogWaits]
-    } else {
-        &[]
-    };
-    compare(to, &[Kind::SecurityLogWaits], wrong).await
+    one(to, Kind::SecurityLogWaits, waits == Some(true)).await
+}
+
+/// The same for the ledger of permanent deletes (W7.4, D-199).
+///
+/// # Errors
+///
+/// As [`look`].
+pub async fn look_at_the_ledger(to: &Recipients) -> laravel::Result<()> {
+    let since = laravel::now().timestamp().as_second() - LONGEST_WAIT;
+    let waits: Option<bool> = db::query!("SELECT deletion_waits(to_timestamp({since}))")
+        .scalar()
+        .await?;
+    one(to, Kind::DeletionWaits, waits == Some(true)).await
+}
+
+async fn one(to: &Recipients, kind: Kind, wrong: bool) -> laravel::Result<()> {
+    let kind = [kind];
+    compare(to, &kind, if wrong { &kind } else { &[] }).await
 }
 
 async fn compare(to: &Recipients, kinds: &[Kind], wrong: &[Kind]) -> laravel::Result<()> {

@@ -402,13 +402,19 @@ if out=$(trash_one 5 2>&1); then
 fi
 wait "$first"
 grep -q "the last Version not in Trash stays" <<<"$out" || { echo "The second move to Trash was refused for the wrong reason: $out" >&2; exit 1; }
-purge() { in_acme -c "SELECT storage_key FROM purge_trashed_document('$DOC2', false)"; }
+# Without its entry for the ledger outside, nothing goes for good (W7.4).
+NOTED="INSERT INTO deletions_due (company_id, id, kind, item_id, category) SELECT app_company_id(), new_ulid(), 'document', '$DOC2', 'clean_up'; "
+purge() { in_acme -c "${1-$NOTED}SELECT storage_key FROM purge_trashed_document('$DOC2', false)"; }
 if out=$(purge 2>&1); then
   echo "A Document that is not in Trash was deleted permanently." >&2
   exit 1
 fi
 grep -q "only what is in Trash can be deleted permanently" <<<"$out" || { echo "The permanent delete was refused for the wrong reason: $out" >&2; exit 1; }
 in_acme -c "UPDATE documents SET trashed_at = now(), trashed_by = $ALICE WHERE id = '$DOC2'" >/dev/null
+if out=$(purge "" 2>&1) || ! grep -q "a permanent delete is kept outside the database too" <<<"$out"; then
+  echo "A permanent delete without its entry for the ledger was not refused: $out" >&2
+  exit 1
+fi
 keys=$(purge | grep -oE '/k[0-9]$' | sort | paste -sd,)
 left=$(admin_check_db -At -c "SELECT (SELECT count(*) FROM documents WHERE id = '$DOC2') + (SELECT count(*) FROM versions WHERE document_id = '$DOC2')")
 [[ "$keys" == "/k4,/k5" && "$left" == 0 ]] || { echo "The permanent delete as the app's login gave the files '$keys' and left $left rows" >&2; exit 1; }

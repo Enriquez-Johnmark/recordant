@@ -4,8 +4,10 @@
 
 mod support;
 
+use app::ledger::{self, Item};
 use app::tenancy;
 use app::testing::{fixtures, stored};
+use app::trash::Category;
 use app::versions;
 use laravel::db;
 use laravel::str::{self, Ulid};
@@ -35,6 +37,7 @@ async fn as_app(company: Ulid, sql: &str) -> laravel::Result<()> {
 /// Purge as the app does; gives how many files the rows named.
 async fn purge_document(company: Ulid, document: Ulid, erase: bool) -> laravel::Result<usize> {
     tenancy::within(company, async |tx| {
+        ledger::note(tx, company, Item::Document(document), Category::CleanUp).await?;
         Ok(db::query!(
             tx,
             "SELECT storage_key FROM purge_trashed_document({document}, {erase})"
@@ -48,6 +51,7 @@ async fn purge_document(company: Ulid, document: Ulid, erase: bool) -> laravel::
 
 async fn purge_version(company: Ulid, version: Ulid, erase: bool) -> laravel::Result<usize> {
     tenancy::within(company, async |tx| {
+        ledger::note(tx, company, Item::Version(version), Category::CleanUp).await?;
         Ok(db::query!(
             tx,
             "SELECT storage_key FROM purge_trashed_version({version}, {erase})"

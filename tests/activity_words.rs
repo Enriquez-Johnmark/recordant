@@ -644,6 +644,16 @@ fn who_can_open_a_folder_is_said_by_name() {
         ),
         ("role.renamed", Value::Null, "renamed a role"),
         (
+            "company.restored_from_backup",
+            json!({ "to": "2026-12-26T20:05:00Z", "reason": "A disk failed", "entries": 9, "lost": 0 }),
+            "was restored from a backup of Dec 27, 2026, 04:05, and what happened after it is not here",
+        ),
+        (
+            "company.restored_from_backup",
+            Value::Null,
+            "was restored from a backup, and what happened after it is not here",
+        ),
+        (
             "company.idle_time_changed",
             json!({ "old": 60, "new": 15 }),
             "changed how long people may be idle before they are signed out",
@@ -656,6 +666,18 @@ fn who_can_open_a_folder_is_said_by_name() {
 #[test]
 fn notes_follow_the_sentence() {
     let notes = |action: &str, values: Value| told(action, &values, &names().0).notes;
+    for (lost, said) in [
+        (1, "At least 1 entry of this log went with it."),
+        (4, "At least 4 entries of this log went with it."),
+    ] {
+        assert_eq!(
+            notes(
+                "company.restored_from_backup",
+                json!({ "reason": "A disk failed", "lost": lost })
+            ),
+            [said, "Reason: A disk failed"]
+        );
+    }
     assert_eq!(
         notes(
             "version.withdrawn",

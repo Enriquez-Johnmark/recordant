@@ -52,6 +52,12 @@ KEYS = {
         "recordant-digests": ["ListBucketVersions", "GetBucketObjectLockConfiguration"],
         "recordant-digests/*": ["PutObject"],
     },
+    # Adds what was permanently deleted and lists it, as after a restore, and
+    # can take nothing away (W7.4, D-199).
+    "web-ledger": {
+        "recordant-ledger": ["ListBucketVersions"],
+        "recordant-ledger/*": ["PutObject"],
+    },
     # Adds to the copy of the Security log, and can neither read nor remove
     # any of it (W5.5, D-198).
     "web-security": {"recordant-security/*": ["PutObject"]},

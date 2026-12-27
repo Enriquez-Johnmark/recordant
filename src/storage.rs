@@ -92,6 +92,17 @@ pub struct Storage {
     #[env("SECURITY_SECRET_ACCESS_KEY")]
     pub security_secret: Option<String>,
 
+    /// What was permanently deleted (W7.4, D-199).
+    #[env("LEDGER_BUCKET", default = "recordant-ledger")]
+    pub ledger_bucket: String,
+
+    /// The web server's: it adds to the ledger and lists it, and nothing else.
+    #[env("LEDGER_ACCESS_KEY_ID")]
+    pub ledger_key: Option<String>,
+
+    #[env("LEDGER_SECRET_ACCESS_KEY")]
+    pub ledger_secret: Option<String>,
+
     /// Size of each uploaded part in MiB (S3's minimum is 5).
     #[env("UPLOAD_PART_MIB", default = 8)]
     pub part_mib: i64,
@@ -195,6 +206,19 @@ impl Storage {
             "security",
             self.security_key.as_deref(),
             self.security_secret.as_deref(),
+        )
+    }
+
+    /// Client for the ledger of permanent deletes (W7.4).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when this process has no such keys.
+    pub fn ledger(&self) -> laravel::Result<Client> {
+        self.client(
+            "ledger",
+            self.ledger_key.as_deref(),
+            self.ledger_secret.as_deref(),
         )
     }
 
@@ -656,6 +680,15 @@ impl Storage {
     /// Returns the storage error.
     pub async fn every_digest(&self, prefix: &str) -> laravel::Result<BTreeSet<String>> {
         names_ever(&self.digests()?, &self.digests_bucket, prefix).await
+    }
+
+    /// The same of the ledger of permanent deletes (W7.4).
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error.
+    pub async fn every_deletion(&self, prefix: &str) -> laravel::Result<BTreeSet<String>> {
+        names_ever(&self.ledger()?, &self.ledger_bucket, prefix).await
     }
 
     /// One page of the files in `folder` of the originals bucket, and where

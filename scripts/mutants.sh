@@ -50,13 +50,14 @@ formats       | formats
 formats/text  | formats
 formats/containers | formats
 chain         | hash_chain digests
-digests       | digests storage
+digests       | digests storage restore
+ledger        | restore
 activity      | activity activity_page activity_words document_page access_log roles factors invitations sign_in_log contacts same_file
 versions      | versions version_states version_marking version_labels new_versions trash permanent_delete document_page inbox same_file
 storage       | storage uploads versions signatures headers permanent_delete company_export duplicates
 jobs/sweep_storage | storage
 jobs/remove_files  | storage permanent_delete new_versions duplicates
-trash         | trash trash_rules permanent_delete storage activity_words same_file
+trash         | trash trash_rules permanent_delete restore storage activity_words same_file
 production    | production_check
 invitations   | invitations invitation_links invitation_records confidential_notices
 folders       | folder_changes folders folder_pages confidential_pages confidential_folders

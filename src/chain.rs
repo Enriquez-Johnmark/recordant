@@ -127,6 +127,18 @@ pub struct Checked {
     pub broken: Option<Broken>,
 }
 
+impl Checked {
+    /// What a digest of the chain says now; none when it is broken or empty.
+    #[must_use]
+    pub fn now(&self) -> Option<Kept> {
+        let hash = self.last.clone().filter(|_| self.broken.is_none())?;
+        Some(Kept {
+            entries: self.entries,
+            hash,
+        })
+    }
+}
+
 /// A link with its entry and payload, each field as the text it was
 /// fingerprinted as. Times are microseconds since 1970.
 #[derive(db::FromRow)]

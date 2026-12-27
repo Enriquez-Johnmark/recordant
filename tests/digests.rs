@@ -110,7 +110,7 @@ async fn last_hash(company: Ulid) -> laravel::Result<String> {
 
 /// What a check without digests finds, and one with them.
 async fn both(company: Ulid) -> laravel::Result<(Option<Broken>, Option<Broken>)> {
-    let kept = digests::of(&storage(), company).await?;
+    let kept = digests::of(&storage(), company).await?.kept;
     Ok((
         chain::check(company, &BTreeSet::new()).await?.broken,
         chain::check(company, &kept).await?.broken,
@@ -341,7 +341,7 @@ async fn nobody_removes_or_changes_a_digest(app: Application) -> laravel::Result
         hash: last_hash(a).await?,
     };
     assert_eq!(
-        digests::of(&storage(), a).await?,
+        digests::of(&storage(), a).await?.kept,
         BTreeSet::from([expected])
     );
     Ok(())

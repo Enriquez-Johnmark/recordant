@@ -7,6 +7,7 @@ pub mod company_export;
 pub mod database_login;
 pub mod fixity;
 pub mod production_settings;
+pub mod restore;
 pub mod retention;
 pub mod staff;
 pub mod storage_sweep;
@@ -35,6 +36,12 @@ fn schedule(schedule: &mut Schedule) {
     // W5.5, D-198.
     schedule
         .command("security:copy")
+        .every_minute()
+        .without_overlapping()
+        .on_one_runner();
+    // W7.4, D-199.
+    schedule
+        .command("ledger:copy")
         .every_minute()
         .without_overlapping()
         .on_one_runner();

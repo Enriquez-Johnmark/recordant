@@ -28,6 +28,7 @@ pub mod forms;
 pub mod http;
 pub mod invitations;
 pub mod jobs;
+pub mod ledger;
 pub mod links;
 pub mod lockout;
 pub mod mail;

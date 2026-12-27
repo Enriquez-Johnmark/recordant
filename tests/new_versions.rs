@@ -485,6 +485,8 @@ async fn a_permanent_delete_takes_what_was_on_its_way(app: Application) -> larav
     trash_document(a, document, maria).await?;
 
     app::tenancy::within(a, async |tx| {
+        let item = app::ledger::Item::Document(document);
+        app::ledger::note(tx, a, item, app::trash::Category::CleanUp).await?;
         db::query!(
             tx,
             "SELECT storage_key FROM purge_trashed_document({document}, false)"

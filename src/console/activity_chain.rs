@@ -10,42 +10,36 @@
 //! Every night the scheduler runs it with `--keep`, which then keeps today's
 //! and has us told of trouble (W5.2, D-197).
 
-use std::collections::BTreeSet;
-
 use laravel::config::Section;
 use laravel::console::{Console, command};
 use laravel::db;
 use laravel::str::Ulid;
 
 use crate::alerts::{self, Alerts};
-use crate::chain::{self, Checked, Kept};
-use crate::digests;
+use crate::chain::{self, Checked};
+use crate::digests::{self, Digests};
 use crate::security::{self, Event, Reason};
 use crate::storage::Storage;
 
 #[derive(db::FromRow)]
-struct Company {
-    id: Ulid,
-    name: String,
+pub(super) struct Company {
+    pub id: Ulid,
+    pub name: String,
 }
 
 /// Check a company's chain, also with its digests where this process may
 /// read them, and with `keep` add today's when all of it holds.
-async fn look(storage: &Storage, company: Ulid, keep: bool) -> laravel::Result<Checked> {
-    let kept = if storage.digests().is_ok() {
+async fn look(storage: &Storage, company: Ulid, keep: bool) -> laravel::Result<(Checked, Digests)> {
+    let digests = if storage.digests().is_ok() {
         digests::of(storage, company).await?
     } else {
-        BTreeSet::new()
+        Digests::default()
     };
-    let checked = chain::check(company, &kept).await?;
-    if let (true, None, Some(hash)) = (keep, checked.broken, &checked.last) {
-        let now = Kept {
-            entries: checked.entries,
-            hash: hash.clone(),
-        };
+    let checked = chain::check(company, &digests.kept).await?;
+    if let (true, Some(now)) = (keep, checked.now()) {
         digests::keep(storage, company, &now).await?;
     }
-    Ok(checked)
+    Ok((checked, digests))
 }
 
 /// Check that no Activity log entry was changed or removed since it was written.
@@ -77,8 +71,8 @@ pub async fn verify(
     }
     let (mut broken, mut unfinished) = (0, 0);
     for Company { id, name } in &companies {
-        let checked = match look(&storage, *id, keep).await {
-            Ok(checked) => checked,
+        let (checked, digests) = match look(&storage, *id, keep).await {
+            Ok(looked) => looked,
             // One company's trouble keeps no other from its check.
             Err(error) => {
                 unfinished += 1;
@@ -89,6 +83,12 @@ pub async fn verify(
         };
         let Some(first) = checked.broken else {
             console.line(format!("{name} ({id}): {}", found(&checked)?));
+            if !digests.lost.is_empty() {
+                console.line(format!(
+                    "  {} of entries that went with a restore from backup.",
+                    many(digests.lost.len(), "digest is", "digests are")
+                ));
+            }
             continue;
         };
         broken += 1;
@@ -134,7 +134,11 @@ pub async fn verify(
 }
 
 /// A count with its word.
-fn many<N: std::fmt::Display + PartialEq + From<u8>>(n: N, one: &str, more: &str) -> String {
+pub(super) fn many<N: std::fmt::Display + PartialEq + From<u8>>(
+    n: N,
+    one: &str,
+    more: &str,
+) -> String {
     let word = if n == N::from(1) { one } else { more };
     format!("{n} {word}")
 }

@@ -499,6 +499,8 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     // Where our storage keeps the company's files (D-188, D-070).
     ("companies", &["storage_folder"]),
     ("shared_files", &["*"]),
+    // On its way to our ledger of permanent deletes (W7.4); the log has it.
+    ("deletions_due", &["*"]),
     // That we told its admins of a file (W5.3).
     ("fixity_notices", &["*"]),
     ("invitations", &["token_hash"]),

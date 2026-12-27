@@ -1,0 +1,522 @@
+//! W7.4 (D-084, D-100, D-199): every permanent delete is kept in a ledger
+//! outside the database, and after a restore from backup `restore:finish`
+//! deletes it again, says in each company's Activity log that there was a
+//! restore and what it lost, and has the nightly check accept that gap and
+//! no other.
+//!
+//! A restore is a part of the test's transaction that is rolled back: the
+//! database is as it was before, and the storage keeps what it was given.
+
+mod support;
+
+use std::collections::BTreeSet;
+
+use app::activity;
+use app::jobs::RemoveFiles;
+use app::ledger::{self, Deleted, Item};
+use app::mail::Alert;
+use app::storage::Storage;
+use app::testing::reentered;
+use app::trash::{self, Again, Category};
+use app::{abilities, chain, digests};
+use laravel::db;
+use laravel::mail;
+use laravel::queue;
+use laravel::str::Ulid;
+use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
+use serde_json::{Value, json};
+use support::folders::{Office, office};
+use support::security::rows;
+use support::storage::{ENDPOINT, storage_running};
+use support::trash::{filed, lease, trash_document, trash_version};
+
+const WHY: &str = "It was deleted before, and a restore from backup had brought it back.";
+
+fn with(bucket: &'static str) -> Application {
+    app::testing::configure()
+        .with_envs([
+            ("STORAGE_ENDPOINT", ENDPOINT),
+            ("DIGESTS_ACCESS_KEY_ID", "dev-web-digests"),
+            ("DIGESTS_SECRET_ACCESS_KEY", "dev-web-digests"),
+            ("LEDGER_BUCKET", bucket),
+            ("LEDGER_ACCESS_KEY_ID", "dev-web-ledger"),
+            ("LEDGER_SECRET_ACCESS_KEY", "dev-web-ledger"),
+            ("ALERTS_TO", "ops@recordant.test"),
+        ])
+        .create()
+}
+
+/// The web server, whose scheduler keeps the ledger.
+fn web() -> Application {
+    with("recordant-ledger")
+}
+
+/// The same, while the storage refuses.
+fn refused() -> Application {
+    with("recordant-security")
+}
+
+fn storage() -> Storage {
+    laravel::config().section::<Storage>().clone()
+}
+
+/// Do `what`, and then restore the database to how it was before.
+async fn then_restore(what: impl AsyncFnOnce() -> laravel::Result<()>) {
+    let undone = db::transaction(async |_tx| {
+        what().await?;
+        Err::<(), _>(laravel::Error::msg("the restore"))
+    })
+    .await;
+    let why = undone.expect_err("rolled back").to_string();
+    assert!(why.contains("the restore"), "{why}");
+}
+
+/// Delete `item` permanently, as the admin who works for both.
+async fn delete(office: &Office, item: Item, category: Category) -> laravel::Result<()> {
+    let (a, admin) = (office.pair.a.company, office.pair.both.id);
+    let held = abilities::of(a, admin).await?;
+    let (proof, why) = (reentered(), "They asked");
+    match item {
+        Item::Document(id) => {
+            trash_document(a, id, admin).await?;
+            trash::delete_document(&proof, a, admin, held, id, category, why).await
+        }
+        Item::Version(id) => {
+            trash_version(a, id, admin).await?;
+            trash::delete_version(&proof, a, admin, held, id, category, why).await
+        }
+    }
+}
+
+async fn is_there(document: Ulid) -> laravel::Result<bool> {
+    let versions: Option<i64> =
+        db::query!("SELECT count(*) FROM versions WHERE document_id = {document}")
+            .scalar()
+            .await?;
+    Ok(versions > Some(0))
+}
+
+async fn ledger_of(company: Ulid) -> laravel::Result<Vec<Deleted>> {
+    ledger::since(&storage(), company, Timestamp::UNIX_EPOCH).await
+}
+
+/// A moment just before now, for the backup.
+fn a_moment_ago() -> String {
+    let now = laravel::now().timestamp().as_second();
+    Timestamp::from_second(now - 1).expect("a time").to_string()
+}
+
+/// The actions and payloads of the entries about a restore, oldest first.
+async fn restored(company: Ulid) -> laravel::Result<Vec<(String, Value)>> {
+    db::query!(
+        "SELECT l.action, p.payload::text AS payload
+         FROM activity_log l
+         JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
+         JOIN activity_chain c ON c.company_id = l.company_id AND c.entry_id = l.id
+         WHERE l.company_id = {company}
+           AND (l.action LIKE '%.permanently_deleted' OR l.action = 'company.restored_from_backup')
+         ORDER BY c.position"
+    )
+    .select()
+    .await?
+    .iter()
+    .map(|row| {
+        let payload: String = row.try_get("payload")?;
+        Ok((row.try_get("action")?, serde_json::from_str(&payload)?))
+    })
+    .collect()
+}
+
+/// The first criterion: a Document erased after the backup is erased again,
+/// before anyone could open it, with everything of it. What was not deleted
+/// stays, and the look-alike company keeps all it has.
+#[laravel::test(app = web)]
+async fn what_was_erased_after_the_backup_is_erased_again(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let queue = queue::fake();
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    let erased = filed(a, office.contracts, "Ana Reyes, resignation", maria).await?;
+    let tidied = filed(a, office.contracts, "Twice the same", maria).await?;
+    let ours = filed(a, office.contracts, "Not to be deleted", maria).await?;
+    let stays = filed(a, office.contracts, "Lease 2026", maria).await?;
+    let (lease, _, draft) = lease(&office);
+    let backup = a_moment_ago();
+
+    then_restore(async || {
+        delete(&office, Item::Document(erased), Category::Erasure).await?;
+        delete(&office, Item::Document(tidied), Category::CleanUp).await?;
+        delete(&office, Item::Document(ours), Category::CleanUp).await?;
+        delete(&office, Item::Version(draft), Category::Disposal).await?;
+        assert_eq!(ledger::copy_outside(&storage()).await?, 4);
+        assert_eq!(ledger::copy_outside(&storage()).await?, 0);
+        Ok(())
+    })
+    .await;
+    assert!(is_there(erased).await?, "the restore brought it back");
+    let wrote = ledger_of(a).await?;
+    let mut items: Vec<_> = wrote.iter().map(|d| (d.item, d.category)).collect();
+    items.sort_by_key(|(item, _)| item.parts());
+    let mut expected = [
+        (Item::Document(erased), Category::Erasure),
+        (Item::Document(tidied), Category::CleanUp),
+        (Item::Document(ours), Category::CleanUp),
+        (Item::Version(draft), Category::Disposal),
+    ];
+    expected.sort_by_key(|(item, _)| item.parts());
+    assert_eq!(items, expected);
+    assert_eq!(ledger_of(office.pair.b.company).await?, []);
+
+    app.command(&format!(
+        "restore:finish {backup} \"A disk failed\" --leave={ours}"
+    ))
+    .await
+    .assert_successful()
+    .assert_output_contains(
+        "3 items deleted again; 0 entries of its Activity log known to be lost.",
+    )
+    .assert_error_output_contains("Every company is finished.");
+    assert!(!is_there(erased).await?);
+    assert!(!is_there(tidied).await?);
+    for there in [ours, stays, lease] {
+        assert!(is_there(there).await?);
+    }
+
+    let told = restored(a).await?;
+    let (first, deleted) = told.split_first().expect("entries");
+    assert_eq!(first.0, "company.restored_from_backup");
+    assert_eq!(first.1["to"], json!(backup));
+    assert_eq!(first.1["reason"], "A disk failed");
+    assert_eq!(deleted.len(), 3);
+    let of = |category: &str| {
+        let mut found = deleted.iter().filter(|(_, p)| p["category"] == category);
+        found.next().expect("an entry").1.clone()
+    };
+    assert_eq!(of("erasure")["title"], Value::Null, "no name of it is kept");
+    assert_eq!(of("erasure")["reason"], WHY);
+    assert_eq!(of("clean_up")["title"], "Twice the same");
+    assert_eq!(of("disposal")["number"], 2);
+    // Read by the same people as the first delete.
+    let read = async |person: i64| -> laravel::Result<usize> {
+        let held = abilities::of(a, person).await?;
+        let entries = activity::entries(a, person, held, 100).await?;
+        Ok(entries
+            .iter()
+            .filter(|entry| entry.action.ends_with(".permanently_deleted"))
+            .count())
+    };
+    assert_eq!((read(maria).await?, read(office.jose.id).await?), (3, 0));
+
+    // The files go again too, and no copy of what was erased or disposed of.
+    queue.assert_pushed_where::<RemoveFiles>(|job| job.company_id == a && !job.every_copy);
+    queue.assert_pushed_where::<RemoveFiles>(|job| {
+        job.company_id == a && job.every_copy && job.erased_document == Some(erased)
+    });
+
+    // Once more finds nothing to do, and says nothing twice.
+    app.command(&format!(
+        "restore:finish {backup} \"A disk failed\" --leave={ours}"
+    ))
+    .await
+    .assert_successful()
+    .assert_output_contains(" 0 items deleted again");
+    assert_eq!(restored(a).await?.len(), told.len());
+    let finished = rows().await?;
+    let finished = finished.iter().filter(|r| r.event == "restore.finished");
+    assert_eq!(finished.filter(|r| r.company == Some(a)).count(), 2);
+    Ok(())
+}
+
+/// The second criterion: the log shows the gap, and the nightly check
+/// accepts it, and nothing that someone changes afterwards.
+#[laravel::test(app = web)]
+async fn the_log_shows_the_gap(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let _queue = queue::fake();
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    let count = async || -> laravel::Result<i64> {
+        let count: Option<i64> =
+            db::query!("SELECT count(*) FROM activity_chain WHERE company_id = {a}")
+                .scalar()
+                .await?;
+        Ok(count.unwrap_or_default())
+    };
+    let one = filed(a, office.contracts, "One", maria).await?;
+    delete(&office, Item::Document(one), Category::CleanUp).await?;
+    app.command("activity:verify --keep")
+        .await
+        .assert_successful();
+    let (before, backup) = (count().await?, a_moment_ago());
+
+    let mut lost = Vec::new();
+    for title in ["Two", "Three"] {
+        lost.push(filed(a, office.contracts, title, maria).await?);
+    }
+    then_restore(async || {
+        for document in &lost {
+            delete(&office, Item::Document(*document), Category::CleanUp).await?;
+        }
+        let now = chain::check(a, &BTreeSet::new()).await?.now();
+        digests::keep(&storage(), a, &now.expect("whole")).await
+    })
+    .await;
+    assert_eq!(count().await?, before);
+    let mail = mail::fake();
+    // Until it is said that this was a restore, it is trouble.
+    app.command(&format!("activity:verify {a}"))
+        .await
+        .assert_exit_code(1)
+        .assert_error_output_contains("BROKEN");
+
+    app.command(&format!("restore:finish {backup} \"A disk failed\""))
+        .await
+        .assert_successful()
+        .assert_output_contains("2 entries of its Activity log known to be lost.");
+    let told = restored(a).await?;
+    let (action, says) = told.last().expect("an entry");
+    assert_eq!(action, "company.restored_from_backup");
+    assert_eq!(
+        (&says["entries"], &says["lost"]),
+        (&json!(before), &json!(2))
+    );
+    assert_eq!(count().await?, before + 1);
+
+    // Also once the log is longer than what was lost.
+    for document in &lost {
+        delete(&office, Item::Document(*document), Category::CleanUp).await?;
+    }
+    app.command("activity:verify --keep")
+        .await
+        .assert_successful()
+        .assert_output_contains("1 digest is of entries that went with a restore from backup.");
+    mail.assert_queued_times::<Alert>(0);
+    let kept = digests::of(&storage(), a).await?;
+    assert_eq!((kept.kept.len(), kept.lost.len()), (3, 1));
+
+    // It excuses that gap alone: what is cut off now shows.
+    db::transaction(async |tx| {
+        tx.query(
+            "SET LOCAL session_replication_role = replica;
+             DELETE FROM activity_chain c USING (
+                 SELECT company_id, max(position) AS last FROM activity_chain GROUP BY 1) m
+             WHERE c.company_id = m.company_id AND c.position = m.last;
+             SET LOCAL session_replication_role = origin",
+        )
+        .unprepared()
+        .await
+        .map(|_| ())
+    })
+    .await?;
+    app.command(&format!("activity:verify {a}"))
+        .await
+        .assert_exit_code(1);
+    // Nor does the command itself accept a log that was changed.
+    app.command(&format!("restore:finish {backup} \"Again\""))
+        .await
+        .assert_exit_code(1)
+        .assert_error_output_contains("its Activity log is not as it was, apart from the restore")
+        .assert_error_output_contains("Let nobody sign in yet.");
+    Ok(())
+}
+
+/// What cannot go as it is now is left for a person and named; the rest
+/// goes. What was deleted long before the backup is not looked for.
+#[laravel::test(app = web)]
+async fn what_cannot_go_is_named(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let _queue = queue::fake();
+    let office = office().await?;
+    let (a, admin) = (office.pair.a.company, office.pair.both.id);
+    let (_, official, _) = lease(&office);
+    let inbox = office.pair.a.documents[0];
+    let there = trash::delete_again(a, Item::Version(official), Category::Disposal).await?;
+    assert_eq!(there, Again::Stays, "the Official Version");
+    let there = trash::delete_again(a, Item::Document(inbox), Category::Disposal).await?;
+    assert_eq!(there, Again::Stays, "an Inbox item");
+    // The other company's, by its own id.
+    for item in [
+        Item::Document(office.pair.b.documents[0]),
+        Item::Version(office.pair.b.versions[0]),
+    ] {
+        let there = trash::delete_again(a, item, Category::Disposal).await?;
+        assert_eq!(there, Again::Gone);
+    }
+    // In Trash already, at the backup.
+    let in_trash = filed(a, office.contracts, "In Trash", admin).await?;
+    trash_document(a, in_trash, admin).await?;
+    let there = trash::delete_again(a, Item::Document(in_trash), Category::CleanUp).await?;
+    assert_eq!(there, Again::Deleted);
+
+    let only = filed(a, office.contracts, "One Version", admin).await?;
+    let version: Option<Ulid> = db::query!("SELECT id FROM versions WHERE document_id = {only}")
+        .scalar()
+        .await?;
+    let version = version.expect("a Version");
+    then_restore(async || {
+        db::transaction(async |tx| {
+            ledger::note(tx, a, Item::Version(version), Category::Erasure).await
+        })
+        .await?;
+        // This one, and the one deleted again above.
+        assert_eq!(ledger::copy_outside(&storage()).await?, 2);
+        Ok(())
+    })
+    .await;
+    app.command(&format!(
+        "restore:finish {} \"A disk failed\"",
+        a_moment_ago()
+    ))
+    .await
+    .assert_exit_code(1)
+    .assert_error_output_contains(&format!(
+        "The version {version} was deleted and is there again."
+    ))
+    .assert_error_output_contains("1 of 2 companies not finished. Let nobody sign in yet.");
+    assert!(is_there(only).await?);
+
+    app.travel(2.hours());
+    app.command(&format!("restore:finish {} \"Another\"", a_moment_ago()))
+        .await
+        .assert_successful();
+    Ok(())
+}
+
+/// Nothing is done for a time that is not one, or without a reason.
+#[laravel::test(app = web)]
+async fn it_asks_for_a_time_and_a_reason(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let tomorrow = laravel::now().timestamp().as_second() + 86400;
+    let tomorrow = Timestamp::from_second(tomorrow)?.to_string();
+    for (backup, reason, says) in [
+        (
+            "yesterday",
+            "A disk failed",
+            "Give the moment of the backup",
+        ),
+        (
+            "2026-12-27T10:00:00",
+            "A disk failed",
+            "Give the moment of the backup",
+        ),
+        (&tomorrow, "A disk failed", "Give the moment of the backup"),
+        (
+            "2026-12-27T10:00:00+08:00",
+            " ",
+            "Say why there was a restore",
+        ),
+    ] {
+        app.command(&format!("restore:finish {backup} \"{reason}\""))
+            .await
+            .assert_exit_code(1)
+            .assert_error_output_contains(says);
+    }
+    assert_eq!(restored(office.pair.a.company).await?, []);
+    Ok(())
+}
+
+/// The database deletes nothing for good that is not on its way to the
+/// ledger, whoever asks; and the app cannot read what waits or remove it.
+#[laravel::test]
+async fn nothing_goes_without_its_entry(_app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, admin) = (office.pair.a.company, office.pair.both.id);
+    let document = filed(a, office.contracts, "Lease 2026", admin).await?;
+    trash_document(a, document, admin).await?;
+    let purge = async || {
+        app::tenancy::within(a, async |tx| {
+            db::query!(tx, "SELECT purge_trashed_document({document}, false)")
+                .statement()
+                .await
+        })
+        .await
+    };
+    let error = format!("{:#}", purge().await.expect_err("refused"));
+    assert!(
+        error.contains("a permanent delete is kept outside the database too"),
+        "{error}"
+    );
+    let note = async |company: Ulid, item: Ulid| {
+        app::tenancy::within(a, async |tx| {
+            ledger::note(tx, company, Item::Document(item), Category::CleanUp).await
+        })
+        .await
+    };
+    // Another's entry does not count, and none can be added for another.
+    note(a, office.pair.a.documents[1]).await?;
+    assert!(purge().await.is_err());
+    let error = format!(
+        "{:#}",
+        note(office.pair.b.company, document)
+            .await
+            .expect_err("refused")
+    );
+    assert!(error.contains("row-level security"), "{error}");
+    note(a, document).await?;
+    purge().await?;
+
+    for sql in [
+        "SELECT count(*) FROM deletions_due",
+        "DELETE FROM deletions_due",
+        "UPDATE deletions_due SET category = 'clean_up'",
+        "INSERT INTO deletions_due (company_id, id, kind, item_id, category, deleted_at)
+         SELECT app_company_id(), new_ulid(), 'document', new_ulid(), 'clean_up', now() - interval '1 year'",
+    ] {
+        let tried = app::tenancy::within(a, async |tx| tx.query(sql).unprepared().await).await;
+        let error = format!("{:#}", tried.map(|_| ()).expect_err(sql));
+        assert!(error.contains("permission denied for table deletions_due"), "{sql}: {error}");
+    }
+    Ok(())
+}
+
+/// While the storage refuses, each waits, and we are told once after fifteen
+/// minutes and once when it is over.
+#[laravel::test(app = refused)]
+async fn what_cannot_be_kept_waits_and_is_told(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let _queue = queue::fake();
+    let office = office().await?;
+    let (_, _, draft) = lease(&office);
+    delete(&office, Item::Version(draft), Category::CleanUp).await?;
+    let now = laravel::now().timestamp().as_second();
+    db::query!("UPDATE deletions_due SET deleted_at = to_timestamp({now})")
+        .update()
+        .await?;
+    let mail = mail::fake();
+    let run = async || {
+        app.command("ledger:copy")
+            .await
+            .assert_exit_code(1)
+            .assert_error_output_contains("The ledger is not up to date: ");
+    };
+    run().await;
+    mail.assert_queued_times::<Alert>(0);
+    app.travel(16.minutes());
+    run().await;
+    run().await;
+    mail.assert_queued_times::<Alert>(1);
+    mail.assert_queued_where::<Alert>(|email| {
+        email.has_to("ops@recordant.test")
+            && email.mailable().subject
+                == "Permanent deletes are not being kept outside the database"
+    });
+
+    let mut storage = storage();
+    storage.ledger_bucket = "recordant-ledger".to_owned();
+    assert_eq!(ledger::copy_outside(&storage).await?, 1);
+    app.command("ledger:copy").await.assert_successful();
+    mail.assert_queued_times::<Alert>(2);
+    app.command("schedule:list")
+        .await
+        .assert_output_contains("ledger:copy");
+    Ok(())
+}

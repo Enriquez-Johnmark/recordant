@@ -74,6 +74,7 @@ The lines nothing crosses unchecked: browser to app; app to database, as `record
 | Hiding what was done | Entries are written with the change or the change fails; the app can neither alter nor delete them; each is chained to the one before | `tests/hash_chain.rs`, `only_one_function_adds_to_each_log`, `the_app_deletes_and_blanks_nothing_directly` |
 | Someone with full access to the database rewrites a whole log, or cuts off its end | Every night each log is compared with fingerprints kept in storage that locks them for 10 years, and we are told | `a_rewritten_log_shows_against_its_digest`, `nobody_removes_or_changes_a_digest` |
 | The same person changes our Security log, or the database is lost with it | Each row is copied outside within a minute, with a key that only adds; it is deleted here only after that | `every_row_is_copied_within_a_minute`, `the_web_apps_keys_start_uploads_read_checked_files_and_nothing_else`, `a_row_without_its_copy_stays` |
+| A restore from backup brings back what someone asked us to erase | Each permanent delete is kept outside the database, which refuses one that is not, and is done again before anyone signs in | `what_was_erased_after_the_backup_is_erased_again`, `nothing_goes_without_its_entry` |
 | Deleting for good by mistake or in anger | Trash first; then an admin who manages the Folder, the password again, and a reason that stays | `a_permanent_delete_needs_all_of_it` |
 | Two people at the same moment slip past a rule | Such changes take turns | `scripts/large/at-once.cjs` |
 

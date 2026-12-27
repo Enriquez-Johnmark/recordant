@@ -26,6 +26,7 @@ use crate::abilities::{Abilities, Ability};
 use crate::access::{self, Level};
 use crate::activity::{self, Event};
 use crate::jobs::RemoveFiles;
+use crate::ledger::{self, Item};
 use crate::reentry::Reentered;
 use crate::{tenancy, versions};
 
@@ -364,40 +365,80 @@ pub async fn delete_document(
     abilities.require(Ability::Admin, actor, company).await?;
     let keys = access::within(company, actor, async |tx, gate| {
         let folder = gate.trashed_document(tx, document, Level::Manage).await?;
-        let title = title_of(tx, document).await?;
-        let versions = db::query!(
-            tx,
-            "SELECT v.number, o.sha256, o.size_bytes AS size
-             FROM versions v
-             JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
-             WHERE v.document_id = {document}
-             ORDER BY v.number"
-        )
-        .select_as::<DeletedVersion>()
-        .await?;
-        let erase = category == Category::Erasure;
-        let keys = db::query!(
-            tx,
-            "SELECT storage_key FROM purge_trashed_document({document}, {erase})"
-        )
-        .select_as::<FileKey>()
-        .await?;
-        // After the purge, which blanks only the entries before this one.
-        let event = Event::DocumentPermanentlyDeleted {
-            document,
-            folder,
+        let why = Why {
+            by: Some(actor),
             category,
             reason,
-            title: (!erase).then_some(title.as_str()),
-            versions: &versions,
         };
-        activity::record(tx, company, Some(actor), &event).await?;
-        Ok(keys)
+        purge_document(tx, company, (document, folder), why).await
     })
     .await?;
+    remove_document_files(company, document, keys, category).await;
+    Ok(())
+}
+
+/// Who deletes something permanently, and why.
+#[derive(Clone, Copy)]
+struct Why<'a> {
+    /// None when it is deleted again after a restore.
+    by: Option<i64>,
+    category: Category,
+    reason: &'a str,
+}
+
+/// Delete the rows of a Document in Trash, with its entries in the Activity
+/// log and in the ledger outside the database (W7.4), and give its files.
+async fn purge_document(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    (document, folder): (Ulid, Ulid),
+    why: Why<'_>,
+) -> laravel::Result<Vec<FileKey>> {
+    let Why {
+        by,
+        category,
+        reason,
+    } = why;
+    let title = title_of(tx, document).await?;
+    let versions = db::query!(
+        tx,
+        "SELECT v.number, o.sha256, o.size_bytes AS size
+         FROM versions v
+         JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
+         WHERE v.document_id = {document}
+         ORDER BY v.number"
+    )
+    .select_as::<DeletedVersion>()
+    .await?;
+    let erase = category == Category::Erasure;
+    ledger::note(tx, company, Item::Document(document), category).await?;
+    let keys = db::query!(
+        tx,
+        "SELECT storage_key FROM purge_trashed_document({document}, {erase})"
+    )
+    .select_as::<FileKey>()
+    .await?;
+    // After the purge, which blanks only the entries before this one.
+    let event = Event::DocumentPermanentlyDeleted {
+        document,
+        folder,
+        category,
+        reason,
+        title: (!erase).then_some(title.as_str()),
+        versions: &versions,
+    };
+    activity::record(tx, company, by, &event).await?;
+    Ok(keys)
+}
+
+async fn remove_document_files(
+    company: Ulid,
+    document: Ulid,
+    keys: Vec<FileKey>,
+    category: Category,
+) {
     let every_copy = category != Category::CleanUp;
     remove_files(company, keys, every_copy, every_copy.then_some(document)).await;
-    Ok(())
 }
 
 /// Delete `version`, which is in Trash on its own, permanently.
@@ -418,43 +459,180 @@ pub async fn delete_version(
     let keys = access::within(company, actor, async |tx, gate| {
         let document = versions::document_of(tx, version, true).await?;
         let folder = gate.document(tx, document, Level::Manage).await?;
-        let title = title_of(tx, document).await?;
-        let deleted = db::query!(
-            tx,
-            "SELECT v.number, o.sha256, o.size_bytes AS size
-             FROM versions v
-             JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
-             WHERE v.id = {version}"
-        )
-        .select_as::<DeletedVersion>()
-        .await?
-        .into_iter()
-        .next();
-        let Some(deleted) = deleted else {
-            laravel::abort!(404)
-        };
-        let erase = category == Category::Erasure;
-        let keys = db::query!(
-            tx,
-            "SELECT storage_key FROM purge_trashed_version({version}, {erase})"
-        )
-        .select_as::<FileKey>()
-        .await?;
-        let event = Event::VersionPermanentlyDeleted {
-            version,
-            document,
-            folder,
+        let why = Why {
+            by: Some(actor),
             category,
             reason,
-            title: (!erase).then_some(title.as_str()),
-            deleted: &deleted,
         };
-        activity::record(tx, company, Some(actor), &event).await?;
-        Ok(keys)
+        purge_version(tx, company, (version, document, folder), why).await
     })
     .await?;
     remove_files(company, keys, category != Category::CleanUp, None).await;
     Ok(())
+}
+
+/// The same for one Version in Trash.
+async fn purge_version(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    (version, document, folder): (Ulid, Ulid, Ulid),
+    why: Why<'_>,
+) -> laravel::Result<Vec<FileKey>> {
+    let Why {
+        by,
+        category,
+        reason,
+    } = why;
+    let title = title_of(tx, document).await?;
+    let deleted = db::query!(
+        tx,
+        "SELECT v.number, o.sha256, o.size_bytes AS size
+         FROM versions v
+         JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
+         WHERE v.id = {version}"
+    )
+    .select_as::<DeletedVersion>()
+    .await?
+    .into_iter()
+    .next();
+    let Some(deleted) = deleted else {
+        laravel::abort!(404)
+    };
+    let erase = category == Category::Erasure;
+    ledger::note(tx, company, Item::Version(version), category).await?;
+    let keys = db::query!(
+        tx,
+        "SELECT storage_key FROM purge_trashed_version({version}, {erase})"
+    )
+    .select_as::<FileKey>()
+    .await?;
+    let event = Event::VersionPermanentlyDeleted {
+        version,
+        document,
+        folder,
+        category,
+        reason,
+        title: (!erase).then_some(title.as_str()),
+        deleted: &deleted,
+    };
+    activity::record(tx, company, by, &event).await?;
+    Ok(keys)
+}
+
+/// What the entry of a delete says that is done again after a restore. The
+/// first one's entry, with its reason, went with the restore.
+const AGAIN: &str = "It was deleted before, and a restore from backup had brought it back.";
+
+/// Whether something the ledger says was deleted is gone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Again {
+    /// It was there again, and was deleted.
+    Deleted,
+    /// It was not there.
+    Gone,
+    /// It is there and cannot go as it is now: a person decides. It was an
+    /// Inbox item then, or its Document's Official or only Version.
+    Stays,
+}
+
+/// Delete what a restore from backup brought back (W7.4, D-199), in Trash or
+/// not. For `restore:finish` alone, before anyone signs in: nobody's rights
+/// are asked.
+///
+/// # Errors
+///
+/// Returns the database's error. As in [`delete_document`], a job that could
+/// not be queued is only reported.
+pub async fn delete_again(company: Ulid, item: Item, category: Category) -> laravel::Result<Again> {
+    let why = Why {
+        by: None,
+        category,
+        reason: AGAIN,
+    };
+    let done = tenancy::within(company, async |tx| match item {
+        Item::Document(document) => {
+            let Some(there) = db::query!(
+                tx,
+                "SELECT folder_id AS folder, status = 'filed' AS may_go
+                 FROM documents WHERE id = {document} FOR UPDATE"
+            )
+            .select_as::<There>()
+            .await?
+            .into_iter()
+            .next() else {
+                return Ok(Err(Again::Gone));
+            };
+            let (Some(folder), true) = (there.folder, there.may_go) else {
+                return Ok(Err(Again::Stays));
+            };
+            // Someone has to have moved it to Trash. It is there no longer
+            // than this transaction.
+            db::query!(
+                tx,
+                "UPDATE documents SET trashed_at = now(),
+                        trashed_by = coalesce(created_by, (SELECT min(user_id) FROM memberships
+                                                           /* deactivated_at: either */))
+                 WHERE id = {document} AND trashed_at IS NULL"
+            )
+            .update()
+            .await?;
+            let keys = purge_document(tx, company, (document, folder), why).await?;
+            Ok(Ok(keys))
+        }
+        Item::Version(version) => {
+            let Some(there) = db::query!(
+                tx,
+                "SELECT s.document_id, d.folder_id AS folder,
+                        d.status = 'filed' AND d.trashed_at IS NULL AND (s.trashed_at IS NOT NULL
+                            OR s.state <> 'official' AND EXISTS (
+                                SELECT 1 FROM version_states other
+                                WHERE other.document_id = s.document_id AND other.version_id <> s.version_id
+                                  AND other.trashed_at IS NULL)) AS may_go
+                 FROM version_states s JOIN documents d ON d.company_id = s.company_id AND d.id = s.document_id
+                 WHERE s.version_id = {version} FOR UPDATE"
+            )
+            .select_as::<VersionThere>()
+            .await?
+            .into_iter()
+            .next() else {
+                return Ok(Err(Again::Gone));
+            };
+            let (Some(folder), true) = (there.folder, there.may_go) else {
+                return Ok(Err(Again::Stays));
+            };
+            versions::trash_again(tx, version).await?;
+            let ids = (version, there.document_id, folder);
+            let keys = purge_version(tx, company, ids, why).await?;
+            Ok(Ok(keys))
+        }
+    })
+    .await?;
+    let keys = match done {
+        Ok(keys) => keys,
+        Err(again) => return Ok(again),
+    };
+    match item {
+        Item::Document(document) => {
+            remove_document_files(company, document, keys, category).await;
+        }
+        Item::Version(_) => {
+            remove_files(company, keys, category != Category::CleanUp, None).await;
+        }
+    }
+    Ok(Again::Deleted)
+}
+
+#[derive(db::FromRow)]
+struct There {
+    folder: Option<Ulid>,
+    may_go: bool,
+}
+
+#[derive(db::FromRow)]
+struct VersionThere {
+    document_id: Ulid,
+    folder: Option<Ulid>,
+    may_go: bool,
 }
 
 /// A file the deleted rows named.

@@ -123,8 +123,13 @@ async fn company_references_include_the_company(_app: Application) -> laravel::R
     assert_eq!(
         unreferenced,
         // The log names any kind of subject and must outlive it (D-061,
-        // D-101); its hash chain names the Document the same way (W5.1).
-        ["activity_chain.document_id", "activity_log.subject_id"],
+        // D-101); its hash chain names the Document the same way (W5.1), and
+        // so does what waits for the ledger of permanent deletes (W7.4).
+        [
+            "activity_chain.document_id",
+            "activity_log.subject_id",
+            "deletions_due.item_id"
+        ],
         "id columns in company tables without a foreign key"
     );
 
@@ -305,6 +310,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_chain activity_log: SELECT".to_owned(),
         "recordant_chain activity_payloads: SELECT".to_owned(),
         // Reads a row of the Security log until its copy is kept (W5.5).
+        // And a permanent delete until it is in the ledger (W7.4).
+        "recordant_copy deletions_due: DELETE,SELECT".to_owned(),
         "recordant_copy security_copies_due: DELETE,INSERT,SELECT".to_owned(),
         "recordant_copy security_log: SELECT".to_owned(),
         "recordant_purge activity_chain: DELETE,SELECT".to_owned(),
@@ -313,6 +320,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge activity_payloads: DELETE,SELECT,UPDATE".to_owned(),
         "recordant_purge contact_people: DELETE,SELECT".to_owned(),
         "recordant_purge contacts: DELETE,SELECT".to_owned(),
+        "recordant_purge deletions_due: SELECT".to_owned(),
         "recordant_purge derived_files: DELETE,SELECT".to_owned(),
         "recordant_purge document_links: DELETE,SELECT".to_owned(),
         "recordant_purge document_relations: DELETE,SELECT".to_owned(),
@@ -721,6 +729,10 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "console_invite_first_admin(character varying,character varying,text,text,text,bigint,timestamp with time zone,timestamp with time zone)",
             "console_resend_first_admin(character varying,text,bigint,timestamp with time zone,timestamp with time zone)",
             "console_set_company_status(character varying,text)",
+            // Keeping permanent deletes outside too (W7.4).
+            "deletion_copied(character varying,character varying)",
+            "deletion_waits(timestamp with time zone)",
+            "deletions_to_copy()",
             "file_is_sound(character varying,character varying)",
             "folder_access(bigint)",
             // Why someone can open a Folder, and who can (W2.9, D-154).

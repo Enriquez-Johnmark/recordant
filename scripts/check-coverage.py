@@ -110,6 +110,9 @@ CRITICAL = {
     "src/console/activity_chain.rs": 100.0,
     # The daily digests (W5.2), measured 2026-12-27.
     "src/digests.rs": 98.0,
+    # The ledger of permanent deletes and finishing a restore (W7.4).
+    "src/ledger.rs": 97.0,
+    "src/console/restore.rs": 97.0,
     # Folders and access levels (W2.7, D-151), measured 2026-12-13. The
     # rest of access.rs and folders.rs is the error for a level or grant the
     # database's checks never allow; of the Folders page's handlers, a

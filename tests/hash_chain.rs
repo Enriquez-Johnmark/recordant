@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 
 use app::activity::{self, Access, Event, Origin};
 use app::chain::{self, Break, Broken, Checked};
+use app::ledger::{self, Item};
 use app::tenancy;
 use app::testing::fixtures;
 use app::testing::look_alike::{self, Pair};
@@ -379,6 +380,13 @@ async fn an_erased_payload_keeps_the_chain(_app: Application) -> laravel::Result
     let before = links(a).await?;
     support::trash::trash_document(a, document, chain.pair.both.id).await?;
     tenancy::within(a, async |tx| {
+        ledger::note(
+            tx,
+            a,
+            Item::Document(document),
+            app::trash::Category::Erasure,
+        )
+        .await?;
         db::query!(tx, "SELECT purge_trashed_document({document}, true)")
             .select()
             .await
@@ -482,6 +490,7 @@ async fn a_documents_entries_are_linked_to_each_other(_app: Application) -> lara
     let draft = *chain.pair.a.versions.last().expect("the Draft");
     let folder = chain.pair.a.folders[1];
     tenancy::within(a, async |tx| {
+        ledger::note(tx, a, Item::Version(draft), app::trash::Category::CleanUp).await?;
         db::query!(tx, "SELECT purge_trashed_version({draft}, false)")
             .select()
             .await?;

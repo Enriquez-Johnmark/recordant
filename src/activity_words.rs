@@ -16,6 +16,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use laravel::prelude::*;
 use laravel::str::Ulid;
+use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -131,6 +132,7 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("filter.unshared", Kind::Setup),
     ("filter.deleted", Kind::Setup),
     ("company.idle_time_changed", Kind::Setup),
+    ("company.restored_from_backup", Kind::Setup),
     ("link_type.added", Kind::Setup),
     ("link_type.renamed", Kind::Setup),
     ("link_type.retired", Kind::Setup),
@@ -491,6 +493,13 @@ fn linked(done: &str, entry: &Telling<'_>) -> String {
     format!("{done} the Link “{link_type}”{}", to.unwrap_or_default())
 }
 
+/// A moment as the company reads it: in Manila (D-063).
+fn moment(value: &Value) -> Option<String> {
+    let moment = value.as_str()?.parse::<Timestamp>().ok()?;
+    let there = moment.in_tz("Asia/Manila").ok()?;
+    Some(there.strftime("%b %-d, %Y, %H:%M").to_string())
+}
+
 fn deleted(did: &str, values: &Value) -> Said {
     let mut said = Said::did(did);
     if let Some(category) = text(&values["category"]).and_then(Category::from_name) {
@@ -676,6 +685,19 @@ fn of_setup(entry: &Telling<'_>, names: &Names) -> Said {
             "exported every record of the company, as {} asked",
             names.person(&values["user_id"])
         )),
+        "company.restored_from_backup" => {
+            let mut said = Said::did(format!(
+                "was restored from a backup{}, and what happened after it is not here",
+                place("of", moment(&values["to"]).as_deref())
+            ));
+            if let Some(lost) = values["lost"].as_i64().filter(|lost| *lost > 0) {
+                said.notes.push(format!(
+                    "At least {lost} {} of this log went with it.",
+                    if lost == 1 { "entry" } else { "entries" }
+                ));
+            }
+            said
+        }
         "company.idle_time_changed" => {
             let minutes =
                 |value: &Value| value.as_i64().map(|minutes| format!("{minutes} minutes"));

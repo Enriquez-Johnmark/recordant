@@ -238,6 +238,12 @@ pub enum Event {
     /// Rows of this log past their 2 years were deleted (W5.5, D-168).
     OldRowsForgotten,
 
+    /// `restore:finish` ran for a company after a restore from backup, and
+    /// deleted again what had come back (W7.4, D-199).
+    RestoreFinished {
+        company: Ulid,
+    },
+
     // Our staff (W1.1, W1.4).
     CompanyCreated {
         staff: i64,
@@ -391,6 +397,9 @@ impl Event {
                     .reason(reason)
             }
             Self::OldRowsForgotten => Row::new("security_log.old_rows_deleted", None),
+            Self::RestoreFinished { company } => {
+                Row::new("restore.finished", None).company(Some(company))
+            }
             Self::CompanyCreated { staff, company } => {
                 Row::new("console.company_created", Some(staff)).company(Some(company))
             }

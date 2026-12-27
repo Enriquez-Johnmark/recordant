@@ -103,6 +103,12 @@ async fn versions_are_numbered_by_their_document_and_never_twice(
     // The purge role removes v2, the way a permanent delete will.
     let acme = t.acme.to_string();
     let removed = second.id;
+    db::query!(
+        "INSERT INTO deletions_due (company_id, id, kind, item_id, category)
+         VALUES ({acme}, new_ulid(), 'version', {removed}, 'clean_up')"
+    )
+    .insert()
+    .await?;
     db::transaction(async |tx| {
         db::query!(tx, "SET LOCAL ROLE recordant_purge")
             .statement()

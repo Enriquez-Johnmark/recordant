@@ -288,6 +288,27 @@ pub async fn restore(company: Ulid, actor: i64, version: Ulid) -> laravel::Resul
     set_trashed(company, actor, version, false).await
 }
 
+/// Mark `version` as in Trash, where it is not, for a permanent delete that
+/// is done again in the same transaction after a restore (W7.4, D-199).
+/// Someone has to have moved it there: whoever added it, or anyone.
+///
+/// # Errors
+///
+/// Returns the database's error, which refuses the Official Version and the
+/// last one left.
+pub async fn trash_again(tx: &mut Transaction<'_>, version: Ulid) -> laravel::Result<()> {
+    db::query!(
+        tx,
+        "UPDATE version_states s SET trashed_at = now(),
+                trashed_by = coalesce((SELECT v.created_by FROM versions v WHERE v.id = s.version_id),
+                                      (SELECT min(user_id) FROM memberships /* deactivated_at: either */))
+         WHERE s.version_id = {version} AND s.trashed_at IS NULL"
+    )
+    .update()
+    .await?;
+    Ok(())
+}
+
 async fn set_trashed(
     company: Ulid,
     actor: i64,

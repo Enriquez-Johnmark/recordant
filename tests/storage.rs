@@ -42,6 +42,8 @@ fn web() -> Application {
             ("DIGESTS_SECRET_ACCESS_KEY", "dev-web-digests"),
             ("SECURITY_ACCESS_KEY_ID", "dev-web-security"),
             ("SECURITY_SECRET_ACCESS_KEY", "dev-web-security"),
+            ("LEDGER_ACCESS_KEY_ID", "dev-web-ledger"),
+            ("LEDGER_SECRET_ACCESS_KEY", "dev-web-ledger"),
         ])
         .create()
 }
@@ -214,8 +216,10 @@ async fn the_web_apps_keys_start_uploads_read_checked_files_and_nothing_else(
         may_do_nothing_in(&reader, bucket, &[]).await;
     }
     // It adds a digest and lists them (W5.2), adds to the Security log's
-    // copy (W5.5), and can take nothing away.
+    // copy (W5.5), adds what was deleted for good and lists it (W7.4), and
+    // can take nothing away.
     let (digests, security) = (storage.digests()?, storage.security()?);
+    let ledger = storage.ledger()?;
     for (key, its, may) in [
         (
             &digests,
@@ -223,6 +227,7 @@ async fn the_web_apps_keys_start_uploads_read_checked_files_and_nothing_else(
             &["put", "start", "versions"][..],
         ),
         (&security, "recordant-security", &["put", "start"]),
+        (&ledger, "recordant-ledger", &["put", "start", "versions"]),
     ] {
         for bucket in [ORIGINALS, QUARANTINE].into_iter().chain(OTHERS) {
             let may = if bucket == its { may } else { &[] };

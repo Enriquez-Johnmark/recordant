@@ -13,10 +13,17 @@
 //! deleted there is listed too: a delete in a locked bucket only puts a mark
 //! on top.
 //!
+//! After a restore from backup the entries since that backup are gone, and
+//! the digests of them stay. For each, `restore:finish` puts another object
+//! beside it that says so (W7.4, D-199), and only then does the check expect
+//! those entries no longer. Someone who changes the database alone cannot
+//! add one, and each stays to be seen for as long as a digest.
+//!
 //! No screen or text calls the log tamper-evident before W5.6 (D-029).
 
 use std::collections::BTreeSet;
 
+use aws_sdk_s3::Client;
 use aws_sdk_s3::types::ChecksumAlgorithm;
 use laravel::str::Ulid;
 use serde_json::json;
@@ -48,25 +55,45 @@ fn read(name: &str) -> Option<Kept> {
     })
 }
 
+/// The name of what says that the entries of `lost` went with a restore.
+fn name_of_lost(company: Ulid, day: &str, lost: &Kept) -> String {
+    format!("{company}/{day}/{LOST}{}-{}.json", lost.entries, lost.hash)
+}
+
+const LOST: &str = "lost-";
+
+/// The digests of a company's Activity log.
+#[derive(Debug, Default)]
+pub struct Digests {
+    /// What the log must still be like.
+    pub kept: BTreeSet<Kept>,
+    /// Those of entries that went with a restore from backup.
+    pub lost: BTreeSet<Kept>,
+}
+
 /// Every digest kept of `company`'s Activity log.
 ///
 /// # Errors
 ///
 /// Returns the storage error, or one when something else is there: only
 /// someone else can have put it there.
-pub async fn of(storage: &Storage, company: Ulid) -> laravel::Result<BTreeSet<Kept>> {
-    storage
-        .every_digest(&format!("{company}/"))
-        .await?
-        .iter()
-        .map(|name| {
-            read(name).ok_or_else(|| {
-                laravel::Error::msg(format!(
-                    "{name} is among the digests and is not one of ours"
-                ))
-            })
-        })
-        .collect()
+pub async fn of(storage: &Storage, company: Ulid) -> laravel::Result<Digests> {
+    let mut digests = Digests::default();
+    for name in storage.every_digest(&format!("{company}/")).await? {
+        let digest = name.replacen(&format!("/{LOST}"), "/", 1);
+        let kept = read(&digest).ok_or_else(|| {
+            laravel::Error::msg(format!(
+                "{name} is among the digests and is not one of ours"
+            ))
+        })?;
+        if digest == name {
+            digests.kept.insert(kept);
+        } else {
+            digests.lost.insert(kept);
+        }
+    }
+    digests.kept = &digests.kept - &digests.lost;
+    Ok(digests)
 }
 
 /// Keep how `company`'s chain is today. Twice a day does no harm.
@@ -76,40 +103,45 @@ pub async fn of(storage: &Storage, company: Ulid) -> laravel::Result<BTreeSet<Ke
 /// Returns the storage error, or one when the bucket would let someone
 /// remove the digest within 10 years.
 pub async fn keep(storage: &Storage, company: Ulid, now: &Kept) -> laravel::Result<()> {
+    put(storage, company, now, "recordant-digest-1", name).await
+}
+
+/// Say that the entries of `digest` went with a restore from backup.
+///
+/// # Errors
+///
+/// As [`keep`].
+pub async fn lose(storage: &Storage, company: Ulid, digest: &Kept) -> laravel::Result<()> {
+    let format = "recordant-digest-lost-1";
+    put(storage, company, digest, format, name_of_lost).await
+}
+
+async fn put(
+    storage: &Storage,
+    company: Ulid,
+    digest: &Kept,
+    format: &str,
+    name: fn(Ulid, &str, &Kept) -> String,
+) -> laravel::Result<()> {
     let made = laravel::now().timestamp();
     let day = made.in_tz("Asia/Manila")?.date().to_string();
     let client = storage.digests()?;
-    let lock = client
-        .get_object_lock_configuration()
-        .bucket(&storage.digests_bucket)
-        .send()
-        .await
-        .map_err(s3_error)?;
-    let rule = lock
-        .object_lock_configuration()
-        .and_then(|lock| lock.rule())
-        .and_then(|rule| rule.default_retention());
-    let locks = rule.is_some_and(|rule| {
-        rule.mode()
-            .is_some_and(|mode| mode.as_str() == "COMPLIANCE")
-            && (rule.years() >= Some(YEARS) || rule.days() >= Some(YEARS * 366))
-    });
-    if !locks {
+    if !locks(&client, &storage.digests_bucket).await? {
         return Err(laravel::Error::msg(
             "the bucket for digests does not lock what is in it for 10 years",
         ));
     }
     let says = json!({
-        "format": "recordant-digest-1",
+        "format": format,
         "company": company,
-        "entries": now.entries,
-        "fingerprint_of_the_last": now.hash,
+        "entries": digest.entries,
+        "fingerprint_of_the_last": digest.hash,
         "made_at": made.to_string(),
     });
     client
         .put_object()
         .bucket(&storage.digests_bucket)
-        .key(name(company, &day, now))
+        .key(name(company, &day, digest))
         .content_type("application/json")
         // A bucket with a lock takes nothing without a checksum.
         .checksum_algorithm(ChecksumAlgorithm::Sha256)
@@ -118,6 +150,25 @@ pub async fn keep(storage: &Storage, company: Ulid, now: &Kept) -> laravel::Resu
         .await
         .map_err(s3_error)?;
     Ok(())
+}
+
+/// Whether nobody can remove from `bucket` for 10 years what is put there.
+async fn locks(client: &Client, bucket: &str) -> laravel::Result<bool> {
+    let lock = client
+        .get_object_lock_configuration()
+        .bucket(bucket)
+        .send()
+        .await
+        .map_err(s3_error)?;
+    let rule = lock
+        .object_lock_configuration()
+        .and_then(|lock| lock.rule())
+        .and_then(|rule| rule.default_retention());
+    Ok(rule.is_some_and(|rule| {
+        rule.mode()
+            .is_some_and(|mode| mode.as_str() == "COMPLIANCE")
+            && (rule.years() >= Some(YEARS) || rule.days() >= Some(YEARS * 366))
+    }))
 }
 
 #[cfg(test)]
