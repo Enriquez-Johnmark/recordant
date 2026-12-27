@@ -239,16 +239,11 @@ async fn folders(
     naming: &str,
     seen: Vec<Seen>,
 ) -> laravel::Result<Vec<Folder>> {
-    let own: serde_json::Value = seen
-        .iter()
-        .map(|folder| serde_json::json!({ "id": folder.id, "name": folder.name }))
-        .collect();
     let named = db::query!(
         tx,
-        "SELECT f.value ->> 'id'
-         FROM jsonb_array_elements({own}::jsonb) AS f (value)
+        "SELECT f.id FROM folders f
          WHERE EXISTS (SELECT 1 FROM jsonb_array_elements_text({naming}::jsonb) AS a (word)
-                       WHERE words_of(f.value ->> 'name') @@ a.word::tsquery)"
+                       WHERE f.words @@ a.word::tsquery)"
     )
     .select_as::<(Ulid,)>()
     .await?;
