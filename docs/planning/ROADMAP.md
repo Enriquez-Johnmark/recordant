@@ -404,7 +404,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W14.5](#w145--barcodes-qr-codes-and-table-extraction) | Barcodes, QR codes and table extraction | F14.4, F14.5 | W4.1 | Pending |
 | [W14.6](#w146--more-reading-engines) | More reading engines | F14.6 | W4.8 | Pending |
 | [W14.7](#w147--unlock-encrypted-files) | Unlock encrypted files | F14.7 | W3.3 | Pending |
-| [W14.8](#w148--per-user-search-suggestions) | Per-user search suggestions | F14.8 | W4.4 | Pending |
+| [W14.8](#w148--per-user-search-suggestions) | Per-user search suggestions | F14.8 | W4.4 | Done (2026-12-27) |
 | [W14.9](#w149--e-signatures-and-signature-status) | E-signatures and signature status | F14.9, F14.13 | W2.11, RS-08 | Pending |
 | [W14.10](#w1410--document-templates) | Document templates | F14.10 | W6.2 | Pending |
 | [W14.11](#w1411--copy-issued-from-company-records) | "Copy issued from [Company] records" | F14.11 | CT-04 | Pending |
@@ -2365,14 +2365,16 @@ Goal: AI help that stays opt-in and reviewed, Recordant Memory, and signing. All
 
 #### W14.8 — Per-user search suggestions
 
-**Status:** Pending · **Features:** F14.8 · **Decisions:** D-067 · **Depends on:** W4.4
+**Status:** Done 2026-12-27, before its stage (D-216) · **Features:** F14.8 · **Decisions:** D-067, D-216 · **Depends on:** W4.4
 
 **Scope:** suggestions built only from Documents the user can open; no search terms stored.
 
 **Acceptance criteria**
-- [ ] A word only in a Folder the user can't open is never suggested (leak test).
+- [x] A word only in a Folder the user can't open is never suggested (leak test). Test: `nothing_closed_is_suggested`.
 
-**Tests:** leak test.
+**Built:** titles under the Search box while someone types, by `search::suggestions`. No migration.
+
+**Tests:** `tests/suggestions.rs`; `resources/js/lib/search.test.ts`; `tests/browser/search-flow.cjs`.
 
 #### W14.9 — E-signatures and signature status
 

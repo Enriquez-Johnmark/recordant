@@ -46,8 +46,8 @@ fixity        | fixity
 jobs/check_files | fixity
 reading       | reading reading_queue
 jobs/read_version | reading reading_queue
-search        | search search_page properties
-search/postgres | search search_page trash_search
+search        | search search_page suggestions properties
+search/postgres | search search_page suggestions trash_search
 search/snippets | search properties
 search/watch  | search_counts
 search/words  | search search_page properties

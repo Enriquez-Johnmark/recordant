@@ -196,6 +196,30 @@ function document(n, { title, folder, type, dated = null, reference = null, page
   await meant.focus(); await pia.keyboard.press('Enter');
   await pia.getByRole('heading', { name: '2 results' }).waitFor();
   check(await box.inputValue() === 'meralco march', 'the box says what was looked for');
+  // While she types, the titles that have the words so far (W14.8).
+  const suggested = pia.getByRole('list', { name: 'Documents with this in the title' });
+  await box.fill(''); await box.pressSequentially('takeov');
+  await pia.waitForResponse((response) => response.url().endsWith('/search/suggestions'));
+  await box.pressSequentially(' ');
+  await box.fill(''); await box.pressSequentially('merA');
+  await suggested.waitFor();
+  check((await suggested.getByRole('link').allTextContents()).map((text) => text.split(/Invoice|Payment R/)[0]).join() === 'Meralco payment, 8 April 2026,Meralco bill, March 2026', 'only what she can open is suggested, the newest first');
+  await accessible(pia, 'the suggestions');
+  await shot(pia, '5f-suggested');
+  await pia.keyboard.press('ArrowDown'); await pia.keyboard.press('ArrowDown'); await pia.keyboard.press('ArrowDown');
+  check(await box.evaluate((el) => el === document.activeElement), 'the arrows go through the list and back to the box');
+  await pia.keyboard.press('ArrowUp'); await pia.keyboard.press('Escape');
+  await suggested.waitFor({ state: 'detached' });
+  check(await box.inputValue() === 'merA' && await box.evaluate((el) => el === document.activeElement), 'Escape closes it and leaves what she typed');
+  await box.pressSequentially('l');
+  await suggested.waitFor();
+  await pia.keyboard.press('ArrowDown'); await pia.keyboard.press('Enter');
+  await pia.waitForURL('**/documents/*');
+  await pia.getByRole('heading', { name: 'Meralco payment, 8 April 2026' }).waitFor();
+  check(true, 'and Enter on one opens it');
+  await pia.goBack();
+  await box.waitFor();
+
   // The one Document with this word is closed to her, and is not hinted at.
   await box.fill('takeovr'); await pia.keyboard.press('Enter');
   await pia.getByRole('heading', { name: 'No Document matches' }).waitFor();
@@ -227,6 +251,10 @@ function document(n, { title, folder, type, dated = null, reference = null, page
   await pia.setViewportSize({ width: 375, height: 812 });
   await noScroll(pia, 'the page before a search, on a phone');
   await shot(pia, '6-phone-start');
+  await box.pressSequentially('mer');
+  await suggested.waitFor();
+  await noScroll(pia, 'the suggestions, on a phone');
+  await shot(pia, '6b-phone-suggested');
   await box.fill('meralco march'); await pia.keyboard.press('Enter');
   await pia.getByRole('heading', { name: '2 results' }).waitFor();
   await noScroll(pia, 'the results, on a phone');

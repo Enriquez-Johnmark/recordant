@@ -6,7 +6,7 @@ use laravel::db::{self, Transaction};
 use laravel::str::Ulid;
 use serde_json::json;
 
-use super::{Count, Engine, Hit, Results, Term, Text, Wanted};
+use super::{Count, Engine, Hit, Results, SUGGESTED, Suggested, Term, Text, Wanted};
 use crate::access::Level;
 use crate::details;
 
@@ -302,6 +302,44 @@ impl Engine for Postgres {
         .select_as::<Known>()
         .await?;
         Ok(known.into_iter().map(|one| one.word).collect())
+    }
+
+    async fn titled(
+        &self,
+        tx: &mut Transaction<'_>,
+        user: i64,
+        text: &str,
+        terms: &[Term],
+    ) -> laravel::Result<Vec<Suggested>> {
+        let terms = typed(terms);
+        db::query!(
+            tx,
+            "WITH typed AS MATERIALIZED (
+                 SELECT word FROM (SELECT search_for_any(t.value) AS word, t.place
+                                   FROM jsonb_array_elements({terms}::jsonb) WITH ORDINALITY AS t (value, place)) t
+                 WHERE word IS NOT NULL
+             ),
+             words AS MATERIALIZED (
+                 SELECT coalesce(array_agg(word), ARRAY[]::tsquery[]) AS every, (1 << count(*)::integer) - 1 AS mask FROM typed
+             ),
+             titled AS MATERIALIZED (
+                 SELECT w.document_id FROM documents_with((SELECT every FROM words)) w WHERE w.in_title = (SELECT mask FROM words)
+             )
+             SELECT d.id, d.title, t.name AS type_name, d.folder_id
+             FROM documents d
+             JOIN document_types t ON t.id = d.document_type_id
+             WHERE d.id = ANY (ARRAY(SELECT document_id FROM titled)) AND d.trashed_at IS NULL
+               -- Asked so, PostgreSQL looks each Folder up in a hash. As a
+               -- join it compares every title with every Folder, since it
+               -- expects ten titles and there may be thousands.
+               AND (d.folder_id IN (SELECT folder_id FROM folder_access({user}))) IS TRUE
+             ORDER BY starts_with(plain_words(d.title), plain_words({text})) DESC,
+                      coalesce(d.document_date, (coalesce(d.filed_at, d.created_at) AT TIME ZONE 'Asia/Manila')::date) DESC,
+                      lower(d.title), d.id
+             LIMIT {SUGGESTED}"
+        )
+        .select_as::<Suggested>()
+        .await
     }
 
     async fn find_in_trash(

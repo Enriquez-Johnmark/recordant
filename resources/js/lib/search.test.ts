@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { alsoLine, type Answer, type Asked, choiceLabel, detailsLine, formOf, inUse, NOTHING, placeOf, problemsOf, resultLine, toSend, withoutFilters } from './search.ts';
+import { alsoLine, type Answer, type Asked, choiceLabel, detailsLine, formOf, inUse, NOTHING, placeOf, problemsOf, resultLine, toSend, withoutFilters, stepped, suggestedLine } from './search.ts';
 
 const asked: Asked = {
     text: 'OR Meralco', as_typed: false, history: false, type: 'receipts', folder: null, contact: null, project: null, dated_from: null, dated_to: null,
@@ -63,4 +63,16 @@ test('results are said in words', () => {
     assert.equal(placeOf({ state: 'draft', version: 3, page: 2 }), 'Draft, Version 3, page 2');
     assert.equal(placeOf({ state: 'withdrawn', version: 1, page: 4 }), 'Withdrawn, Version 1, page 4');
     assert.equal(placeOf({ state: 'superseded', version: 2, page: 1 }), 'Superseded, Version 2, page 1');
+});
+
+test('the arrow keys go through the suggestions and back to the box', () => {
+    const places = [-1, 0, 1, 2];
+    assert.deepEqual(places.map((at) => stepped(at, 3, 'ArrowDown')), [0, 1, 2, -1]);
+    assert.deepEqual(places.map((at) => stepped(at, 3, 'ArrowUp')), [2, -1, 0, 1]);
+});
+
+test('how many Documents are suggested is said', () => {
+    assert.equal(suggestedLine(0), '');
+    assert.match(suggestedLine(1), /^1 Document suggested/);
+    assert.match(suggestedLine(4), /^4 Documents suggested/);
 });

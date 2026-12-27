@@ -89,6 +89,31 @@ pub async fn store(
     page
 }
 
+#[laravel::input]
+#[validate(authenticated)]
+pub struct Typed {
+    text: Option<String>,
+}
+
+/// What to suggest for what was typed so far (W14.8). It comes in the body,
+/// like a search, and no search is counted.
+pub async fn suggest(
+    user: Authenticated<User>,
+    session: Session,
+    Valid(typed): Valid<Typed>,
+) -> laravel::Result<Json<Vec<search::Suggestion>>> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let began = Instant::now();
+    let text = typed.text.unwrap_or_default();
+    let found = tenancy::within(access.company, async |tx| {
+        let seen = access::folders(tx, user.id, Level::View).await?;
+        search::suggestions(tx, &Postgres, user.id, &text, &seen).await
+    })
+    .await;
+    tokio::time::sleep(search::rest_of_the_step(began.elapsed())).await;
+    found.map(Json)
+}
+
 async fn page(session: &Session, user: i64, mut asked: Asked) -> laravel::Result<Page> {
     let access = abilities::require(session, user, Ability::Use).await?;
     let (answer, types, folders, contact, project, history) =

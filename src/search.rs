@@ -55,6 +55,10 @@ pub fn rest_of_the_step(took: Duration) -> Duration {
     STEP - Duration::from_nanos(u64::try_from(into).unwrap_or(0))
 }
 
+/// The fewest letters and digits that something is suggested for: fewer
+/// begin too many words, and are looked for as a whole word only.
+const SHORTEST: usize = 3;
+
 /// The most words one search looks for; what follows is left out.
 pub const MOST_WORDS: usize = 12;
 
@@ -273,6 +277,27 @@ pub struct Text {
     pub body: String,
 }
 
+/// The most Documents suggested while someone types.
+pub const SUGGESTED: i64 = 6;
+
+/// A Document suggested by its title (W14.8, D-216).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, db::FromRow)]
+pub struct Suggested {
+    pub id: Ulid,
+    pub title: String,
+    pub type_name: String,
+    #[serde(skip)]
+    pub folder_id: Ulid,
+}
+
+/// The same with its Folder, as the person can open it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Suggestion {
+    #[serde(flatten)]
+    pub document: Suggested,
+    pub folder: String,
+}
+
 /// Looks words up. Everything an engine gives back is for `user` alone.
 pub trait Engine {
     /// The Documents of the company of the open transaction that `user` can
@@ -292,6 +317,16 @@ pub trait Engine {
         user: i64,
         lengths: (i32, i32),
     ) -> impl Future<Output = laravel::Result<Vec<String>>> + Send;
+
+    /// Up to [`SUGGESTED`] Documents `user` can open with every word in the
+    /// title: first those whose title begins with `text`, then the newest.
+    fn titled(
+        &self,
+        tx: &mut Transaction<'_>,
+        user: i64,
+        text: &str,
+        terms: &[Term],
+    ) -> impl Future<Output = laravel::Result<Vec<Suggested>>> + Send;
 
     /// What is in Trash and matches (W9.3, D-210), Documents and single
     /// Versions, in Folders `user` manages and no others.
@@ -525,6 +560,36 @@ async fn meant(
     Ok(found.then(|| nearest::with(typed, &better)))
 }
 
+/// What to suggest to `user` while they type `text` (W14.8, D-216): Documents
+/// they can open, by the title. `seen` are the Folders this same person can
+/// open. Too little to go by suggests nothing, and so does what is only in
+/// something closed (D-056, D-067).
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn suggestions(
+    tx: &mut Transaction<'_>,
+    engine: &impl Engine,
+    user: i64,
+    text: &str,
+    seen: &[Seen],
+) -> laravel::Result<Vec<Suggestion>> {
+    let text: String = text.trim().chars().take(LONGEST).collect();
+    let terms = terms(&text);
+    if terms.is_empty() || text.chars().filter(|c| c.is_alphanumeric()).count() < SHORTEST {
+        return Ok(Vec::new());
+    }
+    let found = engine.titled(tx, user, &text, &terms).await?;
+    Ok(found
+        .into_iter()
+        .map(|document| Suggestion {
+            folder: path_of(seen, document.folder_id),
+            document,
+        })
+        .collect())
+}
+
 /// Every Document `user` can open that holds each word of `text`, in its
 /// details or in any Version they may read, also a Superseded or Withdrawn
 /// one: up to `most`, the latest first, and how many there are. For a report
@@ -597,17 +662,20 @@ pub async fn in_trash(
     engine.find_in_trash(tx, user, &terms).await.map(Some)
 }
 
+fn path_of(seen: &[Seen], folder: Ulid) -> String {
+    seen.iter()
+        .find(|one| one.id == folder)
+        .map(|one| one.path.clone())
+        .unwrap_or_default()
+}
+
 fn shown(hit: Hit, seen: &[Seen], texts: &[Text], terms: &[Term]) -> Shown {
     let snippet = hit.version.and_then(|version| {
         let text = texts.iter().find(|text| text.version_id == version.id)?;
         Some(snippets::cut(text, version.number, version.state, terms))
     });
     Shown {
-        folder: seen
-            .iter()
-            .find(|folder| folder.id == hit.folder_id)
-            .map(|folder| folder.path.clone())
-            .unwrap_or_default(),
+        folder: path_of(seen, hit.folder_id),
         id: hit.id,
         title: hit.title,
         type_name: hit.type_name,

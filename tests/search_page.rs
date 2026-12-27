@@ -273,6 +273,13 @@ async fn what_was_typed_is_kept_nowhere(app: Application) -> laravel::Result<()>
         .form([("text", word), ("text[more]", word), ("page[a]", word)])
         .await;
     refused.assert_session_missing("_old_input.text");
+    // And while it is being typed (W14.8).
+    app.post("/search/suggestions")
+        .acting_as(&office.pia)
+        .with_session(in_a(&office))
+        .json(json!({ "text": word }))
+        .await
+        .assert_ok();
     let tables: Vec<(String, Option<bool>)> = db::query!(
         "SELECT c.relname::text,
                 query_to_xml(format('SELECT 1 FROM %I t WHERE t::text ILIKE %L LIMIT 1', c.relname, '%' || {word} || '%'), true, true, '')::text LIKE '%<row%'

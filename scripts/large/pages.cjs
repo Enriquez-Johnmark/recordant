@@ -69,6 +69,8 @@ const everyone = (folder, document, rare) => [
   ['/search', '"documents":[{', EVERYWHERE],
   ['/search', '"documents":[{', { ...EVERYWHERE, page: '40', status: 'official' }],
   ['/search', '"documents":[{', { type, sort: 'title' }],
+  // While someone types (W14.8): one title in six has it.
+  ['/search/suggestions', '"title":', { text: 'permit' }],
 ];
 const readers = {
   'person1@large.test': [
@@ -77,6 +79,8 @@ const readers = {
     [`/folders?folder=${long}&type=${ranged}&value_from=2025-02-01&value_to=2026-10-31`, '"title":'],
     [`/folders?folder=${long}&tab=access`, 'Person'],
     ['/trash', '"title":'],
+    // Words of nearly every file, looked for in Trash alone (W9.3).
+    ['/trash', '"title":', { text: 'lease renewed' }],
     ['/activity', '"at":'],
     ['/activity?kind=access', '"at":'],
     ['/activity?person=5', '"at":'],

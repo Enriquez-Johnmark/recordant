@@ -308,7 +308,7 @@ Each pack adds Document types and fields, a Folder template, the right word for 
 | F14.5 | Table extraction | Line items from invoices and statements | **New** |
 | F14.6 | More reading engines | Opt-in picture and diagram descriptions by the Claude API; a larger self-hosted model on a GPU server, only if the benchmark requires it; handwriting through an opt-in engine | D-049, D-131, D-185 |
 | F14.7 | Unlock encrypted files | A password-unlock that makes a searchable Derived copy | D-048 |
-| F14.8 | Per-user search suggestions | Built only from Documents the user can open | D-067 |
+| F14.8 | Per-user search suggestions | While someone types, up to six titles of Documents they can open; nothing that is typed is kept. **Built** | D-067, D-216 |
 | F14.9 | E-signatures | Sign and request signatures, after legal research | D-014 |
 | F14.13 | Signature status | Shows whether a signed PDF's signature is intact, plus the Supreme Court verification link where one applies | Section 10 |
 | F14.10 | Document templates | Generate letters and contracts from templates using Contact and Project data | **New** |

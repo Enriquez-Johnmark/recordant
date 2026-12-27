@@ -178,6 +178,7 @@ pub fn routes(route: &mut Router) {
                     route.post("/suggested-folders", document_types::suggest_folder);
                     route.get("/search", search::index);
                     route.post("/search", search::store);
+                    route.post("/search/suggestions", search::suggest);
                     route.get("/contacts", contacts::index);
                     route.post("/contacts", contacts::store);
                     route.get("/contacts/find", contacts::find);

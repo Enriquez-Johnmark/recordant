@@ -590,6 +590,14 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Some(Ability::Use),
     ),
     ("GET", "/projects/find", Sweep::OnlyOwn, Some(Ability::Use)),
+    (
+        "POST",
+        "/search/suggestions",
+        Sweep::NoCompanyData(
+            "changes nothing; another company's words find nothing (tests/suggestions.rs)",
+        ),
+        Some(Ability::Use),
+    ),
     // It lists the Folders and Document types to choose from.
     ("GET", "/search", Sweep::OnlyOwn, Some(Ability::Use)),
     (
@@ -1138,6 +1146,7 @@ async fn call_as(
             "POST",
             "/activity/export"
             | "/search"
+            | "/search/suggestions"
             | "/trash"
             | "/company-export"
             | "/company-export/{export}/open"

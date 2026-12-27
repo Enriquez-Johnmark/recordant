@@ -200,3 +200,18 @@ const STATE_WORDS = { draft: 'Draft', superseded: 'Superseded', withdrawn: 'With
 export function placeOf({ state, version, page }: Pick<Snippet, 'state' | 'version' | 'page'>): string {
     return state === 'official' ? `Page ${page}` : `${STATE_WORDS[state]}, Version ${version}, page ${page}`;
 }
+
+/** A Document suggested while someone types (src/search.rs, W14.8). */
+export type Suggestion = { id: string; title: string; type_name: string; folder: string };
+
+/** Which of `count` suggestions an arrow key goes to from `active`; -1 is the box itself, between the last and the first. */
+export function stepped(active: number, count: number, key: 'ArrowDown' | 'ArrowUp'): number {
+    const places = count + 1;
+    return (active + 1 + (key === 'ArrowDown' ? 1 : places - 1)) % places - 1;
+}
+
+/** Said to a screen reader when the list opens or changes. */
+export function suggestedLine(count: number): string {
+    if (count === 0) return '';
+    return count === 1 ? '1 Document suggested. Press the down arrow to choose it.' : `${count} Documents suggested. Press the down arrow to choose one.`;
+}

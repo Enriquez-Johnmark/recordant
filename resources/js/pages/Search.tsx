@@ -4,13 +4,14 @@
 // applies at once; what is typed applies with Enter or a button. Results and
 // counts hold only what the person can open, and nothing says there is more.
 import { Head, Link, router } from '@inertiajs/react';
-import { SearchIcon, SlidersHorizontal } from 'lucide-react';
+import { SlidersHorizontal } from 'lucide-react';
 import { type FormEvent, type RefObject, useId, useRef, useState } from 'react';
 import { ContactPicker } from '@/components/contact-picker';
 import { Field, wrong } from '@/components/form-field';
 import { useProjectWord } from '@/components/project-parts';
 import { ListPages } from '@/components/record-list';
 import { RecordPicker } from '@/components/record-picker';
+import { SearchBox } from '@/components/search-box';
 import { StatusLabel } from '@/components/status-label';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -92,11 +93,7 @@ export default function Search(props: Props) {
                 <div className="min-w-0 lg:col-span-2">
                     <div className="flex gap-2">
                         <Label htmlFor="search-text" className="sr-only">Words to search for</Label>
-                        <div className="relative min-w-0 grow">
-                            <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                            <Input id="search-text" type="search" autoComplete="off" maxLength={200} aria-describedby="search-tip" className="h-11 bg-card pl-9 text-base md:text-base"
-                                value={form.text} onChange={(event) => setForm({ ...form, text: event.target.value })} />
-                        </div>
+                        <SearchBox id="search-text" describedBy="search-tip" value={form.text} onChange={(text) => setForm({ ...form, text })} />
                         <Button type="submit" className="h-11 px-5">Search</Button>
                     </div>
                     <p id="search-tip" className="mt-2 text-xs text-muted-foreground">
