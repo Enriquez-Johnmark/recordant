@@ -1,5 +1,5 @@
 import { usePage } from '@inertiajs/react';
-import { Activity, BookUser, BriefcaseBusiness, CalendarClock, CircleUserRound, FileStack, FolderTree, Inbox, Search, Settings, Trash2, Users } from 'lucide-react';
+import { Activity, BookUser, BriefcaseBusiness, CalendarClock, CircleUserRound, FileStack, FolderTree, Gauge, Inbox, Search, Settings, Trash2, Users } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import { toast } from 'sonner';
 import { useProjectWord } from '@/components/project-parts';
@@ -16,8 +16,9 @@ import type { SharedProps } from '@/types';
 // So is Contacts (W6.1, D-163): who may change them is up to the page.
 // So is Projects (W6.2, D-164), by the company's own word for them.
 // So is Trash: each sees what they may restore (W2.10, D-155).
-// Document types, Activity and Company settings are for company admins too
-// (W2.3, D-153, with the Link types of W6.3; W5.4, D-162; W7.1, D-165).
+// Document types, Activity, Usage and Company settings are for company
+// admins too (W2.3, D-153, with the Link types of W6.3; W5.4, D-162; W7.2,
+// D-207; W7.1, D-165).
 // The company being worked in is named under the product (D-124), and
 // switches company for someone in several (W1.5, D-146).
 const inbox = { label: 'Inbox', href: '/inbox', icon: Inbox, also: '/scanning' };
@@ -28,6 +29,7 @@ const trash = { label: 'Trash', href: '/trash', icon: Trash2 };
 const people = { label: 'People', href: '/people', icon: Users, also: '/roles' };
 const documentTypes = { label: 'Document types', href: '/document-types', icon: FileStack, also: '/link-types' };
 const activity = { label: 'Activity', href: '/activity', icon: Activity };
+const usage = { label: 'Usage', href: '/usage', icon: Gauge };
 const settings = { label: 'Company settings', href: '/company-settings', icon: Settings };
 const account = { label: 'Account', href: '/account', icon: CircleUserRound };
 
@@ -52,7 +54,7 @@ export default function CompanyLayout({ bleed = false, children }: { bleed?: boo
     const { many } = useProjectWord();
     const projects = { label: many, href: '/projects', icon: BriefcaseBusiness };
     const sections = auth.can.admin
-        ? [inbox, folders, search, contacts, projects, trash, people, documentTypes, activity, settings, account]
+        ? [inbox, folders, search, contacts, projects, trash, people, documentTypes, activity, usage, settings, account]
         : [inbox, folders, search, contacts, projects, trash, account];
     return (
         <ShellLayout company={auth.company} label="Recordant" sections={sections} bleed={bleed}

@@ -63,6 +63,14 @@ export function formatDay(day: string) {
     return manilaDate.format(instantOf(`${day}T00:00:00+08:00`));
 }
 
+const manilaMonth = new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', month: 'long', year: 'numeric' });
+
+/** The month of a calendar day the server sends as YYYY-MM-DD: "December 2026". */
+export function formatMonth(day: string) {
+    if (!calendarDay.test(day)) throw new RangeError(`Not a day: ${day}`);
+    return manilaMonth.format(instantOf(`${day}T00:00:00+08:00`));
+}
+
 /**
  * An exact amount with its currency: "PHP 1,234.50". It is grouped as text,
  * never turned into a floating-point number, which would round a large one.

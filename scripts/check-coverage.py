@@ -180,6 +180,9 @@ CRITICAL = {
     "src/company_settings.rs": 98.0,
     "src/http/handlers/roles.rs": 100.0,
     "src/http/handlers/company_settings.rs": 100.0,
+    # What a company uses (W7.2, D-207), measured 2026-12-27.
+    "src/usage.rs": 100.0,
+    "src/http/handlers/usage.rs": 100.0,
     # Security headers (Q6, D-170), measured 2026-12-22.
     "src/http/middleware/headers.rs": 100.0,
     # Related documents (W9.2, D-166), measured 2026-12-22. A gap here could

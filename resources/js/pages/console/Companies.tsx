@@ -24,7 +24,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import ConsoleLayout from '@/layouts/ConsoleLayout';
-import { formatDate, formatSize, formatTin } from '@/lib/format';
+import { formatCount, formatDate, formatSize, formatTin } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 type Company = {
@@ -37,6 +37,9 @@ type Company = {
     created_at: string;
     members: number;
     stored_bytes: number;
+    /** Scanned pages we read for it, by Manila's months (W4.3). */
+    pages_this_month: number;
+    pages_last_month: number;
     admin_invited_until: string | null;
     admin_invitation_expired: boolean;
     /** Its contract has ended: until when its people can read its records (W7.3). */
@@ -44,7 +47,7 @@ type Company = {
     deleted_at: string | null;
 };
 
-type SortKey = 'name' | 'members' | 'stored_bytes' | 'status' | 'created_at';
+type SortKey = 'name' | 'members' | 'stored_bytes' | 'pages_this_month' | 'status' | 'created_at';
 type Sort = { key: SortKey; direction: 'ascending' | 'descending' };
 
 const columns: { key: SortKey | null; label: string; numeric?: boolean; className?: string }[] = [
@@ -52,6 +55,7 @@ const columns: { key: SortKey | null; label: string; numeric?: boolean; classNam
     { key: null, label: 'TIN' },
     { key: 'members', label: 'People', numeric: true },
     { key: 'stored_bytes', label: 'Storage', numeric: true },
+    { key: 'pages_this_month', label: 'Pages read', numeric: true },
     { key: 'status', label: 'Status' },
     { key: 'created_at', label: 'Since', className: 'hidden md:table-cell' },
 ];
@@ -241,7 +245,7 @@ export default function Companies({ companies }: { companies: Company[] }) {
                 </div>
             ) : (
                 <div className="relative mt-6 overflow-x-auto rounded-lg border bg-card">
-                    <table className="w-full min-w-[44rem] text-sm">
+                    <table className="w-full min-w-[52rem] text-sm">
                         <caption className="sr-only">Companies, sorted by {columns.find((c) => c.key === sort.key)?.label} ({sort.direction})</caption>
                         <thead className="bg-muted text-left">
                             <tr className="border-b">
@@ -282,6 +286,10 @@ export default function Companies({ companies }: { companies: Company[] }) {
                                     </td>
                                     <td className="px-4 py-3 text-right tabular-nums">{company.members}</td>
                                     <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">{formatSize(company.stored_bytes)}</td>
+                                    <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
+                                        {formatCount(company.pages_this_month)}
+                                        <div className="mt-0.5 text-xs text-muted-foreground">this month, {formatCount(company.pages_last_month)} last</div>
+                                    </td>
                                     <td className="px-4 py-3">
                                         <StatusLabel company={company} />
                                     </td>

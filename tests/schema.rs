@@ -317,7 +317,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_chain activity_chain: INSERT,SELECT".to_owned(),
         "recordant_chain activity_log: SELECT".to_owned(),
         "recordant_chain activity_payloads: SELECT".to_owned(),
-        // The staff console reads how search does, in counts (W4.7).
+        // The staff console reads how many pages were read, and how search
+        // does, in counts (W7.2, W4.7).
+        "recordant_console pages_read: SELECT".to_owned(),
         "recordant_console search_counts: SELECT".to_owned(),
         // Reads a row of the Security log until its copy is kept (W5.5).
         // And a permanent delete until it is in the ledger (W7.4).
@@ -693,7 +695,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     );
 
     // The staff console's role (W1.1, D-095): a company's own record, who
-    // belongs (counted), file sizes, the preset roles and General Folder of a
+    // belongs (counted), file sizes with their names in storage (a random folder
+    // and an id, so that a shared one counts once), pages read, the preset roles and General Folder of a
     // new company (W2.7, never read back), and its first admin's invitation
     // with the log entries for it (W1.4). It adds to the log but cannot read
     // it, and has no column of documents,
@@ -775,6 +778,10 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "memberships.deactivated_at: SELECT",
             "original_files.company_id: SELECT",
             "original_files.size_bytes: SELECT",
+            "original_files.storage_key: SELECT",
+            "pages_read.company_id: SELECT",
+            "pages_read.month: SELECT",
+            "pages_read.pages: SELECT",
             "roles.abilities: INSERT,SELECT",
             "roles.company_id: INSERT,SELECT",
             "roles.created_at: SELECT",
@@ -831,6 +838,8 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "console_companies()",
             "console_create_company(character varying,text,text,text,text)",
             "console_invite_first_admin(character varying,character varying,text,text,text,bigint,timestamp with time zone,timestamp with time zone)",
+            // Counts alone, for our staff (W7.2, D-207).
+            "console_pages_read(date)",
             "console_resend_first_admin(character varying,text,bigint,timestamp with time zone,timestamp with time zone)",
             // Counts alone, for our staff (W4.7, D-205).
             "console_search_counts(date)",

@@ -104,7 +104,7 @@ These come from decisions and are not repeated on each item.
 | 4 | OCR and search | W4.1–W4.8 | Search inside every scan, only what you may see | In progress (W4.1 to W4.7 are done, on free tools; W4.8 waits for the benchmark pages) |
 | 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1, W5.3, W5.4 and W5.5 are done, and W5.2 but for real storage) |
 | 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | Done 2026-12-27 (W6.1 to W6.4) |
-| 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice, and W7.4) |
+| 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice, and W7.2 and W7.4) |
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
 | 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | In progress (W9.2 is done, before Stage 3, by the owner's choice) |
 | 10 | Workflow | W10.1–W10.7 | Approvals, reminders, requests, scan-to-email | Pending |
@@ -307,7 +307,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
 | [W7.1](#w71--company-settings-and-user-admin) | Company settings and user admin | F7.1, F7.2 | W1.8 | Done |
-| [W7.2](#w72--usage-page) | Usage page | F7.3 | W4.3, W3.1 | Pending |
+| [W7.2](#w72--usage-page) | Usage page | F7.3 | W4.3, W3.1 | Done |
 | [W7.3](#w73--company-export-and-exit) | Company export and exit | F7.4, F7.5 | W6.3, W5.4 | Done |
 | [W7.4](#w74--purge-ledger-restore-marker-and-delete-categories) | Purge ledger, restore marker and delete categories | F7.6, F7.7 | W2.10, W3.1 | Done |
 | [W7.5](#w75--backups-and-restore-checks) | Backups and restore checks | F7.8, F7.9 | W7.4, W7.7 | Pending |
@@ -649,7 +649,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 
 **Scope**
 - Company record (name, legal name, TIN, status, settings) with a ULID. Done (migration `0009`) with the first setting, the idle time, chosen by its admins since W7.1.
-- Staff console: create, suspend and reactivate companies; see usage numbers (storage, OCR pages, users). Done for storage and people; OCR pages are counted once OCR exists (W4.1).
+- Staff console: create, suspend and reactivate companies; see usage numbers (storage, OCR pages, users). Done for storage and people; OCR pages since W7.2.
 - Staff accounts are separate from company users and always need MFA. Done: a staff account is a `users` row marked staff (the framework has one sign-in guard), made only by `staff:create`; the database refuses to let it belong to a company, or a member become staff; it signs in through the same two steps, the authenticator code included.
 - No route in the console returns document names, details, text or files.
 - **How a company row is created under forced row-level security.** `companies` only accepts a row whose id equals the company already set, so not even the schema owner can insert a new company (found by `scripts/check-managed-postgres.sh` in W0.8). Design the path, for example a narrow security-definer function owned by an unprivileged role (as `user_company_ids()` is), and test it as an ordinary user.
@@ -1667,12 +1667,14 @@ Goal: everything needed to run our own company on Recordant. **Ends with:** Gate
 
 #### W7.2 — Usage page
 
-**Status:** Pending · **Features:** F7.3 · **Decisions:** D-097 · **Depends on:** W4.3, W3.1
+**Status:** Done 2026-12-27 (D-207) · **Features:** F7.3 · **Decisions:** D-097, D-207 · **Depends on:** W4.3, W3.1
 
 **Objective:** Companies and our staff see storage and OCR use. No limits are enforced yet.
 
 **Acceptance criteria**
-- [ ] Storage and OCR page numbers match the raw counts in a test company.
+- [x] Storage and OCR page numbers match the raw counts in a test company (`an_admin_sees_what_the_company_uses`, `our_staff_see_the_same_numbers`).
+
+**Built:** `src/usage.rs`, `/usage` for a company's admins, and the pages read in the console's list of companies; storage counts a shared file once.
 
 **Tests:** feature tests.
 

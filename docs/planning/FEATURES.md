@@ -191,7 +191,7 @@ Everything Recordant will do, from the first line of code to the final product, 
 |---|---|---|---|
 | F7.1 | Company settings | Cebuano OCR, link types, idle time, default Folders per Document type | D-033, D-058 |
 | F7.2 | User admin | Invite, deactivate, roles, abilities, Inbox reviewers | D-054, D-092 |
-| F7.3 | Usage page | Storage and OCR pages per company; no limits enforced | D-097 |
+| F7.3 | Usage page | Storage and OCR pages per company; no limits enforced | D-097, D-207 |
 | F7.4 | Company export | Original files, details, Versions, Links and the Activity log. Run by our staff at first | D-033, D-090 |
 | F7.5 | Exit | 30 days of read-only export; live deletion within 7 days; a deletion certificate naming the last backup expiry | D-083 |
 | F7.6 | Purge ledger and restore marker | Deletions recorded outside the database and replayed after any restore; a marker records any lost log period | D-084, D-100 |

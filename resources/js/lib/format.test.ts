@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { formatAmount, formatCount, formatDate, formatDay, formatTime, formatTin } from './format.ts';
+import { formatAmount, formatCount, formatDate, formatDay, formatMonth, formatTime, formatTin } from './format.ts';
 
 test('a UTC evening is the next morning in Manila', () => {
     assert.equal(formatTime('2026-12-10T16:30:00Z'), 'Dec 11, 12:30 AM');
@@ -51,6 +51,11 @@ test('a calendar day is that day, in any zone', () => {
     assert.equal(formatDay('2026-12-31'), 'Dec 31, 2026');
     assert.throws(() => formatDay('2026-13-01'), RangeError);
     assert.throws(() => formatDay('2026-03-01T00:00:00Z'), RangeError);
+});
+
+test('a month is the one in Manila', () => {
+    assert.equal(formatMonth('2026-12-01'), 'December 2026');
+    assert.throws(() => formatMonth('2026-12'), RangeError);
 });
 
 test('an amount keeps every digit and is grouped by thousands', () => {

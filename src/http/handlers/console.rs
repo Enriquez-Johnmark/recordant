@@ -15,7 +15,7 @@ use serde::Serialize;
 use crate::models::User;
 use crate::search::watch;
 use crate::security::{self, Event};
-use crate::{invitations, leaving, reentry};
+use crate::{invitations, leaving, reading, reentry};
 
 /// One company as the console lists it: its own record, counts and sizes.
 #[derive(Serialize, db::FromRow)]
@@ -29,6 +29,9 @@ pub struct CompanyRow {
     created_at: String,
     members: i64,
     stored_bytes: i64,
+    /// Read from pictures of them, in Manila's months (W4.3, W7.2).
+    pages_this_month: i64,
+    pages_last_month: i64,
     /// Until when the open invitation of the company's first admin works
     /// (W1.4, D-145); never the address.
     admin_invited_until: Option<String>,
@@ -56,17 +59,21 @@ pub struct NewCompany {
 pub async fn companies(_staff: Authenticated<User>) -> laravel::Result<Page> {
     let now = i64::try_from(crate::mfa::now()).unwrap_or(i64::MAX);
     let days = i32::try_from(leaving::DAYS).unwrap_or(i32::MAX);
+    let (this, last) = (reading::month(0)?, reading::month(1)?);
     let companies = db::query!(
         "SELECT id, name, legal_name, tin, status,
                 to_char(suspended_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS suspended_at,
                 to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
                 members, stored_bytes,
+                coalesce(t.pages, 0) AS pages_this_month, coalesce(l.pages, 0) AS pages_last_month,
                 to_char(a.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS admin_invited_until,
                 coalesce(a.expires_at <= to_timestamp({now}), false) AS admin_invitation_expired,
                 to_char(leaving_at AT TIME ZONE 'UTC' + make_interval(days => {days}), 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS readable_until,
                 to_char(deleted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS deleted_at
          FROM console_companies() c
          LEFT JOIN console_admin_invitations() a ON a.company_id = c.id
+         LEFT JOIN console_pages_read({this}::text::date) t ON t.company_id = c.id
+         LEFT JOIN console_pages_read({last}::text::date) l ON l.company_id = c.id
          ORDER BY lower(c.name), c.id"
     )
     .select_as::<CompanyRow>()

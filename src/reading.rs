@@ -627,7 +627,7 @@ async fn fail(company: Ulid, version: Ulid, ending: Ending) -> laravel::Result<(
 }
 
 /// The first day of this month, or of one `back` from it, in Manila.
-fn month(back: i32) -> laravel::Result<String> {
+pub(crate) fn month(back: i32) -> laravel::Result<String> {
     let today = crate::details::today()?;
     let day = today.first_of_month().checked_sub(back.months())?;
     Ok(day.to_string())
@@ -751,34 +751,50 @@ pub async fn first_pages(
         .collect()
 }
 
-/// How the reading goes in a company, for its admins (D-097).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, db::FromRow)]
-pub struct Progress {
-    /// Files that wait to be read. One that is damaged is not (W5.3).
-    pub waiting: i64,
-    /// Pages read from pictures of them.
-    pub this_month: i64,
-    pub last_month: i64,
+/// The pages of one month that were read from pictures of them (D-097).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, db::FromRow)]
+pub struct Month {
+    /// Its first day, in Manila.
+    pub month: String,
+    pub pages: i64,
 }
 
+/// How many files of the company wait to be read. One that is damaged does
+/// not (W5.3).
+///
 /// # Errors
 ///
 /// Returns the database's error.
-pub async fn progress(tx: &mut Transaction<'_>) -> laravel::Result<Progress> {
-    let (this, last) = (month(0)?, month(1)?);
-    let progress = db::query!(
+pub async fn waiting(tx: &mut Transaction<'_>) -> laravel::Result<i64> {
+    let waiting: Option<i64> = db::query!(
         tx,
-        "SELECT (SELECT count(*) FROM version_texts t
-                 WHERE (t.state = 'reading' OR t.asked_at IS NOT NULL) AND file_is_sound(t.company_id, t.version_id)) AS waiting,
-                coalesce((SELECT pages FROM pages_read WHERE month = {this}::text::date), 0) AS this_month,
-                coalesce((SELECT pages FROM pages_read WHERE month = {last}::text::date), 0) AS last_month"
+        "SELECT count(*) FROM version_texts t
+         WHERE (t.state = 'reading' OR t.asked_at IS NOT NULL) AND file_is_sound(t.company_id, t.version_id)"
     )
-    .select_one_as::<Progress>()
+    .scalar()
     .await?;
-    match progress {
-        Some(progress) => Ok(progress),
-        None => laravel::abort!(500),
-    }
+    Ok(waiting.unwrap_or(0))
+}
+
+/// The last `many` months, the newest first, from the first in which a page
+/// was read. This month is always there.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn months(tx: &mut Transaction<'_>, many: i32) -> laravel::Result<Vec<Month>> {
+    let (this, first) = (month(0)?, month(many - 1)?);
+    db::query!(
+        tx,
+        "SELECT to_char(m, 'YYYY-MM-DD') AS month, coalesce(p.pages, 0) AS pages
+         FROM generate_series(
+                  greatest({first}::text::date, coalesce((SELECT min(month) FROM pages_read), {this}::text::date)),
+                  {this}::text::date, interval '1 month') m
+         LEFT JOIN pages_read p ON p.month = m::date
+         ORDER BY m DESC"
+    )
+    .select_as()
+    .await
 }
 
 /// Have every file of the company that was read, read again: for us, after

@@ -9,7 +9,6 @@ use laravel::validation::invalid;
 
 use crate::abilities::{self, Ability};
 use crate::activity::{self, Event};
-use crate::reading::{self, Progress};
 use crate::reentry::Reentered;
 
 /// The idle times to choose from, in minutes; the last is the standard one.
@@ -25,15 +24,6 @@ pub struct Settings {
     pub legal_name: Option<String>,
     pub tin: Option<String>,
     pub idle_minutes: i16,
-}
-
-/// How the reading of the company's files goes (W4.3, D-097).
-///
-/// # Errors
-///
-/// Returns the database's error.
-pub async fn reading(company: Ulid) -> laravel::Result<Progress> {
-    crate::tenancy::within(company, async |tx| reading::progress(tx).await).await
 }
 
 /// Read `company`'s settings.

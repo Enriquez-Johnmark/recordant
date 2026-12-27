@@ -25,7 +25,6 @@ pub async fn show(user: Authenticated<User>, session: Session) -> laravel::Resul
         props! {
             settings => settings,
             idle_choices => company_settings::IDLE_CHOICES,
-            reading => company_settings::reading(access.company).await?,
         },
     ))
 }

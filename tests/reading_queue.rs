@@ -6,7 +6,7 @@ mod support;
 
 use app::jobs::{ReadMissing, ReadVersion};
 use app::models::User;
-use app::reading::{self, BEING_READ, Progress};
+use app::reading::{self, BEING_READ};
 use app::storage::Marks;
 use app::tenancy;
 use app::versions;
@@ -50,8 +50,17 @@ async fn prop(app: &Application, office: &Office, who: &User, (path, name): (&st
         .unwrap_or(Value::Null)
 }
 
-async fn progress_of(company: Ulid) -> laravel::Result<Progress> {
-    tenancy::within(company, async |tx| reading::progress(tx).await).await
+async fn waiting(company: Ulid) -> laravel::Result<i64> {
+    tenancy::within(company, async |tx| reading::waiting(tx).await).await
+}
+
+/// The last `many` months of a company, as (first day, pages).
+async fn months(company: Ulid, many: i32) -> laravel::Result<Vec<(String, i64)>> {
+    let months = tenancy::within(company, async |tx| reading::months(tx, many).await).await?;
+    Ok(months
+        .into_iter()
+        .map(|one| (one.month, one.pages))
+        .collect())
 }
 
 /// The queues as the worker empties them (scripts/worker.sh, README.md).
@@ -199,14 +208,14 @@ async fn an_admin_has_a_version_read_again(app: Application) -> laravel::Result<
     again(version, maria)
         .await
         .assert_invalid_messages(&[("version", BEING_READ)]);
-    assert_eq!(progress_of(a).await?.waiting, 1);
+    assert_eq!(waiting(a).await?, 1);
     // What was read stays until the new text is there.
     assert_eq!(pages(version).await?[0].0, "Wrong");
 
     read(&office.pair, version).await?;
     assert_eq!(pages(version).await?, right);
     assert_eq!(progress(version).await?, read_whole(1));
-    assert_eq!(progress_of(a).await?.waiting, 0);
+    assert_eq!(waiting(a).await?, 0);
     let logged: Option<i64> = db::query!(
         "SELECT count(*) FROM activity_log l
          WHERE l.company_id = {a} AND l.action = 'version.read_again' AND l.subject_id = {version} AND l.actor_id = {maria.id}"
@@ -215,7 +224,7 @@ async fn an_admin_has_a_version_read_again(app: Application) -> laravel::Result<
     .await?;
     assert_eq!(logged, Some(1));
     // Its page was read twice, and both count.
-    assert_eq!(progress_of(a).await?.this_month, 2);
+    assert_eq!(months(a, 1).await?[0].1, 2);
     Ok(())
 }
 
@@ -279,31 +288,22 @@ async fn the_pages_read_from_pictures_are_counted(app: Application) -> laravel::
     read(&office.pair, version).await?;
     let note = version_of(&office.pair, b"Words", "text/plain", Marks::clean(None)).await?;
     read(&office.pair, note).await?;
-    let months: Vec<_> = db::query!("SELECT month::text || ' ' || pages AS read FROM pages_read")
+    let counted: Vec<_> = db::query!("SELECT month::text || ' ' || pages AS read FROM pages_read")
         .select()
         .await?
         .iter()
         .map(|row| row.try_get::<String>("read"))
         .collect::<laravel::Result<_>>()?;
-    assert_eq!(months, ["2027-02-01 3"]);
+    assert_eq!(counted, ["2027-02-01 3"]);
 
-    app.travel_to("2027-03-10T01:00:00Z".parse::<Timestamp>()?);
-    let expected = Progress {
-        waiting: 0,
-        this_month: 0,
-        last_month: 3,
-    };
-    assert_eq!(progress_of(a).await?, expected);
-    let nothing = Progress {
-        last_month: 0,
-        ..expected
-    };
-    assert_eq!(progress_of(b).await?, nothing);
-    let maria = &office.pair.both;
-    let shown = prop(&app, &office, maria, ("/company-settings", "reading")).await;
-    assert_eq!(
-        shown,
-        json!({ "waiting": 0, "this_month": 0, "last_month": 3 })
-    );
+    // The months since, from the first in which something was read.
+    app.travel_to("2027-04-10T01:00:00Z".parse::<Timestamp>()?);
+    let month = |day: &str, pages| (day.to_owned(), pages);
+    let [april, march] = [month("2027-04-01", 0), month("2027-03-01", 0)];
+    let all = [april.clone(), march.clone(), month("2027-02-01", 3)];
+    assert_eq!(months(a, 12).await?, all);
+    assert_eq!(months(a, 3).await?, all);
+    assert_eq!(months(a, 2).await?, [april.clone(), march]);
+    assert_eq!(months(b, 12).await?, [april]);
     Ok(())
 }

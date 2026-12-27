@@ -74,6 +74,7 @@ async function signIn(p, email) {
   await signIn(jose, 'jose@acme.test');
   check(await jose.getByRole('link', { name: 'People' }).count() === 0, 'Jose, Staff, has no People link');
   check(await jose.getByRole('link', { name: 'Company settings' }).count() === 0, 'nor Company settings');
+  check(await jose.getByRole('link', { name: 'Usage' }).count() === 0, 'nor Usage');
 
   const p = await b.newPage({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: scale });
   const errors = [];
@@ -173,7 +174,6 @@ async function signIn(p, email) {
 
   // Company settings.
   await p.getByRole('link', { name: 'Company settings' }).click(); await p.waitForURL('**/company-settings');
-  await p.getByRole('region', { name: 'Reading for search' }).waitFor(); check(true, 'the settings page says what waits to be read');
   await accessible(p, 'the Company settings page');
   await shot('13-settings');
   check(await p.getByRole('button', { name: 'Save' }).isDisabled(), 'Save waits for a change');

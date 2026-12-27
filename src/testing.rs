@@ -547,7 +547,7 @@ pub mod fixtures {
         let id = str::ulid();
         db::query!(
             "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
-             VALUES ({company}, {id}, (SELECT storage_folder || '/k' FROM companies WHERE id = {company}), repeat('a', 64), 10, 'application/pdf', 'permit-2026.pdf')"
+             VALUES ({company}, {id}, (SELECT storage_folder || '/' || {id} FROM companies WHERE id = {company}), repeat('a', 64), 10, 'application/pdf', 'permit-2026.pdf')"
         )
         .insert()
         .await?;

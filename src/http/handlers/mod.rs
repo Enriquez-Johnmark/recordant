@@ -27,5 +27,6 @@ pub mod search;
 pub mod switching;
 pub mod trash;
 pub mod uploads;
+pub mod usage;
 pub mod verification;
 pub mod versions;

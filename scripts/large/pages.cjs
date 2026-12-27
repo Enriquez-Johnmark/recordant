@@ -88,6 +88,7 @@ const readers = {
     ['/roles', 'Team 5'],
     ['/document-types', 'Bank Statement'],
     ['/link-types', 'Contract of'],
+    ['/usage', '"stored_bytes":'],
     ['/company-settings', 'Dela Cruz'],
   ],
   'person4@large.test': everyone(shared, sharedDocument, Number(sharedDocument.slice(-9))).filter(([address]) => address !== '/inbox' && !address.includes('page=3')),

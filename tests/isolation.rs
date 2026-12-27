@@ -275,6 +275,7 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Some(Ability::Admin),
     ),
     ("GET", "/activity", Sweep::OnlyOwn, Some(Ability::Admin)),
+    ("GET", "/usage", Sweep::OnlyOwn, Some(Ability::Admin)),
     (
         "POST",
         "/activity/export",
@@ -1472,15 +1473,27 @@ async fn trash_in_both(pair: &Pair) -> laravel::Result<[Vec<Ulid>; 2]> {
     Ok([a, b])
 }
 
+/// How many pages a company had read this month (W7.2): each its own number.
+const fn many_pages(side: &Side) -> usize {
+    side.name.len() * 1111
+}
+
 /// One open invitation in each company (W1.4), to the same address, so only
 /// the company filter tells them apart, something in each Trash, and a role
-/// of each company's own (W7.1). Returns each company's ids with these: the
+/// of each company's own (W7.1), and pages read. Returns each company's ids with these: the
 /// role first, the invitation last.
 async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> {
     let mut ids = Vec::new();
     let trashed = trash_in_both(pair).await?;
     for (side, trashed) in [&pair.a, &pair.b].into_iter().zip(trashed) {
         let company = side.company;
+        let pages = i64::try_from(many_pages(side))?;
+        db::query!(
+            "INSERT INTO pages_read (company_id, month, pages)
+             VALUES ({company}, date_trunc('month', now() AT TIME ZONE 'Asia/Manila')::date, {pages})"
+        )
+        .insert()
+        .await?;
         let id = laravel::str::ulid();
         let token = app::invitations::hash(&laravel::str::random(40));
         let admin = pair.both.id;
@@ -1550,6 +1563,11 @@ async fn linked(company: Ulid, document: Ulid, admin: i64) -> laravel::Result<[U
     Ok([link, link_type])
 }
 
+/// As its Usage page has them.
+fn pages_read(side: &Side) -> String {
+    format!("\"pages\":{}", many_pages(side))
+}
+
 /// Something only company A's page shows, so "nothing of B" means something.
 fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
     match route {
@@ -1557,6 +1575,7 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         // The People page lists A's open invitation (the last id).
         "/people" => a_ids.last().expect("A's invitation").to_string(),
         "/roles" => a_ids[0].to_string(),
+        "/usage" => pages_read(&pair.a),
         "/company-settings" => format!("\"settings\":{{\"name\":\"{}\"", pair.a.name),
         // The Folders page lists A's Contracts Folder.
         "/folders" | "/search" => pair.a.folders[1].to_string(),
@@ -1648,6 +1667,7 @@ fn shows_nothing_of_b(response: &TestResponse, pair: &Pair, foreign: &[Ulid], ur
     );
     let body = response.text().replace(&echo, "").replace(&switcher, "");
     let mut markers: Vec<String> = foreign.iter().map(ToString::to_string).collect();
+    markers.push(pages_read(&pair.b));
     markers.push(pair.b.name.to_owned());
     markers.push(pair.b.colleague_email.to_owned());
     for marker in markers {
