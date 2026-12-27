@@ -57,7 +57,8 @@ impl Server {
 /// Returns the disk's or the database's error.
 pub async fn report(server: Server) -> laravel::Result<()> {
     // Where the app writes, and where files wait while a tool reads them.
-    let disk = disk_used(Path::new("."))?.max(disk_used(&std::env::temp_dir())?);
+    let waiting = tempfile::env::temp_dir();
+    let disk = disk_used(Path::new("."))?.max(disk_used(&waiting)?);
     let asked = clock();
     let database: Option<i64> =
         db::query!("SELECT (extract(epoch FROM clock_timestamp()) * 1000)::bigint")
