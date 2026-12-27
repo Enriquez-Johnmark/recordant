@@ -116,6 +116,19 @@ async fn the_page_with_most_of_the_words_is_quoted(_app: Application) -> laravel
         let snippet = found.documents[0].snippet.as_ref();
         assert_eq!(snippet.map(|snippet| snippet.page), Some(page), "{text}");
     }
+    // Each Document found is quoted with its own page.
+    let other = document(a, office.contracts, "Other lease", maria).await?;
+    says(a, other, maria, ("official", &["x", "y", "z", "rent"])).await?;
+    let found = find(&ENGINE, a, maria, words("rent"))
+        .await?
+        .expect("an answer");
+    let mut quoted: Vec<_> = found
+        .documents
+        .iter()
+        .map(|one| (one.id, one.snippet.as_ref().map(|snippet| snippet.page)))
+        .collect();
+    quoted.sort_by_key(|(_, page)| *page);
+    assert_eq!(quoted, [(lease, Some(2)), (other, Some(4))]);
     Ok(())
 }
 
@@ -185,8 +198,8 @@ async fn what_is_closed_looks_like_what_is_nowhere(_app: Application) -> laravel
     Ok(())
 }
 
-/// The total, how many are listed, and each choice with its number.
-type Counted = (i64, Vec<i64>, Vec<(String, i64)>);
+/// The total, and each Document type and Folder with its number.
+type Counted = (i64, Vec<(String, i64)>, Vec<(String, i64)>);
 
 #[laravel::test]
 async fn the_counts_are_what_the_person_can_open(_app: Application) -> laravel::Result<()> {
@@ -215,7 +228,11 @@ async fn the_counts_are_what_the_person_can_open(_app: Application) -> laravel::
         );
         Ok((
             answer.total,
-            answer.types.iter().map(|one| one.documents).collect(),
+            answer
+                .types
+                .into_iter()
+                .map(|one| (one.name, one.documents))
+                .collect(),
             answer
                 .folders
                 .into_iter()
@@ -234,7 +251,7 @@ async fn the_counts_are_what_the_person_can_open(_app: Application) -> laravel::
         count(jose, words("pumice")).await?,
         (
             5,
-            vec![4, 1],
+            folders(&[("Contract / Agreement", 4), ("Supporting Document", 1)]),
             folders(&[
                 ("Contracts", 3),
                 ("Contracts › Payroll", 1),
@@ -247,7 +264,11 @@ async fn the_counts_are_what_the_person_can_open(_app: Application) -> laravel::
     let pia = office.pia.id;
     assert_eq!(
         count(pia, words("pumice")).await?,
-        (3, vec![2, 1], folders(&[("Contracts", 2), ("General", 1)]))
+        (
+            3,
+            folders(&[("Contract / Agreement", 2), ("Supporting Document", 1)]),
+            folders(&[("Contracts", 2), ("General", 1)])
+        )
     );
     // Choosing one gives exactly what it said, and leaves the others their
     // counts.
@@ -262,11 +283,19 @@ async fn the_counts_are_what_the_person_can_open(_app: Application) -> laravel::
     );
     assert_eq!(
         count(pia, chosen(Some(office.contracts), None)).await?,
-        (2, vec![1, 1], folders(&[("Contracts", 2), ("General", 1)]))
+        (
+            2,
+            folders(&[("Contract / Agreement", 1), ("Supporting Document", 1)]),
+            folders(&[("Contracts", 2), ("General", 1)])
+        )
     );
     assert_eq!(
         count(pia, chosen(None, Some(contract))).await?,
-        (2, vec![2, 1], folders(&[("Contracts", 1), ("General", 1)]))
+        (
+            2,
+            folders(&[("Contract / Agreement", 2), ("Supporting Document", 1)]),
+            folders(&[("Contracts", 1), ("General", 1)])
+        )
     );
     // The chosen one stays among the choices, or nobody could take it away.
     let none = Asked {
@@ -276,6 +305,18 @@ async fn the_counts_are_what_the_person_can_open(_app: Application) -> laravel::
     assert_eq!(
         count(pia, none).await?,
         (0, vec![], folders(&[("Contracts", 1), ("General", 0)]))
+    );
+    let none = Asked {
+        document_type: Some(contract),
+        ..words("two")
+    };
+    assert_eq!(
+        count(pia, none).await?,
+        (
+            0,
+            folders(&[("Supporting Document", 1), ("Contract / Agreement", 0)]),
+            vec![]
+        )
     );
     Ok(())
 }
@@ -444,6 +485,9 @@ async fn numbers_are_found_with_or_without_dashes(_app: Application) -> laravel:
     ] {
         assert_eq!(sorted(text).await?, ["Bare zeros", "Zeros"], "{text}");
     }
+    // Three short words are no TIN.
+    document(a, office.general, "Red Oak Inn", maria).await?;
+    assert_eq!(sorted("red oak inn").await?, ["Red Oak Inn"]);
     for text in ["2026-00124", "1234", "012-345"] {
         assert_eq!(sorted(text).await?, [""; 0], "{text}");
     }
@@ -740,6 +784,56 @@ async fn each_filter_narrows_the_results(app: Application) -> laravel::Result<()
             "{what}"
         );
     }
+    // Each narrows by itself, with no words; an order does not.
+    let nothing = Asked::default;
+    let alone = [
+        Asked {
+            document_type: Some(str::ulid()),
+            ..nothing()
+        },
+        Asked {
+            folder: Some(office.general),
+            ..nothing()
+        },
+        Asked {
+            contact: Some(contact),
+            ..nothing()
+        },
+        Asked {
+            project: Some(project),
+            ..nothing()
+        },
+        Asked {
+            dated_from: Some(date(2026, 1, 1)),
+            ..nothing()
+        },
+        Asked {
+            dated_to: Some(date(2026, 1, 1)),
+            ..nothing()
+        },
+        Asked {
+            currency: text("PHP"),
+            ..nothing()
+        },
+        Asked {
+            amount_from: text("1"),
+            ..nothing()
+        },
+        Asked {
+            status: Some(Status::Official),
+            ..nothing()
+        },
+    ];
+    for asked in alone {
+        let said = format!("{asked:?}");
+        assert!(find(&ENGINE, a, maria, asked).await?.is_some(), "{said}");
+    }
+    let order = Asked {
+        sort: Some(Sort::Newest),
+        page: Some(2),
+        ..nothing()
+    };
+    assert!(find(&ENGINE, a, maria, order).await?.is_none());
     // Someone with View finds none by a Draft they are not told of.
     fixtures::grant_person(a, office.contracts, office.vera.id, "view").await?;
     let waiting = Asked {
@@ -829,6 +923,32 @@ async fn a_long_list_comes_in_pages(_app: Application) -> laravel::Result<()> {
     // A page that is no longer there gives the last one.
     assert_eq!(page(9).await?, last);
     assert_eq!(page(-3).await?.0[0], "Chalk 01");
+    // A page that is just full is the last one.
+    db::query!("UPDATE documents SET title = 'Slate' WHERE title = 'Chalk 21'")
+        .update()
+        .await?;
+    let (full, total, at) = page(2).await?;
+    assert_eq!((full.len(), total, at), (20, 20, Some(1)));
+    Ok(())
+}
+
+/// PostgreSQL is told how many rows to expect (`FEW` in
+/// `src/search/postgres.rs`), and none is left out by it.
+#[laravel::test]
+async fn all_are_counted_however_many_there_are(_app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    let contract = fixtures::preset_type(a, "contract").await?;
+    for (word, many) in [("shale", 250_i64), ("gypsum", 4200)] {
+        db::query!(
+            "INSERT INTO documents (company_id, id, title, created_by, status, folder_id, filed_at, document_type_id)
+             SELECT {a}, new_ulid(), {word}, {maria}, 'filed', {office.general}, now(), {contract} FROM generate_series(1, {many}::bigint)"
+        )
+        .insert()
+        .await?;
+        let answer = find(&ENGINE, a, maria, words(word)).await?;
+        assert_eq!(answer.map(|answer| answer.total), Some(many), "{word}");
+    }
     Ok(())
 }
 

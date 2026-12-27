@@ -72,6 +72,7 @@ folders       | folder_changes folders folder_pages confidential_pages confident
 relations     | related_documents
 links         | links activity_words attaching same_file
 attaching     | attaching same_file
+usage         | usage reading_queue
 export        | company_export
 csv           | company_export activity_page contacts
 "
@@ -114,6 +115,9 @@ cd "$WORK/repo"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target/mutants}"
 # Small and quick to link: nobody debugs these builds.
 export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_INCREMENTAL=1
+# A change can make a loop that never ends and keeps what it finds. That test
+# is stopped at 6 GB, long before the whole machine is out of memory.
+export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="prlimit --as=$((6 << 30))"
 # A test that skips itself would let every change pass.
 export REQUIRE_STORAGE=1 REQUIRE_ANTIVIRUS=1 REQUIRE_TOOLS=1
 

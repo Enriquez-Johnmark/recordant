@@ -8,4 +8,13 @@ exclude_re = [
     'src/activity\.rs:.*: replace \|\| with && in read$',
     'src/activity\.rs:.*: replace < with > in read$',
     'src/activity\.rs:.*: replace \* with \+ in read$',
+    # How many rows PostgreSQL is told to expect at most for a rare word. Told
+    # more, or nothing, it finds the same in another way; the large database
+    # checks that searches stay fast (scripts/large/pages.cjs).
+    'src/search/postgres\.rs:.*: replace Read::at_most -> Option<i64> with None$',
+    'src/search/postgres\.rs:.*: replace < with > in Read::at_most$',
+    'src/search/postgres\.rs:.*: replace \* with \+ in Read::at_most$',
+    'src/search/postgres\.rs:.*: replace \+ with \* in Read::at_most$',
+    # The last page asked for again gives the last page.
+    'src/search\.rs:.*: replace > with >= in find$',
 ]

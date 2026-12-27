@@ -205,6 +205,20 @@ async fn a_value_that_does_not_fit_is_passed_over(app: Application) -> laravel::
             "{name}"
         );
     }
+    // What does fit is what is asked for.
+    for (name, values) in [
+        ("sort", ["best", "newest", "oldest", "title"]),
+        (
+            "status",
+            ["official", "no_official", "waiting_draft", "expired"],
+        ),
+    ] {
+        for value in values {
+            let form = [("text", "limestone"), (name, value)];
+            let (_, found) = search(&app, &office, &form).await;
+            assert_eq!(found["answer"]["asked"][name], value);
+        }
+    }
     assert_eq!(
         total(&[("contact", &ours.to_string())]).await,
         (json!(0), json!("Our client"))
