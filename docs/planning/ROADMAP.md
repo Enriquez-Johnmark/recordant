@@ -336,7 +336,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W9.3](#w93--include-history-and-search-trash) | Include history and Search Trash | F9.4 | W4.4, W2.10 | Done |
 | [W9.4](#w94--taglish-synonyms-and-the-ocr-quality-flag) | Taglish synonyms and the OCR-quality flag | F9.5, F9.6 | W4.4, W4.2 | Done |
 | [W9.5](#w95--searchable-pdfa-copy) | Searchable PDF/A copy | F9.7 | W4.1 | Pending |
-| [W9.6](#w96--self-service-export) | Self-service export | F9.8 | W7.3 | Pending |
+| [W9.6](#w96--self-service-export) | Self-service export | F9.8 | W7.3 | Done |
 | [W9.7](#w97--range-filters) | Range filters | F9.9 (dropped, D-184), F9.10 | W6.3, W2.5 | Done |
 | [W9.8](#w98--quarterly-drill-and-second-client-gate-review) | Quarterly drill and second-client gate review | F9.11 | W9.1, W8.2 | Pending |
 
@@ -1950,13 +1950,17 @@ Goal: what the second client needs. **Ends with:** the second-client gate (see �
 
 #### W9.6 — Self-service export
 
-**Status:** Pending · **Features:** F9.8 · **Decisions:** D-090 · **Depends on:** W7.3
+**Status:** Done 2026-12-27 (D-212) · **Features:** F9.8 · **Decisions:** D-090, D-181, D-212 · **Depends on:** W7.3
+
+**Scope:** the Export page, second tab of Company settings: an admin whose role exports asks for every record of the company and fetches it as one ZIP file.
 
 **Acceptance criteria**
-- [ ] A company admin with `export` runs a full export without our staff, with password re-entry; it is logged.
-- [ ] Without `export`, or without `admin`, the export cannot be started: 403 (moved from W1.8).
+- [x] A company admin with `export` runs a full export without our staff, with password re-entry; it is logged. Tests: `asking_is_logged_and_told_to_the_others`, `the_file_holds_every_record_and_checks_out`, `only_whoever_asked_can_fetch_it_for_seven_days`.
+- [x] Without `export`, or without `admin`, the export cannot be started: 403 (moved from W1.8). Test: `only_an_admin_who_may_export_does`.
 
-**Tests:** feature tests.
+**Built:** `src/exports.rs`, `src/zip.rs`, the queue `export` on the web server, a key for each side of the exports bucket, and two emails. Migration 0067.
+
+**Tests:** `tests/company_export_page.rs`, `tests/zip.rs`, `tests/storage.rs`, `tests/leaving.rs`; `tests/browser/export-flow.cjs`.
 
 #### W9.7 — Range filters
 

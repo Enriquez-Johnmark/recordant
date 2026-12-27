@@ -23,6 +23,8 @@ On the worker, with the web app's database login (see [README.md](../../README.m
 ./target/release/recordant company:export 01JX... /mnt/exports/reyes-law admin@example.com "Leaving on 31 January"
 ```
 
+An admin of the company whose role exports can also make it without us, on the Export page of the Company settings, until the last of the 30 days (W9.6, D-212). Once they have downloaded it, it counts as the export. For a very large company, make it with the command.
+
 Hand it over, and ask the company to open it and say that it is complete, before the 30 days are over. An export made before the contract ended does not count, because something may have changed after it. How it is handed over is settled with the hosting (CT-08).
 
 ## The delete

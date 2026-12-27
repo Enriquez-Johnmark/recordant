@@ -91,6 +91,12 @@ Email (password reset links) goes out from its own queue, with the web server's 
 ./target/debug/recordant queue:work --queue=mail
 ```
 
+The exports that companies make themselves (W9.6) are made in a queue of their own too, with the web server's environment:
+
+```bash
+./target/debug/recordant queue:work --queue=export
+```
+
 With `MAIL_MAILER=log` the emails, links included, are written to that worker's log.
 
 The scheduler runs what happens every night, such as deleting Security log rows older than 2 years (W5.5), and every minute what tells people about a virus and us about files that wait (W3.3, `ALERTS_TO`). In production one cron entry starts it every minute, with the web server's environment; `schedule:list` shows what it runs:
@@ -399,6 +405,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/projects.rs`, `src/forms.rs`, `src/http/handlers/projects.rs` | Projects (W6.2, D-164): the list, each Project and its history, deleting and restoring, and the company's own word for them; the rules for typed text that Contacts and Projects share |
 | `src/links.rs`, and `links.rs`, `link_types.rs` in `src/http/handlers/` | Links (W6.3, D-179): a Document joined to Contacts and Projects, chosen while filing or on its page, each with a type from the company's own list, and the page where admins keep that list |
 | `src/attaching.rs`, `src/http/handlers/files.rs` | Attaching a file on a Contact's or a Project's page (W6.4, D-180): filed directly once it is checked, with its Document type, Folder and Link; the Documents that page lists; and the Folder each type starts with there |
+| `src/exports.rs`, `src/zip.rs`, `src/http/handlers/company_export.rs` | The export a company's admin makes themselves (W9.6, D-212): one ZIP file, for whoever asked, for 7 days; withdrawn when something in it is erased |
 | `src/export.rs`, `src/csv.rs`, `src/console/company_export.rs` | A company's export (W7.3, D-181): every file and every list in a folder that needs none of our software, each file checked against the SHA-256 it was accepted with; `src/csv.rs` writes the lines of every CSV file we give people |
 | `src/relations.rs`, `src/http/handlers/relations.rs` | Related documents (W9.2, D-166): amends, replaces and attachment of, shown on both Documents to someone who can open both |
 | `src/members.rs`, `src/roles.rs`, `src/confidential.rs`, `src/company_settings.rs`, and `people.rs`, `roles.rs`, `company_settings.rs` in `src/http/handlers/` | People, roles and company settings (W7.1, D-165): deactivating and reactivating, the company's own roles, who is told when someone is let into a Confidential folder, and the idle time |
