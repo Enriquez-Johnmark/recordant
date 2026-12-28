@@ -697,15 +697,12 @@ enum From {
 }
 
 impl Doing {
-    /// The same about the one that all of `earlier` were recorded of, when
-    /// it is one: of two that were merged, either may have them.
+    /// The same about the one that the first of `earlier` was recorded of:
+    /// of two that were merged, either may have it.
     fn after(self, earlier: &[&Fact]) -> Self {
-        match earlier {
-            [first, others @ ..] if others.iter().all(|fact| fact.own == first.own) => Self {
-                about: first.own,
-                ..self
-            },
-            _ => self,
+        Self {
+            about: earlier.first().map_or(self.about, |first| first.own),
+            ..self
         }
     }
 
