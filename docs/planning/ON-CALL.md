@@ -32,6 +32,7 @@ First run `server:status` with the web server's settings. It shows each server's
 | A job failed for good | The same day | `queue:failed` says which, and the worker's log why; then `queue:retry` |
 | Nobody works on a queue | The same day | That queue's worker |
 | The virus scanner's signatures are old | The same day | The updater's container. After 7 days files are no longer checked, and wait |
+| Someone signed in to the database by hand (AWS sends it) | At once, unless one of us is doing so now, as in a migration | Ask who it was. What they did is in AWS's CloudWatch, in the log group the email names. If nobody says it was them, it is an incident (below) |
 | Stored files are not being checked | This week | The scan worker and `fixity:report` |
 | A company that left is still there | This week | [EXIT-PROCEDURE.md](EXIT-PROCEDURE.md) |
 

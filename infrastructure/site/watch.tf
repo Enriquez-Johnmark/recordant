@@ -43,6 +43,34 @@ resource "aws_cloudwatch_metric_alarm" "database_busy" {
   ok_actions          = [aws_sns_topic.trouble.arn]
 }
 
+# Someone signed in to the database by hand (W11.7, D-223). The app, the
+# worker and AWS itself do so all day; a migration is by hand too.
+resource "aws_cloudwatch_log_metric_filter" "database_by_hand" {
+  name           = "${local.name}-database-by-hand"
+  log_group_name = aws_cloudwatch_log_group.database.name
+  pattern        = "\"connection authorized\" -\"user=recordant_app \" -\"user=recordant_worker \" -\"user=rdsadmin \""
+
+  metric_transformation {
+    name      = "DatabaseByHand"
+    namespace = local.name
+    value     = "1"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "database_by_hand" {
+  alarm_name          = "${local.name}-database-by-hand"
+  alarm_description   = "Someone signed in to the database by hand. Expected during a migration; what was done is in the log group ${aws_cloudwatch_log_group.database.name}."
+  namespace           = local.name
+  metric_name         = aws_cloudwatch_log_metric_filter.database_by_hand.metric_transformation[0].name
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  comparison_operator = "GreaterThanThreshold"
+  threshold           = 0
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.trouble.arn]
+}
+
 # The monitor outside (docs/planning/ON-CALL.md): from several countries, it
 # asks whether Recordant works. Its numbers are in Virginia alone, so what
 # tells us of it is there too.

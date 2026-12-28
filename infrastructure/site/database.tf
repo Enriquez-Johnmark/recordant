@@ -73,21 +73,26 @@ resource "aws_db_parameter_group" "here" {
     create_before_destroy = true
   }
 
-  # Only encrypted connections.
-  parameter {
-    name  = "rds.force_ssl"
-    value = "1"
-  }
-
-  # A statement in the log leaves out its values: names, and what people
-  # search for (D-067, D-205).
+  # Only encrypted connections. Whoever signs in is written down, with every
+  # statement (D-223): database/provision.sql leaves out what the app and the
+  # worker do all day. A statement in the log leaves out its values: names,
+  # and what people search for (D-067, D-205). In a file of their own, so that
+  # scripts/database-audit.sh tries these very settings.
   dynamic "parameter" {
-    for_each = ["log_parameter_max_length", "log_parameter_max_length_on_error"]
+    for_each = jsondecode(file("${path.module}/database.json"))
     content {
-      name  = parameter.value
-      value = "0"
+      name  = parameter.key
+      value = parameter.value
     }
   }
+}
+
+# The database's log, out of reach of whoever has only a login of the
+# database (W11.7, D-223). For as long as our Security log (D-168).
+resource "aws_cloudwatch_log_group" "database" {
+  name                        = "/aws/rds/instance/${local.name}/postgresql"
+  retention_in_days           = 731
+  deletion_protection_enabled = true
 }
 
 resource "aws_db_instance" "here" {
@@ -113,7 +118,12 @@ resource "aws_db_instance" "here" {
   vpc_security_group_ids = [aws_security_group.database.id]
   publicly_accessible    = false
   parameter_group_name   = aws_db_parameter_group.here.name
-  ca_cert_identifier     = "rds-ca-rsa2048-g1"
+
+  # Into the group above, which must be there first: AWS would make one that
+  # keeps everything for ever.
+  enabled_cloudwatch_logs_exports = [reverse(split("/", aws_cloudwatch_log_group.database.name))[0]]
+
+  ca_cert_identifier = "rds-ca-rsa2048-g1"
 
   # To any minute of the last 35 days (D-081). 02:00 in Manila.
   backup_retention_period = 35

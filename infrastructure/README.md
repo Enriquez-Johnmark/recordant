@@ -17,7 +17,7 @@ The buckets and what each key may do are not here: they are in `scripts/storage_
 
 - **People** reach the load balancer and nothing else. It takes TLS 1.2 and later, for our own address alone, behind AWS's web firewall.
 - **The web servers** answer, send emails and run what has its time. **The processing server** opens people's files, in containers without a network. Neither can reach the other, and nobody can reach them from outside: we get in through AWS's Session Manager, which knows who we are and writes it down. There is no SSH.
-- **The database** has no address outside and no way there. It goes back to any minute of 35 days.
+- **The database** has no address outside and no way there. It goes back to any minute of 35 days. What anyone does in it by hand is written down in CloudWatch, for two years, and an email says that someone signed in: a migration does too (D-223).
 - **Each day** the database and the Original files are copied to the backup account, for 35 days, and each month for 120. The Activity log's fingerprints and the ledger of permanent deletes are copied there as they are written. What is there is locked: whoever takes over the other accounts cannot remove it.
 - **Settings** are in AWS's Parameter Store, encrypted, one for each line of a server's `.env`. Each server may read its own. The database's owner login, for migrations, is there too, and no server may read that one.
 
@@ -130,6 +130,7 @@ To go back: `rollback staging <commit>`, then `deploy staging`. The database sta
 ## How it is checked without AWS
 
 - `scripts/check-infrastructure.sh` applies both parts to [moto](https://docs.getmoto.org), a stand-in for AWS, for staging and for production, and asks it what is there: who reaches what, what each key and server may do, what is locked and for how long, and what D-125 asks of a host. It needs no account and takes some ten minutes.
+- `scripts/database-audit.sh` works by hand on a PostgreSQL with the settings of `site/database.json`, and asks its log what it says.
 - `scripts/infrastructure-server.sh`, on GitHub alone, sets a new Ubuntu machine up as a web server and another as the processing server, with the release, the settings and the passwords made by the functions the real script uses. It looks at what runs, as whom and with what rights, and that an unsafe setting and a changed release are refused.
 
 What neither can show, and staging must: that AWS accepts every setting as written, that its certificate and emails arrive, that copies reach the backup account, and how long a rebuild takes.

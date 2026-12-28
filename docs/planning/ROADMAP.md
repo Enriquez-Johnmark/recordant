@@ -108,7 +108,7 @@ These come from decisions and are not repeated on each item.
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
 | 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | In progress (W9.2 to W9.7 are done, before their stage) |
 | 10 | Workflow | W10.1–W10.7 | Approvals, reminders, requests, scan-to-email | Pending |
-| 11 | Records management and evidence | W11.1–W11.7 | Retention, legal hold, disposal, evidence pack | In progress (W11.4 and W11.5 are built, before their stage; the lawyer still has to read W11.5) |
+| 11 | Records management and evidence | W11.1–W11.7 | Retention, legal hold, disposal, evidence pack | In progress (W11.4, W11.5 and W11.7 are built, before their stage; the lawyer still has to read W11.5, and W11.7 waits for AWS) |
 | 12 | Sharing and client portal | W12.1–W12.3 | Share links and external users | Pending |
 | 13 | Industry packs | W13.1–W13.16 | One pack per paper-heavy segment | Pending |
 | 14 | Intelligence, Recordant Memory, signing | W14.1–W14.22 | AI extraction, auto-filing, Recordant Memory, e-signatures | In progress, before its stage (W14.5, W14.8, W14.10, W14.12, W14.17 and W14.19 to W14.21 are done; W14.7 and W14.16 in part) |
@@ -362,7 +362,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W11.4](#w114--data-subject-tools) | Data-subject tools | F11.4 | W4.4, W5.1 | Done (2026-12-27) |
 | [W11.5](#w115--evidence-pack) | Evidence pack | F11.5 | W5.3, W5.4 | In progress (waits for the lawyer, CT-04) |
 | [W11.6](#w116--time-stamps-on-the-log-digest) | Time-stamps on the Log digest | F11.6 | W5.2, RS-09 | Pending |
-| [W11.7](#w117--database-audit-logging) | Database audit logging | F11.7 | W7.7 | Pending |
+| [W11.7](#w117--database-audit-logging) | Database audit logging | F11.7 | W7.7 | Partly done 2026-12-28 (D-223); waits for AWS |
 
 ### Stage 12 — Sharing and client portal
 
@@ -2162,12 +2162,16 @@ Goal: retention, legal hold, disposal and evidence. Starts only after the lawyer
 
 #### W11.7 — Database audit logging
 
-**Status:** Pending · **Features:** F11.7 · **Decisions:** D-061, D-121 · **Depends on:** W7.7
+**Status:** Partly done 2026-12-28, before its stage (D-223); waits for the AWS accounts (D-187) · **Features:** F11.7 · **Decisions:** D-061, D-121, D-223 · **Depends on:** W7.7
 
-**Scope:** PostgreSQL audit logging (for example pgaudit) for role changes, schema changes and direct sessions, sent to the outside store.
+**Scope:** PostgreSQL audit logging for role changes, schema changes and direct sessions, sent to the outside store.
 
 **Acceptance criteria**
 - [ ] A manual change by a database administrator appears in the audit log.
+
+**Built:** the settings and roles that write down whatever is done by hand, AWS's log that keeps it for two years, and an email when someone signs in ([infrastructure/README.md](../../infrastructure/README.md)). `scripts/database-audit.sh` does things by hand on a PostgreSQL with the very same settings and asks its log; `scripts/check-infrastructure.sh` asks the stand-in for AWS whether that log leaves the database.
+
+**Still open:** the box, until a change made by hand on staging is seen in AWS's log and the email has come.
 
 **Tests:** infrastructure test.
 

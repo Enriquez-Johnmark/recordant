@@ -14,6 +14,7 @@ Usage: scripts/infrastructure-stand-in.py staging|production
 import json
 import os
 import pathlib
+import re
 import shutil
 import socket
 import subprocess
@@ -246,6 +247,42 @@ def ask_database(rds, ec2, standby):
     )
 
 
+def ask_what_is_done_by_hand(site, environment):
+    """W11.7, D-223. That the settings write it down is what
+    scripts/database-audit.sh tries; here, that the database has them, that
+    what it writes leaves it, and that we are told."""
+    one = site("rds").describe_db_instances()["DBInstances"][0]
+    group = one["DBParameterGroups"][0]["DBParameterGroupName"]
+    has = {
+        setting["ParameterName"]: setting.get("ParameterValue")
+        for page in site("rds").get_paginator("describe_db_parameters").paginate(DBParameterGroupName=group)
+        for setting in page["Parameters"]
+    }
+    wanted = json.loads((ROOT / "infrastructure/site/database.json").read_text())
+    ask("the database has every setting scripts/database-audit.sh tries", wanted.items() <= has.items())
+    logs = site("logs").describe_log_groups()["logGroups"]
+    kept = [(log["logGroupName"], log.get("retentionInDays")) for log in logs]
+    ask(
+        "what the database writes down leaves it, for two years",
+        one.get("EnabledCloudwatchLogsExports") == ["postgresql"] and kept == [(f"/aws/rds/instance/{one['DBInstanceIdentifier']}/postgresql", 731)],
+    )
+    chosen = site("logs").describe_metric_filters()["metricFilters"][0]
+    words = re.findall(r'(-?)"([^"]+)"', chosen["filterPattern"])
+    counts = lambda who: all((word in f"LOG:  connection authorized: user={who} database=recordant") != bool(not_) for not_, word in words)  # noqa: E731
+    ask(
+        "someone who signs in to the database by hand is counted, and the app, the worker and AWS are not",
+        [counts(who) for who in ("administrator", "recordant_owner", "recordant_apprentice", "recordant_app", "recordant_worker", "rdsadmin")]
+        == [True] * 3 + [False] * 3,
+    )
+    alarm = site("cloudwatch").describe_alarms(AlarmNames=[f"recordant-{environment}-database-by-hand"])["MetricAlarms"]
+    metric = chosen["metricTransformations"][0]
+    ask(
+        "and we are told at once",
+        [(one["Namespace"], one["MetricName"], one["Threshold"], one["EvaluationPeriods"], [to.rsplit(":", 1)[-1] for to in one["AlarmActions"]]) for one in alarm]
+        == [(metric["metricNamespace"], metric["metricName"], 0, 1, [f"recordant-{environment}-trouble"])],
+    )
+
+
 def ask_storage(s3, environment, locks):
     """That each bucket is as scripts/storage_layout.py says."""
     for name, rules in storage_layout.BUCKETS.items():
@@ -375,6 +412,8 @@ def ask_who_is_told(site, planned, environment):
             f"we are told of what is wrong ({topic})",
             [(one["Endpoint"], one["TopicArn"].rsplit(":", 1)[-1]) for one in told] == [(PRIVATE["told"][0], f"recordant-{environment}-{topic}")],
         )
+    group = planned["aws_cloudwatch_log_group.database"]
+    ask("nobody deletes by mistake what the database wrote down", group["deletion_protection_enabled"])
     records = {one.get("name"): one.get("records") for address, one in planned.items() if address.startswith("aws_route53_record")}
     ask(
         "another who writes emails in our name is refused",
@@ -424,6 +463,7 @@ def main():
             ask_who_reaches_whom(site("ec2"))
             ask_servers(site("ec2"), site("iam"), environment)
             ask_database(site("rds"), site("ec2"), standby=False)
+            ask_what_is_done_by_hand(site, environment)
             ask_storage(site("s3"), environment, locks)
             ask_keys(site("iam"), environment)
             ask_the_way_in(site("elbv2"), site("wafv2"))

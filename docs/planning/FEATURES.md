@@ -262,7 +262,7 @@ Everything Recordant will do, from the first line of code to the final product, 
 | F11.4 | Data-subject tools | One report of everything that names a person, as far as the admin who asks can open it, on screen and as a CSV file; erasing a Contact, or the details of chosen Activity log entries, while the hash chain still verifies. **Built; what may be refused and what must be kept is for the lawyer** | D-033, D-061, D-215 |
 | F11.5 | Evidence pack | Original file, hash, checks, activity extract and a draft custodian affidavit in one ZIP file, for whoever manages the Folder. **Built; the lawyer still has to read it** | D-031, D-214 |
 | F11.6 | Time-stamps | RFC 3161 time-stamps on the Log digest; PNPKI if DICT's service is live; weekly digest email | D-061, OQ-027 |
-| F11.7 | Database audit | PostgreSQL audit logging (for example pgaudit) | D-061, D-121 |
+| F11.7 | Database audit | What anyone does in the database by hand is written down outside it, and we are told | D-061, D-121, D-223 |
 | F11.8 | Retention schedules per pack | Including the National Archives' records disposition schedules for government | D-117 |
 
 ## Stage 12 — Sharing and client portal

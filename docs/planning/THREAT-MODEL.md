@@ -115,6 +115,7 @@ The lines nothing crosses unchecked: browser to app; app to database, as `record
 |---|---|---|
 | Our staff read clients' Documents | The console shows sizes and members, never content; staff belong to no company | `no_console_route_shows_document_content`, `a_company_member_never_becomes_staff` |
 | Our staff act unseen | Every console action is in the Security log, which the app cannot read or change | `every_console_action_is_logged`, `the_app_adds_rows_but_cannot_read_change_or_delete_them` |
+| One of us looks at or changes something in the database itself | Whatever is done by hand is written down outside the database, turning that off too, and an email says that someone signed in (W11.7) | `scripts/database-audit.sh`; on AWS once we have an account |
 | All records of a company taken out unseen | The export needs one of its admins, by name, and a reason; it is in their Activity log and our Security log before the first file is written | `the_company_and_our_security_log_hear_of_it`, `only_for_an_admin_who_asked_and_a_reason_into_an_empty_folder` |
 | A server started with a developer's settings | `production:check` names each unsafe one, `db:check-login` a login that is too strong; both are in the [release list](../../RELEASING.md) | `each_unsafe_setting_is_named`, `a_superuser_login_is_refused` |
 | Typed text or secrets in logs | Log rows hold ids; typed text is only in the part that can be erased | `no_log_row_holds_a_title_filename_detail_or_name` |

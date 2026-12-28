@@ -1,6 +1,8 @@
 # Our AWS set-up (W7.7, D-209), without AWS. The code is applied to a
 # stand-in and asked what it made, and a new machine sets itself up as each
-# of our servers, as it would there. scripts/check-infrastructure.sh and
+# of our servers, as it would there. What is done by hand in a database with
+# its settings is written down (scripts/database-audit.sh, W11.7, D-223).
+# scripts/check-infrastructure.sh and
 # scripts/infrastructure-server.sh say what each looks at.
 name: Infrastructure
 
@@ -10,6 +12,7 @@ on:
     paths:
       - infrastructure/**
       - scripts/*infrastructure*
+      - scripts/database-audit.sh
       - scripts/storage_layout.py
       - scripts/clamav.sh
       - scripts/tools-image.sh
@@ -96,6 +99,17 @@ jobs:
           name: app
           path: ${{ runner.temp }}/app.tar.gz
           retention-days: 1
+
+  database:
+    name: What is done in the database by hand is written down
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - run: scripts/database-audit.sh
 
   server:
     name: A new ${{ matrix.server }} server sets itself up

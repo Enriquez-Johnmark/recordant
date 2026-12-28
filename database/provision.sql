@@ -92,3 +92,11 @@ GRANT CONNECT ON DATABASE :"database" TO :"owner", recordant_app, recordant_work
 
 SELECT format('REVOKE %I FROM CURRENT_USER', :'owner')
 WHERE NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) \gexec
+
+-- Where the server writes down every statement (W11.7, D-223;
+-- infrastructure/site/database.json), it does so for whoever signs in. Of the
+-- app and the worker only what neither ever does, a change of roles, rights
+-- or tables: what they do all day is in our own logs, and would fill it.
+SELECT format('ALTER ROLE %I SET log_statement = ddl', name)
+FROM unnest(ARRAY['recordant_app', 'recordant_worker']) AS name
+WHERE current_setting('log_statement') = 'all' \gexec
