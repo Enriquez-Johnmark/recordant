@@ -684,6 +684,46 @@ async fn a_virus_inside_closes_the_file(app: Application) -> laravel::Result<()>
     Ok(())
 }
 
+/// Whoever gave the password and was deactivated since hears nothing more of
+/// the company, and nobody hears the same twice.
+#[laravel::test(app = app_with_storage)]
+async fn only_those_who_work_there_are_told_and_once(_app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let office = office().await?;
+    let (a, pia) = (office.pair.a.company, office.jose.id);
+    let mail = mail::fake();
+    let (version, _) = locked(&office, "invoice.pdf").await?;
+    db::query!(
+        "INSERT INTO unlockings (company_id, version_id, state, reason, virus, asked_by)
+         VALUES ({a}, {version}, 'failed', 'virus', 'Eicar', {pia})"
+    )
+    .insert()
+    .await?;
+    db::query!(
+        "UPDATE memberships SET deactivated_at = now(), deactivated_by = {office.pair.both.id}
+         WHERE company_id = {a} AND user_id = {pia}"
+    )
+    .update()
+    .await?;
+    unlocking::tell_of_viruses(a).await?;
+    mail.assert_queued_times::<VirusUnlocked>(1);
+    mail.assert_queued_where::<VirusUnlocked>(|one| one.has_to(&office.pair.both.email));
+
+    // An admin who gave the password is told once, not twice.
+    let (another, _) = locked(&office, "contract.docx").await?;
+    db::query!(
+        "INSERT INTO unlockings (company_id, version_id, state, reason, virus, asked_by)
+         VALUES ({a}, {another}, 'failed', 'virus', 'Eicar', {office.pair.both.id})"
+    )
+    .insert()
+    .await?;
+    unlocking::tell_of_viruses(a).await?;
+    mail.assert_queued_times::<VirusUnlocked>(2);
+    Ok(())
+}
+
 /// A copy that cannot be kept in the end, because the password was given up
 /// meanwhile or the database failed, stays nowhere.
 #[laravel::test(app = app_with_storage)]
