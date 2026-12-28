@@ -356,7 +356,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
-| [W11.1](#w111--retention-rules-and-schedules) | Retention rules and schedules | F11.1, F11.8 | W9.8, CT-03, CT-04 | Pending |
+| [W11.1](#w111--retention-rules-and-schedules) | Retention rules and schedules | F11.1, F11.8 | W9.8, CT-03, CT-04 | In progress |
 | [W11.2](#w112--legal-hold) | Legal hold | F11.2 | W11.1 | Done, before its stage |
 | [W11.3](#w113--disposal-log-and-certified-deletion) | Disposal log and certified deletion | F11.3 | W11.1, W7.4 | Pending |
 | [W11.4](#w114--data-subject-tools) | Data-subject tools | F11.4 | W4.4, W5.1 | Done (2026-12-27) |
@@ -2087,7 +2087,7 @@ Goal: retention, legal hold, disposal and evidence. Starts only after the lawyer
 
 #### W11.1 — Retention rules and schedules
 
-**Status:** Pending · **Features:** F11.1, F11.8 · **Decisions:** D-014, D-027, D-117 · **Depends on:** W9.8, CT-03, CT-04
+**Status:** In progress (cloud-1, issue #71), before its stage: the mechanism alone, without periods of ours · **Features:** F11.1, F11.8 · **Decisions:** D-014, D-027, D-117, D-236 · **Depends on:** W9.8, CT-03, CT-04
 
 **Scope:** retention per Document type with a trigger (document date, event date, Project close), a review date and disposal approval; schedules per industry pack, including the National Archives' disposition schedules for government.
 
