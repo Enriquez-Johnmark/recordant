@@ -739,6 +739,16 @@ async fn it_goes_with_its_version(app: Application) -> laravel::Result<()> {
     let (made, deleted) = tokio::join!(making, deleting);
     deleted?;
     made?;
-    assert_eq!(kept(a).await?, Vec::<String>::new());
+    // On a slow machine the copy may be there before the delete comes, which
+    // then names it for the job that removes files.
+    for key in kept(a).await? {
+        queue.assert_pushed_where::<RemoveFiles>(|job| job.keys.contains(&key));
+    }
+    let rows: Option<i64> = db::query!(
+        "SELECT count(*) FROM derived_files WHERE company_id = {a} AND version_id = {version}"
+    )
+    .scalar()
+    .await?;
+    assert_eq!(rows, Some(0));
     Ok(())
 }
