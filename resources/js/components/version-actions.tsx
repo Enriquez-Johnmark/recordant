@@ -17,7 +17,7 @@ import type { SharedProps } from '@/types';
 
 export type VersionAction = 'official' | 'withdraw' | 'labels' | 'read-again' | 'evidence' | 'trash';
 /** The form open on the page: one of a Version's, or of the Document's. */
-export type OpenForm = 'details' | 'move' | 'trash-document' | 'related' | 'link' | `${VersionAction}:${string}`;
+export type OpenForm = 'details' | 'move' | 'trash-document' | 'related' | 'link' | 'fact' | `fact:${string}` | `${VersionAction}:${string}`;
 
 /** "Nothing chosen" in a select, which cannot be blank there. */
 const NONE = ' none';

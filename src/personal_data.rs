@@ -26,7 +26,7 @@ use laravel::str::Ulid;
 use laravel::validation::invalid;
 use serde::Serialize;
 
-use crate::access::{self, Level, Seen};
+use crate::access::{self, Gate, Level, Seen};
 use crate::activity::{self, Event, Logged, Origin, Reader};
 use crate::activity_list::{self, Item as Entry, in_manila};
 use crate::jobs::ClearExports;
@@ -34,7 +34,7 @@ use crate::ledger::{self, Item};
 use crate::reentry::Reentered;
 use crate::search::{self, Postgres};
 use crate::trash::{self, Again, Category};
-use crate::{contacts, csv, exports, projects, tenancy};
+use crate::{contacts, csv, exports, facts, projects, tenancy};
 
 /// The most ways to write one person that a report looks for.
 pub const MOST_NAMES: usize = 5;
@@ -120,9 +120,12 @@ pub struct Found {
     pub projects: Vec<projects::Naming>,
     pub folders: Vec<Folder>,
     pub members: Vec<Member>,
+    /// What the Documents say of them, held or not (W14.12, D-222).
+    pub facts: Vec<facts::Fact>,
     pub entries: Vec<Told>,
-    /// There are more Documents, or more entries, than a report holds.
+    /// There are more Documents, Facts or entries than a report holds.
     pub more_documents: bool,
+    pub more_facts: bool,
     pub more_entries: bool,
 }
 
@@ -133,11 +136,15 @@ pub struct Found {
 ///
 /// Returns the database's error.
 pub async fn find(company: Ulid, reader: Reader, names: &[String]) -> laravel::Result<Found> {
-    tenancy::within(company, async |tx| found(tx, reader, names).await).await
+    access::within(company, reader.user, async |tx, gate| {
+        found(tx, gate, reader, names).await
+    })
+    .await
 }
 
 async fn found(
     tx: &mut Transaction<'_>,
+    gate: &Gate,
     reader: Reader,
     names: &[String],
 ) -> laravel::Result<Found> {
@@ -157,6 +164,9 @@ async fn found(
 
     let contacts = contacts::naming(tx, &naming).await?;
     let about: Vec<Ulid> = contacts.iter().map(|contact| contact.id).collect();
+    let most = i64::try_from(MOST).unwrap_or(i64::MAX);
+    let (facts, more_facts) =
+        facts::naming(tx, gate, &naming, &activity::listed(&about), most).await?;
     let mut rows =
         activity::naming(tx, reader, &naming, &activity::listed(&about), MOST + 1).await?;
     let more_entries = rows.len() > MOST;
@@ -179,6 +189,8 @@ async fn found(
         projects: projects::naming(tx, &naming).await?,
         folders: folders(tx, &naming, seen).await?,
         members: members(tx, &naming).await?,
+        facts,
+        more_facts,
         entries,
         more_entries,
     })
@@ -360,6 +372,23 @@ fn written(found: Found, project: &str) -> String {
     for one in found.members {
         add("Member", one.name, String::new(), one.email);
     }
+    for one in found.facts {
+        let source = one.sources.first();
+        add(
+            "Fact",
+            format!("{}: {}", one.said.name, one.said.words()),
+            source.map_or_else(String::new, |source| {
+                format!(
+                    "Page {} of v{} of {}",
+                    source.page, source.number, source.title
+                )
+            }),
+            one.closed_as.map_or_else(
+                || format!("About {}", one.about.name),
+                |_| format!("About {}, held no more", one.about.name),
+            ),
+        );
+    }
     for one in found.trash {
         let details = one
             .number
@@ -396,7 +425,7 @@ fn written(found: Found, project: &str) -> String {
     for line in lines {
         file += &csv::line(line);
     }
-    if found.more_documents || found.more_entries {
+    if found.more_documents || found.more_facts || found.more_entries {
         let more = format!(
             "There is more than one report holds ({MOST} of each). Look for less at a time."
         );
@@ -473,6 +502,22 @@ pub async fn erase_details(
     Ok(entries.len())
 }
 
+/// Erase the Fact `id`, which `reader`, an admin, found.
+///
+/// # Errors
+///
+/// 404 when they cannot read it, or the database's error.
+pub async fn erase_fact(
+    reentered: &Reentered,
+    company: Ulid,
+    reader: Reader,
+    id: Ulid,
+) -> laravel::Result<()> {
+    facts::erase(reentered, company, reader, id).await?;
+    clear_exports(company).await;
+    Ok(())
+}
+
 async fn blank(tx: &mut Transaction<'_>, company: Ulid, entries: &[Ulid]) -> laravel::Result<()> {
     for entry in entries {
         ledger::note(tx, company, Item::Entry(*entry), Category::Erasure).await?;
@@ -529,6 +574,11 @@ pub async fn erase_again(company: Ulid, item: Item) -> laravel::Result<Again> {
                 blank(tx, company, &[id]).await?;
                 let event = Event::DetailsErased { entries: 1 };
                 activity::record(tx, company, None, &event).await?;
+            }
+            Item::Fact(id) => {
+                if !facts::erase_again(tx, company, id).await? {
+                    return Ok(Again::Gone);
+                }
             }
             _ => return Ok(Again::Stays),
         }

@@ -585,6 +585,38 @@ pub mod fixtures {
         Ok(id)
     }
 
+    /// A Fact (W14.12) that page 1 of the Official Version of `document` says
+    /// of `contact`: "Owner", with this value.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error, also when the Document has no Official
+    /// Version.
+    pub async fn fact(
+        company: Ulid,
+        document: Ulid,
+        contact: Ulid,
+        value: &str,
+        by: i64,
+    ) -> laravel::Result<Ulid> {
+        let id = str::ulid();
+        db::query!(
+            "INSERT INTO facts (company_id, id, contact_id, name, kind, text_value, recorded_by, source_version_id, source_page)
+             SELECT {company}, {id}, {contact}, 'Owner', 'text', {value}, {by}, version_id, 1 FROM version_states
+             WHERE document_id = {document} AND state = 'official'"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "INSERT INTO fact_sources (company_id, fact_id, version_id, page, added_by)
+             SELECT {company}, {id}, version_id, 1, {by} FROM version_states
+             WHERE document_id = {document} AND state = 'official'"
+        )
+        .insert()
+        .await?;
+        Ok(id)
+    }
+
     /// Move a Version to `state` (`official`, `superseded` through marking
     /// another, `withdrawn` with a reason), through the database's own moves
     /// (W2.2): marking one Official supersedes the Document's current one.

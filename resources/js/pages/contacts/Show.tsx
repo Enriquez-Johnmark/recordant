@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { type Contact, type ContactPerson, kindLabel, tinLine } from '@/lib/contacts';
 import { type ActivityPanel, type Arriving, whoName } from '@/lib/document-page';
+import { factsUrl } from '@/lib/facts';
 import { formatCount, formatDate } from '@/lib/format';
 import { type ListedProject, projectsUrl } from '@/lib/projects';
 import type { Attach, RecordDocuments as List } from '@/lib/record-documents';
@@ -55,12 +56,11 @@ export default function Show({ contact, can_change: canChange, projects, documen
                         {contact.supplier && <Badge variant="secondary">Supplier</Badge>}
                     </div>
                 </div>
-                {(canChange || auth.can.admin) && (
-                    <div className="flex flex-wrap gap-2">
-                        {canChange && <Button aria-expanded={open === 'edit'} onClick={() => toggle('edit')}>Edit</Button>}
-                        {auth.can.admin && <Button variant="ghost" aria-expanded={open === 'delete'} onClick={() => toggle('delete')}>Delete</Button>}
-                    </div>
-                )}
+                <div className="flex flex-wrap gap-2">
+                    {canChange && <Button aria-expanded={open === 'edit'} onClick={() => toggle('edit')}>Edit</Button>}
+                    <Button asChild variant="outline"><Link href={factsUrl({ to: 'contact', id: contact.id })}>Facts</Link></Button>
+                    {auth.can.admin && <Button variant="ghost" aria-expanded={open === 'delete'} onClick={() => toggle('delete')}>Delete</Button>}
+                </div>
             </header>
 
             {open === 'edit' && canChange && (

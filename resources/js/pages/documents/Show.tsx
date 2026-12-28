@@ -8,6 +8,7 @@ import { Head, Link, usePage } from '@inertiajs/react';
 import { ArrowLeft, ChevronRight, CircleCheck, Signature as SignatureIcon, TriangleAlert } from 'lucide-react';
 import { Fragment, type ReactNode, useCallback, useRef } from 'react';
 import { EntryPanel } from '@/components/entry-panel';
+import { Facts } from '@/components/document-facts';
 import { DetailsForm, MoveForm } from '@/components/document-forms';
 import { LinkForm, LinkList } from '@/components/document-links';
 import { UseReference } from '@/components/found-reference';
@@ -39,6 +40,7 @@ import {
     waitingDraft,
     whoName,
 } from '@/lib/document-page';
+import type { DocumentFacts } from '@/lib/facts';
 import type { Found, FoundReference } from '@/lib/findings';
 import { folderUrl, type Reason } from '@/lib/folders';
 import { formatAmount, formatDate, formatDay } from '@/lib/format';
@@ -64,6 +66,8 @@ type Props = {
     links: DocumentLink[];
     /** The types a new Link can have; from Contribute, as `types`. */
     link_types?: LinkType[];
+    /** What it says of Contacts and Projects (W14.12). */
+    facts: DocumentFacts;
     /** It has places to fill, and they may use it (W14.10). */
     template: boolean;
     /** The number in a code, from Contribute, and line items (W14.5). */
@@ -74,7 +78,7 @@ type Props = {
     arriving?: Arriving[];
 };
 
-export default function Show({ document, folder, versions, types, activity, targets, why, related, links, link_types, template, found, everyone, arriving }: Props) {
+export default function Show({ document, folder, versions, types, activity, targets, why, related, links, link_types, facts, template, found, everyone, arriving }: Props) {
     const { many } = useProjectWord();
     const heading = useRef<HTMLHeadingElement>(null);
     const { open, toggle, close } = useOneOpen<OpenForm>(useCallback(() => heading.current, []));
@@ -172,6 +176,11 @@ export default function Show({ document, folder, versions, types, activity, targ
                                     <LinkForm document={document.document} types={link_types} onClose={close} />
                                 </InPlace>
                             )}
+                        </Panel>
+                    )}
+                    {(facts.facts.length > 0 || types) && (
+                        <Panel id="facts-title" title="Facts">
+                            <Facts document={document.document} says={facts} links={links} canRecord={types !== undefined} open={open} onToggle={toggle} onClose={close} />
                         </Panel>
                     )}
                     {(related.length > 0 || types) && (

@@ -83,6 +83,11 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("version.virus_found", Kind::Documents),
     ("version.lines_confirmed", Kind::Documents),
     ("version.lines_refused", Kind::Documents),
+    ("version.fact_recorded", Kind::Documents),
+    ("version.fact_restated", Kind::Documents),
+    ("version.fact_ended", Kind::Documents),
+    ("version.fact_corrected", Kind::Documents),
+    ("version.fact_retracted", Kind::Documents),
     ("version.trashed", Kind::Documents),
     ("version.restored", Kind::Documents),
     ("version.permanently_deleted", Kind::Documents),
@@ -92,6 +97,7 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("document.evidence_packed", Kind::Access),
     ("document.lines_downloaded", Kind::Access),
     ("document.unlocked_downloaded", Kind::Access),
+    ("facts.viewed", Kind::Access),
     ("activity.exported", Kind::Access),
     ("company.exported", Kind::Access),
     ("company.export_asked", Kind::Access),
@@ -318,6 +324,7 @@ pub fn tell(entry: &Telling<'_>, names: &Names) -> Told {
             ))
         }
         "activity" => exported(entry, names),
+        "facts" => Said::did("looked at its Facts"),
         "personal_data" => {
             Said::did("downloaded a report of what the company holds about a person")
         }
@@ -513,6 +520,11 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
             Said::did(format!("confirmed the line items found in {version}"))
         }
         "version.lines_refused" => Said::did(format!("refused the line items found in {version}")),
+        "version.fact_recorded" => Said::did(fact("recorded", &version, entry)),
+        "version.fact_restated" => Said::did(fact("recorded again", &version, entry)),
+        "version.fact_ended" => Said::did(fact("ended", &version, entry)),
+        "version.fact_corrected" => Said::did(fact("corrected", &version, entry)),
+        "version.fact_retracted" => Said::did(fact("took back", &version, entry)),
         "version.trashed" => Said::did(format!("moved {version} to Trash")),
         "version.restored" => Said::did(format!("took {version} out of Trash")),
         "version.permanently_deleted" => deleted(
@@ -537,6 +549,37 @@ fn related(done: &str, entry: &Telling<'_>) -> String {
         }
         _ => format!("{done} a related Document"),
     }
+}
+
+/// A Fact (W14.12), such as "recorded the Fact “Monthly rent” of Ang Realty,
+/// PHP 55,000.00 from Jun 1, 2025, on page 2 of v1".
+fn fact(done: &str, version: &str, entry: &Telling<'_>) -> String {
+    let values = entry.values;
+    let Some(name) = text(&values["name"]) else {
+        return format!("{done} a Fact in {version}");
+    };
+    let of = entry.related.map(|name| format!(" of {name}"));
+    let mut says = value_text(&values["value"]).unwrap_or_default();
+    for (word, day) in [("from", "from"), ("until", "until")] {
+        if let Some(day) = value_text(&values[day]) {
+            says = format!("{says} {word} {day}");
+        }
+    }
+    let page = values["page"]
+        .as_i64()
+        .map(|page| format!("page {page} of "));
+    // What is corrected was never so.
+    let which = if done == "corrected" {
+        "which said "
+    } else {
+        ""
+    };
+    format!(
+        "{done} the Fact “{name}”{}, {which}{}, on {}{version}",
+        of.unwrap_or_default(),
+        says.trim(),
+        page.unwrap_or_default(),
+    )
 }
 
 fn linked(done: &str, entry: &Telling<'_>) -> String {

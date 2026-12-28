@@ -220,7 +220,7 @@ fn date(
     date
 }
 
-fn amount(text: &str, currency: &str) -> Result<Amount, (&'static str, &'static str)> {
+pub(crate) fn amount(text: &str, currency: &str) -> Result<Amount, (&'static str, &'static str)> {
     let number = document_types::decimal(text, 2)
         .ok_or(("amount", "Enter the amount as a number, such as 1,234.50."))?;
     if !CURRENCIES.contains(&currency) {

@@ -12,6 +12,7 @@ import { RecordDocuments } from '@/components/record-documents';
 import { Button } from '@/components/ui/button';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { type ActivityPanel, type Arriving, whoName } from '@/lib/document-page';
+import { factsUrl } from '@/lib/facts';
 import { formatDate, formatDay } from '@/lib/format';
 import type { Project } from '@/lib/projects';
 import type { Attach, RecordDocuments as List } from '@/lib/record-documents';
@@ -52,12 +53,11 @@ export default function Show({ project, can_change: canChange, today, documents,
                         {project.code && <span className="break-words text-muted-foreground tabular-nums">{project.code}</span>}
                     </div>
                 </div>
-                {(canChange || auth.can.admin) && (
-                    <div className="flex flex-wrap gap-2">
-                        {canChange && <Button aria-expanded={open === 'edit'} onClick={() => toggle('edit')}>Edit</Button>}
-                        {auth.can.admin && <Button variant="ghost" aria-expanded={open === 'delete'} onClick={() => toggle('delete')}>Delete</Button>}
-                    </div>
-                )}
+                <div className="flex flex-wrap gap-2">
+                    {canChange && <Button aria-expanded={open === 'edit'} onClick={() => toggle('edit')}>Edit</Button>}
+                    <Button asChild variant="outline"><Link href={factsUrl({ to: 'project', id: project.id })}>Facts</Link></Button>
+                    {auth.can.admin && <Button variant="ghost" aria-expanded={open === 'delete'} onClick={() => toggle('delete')}>Delete</Button>}
+                </div>
             </header>
 
             {open === 'edit' && canChange && <InPlace as="h2" title={`Edit this ${one}`} onClose={close}><Editing project={project} today={today} onClose={close} /></InPlace>}

@@ -9,8 +9,10 @@ use std::io::Cursor;
 
 use app::access::{self, Level};
 use app::activity::{self, Event};
+use app::facts::{self, Earlier};
 use app::folders::{self, GranteeId};
 use app::formats;
+use app::links::To;
 use app::search::Postgres;
 use app::signatures::Finder;
 use app::testing::{fixtures, look_alike, reentered};
@@ -403,6 +405,159 @@ async fn a_document_never_has_two_official_versions(_app: Application) -> larave
                 let official = now.iter().filter(|row| row.state == "official").count();
                 ensure(official < 2, || format!("{official} are Official"))?;
             }
+            Ok(())
+        })
+        .await
+    })
+    .await;
+    Ok(())
+}
+
+// One value at a time (D-040, D-222).
+
+/// The days a value is true, from and until, one day of each month:
+/// few enough that they meet often.
+type Days = (Option<i32>, Option<i32>);
+
+/// What someone does to the Facts of one name about one Contact.
+#[derive(Clone, Debug)]
+enum Deed {
+    Record(i32, Days, Option<Earlier>),
+    Correct(Index, i32, Days),
+    End(Index, i32),
+    Retract(Index),
+}
+
+fn deed() -> impl Strategy<Value = Deed> {
+    let days = || {
+        let day = || proptest::option::weighted(0.7, 0..8_i32);
+        (day(), day())
+    };
+    let earlier = proptest::option::weighted(
+        0.7,
+        select(vec![
+            Earlier::Changed,
+            Earlier::Changed,
+            Earlier::Wrong,
+            Earlier::Beside,
+        ]),
+    );
+    prop_oneof![
+        5 => (1..5_i32, days(), earlier).prop_map(|(value, days, earlier)| Deed::Record(value, days, earlier)),
+        2 => (any::<Index>(), 1..5_i32, days()).prop_map(|(which, value, days)| Deed::Correct(which, value, days)),
+        2 => (any::<Index>(), 0..8_i32).prop_map(|(which, day)| Deed::End(which, day)),
+        1 => any::<Index>().prop_map(Deed::Retract),
+    ]
+}
+
+fn on_day(day: i32) -> String {
+    format!("2026-{:02}-05", day + 1)
+}
+
+fn rent(contact: Ulid, value: i32, (from, until): Days, earlier: Option<Earlier>) -> facts::Typed {
+    facts::Typed {
+        to: To::Contact,
+        id: Some(contact.to_string()),
+        name: Some("Monthly rent".to_owned()),
+        kind: facts::Kind::Amount,
+        value: Some(value.to_string()),
+        currency: Some("PHP".to_owned()),
+        unit: None,
+        from: from.map(on_day),
+        until: until.map(on_day),
+        page: Some("1".to_owned()),
+        earlier,
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, db::FromRow)]
+struct FactKept {
+    id: Ulid,
+    /// Its words, its days and who recorded it.
+    said: String,
+    /// How it was closed; nothing while it is held.
+    closed: Option<String>,
+    beside: bool,
+}
+
+/// After anything anyone does, two values of one name are never both held for
+/// a day unless someone said that both are true, and nothing recorded before
+/// says anything else than it did (W14.12, W14.16).
+#[laravel::test]
+async fn one_value_is_held_for_a_day(_app: Application) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let (a, maria) = (pair.a.company, pair.both.id);
+    let lease = fixtures::document(a, "Lease", maria).await?;
+    fixtures::file(a, lease, pair.a.folders[1]).await?;
+    let version = fixtures::version(a, lease, maria).await?;
+    fixtures::state(a, version, "official").await?;
+    let ang = fixtures::contact(a, "Ang Realty", None, maria).await?;
+    hold(80, vec(deed(), 1..14), async |deeds| {
+        undone(async || {
+            let mut before: Vec<FactKept> = Vec::new();
+            for deed in deeds {
+                let at = |index: &Index| {
+                    (!before.is_empty()).then(|| before[index.index(before.len())].id)
+                };
+                let done = match deed {
+                    Deed::Record(value, days, earlier) => {
+                        facts::record(a, maria, lease, &rent(ang, *value, *days, *earlier))
+                            .await
+                            .map(|_| ())
+                    }
+                    Deed::Correct(which, value, days) => match at(which) {
+                        Some(id) => {
+                            facts::correct(a, maria, lease, id, &rent(ang, *value, *days, None))
+                                .await
+                        }
+                        None => continue,
+                    },
+                    Deed::End(which, day) => match at(which) {
+                        Some(id) => facts::end(a, maria, lease, id, Some(&on_day(*day))).await,
+                        None => continue,
+                    },
+                    Deed::Retract(which) => match at(which) {
+                        Some(id) => facts::retract(a, maria, lease, id).await,
+                        None => continue,
+                    },
+                };
+                let was_refused = refused(done)?;
+                let now = db::query!(
+                    "SELECT id, concat_ws(' ', name, amount_value, currency, valid_from, '>', valid_to, recorded_by) AS said,
+                            closed_as || ' ' || closed_by || ' ' || coalesce(replaced_by, '') AS closed,
+                            beside_others AS beside
+                     FROM facts WHERE company_id = {a} ORDER BY id"
+                )
+                .select_as::<FactKept>()
+                .await?;
+                ensure(!was_refused || now == before, || {
+                    format!("{deed:?} was refused and changed something: {now:?}")
+                })?;
+                let kept = before.iter().all(|was| {
+                    now.iter().any(|is| {
+                        is.id == was.id
+                            && is.said == was.said
+                            && (was.closed.is_none() || is.closed == was.closed)
+                    })
+                });
+                ensure(kept, || format!("after {deed:?}, {before:?} became {now:?}"))?;
+                let both: Option<i64> = db::query!(
+                    "SELECT count(*) FROM facts f JOIN facts o ON o.company_id = f.company_id AND o.id > f.id
+                     WHERE f.company_id = {a} AND NOT f.beside_others AND NOT o.beside_others
+                       AND f.held_until IS NULL AND o.held_until IS NULL
+                       AND coalesce(f.valid_from, '-infinity') < coalesce(o.valid_to, 'infinity')
+                       AND coalesce(o.valid_from, '-infinity') < coalesce(f.valid_to, 'infinity')"
+                )
+                .scalar()
+                .await?;
+                ensure(both == Some(0), || {
+                    format!("after {deed:?}, two are held for a day: {now:?}")
+                })?;
+                before = now;
+            }
+            // What the database looks at only at the end.
+            db::query!("SET CONSTRAINTS ALL IMMEDIATE").statement().await?;
+            db::query!("SET CONSTRAINTS ALL DEFERRED").statement().await?;
             Ok(())
         })
         .await

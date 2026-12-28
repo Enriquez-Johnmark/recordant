@@ -401,9 +401,37 @@ async fn every_list_is_exact_and_holds_nothing_of_another_company(
     )
     .update()
     .await?;
+    // An amount in a Fact, as exact (W14.12).
+    let fact = fixtures::fact(a, lease, pair.a.contacts[0], "=R. Ang", maria).await?;
+    db::query!(
+        "INSERT INTO facts (company_id, id, contact_id, name, kind, amount_value, currency, valid_from, valid_to, recorded_by, source_version_id, source_page)
+         SELECT company_id, lpad('7', 26, '0'), contact_id, 'Rent', 'amount', 1234567890123.10, 'PHP', '2025-01-01', '2026-01-01', recorded_by, source_version_id, source_page
+         FROM facts WHERE id = {fact}"
+    )
+    .insert()
+    .await?;
+    db::query!(
+        "INSERT INTO fact_sources (company_id, fact_id, version_id, page, added_by)
+         SELECT company_id, lpad('7', 26, '0'), version_id, page, added_by FROM fact_sources WHERE fact_id = {fact}"
+    )
+    .insert()
+    .await?;
     let folder = TempDir::new()?;
     let folder = folder.path();
     lists_of_a(&pair, folder).await?;
+
+    let facts = list(folder, "facts");
+    assert_eq!(facts.len(), 2);
+    assert_eq!(facts[0]["amount_value"], json!("1234567890123.10"));
+    assert_eq!(facts[0]["valid_to"], json!("2026-01-01"));
+    assert_eq!(facts[1]["text_value"], json!("=R. Ang"));
+    let sources = list(folder, "fact_sources");
+    assert_eq!(sources.len(), 2, "none of company B's");
+    assert_eq!(sources[1]["fact_id"], json!(fact));
+    assert_eq!(
+        sources[1]["version_id"],
+        json!(pair.a.versions[pair.a.versions.len() - 2])
+    );
 
     let items = list(folder, "line_items");
     assert_eq!(items.len(), 12, "three lines of four cells");
@@ -564,6 +592,8 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ("contact_people", &["words"]),
     ("projects", &["words"]),
     ("folders", &["words"]),
+    // One of its sources, which are in a list of their own.
+    ("facts", &["words", "source_version_id", "source_page"]),
     // How much we read for it, which is on its settings page (D-097).
     ("pages_read", &["*"]),
     // Ours: how often people searched, never for what (D-205).

@@ -36,6 +36,7 @@ use serde_json::{Value, json};
 use crate::abilities::{Abilities, Ability};
 use crate::access::Level;
 use crate::activity_words::{self, Kind, Names, Telling, Told};
+use crate::facts::{Did as FactDid, Said};
 use crate::fixity::Outcome;
 use crate::links::To;
 use crate::relations::Relation;
@@ -269,6 +270,20 @@ pub enum Event<'a> {
         number: i32,
         confirmed: bool,
     },
+    /// What the Version says of a Contact or a Project was recorded as a
+    /// Fact, said again, or is no longer held (W14.12, D-222).
+    VersionFact {
+        version: Ulid,
+        number: i32,
+        did: FactDid,
+        fact: Ulid,
+        to: To,
+        other: Ulid,
+        said: &'a Said,
+        page: Option<i32>,
+    },
+    /// Someone looked at the Facts of a Contact or a Project (D-222).
+    FactsViewed { to: To, record: Ulid },
     /// Someone gave the password of its file, and there is a copy that opens
     /// without it (W14.7, D-219).
     VersionUnlocked { version: Ulid, number: i32 },
@@ -892,6 +907,39 @@ impl Event<'_> {
                 "version",
                 Some(*version),
                 json!({ "number": number }),
+            ),
+            Self::VersionFact {
+                version,
+                number,
+                did,
+                fact,
+                to,
+                other,
+                said,
+                page,
+            } => (
+                match did {
+                    FactDid::Recorded => "version.fact_recorded",
+                    FactDid::Restated => "version.fact_restated",
+                    FactDid::Ended => "version.fact_ended",
+                    FactDid::Corrected => "version.fact_corrected",
+                    FactDid::Retracted => "version.fact_retracted",
+                },
+                "version",
+                Some(*version),
+                json!({
+                    "number": number, "fact_id": fact, "to": to, "other_id": other, "name": said.name,
+                    "value": said.value.logged(), "from": said.from, "until": said.until, "page": page,
+                }),
+            ),
+            Self::FactsViewed { to, record } => (
+                "facts.viewed",
+                match to {
+                    To::Contact => "contact",
+                    To::Project => "project",
+                },
+                Some(*record),
+                json!({}),
             ),
             Self::VersionUnlocked { version, number } => (
                 "version.unlocked",
@@ -2119,10 +2167,10 @@ async fn seen_among(
                 CASE WHEN seen_related.level_rank IS NOT NULL THEN ro.title ELSE coalesce(lc.name, lp.name) END AS related
          FROM entry l
          LEFT JOIN contacts lc
-                ON l.action IN ('document.linked', 'document.unlinked') AND lc.company_id = l.company_id
+                ON (l.action IN ('document.linked', 'document.unlinked') OR l.action LIKE 'version.fact%') AND lc.company_id = l.company_id
                AND lc.id = l.other_id
          LEFT JOIN projects lp
-                ON l.action IN ('document.linked', 'document.unlinked') AND lp.company_id = l.company_id
+                ON (l.action IN ('document.linked', 'document.unlinked') OR l.action LIKE 'version.fact%') AND lp.company_id = l.company_id
                AND lp.id = l.other_id
          LEFT JOIN document_types dt
                 ON l.subject_type = 'document_type' AND dt.company_id = l.company_id AND dt.id = l.subject_id
@@ -2517,10 +2565,10 @@ pub async fn of_document(
                 CASE WHEN seen_related.level_rank IS NOT NULL THEN ro.title ELSE coalesce(lc.name, lp.name) END AS related
          FROM l
          LEFT JOIN contacts lc
-                ON l.action IN ('document.linked', 'document.unlinked') AND lc.company_id = l.company_id
+                ON (l.action IN ('document.linked', 'document.unlinked') OR l.action LIKE 'version.fact%') AND lc.company_id = l.company_id
                AND lc.id = l.other_id
          LEFT JOIN projects lp
-                ON l.action IN ('document.linked', 'document.unlinked') AND lp.company_id = l.company_id
+                ON (l.action IN ('document.linked', 'document.unlinked') OR l.action LIKE 'version.fact%') AND lp.company_id = l.company_id
                AND lp.id = l.other_id
          LEFT JOIN documents ro
                 ON l.action IN ('document.related', 'document.unrelated', 'document.same_file_filed', 'document.uploaded') AND ro.company_id = l.company_id
@@ -2567,6 +2615,8 @@ pub async fn of_record(
          LEFT JOIN users a ON a.id = l.actor_id
          LEFT JOIN activity_chain c ON c.company_id = l.company_id AND c.entry_id = l.id
          WHERE l.subject_id = {id} AND l.subject_type = {subject}
+           -- Who looked at what is for admins (D-053).
+           AND l.action <> 'facts.viewed'
          ORDER BY l.occurred_at DESC, c.position DESC, l.id DESC
          LIMIT {limit}"
     )

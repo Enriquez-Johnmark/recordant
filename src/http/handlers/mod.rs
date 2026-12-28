@@ -8,6 +8,7 @@ pub mod console;
 pub mod contacts;
 pub mod document_types;
 pub mod documents;
+pub mod facts;
 pub mod files;
 pub mod folders;
 pub mod health;

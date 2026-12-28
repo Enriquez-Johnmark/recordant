@@ -359,6 +359,96 @@ impl Gate {
         .await
     }
 
+    /// The Facts of `whose` that the person can read, by name and then by
+    /// day (W14.19, D-222): those with a source they can open, each with
+    /// those sources alone. A source is a page of a Version, so one of a
+    /// Version that is no longer Official is for Contribute (D-053). With
+    /// `known`, what was held at the end of that day; with `closed`, also
+    /// what is no longer held.
+    pub(crate) async fn facts(
+        &self,
+        tx: &mut Transaction<'_>,
+        whose: Whose<'_>,
+        known: Option<Date>,
+        closed: bool,
+        most: i64,
+    ) -> laravel::Result<Vec<FactRow>> {
+        let user = self.user;
+        let contributes = Level::Contribute.rank();
+        let (mut contact, mut project, mut document, mut one) = (None, None, None, None);
+        let (mut naming, mut contacts) = ("[]", "");
+        match whose {
+            Whose::Record(to, record) => (contact, project) = to.either(record),
+            Whose::Document(id) => document = Some(id),
+            Whose::Naming(words, about) => (naming, contacts) = (words, about),
+            Whose::One(id) => one = Some(id),
+        }
+        db::query!(
+            tx,
+            "WITH a AS MATERIALIZED (SELECT folder_id, level_rank FROM folder_access({user})),
+             at AS (SELECT (({known}::date + 1)::timestamp AT TIME ZONE 'Asia/Manila') AS end_of_day),
+             asked AS MATERIALIZED (
+                 SELECT word::tsquery AS word FROM jsonb_array_elements_text({naming}::jsonb) AS a (word)
+             ),
+             w AS (
+                 SELECT f.id FROM facts f WHERE f.id = {one}
+                 -- Reads every Fact, so only when somebody is named.
+                 UNION SELECT f.id FROM facts f
+                       WHERE {naming}::text <> '[]' AND EXISTS (SELECT 1 FROM asked k WHERE f.words @@ k.word)
+                 UNION SELECT f.id FROM facts f WHERE f.contact_id = ANY (string_to_array({contacts}, ','))
+                 UNION SELECT f.id FROM facts f WHERE f.contact_id = {contact}
+                 UNION SELECT f.id FROM facts f WHERE f.project_id = {project}
+                 UNION SELECT s.fact_id FROM fact_sources s
+                       JOIN versions v ON v.company_id = s.company_id AND v.id = s.version_id
+                       WHERE v.document_id = {document}
+             )
+             SELECT f.id, CASE WHEN f.contact_id IS NULL THEN 'project' ELSE 'contact' END AS to,
+                    coalesce(f.contact_id, f.project_id) AS record_id, coalesce(c.name, p.name) AS record,
+                    coalesce(c.deleted_at, p.deleted_at) IS NOT NULL AS record_deleted,
+                    f.name, f.kind,
+                    CASE f.kind WHEN 'text' THEN f.text_value WHEN 'date' THEN f.date_value::text
+                                WHEN 'amount' THEN round(f.amount_value, 2)::text
+                                ELSE trim_scale(f.number_value)::text END AS value,
+                    f.currency, f.unit, f.valid_from, f.valid_to - 1 AS valid_until, f.beside_others,
+                    r.name AS recorded_by,
+                    to_char(f.recorded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS recorded_at,
+                    CASE WHEN {known}::date IS NULL THEN
+                        to_char(f.held_until AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') END AS held_until,
+                    CASE WHEN {known}::date IS NULL THEN f.closed_as END AS closed_as,
+                    s.sources::text AS sources, s.level_rank, s.stands
+             FROM w
+             CROSS JOIN at
+             JOIN facts f ON f.id = w.id
+             LEFT JOIN contacts c ON c.company_id = f.company_id AND c.id = f.contact_id
+             LEFT JOIN projects p ON p.company_id = f.company_id AND p.id = f.project_id
+             JOIN users r ON r.id = f.recorded_by
+             CROSS JOIN LATERAL (
+                 SELECT jsonb_agg(jsonb_build_object(
+                            'document', d.id, 'title', d.title, 'number', v.number, 'page', s.page,
+                            'official', st.state = 'official', 'version', v.id, 'changes', a.level_rank >= {contributes})
+                            ORDER BY st.state = 'official' DESC, lower(d.title), d.id, v.number DESC, s.page) AS sources,
+                        max(a.level_rank) AS level_rank, bool_or(st.state = 'official') AS stands,
+                        bool_or(d.id = {document}) AS here
+                 FROM fact_sources s
+                 JOIN versions v ON v.company_id = s.company_id AND v.id = s.version_id
+                 JOIN version_states st ON st.company_id = v.company_id AND st.version_id = v.id
+                 JOIN documents d ON d.company_id = v.company_id AND d.id = v.document_id
+                 JOIN a ON a.folder_id = d.folder_id
+                 WHERE s.company_id = f.company_id AND s.fact_id = f.id
+                   AND d.trashed_at IS NULL AND st.trashed_at IS NULL
+                   AND (st.state = 'official' OR a.level_rank >= {contributes})
+                   AND (at.end_of_day IS NULL OR s.added_at < at.end_of_day)
+             ) s
+             WHERE s.sources IS NOT NULL AND f.emptied_at IS NULL AND ({document}::text IS NULL OR s.here)
+               AND CASE WHEN at.end_of_day IS NULL THEN f.held_until IS NULL OR {closed}
+                        ELSE f.recorded_at < at.end_of_day AND (f.held_until IS NULL OR f.held_until >= at.end_of_day) END
+             ORDER BY lower(f.name), f.valid_from NULLS FIRST, f.recorded_at, f.id
+             LIMIT {most}"
+        )
+        .select_as::<FactRow>()
+        .await
+    }
+
     /// At most 20 Documents the person can open, other than `document`,
     /// whose title or reference holds `text`: those that start with it first
     /// (W9.2, D-166).
@@ -551,6 +641,42 @@ impl Gate {
         .select_as::<Listed>()
         .await
     }
+}
+
+/// Whose Facts are asked for.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Whose<'a> {
+    Record(To, Ulid),
+    /// Those a Version of this Document says.
+    Document(Ulid),
+    /// Those with these words, or about one of these Contacts (W11.4).
+    Naming(&'a str, &'a str),
+    One(Ulid),
+}
+
+/// A Fact as the database gives it ([`Gate::facts`]).
+#[derive(Debug, db::FromRow)]
+pub(crate) struct FactRow {
+    pub id: Ulid,
+    pub to: String,
+    pub record_id: Ulid,
+    pub record: String,
+    pub record_deleted: bool,
+    pub name: String,
+    pub kind: String,
+    pub value: String,
+    pub currency: Option<String>,
+    pub unit: Option<String>,
+    pub valid_from: Option<Date>,
+    pub valid_until: Option<Date>,
+    pub beside_others: bool,
+    pub recorded_by: String,
+    pub recorded_at: String,
+    pub held_until: Option<String>,
+    pub closed_as: Option<String>,
+    pub sources: String,
+    pub level_rank: i16,
+    pub stands: bool,
 }
 
 /// How many Documents of a type are linked to a Contact or Project, for one

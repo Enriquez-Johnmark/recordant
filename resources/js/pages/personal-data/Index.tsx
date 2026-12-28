@@ -20,6 +20,7 @@ import CompanyLayout from '@/layouts/CompanyLayout';
 import { fileName } from '@/lib/activity';
 import { companyHeaders } from '@/lib/company';
 import { kindLabel } from '@/lib/contacts';
+import { closedLine, type Fact, pageLine, periodLine, valueLine } from '@/lib/facts';
 import { formatDate } from '@/lib/format';
 import { erasable, type Found, foundLine, type FoundEntry, moreLine, reportRefusal } from '@/lib/personal-data';
 import { save } from '@/lib/save';
@@ -103,6 +104,7 @@ export default function Index({ most, most_names, most_at_once }: Props) {
                         <Report names={asked} />
                     </div>
                     <Records found={found} />
+                    {found.facts.length > 0 && <Facts key={`facts ${asked}`} facts={found.facts} onErased={() => find(asked)} />}
                     {found.entries.length > 0 && <Entries key={asked} entries={found.entries} most={most_at_once} onErased={() => find(asked)} />}
                 </section>
             )}
@@ -115,6 +117,7 @@ export default function Index({ most, most_names, most_at_once }: Props) {
                 <ul className="mt-3 grid max-w-prose list-disc gap-1.5 pl-5 text-sm text-muted-foreground marker:text-border">
                     <li><span className="font-medium text-foreground">Documents:</span> move each to Trash, then delete it permanently from there and choose the erasure request as the reason.</li>
                     <li><span className="font-medium text-foreground">Contacts:</span> delete the Contact, then erase it from <Link href="/contacts/deleted" className="text-foreground underline underline-offset-4">Deleted Contacts</Link>.</li>
+                    <li><span className="font-medium text-foreground">Facts:</span> find the person here, then erase each. One also goes when the last Document that says it is deleted for good.</li>
                     <li><span className="font-medium text-foreground">The Activity log:</span> find the person here, then choose the entries. The log keeps that something happened, when and by whom.</li>
                     <li>Our backups lose it within 120 days.</li>
                 </ul>
@@ -229,6 +232,66 @@ function Item({ href, name, details, times = [] }: { href: string; name: string;
             </div>
             {said(times) && <p className="text-xs text-muted-foreground tabular-nums @2xl:text-right">{said(times)}</p>}
         </li>
+    );
+}
+
+/** What Documents say of them, each of which can be erased (W14.12). */
+function Facts({ facts, onErased }: { facts: Fact[]; onErased: () => void }) {
+    const reentry = useReentry();
+    const [asking, setAsking] = useState<string | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [refusal, setRefusal] = useState<string | null>(null);
+
+    function erase(id: string) {
+        setRefusal(null);
+        router.post(`/personal-data/facts/${id}/erase`, {}, {
+            preserveState: true,
+            preserveScroll: true,
+            onStart: () => setBusy(true),
+            onFinish: () => setBusy(false),
+            onSuccess: () => {
+                setAsking(null);
+                onErased();
+            },
+            onError: (errors) => {
+                if (!reentry.askIfNeeded(errors, () => erase(id))) setRefusal('It was not erased. Try again.');
+            },
+        });
+    }
+
+    return (
+        <section aria-label="Facts" className="border-t px-5 py-4 sm:px-6">
+            <h3 className="text-sm font-semibold">Facts</h3>
+            <ul className="mt-2 grid gap-4">
+                {facts.map((fact) => (
+                    <li key={fact.id} className="grid gap-x-6 gap-y-2 text-sm @2xl:grid-cols-[minmax(0,1fr)_auto]">
+                        <div className="min-w-0">
+                            <p className="break-words"><span className="font-medium">{fact.name}:</span> {valueLine(fact)}</p>
+                            <p className="text-xs break-words text-muted-foreground tabular-nums">{[`About ${fact.about.name}`, periodLine(fact), closedLine(fact)].filter(Boolean).join(' · ')}</p>
+                            <p className="text-xs break-words text-muted-foreground">
+                                {fact.sources.map((source, place) => (
+                                    <span key={`${source.document} ${source.number} ${source.page}`}>
+                                        {place > 0 && ', '}{pageLine(source)} of <Link href={`/documents/${source.document}`} className="text-foreground underline underline-offset-4">{source.title}</Link>
+                                    </span>
+                                ))}
+                            </p>
+                        </div>
+                        {asking !== fact.id && <div><Button variant="outline" size="sm" aria-label={`Erase the Fact ${fact.name}: ${valueLine(fact)}`} onClick={() => setAsking(fact.id)}>Erase</Button></div>}
+                        {asking === fact.id && (
+                            <fieldset ref={toTheQuestion} tabIndex={-1} aria-label="Erase this Fact?" className="grid gap-3 outline-none @2xl:col-span-2">
+                                <p className="max-w-prose"><span className="font-medium">Erase this Fact?</span> Its words are gone for good, here and in the Activity log. The Documents that say it stay as they are.</p>
+                                <div className="flex flex-wrap gap-2">
+                                    <Button variant="destructive" disabled={busy} onClick={() => erase(fact.id)}>{busy ? 'Erasing…' : 'Erase Fact'}</Button>
+                                    <Button variant="ghost" disabled={busy} onClick={() => setAsking(null)}>Cancel</Button>
+                                </div>
+                                {refusal && <p role="alert" className="text-destructive">{refusal}</p>}
+                            </fieldset>
+                        )}
+                    </li>
+                ))}
+            </ul>
+            {reentry.dialog}
+        </section>
     );
 }
 

@@ -196,7 +196,7 @@ The longest chain runs through the company guard, the core model, the log writer
 |---|---|---|---|
 | **PD-01** | Go on with Laravel for Rust, or fall back to Laravel (PHP) with the same React pages (F0.9, D-122) | W0.7, then every stage | **Decided 2026-12-10: go on with Laravel for Rust (D-133).** The spike passed all six D-122 criteria on one machine; W0.3 is still repeated on separate servers (W3.5) |
 | **PD-02** | The three-step reading plan | W4.1, W4.2, W14.6 | **Decided 2026-12-22: approved (D-185).** |
-| **PD-03** | Who may use "what did our records say on a date" (F14.21, OQ-042) | W14.17 | Company admins and users with the `export` ability, because it shows later-corrected facts |
+| **PD-03** | Who may use "what did our records say on a date" (F14.21, OQ-042) | W14.17 | Company admins and users with the `export` ability, because it shows later-corrected facts. **Taken as recommended (D-222)** |
 | **PD-04** | SVG files, and Visio and draw.io diagrams | W3.4 | **Decided 2026-12-22: accepted (D-186).** |
 | **PD-05** | Does anyone besides the owner sign off the gates (OQ-036) | All gate reviews | The owner signs until told otherwise |
 | **PD-06** | The model behind AI features and the per-company cost cap (D-131) | W14.1 | Start with the current Claude Opus model; measure cost per page in W14.1 before choosing a cheaper model |
@@ -408,16 +408,16 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W14.9](#w149--e-signatures-and-signature-status) | E-signatures and signature status | F14.9, F14.13 | W2.11, RS-08 | Pending |
 | [W14.10](#w1410--document-templates) | Document templates | F14.10 | W6.2 | Done (2026-12-27) |
 | [W14.11](#w1411--copy-issued-from-company-records) | "Copy issued from [Company] records" | F14.11 | CT-04 | Pending |
-| [W14.12](#w1412--memory-schema-facts-with-two-dates-sources-and-typed-values) | Memory schema: Facts, two dates, sources, typed values | F14.14, F14.15, F14.24 | W2.2, W5.1 | Pending |
+| [W14.12](#w1412--memory-schema-facts-with-two-dates-sources-and-typed-values) | Memory schema: Facts, two dates, sources, typed values | F14.14, F14.15, F14.24 | W2.2, W5.1 | Done (2026-12-28), before its stage (D-222) |
 | [W14.13](#w1413--fact-templates-and-subjects) | Fact templates and subjects | F14.16, F14.27 | W14.12, W13.1 | Pending |
 | [W14.14](#w1414--fact-extraction) | Fact extraction | F14.17 | W14.1, W14.13 | Pending |
 | [W14.15](#w1415--fact-proposals-and-approval) | Fact proposals and approval | F14.18 | W14.14 | Pending |
-| [W14.16](#w1416--one-value-at-a-time-and-amendments) | One value at a time, and amendments | F14.19 | W14.15, W9.2 | Pending |
-| [W14.17](#w1417--fact-timeline-and-what-did-our-records-say-on) | Fact timeline and "What did our records say on…" | F14.20, F14.21 | W14.16, W14.19, PD-03 | Pending |
+| [W14.16](#w1416--one-value-at-a-time-and-amendments) | One value at a time, and amendments | F14.19 | W14.15, W9.2 | Partly done |
+| [W14.17](#w1417--fact-timeline-and-what-did-our-records-say-on) | Fact timeline and "What did our records say on…" | F14.20, F14.21 | W14.16, W14.19, PD-03 | Done (2026-12-28), before its stage (D-222) |
 | [W14.18](#w1418--search-facts-by-words-and-meaning) | Search Facts by words and meaning | F14.22 | W14.19, RS-07 | Pending |
-| [W14.19](#w1419--facts-follow-folder-access) | Facts follow Folder access | F14.23 | W14.12 | Pending |
-| [W14.20](#w1420--self-correction-when-versions-change) | Self-correction when Versions change | F14.25 | W14.15 | Pending |
-| [W14.21](#w1421--facts-leave-with-their-documents) | Facts leave with their Documents | F14.26 | W14.12, W11.3, W11.4 | Pending |
+| [W14.19](#w1419--facts-follow-folder-access) | Facts follow Folder access | F14.23 | W14.12 | Done (2026-12-28), before its stage (D-222) |
+| [W14.20](#w1420--self-correction-when-versions-change) | Self-correction when Versions change | F14.25 | W14.15 | Done (2026-12-28), before its stage (D-222) |
+| [W14.21](#w1421--facts-leave-with-their-documents) | Facts leave with their Documents | F14.26 | W14.12, W11.3, W11.4 | Done (2026-12-28), before its stage (D-222) |
 | [W14.22](#w1422--ask-your-documents) | Ask your documents | F14.12 | W14.18, W4.4 | Pending |
 
 ### Stage 15 — Platform and growth
@@ -2417,7 +2417,7 @@ Goal: AI help that stays opt-in and reviewed, Recordant Memory, and signing. All
 
 #### W14.12 — Memory schema: Facts with two dates, sources and typed values
 
-**Status:** Pending · **Features:** F14.14, F14.15, F14.24 · **Decisions:** D-038, D-130; ADR 0009 · **Depends on:** W2.2, W5.1
+**Status:** Done (2026-12-28), before its stage (D-222) · **Features:** F14.14, F14.15, F14.24 · **Decisions:** D-038, D-130, D-222; ADR 0009 · **Depends on:** W2.2, W5.1
 
 **Objective:** The tables for Recordant Memory, with the rules enforced by the database.
 
@@ -2429,9 +2429,11 @@ Goal: AI help that stays opt-in and reviewed, Recordant Memory, and signing. All
 - Company-scoped with row-level security.
 
 **Acceptance criteria**
-- [ ] Updating a Fact row's value fails in the database.
-- [ ] A Fact with no source can't be committed.
-- [ ] A source pointing at a Draft Version is refused.
+- [x] Updating a Fact row's value fails in the database (`the_database_keeps_a_fact_as_it_was_recorded`).
+- [x] A Fact with no source can't be committed (`the_database_keeps_a_fact_as_it_was_recorded`).
+- [x] A source pointing at a Draft Version is refused (`the_database_keeps_a_fact_as_it_was_recorded`).
+
+**Built:** migration 0077, `src/facts.rs`, `src/http/handlers/facts.rs`; the Facts panel of the Document page (`resources/js/components/document-facts.tsx`), a Facts page for each Contact and Project, and Facts on the Personal data page. People record them (D-222).
 
 **Tests:** database tests; isolation tests.
 
@@ -2473,25 +2475,25 @@ Goal: AI help that stays opt-in and reviewed, Recordant Memory, and signing. All
 
 #### W14.16 — One value at a time, and amendments
 
-**Status:** Pending · **Features:** F14.19 · **Decisions:** D-040, D-130 · **Depends on:** W14.15, W9.2
+**Status:** Partly done (2026-12-28), before its stage (D-222) · **Features:** F14.19 · **Decisions:** D-040, D-130, D-222 · **Depends on:** W14.15, W9.2
 
 **Scope:** single-value Facts never overlap in time (PostgreSQL exclusion constraint with `btree_gist` on the valid period); filing an amendment proposes ending the old value on its effective date and starting the new one. Every change is one of: new, restated, ended, succeeded, corrected or retracted.
 
 **Acceptance criteria**
-- [ ] Two overlapping rent values for one lease are refused by the database.
-- [ ] Filing Amendment 2 proposes the succession with the right dates.
+- [x] Two overlapping rent values for one lease are refused by the database (`the_database_keeps_a_fact_as_it_was_recorded`, `one_value_is_held_for_a_day`).
+- [ ] Filing Amendment 2 proposes the succession with the right dates. *Needs proposals (W14.15). Someone who records what the amendment says is asked what became of the earlier value, and it ends the day before (`what_a_lease_says_is_answered_for_any_day`).*
 
 **Tests:** database tests; feature tests.
 
 #### W14.17 — Fact timeline and "What did our records say on…"
 
-**Status:** Pending · **Features:** F14.20, F14.21 · **Decisions:** D-130; OQ-042 · **Depends on:** W14.16, W14.19, PD-03
+**Status:** Done (2026-12-28), before its stage (D-222) · **Features:** F14.20, F14.21 · **Decisions:** D-130, D-222; OQ-042 · **Depends on:** W14.16, W14.19, PD-03
 
 **Scope:** on a Document, Contact or Project: current Facts, an "as of" date picker, and each Fact's history with sources. A known-at view showing Facts as Recordant held them on a past date, for the people PD-03 names.
 
 **Acceptance criteria**
-- [ ] The rent example in FEATURES.md answers correctly for today, for 1 June 2025, and for "what we held on" a date before a correction.
-- [ ] The known-at view is refused to users PD-03 excludes.
+- [x] The rent example in FEATURES.md answers correctly for today, for 1 June 2025, and for "what we held on" a date before a correction (`what_a_lease_says_is_answered_for_any_day`, `what_the_records_said_on_a_day_is_for_those_who_look_back`, `tests/browser/facts-flow.cjs`).
+- [x] The known-at view is refused to users PD-03 excludes (`what_the_records_said_on_a_day_is_for_those_who_look_back`).
 
 **Tests:** feature tests; time-query tests.
 
@@ -2509,34 +2511,34 @@ Goal: AI help that stays opt-in and reviewed, Recordant Memory, and signing. All
 
 #### W14.19 — Facts follow Folder access
 
-**Status:** Pending · **Features:** F14.23 · **Decisions:** D-053, D-056, D-130 · **Depends on:** W14.12
+**Status:** Done (2026-12-28), before its stage (D-222) · **Features:** F14.23 · **Decisions:** D-053, D-056, D-130, D-222 · **Depends on:** W14.12
 
 **Scope:** a Fact is shown only if the user may open the Folder of at least one of its sources, and only those sources are shown; checked inside the query under row-level security; Fact views logged like Document views.
 
 **Acceptance criteria**
-- [ ] A Fact whose only source is in a Confidential folder is invisible to everyone without that grant, in every list, count and search.
+- [x] A Fact whose only source is in a Confidential folder is invisible to everyone without that grant, in every list, count and search (`a_fact_is_known_to_whoever_can_open_a_source_and_to_nobody_else`).
 
 **Tests:** leak tests; isolation tests.
 
 #### W14.20 — Self-correction when Versions change
 
-**Status:** Pending · **Features:** F14.25 · **Decisions:** D-038, D-130 · **Depends on:** W14.15
+**Status:** Done (2026-12-28), before its stage (D-222) · **Features:** F14.25 · **Decisions:** D-038, D-130, D-222 · **Depends on:** W14.15
 
 **Scope:** when a source Version is Withdrawn or Superseded, Facts resting only on it are flagged for review; nothing changes without approval.
 
 **Acceptance criteria**
-- [ ] Withdrawing a lease's only Version flags its Facts and changes none of them.
+- [x] Withdrawing a lease's only Version flags its Facts and changes none of them (`a_fact_is_known_to_whoever_can_open_a_source_and_to_nobody_else`, `tests/browser/facts-flow.cjs`).
 
 **Tests:** feature tests.
 
 #### W14.21 — Facts leave with their Documents
 
-**Status:** Pending · **Features:** F14.26 · **Decisions:** D-130 · **Depends on:** W14.12, W11.3, W11.4
+**Status:** Done (2026-12-28), before its stage (D-222) · **Features:** F14.26 · **Decisions:** D-130, D-222 · **Depends on:** W14.12, W11.3, W11.4
 
 **Scope:** disposal and erasure also remove the text of Facts that came only from those Documents; the rows, dates and log entries stay.
 
 **Acceptance criteria**
-- [ ] After disposing a Document, its single-source Facts have no value text left, and the chain still verifies.
+- [x] After disposing a Document, its single-source Facts have no value text left, and the chain still verifies (`facts_leave_with_their_last_document`). Disposal (W11.3) deletes by the same database function.
 
 **Tests:** feature tests.
 
@@ -2966,7 +2968,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 
 **Status:** Partly done · **Starts in:** Stage 1 · **Decisions:** D-038, D-047, D-061, D-130, D-167 · **Depends on:** Q2
 
-**Done:** property tests for the four rules that are built, and four fuzz targets (`fuzz/`), run on each change to their code and every night (`.github/workflows/generated-cases.yml`). **Open:** Facts (W14.16), the purge ledger (W7.4), email (W10.4) and search query parsing (Stage 4) get theirs as they are built, and the hour for each target is counted before Gate A.
+**Done:** property tests for the five rules that are built, and four fuzz targets (`fuzz/`), run on each change to their code and every night (`.github/workflows/generated-cases.yml`). **Open:** the purge ledger (W7.4), email (W10.4) and search query parsing (Stage 4) get theirs as they are built, and the hour for each target is counted before Gate A.
 
 **Objective:** Test rules against thousands of generated cases, and test every parser of untrusted input against hostile data.
 

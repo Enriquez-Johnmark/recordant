@@ -66,6 +66,8 @@ async function session(browser, email) {
   const general = ask(`SELECT id FROM folders WHERE company_id = '${company}' AND name = 'General'`);
   const documents = (most) => ask(`SELECT id FROM documents WHERE company_id = '${company}' AND status = 'filed' AND trashed_at IS NULL
     AND NOT EXISTS (SELECT FROM versions v WHERE v.document_id = documents.id AND v.number > 1) ORDER BY random() LIMIT ${most}`).split('\n');
+  const official = (most) => ask(`SELECT d.id FROM documents d JOIN version_states s ON s.document_id = d.id AND s.state = 'official' AND s.trashed_at IS NULL
+    WHERE d.company_id = '${company}' AND d.status = 'filed' AND d.trashed_at IS NULL ORDER BY random() LIMIT ${most}`).split('\n');
   const anotherVersion = (document) => {
     const version = `01KDVV${crypto.randomBytes(10).toString('hex').toUpperCase()}`;
     ask(`BEGIN;
@@ -231,6 +233,40 @@ async function session(browser, email) {
       const [link] = ask(`SELECT id FROM document_links WHERE document_id = '${document}'`).split('\n');
       const answers = await nine((send) => send('DELETE', `/documents/${document}/links/${link}`));
       return [answers, { 'it is gone': count(`document_links WHERE id = '${link}'`) === 0, 'one is logged': logged('document.unlinked', document) === 1 }];
+    },
+    // Facts (W14.12): the first is recorded, and the others are told of it.
+    async 'nine rents recorded of one Contact'() {
+      const [document] = official(1);
+      const contact = id('CN', 12);
+      const name = `Rent ${some()}`;
+      const answers = await nine((send, i) => send('POST', `/documents/${document}/facts`, { to: 'contact', id: contact, name, kind: 'amount', value: `${i + 1}`, from: '2026-01-01' }));
+      return [answers, { 'one is recorded': count(`facts WHERE name = '${name}'`) === 1, 'and logged': count(`activity_payloads WHERE payload ->> 'name' = '${name}'`) === 1 }];
+    },
+    async 'one Fact corrected nine times'() {
+      const [document] = official(1);
+      const name = `Rent ${some()}`;
+      const said = (value) => ({ to: 'contact', id: id('CN', 12), name, kind: 'amount', value: `${value}` });
+      await done(at[0]('POST', `/documents/${document}/facts`, said(100)));
+      const fact = ask(`SELECT id FROM facts WHERE name = '${name}'`);
+      const answers = await nine((send, i) => send('POST', `/documents/${document}/facts/${fact}`, said(i + 1)));
+      return [answers, { 'one correction counts': count(`facts WHERE name = '${name}'`) === 2, 'one is held': count(`facts WHERE name = '${name}' AND held_until IS NULL`) === 1 }];
+    },
+    async 'a Fact said again while its Document is deleted for good'() {
+      const answers = [];
+      let lost = 0;
+      for (let round = 0; round < 12; round++) {
+        const [one, two] = official(2);
+        const name = `Owner ${some()}`;
+        const said = { to: 'contact', id: id('CN', 12), name, kind: 'text', value: 'R. Ang' };
+        await done(at[0]('POST', `/documents/${one}/facts`, said));
+        await done(at[0]('POST', `/documents/${one}/trash`));
+        answers.push(...await Promise.all([
+          at[0]('DELETE', `/trash/documents/${one}`, { category: 'clean_up', reason: 'made twice' }),
+          at[1]('POST', `/documents/${two}/facts`, said),
+        ]));
+        lost += Number(count(`facts f JOIN fact_sources s ON s.fact_id = f.id WHERE f.emptied_at IS NULL AND f.name = '${name}'`) !== 1);
+      }
+      return [answers, { 'what the other Document says is kept': lost === 0 }];
     },
     async 'one name given to nine Link types'() {
       const name = `Type ${some()}`;

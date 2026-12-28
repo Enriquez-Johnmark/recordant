@@ -53,6 +53,14 @@ line_items            The lines of an invoice or the like that were found on
                       the pages of a Version and that someone confirmed: one
                       row for each cell, with its line, its column and the
                       heading of that column, as they are on the page.
+facts, fact_sources   What your people recorded that a Document says of a
+                      Contact or a Project, and the Version and page that
+                      say it. It is true from valid_from until the day before
+                      valid_to. One with a time in held_until is no longer
+                      held: closed_as says why, and replaced_by what took its
+                      place. One with a time in emptied_at has lost its words,
+                      with the last Document that said it or at a person's
+                      request.
 link_types, document_links
                       Which Document belongs to which Contact or Project,
                       and how.

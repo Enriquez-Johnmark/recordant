@@ -23,6 +23,7 @@ pub mod evidence;
 pub mod export;
 pub mod exports;
 pub mod factors;
+pub mod facts;
 pub mod findings;
 pub mod fixity;
 pub mod folders;

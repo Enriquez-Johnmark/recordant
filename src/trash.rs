@@ -604,7 +604,7 @@ pub async fn delete_again(company: Ulid, item: Item, category: Category) -> lara
         tenancy::while_restoring(tx).await?;
         match item {
         // Those are `leaving::delete_again` and `personal_data::erase_again`.
-        Item::Company(_) | Item::Contact(_) | Item::Entry(_) => Ok(Err(Again::Stays)),
+        Item::Company(_) | Item::Contact(_) | Item::Entry(_) | Item::Fact(_) => Ok(Err(Again::Stays)),
         Item::Document(document) => {
             let Some(there) = db::query!(
                 tx,

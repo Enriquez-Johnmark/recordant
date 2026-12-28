@@ -4,10 +4,10 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     account, activity, auth, authenticator, company_export, company_settings, console, contacts,
-    document_types, documents, folders, home, imports, inbox, invitations, line_items, link_types,
-    links, passkeys, passwords, people, personal_data, projects, reentry, relations, roles,
-    saved_filters, scanning, search, single_sign_on, switching, templates, trash, uploads, usage,
-    verification, versions,
+    document_types, documents, facts, folders, home, imports, inbox, invitations, line_items,
+    link_types, links, passkeys, passwords, people, personal_data, projects, reentry, relations,
+    roles, saved_filters, scanning, search, single_sign_on, switching, templates, trash, uploads,
+    usage, verification, versions,
 };
 use crate::http::middleware::{
     end_long_sessions, read_only_while_leaving, refuse_other_companies_tabs, require_staff,
@@ -271,6 +271,15 @@ pub fn routes(route: &mut Router) {
                     route.post("/templates/{document}", templates::store);
                     route.delete("/documents/{document}/links/{link}", links::destroy);
 
+                    // Facts (W14.12, D-222): what a Document says of a
+                    // Contact or a Project, recorded and changed on its page.
+                    route.post("/documents/{document}/facts", facts::store);
+                    route.post("/documents/{document}/facts/{fact}", facts::update);
+                    route.post("/documents/{document}/facts/{fact}/end", facts::end);
+                    route.delete("/documents/{document}/facts/{fact}", facts::destroy);
+                    route.get("/contacts/{contact}/facts", facts::of_contact);
+                    route.get("/projects/{project}/facts", facts::of_project);
+
                     // Version states (W2.2, D-150): Manage on the Document's
                     // Folder marks a Version Official or withdraws the Official.
                     route.post("/versions/{version}/official", versions::mark_official);
@@ -391,6 +400,10 @@ pub fn routes(route: &mut Router) {
                         .post("/personal-data/download", personal_data::download)
                         .middleware(Throttle::per_minute(10).bucket("activity-export"));
                     route.post("/personal-data/erase", personal_data::erase);
+                    route.post(
+                        "/personal-data/facts/{fact}/erase",
+                        personal_data::erase_fact,
+                    );
                     route.get("/company-settings", company_settings::show);
                     route.post("/company-settings", company_settings::update);
                     route.post(

@@ -305,6 +305,36 @@ pub const LISTS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "facts",
+        &[
+            "id",
+            "contact_id",
+            "project_id",
+            "name",
+            "kind",
+            "text_value",
+            "date_value",
+            "amount_value",
+            "currency",
+            "number_value",
+            "unit",
+            "valid_from",
+            "valid_to",
+            "beside_others",
+            "recorded_by",
+            "recorded_at",
+            "held_until",
+            "closed_as",
+            "closed_by",
+            "replaced_by",
+            "emptied_at",
+        ],
+    ),
+    (
+        "fact_sources",
+        &["fact_id", "version_id", "page", "added_by", "added_at"],
+    ),
+    (
         "document_links",
         &[
             "id",
@@ -431,6 +461,13 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
              CROSS JOIN LATERAL jsonb_array_elements(f.lines -> 'rows') WITH ORDINALITY AS l (cells, line)
              CROSS JOIN LATERAL jsonb_array_elements_text(l.cells) WITH ORDINALITY AS c (cell, position)
              WHERE f.lines_state = 'confirmed' ORDER BY f.version_id, l.line, c.position) x
+         UNION ALL SELECT 'facts', row_to_json(x)::text, NULL FROM (
+             SELECT id, contact_id, project_id, name, kind, text_value, date_value, amount_value::text AS amount_value,
+                    currency, number_value::text AS number_value, unit, valid_from, valid_to, beside_others,
+                    recorded_by, recorded_at, held_until, closed_as, closed_by, replaced_by, emptied_at
+             FROM facts ORDER BY id) x
+         UNION ALL SELECT 'fact_sources', row_to_json(x)::text, NULL FROM (
+             SELECT fact_id, version_id, page, added_by, added_at FROM fact_sources ORDER BY fact_id, version_id, page) x
          UNION ALL SELECT 'document_links', row_to_json(x)::text, NULL FROM (
              SELECT id, document_id, type_id, contact_id, project_id, created_by, created_at
              FROM document_links ORDER BY id) x

@@ -25,6 +25,7 @@ use crate::activity::{self, DocumentEntry};
 use crate::activity_words::Names;
 use crate::details::{self, Changes, Details};
 use crate::document_types::{self, DocumentType};
+use crate::facts;
 use crate::findings::{self, OnDocument};
 use crate::folders;
 use crate::http::handlers::uploads::{self, Arriving};
@@ -111,6 +112,8 @@ struct Shown {
     template: bool,
     /// The number in a code and the line items on its pages (W14.5).
     found: OnDocument,
+    /// What it says of Contacts and Projects (W14.12, D-222).
+    facts: facts::OnDocument,
 }
 
 pub async fn show(
@@ -142,6 +145,7 @@ pub async fn show(
             links => shown.links,
             template => shown.template,
             found => shown.found,
+            facts => shown.facts,
             if let Some(link_types) = shown.link_types {
                 link_types => link_types,
             }
@@ -209,6 +213,7 @@ async fn read(
     Ok(Shown {
         template: false,
         found: findings::of_document(tx, document, level).await?,
+        facts: facts::of_document(tx, gate, document, level).await?,
         types: if contributes {
             Some(document_types::for_document(tx, details.type_id).await?)
         } else {

@@ -1,6 +1,7 @@
 // What the Personal data page shows (src/personal_data.rs, W11.4, D-215).
 import type { ActivityItem } from '@/lib/activity';
 import type { ContactKind } from '@/lib/contacts';
+import type { Fact } from '@/lib/facts';
 import { formatCount } from './format.ts';
 
 export type FoundDocument = { id: string; title: string; type_name: string; folder: string; opened_at: string | null; changed_at: string | null };
@@ -18,8 +19,11 @@ export type Found = {
     projects: FoundProject[];
     folders: FoundFolder[];
     members: FoundMember[];
+    /** Those that name the person, or are about a Contact that does (W14.12). */
+    facts: Fact[];
     entries: FoundEntry[];
     more_documents: boolean;
+    more_facts: boolean;
     more_entries: boolean;
 };
 
@@ -34,6 +38,7 @@ export function foundLine(found: Found, projects: { one: string; many: string })
         { count: found.projects.length, one: projects.one, many: projects.many },
         { count: found.folders.length, one: 'Folder name', many: 'Folder names' },
         { count: found.members.length, one: 'member', many: 'members' },
+        { count: found.facts.length, one: 'Fact', many: 'Facts' },
         { count: found.entries.length, one: 'log entry', many: 'log entries' },
     ].filter(({ count }) => count > 0).map(({ count, one, many }) => plural(count, one, many));
     const last = parts.pop();
@@ -41,10 +46,12 @@ export function foundLine(found: Found, projects: { one: string; many: string })
     return `Found ${parts.length > 0 ? `${parts.join(', ')} and ` : ''}${last}.`;
 }
 
+const listed = (words: string[]) => [words.slice(0, -1).join(', '), ...words.slice(-1)].filter(Boolean).join(' and ');
+
 /** What to say of a list that was cut off, or null. */
 export function moreLine(found: Found, most: number): string | null {
-    const cut = [found.more_documents ? 'Documents' : null, found.more_entries ? 'log entries' : null].filter((each) => each !== null);
-    return cut.length === 0 ? null : `There are more than ${formatCount(most)} ${cut.join(' and ')}, the most one report holds. Type more of the name to narrow it.`;
+    const cut = [found.more_documents ? 'Documents' : null, found.more_facts ? 'Facts' : null, found.more_entries ? 'log entries' : null].filter((each) => each !== null);
+    return cut.length === 0 ? null : `There are more than ${formatCount(most)} ${listed(cut)}, the most one report holds. Type more of the name to narrow it.`;
 }
 
 /** Those of the first `most` entries whose details can still be erased. */

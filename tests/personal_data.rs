@@ -41,6 +41,7 @@ const STAY: &[&str] = &[
     "company.restored_from_backup",
     "company.sign_in_changed",
     "contacts.imported",
+    "facts.viewed",
     "folder.admin_added_themselves",
     "folder.confidential_changed",
     "folder.grant_changed",

@@ -84,6 +84,9 @@ CRITICAL = {
     "src/http/handlers/imports.rs": 95.0,
     "src/single_sign_on.rs": 95.0,
     "src/http/handlers/single_sign_on.rs": 95.0,
+    # What Documents say of a Contact or a Project (W14.12).
+    "src/facts.rs": 95.0,
+    "src/http/handlers/facts.rs": 95.0,
     "src/jobs/check_files.rs": 95.0,
     # The uncovered lines map errors from the TOTP and QR libraries that
     # cannot be triggered from outside; corrupt secrets are tested.

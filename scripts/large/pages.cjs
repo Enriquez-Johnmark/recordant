@@ -64,6 +64,10 @@ const everyone = (folder, document, rare) => [
   ['/projects', 'Works at Lot'],
   ['/projects?q=P-12&status=active', 'Works at Lot 12'],
   [`/projects/${id('PR', 7)}`, 'Works at Lot 7'],
+  // 1,000 Facts of one Contact and of one Project (W14.12).
+  [`/contacts/${id('CN', 5)}/facts`, 'Rent of unit'],
+  [`/contacts/${id('CN', 5)}/facts?on=2012-03-04`, 'Rent of unit'],
+  [`/projects/${id('PR', 5)}/facts?on=2012-03-04`, 'Rent of unit'],
   [`/projects/${id('PR', 5)}`, '"link_types":"'],
   // A hundred templates among them (W14.10).
   ['/templates', '"asks_contact":true'],

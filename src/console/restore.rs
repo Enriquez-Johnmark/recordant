@@ -190,7 +190,7 @@ async fn one(
             continue;
         }
         let again = match deletion.item {
-            Item::Contact(_) | Item::Entry(_) => {
+            Item::Contact(_) | Item::Entry(_) | Item::Fact(_) => {
                 personal_data::erase_again(id, deletion.item).await?
             }
             _ => trash::delete_again(id, deletion.item, deletion.category).await?,

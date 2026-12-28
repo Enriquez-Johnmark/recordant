@@ -829,6 +829,16 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
                     (SELECT max(id) FROM link_types WHERE company_id = '{a}'),
                     (SELECT max(id) FROM contacts WHERE company_id = '{a}'), {maria}"
         ),
+        // What a Document says of a Contact (W14.12).
+        format!(
+            "WITH said AS (INSERT INTO facts (company_id, id, contact_id, name, kind, text_value, recorded_by, source_version_id, source_page)
+                 SELECT '{a}', '{link}', max(id), 'Owner', 'text', 'R. Ang', {maria},
+                        (SELECT max(version_id) FROM version_states WHERE company_id = '{a}' AND state = 'official'), 1
+                 FROM contacts WHERE company_id = '{a}'
+                 RETURNING company_id, id, source_version_id)
+             INSERT INTO fact_sources (company_id, fact_id, version_id, page, added_by)
+             SELECT company_id, id, source_version_id, 1, {maria} FROM said"
+        ),
         format!(
             "INSERT INTO document_relations (company_id, id, kind, from_id, to_id, created_by)
              SELECT '{a}', '{link}', 'amends', min(id), max(id), {maria} FROM documents WHERE company_id = '{a}'"

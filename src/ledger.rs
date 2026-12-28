@@ -35,6 +35,8 @@ pub enum Item {
     Contact(Ulid),
     /// The details of one Activity log entry, which stays.
     Entry(Ulid),
+    /// A Fact that was erased (W14.12, D-222).
+    Fact(Ulid),
 }
 
 impl Item {
@@ -47,6 +49,7 @@ impl Item {
             Self::Company(id) => ("company", id),
             Self::Contact(id) => ("contact", id),
             Self::Entry(id) => ("entry", id),
+            Self::Fact(id) => ("fact", id),
         }
     }
 
@@ -58,6 +61,7 @@ impl Item {
             "company" => Some(Self::Company(id)),
             "contact" => Some(Self::Contact(id)),
             "entry" => Some(Self::Entry(id)),
+            "fact" => Some(Self::Fact(id)),
             _ => None,
         }
     }

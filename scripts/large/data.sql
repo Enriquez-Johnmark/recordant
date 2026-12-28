@@ -199,6 +199,21 @@ BEGIN
            CASE WHEN of = 2 THEN pg_temp.made('PR', base + 5) END, first_user + 1
     FROM generate_series(1, many, 20) n, generate_series(1, 2) of, link_types t
     WHERE t.company_id = company AND t.name = 'Contract of';
+    -- One in five says what its Contact's rent is that month (W14.12), and one Contact and one Project have 1,000 besides.
+    INSERT INTO facts (company_id, id, contact_id, name, kind, amount_value, currency, valid_from, valid_to, recorded_by, source_version_id, source_page)
+    SELECT company, pg_temp.made('FA', base + n), pg_temp.made('CN', base + 1 + pg_temp.one_of(n, contacts, 10)), 'Rent of lot ' || n, 'amount',
+           50000 + n, 'PHP', '2026-01-01', '2026-02-01', first_user + 1, s.version_id, 1
+    FROM generate_series(1, many, 5) n
+    JOIN documents d ON d.company_id = company AND d.id = pg_temp.made('DC', base + n) AND d.trashed_at IS NULL
+    JOIN version_states s ON s.company_id = company AND s.document_id = d.id AND s.state = 'official' AND s.trashed_at IS NULL;
+    INSERT INTO facts (company_id, id, contact_id, project_id, name, kind, amount_value, currency, valid_from, valid_to, recorded_by, source_version_id, source_page)
+    SELECT company, pg_temp.made('FB', base + n), CASE WHEN n % 2 = 0 THEN pg_temp.made('CN', base + 5) END, CASE WHEN n % 2 = 1 THEN pg_temp.made('PR', base + 5) END,
+           'Rent of unit ' || n / 200, 'amount', 50000 + n, 'PHP', DATE '2010-01-01' + (n % 200) / 2 * 30, DATE '2010-01-01' + (n % 200) / 2 * 30 + 30, first_user + 1, s.version_id, 1
+    FROM generate_series(1, least(many, 2000)) n
+    JOIN documents d ON d.company_id = company AND d.id = pg_temp.made('DC', base + n) AND d.trashed_at IS NULL
+    JOIN version_states s ON s.company_id = company AND s.document_id = d.id AND s.state = 'official' AND s.trashed_at IS NULL;
+    INSERT INTO fact_sources (company_id, fact_id, version_id, page, added_by)
+    SELECT f.company_id, f.id, f.source_version_id, 1, first_user + 1 FROM facts f WHERE f.company_id = company;
     -- Those of a type that asks for a day have one (W9.7).
     UPDATE documents d SET type_details = jsonb_build_object(f.id, (DATE '2025-01-01' + pg_temp.one_of(length(d.title) * 7919 + ascii(right(d.title, 1)), 700)::int)::text)
     FROM (SELECT DISTINCT ON (type_id) type_id, id FROM document_type_fields WHERE company_id = company AND kind = 'date' ORDER BY type_id, position) f

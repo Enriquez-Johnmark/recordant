@@ -1082,6 +1082,25 @@ pub async fn finished(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Resu
     rows.iter().map(|row| row.try_get("version_id")).collect()
 }
 
+/// How many pages the file of `version` has; none while nobody has counted
+/// them. Check first that the person may open it.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn page_count(
+    tx: &mut Transaction<'_>,
+    version: Ulid,
+) -> laravel::Result<Option<i32>> {
+    let pages: Option<Option<i32>> = db::query!(
+        tx,
+        "SELECT pages FROM version_texts WHERE version_id = {version}"
+    )
+    .scalar()
+    .await?;
+    Ok(pages.flatten())
+}
+
 /// Below this, in hundredths, the reader was so unsure of a page that many
 /// of its words are wrong or missing. Measured in D-211: it is 98 or more of
 /// a good scan, and at 92 two words in five are lost.

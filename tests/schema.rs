@@ -297,6 +297,10 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("document_type_folders", "DELETE,INSERT,SELECT"),
         ("document_types", "DELETE,SELECT"),
         ("documents", "INSERT,SELECT,UPDATE"),
+        // A Fact is written through the columns below and closed once; its
+        // words go with its sources (W14.12, D-222).
+        ("fact_sources", "SELECT"),
+        ("facts", "SELECT"),
         ("failed_jobs", rw),
         // What a check of a stored file found is the worker's to add, and
         // whether the admins were told is the app's (W5.3, D-196).
@@ -398,6 +402,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge document_types: DELETE,SELECT".to_owned(),
         // Permanent delete from Trash (W2.10, D-155).
         "recordant_purge documents: DELETE,SELECT".to_owned(),
+        // The words of a Fact go with its last source (W14.12).
+        "recordant_purge fact_sources: DELETE,SELECT".to_owned(),
+        "recordant_purge facts: DELETE,SELECT".to_owned(),
         // A company that left (W7.3, D-200).
         "recordant_purge fixity_checks: DELETE,SELECT".to_owned(),
         "recordant_purge fixity_notices: DELETE,SELECT".to_owned(),
@@ -577,6 +584,27 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     assert_eq!(
         import_columns,
         ["import_files.upload_id", "imports.ended_at"]
+    );
+
+    // What a Fact says is given once; only how it was closed comes later
+    // (W14.12, D-222).
+    let fact_columns = strings(
+        "SELECT privilege_type || ' ' || table_name || ': ' || string_agg(column_name, ',' ORDER BY column_name) AS v
+         FROM information_schema.column_privileges
+         WHERE grantee IN ('recordant_app', 'recordant_purge') AND table_name IN ('facts', 'fact_sources')
+           AND privilege_type IN ('INSERT', 'UPDATE')
+         GROUP BY grantee, privilege_type, table_name ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(
+        fact_columns,
+        [
+            "INSERT fact_sources: added_by,company_id,fact_id,page,version_id",
+            "INSERT facts: amount_value,beside_others,company_id,contact_id,currency,date_value,id,kind,name,number_value,project_id,recorded_by,source_page,source_version_id,text_value,unit,valid_from,valid_to",
+            // Emptied, never rewritten.
+            "UPDATE facts: amount_value,currency,date_value,emptied_at,name,number_value,source_page,source_version_id,text_value,unit",
+            "UPDATE facts: closed_as,closed_by,held_until,replaced_by",
+        ]
     );
 
     // A saved filter keeps its owner (W2.12, D-160).
@@ -1023,6 +1051,7 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             // Erasing a person's data, once the ledger has it (W11.4).
             "erase_contact(character varying)",
             "erase_details(character varying[])",
+            "erase_fact(character varying)",
             "file_is_sound(character varying,character varying)",
             "folder_access(bigint)",
             // Why someone can open a Folder, and who can (W2.9, D-154).

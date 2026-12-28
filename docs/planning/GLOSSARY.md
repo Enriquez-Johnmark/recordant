@@ -262,7 +262,7 @@ _Avoid_: Impersonation, log in as user, admin override
 ### Document memory
 
 **Fact**:
-One thing a Document says, such as "the monthly rent is ₱55,000", with when it was true, when Recordant learned it, and the Document Version and page it came from. A Fact is never edited; a change ends it and links it to its replacement.
+One thing a Document says, such as "the monthly rent is ₱55,000", with when it was true, when Recordant learned it, and the Document Version and page it came from. It is about a Contact or a Project. A Fact is never edited; a change closes it and links it to its replacement (D-222).
 _Avoid_: Field, metadata, data point
 
 **Valid time**:
@@ -272,6 +272,10 @@ _Avoid_: Effective date (as a column name), event time
 **Recorded time**:
 When Recordant held a Fact as true: from when it was recorded until it was corrected or retracted.
 _Avoid_: Upload date, system time
+
+**Take back** (a Fact):
+Say that a Fact should never have been recorded. It is held no more and nothing replaces it; admins and people with `export` still see that it was there.
+_Avoid_: Delete, remove, retract (on screens)
 
 **Fact proposal**:
 A Fact, or a change to one, waiting for a person to approve or reject it. Nothing changes until then.

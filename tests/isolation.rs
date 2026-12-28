@@ -356,6 +356,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     (
         "POST",
+        "/personal-data/facts/{fact}/erase",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
         "/personal-data/erase",
         Sweep::NoCompanyData(
             "takes entries of the log, another company's being a 404 (tests/personal_data.rs)",
@@ -569,6 +575,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     (
         "GET",
+        "/contacts/{contact}/facts",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "GET",
         "/contacts/{contact}",
         Sweep::ForeignIds,
         Some(Ability::Use),
@@ -693,6 +705,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
             "changes the signed-in company's word for Projects; takes no id (tests/projects.rs)",
         ),
         Some(Ability::Admin),
+    ),
+    (
+        "GET",
+        "/projects/{project}/facts",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
     ),
     (
         "GET",
@@ -858,6 +876,30 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     (
         "DELETE",
         "/documents/{document}/links/{link}",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/documents/{document}/facts",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/documents/{document}/facts/{fact}",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "DELETE",
+        "/documents/{document}/facts/{fact}",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/documents/{document}/facts/{fact}/end",
         Sweep::ForeignIds,
         Some(Ability::Use),
     ),
@@ -1241,6 +1283,105 @@ async fn call(
     call_as(app, &pair.both, pair.a.company, method, route, uri).await
 }
 
+/// What `call_as` sends to a Document: a function of its own, because one with
+/// every form is more than a test's stack holds.
+async fn call_on_a_document(
+    app: &Application,
+    person: &User,
+    company: Ulid,
+    session: serde_json::Value,
+    route: &str,
+    uri: &str,
+) -> TestResponse {
+    match route {
+        "/documents/{document}/move" => {
+            let general = fixtures::general(company).await.expect("a General Folder");
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("folder", general.to_string())])
+                .await
+        }
+        "/documents/{document}/related" => {
+            // One of the company's own to relate to.
+            let other: Option<Ulid> = db::query!(
+                "SELECT id FROM documents WHERE company_id = {company} AND title = 'Addendum'"
+            )
+            .scalar()
+            .await
+            .expect("the Addendum");
+            let other = other.expect("the Addendum").to_string();
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("relation", "amends"), ("other", other.as_str())])
+                .await
+        }
+        "/documents/{document}/links" => {
+            // One of the company's own to link to.
+            let contact: Option<Ulid> = db::query!(
+                "SELECT id FROM contacts WHERE company_id = {company} AND deleted_at IS NULL ORDER BY id LIMIT 1"
+            )
+            .scalar()
+            .await
+            .expect("a Contact");
+            let link_type: Option<Ulid> = db::query!(
+                "SELECT id FROM link_types WHERE company_id = {company} AND name = 'Report on'"
+            )
+            .scalar()
+            .await
+            .expect("a Link type");
+            let chosen = [contact, link_type].map(|id| id.expect("one").to_string());
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([
+                    ("to", "contact"),
+                    ("id", chosen[0].as_str()),
+                    ("link_type", chosen[1].as_str()),
+                ])
+                .await
+        }
+        "/documents/{document}/facts" | "/documents/{document}/facts/{fact}" => {
+            // Of one of the company's own.
+            let contact: Option<Ulid> = db::query!(
+                "SELECT id FROM contacts WHERE company_id = {company} AND deleted_at IS NULL ORDER BY id LIMIT 1"
+            )
+            .scalar()
+            .await
+            .expect("a Contact");
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .json(json!({ "to": "contact", "id": contact, "name": "Tenant", "kind": "text", "value": "Taken over" }))
+                .await
+        }
+        "/documents/{document}/facts/{fact}/end" => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .json(json!({ "until": "2025-01-01" }))
+                .await
+        }
+        "/documents/{document}/details" => {
+            let contract = fixtures::preset_type(company, "contract")
+                .await
+                .expect("a Contract type");
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([
+                    ("revision", "1".to_owned()),
+                    ("title", "Taken over".to_owned()),
+                    ("document_type", contract.to_string()),
+                    ("reference", "TAKEN".to_owned()),
+                ])
+                .await
+        }
+        _ => panic!("{route} has no form here"),
+    }
+}
+
 /// Call `method uri` as `person`, working in `company`.
 async fn call_as(
     app: &Application,
@@ -1447,69 +1588,16 @@ async fn call_as(
                 .form([("grantee", grantee.as_str()), ("level", "manage")])
                 .await
         }
-        ("POST", "/documents/{document}/move") => {
-            let general = fixtures::general(company).await.expect("a General Folder");
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("folder", general.to_string())])
-                .await
-        }
-        ("POST", "/documents/{document}/related") => {
-            // One of the company's own to relate to.
-            let other: Option<Ulid> = db::query!(
-                "SELECT id FROM documents WHERE company_id = {company} AND title = 'Addendum'"
-            )
-            .scalar()
-            .await
-            .expect("the Addendum");
-            let other = other.expect("the Addendum").to_string();
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("relation", "amends"), ("other", other.as_str())])
-                .await
-        }
-        ("POST", "/documents/{document}/links") => {
-            // One of the company's own to link to.
-            let contact: Option<Ulid> = db::query!(
-                "SELECT id FROM contacts WHERE company_id = {company} AND deleted_at IS NULL ORDER BY id LIMIT 1"
-            )
-            .scalar()
-            .await
-            .expect("a Contact");
-            let link_type: Option<Ulid> = db::query!(
-                "SELECT id FROM link_types WHERE company_id = {company} AND name = 'Report on'"
-            )
-            .scalar()
-            .await
-            .expect("a Link type");
-            let chosen = [contact, link_type].map(|id| id.expect("one").to_string());
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([
-                    ("to", "contact"),
-                    ("id", chosen[0].as_str()),
-                    ("link_type", chosen[1].as_str()),
-                ])
-                .await
-        }
-        ("POST", "/documents/{document}/details") => {
-            let contract = fixtures::preset_type(company, "contract")
-                .await
-                .expect("a Contract type");
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([
-                    ("revision", "1".to_owned()),
-                    ("title", "Taken over".to_owned()),
-                    ("document_type", contract.to_string()),
-                    ("reference", "TAKEN".to_owned()),
-                ])
-                .await
-        }
+        (
+            "POST",
+            "/documents/{document}/move"
+            | "/documents/{document}/related"
+            | "/documents/{document}/links"
+            | "/documents/{document}/facts"
+            | "/documents/{document}/facts/{fact}"
+            | "/documents/{document}/facts/{fact}/end"
+            | "/documents/{document}/details",
+        ) => Box::pin(call_on_a_document(app, person, company, session, route, uri)).await,
         ("POST", "/versions/{version}/official") => {
             app.post(uri)
                 .acting_as(person)
@@ -1577,7 +1665,13 @@ async fn call_as(
                 .form([("category", "clean_up"), ("reason", "Taken over")])
                 .await
         }
-        ("POST", "/personal-data" | "/personal-data/download" | "/personal-data/erase") => {
+        (
+            "POST",
+            "/personal-data"
+            | "/personal-data/download"
+            | "/personal-data/erase"
+            | "/personal-data/facts/{fact}/erase",
+        ) => {
             app.post(uri)
                 .acting_as(person)
                 .with_session(session)
@@ -1816,6 +1910,12 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
         side_ids.push(id);
         side_ids.insert(0, fixtures::role(company, "Clerk", &["use"]).await?);
         side_ids.insert(1, import_of_one(company, side.folders[1], admin).await?);
+        // What its Lease contract says of a Contact (W14.12).
+        let contact = side.contacts[0];
+        side_ids.insert(
+            2,
+            fixtures::fact(company, filed, contact, "R. Ang", admin).await?,
+        );
         ids.push(side_ids);
     }
     let b = ids.pop().expect("B's ids");
@@ -1947,6 +2047,8 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'made_from_templates', (SELECT json_agg(t ORDER BY t.upload_id) FROM upload_templates t WHERE t.company_id = {company}),
             'filters', (SELECT json_agg(f ORDER BY f.id) FROM saved_filters f WHERE f.company_id = {company}),
             'links', (SELECT json_agg(l ORDER BY l.id) FROM document_links l WHERE l.company_id = {company}),
+            'facts', (SELECT json_agg(f ORDER BY f.id) FROM facts f WHERE f.company_id = {company}),
+            'fact_sources', (SELECT json_agg(s ORDER BY s.fact_id) FROM fact_sources s WHERE s.company_id = {company}),
             'link_types', (SELECT json_agg(t ORDER BY t.id) FROM link_types t WHERE t.company_id = {company}),
             'relations', (SELECT json_agg(r ORDER BY r.id) FROM document_relations r WHERE r.company_id = {company}),
             'contacts', (SELECT json_agg(c ORDER BY c.id) FROM contacts c WHERE c.company_id = {company}),
@@ -2231,6 +2333,22 @@ const LEVELS: &[(&str, &str, Level)] = &[
         "/documents/{document}/links/{link}",
         Level::Contribute,
     ),
+    ("POST", "/documents/{document}/facts", Level::Contribute),
+    (
+        "POST",
+        "/documents/{document}/facts/{fact}",
+        Level::Contribute,
+    ),
+    (
+        "DELETE",
+        "/documents/{document}/facts/{fact}",
+        Level::Contribute,
+    ),
+    (
+        "POST",
+        "/documents/{document}/facts/{fact}/end",
+        Level::Contribute,
+    ),
     ("POST", "/documents/{document}/versions", Level::Contribute),
     ("POST", "/documents/{document}/trash", Level::Manage),
     ("POST", "/versions/{version}/official", Level::Manage),
@@ -2305,6 +2423,11 @@ const NO_LEVEL: &[(&str, &str, &str)] = &[
     ),
     (
         "POST",
+        "/personal-data/facts/{fact}/erase",
+        "an admin erases any they can open, whatever their level (tests/facts.rs)",
+    ),
+    (
+        "POST",
         "/inbox/{document}/use-existing",
         "an Inbox item is in no Folder yet, and the other Document is looked for among those the \
          person can open (tests/same_file.rs)",
@@ -2324,6 +2447,7 @@ fn is_in_a_folder(route: &str) -> bool {
         "{document}",
         "{version}",
         "{relation}",
+        "{fact}",
     ]
     .iter()
     .any(|id| route.contains(id))
@@ -2359,6 +2483,7 @@ struct Vault {
     template: Ulid,
     relation: Ulid,
     link: Ulid,
+    fact: Ulid,
     draft: Ulid,
     trashed_document: Ulid,
     trashed_version: Ulid,
@@ -2379,6 +2504,7 @@ impl Vault {
             .replace("{grant}", &self.grant.to_string())
             .replace("{relation}", &self.relation.to_string())
             .replace("{link}", &self.link.to_string())
+            .replace("{fact}", &self.fact.to_string())
             .replace("{document}", &document.to_string())
             .replace("{version}", &version.to_string())
             // The Official one, which someone with View may have.
@@ -2416,6 +2542,8 @@ async fn vault(pair: &Pair, name: &str) -> laravel::Result<Vault> {
     a_template(company, template).await?;
     let [_, relation] = related_to(company, folder, document, jose).await?;
     let [link, _] = linked(company, document, jose).await?;
+    let contact = fixtures::contact(company, "Ana Cruz", None, jose).await?;
+    let fact = fixtures::fact(company, document, contact, "Clerk", jose).await?;
     Ok(Vault {
         folder,
         grant,
@@ -2423,6 +2551,7 @@ async fn vault(pair: &Pair, name: &str) -> laravel::Result<Vault> {
         template,
         relation,
         link,
+        fact,
         draft,
         trashed_document,
         trashed_version,

@@ -13,6 +13,7 @@ use app::access::Level;
 use app::activity::{self, Access, By, Event, Grantee, Origin, RoleState, TwoStepRemoved};
 use app::contacts::{Card, ContactPerson, Kind};
 use app::details::{Change, Paper, PaperOriginal, Standard};
+use app::facts::{Did, Said, Value};
 use app::links::To;
 use app::projects::{Card as Project, Status, Word};
 use app::security;
@@ -36,8 +37,10 @@ const EMAIL: &str = "marker-email-q7@luzon.test";
 const PLACE: &str = "MARKER-PLACE-Q7";
 const KEEPER: &str = "MARKER-KEEPER-Q7";
 const REVISION: &str = "MARKER-REVISION-Q7";
-const MARKERS: [&str; 9] = [
-    TITLE, FILENAME, DETAIL, REASON, NAME, EMAIL, PLACE, KEEPER, REVISION,
+const FACT: &str = "MARKER-FACT-Q7";
+const VALUE: &str = "MARKER-VALUE-Q7";
+const MARKERS: [&str; 11] = [
+    TITLE, FILENAME, DETAIL, REASON, NAME, EMAIL, PLACE, KEEPER, REVISION, FACT, VALUE,
 ];
 
 /// How many rows of `table` hold `marker` in any column.
@@ -158,6 +161,14 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
         many: many.to_owned(),
     };
     let (old_word, new_word) = (word(NAME), word(REASON));
+    let fact = Said {
+        name: FACT.to_owned(),
+        value: Value::Text {
+            value: VALUE.to_owned(),
+        },
+        from: None,
+        until: None,
+    };
     let events = [
         Event::UploadRejected {
             upload: str::ulid(),
@@ -461,6 +472,17 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             email: EMAIL,
             role: NAME,
             by: By::Admin,
+        },
+        // What a Document says of someone (W14.12).
+        Event::VersionFact {
+            version: document,
+            number: 1,
+            did: Did::Recorded,
+            fact: document,
+            to: To::Contact,
+            other: document,
+            said: &fact,
+            page: Some(1),
         },
     ];
     tenancy::within(company, async |tx| {

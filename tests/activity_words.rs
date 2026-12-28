@@ -946,6 +946,56 @@ fn a_change_shows_the_old_and_new_values_each_in_words() {
     assert!(change("document.details_changed", Value::Null).is_empty());
 }
 
+/// W14.12: what was done to a Fact says what it said, and since when.
+#[test]
+fn what_happens_to_a_fact_is_one_plain_sentence() {
+    let did = |action: &str, values: &Value, related: Option<&str>| {
+        tell(
+            &Telling {
+                action,
+                by: &Who::System,
+                number: Some(2),
+                ip: None,
+                device: None,
+                subject: None,
+                related,
+                values,
+            },
+            &Names::default(),
+        )
+        .did
+    };
+    let rent = json!({
+        "number": 2, "fact_id": "01", "to": "contact", "other_id": "02", "name": "Monthly rent",
+        "value": { "amount": "55000.00", "currency": "PHP" }, "from": "2025-06-01", "until": null, "page": 3,
+    });
+    for (action, done, which) in [
+        ("version.fact_recorded", "recorded", ""),
+        ("version.fact_restated", "recorded again", ""),
+        ("version.fact_ended", "ended", ""),
+        ("version.fact_corrected", "corrected", "which said "),
+        ("version.fact_retracted", "took back", ""),
+    ] {
+        assert_eq!(
+            did(action, &rent, Some("Ang Realty")),
+            format!(
+                "{done} the Fact “Monthly rent” of Ang Realty, {which}PHP 55,000.00 from Jun 1, 2025, on page 3 of v2"
+            )
+        );
+        // It was erased, or its Contact is not the reader's to know.
+        assert_eq!(
+            did(action, &Value::Null, None),
+            format!("{done} a Fact in v2")
+        );
+    }
+    let owner = json!({ "name": "Owner", "value": "R. Ang", "from": null, "until": "2025-05-31", "page": null });
+    assert_eq!(
+        did("version.fact_recorded", &owner, None),
+        "recorded the Fact “Owner”, R. Ang until May 31, 2025, on v2"
+    );
+    assert_eq!(did("facts.viewed", &json!({}), None), "looked at its Facts");
+}
+
 #[test]
 fn who_did_it_is_a_member_someone_who_left_or_recordant_itself() {
     assert_eq!(

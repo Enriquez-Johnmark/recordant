@@ -116,6 +116,19 @@ pub async fn erase(
     Ok(Redirect::to("/personal-data"))
 }
 
+/// Erase one Fact that names the person (D-222).
+pub async fn erase_fact(
+    user: Authenticated<User>,
+    session: Session,
+    Params(id): Params<Ulid>,
+) -> laravel::Result<Redirect> {
+    let (company, reader) = admin(&session, user.id).await?;
+    let reentered = reentry::require(&session)?;
+    personal_data::erase_fact(&reentered, company, reader, id).await?;
+    inertia::flash("status", "Fact erased for good.")?;
+    Ok(Redirect::to("/personal-data"))
+}
+
 /// Erase a deleted Contact for good, from the list of them.
 pub async fn erase_contact(
     user: Authenticated<User>,
