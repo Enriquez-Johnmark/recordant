@@ -51,7 +51,7 @@ fn google(id: &str, address: &str, domain: Option<&str>) -> SocialFake {
 
 /// Come back from `provider`.
 async fn arrive(app: &Application, provider: &str) -> TestResponse {
-    app.get(&format!("/auth/{provider}/callback")).await
+    app.get(format!("/auth/{provider}/callback")).await
 }
 
 /// An authenticator app whose secret the test knows, with recovery codes.
@@ -381,7 +381,7 @@ async fn only_the_providers_we_have_are_offered(app: Application) -> laravel::Re
     assert!(address.contains("prompt=select_account"), "{address}");
     for other in ["github", "other"] {
         for step in ["redirect", "callback"] {
-            app.get(&format!("/auth/{other}/{step}"))
+            app.get(format!("/auth/{other}/{step}"))
                 .await
                 .assert_not_found();
         }
@@ -397,7 +397,7 @@ async fn without_a_client_nothing_is_offered(app: Application) -> laravel::Resul
     let page = app.get("/login").await;
     page.assert_inertia().equals("providers", json!([]));
     for step in ["redirect", "callback"] {
-        app.get(&format!("/auth/google/{step}"))
+        app.get(format!("/auth/google/{step}"))
             .await
             .assert_not_found();
     }
@@ -503,7 +503,7 @@ async fn it_holds_for_those_already_signed_in(app: Application) -> laravel::Resu
             "toast",
             format!("{why} You're now in {}.", office.pair.b.name),
         );
-    app.get(&switch(a))
+    app.get(switch(a))
         .with_cookies_from(&hers)
         .await
         .assert_inertia()
@@ -718,7 +718,7 @@ async fn we_lift_it_for_an_admin_who_cannot_get_in(app: Application) -> laravel:
             .select()
             .await?;
         rows.iter()
-            .map(|row| Ok(row.try_get::<Ulid>("id")?))
+            .map(|row| row.try_get::<Ulid>("id"))
             .collect::<laravel::Result<Vec<_>>>()
     };
     assert_eq!(required().await?.len(), 2);
