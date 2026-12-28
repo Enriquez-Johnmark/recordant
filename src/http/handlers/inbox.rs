@@ -430,6 +430,8 @@ pub async fn file(
             currency: form.currency.as_deref(),
             expiry_date: Some(form.expiry_date.as_deref()),
             event_date: Some(form.event_date.as_deref()),
+            // Set on the Document's page, once there is a reason to.
+            review_date: None,
             paper_original: Some(form.paper_original),
             paper_location: Some(form.paper_location.as_deref()),
             paper_keeper: Some(form.paper_keeper.as_deref()),

@@ -142,6 +142,7 @@ pub const LISTS: &[(&str, &[&str])] = &[
             "issue_statuses",
             "usually_on_paper",
             "usually_expires",
+            "remind_days",
             "default_folder_id",
             "retired_at",
             "created_by",
@@ -262,6 +263,7 @@ pub const LISTS: &[(&str, &[&str])] = &[
             "currency",
             "expiry_date",
             "event_date",
+            "review_date",
             "type_details",
             "sensitivity",
             "paper_original",
@@ -425,7 +427,8 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
              FROM folder_grants ORDER BY id) x
          UNION ALL SELECT 'document_types', row_to_json(x)::text, NULL FROM (
              SELECT t.id, t.preset_key, t.name, t.aliases, t.default_file_as, t.default_sensitivity,
-                    t.issue_statuses, t.usually_on_paper, t.usually_expires, f.folder_id AS default_folder_id,
+                    t.issue_statuses, t.usually_on_paper, t.usually_expires, t.remind_days,
+                    f.folder_id AS default_folder_id,
                     t.retired_at, t.created_by, t.created_at, t.updated_at
              FROM document_types t
              LEFT JOIN document_type_folders f ON f.company_id = t.company_id AND f.type_id = t.id
@@ -457,7 +460,7 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
              FROM link_types ORDER BY id) x
          UNION ALL SELECT 'documents', row_to_json(x)::text, NULL FROM (
              SELECT id, title, status, folder_id, document_type_id, document_date, reference,
-                    amount::text AS amount, currency, expiry_date, event_date, type_details, sensitivity,
+                    amount::text AS amount, currency, expiry_date, event_date, review_date, type_details, sensitivity,
                     paper_original, paper_location, paper_keeper, versions_made, details_revision,
                     created_by, created_at, filed_by, filed_at, updated_at, trashed_at, trashed_by,
                     put_aside_at, put_aside_by, put_aside_for

@@ -7,7 +7,7 @@
 //! message for each value that does not fit; the database refuses anything
 //! that slips past it (database/sql/0025_document_types.sql).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use laravel::db::{self, Transaction};
 use laravel::str::{self, Ulid};
@@ -96,6 +96,9 @@ pub struct DocumentType {
     /// Hints for the person filing, which never fill anything in.
     pub usually_on_paper: bool,
     pub usually_expires: bool,
+    /// How many days before their expiry date its Documents are reminded of,
+    /// the longest first; none for never (W10.2, D-229).
+    pub remind_days: Vec<i32>,
     /// The preset it is, which never changes; none for an added type.
     pub preset_key: Option<String>,
     pub retired: bool,
@@ -114,6 +117,8 @@ struct TypeRow {
     issue_statuses: Vec<String>,
     usually_on_paper: bool,
     usually_expires: bool,
+    #[db(json)]
+    remind_days: Vec<i32>,
     preset_key: Option<String>,
     retired: bool,
 }
@@ -146,7 +151,8 @@ async fn load(tx: &mut Transaction<'_>, only: Option<Ulid>) -> laravel::Result<V
     let types = db::query!(
         tx,
         "SELECT t.id, t.name, to_jsonb(t.aliases) AS aliases, t.default_file_as, t.default_sensitivity,
-                to_jsonb(t.issue_statuses) AS issue_statuses, t.usually_on_paper, t.usually_expires, t.preset_key,
+                to_jsonb(t.issue_statuses) AS issue_statuses, t.usually_on_paper, t.usually_expires,
+                to_jsonb(t.remind_days) AS remind_days, t.preset_key,
                 t.retired_at IS NOT NULL AS retired
          FROM document_types t
          WHERE t.id = coalesce({only}, t.id)
@@ -189,6 +195,7 @@ async fn load(tx: &mut Transaction<'_>, only: Option<Ulid>) -> laravel::Result<V
             issue_statuses: row.issue_statuses,
             usually_on_paper: row.usually_on_paper,
             usually_expires: row.usually_expires,
+            remind_days: row.remind_days,
             preset_key: row.preset_key,
             retired: row.retired,
         })
@@ -468,6 +475,7 @@ pub struct Settings {
     pub issue_statuses: Vec<String>,
     pub usually_on_paper: bool,
     pub usually_expires: bool,
+    pub remind_days: Vec<i32>,
 }
 
 /// What a company admin sets on a field: its label, and a choice's options
@@ -481,6 +489,7 @@ pub struct FieldSettings {
 const MOST_ALIASES: usize = 10;
 const MOST_OPTIONS: usize = 50;
 const MOST_STATUSES: usize = 20;
+const MOST_REMINDERS: usize = 3;
 const LONGEST_NAME: usize = 100;
 
 pub const NAME_TAKEN: &str = "Another Document type already uses one of these names.";
@@ -504,6 +513,7 @@ impl DocumentType {
             issue_statuses: self.issue_statuses.clone(),
             usually_on_paper: self.usually_on_paper,
             usually_expires: self.usually_expires,
+            remind_days: self.remind_days.clone(),
         }
     }
 }
@@ -534,6 +544,33 @@ fn repeated(items: &[String]) -> Option<&String> {
             .any(|earlier| earlier.to_lowercase() == item.to_lowercase())
             .then_some(item)
     })
+}
+
+/// How many days before the expiry date to remind, as typed: up to three
+/// times, the longest first.
+///
+/// # Errors
+///
+/// Returns a message under `remind_days` for more than three, or for one
+/// that is not a number of days up to a year.
+pub fn remind_days(typed: &[String]) -> Result<Vec<i32>, InvalidInput> {
+    let days: Option<BTreeSet<i32>> = tidy(typed)
+        .iter()
+        .map(|days| days.parse().ok().filter(|days| (0..=365).contains(days)))
+        .collect();
+    match days {
+        Some(days) if days.len() <= MOST_REMINDERS => Ok(days.into_iter().rev().collect()),
+        days => {
+            let mut errors = InvalidInput::new();
+            let wrong = if days.is_some() {
+                "Remind at most three times."
+            } else {
+                "Enter days as whole numbers from 0 to 365, such as 60, 30, 7."
+            };
+            errors.add("remind_days", wrong);
+            Err(errors)
+        }
+    }
 }
 
 /// A type's settings as typed into the form, tidied, or what to tell the
@@ -736,17 +773,19 @@ fn translate(error: laravel::Error) -> laravel::Error {
 pub async fn create(company: Ulid, actor: i64, settings: &Settings) -> laravel::Result<Ulid> {
     let id = str::ulid();
     let (aliases, statuses) = (json!(settings.aliases), json!(settings.issue_statuses));
+    let days = json!(settings.remind_days);
     tenancy::within(company, async |tx| {
         refuse_clashes(tx, None, settings).await?;
         db::query!(
             tx,
             "INSERT INTO document_types (company_id, id, name, aliases, default_file_as, default_sensitivity,
-                                         issue_statuses, usually_on_paper, usually_expires, created_by)
+                                         issue_statuses, usually_on_paper, usually_expires, remind_days, created_by)
              VALUES ({company}, {id}, {settings.name},
                      ARRAY(SELECT jsonb_array_elements_text({aliases}::jsonb)),
                      {settings.default_file_as}, {settings.default_sensitivity},
                      ARRAY(SELECT jsonb_array_elements_text({statuses}::jsonb)),
-                     {settings.usually_on_paper}, {settings.usually_expires}, {actor})"
+                     {settings.usually_on_paper}, {settings.usually_expires},
+                     ARRAY(SELECT days::int FROM jsonb_array_elements_text({days}::jsonb) days), {actor})"
         )
         .insert()
         .await?;
@@ -776,6 +815,7 @@ pub async fn update(
     settings: &Settings,
 ) -> laravel::Result<()> {
     let (aliases, statuses) = (json!(settings.aliases), json!(settings.issue_statuses));
+    let days = json!(settings.remind_days);
     tenancy::within(company, async |tx| {
         let old = one(tx, id).await?.settings();
         if old == *settings {
@@ -790,7 +830,9 @@ pub async fn update(
                  default_sensitivity = {settings.default_sensitivity},
                  issue_statuses = ARRAY(SELECT jsonb_array_elements_text({statuses}::jsonb)),
                  usually_on_paper = {settings.usually_on_paper},
-                 usually_expires = {settings.usually_expires}, updated_at = now()
+                 usually_expires = {settings.usually_expires},
+                 remind_days = ARRAY(SELECT days::int FROM jsonb_array_elements_text({days}::jsonb) days),
+                 updated_at = now()
              WHERE id = {id}"
         )
         .update()

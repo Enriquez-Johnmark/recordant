@@ -54,6 +54,7 @@ pub mod reading;
 pub mod recovery;
 pub mod reentry;
 pub mod relations;
+pub mod reminders;
 pub mod roles;
 pub mod routes;
 pub mod saved_filters;

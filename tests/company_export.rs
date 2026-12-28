@@ -555,6 +555,7 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     // Who was told what, for 90 days; what happened is in the Activity log
     // (W10.5).
     ("notifications", &["*"]),
+    ("reminders", &["*"]),
     // The reports of imports, for whoever made them, for 90 days (W15.4). What
     // came in is in the lists.
     ("imports", &["*"]),

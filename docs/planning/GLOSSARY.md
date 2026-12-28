@@ -313,4 +313,12 @@ _Avoid_: Integrity scan, virus scan
 
 **Notification**:
 One line that tells a person what someone else did with a Document they took part in, for as long as they can open it.
-_Avoid_: Alert (what our own staff are told of the servers), reminder (before a date, W10.2)
+_Avoid_: Alert (what our own staff are told of the servers)
+
+**Reminder**:
+A notification of a date: that a Document expires, so many days before as its Document type says, or that its review date came.
+_Avoid_: Alert, deadline
+
+**Review date**:
+The day someone should look at a Document again. It says nothing about whether the Document still holds, which is the **expiry date**.
+_Avoid_: Due date, reminder date

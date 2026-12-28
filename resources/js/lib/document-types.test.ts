@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { DocumentType } from '../types.ts';
-import { aliasLabel, kindLabel, moved, resolveType, splitAliases, splitOptions } from './document-types.ts';
+import { aliasLabel, kindLabel, moved, resolveType, splitAliases, splitOptions, reminderLine } from './document-types.ts';
 
 const type = (id: string, name: string, aliases: string[] = []): DocumentType => ({
     id,
@@ -13,7 +13,7 @@ const type = (id: string, name: string, aliases: string[] = []): DocumentType =>
     default_sensitivity: null,
     issue_statuses: [],
     usually_on_paper: false,
-    usually_expires: false,
+    usually_expires: false, remind_days: [30],
     preset_key: null,
     retired: false,
     fields: [],
@@ -65,4 +65,13 @@ test('a field moves one place up or down, and not past either end', () => {
 test('each kind is named in words', () => {
     assert.equal(kindLabel('yes_no'), 'Yes or no');
     assert.equal(kindLabel('amount'), 'Amount');
+});
+
+test('a type says when it reminds', () => {
+    assert.equal(reminderLine([30]), 'Reminds 30 days before a Document expires.');
+    assert.equal(reminderLine([60, 30, 1]), 'Reminds 60, 30 and 1 days before a Document expires.');
+    assert.equal(reminderLine([1]), 'Reminds 1 day before a Document expires.');
+    assert.equal(reminderLine([30, 7, 0]), 'Reminds 30 and 7 days before and on the day a Document expires.');
+    assert.equal(reminderLine([0]), 'Reminds on the day a Document expires.');
+    assert.equal(reminderLine([]), null);
 });

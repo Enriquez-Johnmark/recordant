@@ -81,6 +81,10 @@ pub struct TypeForm {
     usually_on_paper: bool,
     #[serde(default)]
     usually_expires: bool,
+    /// How many days before the expiry date to remind (W10.2), as typed.
+    #[serde(default)]
+    #[validate(each(max_length(1000)))]
+    remind_days: Vec<String>,
 }
 
 impl TypeForm {
@@ -93,6 +97,7 @@ impl TypeForm {
             issue_statuses: self.issue_statuses,
             usually_on_paper: self.usually_on_paper,
             usually_expires: self.usually_expires,
+            remind_days: document_types::remind_days(&self.remind_days)?,
         })?)
     }
 }

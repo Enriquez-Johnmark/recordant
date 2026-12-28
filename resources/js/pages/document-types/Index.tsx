@@ -20,7 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import CompanyLayout from '@/layouts/CompanyLayout';
-import { KINDS, kindLabel, moved, splitAliases, splitOptions } from '@/lib/document-types';
+import { KINDS, kindLabel, moved, reminderLine, splitAliases, splitOptions } from '@/lib/document-types';
 import type { ListedFact } from '@/lib/facts';
 import { COMMON_STATUSES, SENSITIVITIES, sensitivityLabel } from '@/lib/sensitivity';
 import type { DocumentType, Sensitivity, Suggestion, SuggestionChoice, TypeField } from '@/types';
@@ -205,6 +205,7 @@ function settingsLines(type: DocumentType) {
         type.issue_statuses.length > 0 && `Issue statuses: ${type.issue_statuses.join(', ')}.`,
         type.usually_on_paper && 'Usually kept on paper.',
         type.usually_expires && 'Usually has an expiry date.',
+        reminderLine(type.remind_days),
     ].filter((line) => typeof line === 'string');
 }
 
@@ -392,6 +393,7 @@ function TypeForm({ url, initial, submitLabel, busyLabel, onDone }: { url: strin
         issue_statuses: initial?.issue_statuses.join('\n') ?? '',
         usually_on_paper: initial?.usually_on_paper ?? false,
         usually_expires: initial?.usually_expires ?? false,
+        remind_days: (initial?.remind_days ?? [30]).join(', '),
     });
     const input = useRef<HTMLInputElement>(null);
 
@@ -402,7 +404,7 @@ function TypeForm({ url, initial, submitLabel, busyLabel, onDone }: { url: strin
 
     function submit(event: FormEvent) {
         event.preventDefault();
-        form.transform((data) => ({ ...data, aliases: splitAliases(data.aliases), issue_statuses: splitOptions(data.issue_statuses) }));
+        form.transform((data) => ({ ...data, aliases: splitAliases(data.aliases), remind_days: splitAliases(data.remind_days), issue_statuses: splitOptions(data.issue_statuses) }));
         form.post(url, { preserveScroll: true, onSuccess: onDone });
     }
 
@@ -466,11 +468,21 @@ function TypeForm({ url, initial, submitLabel, busyLabel, onDone }: { url: strin
                 )}
             </div>
             <fieldset className="grid gap-2">
-                <legend className="mb-2 text-sm font-medium">Reminders when filing</legend>
+                <legend className="mb-2 text-sm font-medium">Hints when filing</legend>
                 <CheckLine id="type-on-paper" checked={form.data.usually_on_paper} onChange={(on) => form.setData('usually_on_paper', on)}>Usually kept on paper</CheckLine>
                 <CheckLine id="type-expires" checked={form.data.usually_expires} onChange={(on) => form.setData('usually_expires', on)}>Usually has an expiry date</CheckLine>
                 <p className="text-xs text-muted-foreground">A short hint beside the question. Filing never requires an answer.</p>
             </fieldset>
+            <div className="grid gap-1.5">
+                <Label htmlFor="type-remind">Remind before the expiry date</Label>
+                <Input id="type-remind" autoComplete="off" value={form.data.remind_days}
+                    aria-invalid={form.errors.remind_days ? true : undefined}
+                    aria-describedby={form.errors.remind_days ? undefined : 'type-remind-hint'}
+                    onChange={(e) => form.setData('remind_days', e.target.value)} />
+                {form.errors.remind_days
+                    ? <FieldError message={form.errors.remind_days} />
+                    : <p id="type-remind-hint" className="text-xs text-muted-foreground">How many days before, up to three times, separated by commas, such as 60, 30, 7. Leave it empty for no reminder.</p>}
+            </div>
             <div className="flex gap-2">
                 <Button type="submit" disabled={form.processing || form.data.name.trim() === ''}>{form.processing ? busyLabel : submitLabel}</Button>
                 <Button type="button" variant="ghost" onClick={onDone}>Cancel</Button>

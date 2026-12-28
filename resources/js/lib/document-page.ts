@@ -23,6 +23,8 @@ export type DocumentDetails = {
         amount: Amount | null;
         expiry_date: string | null;
         event_date: string | null;
+        /** The day someone should look at it again (W10.2). */
+        review_date: string | null;
         paper: { original: 'kept' | 'none' | null; location: string | null; keeper: string | null };
         sensitivity: Sensitivity | null;
     };

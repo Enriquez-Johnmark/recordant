@@ -27,7 +27,9 @@ folders               The Folders; parent_id is the Folder one is inside.
 folder_grants         Who can open which Folder: a role or a person, and the
                       level (view, contribute, manage).
 document_types, document_type_fields
-                      The types, and the details each asks for.
+                      The types, and the details each asks for. remind_days:
+                      how many days before its expiry date a Document of the
+                      type is reminded of.
 document_type_facts   The Facts each type usually says.
 sensitivity_folders   The Folder suggested for each sensitivity label.
 saved_filters         Those shared with the company. A person's own are

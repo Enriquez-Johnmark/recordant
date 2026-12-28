@@ -5,12 +5,14 @@
 //! event people are told of is told wherever it happens. A row keeps who is
 //! told of what, and no title or name: whether they may open the Document is
 //! asked each time, by [`access::notifications`], for the page, for its
-//! number in the sidebar and for the emails alike.
+//! number in the sidebar and for the emails alike. A reminder is one too
+//! ([`remind`], from `crate::reminders`).
 
 use laravel::db::{self, Transaction};
 use laravel::mail;
 use laravel::prelude::*;
 use laravel::str::{self, Ulid};
+use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
 
 use crate::access;
@@ -36,22 +38,30 @@ pub enum Kind {
     VersionAdded,
     VersionOfficial,
     VersionWithdrawn,
+    /// It expires soon (W10.2).
+    Expiry,
+    /// The day came to look at it again (W10.2).
+    Review,
 }
 
 impl Kind {
-    const ALL: [Self; 4] = [
+    const ALL: [Self; 6] = [
+        Self::Expiry,
+        Self::Review,
         Self::Filed,
         Self::VersionAdded,
         Self::VersionOfficial,
         Self::VersionWithdrawn,
     ];
 
-    const fn name(self) -> &'static str {
+    pub(crate) const fn name(self) -> &'static str {
         match self {
             Self::Filed => "filed",
             Self::VersionAdded => "version_added",
             Self::VersionOfficial => "version_official",
             Self::VersionWithdrawn => "version_withdrawn",
+            Self::Expiry => "expiry",
+            Self::Review => "review",
         }
     }
 
@@ -66,6 +76,10 @@ impl Kind {
             (Self::VersionOfficial, _) => format!("{many} Versions were marked Official"),
             (Self::VersionWithdrawn, 1) => "1 Version was withdrawn".to_owned(),
             (Self::VersionWithdrawn, _) => format!("{many} Versions were withdrawn"),
+            (Self::Expiry, 1) => "1 Document is expiring".to_owned(),
+            (Self::Expiry, _) => format!("{many} Documents are expiring"),
+            (Self::Review, 1) => "1 Document is due for review".to_owned(),
+            (Self::Review, _) => format!("{many} Documents are due for review"),
         }
     }
 }
@@ -125,6 +139,41 @@ pub(crate) async fn tell(
     Ok(())
 }
 
+/// Remind `people` of `day`, which is when `document` expires or is to be
+/// looked at again (W10.2, D-229). An earlier reminder of the same kind makes
+/// room for it.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn remind(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    kind: Kind,
+    document: Ulid,
+    day: Date,
+    people: &[i64],
+) -> laravel::Result<()> {
+    let kind = kind.name();
+    db::query!(
+        tx,
+        "DELETE FROM notifications WHERE document_id = {document} AND kind = {kind}"
+    )
+    .delete()
+    .await?;
+    for person in people {
+        let id = str::ulid();
+        db::query!(
+            tx,
+            "INSERT INTO notifications (company_id, id, user_id, kind, document_id, day)
+             VALUES ({company}, {id}, {person}, {kind}, {document}, {day})"
+        )
+        .insert()
+        .await?;
+    }
+    Ok(())
+}
+
 /// Which of a person's notifications.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Which {
@@ -144,6 +193,8 @@ pub struct Notification {
     pub title: String,
     /// The number of the Version it is about.
     pub number: Option<i32>,
+    /// The day it reminds of.
+    pub day: Option<Date>,
     pub at: String,
     /// Not shown before.
     pub new: bool,

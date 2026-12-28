@@ -142,6 +142,8 @@ impl Typed {
             currency: self.currency.as_deref(),
             expiry_date: Some(self.expiry_date.as_deref()),
             event_date: Some(self.event_date.as_deref()),
+            // Set on the Document's page, once there is a reason to.
+            review_date: None,
             sensitivity: Some(document_type.default_sensitivity),
             ..Sent::default()
         };

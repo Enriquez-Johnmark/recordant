@@ -345,10 +345,10 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
 | [W10.1](#w101--approval-chains) | Approval chains | F10.1 | W2.2, W9.8 | Pending |
-| [W10.2](#w102--reminders) | Reminders | F10.2 | W2.6, W10.5 | In progress, before its stage (D-229) |
+| [W10.2](#w102--reminders) | Reminders | F10.2 | W2.6, W10.5 | Done, before its stage (D-229) |
 | [W10.3](#w103--document-requests-and-the-missing-documents-checklist) | Document requests and the missing-documents checklist | F10.3, F10.4 | W6.4, W10.5 | Pending |
 | [W10.4](#w104--scan-to-email) | Scan-to-email | F10.5 | W3.3, CT-13 | Pending |
-| [W10.5](#w105--notifications) | Notifications | F10.6 | W9.8 | In progress, before its stage (D-228) |
+| [W10.5](#w105--notifications) | Notifications | F10.6 | W9.8 | Done, before its stage (D-228) |
 | [W10.6](#w106--comments-and-mentions) | Comments and mentions | F10.7 | W10.5 | Pending |
 | [W10.7](#w107--reports) | Reports | F10.8 | W10.3 | Pending |
 
@@ -2005,13 +2005,13 @@ Goal: approvals, reminders, document requests and scan-to-email.
 
 #### W10.2 — Reminders
 
-**Status:** In progress, before its stage · **Features:** F10.2 · **Decisions:** D-014, D-021, D-229 · **Depends on:** W2.6, W10.5
+**Status:** Done, before its stage · **Features:** F10.2 · **Decisions:** D-014, D-021, D-229 · **Depends on:** W2.6, W10.5
 
 **Scope:** review dates and expiry reminders (permits, contracts, licences) by email and in the app, with lead times per Document type.
 
 **Acceptance criteria**
-- [ ] A permit expiring in 30 days produces a reminder on the set day (time-travel test).
-- [ ] Reminders name only Documents the recipient may open.
+- [x] A permit expiring in 30 days produces a reminder on the set day (time-travel test). *`a_permit_that_expires_in_30_days_is_reminded_of_on_the_day` in `tests/reminders.rs`, by the command that runs every morning.*
+- [x] Reminders name only Documents the recipient may open. *`only_what_someone_can_open_is_named_to_them`; an email names none.*
 
 **Tests:** job tests; leak test.
 
@@ -2041,13 +2041,13 @@ Goal: approvals, reminders, document requests and scan-to-email.
 
 #### W10.5 — Notifications
 
-**Status:** In progress, before its stage · **Features:** F10.6 · **Decisions:** D-056, D-228 · **Depends on:** W9.8
+**Status:** Done, before its stage · **Features:** F10.6 · **Decisions:** D-056, D-228 · **Depends on:** W9.8
 
 **Scope:** an in-app notification centre and email digests; per-user settings; no notification names a Document the recipient can't open.
 
 **Acceptance criteria**
-- [ ] Losing access to a Folder removes its notifications from the centre.
-- [ ] Users can choose immediate, daily or no email.
+- [x] Losing access to a Folder removes its notifications from the centre. *`losing_access_to_a_folder_takes_its_notifications_away` in `tests/notifications.rs`.*
+- [x] Users can choose immediate, daily or no email. *`each_person_chooses_when_to_have_them_by_email`.*
 
 **Tests:** feature tests; leak test.
 

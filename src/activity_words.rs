@@ -1068,7 +1068,15 @@ fn joined<'a>(items: impl Iterator<Item = &'a str>) -> Option<String> {
 }
 
 fn list(value: &Value) -> Option<String> {
-    joined(value.as_array()?.iter().filter_map(Value::as_str))
+    let items: Vec<String> = value
+        .as_array()?
+        .iter()
+        .map(|item| {
+            item.as_str()
+                .map_or_else(|| item.to_string(), str::to_owned)
+        })
+        .collect();
+    joined(items.iter().map(String::as_str))
 }
 
 fn between(label: &str, from: Option<String>, to: Option<String>) -> Vec<Changed> {
@@ -1109,6 +1117,7 @@ const VALUES: &[(&str, &str, As)] = &[
     ("amount", "Amount", As::Value),
     ("expiry_date", "Expiry date", As::Value),
     ("event_date", "Event date", As::Value),
+    ("review_date", "Review date", As::Value),
     ("paper_original", "Paper original", As::Paper),
     ("paper_location", "Where the paper is", As::Typed),
     ("paper_keeper", "Who keeps the paper", As::Typed),
@@ -1129,6 +1138,7 @@ const VALUES: &[(&str, &str, As)] = &[
     ("issue_statuses", "Issue statuses", As::List),
     ("usually_on_paper", "Usually on paper", As::Value),
     ("usually_expires", "Usually expires", As::Value),
+    ("remind_days", "Reminders, days before", As::List),
     // What a type usually says (W14.13).
     ("value_kind", "Kind of value", As::Typed),
     ("unit", "Unit", As::Typed),

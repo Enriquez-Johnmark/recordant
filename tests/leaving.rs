@@ -822,6 +822,12 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
     )
     .insert()
     .await?;
+    db::query!(
+        "INSERT INTO reminders (company_id, document_id, kind, day, days_before)
+         SELECT {a}, document_id, 'expiry', '2027-01-31', 30 FROM versions WHERE id = {version}"
+    )
+    .insert()
+    .await?;
     db::query!("INSERT INTO pages_read (company_id, month, pages) VALUES ({a}, '2026-12-01', 1)")
         .insert()
         .await?;

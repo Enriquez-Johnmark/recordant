@@ -617,6 +617,7 @@ fn yes_and_no_are_kept_as_true_and_false() {
         issue_statuses: vec![],
         usually_on_paper: false,
         usually_expires: false,
+        remind_days: vec![],
         preset_key: None,
         retired: false,
         fields: vec![field],

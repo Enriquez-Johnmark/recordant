@@ -29,7 +29,7 @@ use laravel::str::Ulid;
 use laravel::time::ToSpan;
 use laravel::time::civil::Date;
 use serde::Serialize;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use crate::activity_words::Who;
 use crate::details::{self, PaperOriginal};
@@ -37,6 +37,7 @@ use crate::document_list::{Filter, Listed, Order, Recorded, Wanted};
 use crate::links::To;
 use crate::notifications::{self, Notification, Which};
 use crate::quarantine::Held;
+use crate::reminders::Due;
 use crate::security::{self, Event, Reason};
 use crate::sensitivity::Sensitivity;
 use crate::{merges, tenancy};
@@ -788,6 +789,7 @@ pub(crate) struct DetailsRow {
     pub currency: Option<String>,
     pub expiry_date: Option<Date>,
     pub event_date: Option<Date>,
+    pub review_date: Option<Date>,
     pub paper_original: Option<PaperOriginal>,
     pub paper_location: Option<String>,
     pub paper_keeper: Option<String>,
@@ -804,7 +806,7 @@ pub(crate) async fn details(
     Ok(db::query!(
         tx,
         "SELECT title, document_type_id, reference, document_date, round(amount, 2)::text AS amount,
-                currency, expiry_date, event_date, paper_original, paper_location, paper_keeper,
+                currency, expiry_date, event_date, review_date, paper_original, paper_location, paper_keeper,
                 sensitivity, type_details, details_revision
          FROM documents
          WHERE id = {document} AND folder_id IS NOT NULL AND trashed_at IS NULL"
@@ -1269,6 +1271,88 @@ pub(crate) async fn took_part(
         .collect()
 }
 
+/// The Documents the company of the open transaction is to be reminded of on
+/// `today` (W10.2, D-229), whoever may open them: of an expiry date the
+/// nearest of the days its type says, once it came, and of a review date the
+/// day itself. What was reminded of already is left out, and so is a day more
+/// than a week past. At most `most` of them.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn reminders_due(
+    tx: &mut Transaction<'_>,
+    today: Date,
+    most: usize,
+) -> laravel::Result<Vec<Due>> {
+    let most = i64::try_from(most).unwrap_or(i64::MAX);
+    db::query!(
+        tx,
+        "SELECT c.document, c.kind, c.day, c.days_before
+         FROM (
+             SELECT d.id AS document, 'expiry' AS kind, d.expiry_date AS day,
+                    (SELECT min(before) FROM unnest(t.remind_days) before WHERE d.expiry_date - before <= {today}) AS days_before
+             FROM documents d
+             JOIN document_types t ON t.company_id = d.company_id AND t.id = d.document_type_id
+             WHERE d.status = 'filed' AND d.trashed_at IS NULL AND d.expiry_date IS NOT NULL
+             UNION ALL
+             SELECT d.id, 'review', d.review_date, 0 FROM documents d
+             WHERE d.status = 'filed' AND d.trashed_at IS NULL AND d.review_date <= {today}
+         ) c
+         LEFT JOIN reminders r ON r.document_id = c.document AND r.kind = c.kind
+         WHERE c.days_before IS NOT NULL AND c.day >= {today}::date - 7
+           AND (r.day IS DISTINCT FROM c.day OR r.days_before > c.days_before)
+         ORDER BY c.document, c.kind LIMIT {most}"
+    )
+    .select_as::<Due>()
+    .await
+}
+
+/// Who is reminded of `document`: whoever took part in it and can open it
+/// now, or, when none of them can, whoever manages its Folder (D-229).
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn to_remind(
+    tx: &mut Transaction<'_>,
+    document: Ulid,
+) -> laravel::Result<Vec<i64>> {
+    let took_part: Vec<i64> = took_part(tx, Some(document), None, None)
+        .await?
+        .into_iter()
+        .map(|(_, person)| person)
+        .collect();
+    let theirs = holding(tx, document, Some(&took_part), Level::View).await?;
+    if !theirs.is_empty() {
+        return Ok(theirs);
+    }
+    holding(tx, document, None, Level::Manage).await
+}
+
+/// Who holds `needs` on the Folder of `document`: of `among`, or of everyone
+/// who works in the company.
+async fn holding(
+    tx: &mut Transaction<'_>,
+    document: Ulid,
+    among: Option<&[i64]>,
+    needs: Level,
+) -> laravel::Result<Vec<i64>> {
+    let (among, needs) = (among.map(|people| json!(people)), needs.rank());
+    let rows = db::query!(
+        tx,
+        "SELECT m.user_id FROM documents d
+         CROSS JOIN memberships m
+         JOIN LATERAL folder_access(m.user_id) a ON a.folder_id = d.folder_id
+         WHERE d.id = {document} AND m.deactivated_at IS NULL AND a.level_rank >= {needs}
+           AND ({among}::jsonb IS NULL OR m.user_id IN (SELECT p::bigint FROM jsonb_array_elements_text({among}::jsonb) p))
+         ORDER BY m.user_id"
+    )
+    .select()
+    .await?;
+    rows.iter().map(|row| row.try_get("user_id")).collect()
+}
+
 #[derive(db::FromRow)]
 struct NotificationRow {
     id: Ulid,
@@ -1278,13 +1362,15 @@ struct NotificationRow {
     document: Ulid,
     title: String,
     number: Option<i32>,
+    day: Option<Date>,
     at: String,
     new: bool,
 }
 
 /// The newest `limit` notifications of `user` of what they can open now
 /// (W10.5, D-228). Someone with View is told what their pages show: that a
-/// Document was filed, and of the Version that is Official now (D-053).
+/// Document was filed, of its dates, and of the Version that is Official now
+/// (D-053). A reminder is of a day the Document still has (D-229).
 ///
 /// # Errors
 ///
@@ -1299,7 +1385,7 @@ pub(crate) async fn notifications(
     let all_from = Level::Contribute.rank();
     let rows = db::query!(
         tx,
-        "SELECT n.id, n.kind, n.actor_id, u.name AS actor, d.id AS document, d.title, v.number,
+        "SELECT n.id, n.kind, n.actor_id, u.name AS actor, d.id AS document, d.title, v.number, n.day,
                 to_char(n.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at,
                 n.read_at IS NULL AS new
          FROM notifications n
@@ -1312,7 +1398,8 @@ pub(crate) async fn notifications(
            AND (NOT {unread} OR n.read_at IS NULL)
            AND (NOT {to_send} OR n.emailed_at IS NULL)
            AND s.trashed_at IS NULL
-           AND (a.level_rank >= {all_from} OR n.kind = 'filed'
+           AND (n.day IS NULL OR n.day = CASE n.kind WHEN 'expiry' THEN d.expiry_date ELSE d.review_date END)
+           AND (a.level_rank >= {all_from} OR n.kind IN ('filed', 'expiry', 'review')
                 OR (n.kind = 'version_official' AND s.state = 'official'))
          ORDER BY n.created_at DESC, n.id DESC
          LIMIT {limit}"
@@ -1328,6 +1415,7 @@ pub(crate) async fn notifications(
             document: row.document,
             title: row.title,
             number: row.number,
+            day: row.day,
             at: row.at,
             new: row.new,
         })

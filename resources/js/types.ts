@@ -108,6 +108,8 @@ export type DocumentType = {
     issue_statuses: string[];
     usually_on_paper: boolean;
     usually_expires: boolean;
+    /** How many days before their expiry date its Documents are reminded of, the longest first (W10.2, D-229). */
+    remind_days: number[];
     preset_key: string | null;
     retired: boolean;
     fields: TypeField[];

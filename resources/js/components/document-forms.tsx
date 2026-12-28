@@ -42,6 +42,7 @@ function DetailsFields({ document, types, onClose, onStartAgain }: { document: D
         currency: standard.amount?.currency ?? 'PHP',
         expiry_date: standard.expiry_date ?? '',
         event_date: standard.event_date ?? '',
+        review_date: standard.review_date ?? '',
         sensitivity: standard.sensitivity ?? ('' as Sensitivity | ''),
         paper_original: standard.paper.original ?? ('' as '' | 'kept' | 'none'),
         paper_location: standard.paper.location ?? '',
@@ -95,6 +96,7 @@ function DetailsFields({ document, types, onClose, onStartAgain }: { document: D
                         </div>
                         <DateDetail id="edit-expiry-date" label="Expiry date" value={form.data.expiry_date} error={errors.expiry_date} onChange={(v) => form.setData('expiry_date', v)} />
                         <DateDetail id="edit-event-date" label="Event date" value={form.data.event_date} error={errors.event_date} onChange={(v) => form.setData('event_date', v)} />
+                        <DateDetail id="edit-review-date" label="Review date" hint="The day to look at it again. You are reminded then." value={form.data.review_date} error={errors.review_date} onChange={(v) => form.setData('review_date', v)} />
                     </div>
                     <div className="grid gap-2">
                         <Label htmlFor="edit-sensitivity">Sensitivity</Label>

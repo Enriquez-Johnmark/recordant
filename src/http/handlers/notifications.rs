@@ -6,6 +6,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
 use crate::abilities::{self, Ability};
+use crate::details;
 use crate::models::User;
 use crate::notifications::{self, Emails};
 
@@ -22,7 +23,7 @@ pub async fn show(user: Authenticated<User>, session: Session) -> laravel::Resul
     let (items, emails) = notifications::read(access.company, user.id).await?;
     Ok(inertia::render(
         "notifications/Index",
-        props! { items, emails },
+        props! { items, emails, today => details::today()? },
     ))
 }
 

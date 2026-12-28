@@ -45,6 +45,17 @@ export function splitAliases(text: string): string[] {
     return text.split(',').map((a) => a.trim()).filter((a) => a !== '');
 }
 
+/** When the Documents of a type are reminded of, from its days before the expiry date, the longest first (W10.2). */
+export function reminderLine(days: number[]): string | null {
+    const before = days.filter((d) => d > 0);
+    const listed = before.length > 1 ? `${before.slice(0, -1).join(', ')} and ${before.at(-1)}` : String(before[0]);
+    const parts = [
+        before.length > 0 && `${listed} ${listed === '1' ? 'day' : 'days'} before`,
+        days.includes(0) && 'on the day',
+    ].filter((part) => typeof part === 'string');
+    return parts.length > 0 ? `Reminds ${parts.join(' and ')} a Document expires.` : null;
+}
+
 /** A choice's options typed one per line, trimmed, blanks left out. */
 export function splitOptions(text: string): string[] {
     return text.split('\n').map((o) => o.trim()).filter((o) => o !== '');

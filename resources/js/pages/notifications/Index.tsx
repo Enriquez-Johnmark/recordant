@@ -1,5 +1,6 @@
 // The Notifications page (W10.5, D-228): what others did with the Documents
-// the person took part in, of those they can open now. Opening it is reading
+// the person took part in and which of their days came near (W10.2, D-229), of
+// those they can open now. Opening it is reading
 // it, so there is nothing to tick off; "New" stays until the next visit. The
 // empty page says the same whether there is nothing or nothing they may see
 // (D-056).
@@ -9,12 +10,12 @@ import type { FormEvent } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import CompanyLayout from '@/layouts/CompanyLayout';
-import { formatTime } from '@/lib/format';
 import { EMAILS, type Emails, happened, type Notification } from '@/lib/notifications';
 
-type Props = { items: Notification[]; emails: Emails };
+/** `today`: the day it is in Manila. */
+type Props = { items: Notification[]; emails: Emails; today: string };
 
-export default function Index({ items, emails }: Props) {
+export default function Index({ items, emails, today }: Props) {
     const flash = usePage().flash as { status?: unknown } | undefined;
     const status = typeof flash?.status === 'string' ? flash.status : null;
 
@@ -22,7 +23,7 @@ export default function Index({ items, emails }: Props) {
         <CompanyLayout>
             <Head title="Notifications" />
             <h1 className="text-2xl font-semibold tracking-tight">Notifications</h1>
-            <p className="mt-1 max-w-prose text-sm text-muted-foreground">What others did with Documents you sent, filed or added a Version to, in the last 90 days.</p>
+            <p className="mt-1 max-w-prose text-sm text-muted-foreground">What others did with Documents you sent, filed or added a Version to, and when those expire or are to be reviewed. Kept for 90 days.</p>
 
             <output aria-live="polite" className="block">
                 {status && (
@@ -37,7 +38,7 @@ export default function Index({ items, emails }: Props) {
                 <section className="mt-6 max-w-3xl rounded-lg border bg-card p-6">
                     <h2 className="text-base font-semibold">Nothing to tell you</h2>
                     <p className="mt-1 max-w-prose text-sm text-muted-foreground">
-                        When someone files a Document you sent, or adds, withdraws or marks a Version of one you took part in, it is listed here.
+                        When someone files a Document you sent, or adds, withdraws or marks a Version of one you took part in, it is listed here. So is one that expires soon.
                     </p>
                 </section>
             ) : (
@@ -48,7 +49,7 @@ export default function Index({ items, emails }: Props) {
                                 <Link href={`/documents/${item.document}`} className="min-w-0 text-sm font-medium break-words underline-offset-4 hover:underline">{item.title}</Link>
                                 {item.new && <Badge>New</Badge>}
                             </div>
-                            <p className="mt-0.5 text-sm break-words text-muted-foreground">{happened(item)}, {formatTime(item.at)}</p>
+                            <p className="mt-0.5 text-sm break-words text-muted-foreground">{happened(item, today)}</p>
                         </li>
                     ))}
                 </ol>

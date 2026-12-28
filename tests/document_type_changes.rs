@@ -217,10 +217,10 @@ async fn a_change_in_one_company_leaves_the_other_alone(app: Application) -> lar
         json!({
             "old": { "name": "Invoice (purchase)", "aliases": [], "default_file_as": "official",
                      "default_sensitivity": "confidential", "issue_statuses": [],
-                     "usually_on_paper": false, "usually_expires": false },
+                     "usually_on_paper": false, "usually_expires": false, "remind_days": [30] },
             "new": { "name": "Supplier invoice", "aliases": ["SI", "Bill"], "default_file_as": "draft",
                      "default_sensitivity": null, "issue_statuses": [],
-                     "usually_on_paper": false, "usually_expires": false },
+                     "usually_on_paper": false, "usually_expires": false, "remind_days": [] },
         })
     );
     assert!(logged(b, "document_type.changed").await?.is_empty());
@@ -317,7 +317,7 @@ async fn names_and_aliases_are_checked_with_a_message(app: Application) -> larav
             pair.both.id,
             json!({ "name": "Delivery note", "aliases": ["DN", "Packing list"], "default_file_as": "official",
                     "default_sensitivity": null, "issue_statuses": [],
-                    "usually_on_paper": false, "usually_expires": false })
+                    "usually_on_paper": false, "usually_expires": false, "remind_days": [] })
         )]
     );
     // A rename may not take another type's alias either.
@@ -778,6 +778,7 @@ async fn names_and_lists_are_tidied(_app: Application) -> laravel::Result<()> {
         issue_statuses: list(&[" For Approval", " ", "As-Built "]),
         usually_on_paper: true,
         usually_expires: false,
+        remind_days: vec![30, 7],
     })
     .map_err(laravel::Error::from)?;
     assert_eq!(settings.name, "Waybill");
@@ -790,6 +791,7 @@ async fn names_and_lists_are_tidied(_app: Application) -> laravel::Result<()> {
         Some(app::sensitivity::Sensitivity::Internal)
     );
     assert!(settings.usually_on_paper && !settings.usually_expires);
+    assert_eq!(settings.remind_days, [30, 7]);
     let field = app::document_types::field_settings(
         " Route ",
         app::document_types::Kind::Choice,

@@ -336,6 +336,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // Projects are marked deleted, as Contacts are (W6.2, D-164).
         ("projects", "INSERT,SELECT"),
         ("recovery_codes", rw),
+        // What was reminded of; the day alone moves on (W10.2).
+        ("reminders", "INSERT,SELECT"),
         // Written through the columns below, so the app never says which role
         // is a preset (W7.1, D-165).
         ("roles", "DELETE,SELECT"),
@@ -427,6 +429,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge page_texts: SELECT".to_owned(),
         "recordant_purge pages_read: DELETE,SELECT".to_owned(),
         "recordant_purge projects: DELETE,SELECT".to_owned(),
+        "recordant_purge reminders: DELETE,SELECT".to_owned(),
         "recordant_purge roles: DELETE,SELECT".to_owned(),
         "recordant_purge saved_filters: DELETE,SELECT".to_owned(),
         "recordant_purge search_counts: DELETE,SELECT".to_owned(),
@@ -811,6 +814,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "document_types.id: INSERT",
             "document_types.issue_statuses: INSERT,UPDATE",
             "document_types.name: INSERT,UPDATE",
+            "document_types.remind_days: INSERT,UPDATE",
             "document_types.retired_at: UPDATE",
             "document_types.updated_at: UPDATE",
             "document_types.usually_expires: INSERT,UPDATE",

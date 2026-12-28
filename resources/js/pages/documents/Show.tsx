@@ -311,6 +311,7 @@ function Details({ document, found }: { document: DocumentDetails; found: FoundR
         { label: 'Amount', value: standard.amount && formatAmount(standard.amount.amount, standard.amount.currency) },
         { label: 'Expiry date', value: standard.expiry_date && formatDay(standard.expiry_date) },
         { label: 'Event date', value: standard.event_date && formatDay(standard.event_date) },
+        { label: 'Review date', value: standard.review_date && formatDay(standard.review_date) },
         ...document.fields.map((field) => ({
             label: field.label,
             // A field's own kind says what its value is: text is shown as typed.

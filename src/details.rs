@@ -77,6 +77,8 @@ pub struct Standard {
     pub amount: Option<Amount>,
     pub expiry_date: Option<Date>,
     pub event_date: Option<Date>,
+    /// The day someone should look at it again (W10.2, D-229).
+    pub review_date: Option<Date>,
     /// The paper original and the sensitivity label (W2.6, D-157).
     pub paper: Paper,
     pub sensitivity: Option<Sensitivity>,
@@ -93,6 +95,7 @@ pub struct Sent<'a> {
     pub currency: Option<&'a str>,
     pub expiry_date: Option<Option<&'a str>>,
     pub event_date: Option<Option<&'a str>>,
+    pub review_date: Option<Option<&'a str>>,
     pub paper_original: Option<Option<PaperOriginal>>,
     pub paper_location: Option<Option<&'a str>>,
     pub paper_keeper: Option<Option<&'a str>>,
@@ -144,6 +147,13 @@ impl Standard {
                 "event date",
                 self.event_date,
                 sent.event_date,
+                errors,
+            ),
+            review_date: date(
+                "review_date",
+                "review date",
+                self.review_date,
+                sent.review_date,
                 errors,
             ),
             paper: self.paper.with(sent, errors),
@@ -269,6 +279,8 @@ pub struct Changes {
     expiry_date: Sometimes<Option<String>>,
     #[validate(max_length(30))]
     event_date: Sometimes<Option<String>>,
+    #[validate(max_length(30))]
+    review_date: Sometimes<Option<String>>,
     paper_original: Sometimes<Option<PaperOriginal>>,
     #[validate(max_length(255))]
     paper_location: Sometimes<Option<String>>,
@@ -297,6 +309,7 @@ impl Changes {
             currency: self.currency.as_deref(),
             expiry_date: sent(&self.expiry_date),
             event_date: sent(&self.event_date),
+            review_date: sent(&self.review_date),
             paper_original: self.paper_original.present().copied(),
             paper_location: sent(&self.paper_location),
             paper_keeper: sent(&self.paper_keeper),
@@ -341,6 +354,11 @@ impl Change {
             json!(new.expiry_date),
         );
         change.note("event_date", json!(old.event_date), json!(new.event_date));
+        change.note(
+            "review_date",
+            json!(old.review_date),
+            json!(new.review_date),
+        );
         change.note(
             "paper_original",
             json!(old.paper.original),
@@ -498,6 +516,7 @@ async fn held(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<(Held
                 .map(|(amount, currency)| Amount { amount, currency }),
             expiry_date: row.expiry_date,
             event_date: row.event_date,
+            review_date: row.review_date,
             paper: Paper {
                 original: row.paper_original,
                 location: row.paper_location,
@@ -599,7 +618,7 @@ async fn save(tx: &mut Transaction<'_>, document: Ulid, held: &Held) -> laravel:
              type_details = {values}::jsonb, reference = {standard.reference},
              document_date = {standard.document_date}, amount = {amount}::text::numeric,
              currency = {currency}, expiry_date = {standard.expiry_date},
-             event_date = {standard.event_date}, paper_original = {paper.original},
+             event_date = {standard.event_date}, review_date = {standard.review_date}, paper_original = {paper.original},
              paper_location = {paper.location}, paper_keeper = {paper.keeper},
              sensitivity = {standard.sensitivity}, updated_at = now()
          WHERE id = {document}"
