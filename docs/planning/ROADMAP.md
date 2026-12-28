@@ -357,7 +357,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
 | [W11.1](#w111--retention-rules-and-schedules) | Retention rules and schedules | F11.1, F11.8 | W9.8, CT-03, CT-04 | Pending |
-| [W11.2](#w112--legal-hold) | Legal hold | F11.2 | W11.1 | Pending |
+| [W11.2](#w112--legal-hold) | Legal hold | F11.2 | W11.1 | In progress |
 | [W11.3](#w113--disposal-log-and-certified-deletion) | Disposal log and certified deletion | F11.3 | W11.1, W7.4 | Pending |
 | [W11.4](#w114--data-subject-tools) | Data-subject tools | F11.4 | W4.4, W5.1 | Done (2026-12-27) |
 | [W11.5](#w115--evidence-pack) | Evidence pack | F11.5 | W5.3, W5.4 | In progress (waits for the lawyer, CT-04) |
@@ -2099,7 +2099,7 @@ Goal: retention, legal hold, disposal and evidence. Starts only after the lawyer
 
 #### W11.2 — Legal hold
 
-**Status:** Pending · **Features:** F11.2 · **Decisions:** D-033, D-073 · **Depends on:** W11.1
+**Status:** In progress (cloud-1, issue #70), before its stage and without waiting for W11.1: a hold needs no retention period · **Features:** F11.2 · **Decisions:** D-033, D-073, D-235 · **Depends on:** W11.1
 
 **Scope:** holds on Documents, Folders, Contacts or Projects; a hold blocks deletion and disposal; governance-mode object lock on held Original files.
 
