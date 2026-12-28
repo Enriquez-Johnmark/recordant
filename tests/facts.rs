@@ -1403,6 +1403,34 @@ async fn one_that_names_a_person_is_found_and_erased(app: Application) -> larave
     );
     assert_eq!(holding(a, "Juan dela Cruz").await?, 0);
     assert!(chain::check(a, &BTreeSet::new()).await?.broken.is_none());
+
+    // More of them than one report holds, and the file says so.
+    let shop = fixtures::contact(a, "Santos Hardware", None, jose.id).await?;
+    let first = fixtures::fact(a, deed, shop, "Juan dela Cruz", jose.id).await?;
+    db::query!(
+        "INSERT INTO facts (company_id, id, contact_id, name, kind, text_value, recorded_by, source_version_id, source_page, beside_others)
+         SELECT company_id, '01JZ' || lpad(n::text, 22, '0'), contact_id, name, kind, text_value, recorded_by, source_version_id, source_page, true
+         FROM facts, generate_series(1, 2000) n WHERE id = {first}"
+    )
+    .insert()
+    .await?;
+    db::query!(
+        "INSERT INTO fact_sources (company_id, fact_id, version_id, page, added_by)
+         SELECT company_id, id, source_version_id, source_page, recorded_by FROM facts
+         WHERE company_id = {a} AND id LIKE '01JZ%' AND contact_id = {shop} AND id <> {first}"
+    )
+    .insert()
+    .await?;
+    let file = app
+        .post("/personal-data/download")
+        .acting_as(maria)
+        .with_session(json!({ "company_id": a.to_string(), "reentry.confirmed_at": laravel::now().timestamp().as_second() }))
+        .json(json!({ "names": "Juan dela Cruz" }))
+        .await;
+    file.assert_ok();
+    let text = file.text();
+    let last = text.lines().last().unwrap_or_default();
+    assert!(last.starts_with(r#""There is more"#), "{last}");
     Ok(())
 }
 
@@ -1418,7 +1446,7 @@ async fn key_named(company: Ulid, name: &str) -> laravel::Result<Ulid> {
 async fn an_erased_contact_takes_what_is_said_of_it_along(app: Application) -> laravel::Result<()> {
     let office = office().await?;
     let (a, jose, maria) = (office.pair.a.company, &office.jose, &office.pair.both);
-    let _queue = queue::fake();
+    let queue = queue::fake();
     let (deed, _) = official(a, office.contracts, "Deed", jose.id).await?;
     let ang = fixtures::contact(a, "R. Ang", None, jose.id).await?;
     let cruz = fixtures::contact(a, "Cruz", None, jose.id).await?;
@@ -1448,6 +1476,7 @@ async fn an_erased_contact_takes_what_is_said_of_it_along(app: Application) -> l
         .update()
         .await?;
     personal_data::erase_contact(&reentered(), a, maria.id, ang).await?;
+    queue.assert_pushed::<ClearExports>();
     assert_eq!(
         left(a).await?,
         [
