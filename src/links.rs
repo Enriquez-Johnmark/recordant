@@ -453,10 +453,7 @@ pub(crate) async fn asked_with(
         id: contact.or(project),
         link_type: Some(link_type),
     };
-    Ok(fitting(tx, &link).await?.ok().map(|(_, record)| Chosen {
-        id: Some(record.to_string()),
-        ..link
-    }))
+    Ok(fitting(tx, &link).await?.is_ok().then_some(link))
 }
 
 /// Link `document` as `chosen` says, unless it is linked so already.

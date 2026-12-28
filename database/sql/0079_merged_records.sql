@@ -4,7 +4,7 @@
 -- Projects it is the main Contact of still name it, and whoever reads them
 -- goes by the pointer. Taking the pointer away undoes the merge whole.
 
--- squawk-ignore-file constraint-missing-not-valid, disallowed-unique-constraint, adding-required-field
+-- squawk-ignore-file constraint-missing-not-valid, adding-foreign-key-constraint, disallowed-unique-constraint, adding-field-with-default, require-concurrent-index-creation
 -- A column worked out from others writes the table anew. No company is on it
 -- yet, and it holds thousands of rows, not millions.
 SET LOCAL lock_timeout = '5s';

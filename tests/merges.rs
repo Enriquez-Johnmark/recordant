@@ -501,6 +501,9 @@ async fn what_changes_after_a_merge_stays_with_the_one_it_was_said_of(
     )
     .await?
     .assert_invalid(&["id"]);
+    link(&app, office, twins.secret, ("contact", kept), "Contract of")
+        .await?
+        .assert_redirect();
     let secret = format!("/documents/{}", twins.secret);
     let links = prop(&get(&app, office, jose, &secret).await, "links");
     let link = links[0]["id"].as_str().expect("the Link").to_owned();
@@ -513,7 +516,7 @@ async fn what_changes_after_a_merge_stays_with_the_one_it_was_said_of(
         db::query!("SELECT count(*) FROM document_links WHERE document_id = {twins.secret}")
             .scalar()
             .await?;
-    assert_eq!(left, Some(0));
+    assert_eq!(left, Some(1), "the one of another type stays");
 
     // A Project whose Contact nobody changed keeps its own.
     let uri = format!("/projects/{}", twins.tower_twin);
@@ -855,7 +858,7 @@ async fn a_report_on_a_person_goes_by_what_was_merged(app: Application) -> larav
                 "company_id": a.to_string(),
                 "reentry.confirmed_at": laravel::now().timestamp().as_second(),
             }))
-            .json(&json!({ "names": name }))
+            .json(json!({ "names": name }))
             .await;
         prop(&page, "found")
     };

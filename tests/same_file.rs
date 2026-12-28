@@ -765,6 +765,45 @@ async fn a_link_that_does_not_fit_is_said(app: Application) -> laravel::Result<(
     Ok(())
 }
 
+/// Linked there through a duplicate that was merged since (D-225), it needs
+/// no second Link.
+#[laravel::test]
+async fn a_link_through_a_duplicate_is_there_already(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, pia, jose) = (office.pair.a.company, &office.pia, &office.jose);
+    let lease = official(a, office.contracts, "Lease", jose.id, 'c').await?;
+    let kept = fixtures::project(a, "Makati fit-out", None, None, jose.id).await?;
+    let twin = fixtures::project(a, "Fit-out, Makati", None, None, jose.id).await?;
+    db::query!(
+        "INSERT INTO document_links (company_id, id, document_id, type_id, project_id, created_by)
+         SELECT {a}, new_ulid(), {lease}, t.id, {twin}, {jose.id}
+         FROM link_types t WHERE t.company_id = {a} AND t.name = 'About'"
+    )
+    .insert()
+    .await?;
+    db::query!(
+        "UPDATE projects SET merged_into = {kept}, deleted_at = now(), deleted_by = {jose.id} WHERE id = {twin}"
+    )
+    .update()
+    .await?;
+    let mine = item(a, pia, "Scan", 'c').await?;
+    db::query!(
+        "INSERT INTO upload_attachments (company_id, upload_id, document_type_id, folder_id, link_type_id, project_id)
+         SELECT {a}, u.id, y.id, {office.contracts}, t.id, {kept}
+         FROM uploads u, link_types t, document_types y
+         WHERE u.document_id = {mine} AND t.company_id = {a} AND t.name = 'About'
+           AND y.company_id = {a} AND y.preset_key = 'contract'"
+    )
+    .insert()
+    .await?;
+    use_existing(&app, &office, pia, mine, lease)
+        .await
+        .assert_redirect_to(format!("/documents/{lease}"));
+    assert_eq!(state(lease).await?.1, 1);
+    assert!(logged(a, "document.linked").await?.is_empty());
+    Ok(())
+}
+
 /// What the sender could not use instead holds nothing back: a copy in
 /// Trash, a Version in Trash, and a Draft where they have View alone.
 #[laravel::test(app = app_with_storage)]
