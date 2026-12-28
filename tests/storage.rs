@@ -719,6 +719,23 @@ async fn a_file_is_used_again_only_when_it_is_there(_app: Application) -> larave
     Ok(())
 }
 
+/// An upload that was given up twice, or that storage ended itself after its
+/// days, is given up; one that storage does not let go of is not.
+#[laravel::test(app = worker)]
+async fn parts_that_are_gone_are_no_error_and_a_refusal_is(
+    _app: Application,
+) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let key = format!("{}/x", str::random(32));
+    storage().drop_parts(&key, "no-such-upload").await?;
+    let mut closed = storage();
+    ORIGINALS.clone_into(&mut closed.quarantine_bucket);
+    assert!(closed.drop_parts(&key, "no-such-upload").await.is_err());
+    Ok(())
+}
+
 /// The same of a file made of one, which the worker reads to make something
 /// else (W14.7).
 #[laravel::test(app = worker)]

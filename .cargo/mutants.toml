@@ -21,6 +21,8 @@ exclude_re = [
     'src/stamps\.rs:.*: replace \| with \^ in number$',
     # Past the last word there is none left to look at.
     'src/search/snippets\.rs:.*: replace < with <= in places$',
+    # From the first byte on is all of it.
+    'src/storage\.rs:.*: replace > with >= in Storage::open_export$',
     # The last page asked for again gives the last page.
     'src/search\.rs:.*: replace > with >= in find$',
     # A square page is as wide as the short side of A4, upright or lying.
