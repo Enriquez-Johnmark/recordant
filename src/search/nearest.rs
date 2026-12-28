@@ -146,6 +146,7 @@ mod tests {
             // It begins one of them, so it is no mistake.
             ("mera", None),
             ("lea", None),
+            ("leas", None),
             // Two letters are too many for a short word.
             ("laeze", None),
             ("leasd", Some("lease")),
@@ -159,6 +160,8 @@ mod tests {
             let meant = (!better.is_empty()).then(|| with(typed, &better));
             assert_eq!(meant.as_deref(), says, "{typed}");
         }
+        // Of two as near, the one that begins alike.
+        assert_eq!(nearest("tabla", &["cabla", "table"]), Some("table"));
     }
 
     #[test]
