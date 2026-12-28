@@ -378,6 +378,16 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     ("GET", "/activity", Sweep::OnlyOwn, Some(Ability::Admin)),
     ("GET", "/usage", Sweep::OnlyOwn, Some(Ability::Admin)),
+    // A page of numbers; the other reports are in tests/reports.rs.
+    ("GET", "/reports", Sweep::OnlyOwn, Some(Ability::Use)),
+    (
+        "POST",
+        "/reports/export",
+        Sweep::NoCompanyData(
+            "a file of one of the signed-in company's reports; it takes no id (tests/reports.rs)",
+        ),
+        Some(Ability::Export),
+    ),
     ("GET", "/notifications", Sweep::OnlyOwn, Some(Ability::Use)),
     (
         "POST",
@@ -1575,6 +1585,7 @@ async fn call_as(
         (
             "POST",
             "/activity/export"
+            | "/reports/export"
             | "/search"
             | "/search/suggestions"
             | "/templates/{document}"
@@ -2184,6 +2195,8 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         "/people" => a_ids.last().expect("A's invitation").to_string(),
         "/roles" => a_ids[0].to_string(),
         "/usage" => pages_read(&pair.a),
+        // The type of A's filed Documents, which has no id in the pair.
+        "/reports" => "\"name\":\"Supporting Document\",\"retired\":false".to_owned(),
         "/company-export" => pair.a.export.to_string(),
         "/company-settings" => format!("\"settings\":{{\"name\":\"{}\"", pair.a.name),
         // The Folders page lists A's Contracts Folder.

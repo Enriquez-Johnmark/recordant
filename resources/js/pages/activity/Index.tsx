@@ -5,11 +5,11 @@
 // the address. The export takes exactly what the filters find; it needs the
 // password again and is itself an entry.
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Download, ListFilter, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ListFilter, X } from 'lucide-react';
 import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react';
+import { CsvExport } from '@/components/csv-export';
 import { EntryTime, EntryWords } from '@/components/entry-words';
 import { FieldError } from '@/components/field-error';
-import { useReentry } from '@/components/reentry-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -23,14 +23,9 @@ import {
     type ActivityPage,
     activityQuery,
     dayProblem,
-    exportRefusal,
-    fileName,
     type Filters,
     filtersOf,
 } from '@/lib/activity';
-import { companyHeaders } from '@/lib/company';
-import { save } from '@/lib/save';
-import { firstErrors, xsrfToken } from '@/lib/webauthn';
 import type { SharedProps } from '@/types';
 
 /** A Select cannot hold an empty value, so "any" stands for none. */
@@ -69,7 +64,10 @@ export default function Index(page: ActivityPage) {
                         Who did what in {auth.company?.name}, newest first, in Manila time. Activity in Confidential folders you can’t open is not shown.
                     </p>
                 </div>
-                {auth.can.export && entries.length > 0 && <Export query={activityQuery(applied)} filtered={active.length > 0} />}
+                {auth.can.export && entries.length > 0 && (
+                    <CsvExport url={`/activity/export${activityQuery(applied)}`} label={active.length > 0 ? 'Export these as CSV' : 'Export as CSV'}
+                        onDone={() => router.reload({ only: ['entries', 'older', 'newer'] })} />
+                )}
             </div>
 
             <section aria-labelledby="entries-title" className="@container mt-6 rounded-lg border bg-card">
@@ -259,53 +257,4 @@ function Pages({ page: { older, newer }, to }: { page: ActivityPage; to: (place:
 function Step({ href, children }: { href: string | null; children: ReactNode }) {
     if (href === null) return <Button variant="outline" size="sm" disabled>{children}</Button>;
     return <Button variant="outline" size="sm" asChild><Link href={href} preserveState>{children}</Link></Button>;
-}
-
-/** The button for a CSV of every entry the filters find, and what became of it. */
-function Export({ query, filtered }: { query: string; filtered: boolean }) {
-    const reentry = useReentry();
-    const [busy, setBusy] = useState(false);
-    const [result, setResult] = useState<{ made: boolean; says: string } | null>(null);
-
-    async function make() {
-        setBusy(true);
-        setResult(null);
-        try {
-            const answer = await fetch(`/activity/export${query}`, {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: { Accept: 'application/json', 'X-XSRF-TOKEN': xsrfToken(), ...companyHeaders() },
-            });
-            if (answer.ok) {
-                save(await answer.blob(), fileName(answer.headers.get('content-disposition')));
-                setResult({ made: true, says: 'Exported. The Activity log keeps a record of this export.' });
-                router.reload({ only: ['entries', 'older', 'newer'] });
-                return;
-            }
-            const detail: unknown = await answer.json().catch(() => null);
-            const errors = firstErrors(detail);
-            if (!reentry.askIfNeeded(errors, () => void make())) setResult({ made: false, says: exportRefusal(answer.status, detail, errors) });
-        } catch {
-            setResult({ made: false, says: exportRefusal(0, null, {}) });
-        } finally {
-            setBusy(false);
-        }
-    }
-
-    const Icon = result?.made ? CircleCheck : CircleAlert;
-    return (
-        <>
-            <Button type="button" variant="outline" disabled={busy} onClick={() => void make()}>
-                <Download aria-hidden /> {busy ? 'Exporting…' : filtered ? 'Export these as CSV' : 'Export as CSV'}
-            </Button>
-            <output aria-live="polite" className={result ? 'block w-full' : 'sr-only'}>
-                {result && (
-                    <p className={`flex items-start gap-2 rounded-md border px-4 py-3 text-sm ${result.made ? 'border-ok/25 bg-ok-soft text-ok' : 'border-destructive/25 bg-danger-soft text-destructive'}`}>
-                        <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />{result.says}
-                    </p>
-                )}
-            </output>
-            {reentry.dialog}
-        </>
-    );
 }

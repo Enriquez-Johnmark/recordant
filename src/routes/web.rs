@@ -6,8 +6,8 @@ use crate::http::handlers::{
     account, activity, auth, authenticator, checklists, comments, company_export, company_settings,
     console, contacts, document_types, documents, facts, folders, home, imports, inbox,
     invitations, line_items, link_types, links, merges, notifications, passkeys, passwords, people,
-    personal_data, projects, reentry, relations, requests, roles, saved_filters, scanning, search,
-    single_sign_on, switching, templates, trash, uploads, usage, verification, versions,
+    personal_data, projects, reentry, relations, reports, requests, roles, saved_filters, scanning,
+    search, single_sign_on, switching, templates, trash, uploads, usage, verification, versions,
 };
 use crate::http::middleware::{
     end_long_sessions, read_only_while_leaving, refuse_other_companies_tabs, require_staff,
@@ -394,6 +394,13 @@ pub fn routes(route: &mut Router) {
                     route.post("/trash/versions/{version}/restore", trash::restore_version);
                     route.delete("/trash/documents/{document}", trash::destroy_document);
                     route.delete("/trash/versions/{version}", trash::destroy_version);
+
+                    // Reports (W10.7, D-232), for everyone; a CSV also needs
+                    // `export` and a password re-entry.
+                    route.get("/reports", reports::show);
+                    route
+                        .post("/reports/export", reports::export)
+                        .middleware(Throttle::per_minute(10).bucket("report-export"));
 
                     // The Activity page (W5.4, D-162), for admins; the export also
                     // needs `export` and a password re-entry.

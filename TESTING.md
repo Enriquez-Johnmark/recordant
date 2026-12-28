@@ -167,7 +167,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks
 
 ## 5. The current suite
 
-1,086 Rust tests (43 of them beside the code they test, in `src/`), 201 front-end unit tests and 2 doc examples (`cargo test --doc`, which coverage does not run):
+1,094 Rust tests (43 of them beside the code they test, in `src/`), 204 front-end unit tests and 2 doc examples (`cargo test --doc`, which coverage does not run):
 
 | File | Tests | What they prove |
 |---|---|---|
@@ -289,6 +289,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks
 | `tests/comments.rs` | 10 | **Comments and mentions (W10.6, D-230).** Whoever contributes reads and writes them, and someone with View finds nothing of them on any page. A mention reaches only someone who can read it, now or later, gives nobody access, and the writer is told whom it did not reach. Whoever took part or commented is told once. Deleting one takes its text and leaves that it was there; only its writer or whoever manages the Folder can. Earlier ones come when asked for |
 | `tests/requests.rs` | 11 | **Document requests (W10.3, D-231).** Whoever may change a Contact or Project asks someone who can file somewhere, and it gives nobody access. A file attached for one fills it when it is filed, from the Inbox too, with the right type and never before; the one who asked is told, and which Document it is only while they can open it. Reminders come at once, three days before and on the day, once each. Only whoever asked, whoever is asked or an admin cancels |
 | `tests/checklists.rs` | 4 | **Checklists (W10.3, D-231).** Admins alone keep them. A type is there only with a linked Document the viewer can open, with an Official Version that has not expired, and a page says nothing of one they cannot open |
+| `tests/reports.rs` | 8 | **Reports (W10.7, D-232).** Each counts what its viewer can open, with a Folder they cannot open leaving no trace, a day at each side of every period, and the duplicates of a Contact counted for the one that was kept. A CSV needs `export` and the password again, says its time zone, is in the log by its name alone, and is refused when too long |
 | `tests/search_page.rs` | 6 | **The Search page (W4.6, D-067, D-204).** What the page gets and says; what does not fit is dropped, and a Contact or Project of another company is as if not asked for; what is typed is in no address and in no session, also when the form is refused. A word that is only in something closed gives the very page a word that is nowhere gives, and an answer leaves only at whole quarters of a second (D-206). The switch for older Versions is offered to whoever contributes somewhere, and does nothing for anyone else (W9.3). |
 | `tests/search_counts.rs` | 7 | **How search does, in counts (W4.7, D-067, D-205).** A search is counted once, on its day in Manila, with whether it found something and whether it was slow. What was typed is in no table, in none of the app's log lines at any level, also when the search fails, and the counts have no column that could hold it. The app can add to the counts of the open company only through the database's functions, and reads them for our staff alone. The console page says a limit was passed only after two whole weeks over it, each with enough searches |
 | `tests/usage.rs` | 2 | **What a company uses (W7.2, D-207).** An admin sees the storage of every Version, a file in two Documents once and what is in Trash too, and a year of pages read by the month in Manila; Staff and Viewers are refused, and the look-alike company's numbers stay its own. Our staff see the same numbers in the console |
@@ -333,6 +334,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks
 | `resources/js/lib/findings.test.ts` | 3 | A code is named with its kind and page, whether the amounts of line items add up is said, and lines to look at again are counted from one (W14.5, D-218) |
 | `resources/js/lib/comments.test.ts` | 5 | When an @ asks for someone and whom it offers, where a chosen name goes, and whom a text mentions, two of one name and a longer name with a shorter one in it among them (W10.6) |
 | `resources/js/lib/requests.test.ts` | 4 | What a request, its end and a checklist say, and where its file is attached (W10.3) |
+| `resources/js/lib/reports.test.ts` | 3 | The address of a report, and how it says days and what is there (W10.7) |
 | `resources/js/lib/notifications.test.ts` | 4 | What a notification and a reminder say, and that the number in the sidebar stops at 99 (W10.5) |
 | `resources/js/lib/templates.test.ts` | 4 | What each place of a template is filled with and what it asks for, and what the form starts with (W14.10, D-217) |
 | `resources/js/lib/trash.test.ts` | 3 | A Document in Trash goes by its title and a Version by its number and Document, each with its own address; only a clean-up or mistake is said to be recoverable, for up to 120 days (W2.10, D-082) |
@@ -443,6 +445,7 @@ Coverage floors are the coverage measured when each was set, rounded down. They 
 | `src/notifications.rs` | Who is told of what others did, and what an email says (W10.5) | 95% |
 | `src/reminders.rs` | What is reminded of, and when (W10.2) | 95% |
 | `src/comments.rs` | Who reads, writes and deletes comments, and whom a mention reaches (W10.6) | 95% |
+| `src/reports.rs` | What a report counts for the person who looks, and what taking one away needs (W10.7) | 95% |
 | `src/requests.rs`, `src/checklists.rs` | Who asks whom for a Document, what fills a request, and what of a checklist is there (W10.3) | 95% |
 | `src/evidence.rs` | The evidence pack: what is in it, and for whom (W11.5) | 98% |
 | `src/search.rs`, `src/search/` | Finds Documents by their words, and nothing the person cannot open (W4.4) | 95% |

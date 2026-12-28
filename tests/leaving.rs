@@ -356,6 +356,15 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
         .await;
     file.assert_ok();
     assert!(file.text().contains(&office.pia.name), "{}", file.text());
+    // And a report (W10.7).
+    app.post("/reports/export")
+        .acting_as(&office.pair.both)
+        .with_session(json!({
+            "company_id": a.to_string(),
+            "reentry.confirmed_at": laravel::now().timestamp().as_second(),
+        }))
+        .await
+        .assert_ok();
     // Searching is reading, though it is sent as a form.
     for page in ["/search", "/trash"] {
         app.post(page)

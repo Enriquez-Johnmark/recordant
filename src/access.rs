@@ -41,7 +41,7 @@ use crate::quarantine::Held;
 use crate::reminders::Due;
 use crate::security::{self, Event, Reason};
 use crate::sensitivity::Sensitivity;
-use crate::{comments, merges, tenancy};
+use crate::{comments, merges, reports, tenancy};
 
 /// What a person may do in a Folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -1219,6 +1219,187 @@ pub(crate) async fn answers(
          WHERE d.id = ANY (string_to_array({documents}, ',')) AND d.trashed_at IS NULL"
     )
     .select_as::<Answered>()
+    .await
+}
+
+/// The filed Documents `user` can open, counted by type (W10.7, D-232).
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn documents_by_type(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    today: Date,
+) -> laravel::Result<Vec<reports::OfType>> {
+    db::query!(
+        tx,
+        "WITH a AS MATERIALIZED (SELECT folder_id FROM folder_access({user}))
+         SELECT t.id, t.name, t.retired_at IS NOT NULL AS retired, count(*) AS documents,
+                count(*) FILTER (WHERE s.version_id IS NULL) AS no_official,
+                count(*) FILTER (WHERE d.expiry_date < {today}) AS expired
+         FROM documents d
+         JOIN a ON a.folder_id = d.folder_id
+         JOIN document_types t ON t.company_id = d.company_id AND t.id = d.document_type_id
+         LEFT JOIN version_states s ON s.company_id = d.company_id AND s.document_id = d.id AND s.state = 'official'
+         WHERE d.trashed_at IS NULL
+         GROUP BY t.id, t.name, t.retired_at
+         ORDER BY lower(t.name), t.id"
+    )
+    .select_as::<reports::OfType>()
+    .await
+}
+
+/// Those that expire from the first to the last of these days, the nearest
+/// to `today` first: `most` of them after the first `skip`.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn expiring(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    today: Date,
+    (from, to): (Option<Date>, Option<Date>),
+    (skip, most): (i64, i64),
+) -> laravel::Result<Vec<reports::ExpiringRow>> {
+    db::query!(
+        tx,
+        "WITH a AS MATERIALIZED (SELECT folder_id FROM folder_access({user}))
+         SELECT d.id, d.title, t.name AS type_name, d.folder_id, d.reference, d.expiry_date,
+                d.expiry_date - {today}::date AS days,
+                EXISTS (SELECT 1 FROM version_states s
+                        WHERE s.company_id = d.company_id AND s.document_id = d.id AND s.state = 'official') AS official,
+                count(*) OVER () AS total
+         FROM documents d
+         JOIN a ON a.folder_id = d.folder_id
+         JOIN document_types t ON t.company_id = d.company_id AND t.id = d.document_type_id
+         WHERE d.trashed_at IS NULL
+           AND d.expiry_date BETWEEN coalesce({from}::date, '-infinity') AND coalesce({to}::date, 'infinity')
+         ORDER BY abs(d.expiry_date - {today}::date), lower(d.title), d.id
+         LIMIT {most} OFFSET {skip}"
+    )
+    .select_as::<reports::ExpiringRow>()
+    .await
+}
+
+/// How many files wait in the Inbox for `user` to file, or for anyone when
+/// they review everyone's, by how long they have waited (W10.7, D-232).
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn inbox_ages(
+    tx: &mut Transaction<'_>,
+    (user, everyone): (i64, bool),
+    today: Date,
+) -> laravel::Result<reports::Ages> {
+    db::query!(
+        tx,
+        "SELECT count(*) FILTER (WHERE w.days <= 0) AS today,
+                count(*) FILTER (WHERE w.days BETWEEN 1 AND 7) AS week,
+                count(*) FILTER (WHERE w.days BETWEEN 8 AND 30) AS month,
+                count(*) FILTER (WHERE w.days > 30) AS longer
+         FROM (SELECT {today}::date - (u.created_at AT TIME ZONE 'Asia/Manila')::date AS days
+               FROM documents d
+               JOIN uploads u ON u.company_id = d.company_id AND u.document_id = d.id
+               WHERE d.status = 'inbox' AND d.put_aside_at IS NULL AND u.for_document_id IS NULL
+                 AND (u.user_id = {user} OR {everyone})) w"
+    )
+    .select_as::<reports::Ages>()
+    .await?
+    .pop()
+    .ok_or_else(|| laravel::Error::msg("counting gives one row"))
+}
+
+/// Those files, the oldest first: `most` of them after the first `skip`.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn waiting_in_inbox(
+    tx: &mut Transaction<'_>,
+    (user, everyone): (i64, bool),
+    today: Date,
+    (skip, most): (i64, i64),
+) -> laravel::Result<Vec<reports::Waiting>> {
+    db::query!(
+        tx,
+        "SELECT u.id, u.filename, s.name AS sender,
+                to_char(u.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS sent_at,
+                greatest({today}::date - (u.created_at AT TIME ZONE 'Asia/Manila')::date, 0) AS days,
+                count(*) OVER () AS total
+         FROM documents d
+         JOIN uploads u ON u.company_id = d.company_id AND u.document_id = d.id
+         JOIN users s ON s.id = u.user_id
+         WHERE d.status = 'inbox' AND d.put_aside_at IS NULL AND u.for_document_id IS NULL
+           AND (u.user_id = {user} OR {everyone})
+         ORDER BY u.created_at, u.id
+         LIMIT {most} OFFSET {skip}"
+    )
+    .select_as::<reports::Waiting>()
+    .await
+}
+
+/// The Contacts and Projects whose checklist is not complete with what
+/// `user` can open, by name, as each one's own page counts it
+/// ([`Gate::standing_types`]): `most` of them after the first `skip`
+/// (W10.7, D-232).
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn incomplete(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    today: Date,
+    (skip, most): (i64, i64),
+) -> laravel::Result<Vec<reports::MissingRow>> {
+    db::query!(
+        tx,
+        "WITH a AS MATERIALIZED (SELECT folder_id FROM folder_access({user})),
+         -- Each with the duplicates merged into it, whose Links and, when it
+         -- has none of its own, whose checklist are its own (D-225).
+         one AS MATERIALIZED (
+             SELECT coalesce(merged_into, id) AS record, id FROM contacts WHERE deleted_at IS NULL OR merged_into IS NOT NULL
+             UNION ALL
+             SELECT coalesce(merged_into, id), id FROM projects WHERE deleted_at IS NULL OR merged_into IS NOT NULL
+         ), had AS MATERIALIZED (
+             SELECT DISTINCT ON (one.record) one.record, r.checklist_id
+             FROM record_checklists r JOIN one ON one.id = coalesce(r.contact_id, r.project_id)
+             ORDER BY one.record, one.id <> one.record, one.id
+         ), named AS MATERIALIZED (
+             SELECT h.record, h.checklist_id, false AS project, c.name
+             FROM had h JOIN contacts c ON c.id = h.record AND c.deleted_at IS NULL
+             UNION ALL
+             SELECT h.record, h.checklist_id, true, p.name
+             FROM had h JOIN projects p ON p.id = h.record AND p.deleted_at IS NULL
+         ), there AS MATERIALIZED (
+             SELECT l.record, d.document_type_id, bool_or(d.expiry_date IS NULL OR d.expiry_date >= {today}) AS current
+             FROM (SELECT DISTINCT one.record, k.document_id
+                   FROM document_links k
+                   JOIN one ON one.id = coalesce(k.contact_id, k.project_id)
+                   WHERE one.record IN (SELECT record FROM named)) l
+             JOIN documents d ON d.id = l.document_id AND d.trashed_at IS NULL
+             JOIN a ON a.folder_id = d.folder_id
+             JOIN version_states s ON s.company_id = d.company_id AND s.document_id = d.id AND s.state = 'official'
+             GROUP BY l.record, d.document_type_id
+         )
+         SELECT n.record, n.project, n.name, c.name AS checklist, count(*) AS types,
+                coalesce(jsonb_agg(t.name ORDER BY lower(t.name)) FILTER (WHERE e.current IS NULL), '[]') AS missing,
+                coalesce(jsonb_agg(t.name ORDER BY lower(t.name)) FILTER (WHERE NOT e.current), '[]') AS expired,
+                count(*) OVER () AS total
+         FROM named n
+         JOIN checklists c ON c.id = n.checklist_id
+         JOIN checklist_types i ON i.company_id = c.company_id AND i.checklist_id = c.id
+         JOIN document_types t ON t.company_id = i.company_id AND t.id = i.document_type_id
+         LEFT JOIN there e ON e.record = n.record AND e.document_type_id = t.id
+         GROUP BY n.record, n.project, n.name, c.name
+         HAVING count(*) FILTER (WHERE e.current IS NOT TRUE) > 0
+         ORDER BY lower(n.name), n.record
+         LIMIT {most} OFFSET {skip}"
+    )
+    .select_as::<reports::MissingRow>()
     .await
 }
 

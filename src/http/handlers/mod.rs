@@ -30,6 +30,7 @@ pub mod personal_data;
 pub mod projects;
 pub mod reentry;
 pub mod relations;
+pub mod reports;
 pub mod requests;
 pub mod roles;
 pub mod saved_filters;

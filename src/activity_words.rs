@@ -106,6 +106,7 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("company.export_asked", Kind::Access),
     ("company.export_downloaded", Kind::Access),
     ("personal_data.exported", Kind::Access),
+    ("report.exported", Kind::Access),
     ("folder.created", Kind::Folders),
     ("import.started", Kind::Folders),
     ("import.stopped", Kind::Folders),
@@ -345,6 +346,13 @@ pub fn tell(entry: &Telling<'_>, names: &Names) -> Told {
         }
         "activity" => exported(entry, names),
         "facts" => Said::did("looked at its Facts"),
+        "report" => Said::did(match text(&values["report"]) {
+            Some("types") => "downloaded the report on Documents by type",
+            Some("expiring") => "downloaded the report on what expires",
+            Some("inbox") => "downloaded the report on what waits in the Inbox",
+            Some("missing") => "downloaded the report on missing Documents",
+            _ => "downloaded a report",
+        }),
         "personal_data" => {
             Said::did("downloaded a report of what the company holds about a person")
         }

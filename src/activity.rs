@@ -2034,7 +2034,7 @@ pub async fn record_export_download(
     actor: i64,
     origin: &Origin,
 ) -> laravel::Result<Logged> {
-    record_download(company, actor, "company.export_downloaded", origin).await
+    record_download(company, actor, "company.export_downloaded", None, origin).await
 }
 
 /// The same for a report on one person (W11.4, D-215). It never says whom.
@@ -2047,21 +2047,38 @@ pub async fn record_personal_report(
     actor: i64,
     origin: &Origin,
 ) -> laravel::Result<Logged> {
-    record_download(company, actor, "personal_data.exported", origin).await
+    record_download(company, actor, "personal_data.exported", None, origin).await
+}
+
+/// The same for a report (W10.7, D-232): which one, and not what was in it.
+///
+/// # Errors
+///
+/// As [`record_export_download`].
+pub async fn record_report(
+    company: Ulid,
+    actor: i64,
+    report: &str,
+    origin: &Origin,
+) -> laravel::Result<Logged> {
+    let values = json!({ "report": report });
+    record_download(company, actor, "report.exported", Some(values), origin).await
 }
 
 async fn record_download(
     company: Ulid,
     actor: i64,
     action: &str,
+    values: Option<Value>,
     origin: &Origin,
 ) -> laravel::Result<Logged> {
     let id = str::ulid();
+    let values = values.map(|values| values.to_string());
     let (ip, device) = (origin.ip.to_string(), origin.device.as_str());
     let written = tenancy::within(company, async |tx| {
         db::query!(
             tx,
-            "SELECT activity_add({company}, {id}, {actor}, {action}, 'company', NULL, NULL,
+            "SELECT activity_add({company}, {id}, {actor}, {action}, 'company', NULL, {values}::jsonb,
                                  NULL, {ip}::inet, {device})"
         )
         .statement()

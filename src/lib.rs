@@ -57,6 +57,7 @@ pub mod recovery;
 pub mod reentry;
 pub mod relations;
 pub mod reminders;
+pub mod reports;
 pub mod requests;
 pub mod roles;
 pub mod routes;

@@ -107,7 +107,7 @@ These come from decisions and are not repeated on each item.
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice, and W7.2 and W7.4, and W7.6 and W7.7 in part) |
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
 | 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | In progress (W9.2 to W9.7 are done, before their stage) |
-| 10 | Workflow | W10.1–W10.7 | Approvals, reminders, requests, scan-to-email | Pending |
+| 10 | Workflow | W10.1–W10.7 | Approvals, reminders, requests, scan-to-email | In progress, before its stage (W10.2, W10.3 and W10.5 to W10.7 are done) |
 | 11 | Records management and evidence | W11.1–W11.7 | Retention, legal hold, disposal, evidence pack | In progress (W11.4, W11.5 and W11.7 are built, before their stage; the lawyer still has to read W11.5, and W11.7 waits for AWS) |
 | 12 | Sharing and client portal | W12.1–W12.3 | Share links and external users | Pending |
 | 13 | Industry packs | W13.1–W13.16 | One pack per paper-heavy segment | Pending |
@@ -350,7 +350,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W10.4](#w104--scan-to-email) | Scan-to-email | F10.5 | W3.3, CT-13 | Pending |
 | [W10.5](#w105--notifications) | Notifications | F10.6 | W9.8 | Done, before its stage (D-228) |
 | [W10.6](#w106--comments-and-mentions) | Comments and mentions | F10.7 | W10.5 | Done, before its stage (D-230) |
-| [W10.7](#w107--reports) | Reports | F10.8 | W10.3 | In progress, before its stage (D-232) |
+| [W10.7](#w107--reports) | Reports | F10.8 | W10.3 | Done, before its stage |
 
 ### Stage 11 — Records management and evidence
 
@@ -2065,17 +2065,17 @@ Goal: approvals, reminders, document requests and scan-to-email.
 
 #### W10.7 — Reports
 
-**Status:** In progress, before its stage · **Features:** F10.8 · **Decisions:** D-143, D-232 · **Depends on:** W10.3
+**Status:** Done, before its stage · **Features:** F10.8 · **Decisions:** D-143, D-232 · **Depends on:** W10.3
 
 **Scope:** Documents per type, expiring soon, Inbox age, missing documents; CSV export.
 
 **Acceptance criteria**
-- [ ] Each report counts only Documents the viewer may open.
-- [ ] Report CSVs state the time zone of their times (W1.12).
-- [ ] A user without `export` can view reports but not download their CSVs: 403 (moved from W1.8).
-- [ ] Downloading a report's CSV needs a recent password re-entry (W1.9, D-143).
+- [x] Each report counts only Documents the viewer may open (`documents_are_counted_by_type_for_whoever_looks`, `what_expires_is_listed_nearest_first`, `a_checklist_that_is_not_complete_is_listed`).
+- [x] Report CSVs state the time zone of their times (W1.12) (`a_csv_needs_export_and_the_password_and_is_logged`).
+- [x] A user without `export` can view reports but not download their CSVs: 403 (moved from W1.8; `a_csv_needs_export_and_the_password_and_is_logged`).
+- [x] Downloading a report's CSV needs a recent password re-entry (W1.9, D-143; `a_csv_needs_export_and_the_password_and_is_logged`).
 
-**Tests:** feature tests; leak test.
+**Tests:** `tests/reports.rs`, `tests/isolation.rs`, `tests/activity_words.rs`, `resources/js/lib/reports.test.ts`, `tests/browser/reports-flow.cjs`; the pages in `scripts/large/pages.cjs`.
 
 ---
 

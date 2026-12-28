@@ -847,6 +847,28 @@ fn who_can_open_a_folder_is_said_by_name() {
             Value::Null,
             "downloaded a report of what the company holds about a person",
         ),
+        // The reports that can be taken away (W10.7, D-232).
+        (
+            "report.exported",
+            json!({ "report": "types" }),
+            "downloaded the report on Documents by type",
+        ),
+        (
+            "report.exported",
+            json!({ "report": "expiring" }),
+            "downloaded the report on what expires",
+        ),
+        (
+            "report.exported",
+            json!({ "report": "inbox" }),
+            "downloaded the report on what waits in the Inbox",
+        ),
+        (
+            "report.exported",
+            json!({ "report": "missing" }),
+            "downloaded the report on missing Documents",
+        ),
+        ("report.exported", Value::Null, "downloaded a report"),
         (
             "activity.details_erased",
             json!({ "entries": 1200 }),

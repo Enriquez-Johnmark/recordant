@@ -26,7 +26,8 @@ const EVERYWHERE = { text: 'lease renewed year' };
 // to an engine of its own once one search in twenty takes over 1.5 seconds;
 // here it may take twice that, on a machine that also writes every plan down.
 const SLOWEST_SEARCH_MS = 3000;
-const readsAll = (address, form) => address.includes('/related?text=') || (form && !form.text?.startsWith('scan-'));
+// Counting Documents by type, and all that ever expired, is the same (W10.7).
+const readsAll = (address, form) => address === '/reports' || address.includes('when=passed') || address.includes('/related?text=') || (form && !form.text?.startsWith('scan-'));
 
 const documents = Number(ask(`SELECT count(*) FROM documents WHERE company_id = '01KCCM${'1'.padStart(20, '0')}' AND status = 'filed'`));
 // In a small table, reading all of it is the right plan.
@@ -78,6 +79,12 @@ const everyone = (folder, document, rare) => [
   // A few of the thousands each was told of; every page counts them (W10.5).
   ['/notifications', '"kind":"filed"'],
   ['/requests', '"state":"filled"'],
+  // The reports (W10.7); the first counts every Document once.
+  ['/reports', '"no_official":'],
+  ['/reports?report=expiring&when=90', '"expiry_date":'],
+  ['/reports?report=expiring&when=passed&page=3', '"expiry_date":'],
+  ['/reports?report=inbox', '"filename":'],
+  ['/reports?report=missing&page=2', '"checklist":'],
   ['/account', 'Person'],
   ['/search', '"answer":null'],
   // One file says it, by its number with and without dashes; one title in

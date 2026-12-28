@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Activity, Bell, BookUser, BriefcaseBusiness, CalendarClock, CircleUserRound, ClipboardList, FileStack, FolderTree, Gauge, Inbox, Search, Settings, Trash2, Users } from 'lucide-react';
+import { Activity, Bell, BookUser, BriefcaseBusiness, CalendarClock, ChartNoAxesColumn, CircleUserRound, ClipboardList, FileStack, FolderTree, Gauge, Inbox, Search, Settings, Trash2, Users } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import { toast } from 'sonner';
 import { useProjectWord } from '@/components/project-parts';
@@ -20,6 +20,7 @@ import type { SharedProps } from '@/types';
 // Notifications has the number of what is new, for what each can open (W10.5,
 // D-228).
 // Requests has what someone is asked for and asked for (W10.3, D-231).
+// Reports counts what each can open (W10.7, D-232).
 // Document types, Activity, Usage and Company settings are for company
 // admins too (W2.3, D-153, with the Link types of W6.3; W5.4, D-162; W7.2,
 // D-207; W7.1, D-165).
@@ -30,6 +31,7 @@ const folders = { label: 'Folders', href: '/folders', icon: FolderTree, also: '/
 const requests = { label: 'Requests', href: '/requests', icon: ClipboardList };
 const search = { label: 'Search', href: '/search', icon: Search };
 const contacts = { label: 'Contacts', href: '/contacts', icon: BookUser };
+const reports = { label: 'Reports', href: '/reports', icon: ChartNoAxesColumn };
 const trash = { label: 'Trash', href: '/trash', icon: Trash2 };
 const people = { label: 'People', href: '/people', icon: Users, also: '/roles' };
 const documentTypes = { label: 'Document types', href: '/document-types', icon: FileStack, also: ['/link-types', '/checklists'] };
@@ -61,8 +63,8 @@ export default function CompanyLayout({ bleed = false, children }: { bleed?: boo
     const unread = auth.company?.unread ?? 0;
     const notifications = { label: 'Notifications', href: '/notifications', icon: Bell, unread };
     const sections = auth.can.admin
-        ? [inbox, folders, search, notifications, requests, contacts, projects, trash, people, documentTypes, activity, usage, settings, account]
-        : [inbox, folders, search, notifications, requests, contacts, projects, trash, account];
+        ? [inbox, folders, search, notifications, requests, contacts, projects, reports, trash, people, documentTypes, activity, usage, settings, account]
+        : [inbox, folders, search, notifications, requests, contacts, projects, reports, trash, account];
     return (
         <ShellLayout company={auth.company} label="Recordant" sections={sections} bleed={bleed}
             strip={unread > 0 && (
