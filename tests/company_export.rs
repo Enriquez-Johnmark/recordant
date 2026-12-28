@@ -618,6 +618,9 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ("checklist_types", &["checklist_id", "document_type_id"]),
     ("record_checklists", &["is_for"]),
     ("comment_mentions", &["*"]),
+    // Its number is nowhere else; which files storage has locked is ours (W11.2).
+    ("hold_items", &["id"]),
+    ("held_files", &["*"]),
     // How much we read for it, which is on its settings page (D-097).
     ("pages_read", &["*"]),
     // Ours: how often people searched, never for what (D-205).

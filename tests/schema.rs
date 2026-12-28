@@ -330,6 +330,12 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // Folders and their grants (W2.7, D-151).
         ("folder_grants", rw),
         ("folders", rw),
+        // A hold is never deleted by the app, and changed once, by column
+        // (W11.2, D-235).
+        ("held_documents", "SELECT"),
+        ("held_files", "SELECT"),
+        ("hold_items", "SELECT"),
+        ("holds", "SELECT"),
         // What an import is of never changes, only how far it is, through the
         // columns below (W15.4, D-220). The view says what became of each.
         ("import_files", "INSERT,SELECT"),
@@ -452,6 +458,10 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge fixity_notices: DELETE,SELECT".to_owned(),
         "recordant_purge folder_grants: DELETE,SELECT".to_owned(),
         "recordant_purge folders: DELETE,SELECT".to_owned(),
+        "recordant_purge held_documents: DELETE,SELECT".to_owned(),
+        "recordant_purge held_files: DELETE,SELECT".to_owned(),
+        "recordant_purge hold_items: DELETE,SELECT".to_owned(),
+        "recordant_purge holds: DELETE,SELECT".to_owned(),
         "recordant_purge import_files: DELETE,SELECT".to_owned(),
         "recordant_purge imports: DELETE,SELECT".to_owned(),
         "recordant_purge invitations: DELETE,SELECT".to_owned(),
@@ -496,6 +506,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_worker document_types: SELECT".to_owned(),
         format!("recordant_worker failed_jobs: {rw}"),
         "recordant_worker fixity_checks: INSERT,SELECT".to_owned(),
+        // Which files storage has locked is its own record (W11.2).
+        "recordant_worker held_files: DELETE,SELECT".to_owned(),
         // It files what an import brought, and removes old reports (W15.4).
         "recordant_worker import_files: SELECT".to_owned(),
         "recordant_worker imports: DELETE".to_owned(),
@@ -1038,6 +1050,11 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "folders.company_id: INSERT",
             "folders.id: INSERT",
             "folders.name: INSERT",
+            // Whose files storage has yet to lock (W11.2).
+            "held_documents.company_id: SELECT",
+            "held_documents.document_id: SELECT",
+            "held_files.company_id: SELECT",
+            "held_files.storage_key: SELECT",
             "invitations.accepted_at: SELECT",
             "invitations.by_staff: INSERT,SELECT",
             "invitations.cancelled_at: SELECT,UPDATE",
@@ -1068,6 +1085,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "original_files.company_id: SELECT",
             "original_files.size_bytes: SELECT",
             "original_files.storage_key: SELECT",
+            "original_files.version_id: SELECT",
             "pages_read.company_id: SELECT",
             "pages_read.month: SELECT",
             "pages_read.pages: SELECT",
@@ -1103,7 +1121,10 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "support_accesses.staff_name: SELECT",
             "support_accesses.state: SELECT",
             "support_accesses.ticket: SELECT",
-            "support_accesses.wants_downloads: SELECT"
+            "support_accesses.wants_downloads: SELECT",
+            "versions.company_id: SELECT",
+            "versions.document_id: SELECT",
+            "versions.id: SELECT"
         ]
     );
 
@@ -1149,6 +1170,8 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "console_cancel_first_admin(character varying,bigint,timestamp with time zone)",
             "console_companies()",
             "console_create_company(character varying,text,text,text,text)",
+            // Whose files storage is to lock, for the scheduler (W11.2).
+            "console_files_to_hold()",
             "console_invite_first_admin(character varying,character varying,text,text,text,bigint,timestamp with time zone,timestamp with time zone)",
             // Counts alone, for our staff (W7.2, D-207).
             "console_pages_read(date)",
@@ -1161,6 +1184,8 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "console_set_leaving(character varying,timestamp with time zone)",
             // What our staff asked for, for our staff (W9.1).
             "console_support()",
+            // Whether a legal hold is about one of these Contacts (W11.2).
+            "contact_is_held(character varying[])",
             // One search more today: a day, whether it found something, and how
             // long it took; never its words.
             "count_search(date,boolean,integer)",
@@ -1180,6 +1205,7 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "erase_contact(character varying)",
             "erase_details(character varying[])",
             "erase_fact(character varying)",
+            "erasure_is_held(text,character varying[])",
             "file_is_sound(character varying,character varying)",
             "folder_access(bigint)",
             // Why someone can open a Folder, and who can (W2.9, D-154).
@@ -1187,7 +1213,11 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "folder_role_paths()",
             // Deletes Security log rows past 2 years, and takes no date (W5.5).
             "forget_old_security_rows()",
+            // What a hold reaches, which only adds, and whether one keeps
+            // these (W11.2, D-235).
+            "hold_reaches(character varying,character varying)",
             "invitation_company(text)",
+            "is_held(character varying,character varying[])",
             "joined_numbers(text)",
             "measure_text(date)",
             // Pure checks a CHECK and a trigger call as the app (W2.3).
@@ -1277,6 +1307,13 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "folder_grants SELECT: company_id,folder_id,level,role_id,user_id",
             "folders SELECT: acl_folder_id,company_id,confidential,id,parent_id",
             "folders UPDATE: company_id",
+            // A Document it files goes on the holds that reach it, and never
+            // learns what one is called or why (W11.2).
+            "held_documents INSERT: company_id,document_id,hold_id",
+            "held_documents SELECT: company_id,document_id,hold_id",
+            "held_files INSERT: company_id,storage_key",
+            "hold_items SELECT: company_id,contact_id,document_id,folder_id,hold_id,project_id",
+            "holds SELECT: company_id,id,released_at",
             "import_files UPDATE: typed,upload_id",
             "imports SELECT: company_id,ended_at,id,started_at",
             "imports UPDATE: ended_at",

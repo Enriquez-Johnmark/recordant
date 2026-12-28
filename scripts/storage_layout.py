@@ -16,8 +16,9 @@ BUCKETS = {
     # Files as they arrive, unchecked. The browser sends parts straight here.
     # Refused files stay 30 days (D-047), counted from when they were refused.
     "recordant-quarantine": {"expire": 40, "browser": True},
-    # The Original files. What is deleted or overwritten stays 35 days.
-    "recordant-originals": {"versions": True, "old_versions": DAYS_TO_UNDO},
+    # The Original files. What is deleted or overwritten stays 35 days, and
+    # what is on legal hold until that is lifted (W11.2, D-235).
+    "recordant-originals": {"versions": True, "old_versions": DAYS_TO_UNDO, "holds": True},
     # What is made of an Original file and can be made again: searchable
     # copies (W9.5), and the pictures to come (W3.6).
     "recordant-derived": {},
@@ -92,7 +93,8 @@ KEYS = {
             "GetBucketVersioning",
             "GetLifecycleConfiguration",
         ],
-        "recordant-originals/*": ["PutObject", "GetObject", "DeleteObject", "DeleteObjectVersion"],
+        # It alone locks what is on legal hold, and lifts that again.
+        "recordant-originals/*": ["PutObject", "GetObject", "DeleteObject", "DeleteObjectVersion", "PutObjectLegalHold"],
     },
 }
 
@@ -133,7 +135,7 @@ def apply(s3, iam, region, origins):
     addresses, from which a browser may send parts."""
     for name, rules in BUCKETS.items():
         where = {} if region == "us-east-1" else {"CreateBucketConfiguration": {"LocationConstraint": region}}
-        s3.create_bucket(Bucket=name, ObjectLockEnabledForBucket="lock" in rules, **where)
+        s3.create_bucket(Bucket=name, ObjectLockEnabledForBucket=bool(rules.get("lock") or rules.get("holds")), **where)
         s3.put_public_access_block(
             Bucket=name,
             PublicAccessBlockConfiguration={

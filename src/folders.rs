@@ -34,7 +34,7 @@ use crate::activity::{self, Event, Grantee};
 use crate::confidential::{self, Recipient};
 use crate::mail::{ConfidentialFolderJoined, manila};
 use crate::reentry::Reentered;
-use crate::tenancy;
+use crate::{holds, tenancy};
 
 /// What a name already used beside it is told.
 pub const NAME_TAKEN: &str = "There is already a Folder of that name here.";
@@ -261,6 +261,9 @@ pub async fn delete(company: Ulid, actor: i64, folder: Ulid) -> laravel::Result<
         .await?;
         if held.unwrap_or(true) {
             invalid!(folder => NOT_EMPTY);
+        }
+        if holds::keeps_folder(tx, folder).await? {
+            invalid!(folder => holds::ASK_AN_ADMIN);
         }
         let event = Event::FolderDeleted {
             folder,

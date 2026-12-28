@@ -1327,6 +1327,70 @@ fn what_happens_to_a_fact_is_one_plain_sentence() {
     assert_eq!(did("facts.viewed", &json!({}), None), "looked at its Facts");
 }
 
+/// W11.2: a legal hold is named with what it is on, and that only to an admin
+/// who can open it.
+#[test]
+fn a_legal_hold_says_what_it_is_on() {
+    let (names, [contracts, _, hidden]) = names();
+    let did = |action: &str, on: Value, related: Option<&str>| {
+        let mut values = json!({ "name": "Cruz case", "reason": "They sued us" });
+        if let (Some(values), Some(on)) = (values.as_object_mut(), on.as_object()) {
+            values.extend(on.clone());
+        }
+        let said = tell(
+            &Telling {
+                action,
+                by: &Who::System,
+                number: None,
+                ip: None,
+                device: None,
+                subject: None,
+                related,
+                values: &values,
+            },
+            &names,
+        );
+        said.did
+    };
+    let on = |what: &str, id: Ulid| json!({ "on": what, "other_id": id });
+    for (what, related, named, unnamed) in [
+        ("document", Some("Lease"), "Lease", "a Document"),
+        (
+            "contact",
+            Some("Ang Realty"),
+            "everything of Ang Realty",
+            "everything of a Contact",
+        ),
+        (
+            "project",
+            Some("Unit 3B"),
+            "everything of Unit 3B",
+            "everything of a Project",
+        ),
+    ] {
+        for (related, named) in [(related, named), (None, unnamed)] {
+            assert_eq!(
+                did("hold.placed", on(what, contracts), related),
+                format!("placed the legal hold “Cruz case” on {named}")
+            );
+            assert_eq!(
+                did("hold.extended", on(what, contracts), related),
+                format!("put {named} on the legal hold “Cruz case”")
+            );
+        }
+    }
+    for (folder, named) in [(contracts, "the Folder Contracts"), (hidden, "a Folder")] {
+        assert_eq!(
+            did("hold.placed", on("folder", folder), None),
+            format!("placed the legal hold “Cruz case” on {named}")
+        );
+    }
+    assert_eq!(
+        did("hold.released", Value::Null, None),
+        "released the legal hold “Cruz case”"
+    );
+}
+
 #[test]
 fn who_did_it_is_a_member_someone_who_left_or_recordant_itself() {
     assert_eq!(

@@ -21,8 +21,8 @@ use crate::ledger::{self, Item};
 use crate::mail::manila;
 use crate::security::{self, Event};
 use crate::storage::{Folder, Storage};
-use crate::tenancy;
 use crate::trash::Category;
+use crate::{holds, tenancy};
 
 /// How long the records can be read and exported after the contract ended.
 pub const DAYS: i64 = 30;
@@ -101,7 +101,7 @@ pub async fn one_is_overdue() -> laravel::Result<bool> {
 }
 
 /// Why a company was not deleted.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refusal {
     /// Its contract goes on, as far as we know.
     NotLeaving,
@@ -109,6 +109,17 @@ pub enum Refusal {
     TooSoon(Timestamp),
     /// Nobody made an export since its contract ended.
     NotExported,
+    /// These legal holds were never released (W11.2, D-235).
+    OnHold(Vec<String>),
+}
+
+/// What the company was asked about, and wants all the same.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Confirmed {
+    /// It does not want an export.
+    pub without_export: bool,
+    /// It knows that what is on legal hold goes too.
+    pub despite_holds: bool,
 }
 
 impl Refusal {
@@ -121,6 +132,10 @@ impl Refusal {
             Self::TooSoon(until) => format!(
                 "Its people can read and download its records until {}.",
                 manila(until.as_second())
+            ),
+            Self::OnHold(names) => format!(
+                "It has legal holds that were never released: {}. Ask the company whether its records may still be deleted, and add --despite-holds when it says so in writing.",
+                names.join("; ")
             ),
             Self::NotExported => "No export was made since its contract ended. Run company:export and hand it over, or add --without-export when the company does not want one.".to_owned(),
         }
@@ -160,17 +175,15 @@ pub struct Counts {
 pub async fn delete(
     company: Ulid,
     storage: &Storage,
-    without_export: bool,
+    confirmed: Confirmed,
 ) -> laravel::Result<Result<Deleted, Refusal>> {
     // Asked before anything goes: without its keys the files would stay.
     storage.originals()?;
     storage.quarantine()?;
     storage.exports()?;
     if of(company).await?.is_none() {
-        let refusal = tenancy::within(company, async |tx| {
-            refusal(tx, company, without_export).await
-        })
-        .await?;
+        let refusal =
+            tenancy::within(company, async |tx| refusal(tx, company, confirmed).await).await?;
         if let Some(refusal) = refusal {
             return Ok(Err(refusal));
         }
@@ -197,7 +210,7 @@ pub async fn delete_again(company: Ulid) -> laravel::Result<bool> {
 async fn refusal(
     tx: &mut Transaction<'_>,
     company: Ulid,
-    without_export: bool,
+    confirmed: Confirmed,
 ) -> laravel::Result<Option<Refusal>> {
     let Some(ended) = since(tx, company).await? else {
         return Ok(Some(Refusal::NotLeaving));
@@ -213,7 +226,11 @@ async fn refusal(
     )
     .scalar()
     .await?;
-    Ok((!without_export && exported != Some(true)).then_some(Refusal::NotExported))
+    if !confirmed.without_export && exported != Some(true) {
+        return Ok(Some(Refusal::NotExported));
+    }
+    let holds = holds::names_in_force(tx).await?;
+    Ok((!confirmed.despite_holds && !holds.is_empty()).then_some(Refusal::OnHold(holds)))
 }
 
 async fn remove_rows(company: Ulid, again: bool) -> laravel::Result<()> {
@@ -262,7 +279,7 @@ async fn remove_rows(company: Ulid, again: bool) -> laravel::Result<()> {
 /// Remove every copy of every file, and look whether any is left.
 async fn finish(company: Ulid, storage: &Storage) -> laravel::Result<Deleted> {
     let folder = tenancy::within(company, async |tx| Folder::of(tx, company).await).await?;
-    storage.remove_every_copy(&folder.prefix()).await?;
+    storage.empty_originals(&folder).await?;
     storage.empty_quarantine(&folder).await?;
     storage.empty_exports(&folder).await?;
     storage.drop_derived(&folder.prefix()).await?;

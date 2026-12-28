@@ -99,6 +99,10 @@ CRITICAL = {
     "src/support.rs": 95.0,
     "src/http/middleware/support.rs": 95.0,
     "src/http/handlers/support_access.rs": 95.0,
+    # What nobody may delete for now (W11.2).
+    "src/holds.rs": 95.0,
+    "src/http/handlers/holds.rs": 95.0,
+    "src/jobs/hold_files.rs": 90.0,
     # Who approves a Version before it is Official (W10.1).
     "src/approvals.rs": 95.0,
     "src/http/handlers/approvals.rs": 95.0,

@@ -721,6 +721,25 @@ pub enum Event<'a> {
         page: &'static str,
         about: Option<(&'static str, Ulid)>,
     },
+    /// An admin placed a legal hold (W11.2, D-235), `on` something first.
+    HoldPlaced {
+        hold: Ulid,
+        name: &'a str,
+        reason: &'a str,
+        on: (&'static str, Ulid),
+    },
+    /// An admin put something more on it.
+    HoldExtended {
+        hold: Ulid,
+        name: &'a str,
+        on: (&'static str, Ulid),
+    },
+    /// An admin released it, with all that was on it.
+    HoldReleased {
+        hold: Ulid,
+        name: &'a str,
+        reason: &'a str,
+    },
     /// We restored the database from a backup made at `to`, so what happened
     /// after it is gone (W7.4, D-199). `entries` is how many entries were
     /// left, and `lost` at least how many were not, as far as a digest says.
@@ -1840,6 +1859,33 @@ impl Event<'_> {
                 about.map(|(_, id)| id),
                 json!({ "page": page }),
             ),
+            Self::HoldPlaced {
+                hold,
+                name,
+                reason,
+                on: (what, id),
+            } => (
+                "hold.placed",
+                "hold",
+                Some(*hold),
+                json!({ "name": name, "reason": reason, "on": what, "other_id": id }),
+            ),
+            Self::HoldExtended {
+                hold,
+                name,
+                on: (what, id),
+            } => (
+                "hold.extended",
+                "hold",
+                Some(*hold),
+                json!({ "name": name, "on": what, "other_id": id }),
+            ),
+            Self::HoldReleased { hold, name, reason } => (
+                "hold.released",
+                "hold",
+                Some(*hold),
+                json!({ "name": name, "reason": reason }),
+            ),
             Self::RestoredFromBackup {
                 to,
                 reason,
@@ -2593,11 +2639,11 @@ async fn seen_among(
          FROM entry l
          LEFT JOIN contacts lc
                 ON (l.action IN ('document.linked', 'document.unlinked', 'contact.merged', 'contact.unmerged',
-                                    'project.merged', 'project.unmerged') OR l.action LIKE 'version.fact%') AND lc.company_id = l.company_id
+                                    'project.merged', 'project.unmerged', 'hold.placed', 'hold.extended') OR l.action LIKE 'version.fact%') AND lc.company_id = l.company_id
                AND lc.id = l.other_id
          LEFT JOIN projects lp
                 ON (l.action IN ('document.linked', 'document.unlinked', 'contact.merged', 'contact.unmerged',
-                                    'project.merged', 'project.unmerged') OR l.action LIKE 'version.fact%') AND lp.company_id = l.company_id
+                                    'project.merged', 'project.unmerged', 'hold.placed', 'hold.extended') OR l.action LIKE 'version.fact%') AND lp.company_id = l.company_id
                AND lp.id = l.other_id
          LEFT JOIN document_types dt
                 ON l.subject_type = 'document_type' AND dt.company_id = l.company_id AND dt.id = l.subject_id
@@ -2623,7 +2669,7 @@ async fn seen_among(
                AND df.company_id = l.company_id AND df.id = l.in_folder
          LEFT JOIN access seen_deleted ON seen_deleted.folder_id = df.id
          LEFT JOIN documents ro
-                ON l.action IN ('document.related', 'document.unrelated', 'document.same_file_filed', 'document.uploaded') AND ro.company_id = l.company_id
+                ON l.action IN ('document.related', 'document.unrelated', 'document.same_file_filed', 'document.uploaded', 'hold.placed', 'hold.extended') AND ro.company_id = l.company_id
                AND ro.id = l.other_id AND ro.trashed_at IS NULL
          LEFT JOIN access seen_related ON seen_related.folder_id = ro.folder_id
          LEFT JOIN access seen

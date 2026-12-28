@@ -305,6 +305,9 @@ def ask_storage(s3, environment, locks):
             found = s3.get_object_lock_configuration(Bucket=bucket)["ObjectLockConfiguration"]["Rule"]["DefaultRetention"]
             wanted = {"Mode": "COMPLIANCE", **({"Days": locks} if locks else lock)}
             ask(f"D-125: {name}: nobody removes a file early ({found})", {k: v for k, v in found.items() if v} == wanted)
+        if rules.get("holds"):
+            found = s3.get_object_lock_configuration(Bucket=bucket)["ObjectLockConfiguration"]
+            ask(f"D-235: {name}: a file can be put on legal hold, and none is locked without", (found["ObjectLockEnabled"], found.get("Rule")) == ("Enabled", None))
         if rules.get("browser"):
             allowed = s3.get_bucket_cors(Bucket=bucket)["CORSRules"]
             ask(

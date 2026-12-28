@@ -306,6 +306,16 @@ FROM users u, generate_series(1, 301) n WHERE u.is_staff;
 INSERT INTO support_access_folders (company_id, access_id, folder_id, acl_folder_id, confidential)
 SELECT company_id, pg_temp.made('SA', 301), id, acl_folder_id, confidential FROM folders WHERE company_id = pg_temp.made('CM', 1);
 UPDATE support_accesses SET state = 'open', decided_by = 1, ends_at = now() + interval '1 day' WHERE id = pg_temp.made('SA', 301);
+-- 40 legal holds, two in force: on a Folder with thousands of Documents, and on a Contact (W11.2).
+INSERT INTO holds (company_id, id, name, reason, placed_by, placed_at)
+SELECT pg_temp.made('CM', 1), pg_temp.made('HD', n), 'Case ' || n, 'Ana Cruz sued us over a lease.', 1, now() - n * interval '10 days'
+FROM generate_series(1, 40) n;
+INSERT INTO hold_items (company_id, id, hold_id, folder_id, contact_id, added_by)
+SELECT pg_temp.made('CM', 1), pg_temp.made('HT', n), pg_temp.made('HD', n),
+       CASE WHEN mod(n, 2) = 1 THEN pg_temp.made('FD', 1000000000 + mod(n, 8)) END, CASE WHEN mod(n, 2) = 0 THEN pg_temp.made('CN', 1000000000 + n) END, 1
+FROM generate_series(1, 40) n;
+SELECT set_config('app.company_id', pg_temp.made('CM', 1), false);
+UPDATE holds SET released_by = 1, release_reason = 'It was settled.' WHERE id > pg_temp.made('HD', 2);
 INSERT INTO security_log (id, occurred_at, event, actor_id, company_id, ip, device)
 SELECT pg_temp.made('SG', n), now() - n * interval '5 minutes', 'login.succeeded', 1 + mod(n, 20), pg_temp.made('CM', 1), '203.0.113.7', 'Chrome on Windows'
 FROM generate_series(1, :documents) n;

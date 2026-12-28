@@ -48,7 +48,7 @@ impl RemoveFiles {
                 ));
             }
             tenancy::within_for_worker(company, async |tx| {
-                unless_named(tx, key, async || {
+                unless_named(tx, &storage, key, async || {
                     // Of either kind: a name is in one of the two buckets.
                     storage.drop_derived(key).await?;
                     if self.every_copy {
@@ -80,7 +80,10 @@ impl RemoveFiles {
             for key in storage.every_name(&folder.of_document(document)).await? {
                 // One that another Document uses too stays (W3.8, D-070).
                 tenancy::within_for_worker(company, async |tx| {
-                    unless_named(tx, &key, async || storage.remove_every_copy(&key).await).await
+                    unless_named(tx, &storage, &key, async || {
+                        storage.remove_every_copy(&key).await
+                    })
+                    .await
                 })
                 .await?;
             }
@@ -92,14 +95,25 @@ impl RemoveFiles {
 /// Remove the file at `key` with `remove`, unless a row of the company names
 /// it. True when it was removed. A Version being recorded with this very
 /// file is waited for ([`versions::hold_file`]).
+///
+/// No legal hold is about it any more, then: storage is told so first, where
+/// it was locked for one (W11.2, D-235).
 pub(super) async fn unless_named(
     tx: &mut Transaction<'_>,
+    storage: &Storage,
     key: &str,
     remove: impl AsyncFnOnce() -> laravel::Result<()>,
 ) -> laravel::Result<bool> {
     versions::hold_file(tx, key).await?;
     if any_in(tx, key).await? {
         return Ok(false);
+    }
+    if db::query!(tx, "DELETE FROM held_files WHERE storage_key = {key}")
+        .delete()
+        .await?
+        > 0
+    {
+        storage.hold(key, false).await?;
     }
     remove().await?;
     Ok(true)

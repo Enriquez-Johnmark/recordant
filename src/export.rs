@@ -463,6 +463,32 @@ pub const LISTS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "holds",
+        &[
+            "id",
+            "name",
+            "reason",
+            "placed_by",
+            "placed_at",
+            "released_by",
+            "released_at",
+            "release_reason",
+        ],
+    ),
+    (
+        "hold_items",
+        &[
+            "hold_id",
+            "document_id",
+            "folder_id",
+            "contact_id",
+            "project_id",
+            "added_by",
+            "added_at",
+        ],
+    ),
+    ("held_documents", &["hold_id", "document_id", "since"]),
+    (
         "document_relations",
         &["id", "kind", "from_id", "to_id", "created_by", "created_at"],
     ),
@@ -625,6 +651,12 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
                      WHERE f.company_id = a.company_id AND f.access_id = a.id) AS folders,
                     a.ended_by, a.ended_at
              FROM support_accesses a ORDER BY a.asked_at, a.id) x
+         UNION ALL SELECT 'holds', row_to_json(x)::text, NULL FROM (
+             SELECT id, name, reason, placed_by, placed_at, released_by, released_at, release_reason FROM holds ORDER BY placed_at, id) x
+         UNION ALL SELECT 'hold_items', row_to_json(x)::text, NULL FROM (
+             SELECT hold_id, document_id, folder_id, contact_id, project_id, added_by, added_at FROM hold_items ORDER BY added_at, id) x
+         UNION ALL SELECT 'held_documents', row_to_json(x)::text, NULL FROM (
+             SELECT hold_id, document_id, since FROM held_documents ORDER BY hold_id, document_id) x
          UNION ALL SELECT 'document_relations', row_to_json(x)::text, NULL FROM (
              SELECT id, kind, from_id, to_id, created_by, created_at FROM document_relations ORDER BY id) x
          UNION ALL SELECT 'activity', row_to_json(x)::text, NULL FROM (
@@ -902,7 +934,8 @@ async fn finish_in(
     let mut written = lists.written;
     let (mut files, mut deleted, mut problems) = (0, Vec::new(), Vec::new());
     for original in originals {
-        match fetch(company, storage, place, &original).await? {
+        // Apart from this one, which would be too large for a thread's stack.
+        match Box::pin(fetch(company, storage, place, &original)).await? {
             Fetched::Whole(file) => {
                 files += 1;
                 written.push(file);

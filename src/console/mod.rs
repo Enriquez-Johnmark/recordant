@@ -7,6 +7,7 @@ pub mod company_export;
 pub mod database_login;
 pub mod exit;
 pub mod fixity;
+pub mod holds;
 pub mod notifications;
 pub mod production_settings;
 pub mod restore;
@@ -66,6 +67,12 @@ fn schedule(schedule: &mut Schedule) {
     schedule
         .command("activity:verify --keep")
         .daily_at("18:40")
+        .without_overlapping()
+        .on_one_runner();
+    // W11.2, D-235.
+    schedule
+        .command("holds:lock")
+        .every_fifteen_minutes()
         .without_overlapping()
         .on_one_runner();
     // 03:10 in Manila (W3.1, D-188).

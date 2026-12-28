@@ -29,6 +29,7 @@ use serde::Serialize;
 use crate::access::{self, Gate, Level, Seen};
 use crate::activity::{self, Event, Logged, Origin, Reader};
 use crate::activity_list::{self, Item as Entry, in_manila};
+use crate::holds::{self, Erased};
 use crate::jobs::ClearExports;
 use crate::ledger::{self, Item};
 use crate::reentry::Reentered;
@@ -126,6 +127,8 @@ pub struct Found {
     pub comments: Vec<comments::Naming>,
     /// What someone is asked for in words, of requests still open (W10.3).
     pub requests: Vec<requests::Naming>,
+    /// The legal holds whose name or reasons do (W11.2, D-235).
+    pub holds: Vec<holds::Naming>,
     pub entries: Vec<Told>,
     /// There are more Documents, Facts, comments or entries than a report
     /// holds.
@@ -201,6 +204,7 @@ async fn found(
         comments,
         more_comments,
         requests: requests::naming(tx, &naming, MOST).await?,
+        holds: holds::naming(tx, &naming).await?,
         entries,
         more_entries,
     })
@@ -296,7 +300,7 @@ async fn members(tx: &mut Transaction<'_>, naming: &str) -> laravel::Result<Vec<
 }
 
 /// Which of `rows` have details that can be erased. The database says of
-/// which actions, and refuses the others.
+/// which actions, and what a legal hold keeps (W11.2), and refuses the others.
 async fn erasable(
     tx: &mut Transaction<'_>,
     rows: &[activity::Row],
@@ -311,9 +315,20 @@ async fn erasable(
     .select_as::<(String,)>()
     .await?;
     let can: HashSet<String> = can.into_iter().map(|(action,)| action).collect();
+    let ids: Vec<Ulid> = rows.iter().map(|row| row.id).collect();
+    let ids = activity::listed(&ids);
+    let held = db::query!(
+        tx,
+        "SELECT e.id FROM unnest(string_to_array({ids}, ',')) AS e (id)
+         WHERE EXISTS (SELECT 1 FROM holds WHERE released_at IS NULL)
+           AND erasure_is_held('entry', ARRAY[e.id]::varchar[])"
+    )
+    .select_as::<(Ulid,)>()
+    .await?;
+    let held: HashSet<Ulid> = held.into_iter().map(|(id,)| id).collect();
     Ok(rows
         .iter()
-        .filter(|row| row.payload.is_some() && can.contains(&row.action))
+        .filter(|row| row.payload.is_some() && can.contains(&row.action) && !held.contains(&row.id))
         .map(|row| row.id)
         .collect())
 }
@@ -406,6 +421,9 @@ fn written(found: Found, project: &str) -> String {
     for one in found.requests {
         add("Request", one.name, String::new(), one.needed);
     }
+    for one in found.holds {
+        add("Legal hold", one.name, String::new(), one.reason);
+    }
     for one in found.trash {
         let details = one
             .number
@@ -464,6 +482,9 @@ pub async fn erase_contact(
     id: Ulid,
 ) -> laravel::Result<()> {
     tenancy::within(company, async |tx| {
+        if holds::keeps(tx, Erased::Contact, id).await? {
+            invalid!(contact => holds::ERASES_NOTHING);
+        }
         contacts::erase(tx, company, Some(actor), id).await?;
         exports::withdraw(tx).await
     })

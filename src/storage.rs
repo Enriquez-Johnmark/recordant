@@ -22,7 +22,9 @@ use aws_sdk_s3::config::{
 };
 use aws_sdk_s3::error::SdkError;
 use aws_sdk_s3::primitives::ByteStream;
-use aws_sdk_s3::types::{CompletedMultipartUpload, CompletedPart};
+use aws_sdk_s3::types::{
+    CompletedMultipartUpload, CompletedPart, ObjectLockLegalHold, ObjectLockLegalHoldStatus,
+};
 use aws_smithy_http_client::tls::{Provider, rustls_provider::CryptoMode};
 use bytes::Bytes;
 use laravel::config::Section;
@@ -913,6 +915,20 @@ impl Storage {
     ///
     /// Returns the storage error; what is left is found by the next attempt.
     pub async fn remove_every_copy(&self, prefix: &str) -> laravel::Result<()> {
+        self.remove_copies(prefix, false).await
+    }
+
+    /// The same for all of a company that has left (W7.3), also what a legal
+    /// hold keeps: the records it was about are gone (D-235).
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error; what is left is found by the next attempt.
+    pub async fn empty_originals(&self, folder: &Folder) -> laravel::Result<()> {
+        self.remove_copies(&folder.prefix(), true).await
+    }
+
+    async fn remove_copies(&self, prefix: &str, held_too: bool) -> laravel::Result<()> {
         let client = self.originals()?;
         loop {
             // Always from the start: what was on a page is gone after it.
@@ -923,14 +939,20 @@ impl Storage {
                 .send()
                 .await
                 .map_err(s3_error)?;
-            let files = page.versions().iter().map(|v| (v.key(), v.version_id()));
+            let files = page
+                .versions()
+                .iter()
+                .map(|v| (v.key(), v.version_id(), held_too));
             let marks = page
                 .delete_markers()
                 .iter()
-                .map(|m| (m.key(), m.version_id()));
+                .map(|m| (m.key(), m.version_id(), false));
             let mut found = false;
-            for (key, version) in files.chain(marks) {
+            for (key, version, lift) in files.chain(marks) {
                 found = true;
+                if lift {
+                    self.set_hold(&client, key, version, false).await?;
+                }
                 client
                     .delete_object()
                     .bucket(&self.originals_bucket)
@@ -944,6 +966,62 @@ impl Storage {
                 return Ok(());
             }
         }
+    }
+
+    /// Have storage refuse to remove any copy of the Original file at `key`,
+    /// or let it again (W11.2, D-235). Only the worker's key may. One that is
+    /// not there is an error when it is to be held.
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error.
+    pub async fn hold(&self, key: &str, held: bool) -> laravel::Result<()> {
+        let client = self.originals()?;
+        let page = client
+            .list_object_versions()
+            .bucket(&self.originals_bucket)
+            .prefix(key)
+            .send()
+            .await
+            .map_err(s3_error)?;
+        // Every copy, also one that was removed and can still be brought back.
+        let copies: Vec<_> = page
+            .versions()
+            .iter()
+            .filter(|copy| copy.key() == Some(key))
+            .collect();
+        if copies.is_empty() && held {
+            return Err(laravel::Error::msg("a file to hold is not in storage"));
+        }
+        for copy in copies {
+            self.set_hold(&client, copy.key(), copy.version_id(), held)
+                .await?;
+        }
+        Ok(())
+    }
+
+    async fn set_hold(
+        &self,
+        client: &Client,
+        key: Option<&str>,
+        version: Option<&str>,
+        held: bool,
+    ) -> laravel::Result<()> {
+        let status = if held {
+            ObjectLockLegalHoldStatus::On
+        } else {
+            ObjectLockLegalHoldStatus::Off
+        };
+        client
+            .put_object_legal_hold()
+            .bucket(&self.originals_bucket)
+            .set_key(key.map(ToOwned::to_owned))
+            .set_version_id(version.map(ToOwned::to_owned))
+            .legal_hold(ObjectLockLegalHold::builder().status(status).build())
+            .send()
+            .await
+            .map_err(s3_error)?;
+        Ok(())
     }
 
     /// The name of everything stored under `prefix`, once each, also of what

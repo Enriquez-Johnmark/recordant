@@ -16,7 +16,7 @@ use laravel::db;
 use laravel::str::Ulid;
 
 use crate::alerts::{self, Alerts};
-use crate::leaving;
+use crate::leaving::{self, Confirmed};
 use crate::storage::Storage;
 
 /// Delete a company that has left, for good: every record and every file.
@@ -31,6 +31,9 @@ pub async fn delete(
     /// The company does not want an export.
     #[arg(long)]
     without_export: bool,
+    /// The company knows that what is on legal hold is deleted too.
+    #[arg(long)]
+    despite_holds: bool,
     storage: Section<Storage>,
     console: &mut Console,
 ) -> laravel::Result<u8> {
@@ -56,7 +59,11 @@ pub async fn delete(
             return Ok(1);
         }
     };
-    let deleted = leaving::delete(id, &storage, without_export).await;
+    let confirmed = Confirmed {
+        without_export,
+        despite_holds,
+    };
+    let deleted = leaving::delete(id, &storage, confirmed).await;
     let refused = match deleted {
         Ok(Ok(deleted)) => {
             file.write_all(leaving::certificate(&deleted)?.as_bytes())?;

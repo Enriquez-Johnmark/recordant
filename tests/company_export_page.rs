@@ -11,7 +11,7 @@ use std::process::Command;
 use app::activity::{DOWNLOAD_NOT_LOGGED, Origin};
 use app::exports::{self, GONE, ONE_A_DAY, ONE_AT_A_TIME};
 use app::jobs::{ClearExports, MakeExport};
-use app::leaving::{self, Refusal};
+use app::leaving::{self, Confirmed, Refusal};
 use app::mail::{ExportAsked, ExportOver};
 use app::models::User;
 use app::reentry::NEEDED;
@@ -760,7 +760,7 @@ async fn a_company_that_is_leaving_can_still_export(app: Application) -> laravel
         .await
         .assert_redirect_to(PAGE);
     // One that waits in our storage is not theirs yet.
-    let gone = leaving::delete(a, &storage(), false).await?;
+    let gone = leaving::delete(a, &storage(), Confirmed::default()).await?;
     assert!(matches!(gone, Err(Refusal::NotExported)));
     session["company_export_opened"] = json!(export.to_string());
     app.get(format!("{PAGE}/{export}/download"))
@@ -773,7 +773,7 @@ async fn a_company_that_is_leaving_can_still_export(app: Application) -> laravel
         taken.last().map(|entry| (entry.0.as_str(), entry.1)),
         Some(("company.export_downloaded", Some(maria)))
     );
-    let gone = leaving::delete(a, &storage(), false).await?;
+    let gone = leaving::delete(a, &storage(), Confirmed::default()).await?;
     assert!(gone.is_ok());
     Ok(())
 }

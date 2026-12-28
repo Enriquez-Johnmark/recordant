@@ -21,6 +21,7 @@ use serde::Serialize;
 use crate::access::{self, Level};
 use crate::activity::{self, Event};
 use crate::activity_words::Who;
+use crate::holds::{self, Erased};
 use crate::ledger::{self, Item};
 use crate::trash::Category;
 use crate::{exports, personal_data};
@@ -260,6 +261,9 @@ pub async fn delete(company: Ulid, actor: i64, document: Ulid, id: Ulid) -> lara
         };
         if author != actor {
             gate.document(tx, document, Level::Manage).await?;
+        }
+        if holds::keeps(tx, Erased::Comment, id).await? {
+            invalid!(comment => holds::ASK_AN_ADMIN);
         }
         if !gone(tx, company, id, Some(actor)).await? {
             // Someone else was first, and has the entry.

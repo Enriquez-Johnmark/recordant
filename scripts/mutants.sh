@@ -88,6 +88,8 @@ checklists    | checklists requests
 reports       | reports
 support       | support_access downloads
 http/middleware/support | support_access
+holds         | legal_holds storage personal_data leaving
+jobs/hold_files | storage legal_holds
 approvals     | approvals versions requests
 reminders     | reminders
 zip           | zip company_export_page

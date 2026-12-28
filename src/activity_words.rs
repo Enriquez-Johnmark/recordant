@@ -188,6 +188,9 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("company.sign_in_changed", Kind::Setup),
     ("company.passwords_allowed", Kind::Setup),
     ("company.restored_from_backup", Kind::Setup),
+    ("hold.placed", Kind::Setup),
+    ("hold.extended", Kind::Setup),
+    ("hold.released", Kind::Setup),
     ("activity.details_erased", Kind::Setup),
     ("checklist.added", Kind::Setup),
     ("checklist.changed", Kind::Setup),
@@ -364,6 +367,7 @@ pub fn tell(entry: &Telling<'_>, names: &Names) -> Told {
             of_setup(entry, names)
         }
         "support" => support(entry.action, values, names),
+        "hold" => hold(entry, names),
         "activity" if entry.action == "activity.details_erased" => {
             let many = entry.values["entries"].as_u64().unwrap_or_default();
             Said::did(format!(
@@ -1404,6 +1408,40 @@ pub(crate) fn thousands(digits: &str) -> String {
         grouped.push(digit);
     }
     grouped
+}
+
+/// A legal hold (W11.2, D-235), which only an admin reads of. What was put on
+/// it is named when they can open that.
+fn hold(entry: &Telling<'_>, names: &Names) -> Said {
+    let values = entry.values;
+    let hold = || {
+        text(&values["name"]).map_or_else(
+            || "a legal hold".to_owned(),
+            |name| format!("the legal hold “{name}”"),
+        )
+    };
+    if entry.action == "hold.released" {
+        return Said::did(format!("released {}", hold()));
+    }
+    let what = match text(&values["on"]) {
+        Some("folder") => names.folder(&values["other_id"]).map_or_else(
+            || "a Folder".to_owned(),
+            |path| format!("the Folder {path}"),
+        ),
+        Some("contact") => format!("everything of {}", entry.related.unwrap_or("a Contact")),
+        Some("project") => format!(
+            "everything of {}",
+            entry
+                .related
+                .map_or_else(|| format!("a {}", names.projects.one), ToOwned::to_owned)
+        ),
+        _ => entry.related.unwrap_or("a Document").to_owned(),
+    };
+    Said::did(if entry.action == "hold.placed" {
+        format!("placed {} on {what}", hold())
+    } else {
+        format!("put {what} on {}", hold())
+    })
 }
 
 /// What our staff did in a company that let them in, and who did (W9.1,

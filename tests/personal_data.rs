@@ -51,6 +51,10 @@ const STAY: &[&str] = &[
     "folder.moved",
     "folder.restricted_changed",
     // How many files and Folders, and no name of one.
+    // Why nothing may be deleted is kept with who said so (W11.2).
+    "hold.extended",
+    "hold.placed",
+    "hold.released",
     "import.started",
     "import.stopped",
     "member.deactivated",

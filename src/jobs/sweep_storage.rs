@@ -59,7 +59,7 @@ impl SweepStorage {
         let mut removed = Vec::new();
         for (there, key) in &unnamed {
             if tenancy::within_for_worker(company, async |tx| {
-                unless_named(tx, key, async || match there {
+                unless_named(tx, &storage, key, async || match there {
                     Kept::Originals => storage.remove(key).await,
                     Kept::Derived => storage.drop_derived(key).await,
                 })

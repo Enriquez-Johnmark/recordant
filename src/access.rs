@@ -845,6 +845,46 @@ pub(crate) async fn details(
     .pop())
 }
 
+/// For each legal hold that lasts, how many of the Documents on it `user` can
+/// open (W11.2, D-235). What is on it besides is said by no number.
+pub(crate) async fn on_holds(
+    tx: &mut Transaction<'_>,
+    user: i64,
+) -> laravel::Result<HashMap<Ulid, i64>> {
+    Ok(db::query!(
+        tx,
+        "WITH a AS MATERIALIZED (SELECT folder_id FROM folder_access({user})),
+              d AS MATERIALIZED (
+             SELECT h.hold_id, d.folder_id FROM held_documents h
+             JOIN documents d ON d.company_id = h.company_id AND d.id = h.document_id
+             WHERE d.trashed_at IS NULL
+         )
+         SELECT d.hold_id, count(*) FROM d JOIN a ON a.folder_id = d.folder_id GROUP BY d.hold_id"
+    )
+    .select_as::<(Ulid, i64)>()
+    .await?
+    .into_iter()
+    .collect())
+}
+
+/// The titles of the Documents that were put on a legal hold themselves, for
+/// `user`: only those they can open.
+pub(crate) async fn titles_on_holds(
+    tx: &mut Transaction<'_>,
+    user: i64,
+) -> laravel::Result<HashMap<Ulid, String>> {
+    Ok(db::query!(
+        tx,
+        "SELECT d.id, d.title FROM documents d
+         WHERE d.id IN (SELECT i.document_id FROM hold_items i WHERE i.document_id IS NOT NULL)
+           AND d.trashed_at IS NULL AND d.folder_id IN (SELECT a.folder_id FROM folder_access({user}) a)"
+    )
+    .select_as::<(Ulid, String)>()
+    .await?
+    .into_iter()
+    .collect())
+}
+
 /// Hold `document` until the transaction ends, so changes to it take turns.
 pub(crate) async fn lock_document(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<()> {
     db::query!(

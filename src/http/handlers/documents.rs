@@ -29,6 +29,7 @@ use crate::document_types::{self, DocumentType};
 use crate::facts;
 use crate::findings::{self, OnDocument};
 use crate::folders;
+use crate::holds;
 use crate::http::handlers::uploads::{self, Arriving};
 use crate::links::{self, LinkType, Linked};
 use crate::models::User;
@@ -100,6 +101,8 @@ struct Shown {
     /// The types it can be changed to, from Contribute.
     types: Option<Vec<DocumentType>>,
     activity: Option<Activity>,
+    /// The legal holds it is on or can be put on, for an admin (W11.2, D-235).
+    holds: Option<holds::OnDocument>,
     /// What people said of it, from Contribute (W10.6, D-230).
     comments: Option<comments::OnDocument>,
     /// Where it can be moved, with Manage.
@@ -134,6 +137,9 @@ pub async fn show(
         let mut shown = read(tx, gate, (user.id, admin), document, limit).await?;
         shown.comments =
             comments::of(tx, user.id, document, shown.folder.level, showing.comments).await?;
+        if admin {
+            shown.holds = Some(holds::of_document(tx, document).await?);
+        }
         shown.template = access.abilities.has(Ability::Download)
             && !templates::list(tx, gate, &[], Some(document))
                 .await?
@@ -161,6 +167,9 @@ pub async fn show(
             }
             if let Some(activity) = shown.activity {
                 activity => activity,
+            }
+            if let Some(holds) = shown.holds {
+                holds => holds,
             }
             if let Some(comments) = shown.comments {
                 comments => comments,
@@ -222,6 +231,7 @@ async fn read(
     });
     Ok(Shown {
         template: false,
+        holds: None,
         comments: None,
         found: findings::of_document(tx, document, level).await?,
         facts: facts::of_document(tx, gate, document, level).await?,

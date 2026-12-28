@@ -8,9 +8,10 @@ locals {
 }
 
 resource "aws_s3_bucket" "ours" {
-  for_each            = var.storage.buckets
-  bucket              = local.bucket[each.key]
-  object_lock_enabled = each.value.lock != null
+  for_each = var.storage.buckets
+  bucket   = local.bucket[each.key]
+  # Without a default, only what is put on legal hold is locked (D-235).
+  object_lock_enabled = each.value.lock != null || each.value.holds
 
   lifecycle {
     prevent_destroy = true

@@ -45,6 +45,8 @@ async function session(browser, email) {
   const theirs = `company_id = '${company}' AND user_id IN (${people})`;
   const allAdmins = () => ask(`UPDATE memberships SET role_id = '${admin}', deactivated_at = NULL, deactivated_by = NULL WHERE ${theirs}`);
   allAdmins();
+  // Nearly every Document is on hold, and nothing could be deleted (W11.2).
+  ask(`SET app.company_id = '${company}'; UPDATE holds SET released_by = ${people[0]}, release_reason = 'For the races' WHERE released_at IS NULL`);
   ask(`DELETE FROM recovery_codes WHERE user_id IN (${people}); UPDATE users SET mfa_secret = NULL, mfa_confirmed_at = NULL WHERE id IN (${people}); DELETE FROM cache`);
   const browser = await chromium.launch();
   const at = [];
@@ -229,6 +231,57 @@ async function session(browser, email) {
         ]));
       }
       return [answers, {}];
+    },
+    async 'a Folder put on hold while Documents come and go'() {
+      const answers = [];
+      const missed = [];
+      for (let i = 0; i < 6; i += 1) {
+        const name = `Case ${some()}`;
+        await done(at[0]('POST', '/folders', { name }));
+        const folder = ask(`SELECT id FROM folders WHERE company_id = '${company}' AND name = '${name}'`);
+        const [one, two, three, ...coming] = documents(7);
+        for (const document of [one, two, three]) await done(at[0]('POST', `/documents/${document}/move`, { folder }));
+        for (const document of [one, two]) await done(at[0]('POST', `/documents/${document}/trash`));
+        answers.push(...await Promise.all([
+          at[0]('POST', '/legal-holds', { name, reason: 'They sued us', what: 'folder', id: folder }),
+          ...[one, two].map((document, n) => at[n + 1]('DELETE', `/trash/documents/${document}`, { category: 'clean_up', reason: 'made twice' })),
+          ...coming.map((document, n) => at[n % 3]('POST', `/documents/${document}/move`, { folder })),
+          at[2]('POST', `/documents/${three}/move`, { folder: general }),
+        ]));
+        const hold = ask(`SELECT id FROM holds WHERE company_id = '${company}' AND name = '${name}'`);
+        missed.push(count(`documents d WHERE d.company_id = '${company}' AND d.folder_id = '${folder}'
+          AND NOT EXISTS (SELECT 1 FROM held_documents h WHERE h.document_id = d.id AND h.hold_id = '${hold}')`));
+        await done(at[1]('POST', `/legal-holds/${hold}/release`, { reason: 'It is over' }));
+      }
+      return [answers, { 'all that is there is on hold': missed.every((n) => n === 0) }];
+    },
+    async 'a Contact put on hold while Documents are linked to it'() {
+      const answers = [];
+      const missed = [];
+      const link_type = ask(`SELECT id FROM link_types WHERE company_id = '${company}' AND name = 'Contract of'`);
+      for (let i = 0; i < 6; i += 1) {
+        const name = `Party ${some()}`;
+        for (const which of [name, `${name} twin`]) await done(at[0]('POST', '/contacts', { name: which, kind: 'organisation', client: true }));
+        const [contact, twin] = [name, `${name} twin`].map((which) => ask(`SELECT id FROM contacts WHERE company_id = '${company}' AND name = '${which}'`));
+        answers.push(...await Promise.all([
+          at[0]('POST', '/legal-holds', { name, reason: 'They sued us', what: 'contact', id: contact }),
+          ...documents(6).map((document, n) => at[n % 3]('POST', `/documents/${document}/links`, { to: 'contact', id: n % 2 ? twin : contact, link_type })),
+          at[1]('POST', `/contacts/${contact}/merge`, { duplicate: twin }),
+        ]));
+        missed.push(count(`document_links l JOIN contacts c ON c.id = l.contact_id WHERE coalesce(c.merged_into, c.id) = '${contact}'
+          AND NOT EXISTS (SELECT 1 FROM held_documents h JOIN holds o ON o.id = h.hold_id WHERE h.document_id = l.document_id AND o.name = '${name}')`));
+        const hold = ask(`SELECT id FROM holds WHERE company_id = '${company}' AND name = '${name}'`);
+        await done(at[1]('POST', `/legal-holds/${hold}/release`, { reason: 'It is over' }));
+      }
+      return [answers, { 'all that is linked is on hold': missed.every((n) => n === 0) }];
+    },
+    async 'one hold released nine times'() {
+      const name = `Case ${some()}`;
+      const [document] = documents(1);
+      await done(at[0]('POST', '/legal-holds', { name, reason: 'They sued us', what: 'document', id: document }));
+      const hold = ask(`SELECT id FROM holds WHERE company_id = '${company}' AND name = '${name}'`);
+      const answers = await nine((send) => send('POST', `/legal-holds/${hold}/release`, { reason: 'It is over' }));
+      return [answers, { 'one is logged': logged('hold.released', hold) === 1, 'it is free': count(`held_documents WHERE hold_id = '${hold}'`) === 0 }];
     },
     async 'two Documents related from both sides'() {
       const [one, two] = documents(2);
@@ -436,7 +489,7 @@ async function session(browser, email) {
       const kind = `01KDTT${crypto.randomBytes(10).toString('hex').toUpperCase()}`;
       ask(`INSERT INTO document_types (company_id, id, name) VALUES ('${company}', '${kind}', 'Approved ${some()}')`);
       for (const document of official(8)) {
-        ask(`UPDATE documents SET document_type_id = '${kind}' WHERE id = '${document}'`);
+        ask(`UPDATE documents SET document_type_id = '${kind}', type_details = '{}' WHERE id = '${document}'`);
         const version = anotherVersion(document);
         // Nine give it its steps; one wins, and none is there twice.
         answers.push(...await nine((send) => send('POST', `/document-types/${kind}/steps`, { steps: [`person:${people[1]}`, `person:${people[2]}`] })));

@@ -91,6 +91,9 @@ comments              What people said of each Document, and in mentions the
 support_accesses      Which of our staff asked to be let in and why, who
                       decided, until when, and the Folders it opened. The
                       Activity log has every page they opened.
+holds                 The legal holds, why each was placed and by whom, and
+                      why it was released. hold_items has what each is
+                      about, held_documents every Document it keeps now.
 document_relations    Which Document amends, replaces or is attached to which.
 activity              The Activity log, oldest first.
 

@@ -112,6 +112,7 @@ variable "storage" {
       browser      = optional(bool, false)
       expire       = optional(number)
       old_versions = optional(number)
+      holds        = optional(bool, false)
       lock = optional(object({
         Days  = optional(number)
         Years = optional(number)

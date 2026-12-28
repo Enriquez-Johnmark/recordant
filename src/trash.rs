@@ -29,7 +29,7 @@ use crate::jobs::{ClearExports, RemoveFiles};
 use crate::ledger::{self, Item};
 use crate::reentry::Reentered;
 use crate::search::{self, Postgres};
-use crate::{exports, tenancy, versions};
+use crate::{exports, holds, tenancy, versions};
 
 /// Why something is deleted permanently (D-082, D-155).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,6 +102,9 @@ pub struct Trashed {
     pub at: String,
     /// They may delete it permanently.
     pub can_delete: bool,
+    /// The legal holds that keep it from being deleted (W11.2, D-235): told
+    /// to an admin alone.
+    pub holds: Vec<holds::Named>,
     /// The same file is elsewhere, so a copy stays when this is deleted
     /// (W3.8, D-070): told to someone who may delete it, before they do.
     pub elsewhere: Option<Elsewhere>,
@@ -188,6 +191,7 @@ async fn elsewhere(
 struct TrashedRow {
     kind: String,
     id: Ulid,
+    document_id: Ulid,
     title: String,
     number: Option<i32>,
     folder_id: Ulid,
@@ -258,16 +262,16 @@ pub(crate) async fn listed(
              ), a AS MATERIALIZED (
                  SELECT folder_id, level_rank FROM folder_access({user})
              )
-             SELECT t.kind, t.id, t.title, t.number, t.folder_id, u.name AS by,
+             SELECT t.kind, t.id, t.document_id, t.title, t.number, t.folder_id, u.name AS by,
                     to_char(t.trashed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at
              FROM (
-                 SELECT 'document' AS kind, d.id, d.title, NULL::integer AS number, d.folder_id,
+                 SELECT 'document' AS kind, d.id, d.id AS document_id, d.title, NULL::integer AS number, d.folder_id,
                         d.trashed_by, d.trashed_at
                  FROM d
                  JOIN a ON a.folder_id = d.folder_id
                  WHERE a.level_rank = 3
                  UNION ALL
-                 SELECT 'version', s.version_id, d.title, v.number, d.folder_id, s.trashed_by, s.trashed_at
+                 SELECT 'version', s.version_id, s.document_id, d.title, v.number, d.folder_id, s.trashed_by, s.trashed_at
                  FROM version_states s
                  JOIN versions v ON v.company_id = s.company_id AND v.id = s.version_id
                  JOIN documents d ON d.company_id = s.company_id AND d.id = s.document_id
@@ -294,6 +298,12 @@ pub(crate) async fn listed(
         .map(|row| row.id)
         .collect();
     let mut elsewhere = elsewhere(tx, user, &items).await?;
+    let documents: Vec<Ulid> = rows.iter().map(|row| row.document_id).collect();
+    let holds = if admin {
+        holds::keeping(tx, &documents).await?
+    } else {
+        HashMap::new()
+    };
     let items = rows
         .into_iter()
         .filter_map(|row| {
@@ -301,6 +311,7 @@ pub(crate) async fn listed(
             let (folder, _) = folders.get(&row.folder_id)?;
             Some(Trashed {
                 can_delete,
+                holds: holds.get(&row.document_id).cloned().unwrap_or_default(),
                 elsewhere: elsewhere.remove(&row.id),
                 kind: row.kind,
                 id: row.id,
@@ -410,6 +421,7 @@ pub async fn delete_document(
     abilities.require(Ability::Admin, actor, company).await?;
     let keys = access::within(company, actor, async |tx, gate| {
         let folder = gate.trashed_document(tx, document, Level::Manage).await?;
+        holds::refuse_delete(tx, document).await?;
         let why = Why {
             by: Some(actor),
             category,
@@ -507,6 +519,7 @@ pub async fn delete_version(
     let keys = access::within(company, actor, async |tx, gate| {
         let document = versions::document_of(tx, version, true).await?;
         let folder = gate.document(tx, document, Level::Manage).await?;
+        holds::refuse_delete(tx, document).await?;
         let why = Why {
             by: Some(actor),
             category,

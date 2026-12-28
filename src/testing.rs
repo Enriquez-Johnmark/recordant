@@ -682,6 +682,36 @@ pub mod fixtures {
         Ok(id)
     }
 
+    /// A legal hold (W11.2) on this, as if the admin `by` had placed it.
+    ///
+    /// # Errors
+    ///
+    /// Returns the database's error.
+    pub async fn hold(
+        company: Ulid,
+        name: &str,
+        what: &str,
+        id: Ulid,
+        by: i64,
+    ) -> laravel::Result<Ulid> {
+        let (hold, item) = (str::ulid(), str::ulid());
+        db::query!(
+            "INSERT INTO holds (company_id, id, name, reason, placed_by)
+             VALUES ({company}, {hold}, {name}, 'A case', {by})"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "INSERT INTO hold_items (company_id, id, hold_id, document_id, folder_id, contact_id, project_id, added_by)
+             SELECT {company}, {item}, {hold},
+                    CASE {what} WHEN 'document' THEN {id} END, CASE {what} WHEN 'folder' THEN {id} END,
+                    CASE {what} WHEN 'contact' THEN {id} END, CASE {what} WHEN 'project' THEN {id} END, {by}"
+        )
+        .insert()
+        .await?;
+        Ok(hold)
+    }
+
     /// A comment on a Document (W10.6), as if `by` had written it.
     ///
     /// # Errors

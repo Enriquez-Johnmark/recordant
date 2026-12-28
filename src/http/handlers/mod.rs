@@ -15,6 +15,7 @@ pub mod facts;
 pub mod files;
 pub mod folders;
 pub mod health;
+pub mod holds;
 pub mod home;
 pub mod imports;
 pub mod inbox;

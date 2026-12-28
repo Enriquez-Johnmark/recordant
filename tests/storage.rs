@@ -13,7 +13,7 @@ use app::jobs::{RemoveFiles, SweepStorage};
 use app::storage::{Folder, Kept, Marks, Storage, Stored};
 use app::testing::{fixtures, look_alike, reentered};
 use app::trash::{self, Category};
-use app::{abilities, tenancy, versions};
+use app::{abilities, holds, tenancy, versions};
 use aws_sdk_s3::Client;
 use aws_sdk_s3::error::{ProvideErrorMetadata, SdkError};
 use laravel::db;
@@ -803,6 +803,107 @@ async fn erasing_one_version_leaves_the_others(_app: Application) -> laravel::Re
     trash::delete_version(&reentered(), a, maria, held, second, why, "Double").await?;
     assert!(!is_there(&second_key).await?);
     assert_eq!(copies(&second_key).await, 2, "it can be brought back");
+    Ok(())
+}
+
+/// What is on legal hold cannot be deleted in storage either, by any key we
+/// have, and can again once the hold is released (W11.2, D-235).
+#[laravel::test(app = worker)]
+async fn a_held_file_cannot_be_deleted_in_storage(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    let (a, maria) = (pair.a.company, pair.both.id);
+    let document = fixtures::document(a, "Lease contract", maria).await?;
+    let folder = fixtures::folder(a, None, "Leases", false).await?;
+    fixtures::file(a, document, folder).await?;
+    let (_, first) = add(a, document, maria, b"%PDF one").await?;
+    let free = fixtures::document(a, "Free", maria).await?;
+    let (_, free) = add(a, free, maria, b"%PDF free").await?;
+    let typed = holds::Typed {
+        name: Some("Cruz case".to_owned()),
+        reason: Some("They sued us".to_owned()),
+        what: holds::What::Folder,
+        id: Some(folder.to_string()),
+    };
+    // The job runs at once in tests.
+    let hold = holds::place(a, maria, &typed).await?;
+    // One that is added later is found by the scheduler.
+    let (_, second) = add(a, document, maria, b"%PDF two").await?;
+    let delete = async |key: &str| {
+        let client = storage().originals().expect("the worker's key").clone();
+        let asked = client.head_object().bucket(ORIGINALS).key(key).send();
+        let version = asked.await.expect("there").version_id;
+        let gone = client.delete_object().bucket(ORIGINALS).key(key);
+        gone.set_version_id(version).send().await
+    };
+    app.command("holds:lock").await.assert_successful();
+    for key in [&first, &second] {
+        let refused = delete(key).await.expect_err("held");
+        assert_eq!(refused.code(), Some("AccessDenied"));
+        assert!(is_there(key).await?);
+        // Nor does what erases take it, were it asked by mistake.
+        assert!(storage().remove_every_copy(key).await.is_err());
+        assert!(is_there(key).await?);
+    }
+    delete(&free).await.expect("what no hold is about");
+    let held = async || {
+        db::query!("SELECT storage_key FROM held_files WHERE company_id = {a} ORDER BY storage_key")
+            .select_as::<(String,)>()
+            .await
+    };
+    let mut both = vec![(first.clone(),), (second.clone(),)];
+    both.sort_unstable();
+    assert_eq!(held().await?, both);
+
+    // Restored from a backup from before, the hold is told again.
+    storage().hold(&first, false).await?;
+    app.command("holds:lock").await.assert_successful();
+    app.command(&format!("holds:lock {a} --again"))
+        .await
+        .assert_successful();
+    assert!(delete(&first).await.is_err());
+
+    holds::release(&reentered(), a, maria, hold, Some("It is over")).await?;
+    assert_eq!(held().await?, []);
+    for key in [&first, &second] {
+        delete(key).await.expect("nothing holds it");
+        assert_eq!(copies(key).await, 0);
+    }
+    // A file to hold that is not there is an error, never passed over.
+    assert!(storage().hold(&first, true).await.is_err());
+    storage().hold(&first, false).await
+}
+
+/// A Document deleted just before it could be let go in storage goes all the
+/// same: whoever removes the file lifts the hold first.
+#[laravel::test(app = worker)]
+async fn removing_a_file_lifts_what_held_it(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    let (a, maria) = (pair.a.company, pair.both.id);
+    let document = fixtures::document(a, "Lease contract", maria).await?;
+    let key = store(a, document, b"%PDF one").await?.key().to_owned();
+    storage().hold(&key, true).await?;
+    db::query!("INSERT INTO held_files (company_id, storage_key) VALUES ({a}, {key})")
+        .insert()
+        .await?;
+    app.job(RemoveFiles {
+        company_id: a,
+        keys: vec![key.clone()],
+        every_copy: true,
+        erased_document: None,
+    })
+    .await
+    .assert_succeeded();
+    assert_eq!(copies(&key).await, 0);
+    let left: Option<i64> = db::query!("SELECT count(*) FROM held_files")
+        .scalar()
+        .await?;
+    assert_eq!(left, Some(0));
     Ok(())
 }
 

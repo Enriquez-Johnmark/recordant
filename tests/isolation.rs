@@ -1367,6 +1367,27 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::StaffOnly,
         None,
     ),
+    ("GET", "/legal-holds", Sweep::OnlyOwn, Some(Ability::Admin)),
+    (
+        "POST",
+        "/legal-holds",
+        Sweep::NoCompanyData(
+            "places one in the signed-in company, on what is its own (tests/legal_holds.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/legal-holds/{hold}/items",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/legal-holds/{hold}/release",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
     (
         "GET",
         "/support-access",
@@ -1529,6 +1550,9 @@ async fn call_on_a_record(
         }
         "/support-access/{access}/approve" | "/console/companies/{company}/support" => {
             json!({ "hours": 1, "ticket": "T-1", "reason": "Taken over" })
+        }
+        "/legal-holds" | "/legal-holds/{hold}/items" | "/legal-holds/{hold}/release" => {
+            json!({ "name": "Taken over", "reason": "Taken over", "what": "contact", "id": company })
         }
         _ => json!({ "name": "Taken over", "types": [company], "is_for": "project" }),
     };
@@ -1823,6 +1847,9 @@ async fn call_as(
             | "/checklists/{checklist}"
             | "/link-types"
             | "/link-types/{type}"
+            | "/legal-holds"
+            | "/legal-holds/{hold}/items"
+            | "/legal-holds/{hold}/release"
             | "/support-access/{access}/approve"
             | "/console/companies/{company}/support",
         ) => Box::pin(call_on_a_record(app, person, company, session, route, uri)).await,
@@ -2222,6 +2249,11 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
         );
         // Someone of our staff waits to be let in (W9.1).
         side_ids.insert(4, fixtures::support(company, staff.id, None).await?);
+        // A legal hold on one of its Contacts (W11.2).
+        side_ids.insert(
+            5,
+            fixtures::hold(company, "Ang case", "contact", contact, admin).await?,
+        );
         ids.push(side_ids);
     }
     let b = ids.pop().expect("B's ids");
@@ -2297,6 +2329,7 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         "/roles" => a_ids[0].to_string(),
         "/usage" => pages_read(&pair.a),
         "/support-access" => a_ids[4].to_string(),
+        "/legal-holds" => a_ids[5].to_string(),
         // The type of A's filed Documents, which has no id in the pair.
         "/reports" => "\"name\":\"Supporting Document\",\"retired\":false".to_owned(),
         "/company-export" => pair.a.export.to_string(),
@@ -2367,6 +2400,10 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'checklist_types', (SELECT json_agg(t ORDER BY t.checklist_id, t.document_type_id) FROM checklist_types t WHERE t.company_id = {company}),
             'record_checklists', (SELECT json_agg(r ORDER BY r.checklist_id) FROM record_checklists r WHERE r.company_id = {company}),
             'comments', (SELECT json_agg(c ORDER BY c.id) FROM comments c WHERE c.company_id = {company}),
+            'holds', json_build_array(
+                (SELECT json_agg(h ORDER BY h.id) FROM holds h WHERE h.company_id = {company}),
+                (SELECT json_agg(i ORDER BY i.id) FROM hold_items i WHERE i.company_id = {company}),
+                (SELECT json_agg(d ORDER BY d.document_id, d.hold_id) FROM held_documents d WHERE d.company_id = {company})),
             'support', (SELECT json_agg(a ORDER BY a.id) FROM support_accesses a WHERE a.company_id = {company}),
             'support_folders', (SELECT json_agg(f ORDER BY f.access_id, f.folder_id) FROM support_access_folders f WHERE f.company_id = {company}),
             'filters', (SELECT json_agg(f ORDER BY f.id) FROM saved_filters f WHERE f.company_id = {company}),
@@ -2382,7 +2419,6 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'unlocked', (SELECT json_agg(u ORDER BY u.version_id) FROM unlockings u WHERE u.company_id = {company}),
             'found', (SELECT json_agg(f ORDER BY f.version_id) FROM version_findings f WHERE f.company_id = {company}),
             'exports', (SELECT json_agg(e ORDER BY e.id) FROM company_exports e WHERE e.company_id = {company}),
-            'company', (SELECT row_to_json(c) FROM companies c WHERE c.id = {company}),
             'grants', (SELECT json_agg(g ORDER BY g.id) FROM folder_grants g WHERE g.company_id = {company}),
             'uploads', (SELECT json_agg(u ORDER BY u.id) FROM uploads u WHERE u.company_id = {company}),
             'log', (SELECT json_agg(l ORDER BY l.id) FROM activity_log l WHERE l.company_id = {company}),

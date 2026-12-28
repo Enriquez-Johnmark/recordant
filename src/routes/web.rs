@@ -4,11 +4,11 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     account, activity, approvals, auth, authenticator, checklists, comments, company_export,
-    company_settings, console, contacts, document_types, documents, facts, folders, home, imports,
-    inbox, invitations, line_items, link_types, links, merges, notifications, passkeys, passwords,
-    people, personal_data, projects, reentry, relations, reports, requests, roles, saved_filters,
-    scanning, search, single_sign_on, support_access, switching, templates, trash, uploads, usage,
-    verification, versions,
+    company_settings, console, contacts, document_types, documents, facts, folders, holds, home,
+    imports, inbox, invitations, line_items, link_types, links, merges, notifications, passkeys,
+    passwords, people, personal_data, projects, reentry, relations, reports, requests, roles,
+    saved_filters, scanning, search, single_sign_on, support_access, switching, templates, trash,
+    uploads, usage, verification, versions,
 };
 use crate::http::middleware::{
     as_support, end_long_sessions, read_only_while_leaving, refuse_other_companies_tabs,
@@ -437,6 +437,12 @@ pub fn routes(route: &mut Router) {
                     route.delete("/roles/{role}", roles::destroy);
                     route.get("/usage", usage::show);
 
+                    // What nobody may delete for now (W11.2, D-235): admins,
+                    // with a password re-entry to release.
+                    route.get("/legal-holds", holds::show);
+                    route.post("/legal-holds", holds::store);
+                    route.post("/legal-holds/{hold}/items", holds::extend);
+                    route.post("/legal-holds/{hold}/release", holds::release);
                     // Letting our staff in (W9.1, D-234).
                     route.get("/support-access", support_access::show);
                     route.post("/support-access/{access}/approve", support_access::approve);

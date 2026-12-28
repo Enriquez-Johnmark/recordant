@@ -35,6 +35,7 @@ use crate::activity::{self, Event, Reader};
 use crate::details::{self, Amount};
 use crate::document_types;
 use crate::forms::{self, blank, filled, line};
+use crate::holds::{self, Erased};
 use crate::ledger::{self, Item};
 use crate::links::To;
 use crate::reading;
@@ -1244,6 +1245,9 @@ pub async fn erase(
         let found = gate.facts(tx, Whose::One(id), None, true, 1).await?;
         if found.is_empty() {
             laravel::abort!(404)
+        }
+        if holds::keeps(tx, Erased::Fact, id).await? {
+            invalid!(fact => holds::ERASES_NOTHING);
         }
         blank_out(tx, company, id).await?;
         let event = Event::DetailsErased { entries: 1 };

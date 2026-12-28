@@ -529,6 +529,23 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             ticket: DETAIL,
             reason: REASON,
         },
+        // A legal hold and why (W11.2).
+        Event::HoldPlaced {
+            hold: document,
+            name: NAME,
+            reason: REASON,
+            on: ("document", document),
+        },
+        Event::HoldExtended {
+            hold: document,
+            name: NAME,
+            on: ("document", document),
+        },
+        Event::HoldReleased {
+            hold: document,
+            name: NAME,
+            reason: REASON,
+        },
         // What a Document says of someone (W14.12).
         Event::VersionFact {
             version: document,

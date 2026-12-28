@@ -8,6 +8,7 @@ mod support;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use app::leaving::Confirmed;
 use app::ledger::{self, Item};
 use app::mail::Alert;
 use app::storage::{Folder, Kept, Marks, Storage};
@@ -392,6 +393,8 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
         "deletions_due",
         "fixity_checks",
         "fixity_notices",
+        // Storage still learns which files to keep (W11.2).
+        "held_files",
         // None is started, as is asked below; one that was still ends, and
         // its report goes (W15.4).
         "import_files",
@@ -713,7 +716,16 @@ async fn all_of_it_goes_and_nothing_of_another_company(app: Application) -> lara
         name_of(a).await?,
         file.to_str().expect("UTF-8")
     );
-    app.command(&run).await.assert_successful();
+    // What is on legal hold goes only when the company knows of it (W11.2).
+    app.command(&run)
+        .await
+        .assert_exit_code(1)
+        .assert_error_output_contains("never released: Cruz case.");
+    assert!(!file.exists(), "no certificate");
+    assert_eq!(everything(a).await?["documents"], before["documents"]);
+    app.command(&format!("{run} --despite-holds"))
+        .await
+        .assert_successful();
     for (table, (rows, _)) in everything(a).await? {
         // Our own log, and what waits for the ledger.
         assert!(
@@ -856,6 +868,12 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
     let ours = fixtures::staff("Rey Ocampo", "rey@recordant.test").await?;
     fixtures::support(a, ours.id, Some((&office.pair.a.folders, 60))).await?;
     let link = str::ulid();
+    // A legal hold that was never released (W11.2).
+    let lease = *office.pair.a.documents.last().expect("the Lease");
+    fixtures::hold(a, "Cruz case", "document", lease, maria).await?;
+    db::query!("INSERT INTO held_files (company_id, storage_key) VALUES ({a}, 'one')")
+        .insert()
+        .await?;
     for sql in [
         format!(
             "WITH made AS (INSERT INTO checklists (company_id, id, name, is_for, created_by)
@@ -1060,9 +1078,16 @@ async fn a_deleted_company_stays_closed(app: Application) -> laravel::Result<()>
         .assert_successful();
     ended(a, 36).await?;
     assert!(leaving::one_is_overdue().await?);
-    leaving::delete(a, &storage(), true)
-        .await?
-        .expect("in its time");
+    leaving::delete(
+        a,
+        &storage(),
+        Confirmed {
+            without_export: true,
+            despite_holds: false,
+        },
+    )
+    .await?
+    .expect("in its time");
     assert!(
         !leaving::one_is_overdue().await?,
         "nothing is late any more"
@@ -1125,9 +1150,16 @@ async fn a_restore_does_not_bring_it_back(app: Application) -> laravel::Result<(
     let before = everything(b).await?;
     let restored = db::transaction(async |_| {
         ended(a, 31).await?;
-        leaving::delete(a, &storage(), true)
-            .await?
-            .expect("in its time");
+        leaving::delete(
+            a,
+            &storage(),
+            Confirmed {
+                without_export: true,
+                despite_holds: false,
+            },
+        )
+        .await?
+        .expect("in its time");
         assert_eq!(ledger::copy_outside(&storage()).await?, 1);
         Err::<(), _>(laravel::Error::msg("the restore"))
     })

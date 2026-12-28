@@ -246,7 +246,7 @@ pub async fn make(company: Ulid, id: Ulid, storage: &Storage) -> laravel::Result
         return Ok(());
     };
     let mut out = storage.start_export(&key).await?;
-    let made = match export::into_zip(company, asked_by, storage, &mut out).await {
+    let made = match Box::pin(export::into_zip(company, asked_by, storage, &mut out)).await {
         Ok(made) => made,
         Err(error) => {
             out.give_up().await;
