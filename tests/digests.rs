@@ -242,6 +242,9 @@ async fn a_rewritten_log_shows_against_its_digest(app: Application) -> laravel::
     let mail = mail::fake();
     app.travel(1.days());
     let kept = names(a).await?;
+    // Whoever looks by hand reads it there.
+    app.command("activity:verify").await.assert_exit_code(1);
+    mail.assert_queued_times::<Alert>(0);
     for _ in 0..2 {
         app.command(NIGHTLY)
             .await
@@ -258,7 +261,7 @@ async fn a_rewritten_log_shows_against_its_digest(app: Application) -> laravel::
         .map(|row| (row.company, row.reason))
         .collect();
     let row = (Some(a), Some("chain:not_as_kept".to_owned()));
-    assert_eq!(reasons, [row.clone(), row]);
+    assert_eq!(reasons, [row.clone(), row.clone(), row]);
     mail.assert_queued_times::<Alert>(1);
     mail.assert_queued_where::<Alert>(|email| {
         email.has_to("ops@recordant.test")

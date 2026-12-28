@@ -661,6 +661,14 @@ async fn every_name_is_found_past_the_first_page(_app: Application) -> laravel::
     while let Some(sent) = sending.join_next().await {
         sent?.expect("stored");
     }
+    // Of the first only the mark is left that it was removed.
+    let first = expected.first().expect("a name");
+    let kept = client.head_object().bucket(ORIGINALS).key(first).send();
+    let kept = kept.await.expect("there").version_id;
+    for version in [None, kept] {
+        let gone = client.delete_object().bucket(ORIGINALS).key(first);
+        gone.set_version_id(version).send().await.expect("removed");
+    }
     assert_eq!(storage().every_name(&prefix).await?, expected);
     storage().remove_every_copy(&prefix).await?;
     assert_eq!(storage().every_name(&prefix).await?, BTreeSet::new());
