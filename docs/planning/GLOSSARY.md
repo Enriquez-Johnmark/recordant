@@ -304,7 +304,7 @@ Recordant's own record of logins, two-factor checks, refused access and Support 
 _Avoid_: Activity log, system log
 
 **Log digest**:
-A daily fingerprint of a company's Activity log, kept where nobody can change or delete it, so later tampering would show.
+A daily fingerprint of a company's Activity log, kept where nobody can change or delete it, so later tampering would show. An outside authority puts a **time-stamp** on it: signed proof that it existed at that time.
 _Avoid_: Backup, checksum file
 
 **Fixity check**:

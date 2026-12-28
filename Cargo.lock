@@ -4228,6 +4228,7 @@ dependencies = [
  "aws-smithy-http-client",
  "bytes",
  "cfb",
+ "der 0.7.10",
  "encoding_rs",
  "flate2",
  "futures-util",

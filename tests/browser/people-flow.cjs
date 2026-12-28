@@ -183,9 +183,16 @@ async function signIn(p, email) {
   await status('Saved.');
   check(sql(`SELECT idle_minutes FROM companies WHERE id = '${company}'`) === '15', 'the idle time is 15 minutes');
 
+  await p.getByRole('button', { name: 'Stop the weekly email' }).click();
+  await p.getByRole('button', { name: 'Send it every week' }).waitFor();
+  check(sql(`SELECT fingerprint_emails FROM companies WHERE id = '${company}'`) === 'f', 'the weekly fingerprint is off');
+  await p.getByRole('button', { name: 'Send it every week' }).click();
+  await p.getByRole('button', { name: 'Stop the weekly email' }).waitFor();
+  check(sql(`SELECT fingerprint_emails FROM companies WHERE id = '${company}'`) === 't', 'the weekly fingerprint is on again');
+
   // The Activity page tells it all in plain sentences.
   await p.goto(`${base}/activity`);
-  for (const sentence of ['changed the role of Vera Cruz from Viewer to Staff', 'deactivated Jose Reyes (Staff)', 'reactivated Jose Reyes (Staff)', 'added the role Records clerk', 'renamed the role Records clerk to Archivist', 'deleted the role Archivist', 'changed how long people may be idle']) {
+  for (const sentence of ['changed the role of Vera Cruz from Viewer to Staff', 'deactivated Jose Reyes (Staff)', 'reactivated Jose Reyes (Staff)', 'added the role Records clerk', 'renamed the role Records clerk to Archivist', 'deleted the role Archivist', 'changed how long people may be idle', 'turned off the weekly email with this log’s fingerprint']) {
     check(await p.getByText(sentence).count() > 0, `Activity says “${sentence}”`);
   }
   await shot('14-activity');

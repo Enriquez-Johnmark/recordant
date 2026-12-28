@@ -292,6 +292,8 @@ def other_settings(made):
         "AWS_DEFAULT_REGION": REGION,
         "ALERTS_TO": ",".join(given["told"]),
         "DIGESTS_BUCKET": buckets["recordant-digests"],
+        # Free, also for a business: one request a second (W11.6, D-226).
+        "TIMESTAMP_URL": "https://freetsa.org/tsr",
         "SECURITY_BUCKET": buckets["recordant-security"],
         "LEDGER_BUCKET": buckets["recordant-ledger"],
     }

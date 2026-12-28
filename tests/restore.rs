@@ -362,7 +362,9 @@ async fn the_log_shows_the_gap(app: Application) -> laravel::Result<()> {
             delete(&office, Item::Document(*document), Category::CleanUp).await?;
         }
         let now = chain::check(a, &BTreeSet::new()).await?.now();
-        digests::keep(&storage(), a, &now.expect("whole")).await
+        let before = digests::of(&storage(), a).await?;
+        digests::keep(&storage(), None, a, (&before, &now.expect("whole"))).await?;
+        Ok(())
     })
     .await;
     assert_eq!(count().await?, before);

@@ -169,6 +169,22 @@ pub struct VirusUnlocked {
     pub at: String,
 }
 
+/// Sent to a company's admins once a week, unless they turned it off: the
+/// fingerprint of their Activity log (W11.6, D-226). See `digests::tell`.
+#[derive(Debug, Mailable)]
+#[mail(subject = "This week's fingerprint of {company}'s Activity log")]
+pub struct LogFingerprint {
+    pub name: String,
+    pub company: String,
+    pub entries: i64,
+    pub fingerprint: String,
+    /// When it was made, as people in the Philippines read it.
+    pub at: String,
+    /// Whether an authority put its time-stamp on it.
+    pub stamped: bool,
+    pub url: String,
+}
+
 /// Sent to us when the checks of files are in trouble, and when that is over
 /// (W3.3, D-193). See `src/alerts.rs`.
 #[derive(Debug, Mailable)]

@@ -54,6 +54,7 @@ pub const LISTS: &[(&str, &[&str])] = &[
             "tin",
             "created_at",
             "idle_minutes",
+            "fingerprint_emails",
             "sign_in_provider",
             "sign_in_organisation",
             "project_word",
@@ -402,7 +403,7 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
         tx,
         "DECLARE company_records NO SCROLL CURSOR FOR
          SELECT 'company' AS list, row_to_json(x)::text AS record, NULL::text AS storage_key FROM (
-             SELECT id, name, legal_name, tin, created_at, idle_minutes, sign_in_provider,
+             SELECT id, name, legal_name, tin, created_at, idle_minutes, fingerprint_emails, sign_in_provider,
                     sign_in_organisation, project_word, project_words
              FROM companies WHERE id = app_company_id()) x
          UNION ALL SELECT 'roles', row_to_json(x)::text, NULL FROM (

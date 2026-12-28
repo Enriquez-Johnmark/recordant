@@ -36,6 +36,7 @@ const STAY: &[&str] = &[
     "company.export_asked",
     "company.export_downloaded",
     "company.exported",
+    "company.fingerprint_emails_changed",
     "company.idle_time_changed",
     "company.passwords_allowed",
     "company.restored_from_backup",

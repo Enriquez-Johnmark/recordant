@@ -161,6 +161,7 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("filter.shared", Kind::Setup),
     ("filter.unshared", Kind::Setup),
     ("filter.deleted", Kind::Setup),
+    ("company.fingerprint_emails_changed", Kind::Setup),
     ("company.idle_time_changed", Kind::Setup),
     ("company.sign_in_changed", Kind::Setup),
     ("company.passwords_allowed", Kind::Setup),
@@ -832,6 +833,11 @@ fn of_setup(entry: &Telling<'_>, names: &Names) -> Said {
             }
             said
         }
+        "company.fingerprint_emails_changed" => Said::did(match new.as_bool() {
+            Some(true) => "turned on the weekly email with this log’s fingerprint",
+            Some(false) => "turned off the weekly email with this log’s fingerprint",
+            None => "changed the weekly email with this log’s fingerprint",
+        }),
         "company.idle_time_changed" => {
             let minutes =
                 |value: &Value| value.as_i64().map(|minutes| format!("{minutes} minutes"));

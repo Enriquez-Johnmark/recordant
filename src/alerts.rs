@@ -84,6 +84,8 @@ pub enum Kind {
     LogChanged,
     /// An Activity log was not checked, or its digest not kept (W5.2).
     LogUnchecked,
+    /// The time-stamp authority gave a digest none (W11.6).
+    LogNotStamped,
     /// Rows of our Security log have no copy outside the database (W5.5).
     SecurityLogWaits,
     /// A permanent delete is not in the ledger outside the database (W7.4).
@@ -109,7 +111,7 @@ const OF_CHECKS: [Kind; 3] = [Kind::FilesWait, Kind::ScannerSilent, Kind::Signat
 const OF_STORED_FILES: [Kind; 2] = [Kind::FileChanged, Kind::ChecksLate];
 
 /// What [`look_at_activity_logs`] sees to, every night.
-const OF_ACTIVITY_LOGS: [Kind; 2] = [Kind::LogChanged, Kind::LogUnchecked];
+const OF_ACTIVITY_LOGS: [Kind; 3] = [Kind::LogChanged, Kind::LogUnchecked, Kind::LogNotStamped];
 
 /// What [`look_at_the_servers`] sees to, every five minutes.
 const OF_SERVERS: [Kind; 5] = [
@@ -144,6 +146,7 @@ impl Kind {
             Self::ChecksLate => "checks_late",
             Self::LogChanged => "log_changed",
             Self::LogUnchecked => "log_unchecked",
+            Self::LogNotStamped => "log_not_stamped",
             Self::SecurityLogWaits => "security_log_waits",
             Self::DeletionWaits => "deletion_waits",
             Self::CompanyOverdue => "company_overdue",
@@ -185,6 +188,10 @@ impl Kind {
             Self::LogUnchecked => (
                 "An Activity log could not be checked",
                 "The nightly check of at least one company's Activity log did not finish, or its fingerprint could not be kept outside the database. Run the command activity:verify --keep: it says for which company, and why.",
+            ),
+            Self::LogNotStamped => (
+                "Fingerprints of Activity logs get no time-stamp",
+                "The time-stamp authority gave none for the last fingerprint of at least one company's Activity log. The fingerprint is kept all the same, and the next one covers what this one does. Run the command activity:verify --keep once the authority answers: it adds the time-stamp that is missing. If it stays away for days, choose another in TIMESTAMP_URL.",
             ),
             Self::SecurityLogWaits => (
                 "The Security log is not being copied",
@@ -231,6 +238,7 @@ impl Kind {
             Self::ChecksLate => "Stored files are being checked again",
             Self::LogChanged => "Every Activity log is as it was written again",
             Self::LogUnchecked => "Every Activity log was checked again",
+            Self::LogNotStamped => "Fingerprints of Activity logs get their time-stamp again",
             Self::SecurityLogWaits => "The Security log is being copied again",
             Self::DeletionWaits => "Permanent deletes are kept outside the database again",
             Self::CompanyOverdue => "Every company that left was deleted",
@@ -317,20 +325,17 @@ pub async fn look_at_stored_files(
     compare(to, &OF_STORED_FILES, &wrong).await
 }
 
-/// The same for the Activity logs (W5.2, D-197): whether one is `broken` and
-/// whether the check of one was `unfinished`. The scheduler runs this every
-/// night.
+/// The same for the Activity logs (W5.2, D-197): whether one is broken,
+/// whether the check of one was not finished and whether a digest has no
+/// time-stamp (W11.6), in this order. The scheduler runs this every night.
 ///
 /// # Errors
 ///
 /// As [`look`].
-pub async fn look_at_activity_logs(
-    to: &Recipients,
-    broken: bool,
-    unfinished: bool,
-) -> laravel::Result<()> {
-    let wrong: Vec<Kind> = [(broken, Kind::LogChanged), (unfinished, Kind::LogUnchecked)]
+pub async fn look_at_activity_logs(to: &Recipients, wrong: [bool; 3]) -> laravel::Result<()> {
+    let wrong: Vec<Kind> = wrong
         .into_iter()
+        .zip(OF_ACTIVITY_LOGS)
         .filter_map(|(is, kind)| is.then_some(kind))
         .collect();
     compare(to, &OF_ACTIVITY_LOGS, &wrong).await

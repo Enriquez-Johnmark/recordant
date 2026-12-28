@@ -1,5 +1,6 @@
-//! A company's own settings (W7.1, D-165). For now one: how long its people
-//! may be idle before they are signed out (W1.7, D-141). Admins only, with a
+//! A company's own settings (W7.1, D-165): how long its people may be idle
+//! before they are signed out (W1.7, D-141), and whether its admins get the
+//! Activity log's fingerprint by email (W11.6, D-226). Admins only, with a
 //! password re-entry; each change is an Activity log entry with the old and
 //! the new value. The rest of the company's record is our staff's to change.
 
@@ -24,6 +25,9 @@ pub struct Settings {
     pub legal_name: Option<String>,
     pub tin: Option<String>,
     pub idle_minutes: i16,
+    /// Whether its admins get the fingerprint of the Activity log by email
+    /// once a week (W11.6).
+    pub fingerprint_emails: bool,
     /// What people must sign in with (W15.8): `google` or `microsoft`, and
     /// the organisation there. None when a password will do.
     pub sign_in_provider: Option<String>,
@@ -40,7 +44,7 @@ pub async fn of(company: Ulid) -> laravel::Result<Settings> {
         let settings = db::query!(
             tx,
             "SELECT name, legal_name, tin, coalesce(idle_minutes, {STANDARD_IDLE}) AS idle_minutes,
-                    sign_in_provider, sign_in_organisation
+                    fingerprint_emails, sign_in_provider, sign_in_organisation
              FROM companies WHERE id = {company}"
         )
         .select_as::<Settings>()
@@ -88,6 +92,35 @@ pub async fn set_idle_minutes(
         .update()
         .await?;
         let event = Event::IdleTimeChanged { old, new: minutes };
+        activity::record(tx, company, Some(actor), &event).await
+    })
+    .await
+}
+
+/// Send the admins of `company` the fingerprint of its Activity log once a
+/// week, or no longer (W11.6).
+///
+/// # Errors
+///
+/// 403 when `actor` is not a company admin, or the database's error.
+pub async fn send_fingerprints(
+    _reentered: &Reentered,
+    company: Ulid,
+    actor: i64,
+    on: bool,
+) -> laravel::Result<()> {
+    abilities::within_requiring(company, actor, Ability::Admin, async |tx| {
+        let changed = db::query!(
+            tx,
+            "UPDATE companies SET fingerprint_emails = {on}, updated_at = now()
+             WHERE id = {company} AND fingerprint_emails <> {on}"
+        )
+        .update()
+        .await?;
+        if changed == 0 {
+            return Ok(());
+        }
+        let event = Event::FingerprintEmailsChanged { on };
         activity::record(tx, company, Some(actor), &event).await
     })
     .await

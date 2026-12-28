@@ -298,6 +298,14 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     (
         "POST",
+        "/company-settings/fingerprints",
+        Sweep::NoCompanyData(
+            "whether the signed-in company's admins get its log's fingerprint; takes no id (tests/digests.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
         "/company-settings/sign-in",
         Sweep::NoCompanyData(
             "what the signed-in company requires people to sign in with; takes no id (tests/single_sign_on.rs)",
@@ -1809,6 +1817,13 @@ async fn call_as(
                 .acting_as(person)
                 .with_session(session)
                 .json(json!({ "idle_minutes": 15 }))
+                .await
+        }
+        ("POST", "/company-settings/fingerprints") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .json(json!({ "on": false }))
                 .await
         }
         ("POST", "/company-settings/sign-in") => {

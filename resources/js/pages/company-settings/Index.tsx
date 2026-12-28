@@ -1,7 +1,8 @@
 // The Company settings page (W7.1, D-165): how long people may be idle before
-// they are signed out (W1.7), what everyone must sign in with (W15.8), and
-// the company's record, which our staff change. Saving asks for the password again when it was not typed in the
-// last 10 minutes (W1.9).
+// they are signed out (W1.7), what everyone must sign in with (W15.8), the
+// weekly email with the Activity log's fingerprint (W11.6), and the company's
+// record, which our staff change. Saving asks for the password again when it
+// was not typed in the last 10 minutes (W1.9).
 import { Head, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import { FieldError } from '@/components/field-error';
@@ -21,6 +22,7 @@ type Settings = {
     legal_name: string | null;
     tin: string | null;
     idle_minutes: number;
+    fingerprint_emails: boolean;
     sign_in_provider: Provider | null;
     sign_in_organisation: string | null;
 };
@@ -74,6 +76,8 @@ export default function Index({ settings, idle_choices, signed_in_with }: { sett
 
             <RequiredSignIn provider={settings.sign_in_provider} organisation={settings.sign_in_organisation} signedInWith={signed_in_with} />
 
+            <Fingerprints on={settings.fingerprint_emails} />
+
             <section aria-labelledby="record-title" className="mt-6 rounded-lg border bg-card p-5 sm:p-6">
                 <h2 id="record-title" className="text-base font-semibold">Company record</h2>
                 <p className="mt-1 max-w-prose text-sm text-muted-foreground">To correct any of these, write to Recordant support. Our staff change them.</p>
@@ -86,6 +90,32 @@ export default function Index({ settings, idle_choices, signed_in_with }: { sett
 
             {reentry.dialog}
         </CompanyLayout>
+    );
+}
+
+function Fingerprints({ on }: { on: boolean }) {
+    const form = useForm({});
+    const reentry = useReentry();
+
+    function send() {
+        form.transform(() => ({ on: !on }));
+        form.post('/company-settings/fingerprints', {
+            preserveScroll: true,
+            onError: (errors) => reentry.askIfNeeded(errors, send),
+        });
+    }
+
+    return (
+        <section aria-labelledby="fingerprints-title" className="mt-6 rounded-lg border bg-card p-5 sm:p-6">
+            <h2 id="fingerprints-title" className="text-base font-semibold">Fingerprint of the Activity log</h2>
+            <p className="mt-1 max-w-prose text-sm text-muted-foreground">
+                {on
+                    ? 'Once a week every admin gets an email with the Activity log’s fingerprint, worked out from all its entries. Whoever keeps those emails can have the log compared with them later.'
+                    : 'Nobody gets the weekly email with the Activity log’s fingerprint. With it, an admin can have the log compared later with what it was that week.'}
+            </p>
+            <Button variant="outline" className="mt-5" disabled={form.processing} onClick={send}>{on ? 'Stop the weekly email' : 'Send it every week'}</Button>
+            {reentry.dialog}
+        </section>
     );
 }
 

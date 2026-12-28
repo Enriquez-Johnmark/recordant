@@ -27,6 +27,9 @@ encoding_rs = "0.8"
 # Opens the older Office files, Outlook's and locked ones, whose list of
 # contents says what they are (W3.4); already built for infer.
 cfb = "0.7"
+# Reads the answer of a time-stamp authority (W11.6, D-226); already built for
+# the framework.
+der = { version = "0.7", features = ["alloc", "oid"] }
 # Unpacks the list of parts of a Word file of today (W3.4); already built.
 flate2 = "1"
 hex = "0.4"

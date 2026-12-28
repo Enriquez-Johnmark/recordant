@@ -19,6 +19,12 @@ pub struct IdleTime {
 
 #[laravel::input]
 #[validate(authenticated)]
+pub struct Fingerprints {
+    on: bool,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
 pub struct SigningIn {
     required: bool,
 }
@@ -49,6 +55,21 @@ pub async fn update(
         .await?;
 
     inertia::flash("status", "Saved. It counts from everyone's next click.")?;
+    Ok(Redirect::to("/company-settings"))
+}
+
+/// Send the admins the Activity log's fingerprint every week, or no longer
+/// (W11.6, D-226).
+pub async fn update_fingerprints(
+    user: Authenticated<User>,
+    session: Session,
+    Valid(form): Valid<Fingerprints>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    let reentered = reentry::require(&session)?;
+    company_settings::send_fingerprints(&reentered, access.company, user.id, form.on).await?;
+
+    inertia::flash("status", "Saved.")?;
     Ok(Redirect::to("/company-settings"))
 }
 

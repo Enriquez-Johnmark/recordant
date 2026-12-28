@@ -361,7 +361,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W11.3](#w113--disposal-log-and-certified-deletion) | Disposal log and certified deletion | F11.3 | W11.1, W7.4 | Pending |
 | [W11.4](#w114--data-subject-tools) | Data-subject tools | F11.4 | W4.4, W5.1 | Done (2026-12-27) |
 | [W11.5](#w115--evidence-pack) | Evidence pack | F11.5 | W5.3, W5.4 | In progress (waits for the lawyer, CT-04) |
-| [W11.6](#w116--time-stamps-on-the-log-digest) | Time-stamps on the Log digest | F11.6 | W5.2, RS-09 | Pending |
+| [W11.6](#w116--time-stamps-on-the-log-digest) | Time-stamps on the Log digest | F11.6 | W5.2, RS-09 | Done, before its stage |
 | [W11.7](#w117--database-audit-logging) | Database audit logging | F11.7 | W7.7 | Partly done 2026-12-28 (D-223); waits for AWS |
 
 ### Stage 12 — Sharing and client portal
@@ -2151,14 +2151,18 @@ Goal: retention, legal hold, disposal and evidence. Starts only after the lawyer
 
 #### W11.6 — Time-stamps on the Log digest
 
-**Status:** Pending · **Features:** F11.6 · **Decisions:** D-061, OQ-027 · **Depends on:** W5.2, RS-09
+**Status:** Done 2026-12-28, before its stage (D-226) · **Features:** F11.6 · **Decisions:** D-061, D-226, OQ-027 · **Depends on:** W5.2, RS-09
 
 **Scope:** RFC 3161 time-stamps on each daily digest; PNPKI if DICT's service is live; a weekly digest email to the company admin.
 
 **Acceptance criteria**
-- [ ] Each digest has a time-stamp token that verifies with standard tools (for example `openssl ts -verify`).
+- [x] Each digest has a time-stamp token that verifies with standard tools (for example `openssl ts -verify`) (`each_digest_has_a_time_stamp`; tried with FreeTSA itself on 2026-12-28).
 
-**Tests:** job tests.
+**Built:** `src/stamps.rs` asks the authority named in `TIMESTAMP_URL`, and `activity:verify --keep` keeps its answer beside each digest. The first digest of a week goes to the company's admins by email, which an admin can turn off on the Company settings page. We are told when a digest gets no time-stamp. How to check one is in [ON-CALL.md](ON-CALL.md).
+
+**Still open, and no box:** whether PNPKI's service is live (OQ-027). It would be another address in that setting.
+
+**Tests:** `tests/digests.rs`, `src/stamps.rs`, the `people` browser flow, the fuzz target `stamp`.
 
 #### W11.7 — Database audit logging
 
@@ -2813,7 +2817,7 @@ These are not developer work, but work items depend on them. Owners and timing f
 | RS-06 | Other segments: education records, Insurance Commission, customs, FDA and dangerous drugs, identity documents | W13.7, W13.10, W13.12, W13.14, W13.16 | Section 21 | Pending |
 | RS-07 | Embedding model for Filipino and Taglish (for example multilingual-e5-small or BGE-M3), benchmarked on our own question set | W14.18 | OQ-041 | Pending |
 | RS-08 | E-signatures: Philippine law and the Supreme Court's e-notarisation rules | W14.9 | Section 10 | Pending |
-| RS-09 | Trusted time-stamping and whether DICT's PNPKI service is live | W11.6 | OQ-027 | Pending |
+| RS-09 | Trusted time-stamping and whether DICT's PNPKI service is live | W11.6 | OQ-027 | Partly done 2026-12-28 (D-226): FreeTSA's terms allow our use; PNPKI's pages could not be read |
 
 ---
 

@@ -8,7 +8,11 @@
 //!
 //! It also compares each chain with the digests kept outside the database.
 //! Every night the scheduler runs it with `--keep`, which then keeps today's
-//! and has us told of trouble (W5.2, D-197).
+//! and has us told of trouble (W5.2, D-197). An authority puts a time-stamp
+//! on each, and the first one of a week goes to the company's admins by email
+//! (W11.6, D-226).
+
+use std::time::Duration;
 
 use laravel::config::Section;
 use laravel::console::{Console, command};
@@ -17,8 +21,9 @@ use laravel::str::Ulid;
 
 use crate::alerts::{self, Alerts};
 use crate::chain::{self, Checked};
-use crate::digests::{self, Digests};
+use crate::digests::{self, Digests, Keeping};
 use crate::security::{self, Event, Reason};
+use crate::stamps::Stamps;
 use crate::storage::Storage;
 
 #[derive(db::FromRow)]
@@ -27,23 +32,39 @@ pub(super) struct Company {
     pub name: String,
 }
 
+/// After as many digests in a row without a time-stamp the authority is not
+/// asked again that night: each time it does not answer takes over a minute.
+const MISSES: u8 = 3;
+
+/// What the authority proposed in `.env.example` asks for: one request a
+/// second and no more.
+const BETWEEN_REQUESTS: Duration = Duration::from_millis(1100);
+
 /// Check a company's chain, also with its digests where this process may
-/// read them, and with `keep` add today's when all of it holds.
+/// read them. With `keep` add today's when all of it holds, with a time-stamp
+/// from the authority named there.
 pub(super) async fn look(
     storage: &Storage,
     company: Ulid,
-    keep: bool,
-) -> laravel::Result<(Checked, Digests)> {
+    keep: Option<Option<&str>>,
+) -> laravel::Result<(Checked, Digests, Option<Keeping>)> {
     let digests = if storage.digests().is_ok() {
         digests::of(storage, company).await?
     } else {
         Digests::default()
     };
     let checked = chain::check(company, &digests.kept).await?;
-    if let (true, Some(now)) = (keep, checked.now()) {
-        digests::keep(storage, company, &now).await?;
-    }
-    Ok((checked, digests))
+    let keeping = match (keep, checked.now()) {
+        (Some(stamps_at), Some(now)) => {
+            let kept = digests::keep(storage, stamps_at, company, (&digests, &now)).await?;
+            if kept.first_of_the_week {
+                digests::tell(company, &now, kept.stamped).await?;
+            }
+            Some(kept)
+        }
+        _ => None,
+    };
+    Ok((checked, digests, keeping))
 }
 
 /// Check that no Activity log entry was changed or removed since it was written.
@@ -55,6 +76,7 @@ pub async fn verify(
     #[arg(long)]
     keep: bool,
     storage: Section<Storage>,
+    stamps: Section<Stamps>,
     to: Section<Alerts>,
     console: &mut Console,
 ) -> laravel::Result<u8> {
@@ -74,8 +96,15 @@ pub async fn verify(
         console.warn("This process has no keys for the digests outside the database, so the chains are not compared with them.");
     }
     let (mut broken, mut unfinished) = (0, 0);
+    let (mut unstamped, mut misses, mut asked) = (0, 0, false);
     for Company { id, name } in &companies {
-        let (checked, digests) = match look(&storage, *id, keep).await {
+        let stamps_at = stamps.url.as_deref().filter(|_| misses < MISSES);
+        if asked {
+            tokio::time::sleep(BETWEEN_REQUESTS).await;
+        }
+        asked = keep && stamps_at.is_some();
+        let (checked, digests, keeping) = match look(&storage, *id, keep.then_some(stamps_at)).await
+        {
             Ok(looked) => looked,
             // One company's trouble keeps no other from its check.
             Err(error) => {
@@ -85,6 +114,14 @@ pub async fn verify(
                 continue;
             }
         };
+        match keeping {
+            Some(kept) if kept.stamped => misses = 0,
+            Some(_) if stamps.url.is_some() => {
+                (unstamped, misses) = (unstamped + 1, misses + 1);
+                console.warn(format!("{name} ({id}): its digest has no time-stamp."));
+            }
+            _ => {}
+        }
         let Some(first) = checked.broken else {
             console.line(format!("{name} ({id}): {}", found(&checked)?));
             if !digests.lost.is_empty() {
@@ -113,7 +150,8 @@ pub async fn verify(
         .await?;
     }
     if keep && company.is_none() {
-        alerts::look_at_activity_logs(&to.to, broken > 0, unfinished > 0).await?;
+        let wrong = [broken > 0, unfinished > 0, unstamped > 0];
+        alerts::look_at_activity_logs(&to.to, wrong).await?;
     }
     if unfinished > 0 {
         console.error(format!(

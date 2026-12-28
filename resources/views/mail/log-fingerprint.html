@@ -1,0 +1,21 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>This week's fingerprint of your Activity log</h1>
+    <p>Hello {{ name }},</p>
+    <p>
+        The Activity log of {{ company }} had {{ entries }} {{ "entry" if entries == 1 else "entries" }} on {{ at }}. Their fingerprint is:
+    </p>
+    <p><code>{{ fingerprint }}</code></p>
+    <p>
+        It was worked out from every entry up to then. If one of them were changed or removed later, the log would no longer give this fingerprint.{% if stamped %} A time-stamp service that is not ours has recorded that it existed on that day.{% endif %}
+    </p>
+    <p>
+        Please keep this email. Should you ever want to know whether the log is still the same, send it to us and we compare them.
+    </p>
+    {{ mail.button("Open Company settings", url) }}
+    <p>
+        You get this once a week because you are an admin. You can turn it off for the company there.
+    </p>
+{% endblock %}

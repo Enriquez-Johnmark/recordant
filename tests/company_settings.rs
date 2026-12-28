@@ -136,6 +136,7 @@ async fn admins_see_the_record_our_staff_keep(app: Application) -> laravel::Resu
                 "legal_name": "Dela Cruz Trading Inc.",
                 "tin": "12345678900000",
                 "idle_minutes": 60,
+                "fingerprint_emails": true,
                 "sign_in_provider": null,
                 "sign_in_organisation": null,
             }),

@@ -23,6 +23,7 @@ use webauthn_rs::prelude::Url;
 
 use crate::alerts::Alerts;
 use crate::antivirus::Antivirus;
+use crate::stamps::Stamps;
 use crate::storage::Storage;
 use crate::tools::Tools;
 use crate::unlocking::Sealing;
@@ -257,6 +258,14 @@ fn web_server(config: &Config, asked: &mut Asked) {
     asked.wrong(
         !has_key(storage.digests_key.as_ref(), storage.digests_secret.as_ref()),
         "DIGESTS_ACCESS_KEY_ID and DIGESTS_SECRET_ACCESS_KEY must be set: without them nothing outside the database shows that an Activity log was changed.",
+    );
+    asked.wrong(
+        !config
+            .section::<Stamps>()
+            .url
+            .as_ref()
+            .is_some_and(|url| url.starts_with("https://")),
+        "TIMESTAMP_URL must be a time-stamp authority's address and begin with https://: only we would say when an Activity log's fingerprint was made.",
     );
     asked.wrong(
         !has_key(

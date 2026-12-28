@@ -668,10 +668,12 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         columns("link_types").await?,
         ["name", "retired_at", "updated_at"]
     );
-    // The word, the idle time and how people sign in (W15.8), and nothing else about the company (W7.1).
+    // The word, the idle time, the weekly email (W11.6) and how people sign in
+    // (W15.8), and nothing else about the company (W7.1).
     assert_eq!(
         columns("companies").await?,
         [
+            "fingerprint_emails",
             "idle_minutes",
             "project_word",
             "project_words",
@@ -752,6 +754,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     assert_eq!(
         admin_columns,
         [
+            "companies.fingerprint_emails: UPDATE",
             "companies.idle_minutes: UPDATE",
             "companies.project_word: UPDATE",
             "companies.project_words: UPDATE",

@@ -60,6 +60,7 @@ formats/text  | formats
 formats/containers | formats
 chain         | hash_chain digests
 digests       | digests storage restore
+stamps        | digests
 ledger        | restore
 leaving       | leaving
 exports       | company_export_page

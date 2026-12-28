@@ -813,6 +813,21 @@ fn who_can_open_a_folder_is_said_by_name() {
             "was restored from a backup, and what happened after it is not here",
         ),
         (
+            "company.fingerprint_emails_changed",
+            json!({ "old": false, "new": true }),
+            "turned on the weekly email with this log’s fingerprint",
+        ),
+        (
+            "company.fingerprint_emails_changed",
+            json!({ "old": true, "new": false }),
+            "turned off the weekly email with this log’s fingerprint",
+        ),
+        (
+            "company.fingerprint_emails_changed",
+            Value::Null,
+            "changed the weekly email with this log’s fingerprint",
+        ),
+        (
             "company.idle_time_changed",
             json!({ "old": 60, "new": 15 }),
             "changed how long people may be idle before they are signed out",

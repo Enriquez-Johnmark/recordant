@@ -204,7 +204,7 @@ async fn one(
     security::record(Event::RestoreFinished { company: id }).await?;
 
     // Nothing excuses more than that gap.
-    let (now, _) = look(storage, id, true).await?;
+    let (now, ..) = look(storage, id, Some(None)).await?;
     now.broken
         .map_or(Ok(done), |broken| Err(not_as_it_was(&broken)))
 }

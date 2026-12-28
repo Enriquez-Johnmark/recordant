@@ -590,6 +590,9 @@ pub enum Event<'a> {
     MemberReactivated { member: i64, role: &'a str },
     /// The company chose another idle time, in minutes (W7.1).
     IdleTimeChanged { old: i16, new: i16 },
+    /// The company's admins get this log's fingerprint by email every week, or
+    /// no longer (W11.6).
+    FingerprintEmailsChanged { on: bool },
     /// What the company requires people to sign in with (W15.8, D-221); none
     /// when a password will do.
     SignInChanged {
@@ -1502,6 +1505,12 @@ impl Event<'_> {
                 "company",
                 None,
                 json!({ "old": old, "new": new }),
+            ),
+            Self::FingerprintEmailsChanged { on } => (
+                "company.fingerprint_emails_changed",
+                "company",
+                None,
+                json!({ "old": !on, "new": on }),
             ),
             Self::SignInChanged { old, new } => (
                 "company.sign_in_changed",

@@ -29,6 +29,7 @@ First run `server:status` with the web server's settings. It shows each server's
 | Permanent deletes are not being kept outside the database | The same day | `ledger:copy` says why. Restore no backup before it is over |
 | The Security log is not being copied | The same day | `security:copy` says why |
 | An Activity log could not be checked | The same day | `activity:verify --keep` says for which company, and why |
+| Fingerprints of Activity logs get no time-stamp | This week | Usually the authority is down. `activity:verify --keep` adds what is missing that day once it answers. If it stays away, choose another in `TIMESTAMP_URL` (D-226) |
 | A job failed for good | The same day | `queue:failed` says which, and the worker's log why; then `queue:retry` |
 | Nobody works on a queue | The same day | That queue's worker |
 | The virus scanner's signatures are old | The same day | The updater's container. After 7 days files are no longer checked, and wait |
@@ -39,6 +40,22 @@ First run `server:status` with the web server's settings. It shows each server's
 Someone who should not be there, or data of one company seen by another, is an incident whatever the alert says: write down the time, and follow the incident procedure (CT-06). We tell a client within 24 hours (D-032).
 
 After each alert, write down when it came, what it was, what you did and how long it took. An alert that came for nothing is a fault of ours: change its limit or its cause.
+
+## Checking a time-stamp
+
+Someone wants proof that an Activity log's fingerprint existed on a day (W11.6). In the storage for digests, under the company's id and the day, are the digest (`.json`) and its time-stamp (`.tsr`). Take the newest version of both when there are more. The authority's certificate is on its own site, for FreeTSA `https://freetsa.org/files/cacert.pem`, whose SHA-256 fingerprint was `A6:37:9E:7C:EC:C0:5F:AA:3C:BF:07:60:13:D7:45:E3:27:BB:BA:A3:8C:0B:9A:F2:24:69:D4:70:1D:18:AA:BC` on December 28, 2026.
+
+```bash
+openssl ts -verify -data digest.json -in digest.tsr -CAfile cacert.pem
+```
+
+It says `Verification: OK`. The day and the time are in:
+
+```bash
+openssl ts -reply -in digest.tsr -text
+```
+
+`activity:verify` then says whether the log still gives that fingerprint. Keep the authority's certificate with the break-glass kit: the site may be gone when it is needed.
 
 ## The break-glass kit
 

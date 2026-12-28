@@ -427,6 +427,10 @@ pub fn routes(route: &mut Router) {
                     route.get("/company-settings", company_settings::show);
                     route.post("/company-settings", company_settings::update);
                     route.post(
+                        "/company-settings/fingerprints",
+                        company_settings::update_fingerprints,
+                    );
+                    route.post(
                         "/company-settings/sign-in",
                         company_settings::update_sign_in,
                     );

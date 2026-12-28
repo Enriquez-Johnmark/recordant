@@ -16,7 +16,7 @@ const LONG_ENOUGH: &str = "SECRET-Q6-just-as-long-as-needed";
 const TOO_SHORT: &str = "SECRET-Q6-one-letter-less-is-no";
 
 /// What a web server in production is given.
-const WEB: [(&str, &str); 32] = [
+const WEB: [(&str, &str); 33] = [
     ("APP_ENV", "production"),
     ("APP_DEBUG", "false"),
     ("APP_URL", "https://app.recordant.test"),
@@ -38,6 +38,7 @@ const WEB: [(&str, &str); 32] = [
     ("ORIGINALS_READ_SECRET_ACCESS_KEY", "SECRET-Q6"),
     ("DIGESTS_ACCESS_KEY_ID", "a-key"),
     ("DIGESTS_SECRET_ACCESS_KEY", "SECRET-Q6"),
+    ("TIMESTAMP_URL", "https://stamps.recordant.test/tsr"),
     ("SECURITY_ACCESS_KEY_ID", "a-key"),
     ("SECURITY_SECRET_ACCESS_KEY", "SECRET-Q6"),
     ("LEDGER_ACCESS_KEY_ID", "a-key"),
@@ -208,6 +209,12 @@ fn each_unsafe_setting_is_named() {
         ),
         ("DIGESTS_ACCESS_KEY_ID", "", "DIGESTS_ACCESS_KEY_ID"),
         ("DIGESTS_SECRET_ACCESS_KEY", "", "DIGESTS_ACCESS_KEY_ID"),
+        ("TIMESTAMP_URL", "", "TIMESTAMP_URL"),
+        (
+            "TIMESTAMP_URL",
+            "http://stamps.recordant.test/tsr",
+            "TIMESTAMP_URL",
+        ),
         ("SECURITY_ACCESS_KEY_ID", "", "SECURITY_ACCESS_KEY_ID"),
         ("SECURITY_SECRET_ACCESS_KEY", "", "SECURITY_ACCESS_KEY_ID"),
         ("LEDGER_ACCESS_KEY_ID", "", "LEDGER_ACCESS_KEY_ID"),
