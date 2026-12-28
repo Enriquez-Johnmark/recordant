@@ -312,4 +312,30 @@ mod tests {
             assert_eq!(listed(&odd), None, "{odd}");
         }
     }
+
+    /// Only one string of hex digits is a signature's place, up to the
+    /// largest we read.
+    #[laravel::test]
+    async fn a_place_with_anything_else_in_it_is_no_signature() {
+        let largest = usize::try_from(LARGEST).expect("a size");
+        let full = |digits: usize| format!("<{}>", "0".repeat(digits)).into_bytes();
+        for (what, there, expected) in [
+            ("digits", b"<30Ae 09\n>".to_vec(), true),
+            ("the largest", full(largest - 2), true),
+            ("one more", full(largest - 1), false),
+            ("a second string", b"<30><00>".to_vec(), false),
+            ("no end", b"<3000".to_vec(), false),
+            ("no start", b"3000>".to_vec(), false),
+            ("nothing", Vec::new(), false),
+        ] {
+            let folder = tempfile::tempdir().expect("a folder");
+            let path = folder.path().join("file");
+            std::fs::write(&path, [b"before".as_slice(), &there, b"after"].concat())
+                .expect("written");
+            let mut file = tokio::fs::File::open(&path).await.expect("the file");
+            let end = 6 + u64::try_from(there.len()).expect("a size");
+            let is = is_a_signature(&mut file, 6, end).await.expect("read");
+            assert_eq!(is, expected, "{what}");
+        }
+    }
 }
