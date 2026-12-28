@@ -215,10 +215,10 @@ BEGIN
     INSERT INTO fact_sources (company_id, fact_id, version_id, page, added_by)
     SELECT f.company_id, f.id, f.source_version_id, 1, first_user + 1 FROM facts f WHERE f.company_id = company;
     -- One in fifty is a duplicate that was merged (W14.13, D-225), half of them into the busiest Contact and Project.
-    UPDATE contacts SET merged_into = pg_temp.made('CN', base + CASE WHEN mod(n, 100) = 33 THEN 5 ELSE n - 1 END), deleted_at = now(), deleted_by = first_user + 1
-    FROM generate_series(33, contacts, 50) n WHERE company_id = company AND id = pg_temp.made('CN', base + n);
-    UPDATE projects SET merged_into = pg_temp.made('PR', base + CASE WHEN mod(n, 100) = 33 THEN 5 ELSE n - 1 END), deleted_at = now(), deleted_by = first_user + 1
-    FROM generate_series(33, contacts / 2, 50) n WHERE company_id = company AND id = pg_temp.made('PR', base + n);
+    UPDATE contacts c SET merged_into = pg_temp.made('CN', base + CASE WHEN mod(n, 100) = 33 THEN 5 ELSE n - 1 END), deleted_at = now(), deleted_by = first_user + 1
+    FROM generate_series(33, contacts, 50) n WHERE c.company_id = company AND c.id = pg_temp.made('CN', base + n);
+    UPDATE projects p SET merged_into = pg_temp.made('PR', base + CASE WHEN mod(n, 100) = 33 THEN 5 ELSE n - 1 END), deleted_at = now(), deleted_by = first_user + 1
+    FROM generate_series(33, contacts / 2, 50) n WHERE p.company_id = company AND p.id = pg_temp.made('PR', base + n);
     -- Every type has a list of what it usually says (W14.13).
     INSERT INTO document_type_facts (company_id, id, type_id, name, kind)
     SELECT company, new_ulid(), t.id, 'Usual Fact ' || n, 'text' FROM document_types t, generate_series(1, 20) n WHERE t.company_id = company;
