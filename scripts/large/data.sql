@@ -211,11 +211,11 @@ BEGIN
     JOIN link_types t ON t.company_id = company AND t.name = 'About';
     -- Five imports of one file in fifty each (W15.4), all but the last done.
     INSERT INTO imports (company_id, id, started_by, started_at, folder_id, ended_at)
-    SELECT company, pg_temp.made('IM', base + k), first_user + 1, now() - k * interval '1 day', pg_temp.made('FD', base + 1),
+    SELECT company, pg_temp.made('MP', base + k), first_user + 1, now() - k * interval '1 day', pg_temp.made('FD', base + 1),
            CASE WHEN k > 1 THEN now() END
     FROM generate_series(1, 5) k;
     INSERT INTO import_files (company_id, import_id, number, path, size_bytes, folder_id, document_type_id, file_as, upload_id)
-    SELECT company, pg_temp.made('IM', base + 1 + mod(n, 5)), n / 5 + 1, 'Archive/Box ' || n % 90 || '/Paper ' || n || '.pdf', 1000,
+    SELECT company, pg_temp.made('MP', base + 1 + mod(n, 5)), n / 5 + 1, 'Archive/Box ' || n % 90 || '/Paper ' || n || '.pdf', 1000,
            d.folder_id, d.document_type_id, 'official', pg_temp.made('VP', base + n)
     FROM generate_series(1, many / 10) n
     JOIN documents d ON d.company_id = company AND d.id = pg_temp.made('DC', base + n);

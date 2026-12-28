@@ -103,7 +103,7 @@ const readers = {
     ['/usage', '"stored_bytes":'],
     // One of them, and the list (W15.4).
     ['/imports', '"to_send":'],
-    [`/imports/${id('IM', 1)}`, '"filed":'],
+    [`/imports/${id('MP', 1)}`, '"filed":'],
     ['/company-settings', 'Dela Cruz'],
     // What the company holds about one person (W11.4): a rare name, and
     // words that stand in more Documents and entries than a report has.
