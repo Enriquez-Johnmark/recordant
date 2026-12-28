@@ -232,11 +232,14 @@ async fn what_cannot_be_copied_waits_and_is_told(app: Application) -> laravel::R
 
 /// Run `sql` as the app's own login, and say what it met or found.
 async fn as_the_app(sql: &'static str) -> String {
+    acting_as("SET LOCAL ROLE recordant_app", sql).await
+}
+
+/// The same as whoever `role` makes us.
+async fn acting_as(role: &'static str, sql: &'static str) -> String {
     let mut found = None;
     let answer = db::transaction(async |tx| {
-        tx.query("SET LOCAL ROLE recordant_app")
-            .unprepared()
-            .await?;
+        tx.query(role).unprepared().await?;
         found = tx.query(sql).scalar::<String>().await?;
         Ok(())
     })
@@ -272,6 +275,15 @@ async fn the_app_reads_a_row_only_until_it_is_copied(_app: Application) -> larav
         .statement()
         .await?;
     assert_eq!(as_the_app(waiting).await, format!("found {second}"));
+    // Nor does the role of that function see any other row.
+    assert_eq!(
+        acting_as(
+            "SET LOCAL ROLE recordant_copy",
+            "SELECT string_agg(id, ',') FROM security_log"
+        )
+        .await,
+        format!("found {second}")
+    );
     for sql in [
         "SELECT event FROM security_log",
         "SELECT id FROM security_copies_due",
