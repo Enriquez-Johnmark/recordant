@@ -346,7 +346,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 |---|---|---|---|---|
 | [W10.1](#w101--approval-chains) | Approval chains | F10.1 | W2.2, W9.8 | Pending |
 | [W10.2](#w102--reminders) | Reminders | F10.2 | W2.6, W10.5 | Done, before its stage (D-229) |
-| [W10.3](#w103--document-requests-and-the-missing-documents-checklist) | Document requests and the missing-documents checklist | F10.3, F10.4 | W6.4, W10.5 | Pending |
+| [W10.3](#w103--document-requests-and-the-missing-documents-checklist) | Document requests and the missing-documents checklist | F10.3, F10.4 | W6.4, W10.5 | In progress, before its stage (D-231) |
 | [W10.4](#w104--scan-to-email) | Scan-to-email | F10.5 | W3.3, CT-13 | Pending |
 | [W10.5](#w105--notifications) | Notifications | F10.6 | W9.8 | Done, before its stage (D-228) |
 | [W10.6](#w106--comments-and-mentions) | Comments and mentions | F10.7 | W10.5 | Done, before its stage (D-230) |
@@ -2017,7 +2017,7 @@ Goal: approvals, reminders, document requests and scan-to-email.
 
 #### W10.3 — Document requests and the missing-documents checklist
 
-**Status:** Pending · **Features:** F10.3, F10.4 · **Decisions:** D-022, D-120 · **Depends on:** W6.4, W10.5
+**Status:** In progress, before its stage · **Features:** F10.3, F10.4 · **Decisions:** D-022, D-120, D-231 · **Depends on:** W6.4, W10.5
 
 **Scope:** a request placeholder with an assignee, due date and reminders, fulfilled by an upload; a checklist per Contact or Project from a list of required Document types.
 
