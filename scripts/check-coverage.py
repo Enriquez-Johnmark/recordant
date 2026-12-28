@@ -92,6 +92,7 @@ CRITICAL = {
     # Who is told of what others did (W10.5).
     "src/notifications.rs": 95.0,
     "src/reminders.rs": 95.0,
+    "src/comments.rs": 95.0,
     "src/jobs/check_files.rs": 95.0,
     # The uncovered lines map errors from the TOTP and QR libraries that
     # cannot be triggered from outside; corrupt secrets are tested.

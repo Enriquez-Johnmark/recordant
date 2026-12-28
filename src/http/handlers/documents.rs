@@ -23,6 +23,7 @@ use crate::abilities::{self, Ability};
 use crate::access::{self, Everyone, Gate, Level, WayIn};
 use crate::activity::{self, DocumentEntry};
 use crate::activity_words::Names;
+use crate::comments;
 use crate::details::{self, Changes, Details};
 use crate::document_types::{self, DocumentType};
 use crate::facts;
@@ -48,6 +49,8 @@ pub const MOST_ENTRIES: i64 = 1000;
 pub struct Showing {
     #[default = ENTRIES]
     entries: i64,
+    #[default = comments::SHOWN]
+    comments: i64,
 }
 
 /// The Folder a Document is in, by its path as the person sees it.
@@ -97,6 +100,8 @@ struct Shown {
     /// The types it can be changed to, from Contribute.
     types: Option<Vec<DocumentType>>,
     activity: Option<Activity>,
+    /// What people said of it, from Contribute (W10.6, D-230).
+    comments: Option<comments::OnDocument>,
     /// Where it can be moved, with Manage.
     targets: Option<Vec<Target>>,
     everyone: Option<Everyone>,
@@ -127,6 +132,8 @@ pub async fn show(
     let shown = access::within(access.company, user.id, async |tx, gate| {
         let admin = access.abilities.has(Ability::Admin);
         let mut shown = read(tx, gate, (user.id, admin), document, limit).await?;
+        shown.comments =
+            comments::of(tx, user.id, document, shown.folder.level, showing.comments).await?;
         shown.template = access.abilities.has(Ability::Download)
             && !templates::list(tx, gate, &[], Some(document))
                 .await?
@@ -154,6 +161,9 @@ pub async fn show(
             }
             if let Some(activity) = shown.activity {
                 activity => activity,
+            }
+            if let Some(comments) = shown.comments {
+                comments => comments,
             }
             if let Some(targets) = shown.targets {
                 targets => targets,
@@ -212,6 +222,7 @@ async fn read(
     });
     Ok(Shown {
         template: false,
+        comments: None,
         found: findings::of_document(tx, document, level).await?,
         facts: facts::of_document(tx, gate, document, level).await?,
         types: if contributes {

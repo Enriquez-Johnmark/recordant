@@ -37,6 +37,8 @@ pub enum Item {
     Entry(Ulid),
     /// A Fact that was erased (W14.12, D-222).
     Fact(Ulid),
+    /// A comment that was deleted (W10.6, D-230).
+    Comment(Ulid),
 }
 
 impl Item {
@@ -50,6 +52,7 @@ impl Item {
             Self::Contact(id) => ("contact", id),
             Self::Entry(id) => ("entry", id),
             Self::Fact(id) => ("fact", id),
+            Self::Comment(id) => ("comment", id),
         }
     }
 
@@ -62,6 +65,7 @@ impl Item {
             "contact" => Some(Self::Contact(id)),
             "entry" => Some(Self::Entry(id)),
             "fact" => Some(Self::Fact(id)),
+            "comment" => Some(Self::Comment(id)),
             _ => None,
         }
     }

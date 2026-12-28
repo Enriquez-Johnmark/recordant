@@ -366,6 +366,19 @@ pub const LISTS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "comments",
+        &[
+            "id",
+            "document_id",
+            "author_id",
+            "body",
+            "mentions",
+            "created_at",
+            "deleted_at",
+            "deleted_by",
+        ],
+    ),
+    (
         "document_relations",
         &["id", "kind", "from_id", "to_id", "created_by", "created_at"],
     ),
@@ -494,6 +507,12 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
          UNION ALL SELECT 'document_links', row_to_json(x)::text, NULL FROM (
              SELECT id, document_id, type_id, contact_id, project_id, created_by, created_at
              FROM document_links ORDER BY id) x
+         UNION ALL SELECT 'comments', row_to_json(x)::text, NULL FROM (
+             SELECT c.id, c.document_id, c.author_id, c.body,
+                    (SELECT coalesce(jsonb_agg(m.user_id ORDER BY m.user_id), '[]') FROM comment_mentions m
+                     WHERE m.company_id = c.company_id AND m.comment_id = c.id) AS mentions,
+                    c.created_at, c.deleted_at, c.deleted_by
+             FROM comments c ORDER BY c.document_id, c.created_at, c.id) x
          UNION ALL SELECT 'document_relations', row_to_json(x)::text, NULL FROM (
              SELECT id, kind, from_id, to_id, created_by, created_at FROM document_relations ORDER BY id) x
          UNION ALL SELECT 'activity', row_to_json(x)::text, NULL FROM (

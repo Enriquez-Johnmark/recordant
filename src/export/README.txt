@@ -73,6 +73,9 @@ facts, fact_sources   What your people recorded that a Document says of a
 link_types, document_links
                       Which Document belongs to which Contact or Project,
                       and how.
+comments              What people said of each Document, and in mentions the
+                      people it names. One with a time in deleted_at was
+                      deleted, with its words.
 document_relations    Which Document amends, replaces or is attached to which.
 activity              The Activity log, oldest first.
 

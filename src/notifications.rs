@@ -42,10 +42,16 @@ pub enum Kind {
     Expiry,
     /// The day came to look at it again (W10.2).
     Review,
+    /// Someone commented on it (W10.6).
+    Commented,
+    /// Someone mentioned them in a comment (W10.6).
+    Mentioned,
 }
 
 impl Kind {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 8] = [
+        Self::Mentioned,
+        Self::Commented,
         Self::Expiry,
         Self::Review,
         Self::Filed,
@@ -62,6 +68,8 @@ impl Kind {
             Self::VersionWithdrawn => "version_withdrawn",
             Self::Expiry => "expiry",
             Self::Review => "review",
+            Self::Commented => "commented",
+            Self::Mentioned => "mentioned",
         }
     }
 
@@ -78,6 +86,10 @@ impl Kind {
             (Self::VersionWithdrawn, _) => format!("{many} Versions were withdrawn"),
             (Self::Expiry, 1) => "1 Document is expiring".to_owned(),
             (Self::Expiry, _) => format!("{many} Documents are expiring"),
+            (Self::Commented, 1) => "There is 1 new comment".to_owned(),
+            (Self::Commented, _) => format!("There are {many} new comments"),
+            (Self::Mentioned, 1) => "You were mentioned in 1 comment".to_owned(),
+            (Self::Mentioned, _) => format!("You were mentioned in {many} comments"),
             (Self::Review, 1) => "1 Document is due for review".to_owned(),
             (Self::Review, _) => format!("{many} Documents are due for review"),
         }
@@ -123,6 +135,9 @@ pub(crate) async fn tell(
             (Kind::VersionOfficial, None, Some(*version))
         }
         Event::VersionWithdrawn { version, .. } => (Kind::VersionWithdrawn, None, Some(*version)),
+        Event::Commented { document, comment } => {
+            return tell_of_comment(tx, company, actor, *document, *comment).await;
+        }
         _ => return Ok(()),
     };
     let kind = kind.name();
@@ -132,6 +147,32 @@ pub(crate) async fn tell(
             tx,
             "INSERT INTO notifications (company_id, id, user_id, kind, document_id, version_id, actor_id)
              VALUES ({company}, {id}, {person}, {kind}, {document}, {version}, {actor})"
+        )
+        .insert()
+        .await?;
+    }
+    Ok(())
+}
+
+async fn tell_of_comment(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    actor: Option<i64>,
+    document: Ulid,
+    comment: Ulid,
+) -> laravel::Result<()> {
+    for (person, mentioned) in access::to_tell_of_comment(tx, document, comment, actor).await? {
+        let id = str::ulid();
+        let kind = if mentioned {
+            Kind::Mentioned
+        } else {
+            Kind::Commented
+        };
+        let kind = kind.name();
+        db::query!(
+            tx,
+            "INSERT INTO notifications (company_id, id, user_id, kind, document_id, comment_id, actor_id)
+             VALUES ({company}, {id}, {person}, {kind}, {document}, {comment}, {actor})"
         )
         .insert()
         .await?;

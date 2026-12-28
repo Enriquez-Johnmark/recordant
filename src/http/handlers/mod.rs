@@ -2,6 +2,7 @@ pub mod account;
 pub mod activity;
 pub mod auth;
 pub mod authenticator;
+pub mod comments;
 pub mod company_export;
 pub mod company_settings;
 pub mod console;

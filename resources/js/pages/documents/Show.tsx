@@ -9,6 +9,7 @@ import { ArrowLeft, ChevronRight, CircleCheck, Signature as SignatureIcon, Trian
 import { Fragment, type ReactNode, useCallback, useRef } from 'react';
 import { EntryPanel } from '@/components/entry-panel';
 import { Facts } from '@/components/document-facts';
+import { DocumentComments } from '@/components/document-comments';
 import { DetailsForm, MoveForm } from '@/components/document-forms';
 import { LinkForm, LinkList } from '@/components/document-links';
 import { UseReference } from '@/components/found-reference';
@@ -24,6 +25,7 @@ import { ConfirmTrash, type OpenForm, VersionActions } from '@/components/versio
 import { VersionFile } from '@/components/version-file';
 import { type Everyone, EveryoneList, WhyCanIOpen } from '@/components/who-can-open';
 import CompanyLayout from '@/layouts/CompanyLayout';
+import type { Comments } from '@/lib/comments';
 import {
     type ActivityPanel,
     type Arriving,
@@ -57,6 +59,8 @@ type Props = {
     /** Not there at all with View, like `activity`. */
     types?: DocumentType[];
     activity?: ActivityPanel;
+    /** What people said of it; from Contribute, as `types` (W10.6). */
+    comments?: Comments;
     /** Only with Manage: where the Document can go. */
     targets?: FolderChoice[];
     why: Reason[];
@@ -78,7 +82,7 @@ type Props = {
     arriving?: Arriving[];
 };
 
-export default function Show({ document, folder, versions, types, activity, targets, why, related, links, link_types, facts, template, found, everyone, arriving }: Props) {
+export default function Show({ document, folder, versions, types, activity, comments, targets, why, related, links, link_types, facts, template, found, everyone, arriving }: Props) {
     const { many } = useProjectWord();
     const heading = useRef<HTMLHeadingElement>(null);
     const { open, toggle, close } = useOneOpen<OpenForm>(useCallback(() => heading.current, []));
@@ -158,12 +162,12 @@ export default function Show({ document, folder, versions, types, activity, targ
                 )}
             </output>
 
-            <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_auto_1fr]">
+            <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_auto_auto_1fr]">
                 {'all' in versions ? <AllVersions document={document.document} versions={versions.all} official={official?.number ?? null} onTheWay={arriving && <OnTheWay sending={sending} sent={sent} arriving={arriving} />}>{(version) => (
                     <VersionActions document={document.document} version={version} official={official?.number ?? null} issueStatuses={types?.find((type) => type.id === document.type_id)?.issue_statuses ?? []}
                         main={version.id === waiting?.id} open={open} onToggle={toggle} onClose={close} />
                 )}</AllVersions> : <OnlyOfficial document={document.document} official={versions.official} />}
-                <div className="grid min-w-0 gap-6 lg:row-span-3">
+                <div className="grid min-w-0 gap-6 lg:row-span-4">
                     <Details document={document} found={types ? found.reference : null} />
                     {(links.length > 0 || link_types) && (
                         <Panel id="links-title" title={`Contacts and ${many}`}>
@@ -210,6 +214,7 @@ export default function Show({ document, folder, versions, types, activity, targ
                     </Panel>
                 </div>
                 {found.lines && <LineItems key={found.lines.found_in} document={document.document} found={found.lines} canAnswer={types !== undefined} />}
+                {comments && <DocumentComments document={document.document} panel={comments} />}
                 {/* Last, since it is the longest: on a phone the details come before it. */}
                 {activity && <EntryPanel page={`/documents/${document.document}`} about={document.document} empty="Nothing has happened to this Document yet." panel={activity} />}
             </div>

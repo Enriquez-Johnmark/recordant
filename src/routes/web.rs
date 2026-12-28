@@ -3,11 +3,11 @@ use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    account, activity, auth, authenticator, company_export, company_settings, console, contacts,
-    document_types, documents, facts, folders, home, imports, inbox, invitations, line_items,
-    link_types, links, merges, notifications, passkeys, passwords, people, personal_data, projects,
-    reentry, relations, roles, saved_filters, scanning, search, single_sign_on, switching,
-    templates, trash, uploads, usage, verification, versions,
+    account, activity, auth, authenticator, comments, company_export, company_settings, console,
+    contacts, document_types, documents, facts, folders, home, imports, inbox, invitations,
+    line_items, link_types, links, merges, notifications, passkeys, passwords, people,
+    personal_data, projects, reentry, relations, roles, saved_filters, scanning, search,
+    single_sign_on, switching, templates, trash, uploads, usage, verification, versions,
 };
 use crate::http::middleware::{
     end_long_sessions, read_only_while_leaving, refuse_other_companies_tabs, require_staff,
@@ -290,6 +290,13 @@ pub fn routes(route: &mut Router) {
                     route.get("/templates/{document}", templates::show);
                     route.post("/templates/{document}", templates::store);
                     route.delete("/documents/{document}/links/{link}", links::destroy);
+                    // Comments (W10.6, D-230): Contribute, and Manage to delete
+                    // someone else's.
+                    route.post("/documents/{document}/comments", comments::store);
+                    route.delete(
+                        "/documents/{document}/comments/{comment}",
+                        comments::destroy,
+                    );
 
                     // Facts (W14.12, D-222): what a Document says of a
                     // Contact or a Project, recorded and changed on its page.

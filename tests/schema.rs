@@ -278,6 +278,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("alerts", "DELETE,INSERT,SELECT"),
         ("cache", rw),
         ("cache_locks", rw),
+        // What was said never changes, and goes through a function (W10.6).
+        ("comment_mentions", "INSERT,SELECT"),
+        ("comments", "SELECT"),
         ("companies", "SELECT"),
         // Who asked for an export and when stay as they were (W9.6).
         ("company_exports", "INSERT,SELECT"),
@@ -397,6 +400,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge activity_log: DELETE,SELECT".to_owned(),
         // Blanks a payload on a client's instruction (D-061, D-147).
         "recordant_purge activity_payloads: DELETE,SELECT,UPDATE".to_owned(),
+        "recordant_purge comment_mentions: DELETE,SELECT".to_owned(),
+        "recordant_purge comments: DELETE,SELECT".to_owned(),
         "recordant_purge company_exports: DELETE,SELECT".to_owned(),
         "recordant_purge contact_people: DELETE,SELECT".to_owned(),
         "recordant_purge contacts: DELETE,SELECT".to_owned(),
@@ -1071,6 +1076,7 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             // One search more today: a day, whether it found something, and how
             // long it took; never its words.
             "count_search(date,boolean,integer)",
+            "delete_comment(character varying,bigint)",
             "delete_this_company()",
             // Keeping permanent deletes outside too (W7.4).
             "deletion_copied(character varying,character varying)",

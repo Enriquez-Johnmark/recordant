@@ -8,6 +8,7 @@ pub mod antivirus;
 mod app;
 pub mod attaching;
 pub mod chain;
+pub mod comments;
 pub mod company_settings;
 pub mod confidential;
 pub mod console;

@@ -249,7 +249,7 @@ Everything Recordant will do, from the first line of code to the final product, 
 | F10.4 | Missing-documents checklist | Per Contact or Project, from a list of required Document types | D-120 |
 | F10.5 | Scan-to-email | A per-company address, approved senders only, DMARC failures held, about 35 MB per message; after the copier check | D-015, D-094 |
 | F10.6 | Notifications | An in-app notification centre and email digests. **Built** | **New** |
-| F10.7 | Comments and mentions | Comments on a Document, with @mentions; logged | **New** |
+| F10.7 | Comments and mentions | Comments on a Document, with @mentions; logged | **Built** |
 | F10.8 | Reports | Documents per type, expiring soon, Inbox age, missing documents | **New** |
 
 ## Stage 11 — Records management and evidence

@@ -4,7 +4,7 @@ import { formatDay, formatTime } from './format.ts';
 /** What someone did with a Document the person took part in (W10.5, D-228), or that one of its days came near (W10.2, D-229). */
 export type Notification = {
     id: string;
-    kind: 'filed' | 'version_added' | 'version_official' | 'version_withdrawn' | 'expiry' | 'review';
+    kind: 'filed' | 'version_added' | 'version_official' | 'version_withdrawn' | 'expiry' | 'review' | 'commented' | 'mentioned';
     by: Who;
     document: string;
     title: string;
@@ -35,6 +35,8 @@ export function happened({ kind, by, number, day, at }: Notification, today: str
 
 function did(kind: Notification['kind'], who: string, number: number | null): string {
     if (kind === 'filed') return `${who} filed it`;
+    if (kind === 'mentioned') return `${who} mentioned you in a comment`;
+    if (kind === 'commented') return `${who} commented on it`;
     if (kind === 'version_added') return `${who} added v${number}`;
     return kind === 'version_official' ? `${who} marked v${number} Official` : `${who} withdrew v${number}`;
 }

@@ -10,6 +10,7 @@ export type FoundContact = { id: string; name: string; kind: ContactKind; delete
 export type FoundProject = { id: string; name: string; code: string | null; deleted: boolean };
 export type FoundFolder = { id: string; path: string };
 export type FoundMember = { id: number; name: string; email: string };
+export type FoundComment = { id: string; document: string; title: string; by: string; says: string; at: string };
 export type FoundEntry = ActivityItem & { erasable: boolean };
 
 export type Found = {
@@ -21,9 +22,12 @@ export type Found = {
     members: FoundMember[];
     /** Those that name the person, or are about a Contact that does (W14.12). */
     facts: Fact[];
+    /** Those that name the person, or that they wrote (W10.6). */
+    comments: FoundComment[];
     entries: FoundEntry[];
     more_documents: boolean;
     more_facts: boolean;
+    more_comments: boolean;
     more_entries: boolean;
 };
 
@@ -39,6 +43,7 @@ export function foundLine(found: Found, projects: { one: string; many: string })
         { count: found.folders.length, one: 'Folder name', many: 'Folder names' },
         { count: found.members.length, one: 'member', many: 'members' },
         { count: found.facts.length, one: 'Fact', many: 'Facts' },
+        { count: found.comments.length, one: 'comment', many: 'comments' },
         { count: found.entries.length, one: 'log entry', many: 'log entries' },
     ].filter(({ count }) => count > 0).map(({ count, one, many }) => plural(count, one, many));
     const last = parts.pop();
@@ -50,7 +55,7 @@ const listed = (words: string[]) => [words.slice(0, -1).join(', '), ...words.sli
 
 /** What to say of a list that was cut off, or null. */
 export function moreLine(found: Found, most: number): string | null {
-    const cut = [found.more_documents ? 'Documents' : null, found.more_facts ? 'Facts' : null, found.more_entries ? 'log entries' : null].filter((each) => each !== null);
+    const cut = [found.more_documents ? 'Documents' : null, found.more_facts ? 'Facts' : null, found.more_comments ? 'comments' : null, found.more_entries ? 'log entries' : null].filter((each) => each !== null);
     return cut.length === 0 ? null : `There are more than ${formatCount(most)} ${listed(cut)}, the most one report holds. Type more of the name to narrow it.`;
 }
 

@@ -18,7 +18,7 @@ use app::mail::Alert;
 use app::storage::Storage;
 use app::testing::{fixtures, reentered};
 use app::trash::{self, Again, Category};
-use app::{abilities, chain, contacts, digests, facts, personal_data};
+use app::{abilities, chain, comments, contacts, digests, facts, personal_data};
 use aws_sdk_s3::types::ChecksumAlgorithm;
 use laravel::db;
 use laravel::mail;
@@ -100,6 +100,10 @@ async fn delete(office: &Office, item: Item, category: Category) -> laravel::Res
         Item::Fact(id) => {
             let (user, abilities) = (admin, held);
             facts::erase(&proof, a, Reader { user, abilities }, id).await
+        }
+        Item::Comment(id) => {
+            let (document, ..) = lease(office);
+            comments::delete(a, admin, document, id).await
         }
         Item::Company(_) => unreachable!("tests/leaving.rs has whole companies"),
     }
@@ -249,8 +253,8 @@ async fn what_was_erased_after_the_backup_is_erased_again(app: Application) -> l
     Ok(())
 }
 
-/// W11.4: a Contact, a Fact (W14.12) and the details of an entry that were
-/// erased after the backup are erased again, once, and a Contact nobody erased stays.
+/// W11.4: a Contact, a Fact (W14.12), a comment (W10.6) and the details of an
+/// entry that were erased after the backup are erased again, once, and a Contact nobody erased stays.
 #[laravel::test(app = web)]
 async fn a_person_erased_after_the_backup_is_erased_again(app: Application) -> laravel::Result<()> {
     if !storage_running() {
@@ -275,12 +279,14 @@ async fn a_person_erased_after_the_backup_is_erased_again(app: Application) -> l
     let entry = entry.expect("an entry");
     let (lease, ..) = lease(&office);
     let fact = fixtures::fact(a, lease, ben, "Ana Reyes", maria).await?;
+    let comment = fixtures::comment(a, lease, "Ask Ana Reyes", maria).await?;
     let backup = a_moment_ago();
     then_restore(async || {
+        delete(&office, Item::Comment(comment), Category::Erasure).await?;
         delete(&office, Item::Contact(ana), Category::Erasure).await?;
         delete(&office, Item::Entry(entry), Category::Erasure).await?;
         delete(&office, Item::Fact(fact), Category::Erasure).await?;
-        assert_eq!(ledger::copy_outside(&storage()).await?, 3);
+        assert_eq!(ledger::copy_outside(&storage()).await?, 4);
         Ok(())
     })
     .await;
@@ -306,26 +312,34 @@ async fn a_person_erased_after_the_backup_is_erased_again(app: Application) -> l
             .await
             .map(Option::flatten)
     };
+    let commented = async || -> laravel::Result<Option<String>> {
+        db::query!("SELECT body FROM comments WHERE id = {comment}")
+            .scalar()
+            .await
+            .map(Option::flatten)
+    };
     assert_eq!(said().await?.as_deref(), Some("Ana Reyes"));
+    assert_eq!(commented().await?.as_deref(), Some("Ask Ana Reyes"));
     let names = |names: [&str; 2]| names.map(str::to_owned).to_vec();
     assert_eq!(named().await?, (names(["Ana Reyes", "Ben Cruz"]), 2));
-    for again in [3, 0] {
+    for again in [4, 0] {
         app.command(&format!("restore:finish {backup} \"A disk failed\""))
             .await
             .assert_successful()
             .assert_output_contains(&format!(" {again} items deleted again"));
         assert_eq!(named().await?, (names(["Ben Cruz", "Erased Contact"]), 0));
         assert_eq!(said().await?, None);
+        assert_eq!(commented().await?, None);
     }
     let checked = chain::check(a, &BTreeSet::new()).await?;
     assert!(checked.broken.is_none(), "{:?}", checked.broken);
     let by: Option<i64> = db::query!(
         "SELECT count(*) FROM activity_log WHERE company_id = {a} AND actor_id IS NULL
-           AND action IN ('contact.erased', 'activity.details_erased')"
+           AND action IN ('contact.erased', 'activity.details_erased', 'document.comment_deleted')"
     )
     .scalar()
     .await?;
-    assert_eq!(by, Some(3), "nobody of the company did it");
+    assert_eq!(by, Some(4), "nobody of the company did it");
     Ok(())
 }
 

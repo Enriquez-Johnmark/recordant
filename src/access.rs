@@ -22,7 +22,7 @@
 //! Activity log's reader, the Inbox (D-092 decides who sees an item there)
 //! and the jobs (`recordant.documents-only-through-folder-access`).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use laravel::db::{self, Transaction};
 use laravel::str::Ulid;
@@ -40,7 +40,7 @@ use crate::quarantine::Held;
 use crate::reminders::Due;
 use crate::security::{self, Event, Reason};
 use crate::sensitivity::Sensitivity;
-use crate::{merges, tenancy};
+use crate::{comments, merges, tenancy};
 
 /// What a person may do in a Folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -1332,7 +1332,11 @@ pub(crate) async fn to_remind(
 
 /// Who holds `needs` on the Folder of `document`: of `among`, or of everyone
 /// who works in the company.
-async fn holding(
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn holding(
     tx: &mut Transaction<'_>,
     document: Ulid,
     among: Option<&[i64]>,
@@ -1351,6 +1355,96 @@ async fn holding(
     .select()
     .await?;
     rows.iter().map(|row| row.try_get("user_id")).collect()
+}
+
+/// The comments with a name by `naming` in them, or by someone who has it, of
+/// the Documents `user` contributes to: up to `most`, the newest first
+/// (W10.6, D-230).
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn comments_naming(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    naming: &str,
+    most: usize,
+) -> laravel::Result<Vec<comments::Naming>> {
+    let (most, needs) = (i64::try_from(most)?, Level::Contribute.rank());
+    db::query!(
+        tx,
+        "-- Once for each name, and not for each comment.
+         WITH named AS MATERIALIZED (
+             SELECT u.id FROM users u
+             WHERE u.id IN (SELECT author_id FROM comments)
+               AND EXISTS (SELECT 1 FROM jsonb_array_elements_text({naming}::jsonb) AS n (word)
+                           WHERE words_of(u.name) @@ n.word::tsquery)
+         ), looked_for AS MATERIALIZED (
+             SELECT n.word::tsquery AS words FROM jsonb_array_elements_text({naming}::jsonb) AS n (word)
+         ), found AS MATERIALIZED (
+             -- Before the Documents, which there are far more of than are looked for.
+             SELECT c.id, c.document_id, c.author_id, c.body, c.created_at FROM comments c
+             WHERE c.deleted_at IS NULL
+               AND (c.author_id IN (SELECT id FROM named)
+                    OR EXISTS (SELECT 1 FROM looked_for l WHERE c.words @@ l.words))
+         )
+         SELECT c.id, d.id AS document, d.title, u.name AS by, c.body AS says,
+                to_char(c.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at
+         FROM found c
+         JOIN users u ON u.id = c.author_id
+         CROSS JOIN LATERAL (
+             SELECT d.id, d.title, d.folder_id FROM documents d
+             WHERE d.id = c.document_id AND d.trashed_at IS NULL
+             LIMIT 1
+         ) d
+         JOIN folder_access({user}) a ON a.folder_id = d.folder_id AND a.level_rank >= {needs}
+         ORDER BY c.created_at DESC, c.id DESC
+         LIMIT {most}"
+    )
+    .select_as::<comments::Naming>()
+    .await
+}
+
+/// Who is told of the comment `comment` on `document`, and whether it
+/// mentions them: those, and whoever took part in the Document or commented
+/// on it before, of whoever can read it now; `but` is left out (W10.6, D-230).
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn to_tell_of_comment(
+    tx: &mut Transaction<'_>,
+    document: Ulid,
+    comment: Ulid,
+    but: Option<i64>,
+) -> laravel::Result<Vec<(i64, bool)>> {
+    let ids = |rows: Vec<(i64,)>| rows.into_iter().map(|(id,)| id).collect::<HashSet<i64>>();
+    let mentioned = ids(db::query!(
+        tx,
+        "SELECT user_id FROM comment_mentions WHERE comment_id = {comment}"
+    )
+    .select_as::<(i64,)>()
+    .await?);
+    let mut people = ids(db::query!(
+        tx,
+        "SELECT DISTINCT author_id FROM comments
+         WHERE document_id = {document} AND deleted_at IS NULL"
+    )
+    .select_as::<(i64,)>()
+    .await?);
+    people.extend(&mentioned);
+    for (_, person) in took_part(tx, Some(document), None, None).await? {
+        people.insert(person);
+    }
+    let people: Vec<i64> = people
+        .into_iter()
+        .filter(|person| Some(*person) != but)
+        .collect();
+    let can = holding(tx, document, Some(&people), Level::Contribute).await?;
+    Ok(can
+        .into_iter()
+        .map(|person| (person, mentioned.contains(&person)))
+        .collect())
 }
 
 #[derive(db::FromRow)]

@@ -201,6 +201,15 @@ pub enum Event<'a> {
     /// It was taken out of the Inbox without being filed, because the same
     /// file was in Recordant already (W3.8, D-194).
     InboxItemPutAside { document: Ulid },
+    /// Someone commented on `document` (W10.6, D-230). What they wrote is
+    /// with the Document, and not here.
+    Commented { document: Ulid, comment: Ulid },
+    /// The comment was deleted, by who wrote it when it was their `own`.
+    CommentDeleted {
+        document: Ulid,
+        comment: Ulid,
+        own: bool,
+    },
     /// That relation was removed.
     DocumentUnrelated {
         document: Ulid,
@@ -820,6 +829,22 @@ impl Event<'_> {
                 "document",
                 Some(*document),
                 json!({ "why": "same_file" }),
+            ),
+            Self::Commented { document, comment } => (
+                "document.commented",
+                "document",
+                Some(*document),
+                json!({ "comment_id": comment }),
+            ),
+            Self::CommentDeleted {
+                document,
+                comment,
+                own,
+            } => (
+                "document.comment_deleted",
+                "document",
+                Some(*document),
+                json!({ "comment_id": comment, "own": own }),
             ),
             Self::DocumentUnrelated {
                 document,

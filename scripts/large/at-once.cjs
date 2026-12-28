@@ -396,6 +396,29 @@ async function session(browser, email) {
       }
       return [answers, {}];
     },
+    async 'a comment deleted by three'() {
+      const answers = [];
+      let once = true;
+      for (const document of documents(6)) {
+        const says = some();
+        await done(at[0]('POST', `/documents/${document}/comments`, { comment: says }));
+        const comment = ask(`SELECT id FROM comments WHERE company_id = '${company}' AND body = '${says}'`);
+        answers.push(...await nine((send) => send('DELETE', `/documents/${document}/comments/${comment}`)));
+        once &&= logged('document.comment_deleted', document) === 1 && count(`comments WHERE id = '${comment}' AND deleted_at IS NOT NULL`) === 1;
+      }
+      return [answers, { 'one of them deleted it': once && answers.filter(({ status }) => status === 302).length === 6 }];
+    },
+    async 'someone who opens their notifications while they are sent'() {
+      const answers = [];
+      for (let round = 0; round < 12; round++) {
+        // The newest last, so that the page and the emails come to them from two sides.
+        ask(`DELETE FROM notifications WHERE company_id = '${company}' AND user_id = ${people[0]};
+          INSERT INTO notifications (company_id, id, user_id, kind, document_id, actor_id, created_at)
+          SELECT '${company}', '01KDNW' || lpad(n::text, 20, '0'), ${people[0]}, 'filed', '${id('DC', 1)}', ${people[1]}, now() - n * interval '1 minute' FROM generate_series(1, 20000) n`);
+        answers.push(...await Promise.all(Array.from({ length: 6 }, (_, i) => (i % 2 ? at[0]('GET', '/notifications') : at[0]('POST', '/notifications/emails', { emails: ['daily', 'at_once', 'never'][i / 2] })))));
+      }
+      return [answers, {}];
+    },
     async 'everything at once, 150 requests'() {
       const few = documents(6);
       const place = ask(`SELECT id FROM folders WHERE company_id = '${company}' AND id = '${id('FD', 1)}'`);

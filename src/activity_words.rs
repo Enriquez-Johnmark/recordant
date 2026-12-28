@@ -67,6 +67,8 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("document.unrelated", Kind::Documents),
     ("document.linked", Kind::Documents),
     ("document.unlinked", Kind::Documents),
+    ("document.commented", Kind::Documents),
+    ("document.comment_deleted", Kind::Documents),
     ("document.trashed", Kind::Documents),
     ("document.restored", Kind::Documents),
     ("document.permanently_deleted", Kind::Documents),
@@ -469,6 +471,12 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
         "document.unrelated" => Said::did(related("removed", entry)),
         "document.linked" => Said::did(linked("added", entry)),
         "document.unlinked" => Said::did(linked("removed", entry)),
+        "document.commented" => Said::did("commented on it"),
+        "document.comment_deleted" => Said::did(if values["own"] == true {
+            "deleted their comment on it"
+        } else {
+            "deleted someone’s comment on it"
+        }),
         "document.trashed" => Said::did("moved it to Trash"),
         "document.restored" => Said::did("took it out of Trash"),
         "document.permanently_deleted" => deleted("deleted it permanently", values),

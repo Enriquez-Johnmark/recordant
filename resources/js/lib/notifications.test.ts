@@ -15,6 +15,8 @@ test('a notification says who did what', () => {
     assert.equal(happened({ ...one, kind: 'version_added', number: 3 }, today), `Pia Lim added v3, ${when}`);
     assert.equal(happened({ ...one, kind: 'version_official', number: 3, by: { kind: 'left' } }, today), `Someone who has left marked v3 Official, ${when}`);
     assert.equal(happened({ ...one, kind: 'version_withdrawn', number: 3 }, today), `Pia Lim withdrew v3, ${when}`);
+    assert.equal(happened({ ...one, kind: 'commented' }, today), `Pia Lim commented on it, ${when}`);
+    assert.equal(happened({ ...one, kind: 'mentioned' }, today), `Pia Lim mentioned you in a comment, ${when}`);
 });
 
 test('a reminder says the day it is of', () => {

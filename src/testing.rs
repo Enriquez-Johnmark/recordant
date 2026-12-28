@@ -639,6 +639,27 @@ pub mod fixtures {
         Ok(id)
     }
 
+    /// A comment on a Document (W10.6), as if `by` had written it.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn comment(
+        company: Ulid,
+        document: Ulid,
+        says: &str,
+        by: i64,
+    ) -> laravel::Result<Ulid> {
+        let id = str::ulid();
+        db::query!(
+            "INSERT INTO comments (company_id, id, document_id, author_id, body)
+             VALUES ({company}, {id}, {document}, {by}, {says})"
+        )
+        .insert()
+        .await?;
+        Ok(id)
+    }
+
     /// Move a Version to `state` (`official`, `superseded` through marking
     /// another, `withdrawn` with a reason), through the database's own moves
     /// (W2.2): marking one Official supersedes the Document's current one.

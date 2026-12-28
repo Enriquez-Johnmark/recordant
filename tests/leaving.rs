@@ -846,6 +846,12 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
     let link = str::ulid();
     for sql in [
         format!(
+            "WITH said AS (INSERT INTO comments (company_id, id, document_id, author_id, body)
+                 SELECT '{a}', '{link}', max(id), {maria}, 'Is it paid?' FROM documents WHERE company_id = '{a}'
+                 RETURNING company_id, id)
+             INSERT INTO comment_mentions (company_id, comment_id, user_id) SELECT company_id, id, {maria} FROM said"
+        ),
+        format!(
             "INSERT INTO document_links (company_id, id, document_id, type_id, contact_id, created_by)
              SELECT '{a}', '{link}', (SELECT max(id) FROM documents WHERE company_id = '{a}'),
                     (SELECT max(id) FROM link_types WHERE company_id = '{a}'),

@@ -247,6 +247,13 @@ BEGIN
     SELECT company, pg_temp.made('NT', base + n), d.created_by, 'filed', d.id, first_user + 1, now() - mod(n, 89) * interval '1 day'
     FROM generate_series(1, many) n
     JOIN documents d ON d.company_id = company AND d.id = pg_temp.made('DC', base + n);
+    -- A comment on each Document, 1,000 on one, and one in ten of them mentions someone (W10.6).
+    INSERT INTO comments (company_id, id, document_id, author_id, body, created_at)
+    SELECT company, pg_temp.made('CS', base + n), pg_temp.made('DC', base + CASE WHEN n > many THEN 1 ELSE n END), first_user + 1 + mod(n, 20),
+           'Please check page ' || n || ' with Ana Cruz', now() - mod(n, 700) * interval '1 day'
+    FROM generate_series(1, many + 1000) n;
+    INSERT INTO comment_mentions (company_id, comment_id, user_id)
+    SELECT company, pg_temp.made('CS', base + n), first_user + 2 FROM generate_series(1, many + 1000, 10) n;
     INSERT INTO document_type_folders (company_id, type_id, folder_id)
     SELECT company, id, pg_temp.made('FD', base + 1) FROM document_types WHERE company_id = company;
     COMMIT;

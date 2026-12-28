@@ -600,6 +600,9 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ("folders", &["words"]),
     // One of its sources, which are in a list of their own.
     ("facts", &["words", "source_version_id", "source_page"]),
+    // Whom one mentions is with the comment.
+    ("comments", &["words"]),
+    ("comment_mentions", &["*"]),
     // How much we read for it, which is on its settings page (D-097).
     ("pages_read", &["*"]),
     // Ours: how often people searched, never for what (D-205).

@@ -153,6 +153,21 @@ fn what_happens_to_a_document_is_one_plain_sentence() {
         ("document.trashed", json!({}), "Maria moved it to Trash"),
         ("document.restored", json!({}), "Maria took it out of Trash"),
         (
+            "document.commented",
+            json!({ "comment_id": "x" }),
+            "Maria commented on it",
+        ),
+        (
+            "document.comment_deleted",
+            json!({ "comment_id": "x", "own": true }),
+            "Maria deleted their comment on it",
+        ),
+        (
+            "document.comment_deleted",
+            json!({ "comment_id": "x", "own": false }),
+            "Maria deleted someone’s comment on it",
+        ),
+        (
             "version.added",
             json!({ "filename": "rev B.pdf", "size": 10 }),
             "Maria added v2 from rev B.pdf",

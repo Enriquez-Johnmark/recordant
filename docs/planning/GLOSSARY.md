@@ -319,6 +319,14 @@ _Avoid_: Alert (what our own staff are told of the servers)
 A notification of a date: that a Document expires, so many days before as its Document type says, or that its review date came.
 _Avoid_: Alert, deadline
 
+**Comment**:
+What someone who can add a Version to a Document writes beside it for the others who can. It is no part of the Document, is never edited, and leaves that it was there when it is deleted (D-230).
+_Avoid_: Note, remark, message, annotation
+
+**Mention**:
+A person's name after an @ in a Comment, which tells them of it. It gives nobody access (D-230).
+_Avoid_: Tag, ping
+
 **Review date**:
 The day someone should look at a Document again. It says nothing about whether the Document still holds, which is the **expiry date**.
 _Avoid_: Due date, reminder date

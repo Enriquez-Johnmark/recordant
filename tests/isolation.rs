@@ -940,6 +940,18 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     (
         "POST",
+        "/documents/{document}/comments",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "DELETE",
+        "/documents/{document}/comments/{comment}",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
         "/documents/{document}/facts",
         Sweep::ForeignIds,
         Some(Ability::Use),
@@ -1415,6 +1427,13 @@ async fn call_on_a_document(
                 .json(json!({ "to": "contact", "id": contact, "name": "Tenant", "kind": "text", "value": "Taken over" }))
                 .await
         }
+        "/documents/{document}/comments" => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .json(json!({ "comment": "Please check the rent." }))
+                .await
+        }
         "/documents/{document}/facts/{fact}/end" => {
             app.post(uri)
                 .acting_as(person)
@@ -1669,6 +1688,7 @@ async fn call_as(
             "/documents/{document}/move"
             | "/documents/{document}/related"
             | "/documents/{document}/links"
+            | "/documents/{document}/comments"
             | "/documents/{document}/facts"
             | "/documents/{document}/facts/{fact}"
             | "/documents/{document}/facts/{fact}/end"
@@ -2011,6 +2031,10 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
             2,
             fixtures::fact(company, filed, contact, "R. Ang", admin).await?,
         );
+        side_ids.insert(
+            3,
+            fixtures::comment(company, filed, "Is the rent right?", admin).await?,
+        );
         ids.push(side_ids);
     }
     let b = ids.pop().expect("B's ids");
@@ -2143,6 +2167,7 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'attachments', (SELECT json_agg(t ORDER BY t.upload_id) FROM upload_attachments t WHERE t.company_id = {company}),
             'made_from_templates', (SELECT json_agg(t ORDER BY t.upload_id) FROM upload_templates t WHERE t.company_id = {company}),
             'notifications', (SELECT json_agg(n ORDER BY n.id) FROM notifications n WHERE n.company_id = {company}),
+            'comments', (SELECT json_agg(c ORDER BY c.id) FROM comments c WHERE c.company_id = {company}),
             'filters', (SELECT json_agg(f ORDER BY f.id) FROM saved_filters f WHERE f.company_id = {company}),
             'links', (SELECT json_agg(l ORDER BY l.id) FROM document_links l WHERE l.company_id = {company}),
             'facts', (SELECT json_agg(f ORDER BY f.id) FROM facts f WHERE f.company_id = {company}),
@@ -2431,6 +2456,13 @@ const LEVELS: &[(&str, &str, Level)] = &[
         "/documents/{document}/links/{link}",
         Level::Contribute,
     ),
+    ("POST", "/documents/{document}/comments", Level::Contribute),
+    (
+        "DELETE",
+        // One's own takes less (tests/comments.rs).
+        "/documents/{document}/comments/{comment}",
+        Level::Manage,
+    ),
     ("POST", "/documents/{document}/facts", Level::Contribute),
     (
         "POST",
@@ -2556,6 +2588,7 @@ fn is_in_a_folder(route: &str) -> bool {
         "{version}",
         "{relation}",
         "{fact}",
+        "{comment}",
     ]
     .iter()
     .any(|id| route.contains(id))
@@ -2592,6 +2625,7 @@ struct Vault {
     relation: Ulid,
     link: Ulid,
     fact: Ulid,
+    comment: Ulid,
     draft: Ulid,
     trashed_document: Ulid,
     trashed_version: Ulid,
@@ -2613,6 +2647,7 @@ impl Vault {
             .replace("{relation}", &self.relation.to_string())
             .replace("{link}", &self.link.to_string())
             .replace("{fact}", &self.fact.to_string())
+            .replace("{comment}", &self.comment.to_string())
             .replace("{document}", &document.to_string())
             .replace("{version}", &version.to_string())
             // The Official one, which someone with View may have.
@@ -2652,6 +2687,8 @@ async fn vault(pair: &Pair, name: &str) -> laravel::Result<Vault> {
     let [link, _] = linked(company, document, jose).await?;
     let contact = fixtures::contact(company, "Ana Cruz", None, jose).await?;
     let fact = fixtures::fact(company, document, contact, "Clerk", jose).await?;
+    // Of someone whose own level is asked, as one's own could be deleted.
+    let comment = fixtures::comment(company, document, "Pay in cash?", jose).await?;
     Ok(Vault {
         folder,
         grant,
@@ -2660,6 +2697,7 @@ async fn vault(pair: &Pair, name: &str) -> laravel::Result<Vault> {
         relation,
         link,
         fact,
+        comment,
         draft,
         trashed_document,
         trashed_version,
@@ -2731,7 +2769,7 @@ async fn each_level_reaches_what_it_allows_and_no_more(app: Application) -> lara
     let pair = look_alike::create().await?;
     let company = pair.a.company;
     fixtures::role(company, "Clerk", &["use"]).await?;
-    let kept = vault(&pair, "Vault").await?;
+    let kept = Box::pin(vault(&pair, "Vault")).await?;
 
     let mut people = Vec::new();
     for role in ["Admin", "Clerk"] {
@@ -2761,7 +2799,7 @@ async fn each_level_reaches_what_it_allows_and_no_more(app: Application) -> lara
                 continue;
             };
             let uri = kept.uri(route);
-            let response = call_as(&app, person, company, method, route, &uri).await;
+            let response = Box::pin(call_as(&app, person, company, method, route, &uri)).await;
             if response.status() != expected {
                 wrong.push(format!(
                     "{method} {route}: {role} with {level:?} got {}, not {expected}",
@@ -2788,7 +2826,7 @@ async fn each_level_reaches_what_it_allows_and_no_more(app: Application) -> lara
                 continue;
             }
             let name = level.map_or("nothing", Level::name);
-            let own = vault(&pair, &format!("Vault {at} {role} {name}")).await?;
+            let own = Box::pin(vault(&pair, &format!("Vault {at} {role} {name}"))).await?;
             fixtures::grant_person(company, own.folder, person.id, name).await?;
             if route.contains("/unlocked-copy") {
                 support::reading::unlocked(own.document).await?;
@@ -2797,7 +2835,8 @@ async fn each_level_reaches_what_it_allows_and_no_more(app: Application) -> lara
             // which has no storage.
             let _worker = (*method == "DELETE" && route.ends_with("/unlocked-copy"))
                 .then(laravel::queue::fake);
-            let response = call_as(&app, person, company, method, route, &own.uri(route)).await;
+            let uri = own.uri(route);
+            let response = Box::pin(call_as(&app, person, company, method, route, &uri)).await;
             let status = response.status().as_u16();
             let to = response.headers().get("location");
             let sent_away = to

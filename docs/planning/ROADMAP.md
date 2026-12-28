@@ -349,7 +349,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W10.3](#w103--document-requests-and-the-missing-documents-checklist) | Document requests and the missing-documents checklist | F10.3, F10.4 | W6.4, W10.5 | Pending |
 | [W10.4](#w104--scan-to-email) | Scan-to-email | F10.5 | W3.3, CT-13 | Pending |
 | [W10.5](#w105--notifications) | Notifications | F10.6 | W9.8 | Done, before its stage (D-228) |
-| [W10.6](#w106--comments-and-mentions) | Comments and mentions | F10.7 | W10.5 | In progress, before its stage (D-230) |
+| [W10.6](#w106--comments-and-mentions) | Comments and mentions | F10.7 | W10.5 | Done, before its stage (D-230) |
 | [W10.7](#w107--reports) | Reports | F10.8 | W10.3 | Pending |
 
 ### Stage 11 — Records management and evidence
@@ -2053,13 +2053,13 @@ Goal: approvals, reminders, document requests and scan-to-email.
 
 #### W10.6 — Comments and mentions
 
-**Status:** In progress, before its stage · **Features:** F10.7 · **Decisions:** D-230 · **Depends on:** W10.5
+**Status:** Done, before its stage · **Features:** F10.7 · **Decisions:** D-230 · **Depends on:** W10.5
 
 **Scope:** comments on a Document with @mentions; logged; an @mention of someone without access doesn't grant access and tells the writer.
 
 **Acceptance criteria**
-- [ ] Mentioning a user without access sends nothing to them and warns the writer.
-- [ ] Comments are kept with the Document in exports.
+- [x] Mentioning a user without access sends nothing to them and warns the writer. `tests/comments.rs`
+- [x] Comments are kept with the Document in exports. `tests/comments.rs`, `tests/company_export.rs`
 
 **Tests:** feature tests.
 

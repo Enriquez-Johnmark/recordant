@@ -359,6 +359,9 @@ async fn each_person_chooses_when_to_have_them_by_email(app: Application) -> lar
         email.has_to(maria.email.as_str())
             && email.subject() == "New notifications in Recordant"
             && email.html().unwrap_or_default().contains("2 Versions were added")
+            // Only what there is any of.
+            && !email.html().unwrap_or_default().contains("filed")
+            && !email.html().unwrap_or_default().contains("withdrawn")
             && email.html().unwrap_or_default().contains("/notifications")
             && email.html().unwrap_or_default().contains(office.pair.a.name)
             // An inbox is not ours: no title and nobody's name.
@@ -372,6 +375,8 @@ async fn each_person_chooses_when_to_have_them_by_email(app: Application) -> lar
     choose(&app, &office, maria, "at_once").await;
     assert_eq!(prop(&app, &office, maria, PAGE, "emails").await, "at_once");
     added(a, document, office.jose.id).await?;
+    // Choosing the same again changes nothing, so what waits is still sent.
+    choose(&app, &office, maria, "at_once").await;
     sent(&app, &mail, daily, 1).await;
     sent(&app, &mail, at_once, 2).await;
     // What was seen first is in no email.

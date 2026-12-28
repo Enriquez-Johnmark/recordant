@@ -34,7 +34,7 @@ use crate::ledger::{self, Item};
 use crate::reentry::Reentered;
 use crate::search::{self, Postgres};
 use crate::trash::{self, Again, Category};
-use crate::{contacts, csv, exports, facts, projects, tenancy};
+use crate::{comments, contacts, csv, exports, facts, projects, tenancy};
 
 /// The most ways to write one person that a report looks for.
 pub const MOST_NAMES: usize = 5;
@@ -122,10 +122,14 @@ pub struct Found {
     pub members: Vec<Member>,
     /// What the Documents say of them, held or not (W14.12, D-222).
     pub facts: Vec<facts::Fact>,
+    /// What people said of Documents (W10.6, D-230).
+    pub comments: Vec<comments::Naming>,
     pub entries: Vec<Told>,
-    /// There are more Documents, Facts or entries than a report holds.
+    /// There are more Documents, Facts, comments or entries than a report
+    /// holds.
     pub more_documents: bool,
     pub more_facts: bool,
+    pub more_comments: bool,
     pub more_entries: bool,
 }
 
@@ -167,6 +171,7 @@ async fn found(
     let most = i64::try_from(MOST).unwrap_or(i64::MAX);
     let (facts, more_facts) =
         facts::naming(tx, gate, &naming, &activity::listed(&about), most).await?;
+    let (comments, more_comments) = comments::naming(tx, reader.user, &naming, MOST).await?;
     let mut rows =
         activity::naming(tx, reader, &naming, &activity::listed(&about), MOST + 1).await?;
     let more_entries = rows.len() > MOST;
@@ -191,6 +196,8 @@ async fn found(
         members: members(tx, &naming).await?,
         facts,
         more_facts,
+        comments,
+        more_comments,
         entries,
         more_entries,
     })
@@ -389,6 +396,10 @@ fn written(found: Found, project: &str) -> String {
             ),
         );
     }
+    for one in found.comments {
+        let said = format!("{}: {}", one.by, one.says);
+        add("Comment", one.title, String::new(), said);
+    }
     for one in found.trash {
         let details = one
             .number
@@ -534,7 +545,7 @@ async fn blank(tx: &mut Transaction<'_>, company: Ulid, entries: &[Ulid]) -> lar
 
 /// The files of an export that was withdrawn go once this is sent; one that
 /// cannot be sent is only reported, as the erasure is saved.
-async fn clear_exports(company: Ulid) {
+pub(crate) async fn clear_exports(company: Ulid) {
     let job = ClearExports {
         company_id: company,
     };
@@ -577,6 +588,11 @@ pub async fn erase_again(company: Ulid, item: Item) -> laravel::Result<Again> {
             }
             Item::Fact(id) => {
                 if !facts::erase_again(tx, company, id).await? {
+                    return Ok(Again::Gone);
+                }
+            }
+            Item::Comment(id) => {
+                if !comments::delete_again(tx, company, id).await? {
                     return Ok(Again::Gone);
                 }
             }

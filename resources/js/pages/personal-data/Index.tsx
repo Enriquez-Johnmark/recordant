@@ -200,6 +200,9 @@ function Records({ found }: { found: Found }) {
                     <Item key={one.id} href={one.deleted ? '/projects/deleted' : `/projects/${one.id}`} name={one.name} details={[one.code, one.deleted && 'Deleted']} />
                 ))}
             </Group>
+            <Group title="Comments" show={found.comments.length > 0}>
+                {found.comments.map((one) => <Item key={one.id} href={`/documents/${one.document}`} name={one.title} details={[`${one.by}: ${one.says}`]} times={[formatDate(one.at)]} />)}
+            </Group>
             <Group title="Folder names" show={found.folders.length > 0}>
                 {found.folders.map((one) => <Item key={one.id} href={`/folders?folder=${one.id}`} name={one.path} details={[]} />)}
             </Group>
