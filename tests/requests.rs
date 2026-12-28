@@ -246,6 +246,76 @@ async fn someone_who_can_file_is_asked_and_told(app: Application) -> laravel::Re
     Ok(())
 }
 
+/// The list looks at roles and grants itself (Q5): it must name whoever the
+/// Folder check lets file somewhere, and nobody else.
+#[laravel::test]
+async fn who_can_be_asked_is_whoever_can_file(app: Application) -> laravel::Result<()> {
+    let (office, contact, _) = a_client().await?;
+    let a = office.pair.a.company;
+    let own = fixtures::folder(a, Some(office.contracts), "Permits", true).await?;
+    let mut ids = Vec::new();
+    for (name, role, folder, level) in [
+        ("Ana Diaz", "Viewer", None, "view"),
+        ("Bea Uy", "Viewer", Some(own), "view"),
+        ("Carl Yap", "Viewer", Some(own), "contribute"),
+        ("Dina Tan", "Viewer", Some(office.personnel), "manage"),
+        ("Fe Go", "Staff", None, "view"),
+    ] {
+        let email = format!(
+            "{}@delacruz.test",
+            name.split(' ').next().unwrap_or("x").to_lowercase()
+        );
+        let person = fixtures::user(name, &email).await?;
+        fixtures::member(a, person.id, role).await?;
+        if let Some(folder) = folder {
+            fixtures::grant_person(a, folder, person.id, level).await?;
+        }
+        ids.push(person.id);
+    }
+    // Someone who left, whose role could.
+    let gil = fixtures::user("Gil Co", "gil@delacruz.test").await?;
+    fixtures::member(a, gil.id, "Staff").await?;
+    db::query!(
+        "UPDATE memberships SET deactivated_at = now(), deactivated_by = {office.jose.id}
+         WHERE company_id = {a} AND user_id = {gil.id}"
+    )
+    .update()
+    .await?;
+
+    let offered = prop(
+        &app,
+        &office,
+        &office.jose,
+        &format!("/contacts/{contact}"),
+        "requests",
+    )
+    .await;
+    let mut listed: Vec<i64> = offered["people"]
+        .as_array()
+        .expect("people")
+        .iter()
+        .map(|one| one["id"].as_i64().expect("an id"))
+        .collect();
+    listed.sort_unstable();
+    let by_the_check: Vec<i64> = app::tenancy::within(a, async |tx| {
+        let rows = tx
+            .query(
+                "SELECT m.user_id FROM memberships m
+                 WHERE m.deactivated_at IS NULL
+                   AND EXISTS (SELECT 1 FROM folder_access(m.user_id) f WHERE f.level_rank >= 2)
+                 ORDER BY m.user_id",
+            )
+            .select()
+            .await?;
+        rows.iter().map(|row| row.try_get("user_id")).collect()
+    })
+    .await?;
+    assert_eq!(listed, by_the_check);
+    let of_these: Vec<bool> = ids.iter().map(|id| listed.contains(id)).collect();
+    assert_eq!(of_these, [false, false, true, true, true]);
+    Ok(())
+}
+
 #[laravel::test]
 async fn its_two_people_and_admins_cancel_one(app: Application) -> laravel::Result<()> {
     let (office, contact, permit) = a_client().await?;

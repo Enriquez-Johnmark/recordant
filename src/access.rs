@@ -1162,6 +1162,11 @@ pub async fn level(
 /// Everyone who can file a Document in at least one Folder of the company of
 /// the open transaction, by name: who can be asked for one (W10.3, D-231).
 ///
+/// It is on the page of every Contact and Project, so it looks at each role
+/// and each grant once, and does not work out every Folder of every person as
+/// `folder_access()` would (Q5). `who_can_be_asked_is_whoever_can_file` in
+/// `tests/requests.rs` holds the two together.
+///
 /// # Errors
 ///
 /// Returns the database's error.
@@ -1171,10 +1176,15 @@ pub(crate) async fn people_who_file(
     let needs = Level::Contribute.rank();
     db::query!(
         tx,
-        "SELECT u.id, u.name, CASE WHEN count(*) OVER (PARTITION BY lower(u.name)) > 1 THEN u.email END AS email
+        "WITH roles_that_file AS MATERIALIZED (
+             SELECT DISTINCT p.role_id FROM folder_role_paths() p WHERE p.level_rank >= {needs}
+         ), people_who_file AS MATERIALIZED (
+             SELECT g.user_id FROM folder_grants g WHERE g.user_id IS NOT NULL AND g.level <> 'view'
+         )
+         SELECT u.id, u.name, CASE WHEN count(*) OVER (PARTITION BY lower(u.name)) > 1 THEN u.email END AS email
          FROM memberships m JOIN users u ON u.id = m.user_id
          WHERE m.deactivated_at IS NULL
-           AND EXISTS (SELECT 1 FROM folder_access(m.user_id) a WHERE a.level_rank >= {needs})
+           AND (m.role_id IN (SELECT role_id FROM roles_that_file) OR m.user_id IN (SELECT user_id FROM people_who_file))
          ORDER BY lower(u.name), u.id"
     )
     .select_as::<comments::Person>()
