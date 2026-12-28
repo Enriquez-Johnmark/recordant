@@ -455,12 +455,40 @@ async fn said_again_it_has_one_more_source(app: Application) -> laravel::Result<
     assert_eq!(sources, ["Annex", "Lease contract"]);
     assert_eq!(logged(a, "version.fact_recorded").await?.len(), 1);
     assert_eq!(logged(a, "version.fact_restated").await?.len(), 1);
+    // Another value for the very same days is not the same.
+    send(
+        &app,
+        &office,
+        jose,
+        &to(annex),
+        &and(again.clone(), "value", "51000"),
+    )
+    .await
+    .assert_invalid(&["earlier"]);
     // The next year is another Fact, as no day is in both.
     let next = rent(ang, "50000", "2025-06-01", "2026-05-31");
     send(&app, &office, jose, &to(lease), &next)
         .await
         .assert_redirect();
     assert_eq!(on_page(&app, &office, jose, lease).await.len(), 2);
+    // A number is the same however it is written.
+    let number = |name: &str, value: &str| json!({ "to": "contact", "id": ang, "name": name, "kind": "number", "value": value });
+    for (name, first, second) in [("Area", "120.5", "0,120.50"), ("Arrears", "0", "-0.0")] {
+        for (document, value) in [(lease, first), (annex, second)] {
+            send(&app, &office, jose, &to(document), &number(name, value))
+                .await
+                .assert_redirect();
+        }
+    }
+    assert_eq!(logged(a, "version.fact_restated").await?.len(), 3);
+
+    // Nothing is said of a Contact that was deleted.
+    db::query!("UPDATE contacts SET deleted_at = now(), deleted_by = {jose.id} WHERE id = {ang}")
+        .update()
+        .await?;
+    send(&app, &office, jose, &to(lease), &number("Doors", "4"))
+        .await
+        .assert_invalid_messages(&[("id", "Choose one from the list.")]);
     Ok(())
 }
 
@@ -493,6 +521,10 @@ async fn what_became_of_an_earlier_value_is_said_by_a_person(
             "earlier",
             "It says L. Ang from Jan 1, 2021, which does not begin before the new value. Correct that instead.",
         )]);
+    // Nor from the very day one of them began.
+    post(&answered(owner("Cruz", "2021-01-01"), "changed"))
+        .await
+        .assert_invalid(&["earlier"]);
     // Nothing of a refused change stays.
     assert_eq!(on_page(&app, &office, jose, lease).await.len(), 2);
     post(&answered(owner("Cruz", "2022-01-01"), "wrong"))
@@ -561,12 +593,14 @@ async fn one_is_ended_corrected_and_taken_back(app: Application) -> laravel::Res
         .await
         .assert_not_found();
     let id = key(a, "50000.00").await?;
-    post(&format!("{to}/{id}/end"), &json!({ "until": "2025-06-30" }))
-        .await
-        .assert_invalid_messages(&[(
-            "until",
-            "It ends on May 31, 2025 already. Correct it if that is wrong.",
-        )]);
+    for until in ["2025-05-31", "2025-06-30"] {
+        post(&format!("{to}/{id}/end"), &json!({ "until": until }))
+            .await
+            .assert_invalid_messages(&[(
+                "until",
+                "It ends on May 31, 2025 already. Correct it if that is wrong.",
+            )]);
+    }
 
     // Corrected, but not into the days of another.
     post(&to, &rent(ang, "60000", "2025-06-01", ""))
@@ -675,15 +709,15 @@ async fn what_the_records_said_on_a_day_is_for_those_who_look_back(
     .await
     .assert_redirect();
     let right = key(a, "52000.00").await?;
-    // Recorded on 1 March and corrected on 10 March, both late in the evening
+    // Recorded on 1 March and corrected on 10 March, both just after midnight
     // in Manila, when it is still the day before in UTC.
     held(
         wrong,
-        "2026-03-01T23:30:00+08:00",
-        Some("2026-03-10T23:30:00+08:00"),
+        "2026-03-01T00:30:00+08:00",
+        Some("2026-03-10T00:30:00+08:00"),
     )
     .await?;
-    held(right, "2026-03-10T23:30:00+08:00", None).await?;
+    held(right, "2026-03-10T00:30:00+08:00", None).await?;
 
     let page = format!("/contacts/{ang}/facts");
     let (before, after) = (
@@ -705,6 +739,23 @@ async fn what_the_records_said_on_a_day_is_for_those_who_look_back(
         get(&app, &office, jose, &known).await.assert_forbidden();
     }
     assert_eq!(refused("ability:export").await?.len(), 4);
+    // Another Document says it since today: it was no source back then.
+    let (annex, _) = official(a, office.contracts, "Annex", jose.id).await?;
+    let to = format!("/documents/{annex}/facts");
+    send(
+        &app,
+        &office,
+        jose,
+        &to,
+        &rent(ang, "52000", "2024-06-01", ""),
+    )
+    .await
+    .assert_redirect();
+    for (known, sources) in [("", 2), ("?known=2026-03-10", 1)] {
+        let shown = get(&app, &office, maria, &format!("{page}{known}")).await;
+        let then = &prop(&shown, "facts")[0]["then"][0]["sources"];
+        assert_eq!(then.as_array().map(Vec::len), Some(sources), "{known}");
+    }
     // Whoever has `export`, admin or not.
     let pia = &office.pia;
     fixtures::role(a, "Auditor", &["use", "export"]).await?;
@@ -808,6 +859,19 @@ async fn a_fact_is_known_to_whoever_can_open_a_source_and_to_nobody_else(
     assert_eq!(prop(&shown, "facts")["facts"][0]["can_change"], false);
     fixtures::state(a, version, "withdrawn").await?;
     assert_eq!(of(&app, &office, vera, &page).await.0, Vec::<String>::new());
+    // Said by another Document that stands, it is that one's, and the page
+    // of this one says nothing of it to someone with View.
+    let (annex, _) = official(a, office.contracts, "Annex", jose.id).await?;
+    let to = format!("/documents/{annex}/facts");
+    send(&app, &office, jose, &to, &said)
+        .await
+        .assert_redirect();
+    assert_eq!(on_page(&app, &office, vera, annex).await, open);
+    assert_eq!(
+        on_page(&app, &office, vera, lease).await,
+        Vec::<String>::new()
+    );
+    trash_document(a, annex, maria.id).await?;
     // Nothing of it changed: whoever can look at it again is told that its
     // source stands no more (F14.25).
     let shown = prop(&get(&app, &office, pia, &page).await, "facts");
@@ -892,6 +956,34 @@ async fn it_takes_contribute_where_a_source_is(app: Application) -> laravel::Res
     send(&app, &office, vera, &to, &and(new, "earlier", "beside"))
         .await
         .assert_redirect();
+    // Once their own Document says it too, they can change it, and the entry
+    // stands with that one, although another comes before it.
+    let (renewal, renewed) = official(a, folder, "Renewal", vera.id).await?;
+    let to = format!("/documents/{renewal}/facts");
+    let both = and(rent(ang, "900", "2010-01-01", ""), "name", "Fee");
+    send(
+        &app,
+        &office,
+        pia,
+        &format!("/documents/{lease}/facts"),
+        &both,
+    )
+    .await
+    .assert_redirect();
+    send(&app, &office, vera, &to, &both)
+        .await
+        .assert_redirect();
+    let fee = key(a, "900.00").await?;
+    send(
+        &app,
+        &office,
+        vera,
+        &format!("{to}/{fee}/end"),
+        &json!({ "until": "2011-12-31" }),
+    )
+    .await
+    .assert_redirect();
+    assert_eq!(logged(a, "version.fact_ended").await?[0].0, renewed);
 
     // A Draft is no source.
     fixtures::state(a, version, "withdrawn").await?;
@@ -1257,9 +1349,28 @@ async fn one_that_names_a_person_is_found_and_erased(app: Application) -> larave
         "{}",
         file.text()
     );
+    // An export made before holds it, so nobody gets that any more.
+    let export = str::ulid();
+    db::query!(
+        "INSERT INTO company_exports (company_id, id, asked_by, asked_at) VALUES ({a}, {export}, {maria.id}, now())"
+    )
+    .insert()
+    .await?;
     erase(maria, id, again.clone())
         .await
         .assert_redirect_to("/personal-data");
+    let export: Option<String> =
+        db::query!("SELECT state FROM company_exports WHERE company_id = {a}")
+            .scalar()
+            .await?;
+    assert_eq!(export.as_deref(), Some("withdrawn"));
+    let logged: Option<i64> = db::query!(
+        "SELECT count(*) FROM activity_log
+         WHERE company_id = {a} AND action = 'activity.details_erased' AND actor_id = {maria.id}"
+    )
+    .scalar()
+    .await?;
+    assert_eq!(logged, Some(1));
     erase(maria, id, again).await.assert_not_found();
     assert_eq!(found(maria).await, Vec::<String>::new());
     // Only the one in the closed Folder names him still.
