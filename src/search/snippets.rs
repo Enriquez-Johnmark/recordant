@@ -362,6 +362,65 @@ mod tests {
     }
 
     #[test]
+    fn a_word_finds_what_begins_with_it() {
+        for (typed, begins, start) in [
+            ("receipts", true, "receipt"),
+            ("bills", true, "bill"),
+            // Too short for an "s" to be taken off, or none of a plural.
+            ("gas", true, "gas"),
+            ("lots", true, "lots"),
+            ("class", true, "class"),
+            ("status", true, "status"),
+            ("basis", true, "basis"),
+            // Neither a word nor long enough to be a number of something.
+            ("sa", false, "sa"),
+            ("si123", false, "si123"),
+            ("si2026", true, "si2026"),
+            ("si2026s", true, "si2026s"),
+        ] {
+            assert_eq!(beginning(typed), (begins, start), "{typed}");
+        }
+    }
+
+    #[test]
+    fn a_number_is_one_word_with_its_commas() {
+        for (body, expected) in [
+            ("1,080,000.50", &["1080000", "50"][..]),
+            ("12,5", &["12", "5"]),
+            ("1,0800", &["1", "0800"]),
+            ("1;080", &["1", "080"]),
+            ("1 ,080", &["1", "080"]),
+            ("a,080", &["a", "080"]),
+            ("1,abc", &["1", "abc"]),
+        ] {
+            let plain: Vec<String> = words(body).into_iter().map(|word| word.plain).collect();
+            assert_eq!(plain, expected, "{body}");
+        }
+        for (body, typed, expected) in [
+            ("1 234", "1234", "[1 234]"),
+            // Of three digits any page has a few in a row.
+            ("1 2 3", "123", "1 2 3"),
+            // Zeros in front count for nothing, but only of a number.
+            ("0123", "123", "[0123]"),
+            ("012", "12", "012"),
+            ("00ab", "0ab", "00ab"),
+        ] {
+            assert_eq!(marked(body, typed), expected, "{typed}");
+        }
+    }
+
+    #[test]
+    fn what_is_shown_has_room_for_all_of_the_words() {
+        // Too far from the first to be shown with it.
+        let body = format!("March {}Meralco of March", "x ".repeat(90));
+        let shown = marked(&body, "meralco march");
+        assert!(shown.ends_with("[Meralco] of [March]"), "{shown}");
+        // About fifty letters stand before the first.
+        let shown = marked(&format!("{}Meralco", "x ".repeat(100)), "meralco");
+        assert_eq!(shown, format!("…{}[Meralco]", "x ".repeat(24)));
+    }
+
+    #[test]
     fn any_page_can_be_cut() {
         for body in [
             "ñ".repeat(1000),

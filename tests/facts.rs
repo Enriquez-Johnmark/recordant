@@ -290,6 +290,15 @@ async fn each_kind_of_value_is_kept_as_what_it_is(app: Application) -> laravel::
             "Permit number BP-2026-0117",
         ]
     );
+    send(
+        &app,
+        &office,
+        jose,
+        &to,
+        &and(body("Floor area", "number", "90"), "unit", "sq m"),
+    )
+    .await
+    .assert_invalid_messages(&[("earlier", "It says already: 85 sq m.")]);
     let page = get(&app, &office, jose, &format!("/projects/{lot}/facts")).await;
     page.assert_inertia().component("facts/Index");
     assert_eq!(prop(&page, "record")["name"], "Lot 12");
@@ -471,6 +480,16 @@ async fn said_again_it_has_one_more_source(app: Application) -> laravel::Result<
         .await
         .assert_redirect();
     assert_eq!(on_page(&app, &office, jose, lease).await.len(), 2);
+    // One day in both is enough to be asked, and a Fact may be true of one day.
+    let last_day = rent(ang, "52000", "2026-05-31", "2026-05-31");
+    send(&app, &office, jose, &to(lease), &last_day)
+        .await
+        .assert_invalid(&["earlier"]);
+    let day_after = rent(ang, "52000", "2026-06-01", "2026-06-01");
+    send(&app, &office, jose, &to(lease), &day_after)
+        .await
+        .assert_redirect();
+    assert_eq!(on_page(&app, &office, jose, lease).await.len(), 3);
     // A number is the same however it is written.
     let number = |name: &str, value: &str| json!({ "to": "contact", "id": ang, "name": name, "kind": "number", "value": value });
     for (name, first, second) in [("Area", "120.5", "0,120.50"), ("Arrears", "0", "-0.0")] {
@@ -602,6 +621,25 @@ async fn one_is_ended_corrected_and_taken_back(app: Application) -> laravel::Res
             )]);
     }
 
+    // It may end on the day it began.
+    let shop = fixtures::contact(a, "Santos Hardware", None, jose.id).await?;
+    post(&to, &rent(shop, "900", "2024-06-01", ""))
+        .await
+        .assert_redirect();
+    let fee = key(a, "900.00").await?;
+    post(
+        &format!("{to}/{fee}/end"),
+        &json!({ "until": "2024-06-01" }),
+    )
+    .await
+    .assert_redirect();
+    let fee = key(a, "900.00").await?;
+    app.delete(format!("{to}/{fee}"))
+        .acting_as(jose)
+        .with_session(in_a(&office))
+        .await
+        .assert_redirect();
+
     // Corrected, but not into the days of another.
     post(&to, &rent(ang, "60000", "2025-06-01", ""))
         .await
@@ -645,7 +683,7 @@ async fn one_is_ended_corrected_and_taken_back(app: Application) -> laravel::Res
             ]
         )
     );
-    assert_eq!(logged(a, "version.fact_retracted").await?.len(), 1);
+    assert_eq!(logged(a, "version.fact_retracted").await?.len(), 2);
     db::query!("SET CONSTRAINTS ALL IMMEDIATE")
         .statement()
         .await?;
@@ -890,6 +928,88 @@ fn same(page: &TestResponse) -> String {
     let mut props = page.assert_inertia().prop("facts").cloned();
     let more = page.assert_inertia().prop("more").cloned();
     format!("{:?} {more:?}", props.take())
+}
+
+/// Make it so that `many` more Facts say what `first` says.
+async fn up_to(company: Ulid, first: Ulid, many: i32) -> laravel::Result<()> {
+    db::query!(
+        "INSERT INTO facts (company_id, id, contact_id, name, kind, text_value, recorded_by, source_version_id, source_page, beside_others)
+         SELECT company_id, '01JZ' || lpad(n::text, 22, '0'), contact_id, name, kind, text_value, recorded_by, source_version_id, source_page, true
+         FROM facts, generate_series(1, {many}) n
+         WHERE id = {first} AND NOT EXISTS (SELECT FROM facts WHERE id = '01JZ' || lpad(n::text, 22, '0'))"
+    )
+    .insert()
+    .await?;
+    db::query!(
+        "INSERT INTO fact_sources (company_id, fact_id, version_id, page, added_by)
+         SELECT company_id, id, source_version_id, source_page, recorded_by FROM facts
+         WHERE company_id = {company} AND id LIKE '01JZ%' AND id <> {first}
+         ON CONFLICT DO NOTHING"
+    )
+    .insert()
+    .await?;
+    Ok(())
+}
+
+/// A page shows a thousand of them, and says when there are more.
+#[laravel::test]
+async fn a_contact_with_very_many_says_so(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, jose) = (office.pair.a.company, &office.jose);
+    let (lease, ..) = lease(&office);
+    let ang = fixtures::contact(a, "Ang Realty", None, jose.id).await?;
+    let first = fixtures::fact(a, lease, ang, "R. Ang", jose.id).await?;
+    for (many, more) in [(999, false), (1000, true)] {
+        up_to(a, first, many).await?;
+        let page = get(&app, &office, jose, &format!("/contacts/{ang}/facts")).await;
+        assert_eq!(prop(&page, "more"), more, "{many}");
+        let named = prop(&page, "facts");
+        assert_eq!(named[0]["then"].as_array().map(Vec::len), Some(1000));
+        assert_eq!(on_page(&app, &office, jose, lease).await.len(), 1000);
+    }
+    Ok(())
+}
+
+/// Two people never change what is said of one Contact at once: each takes
+/// its turn before looking. That others really wait is shown by
+/// `scripts/large/at-once.cjs`: a test is one transaction.
+#[laravel::test]
+async fn changes_to_what_is_said_of_one_take_turns(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, jose) = (office.pair.a.company, &office.jose);
+    let (lease, ..) = lease(&office);
+    let turn_taken = async |of: Ulid| -> laravel::Result<Option<bool>> {
+        db::query!(
+            "SELECT EXISTS (
+                 SELECT FROM pg_locks
+                 WHERE locktype = 'advisory' AND pid = pg_backend_pid() AND objsubid = 1
+                   AND (classid::bigint << 32) + objid::bigint
+                       = hashtextextended('the Facts of ' || {of}::text, 0))"
+        )
+        .scalar()
+        .await
+    };
+    let [ang, shop] = [
+        fixtures::contact(a, "Ang Realty", None, jose.id).await?,
+        fixtures::contact(a, "Santos Hardware", None, jose.id).await?,
+    ];
+    let to = format!("/documents/{lease}/facts");
+    let owner = fixtures::fact(a, lease, ang, "R. Ang", jose.id).await?;
+    for (of, uri, body) in [
+        (shop, to.clone(), rent(shop, "50000", "2024-06-01", "")),
+        (
+            ang,
+            format!("{to}/{owner}/end"),
+            json!({ "until": "2026-01-31" }),
+        ),
+    ] {
+        assert_eq!(turn_taken(of).await?, Some(false), "{uri}");
+        send(&app, &office, jose, &uri, &body)
+            .await
+            .assert_redirect();
+        assert_eq!(turn_taken(of).await?, Some(true), "{uri}");
+    }
+    Ok(())
 }
 
 #[laravel::test]
@@ -1404,33 +1524,22 @@ async fn one_that_names_a_person_is_found_and_erased(app: Application) -> larave
     assert_eq!(holding(a, "Juan dela Cruz").await?, 0);
     assert!(chain::check(a, &BTreeSet::new()).await?.broken.is_none());
 
-    // More of them than one report holds, and the file says so.
+    // As many as one report holds, and one more, which the file says.
     let shop = fixtures::contact(a, "Santos Hardware", None, jose.id).await?;
     let first = fixtures::fact(a, deed, shop, "Juan dela Cruz", jose.id).await?;
-    db::query!(
-        "INSERT INTO facts (company_id, id, contact_id, name, kind, text_value, recorded_by, source_version_id, source_page, beside_others)
-         SELECT company_id, '01JZ' || lpad(n::text, 22, '0'), contact_id, name, kind, text_value, recorded_by, source_version_id, source_page, true
-         FROM facts, generate_series(1, 2000) n WHERE id = {first}"
-    )
-    .insert()
-    .await?;
-    db::query!(
-        "INSERT INTO fact_sources (company_id, fact_id, version_id, page, added_by)
-         SELECT company_id, id, source_version_id, source_page, recorded_by FROM facts
-         WHERE company_id = {a} AND id LIKE '01JZ%' AND contact_id = {shop} AND id <> {first}"
-    )
-    .insert()
-    .await?;
-    let file = app
-        .post("/personal-data/download")
-        .acting_as(maria)
-        .with_session(json!({ "company_id": a.to_string(), "reentry.confirmed_at": laravel::now().timestamp().as_second() }))
-        .json(json!({ "names": "Juan dela Cruz" }))
-        .await;
-    file.assert_ok();
-    let text = file.text();
-    let last = text.lines().last().unwrap_or_default();
-    assert!(last.starts_with(r#""There is more"#), "{last}");
+    for (many, more) in [(1999, false), (2000, true)] {
+        up_to(a, first, many).await?;
+        let file = app
+            .post("/personal-data/download")
+            .acting_as(maria)
+            .with_session(json!({ "company_id": a.to_string(), "reentry.confirmed_at": laravel::now().timestamp().as_second() }))
+            .json(json!({ "names": "Juan dela Cruz" }))
+            .await;
+        file.assert_ok();
+        let text = file.text();
+        assert_eq!(text.matches("Santos Hardware").count(), 2000, "{many}");
+        assert_eq!(text.contains("There is more"), more, "{many}");
+    }
     Ok(())
 }
 

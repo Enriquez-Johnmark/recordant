@@ -336,6 +336,9 @@ fn facts(rows: &[FactRow]) -> laravel::Result<Vec<Fact>> {
 /// One more than a page shows says whether there are more.
 const ONE_MORE: i64 = 1001;
 
+/// A Document's page shows as many of them.
+const ON_A_DOCUMENT: i64 = 1000;
+
 /// The Facts a Document says, and what a new one can come from.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct OnDocument {
@@ -386,7 +389,7 @@ pub(crate) async fn of_document(
     level: Level,
 ) -> laravel::Result<OnDocument> {
     let rows = gate
-        .facts(tx, Whose::Document(document), None, false, ONE_MORE - 1)
+        .facts(tx, Whose::Document(document), None, false, ON_A_DOCUMENT)
         .await?;
     let source = if level >= Level::Contribute {
         official(tx, document).await?
