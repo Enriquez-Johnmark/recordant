@@ -19,7 +19,7 @@ use app::testing::fixtures;
 use app::{abilities, activity};
 use futures_util::StreamExt;
 use laravel::db;
-use laravel::str::Ulid;
+use laravel::str::{self, Ulid};
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -402,6 +402,9 @@ async fn no_pack_without_its_entry(app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
+/// A file with a password, and a copy of it without.
+const UNLOCKED: &str = "password, unlocked";
+
 /// What was not checked, or could not be, is said and never passed over.
 #[laravel::test(app = app_with_storage)]
 async fn it_says_what_was_not_checked(app: Application) -> laravel::Result<()> {
@@ -436,6 +439,15 @@ async fn it_says_what_was_not_checked(app: Application) -> laravel::Result<()> {
             "not looked for",
             "not possible, as the file has a password. An admin let it in.",
         ),
+        // The same file, once there is a copy that opens without it (W14.7).
+        (
+            pdf,
+            Some(false),
+            Some(UNLOCKED),
+            Some("none"),
+            "none found",
+            "nothing found, in a copy made with the file's password after an admin let it in",
+        ),
         (
             "image/png",
             None,
@@ -445,6 +457,12 @@ async fn it_says_what_was_not_checked(app: Application) -> laravel::Result<()> {
             "not finished. An admin let it in.",
         ),
     ] {
+        let unlocked = unchecked == Some(UNLOCKED);
+        let unchecked = if unlocked {
+            Some("password")
+        } else {
+            unchecked
+        };
         db::query!("UPDATE documents SET paper_original = {paper} WHERE id = {document}")
             .update()
             .await?;
@@ -461,6 +479,17 @@ async fn it_says_what_was_not_checked(app: Application) -> laravel::Result<()> {
         db::query!("SET LOCAL session_replication_role = origin")
             .statement()
             .await?;
+        if unlocked {
+            let copy = str::ulid();
+            db::query!(
+                "INSERT INTO derived_files (company_id, id, version_id, kind, storage_key, sha256, size_bytes, media_type)
+                 SELECT {a}, {copy}, id, 'unlocked',
+                        (SELECT storage_folder || '/unlocked' FROM companies WHERE id = {a}), repeat('a', 64), 10, {media_type}
+                 FROM versions WHERE document_id = {document}"
+            )
+            .insert()
+            .await?;
+        }
         let (_, content) = evidence::pack(&storage(), (a, reader), (document, 1), &origin).await?;
         let mut whole = Vec::new();
         let mut content = pin!(content);

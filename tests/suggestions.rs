@@ -66,6 +66,8 @@ async fn titles_are_suggested_while_someone_types(app: Application) -> laravel::
     db::query!("UPDATE documents SET reference = 'Meralco-77' WHERE id = {other}")
         .update()
         .await?;
+    // Two letters are too few, also where they are a whole word.
+    document(a, contracts, "Letter to me", maria.id).await?;
     let gone = document(a, contracts, "Meralco, old", maria.id).await?;
     trash_document(a, gone, maria.id).await?;
 

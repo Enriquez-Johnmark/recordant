@@ -687,7 +687,7 @@ async fn a_virus_inside_closes_the_file(app: Application) -> laravel::Result<()>
 /// Whoever gave the password and was deactivated since hears nothing more of
 /// the company, and nobody hears the same twice.
 #[laravel::test(app = app_with_storage)]
-async fn only_those_who_work_there_are_told_and_once(_app: Application) -> laravel::Result<()> {
+async fn only_those_who_work_there_are_told_and_once(app: Application) -> laravel::Result<()> {
     if !storage_running() {
         return Ok(());
     }
@@ -719,7 +719,10 @@ async fn only_those_who_work_there_are_told_and_once(_app: Application) -> larav
     )
     .insert()
     .await?;
-    unlocking::tell_of_viruses(a).await?;
+    // What was not told at once is told by the command that looks every minute.
+    for _ in 0..2 {
+        app.command("uploads:watch").await.assert_successful();
+    }
     mail.assert_queued_times::<VirusUnlocked>(2);
     Ok(())
 }
