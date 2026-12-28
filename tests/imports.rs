@@ -12,6 +12,7 @@ use app::document_types::NOT_OFFERED;
 use app::imports::{self, COLUMNS, LATER, MOST_FILES};
 use app::jobs::{ClearQuarantine, ReadVersion, ScanUpload};
 use app::models::User;
+use app::storage::Storage;
 use app::testing::{fixtures, reentered};
 use app::trash::{self, Category};
 use app::{abilities, alerts, servers, tenancy};
@@ -126,7 +127,7 @@ async fn document(import: &str, number: i64) -> laravel::Result<Value> {
     let found: Option<Value> = db::query!(
         "SELECT json_build_object('status', d.status, 'title', d.title, 'folder', fo.name, 'in', up.name,
                 'type', t.name, 'reference', d.reference, 'date', d.document_date, 'amount', d.amount::text,
-                'currency', d.currency, 'expiry', d.expiry_date, 'details', d.type_details,
+                'currency', d.currency, 'expiry', d.expiry_date, 'event', d.event_date, 'details', d.type_details,
                 'sensitivity', d.sensitivity, 'filed_by', d.filed_by, 'id', d.id,
                 'state', (SELECT s.state FROM version_states s WHERE s.document_id = d.id),
                 'links', (SELECT count(*) FROM document_links l WHERE l.document_id = d.id),
@@ -363,6 +364,65 @@ async fn everything_wrong_with_the_files_and_folders_is_said_first(
     Ok(())
 }
 
+/// What is just short enough, small enough or few enough is taken, and one
+/// more is not.
+#[laravel::test]
+async fn as_much_as_is_allowed_is_taken(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let maria = &office.pair.both;
+    let check = async |body: Value| post(&app, &office, maria, "/imports/check", body).await;
+    let largest = laravel::config().section::<Storage>().max_size();
+    let largest = usize::try_from(largest).expect("a size");
+    let folder = "x".repeat(120);
+    let name = |long: usize| format!("{}.pdf", "y".repeat(long - 4));
+    // Eight Folders of 120 letters, and what is left of the 1,000.
+    let path = |long: usize| {
+        let folders = format!("{folder}/").repeat(8);
+        let left = long - folders.len();
+        format!("{folders}{}", name(left))
+    };
+    let (longest_name, longest_path) = (name(255), path(1000));
+    let files = [
+        (longest_name.as_str(), largest),
+        (longest_path.as_str(), largest + 1),
+    ];
+    let answer = check(asked(&office, &files).await?).await;
+    assert_eq!(problems(&answer), []);
+    assert_eq!(answer.json()["files"], 1);
+    assert_eq!(
+        answer.json()["left_out"],
+        json!([[longest_path, "too_large"]])
+    );
+    for long in [name(256), name(300), path(1001), path(1024)] {
+        let said = problems(&check(asked(&office, &[(&long, 1)]).await?).await);
+        assert_eq!(said.len(), 1, "{long}");
+        assert!(said[0].2.contains("or its path is too long"), "{said:?}");
+    }
+
+    let many: Vec<_> = (0..1000)
+        .map(|n| json!({ "path": format!("{n}/a.pdf"), "size": 1 }))
+        .collect();
+    let good = asked(&office, &[("One.pdf", 1)]).await?;
+    let answer = check(with(good.clone(), "files", many)).await;
+    assert_eq!(problems(&answer), []);
+    assert_eq!(answer.json()["new_folders"], 1000);
+
+    for (long, wrong) in [(255, false), (256, true), (300, true)] {
+        let text = "ñ".repeat(long);
+        let csv = format!("File,Title,Reference\nOne.pdf,{text},{text}\n");
+        let said = problems(&check(with(good.clone(), "details", csv)).await);
+        let places: Vec<_> = said
+            .iter()
+            .filter(|(.., why)| why == "Keep this to 255 characters.")
+            .map(|(_, place, _)| place.as_str())
+            .collect();
+        let expected: &[&str] = if wrong { &["Title", "Reference"] } else { &[] };
+        assert_eq!(places, expected, "{long}: {said:?}");
+        assert_eq!(said.is_empty(), !wrong, "{long}: {said:?}");
+    }
+    Ok(())
+}
+
 #[laravel::test]
 async fn everything_wrong_with_the_csv_file_is_said_by_row(
     app: Application,
@@ -508,7 +568,7 @@ async fn each_file_is_filed_where_and_as_the_list_says(app: Application) -> lara
     ];
     let csv = format!(
         "File,Title,Document type,Status,Reference,Document date,Amount,Currency,Expiry date,Event date,{field}\n\
-         ./Lease.pdf,Lease of the Makati office,contract / agreement,Draft,L-9,1/31/2024,\"1,250.5\",usd,2027-01-31,,Peñafrancia Realty\n\
+         ./Lease.pdf,Lease of the Makati office,contract / agreement,Draft,L-9,1/31/2024,\"1,250.5\",usd,2027-01-31,2/14/2024,Peñafrancia Realty\n\
          2024/bill.PDF,,,official,,,,,,,\n"
     );
     let wanted = with(asked(&office, &files).await?, "details", csv);
@@ -551,6 +611,7 @@ async fn each_file_is_filed_where_and_as_the_list_says(app: Application) -> lara
         ("amount", json!("1250.50")),
         ("currency", json!("USD")),
         ("expiry", json!("2027-01-31")),
+        ("event", json!("2024-02-14")),
         ("state", json!("draft")),
         ("sensitivity", json!("confidential")),
         ("filed_by", json!(maria.id)),
@@ -1201,6 +1262,14 @@ async fn an_import_ends_and_its_report_goes(app: Application) -> laravel::Result
     };
     clear().await?;
     assert_eq!(ended().await?, [true, false, false, true, true]);
+    for (import, said) in [(open, "Still to be sent"), (forgotten, "Not sent")] {
+        let uri = format!("/imports/{import}/report");
+        let report = get(&app, &office, &office.pair.both, &uri).await.text();
+        assert!(
+            report.contains(&format!("\"One.pdf\",\"{said}\"")),
+            "{report}"
+        );
+    }
     // The list, newest first, looks only at what is open.
     let listed = prop(&app, &office, &office.pair.both, "/imports", "imports").await;
     let state = |import: &String| {
