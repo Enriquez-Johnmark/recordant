@@ -421,7 +421,7 @@ The export check (W9.6) has the demo admin ask for an export of every record wit
 scripts/browser-flows.sh export
 ```
 
-The held files check (W3.3) has the demo admin send a file with the test virus, which is refused and says why, and two that cannot be checked completely, which wait under "Held files". They refuse one and accept the other after their password; it is filed, and its Document says "Not fully checked". A new Version is held in the same way, and our staff lets the first one through. It needs the stand-in scanner, which `scripts/browser-flows.sh` starts:
+The Inbox check sends a signed PDF, told as intact, and the same one with a letter changed, told as not intact (W14.9). The held files check (W3.3) has the demo admin send a file with the test virus, which is refused and says why, and two that cannot be checked completely, which wait under "Held files". They refuse one and accept the other after their password; it is filed, and its Document says "Not fully checked". A new Version is held in the same way, and our staff lets the first one through. It needs the stand-in scanner, which `scripts/browser-flows.sh` starts:
 
 ```bash
 scripts/browser-flows.sh held-files
@@ -522,7 +522,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/ledger.rs`, `src/console/restore.rs` | Every permanent delete, kept outside the database (W7.4, D-199): `ledger:copy` every minute, and `restore:finish`, which deletes again what a restore from backup brought back. [docs/planning/RESTORE-PROCEDURE.md](docs/planning/RESTORE-PROCEDURE.md) says when |
 | `src/leaving.rs`, `src/console/exit.rs`, `src/http/middleware/leaving.rs` | A company that leaves (W7.3, D-200): read-only for 30 days from the end of its contract, then deleted whole with `company:delete`, which writes the certificate; `company:watch`, every day, tells us when that is late |
 | `src/saved_filters.rs` | Saved filters of a Folder's list (W2.12, D-160): the built-in ones, and those people save and may share with the company; each viewer gets their own list and count |
-| `src/signatures.rs` | Whether a PDF holds a digital signature (W2.11, D-159): the worker's job asks while it reads the file, and the answer stays with the Original file |
+| `src/signatures.rs` | Whether a PDF holds a digital signature (W2.11, D-159), and whether it is as it was signed (W14.9, D-227): the worker's job asks when the file arrives, and the answers stay with the Original file |
 | `resources/js/lib/uploader.ts`, `uploads.ts` | Browser side of the resumable upload: sending one file, and carrying on by itself on every page |
 | `resources/js/pages/Inbox.tsx`, `resources/js/components/filing-panel.tsx` | The Inbox and the filing panel |
 | `resources/js/components/reentry-dialog.tsx` | The shared password re-entry dialog (`useReentry`): asks when an action is refused for want of a re-entry, then sends it again |

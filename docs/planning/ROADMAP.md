@@ -405,7 +405,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W14.6](#w146--more-reading-engines) | More reading engines | F14.6 | W4.8 | Pending |
 | [W14.7](#w147--unlock-encrypted-files) | Unlock encrypted files | F14.7 | W3.3 | Partly done |
 | [W14.8](#w148--per-user-search-suggestions) | Per-user search suggestions | F14.8 | W4.4 | Done (2026-12-27) |
-| [W14.9](#w149--e-signatures-and-signature-status) | E-signatures and signature status | F14.9, F14.13 | W2.11, RS-08 | In progress: the status (D-227) |
+| [W14.9](#w149--e-signatures-and-signature-status) | E-signatures and signature status | F14.9, F14.13 | W2.11, RS-08 | Status done (D-227); signing waits for the lawyer |
 | [W14.10](#w1410--document-templates) | Document templates | F14.10 | W6.2 | Done (2026-12-27) |
 | [W14.11](#w1411--copy-issued-from-company-records) | "Copy issued from [Company] records" | F14.11 | CT-04 | Pending |
 | [W14.12](#w1412--memory-schema-facts-with-two-dates-sources-and-typed-values) | Memory schema: Facts, two dates, sources, typed values | F14.14, F14.15, F14.24 | W2.2, W5.1 | Done (2026-12-28), before its stage (D-222) |
@@ -2389,12 +2389,12 @@ Goal: AI help that stays opt-in and reviewed, Recordant Memory, and signing. All
 
 #### W14.9 — E-signatures and signature status
 
-**Status:** In progress, before its stage: the signature status (D-227). Signing waits for the lawyer · **Features:** F14.9, F14.13 · **Decisions:** D-014, D-031, D-227; Section 10 · **Depends on:** W2.11, RS-08
+**Status:** The signature status is done, before its stage (2026-12-28, D-227). Open: signing, which waits for the lawyer (CT-04), and the Supreme Court link, whose address was not found (R23) · **Features:** F14.9, F14.13 · **Decisions:** D-014, D-031, D-227; Section 10 · **Depends on:** W2.11, RS-08
 
 **Scope:** sign and request signatures after legal research; show whether a signed PDF's signature is intact, with the Supreme Court verification link where one applies.
 
 **Acceptance criteria**
-- [ ] A tampered signed PDF shows "signature not intact".
+- [x] A tampered signed PDF shows "signature not intact". (`a_tampered_signed_pdf_is_shown_as_not_intact`, `a_change_after_signing_is_noticed`; the Inbox flow shows it.)
 - [ ] The signing flow is reviewed by the lawyer before release.
 
 **Tests:** signature tests; written record.

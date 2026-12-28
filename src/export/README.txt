@@ -48,6 +48,10 @@ versions              Every Version: its state, labels, file name, SHA-256,
                       says why one could not be checked for viruses
                       completely: "password" or "unfinished", and "virus"
                       names the one found when its password was given later.
+                      Of a signed PDF, signature_state says how it was when it
+                      arrived: "intact" since it was last signed, "added_to"
+                      after that, "changed" after it was signed, or "unclear"
+                      when that could not be told. Who signed was not checked.
 fixity_checks         Each time a Version's stored file was compared with its
                       SHA-256: "sound" when it was the same, "changed" or
                       "missing" when not. Files are checked at least every 90

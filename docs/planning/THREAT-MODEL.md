@@ -109,6 +109,7 @@ The lines nothing crosses unchecked: browser to app; app to database, as `record
 | Someone sends a file to find out whether the company has it | Nothing is said of a Document they cannot open, in any way they are answered. A second copy is stored a moment faster, which we accept: they would need the exact file | `a_duplicate_out_of_sight_changes_nothing` |
 | A QR code or a table on a page that says something false, or leads somewhere | An address in a code is never opened or shown. What a page says is only proposed, and recorded when someone who can change the Document takes it | `a_code_is_a_reference_only_when_it_says_so`, `only_what_was_confirmed_is_shown_to_everyone` |
 | A signed PDF broken by us | It is never rewritten | `tests/signatures.rs` |
+| A signed PDF changed before it came here, and taken for the signed one | We check what was signed when it arrives, and the page says "not intact". What was hidden in the place of the signature itself, which tools call valid, is not called intact | `a_change_after_signing_is_noticed` |
 
 ### Our side
 
