@@ -21,7 +21,7 @@ use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::Value;
 use support::folders::{Office, in_a, office};
-use support::pdfs::{assert_pdf_a, place, words};
+use support::pdfs::{assert_pdf_a, place, shapes, words};
 use support::reading::{copied_scan, read, sample, storage, tools, version_of};
 use support::storage::{app_with_storage, storage_running};
 use support::tools::tools_ready;
@@ -288,6 +288,14 @@ async fn photos_get_one_too(app: Application) -> laravel::Result<()> {
         assert_eq!(found.len(), expected.len(), "{name}");
         for (page, word) in found.iter().zip(expected) {
             assert!(page.to_lowercase().contains(word), "{name}: {page}");
+        }
+        // The two scans differ in shape, so each page shows its own.
+        if kind == "image/tiff" {
+            let shapes = shapes(&copy);
+            for (shape, own) in shapes.iter().zip([600.0 / 1125.0, 675.0 / 1125.0]) {
+                assert!((shape - own).abs() < 0.01, "{shapes:?}");
+            }
+            assert_eq!(shapes.len(), 2);
         }
     }
     Ok(())

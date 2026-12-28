@@ -80,3 +80,20 @@ pub fn place(pdf: &[u8], page: u32, word: &str) -> Vec<f64> {
         .map(|number| number.parse().expect("a number"))
         .collect()
 }
+
+/// How high each page is for its width.
+pub fn shapes(pdf: &[u8]) -> Vec<f64> {
+    found(pdf, "-bbox")
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("<page "))
+        .map(|page| {
+            let sides: Vec<f64> = page
+                .split('"')
+                .skip(1)
+                .step_by(2)
+                .map(|number| number.parse().expect("a number"))
+                .collect();
+            sides[1] / sides[0]
+        })
+        .collect()
+}
