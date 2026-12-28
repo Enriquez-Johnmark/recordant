@@ -233,6 +233,17 @@ async fn what_expires_is_listed_nearest_first(app: Application) -> laravel::Resu
         assert_eq!(lines(&found, &["title"]).len(), held, "page {page}");
         assert_eq!((&found["page"], &found["total"]), (&json!(on), &json!(52)));
     }
+    // The eighth is there as well, when there are so many.
+    db::query!(
+        "INSERT INTO documents (company_id, id, title, document_type_id, created_by, folder_id, status, filed_by, filed_at, expiry_date)
+         SELECT company_id, new_ulid(), title, document_type_id, created_by, folder_id, status, filed_by, filed_at, expiry_date
+         FROM documents, generate_series(1, 300) WHERE title = 'More 00'"
+    )
+    .insert()
+    .await?;
+    let found = shown(&app, &office, pia, "?report=expiring&page=8").await;
+    assert_eq!(lines(&found, &["title"]).len(), 2);
+    assert_eq!((&found["page"], &found["total"]), (&json!(8), &json!(352)));
     Ok(())
 }
 

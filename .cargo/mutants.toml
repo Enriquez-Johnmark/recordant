@@ -39,6 +39,8 @@ exclude_re = [
     'src/versions\.rs:.*: replace hold_all -> laravel::Result<\(\)> with Ok\(\(\)\)$',
     # The fourth step and all after it are the same size.
     'src/storage\.rs:.*: replace < with <= in best_part$',
+    # What did not go at once goes at the end: this keeps little in memory.
+    'src/export\.rs:.*: replace send_full -> laravel::Result<\(\)> with Ok\(\(\)\)$',
     # Whoever asks takes no more than it asked for.
     'src/activity\.rs:.*: replace - with \+ in naming$',
 ]

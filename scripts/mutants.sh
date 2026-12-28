@@ -92,7 +92,7 @@ approvals     | approvals versions requests
 reminders     | reminders
 zip           | zip company_export_page
 activity      | activity activity_page activity_words document_page access_log roles factors invitations sign_in_log contacts same_file restore fixity personal_data notifications
-versions      | versions version_states version_marking version_labels new_versions trash permanent_delete document_page inbox same_file restore reading approvals
+versions      | versions version_states version_marking version_labels new_versions trash permanent_delete document_page inbox same_file restore reading approvals searchable_copies
 storage       | storage uploads versions signatures headers permanent_delete company_export duplicates company_export_page quarantine leaving digests restore
 jobs/sweep_storage | storage
 jobs/remove_files  | storage permanent_delete new_versions duplicates
@@ -183,9 +183,9 @@ for piece in "${modules[@]}"; do
   result=0
   cargo mutants --in-place --no-shuffle --colors never --minimum-test-timeout 60 \
     "${only[@]}" --file "src/$module.rs" --output "$WORK/$module" --cargo-arg=--locked "${chosen[@]}" || result=$?
-  # 3 says a change made the tests run for ever, and nothing else survived:
-  # that is noticed too.
-  [[ $result -eq 0 || $result -eq 3 ]] || bad+=("$piece")
+  # 3 says a change made the tests run for ever, which is noticed too. It says
+  # so even when another one survived, so the list of those is looked at.
+  [[ $result -eq 0 || $result -eq 3 ]] && [[ ! -s "$WORK/$module/mutants.out/missed.txt" ]] || bad+=("$piece")
 done
 
 if [[ ${#bad[@]} -gt 0 ]]; then
