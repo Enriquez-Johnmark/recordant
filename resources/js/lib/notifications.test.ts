@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { formatTime } from './format.ts';
 import { happened, type Notification, unreadLabel } from './notifications.ts';
 
-const one: Notification = { id: '1', kind: 'filed', by: { kind: 'member', name: 'Pia Lim' }, document: 'D', title: 'Lease', number: null, day: null, at: '2026-12-28T08:00:00Z', new: true };
+const one: Notification = { id: '1', kind: 'filed', by: { kind: 'member', name: 'Pia Lim' }, document: 'D', title: 'Lease', about: null, number: null, day: null, at: '2026-12-28T08:00:00Z', new: true };
 
 const today = '2026-12-28';
 const when = formatTime(one.at);
@@ -25,6 +25,13 @@ test('a reminder says the day it is of', () => {
     assert.equal(happened({ ...due, day: today }, today), 'Expires on Dec 28, 2026');
     assert.equal(happened({ ...due, day: '2026-12-27' }, today), 'Expired on Dec 27, 2026');
     assert.equal(happened({ ...due, kind: 'review', day: today }, today), 'To be reviewed on Dec 28, 2026');
+});
+
+test('a request says for whom it is', () => {
+    const asked = { ...one, document: null, title: 'The 2027 permit', about: 'Ang Realty' };
+    assert.equal(happened({ ...asked, kind: 'requested' }, today), `Pia Lim asks you for it, for Ang Realty, ${when}`);
+    assert.equal(happened({ ...asked, kind: 'request_filled' }, today), `Pia Lim filed what you asked for, for Ang Realty, ${when}`);
+    assert.equal(happened({ ...asked, kind: 'request_due', by: { kind: 'system' }, day: '2027-01-27' }, today), 'Needed by Jan 27, 2027, for Ang Realty');
 });
 
 test('the number stops at 99', () => {

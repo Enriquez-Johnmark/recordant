@@ -801,6 +801,58 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::ForeignIds,
         Some(Ability::Use),
     ),
+    (
+        "POST",
+        "/contacts/{contact}/requests",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/contacts/{contact}/checklist",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/projects/{project}/requests",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/projects/{project}/checklist",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    ("GET", "/requests", Sweep::OnlyOwn, Some(Ability::Use)),
+    (
+        "DELETE",
+        "/requests/{request}",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    ("GET", "/checklists", Sweep::OnlyOwn, Some(Ability::Admin)),
+    (
+        "POST",
+        "/checklists",
+        Sweep::NoCompanyData(
+            "adds one in the signed-in company; a Document type of another is refused (tests/checklists.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/checklists/{checklist}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "DELETE",
+        "/checklists/{checklist}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
     ("GET", "/folders", Sweep::OnlyOwn, Some(Ability::Use)),
     (
         "POST",
@@ -1354,6 +1406,44 @@ async fn call(
     call_as(app, &pair.both, pair.a.company, method, route, uri).await
 }
 
+/// What `call_as` sends to a Contact, a Project or a list about them; apart
+/// for the same reason.
+async fn call_on_a_record(
+    app: &Application,
+    person: &User,
+    company: Ulid,
+    session: serde_json::Value,
+    route: &str,
+    uri: &str,
+) -> TestResponse {
+    let form = match route {
+        "/contacts/import" | "/contacts/import/check" => {
+            let file = Attachment::from_data("Name,Kind\nTaken over,Person\n", "contacts.csv");
+            return app
+                .post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .attach("file", file)
+                .await;
+        }
+        "/link-types" | "/link-types/{type}" => {
+            json!({ "name": "Taken over", "for_contacts": true })
+        }
+        "/contacts" | "/contacts/{contact}" => {
+            json!({ "revision": 1, "name": "Taken over", "kind": "person" })
+        }
+        "/projects" | "/projects/{project}" | "/projects/{project}/restore" | "/projects/word" => {
+            json!({ "revision": 1, "name": "Taken over", "status": "active", "one": "Job", "many": "Jobs" })
+        }
+        _ => json!({ "name": "Taken over", "types": [company], "is_for": "project" }),
+    };
+    app.post(uri)
+        .acting_as(person)
+        .with_session(session)
+        .json(form)
+        .await
+}
+
 /// What `call_as` sends to a Document: a function of its own, because one with
 /// every form is more than a test's stack holds.
 async fn call_on_a_document(
@@ -1493,9 +1583,7 @@ async fn call_as(
             | "/company-export/{export}/open"
             | "/documents/{document}/versions/{number}/searchable-copy"
             | "/documents/{document}/versions/{number}/evidence-pack",
-        ) => {
-            app.post(uri).acting_as(person).with_session(session).await
-        }
+        ) => app.post(uri).acting_as(person).with_session(session).await,
         ("POST", "/documents/{document}/versions/{number}/unlocked-copy") => {
             app.post(uri)
                 .acting_as(person)
@@ -1557,10 +1645,7 @@ async fn call_as(
                 .form([("label", "Taken over")])
                 .await
         }
-        (
-            "POST",
-            "/document-types/{type}/facts" | "/document-types/{type}/facts/{fact}",
-        ) => {
+        ("POST", "/document-types/{type}/facts" | "/document-types/{type}/facts/{fact}") => {
             app.post(uri)
                 .acting_as(person)
                 .with_session(session)
@@ -1582,35 +1667,25 @@ async fn call_as(
                 .form([("emails", "never")])
                 .await
         }
-        ("POST", "/link-types" | "/link-types/{type}") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("name", "Taken over"), ("for_contacts", "true")])
-                .await
-        }
-        ("POST", "/contacts" | "/contacts/{contact}") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .json(json!({ "revision": 1, "name": "Taken over", "kind": "person" }))
-                .await
-        }
-        ("POST", "/projects" | "/projects/{project}" | "/projects/{project}/restore" | "/projects/word") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .json(json!({ "revision": 1, "name": "Taken over", "status": "active", "one": "Job", "many": "Jobs" }))
-                .await
-        }
-        ("POST", "/contacts/import" | "/contacts/import/check") => {
-            let file = Attachment::from_data("Name,Kind\nTaken over,Person\n", "contacts.csv");
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .attach("file", file)
-                .await
-        }
+        (
+            "POST",
+            "/contacts"
+            | "/contacts/{contact}"
+            | "/contacts/import"
+            | "/contacts/import/check"
+            | "/contacts/{contact}/requests"
+            | "/contacts/{contact}/checklist"
+            | "/projects"
+            | "/projects/{project}"
+            | "/projects/{project}/restore"
+            | "/projects/word"
+            | "/projects/{project}/requests"
+            | "/projects/{project}/checklist"
+            | "/checklists"
+            | "/checklists/{checklist}"
+            | "/link-types"
+            | "/link-types/{type}",
+        ) => Box::pin(call_on_a_record(app, person, company, session, route, uri)).await,
         ("POST", "/folders" | "/folders/{folder}/folders" | "/folders/{folder}/rename") => {
             app.post(uri)
                 .acting_as(person)
@@ -1693,7 +1768,12 @@ async fn call_as(
             | "/documents/{document}/facts/{fact}"
             | "/documents/{document}/facts/{fact}/end"
             | "/documents/{document}/details",
-        ) => Box::pin(call_on_a_document(app, person, company, session, route, uri)).await,
+        ) => {
+            Box::pin(call_on_a_document(
+                app, person, company, session, route, uri,
+            ))
+            .await
+        }
         ("POST", "/versions/{version}/official") => {
             app.post(uri)
                 .acting_as(person)
@@ -1748,12 +1828,7 @@ async fn call_as(
         (
             "POST",
             "/uploads/{upload}/accept" | "/uploads/{upload}/refuse" | "/imports/{import}/stop",
-        ) => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .await
-        }
+        ) => app.post(uri).acting_as(person).with_session(session).await,
         ("DELETE", "/trash/documents/{document}" | "/trash/versions/{version}") => {
             app.delete(uri)
                 .acting_as(person)
@@ -2123,6 +2198,8 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         "/link-types" => a_ids[a_ids.len() - 4].to_string(),
         // A's Addendum, before its relation, the Link and what is in Trash.
         "/templates" => a_ids[a_ids.len() - 7].to_string(),
+        "/requests" => pair.a.request.to_string(),
+        "/checklists" => pair.a.checklist.to_string(),
         "/projects/deleted" => pair.a.projects[1].to_string(),
         "/contacts/deleted" => pair.a.contacts[1].to_string(),
         // The Trash page lists A's Document in Trash (before the invitation
@@ -2167,6 +2244,10 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'attachments', (SELECT json_agg(t ORDER BY t.upload_id) FROM upload_attachments t WHERE t.company_id = {company}),
             'made_from_templates', (SELECT json_agg(t ORDER BY t.upload_id) FROM upload_templates t WHERE t.company_id = {company}),
             'notifications', (SELECT json_agg(n ORDER BY n.id) FROM notifications n WHERE n.company_id = {company}),
+            'requests', (SELECT json_agg(q ORDER BY q.id) FROM document_requests q WHERE q.company_id = {company}),
+            'checklists', (SELECT json_agg(c ORDER BY c.id) FROM checklists c WHERE c.company_id = {company}),
+            'checklist_types', (SELECT json_agg(t ORDER BY t.checklist_id, t.document_type_id) FROM checklist_types t WHERE t.company_id = {company}),
+            'record_checklists', (SELECT json_agg(r ORDER BY r.checklist_id) FROM record_checklists r WHERE r.company_id = {company}),
             'comments', (SELECT json_agg(c ORDER BY c.id) FROM comments c WHERE c.company_id = {company}),
             'filters', (SELECT json_agg(f ORDER BY f.id) FROM saved_filters f WHERE f.company_id = {company}),
             'links', (SELECT json_agg(l ORDER BY l.id) FROM document_links l WHERE l.company_id = {company}),

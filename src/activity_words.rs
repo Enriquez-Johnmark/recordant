@@ -19,7 +19,7 @@ use laravel::str::Ulid;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::abilities::Ability;
 use crate::access::Level;
@@ -67,6 +67,7 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("document.unrelated", Kind::Documents),
     ("document.linked", Kind::Documents),
     ("document.unlinked", Kind::Documents),
+    ("document.request_filled", Kind::Documents),
     ("document.commented", Kind::Documents),
     ("document.comment_deleted", Kind::Documents),
     ("document.trashed", Kind::Documents),
@@ -134,6 +135,9 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("contact.merged", Kind::Contacts),
     ("contact.unmerged", Kind::Contacts),
     ("contact.erased", Kind::Contacts),
+    ("contact.document_requested", Kind::Contacts),
+    ("contact.request_cancelled", Kind::Contacts),
+    ("contact.checklist_changed", Kind::Contacts),
     ("contacts.imported", Kind::Contacts),
     ("project.added", Kind::Projects),
     ("project.changed", Kind::Projects),
@@ -141,6 +145,9 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("project.restored", Kind::Projects),
     ("project.merged", Kind::Projects),
     ("project.unmerged", Kind::Projects),
+    ("project.document_requested", Kind::Projects),
+    ("project.request_cancelled", Kind::Projects),
+    ("project.checklist_changed", Kind::Projects),
     ("projects.renamed", Kind::Projects),
     ("document_type.created", Kind::Setup),
     ("document_type.changed", Kind::Setup),
@@ -169,6 +176,9 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("company.passwords_allowed", Kind::Setup),
     ("company.restored_from_backup", Kind::Setup),
     ("activity.details_erased", Kind::Setup),
+    ("checklist.added", Kind::Setup),
+    ("checklist.changed", Kind::Setup),
+    ("checklist.deleted", Kind::Setup),
     ("link_type.added", Kind::Setup),
     ("link_type.renamed", Kind::Setup),
     ("link_type.retired", Kind::Setup),
@@ -320,9 +330,9 @@ pub fn tell(entry: &Telling<'_>, names: &Names) -> Told {
         "document" | "version" | "upload" => of_document(entry, names),
         "folder" | "import" => of_folder(entry, names),
         "member" | "role" | "invitation" => of_people(entry, names),
-        "contact" | "contacts" => of_contact(entry),
-        "project" | "projects" => of_project(entry),
-        "document_type" | "link_type" | "sensitivity" | "filter" | "company" => {
+        "contact" | "contacts" => of_contact(entry, names),
+        "project" | "projects" => of_project(entry, names),
+        "checklist" | "document_type" | "link_type" | "sensitivity" | "filter" | "company" => {
             of_setup(entry, names)
         }
         "activity" if entry.action == "activity.details_erased" => {
@@ -471,6 +481,7 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
         "document.unrelated" => Said::did(related("removed", entry)),
         "document.linked" => Said::did(linked("added", entry)),
         "document.unlinked" => Said::did(linked("removed", entry)),
+        "document.request_filled" => Said::did("filled a request with it"),
         "document.commented" => Said::did("commented on it"),
         "document.comment_deleted" => Said::did(if values["own"] == true {
             "deleted their comment on it"
@@ -934,6 +945,14 @@ fn of_setup(entry: &Telling<'_>, names: &Names) -> Said {
             place("from", names.folder(&values["old_folder_id"])),
             place("to", names.folder(&values["new_folder_id"])),
         )),
+        "checklist.added" => Said::changing(
+            named_list("added", new),
+            changes(&json!({}), &json!({ "types": new["types"] }), &Value::Null),
+        ),
+        "checklist.changed" => {
+            Said::changing(named_list("changed", old), changes(old, new, &Value::Null))
+        }
+        "checklist.deleted" => Said::did(named_list("deleted", old)),
         "link_type.added" => Said::did(format!("added {}", link_type(&values["name"]))),
         "link_type.renamed" => Said::did(match (text(old), text(new)) {
             (Some(old), Some(new)) => format!("renamed the Link type {old} to {new}"),
@@ -966,8 +985,40 @@ fn of_setup(entry: &Telling<'_>, names: &Names) -> Said {
     }
 }
 
+/// Someone was asked for a Document, or not any more (W10.3, D-231).
+fn requested(entry: &Telling<'_>, names: &Names) -> Said {
+    let values = entry.values;
+    let what = text(&values["type"])
+        .map_or_else(|| "a Document".to_owned(), |name| format!("its “{name}”"));
+    // One whose details were erased names nobody.
+    let person = (!values["user_id"].is_null()).then(|| names.person(&values["user_id"]));
+    Said::did(if entry.action.ends_with("request_cancelled") {
+        let to = place("to", person.as_deref());
+        format!("cancelled the request{to} for {what}")
+    } else {
+        let person = person.map_or_else(String::new, |name| format!(" {name}"));
+        let by = value_text(&values["due_on"])
+            .map_or_else(String::new, |day| format!(", needed by {day}"));
+        format!("asked{person} for {what}{by}")
+    })
+}
+
+fn named_list(did: &str, list: &Value) -> String {
+    match text(&list["name"]) {
+        Some(name) => format!("{did} the checklist “{name}”"),
+        None => format!("{did} a checklist"),
+    }
+}
+
+fn given_a_checklist(values: &Value) -> Said {
+    Said::changing(
+        "changed its checklist",
+        changes(&values["old"], &values["new"], &Value::Null),
+    )
+}
+
 /// Contacts (W6.1, D-163). Every value is for someone who may change them.
-fn of_contact(entry: &Telling<'_>) -> Said {
+fn of_contact(entry: &Telling<'_>, names: &Names) -> Said {
     let values = entry.values;
     match entry.action {
         "contact.added" => Said::did("added it"),
@@ -979,6 +1030,8 @@ fn of_contact(entry: &Telling<'_>) -> Said {
         "contact.restored" => Said::did("restored it"),
         "contact.merged" | "contact.unmerged" => merged(entry),
         "contact.erased" => Said::did("erased it for good"),
+        "contact.document_requested" | "contact.request_cancelled" => requested(entry, names),
+        "contact.checklist_changed" => given_a_checklist(values),
         "contacts.imported" => {
             let mut said = Said::did(match values["contacts"].as_u64() {
                 Some(1) => "imported 1 Contact from a CSV file".to_owned(),
@@ -1001,7 +1054,7 @@ fn of_contact(entry: &Telling<'_>) -> Said {
 }
 
 /// Projects (W6.2, D-164), and what the company calls them.
-fn of_project(entry: &Telling<'_>) -> Said {
+fn of_project(entry: &Telling<'_>, names: &Names) -> Said {
     let (old, new) = (&entry.values["old"], &entry.values["new"]);
     match entry.action {
         "project.added" => Said::did("added it"),
@@ -1009,6 +1062,8 @@ fn of_project(entry: &Telling<'_>) -> Said {
         "project.deleted" => Said::did("deleted it"),
         "project.restored" => Said::changing("restored it", changes(old, new, &Value::Null)),
         "project.merged" | "project.unmerged" => merged(entry),
+        "project.document_requested" | "project.request_cancelled" => requested(entry, names),
+        "project.checklist_changed" => given_a_checklist(entry.values),
         "projects.renamed" => Said::did(format!(
             "changed what Projects are called{}{}",
             place("from", text(&old["many"])),
@@ -1164,6 +1219,8 @@ const VALUES: &[(&str, &str, As)] = &[
     ("code", "Code", As::Typed),
     ("contact", "Contact", As::Typed),
     ("status", "Status", As::ProjectStatus),
+    ("checklist", "Checklist", As::Typed),
+    ("types", "Document types", As::Typed),
     ("starts_on", "Start date", As::Value),
     ("ends_on", "End date", As::Value),
 ];

@@ -366,6 +366,39 @@ pub const LISTS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "checklists",
+        &[
+            "id",
+            "name",
+            "is_for",
+            "document_type_ids",
+            "created_by",
+            "created_at",
+        ],
+    ),
+    (
+        "record_checklists",
+        &["checklist_id", "contact_id", "project_id"],
+    ),
+    (
+        "document_requests",
+        &[
+            "id",
+            "contact_id",
+            "project_id",
+            "document_type_id",
+            "needed",
+            "asked_of",
+            "asked_by",
+            "asked_at",
+            "due_on",
+            "state",
+            "ended_at",
+            "ended_by",
+            "document_id",
+        ],
+    ),
+    (
         "comments",
         &[
             "id",
@@ -507,6 +540,19 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
          UNION ALL SELECT 'document_links', row_to_json(x)::text, NULL FROM (
              SELECT id, document_id, type_id, contact_id, project_id, created_by, created_at
              FROM document_links ORDER BY id) x
+         UNION ALL SELECT 'checklists', row_to_json(x)::text, NULL FROM (
+             SELECT c.id, c.name, c.is_for,
+                    (SELECT coalesce(jsonb_agg(t.document_type_id ORDER BY t.document_type_id), '[]') FROM checklist_types t
+                     WHERE t.company_id = c.company_id AND t.checklist_id = c.id) AS document_type_ids,
+                    c.created_by, c.created_at
+             FROM checklists c ORDER BY c.id) x
+         UNION ALL SELECT 'record_checklists', row_to_json(x)::text, NULL FROM (
+             SELECT checklist_id, contact_id, project_id FROM record_checklists
+             ORDER BY coalesce(contact_id, project_id)) x
+         UNION ALL SELECT 'document_requests', row_to_json(x)::text, NULL FROM (
+             SELECT id, contact_id, project_id, document_type_id, needed, asked_of, asked_by, asked_at, due_on,
+                    state, ended_at, ended_by, document_id
+             FROM document_requests ORDER BY id) x
          UNION ALL SELECT 'comments', row_to_json(x)::text, NULL FROM (
              SELECT c.id, c.document_id, c.author_id, c.body,
                     (SELECT coalesce(jsonb_agg(m.user_id ORDER BY m.user_id), '[]') FROM comment_mentions m

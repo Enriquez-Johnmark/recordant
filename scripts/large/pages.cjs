@@ -77,6 +77,7 @@ const everyone = (folder, document, rare) => [
   [`/templates/${template}`, '"asks_project":true'],
   // A few of the thousands each was told of; every page counts them (W10.5).
   ['/notifications', '"kind":"filed"'],
+  ['/requests', '"state":"filled"'],
   ['/account', 'Person'],
   ['/search', '"answer":null'],
   // One file says it, by its number with and without dashes; one title in
@@ -109,6 +110,7 @@ const readers = {
     ['/roles', 'Team 5'],
     ['/document-types', 'Bank Statement'],
     ['/link-types', 'Contract of'],
+    ['/checklists', 'List 80'],
     ['/usage', '"stored_bytes":'],
     // One of them, and the list (W15.4).
     ['/imports', '"to_send":'],

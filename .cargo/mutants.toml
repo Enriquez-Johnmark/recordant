@@ -31,4 +31,8 @@ exclude_re = [
     # moment. A test is one transaction, in which nobody else can; the large
     # database has two people do it (scripts/large/at-once.cjs).
     'src/facts\.rs:.*: replace still_said -> laravel::Result<bool> with Ok\(true\)$',
+    # Nor can anyone else mark someone's notifications, or change the lists, at
+    # this very moment: what these hold is only for two at once.
+    'src/notifications\.rs:.*: replace take_turns -> laravel::Result<\(\)> with Ok\(\(\)\)$',
+    'src/checklists\.rs:.*: replace take_turns -> laravel::Result<\(\)> with Ok\(\(\)\)$',
 ]

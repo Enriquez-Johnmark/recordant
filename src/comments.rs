@@ -45,8 +45,8 @@ pub struct Said {
     mentions: Vec<i64>,
 }
 
-/// Someone a comment can mention.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+/// Someone to choose from a list of people.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, db::FromRow)]
 pub struct Person {
     pub id: i64,
     pub name: String,

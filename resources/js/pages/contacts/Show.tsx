@@ -11,6 +11,7 @@ import { InPlace, useOneOpen } from '@/components/in-place';
 import { MergedPanel, MergeForm } from '@/components/merges';
 import { ProjectStatusLabel, useProjectWord } from '@/components/project-parts';
 import { RecordDocuments } from '@/components/record-documents';
+import { RecordNeeds } from '@/components/record-needs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import CompanyLayout from '@/layouts/CompanyLayout';
@@ -21,6 +22,7 @@ import { formatCount, formatDate } from '@/lib/format';
 import type { MergedRecord } from '@/lib/merges';
 import { type ListedProject, projectsUrl } from '@/lib/projects';
 import type { Attach, RecordDocuments as List } from '@/lib/record-documents';
+import { answered, type OpenRequest, type RecordChecklist, type Requests } from '@/lib/requests';
 import type { SharedProps } from '@/types';
 
 type Props = {
@@ -34,12 +36,16 @@ type Props = {
     documents: List;
     attach: Attach | null;
     arriving: Arriving[];
+    checklist: RecordChecklist;
+    /** The open ones (W10.3); none for someone who may only look. */
+    requests?: Requests;
     /** Not there at all for someone who may only look. */
     activity?: ActivityPanel;
 };
 
-export default function Show({ contact, can_change: canChange, merged, projects, documents, attach, arriving, activity }: Props) {
-    const { auth } = usePage<SharedProps>().props;
+export default function Show({ contact, can_change: canChange, merged, projects, documents, attach, arriving, checklist, requests, activity }: Props) {
+    const { props: { auth }, url } = usePage<SharedProps>();
+    const [answering, setAnswering] = useState<OpenRequest | null>(() => answered(url, requests?.open ?? []));
     const heading = useRef<HTMLHeadingElement>(null);
     const { open, toggle, close } = useOneOpen<'edit' | 'merge' | 'delete'>(useCallback(() => heading.current, []));
 
@@ -81,7 +87,8 @@ export default function Show({ contact, can_change: canChange, merged, projects,
 
             <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
                 <div className="grid min-w-0 gap-6">
-                    <RecordDocuments path={`/contacts/${contact.id}`} templates={`/templates?contact=${contact.id}`} documents={documents} attach={attach} arriving={arriving} />
+                    <RecordDocuments path={`/contacts/${contact.id}`} templates={`/templates?contact=${contact.id}`} documents={documents} attach={attach} arriving={arriving} answering={answering} onAnswered={() => setAnswering(null)} />
+                    <RecordNeeds path={`/contacts/${contact.id}`} checklist={checklist} requests={requests ?? null} attach={attach} answering={answering} onAnswer={setAnswering} />
                     <People people={contact.people} />
                     <Projects of={contact.id} projects={projects.projects} total={projects.total} />
                 </div>

@@ -254,6 +254,26 @@ BEGIN
     FROM generate_series(1, many + 1000) n;
     INSERT INTO comment_mentions (company_id, comment_id, user_id)
     SELECT company, pg_temp.made('CS', base + n), first_user + 2 FROM generate_series(1, many + 1000, 10) n;
+    -- Someone was asked for one Document in ten, and a hundred of those are open (W10.3): a tenth of
+    -- them for one Contact. Half the Projects have a checklist.
+    INSERT INTO document_requests (company_id, id, contact_id, document_type_id, needed, asked_of, asked_by, asked_at, due_on,
+                                   state, ended_at, ended_by, document_id)
+    SELECT company, pg_temp.made('RQ', base + n), pg_temp.made('CN', base + CASE WHEN n <= 10 THEN 5 ELSE 1 + pg_temp.one_of(n, contacts) END),
+           d.document_type_id, CASE WHEN n <= 100 THEN 'The one of Ana Cruz, page ' || n END, first_user + 1 + mod(n, 2), first_user + 2 - mod(n, 2),
+           now() - interval '1 day' - mod(n, 700) * interval '1 day', CASE WHEN n <= 100 THEN current_date + mod(n, 30) END,
+           CASE WHEN n <= 100 THEN 'open' ELSE 'filled' END, CASE WHEN n > 100 THEN now() - mod(n, 700) * interval '1 day' END,
+           CASE WHEN n > 100 THEN first_user + 1 END, CASE WHEN n > 100 THEN d.id END
+    FROM generate_series(1, many / 10) n
+    JOIN documents d ON d.company_id = company AND d.id = pg_temp.made('DC', base + n);
+    INSERT INTO checklists (company_id, id, name, is_for, created_by)
+    SELECT company, pg_temp.made('CK', base + n), 'List ' || n, CASE WHEN n <= 40 THEN 'project' ELSE 'contact' END, first_user + 1
+    FROM generate_series(1, 80) n;
+    INSERT INTO checklist_types (company_id, checklist_id, document_type_id)
+    SELECT company, pg_temp.made('CK', base + n), id FROM generate_series(1, 80) n CROSS JOIN unnest(types) id;
+    INSERT INTO record_checklists (company_id, checklist_id, project_id)
+    SELECT company, pg_temp.made('CK', base + 1 + mod(n, 40)), pg_temp.made('PR', base + n) FROM generate_series(1, contacts / 4) n;
+    INSERT INTO record_checklists (company_id, checklist_id, contact_id)
+    SELECT company, pg_temp.made('CK', base + 41 + mod(n, 40)), pg_temp.made('CN', base + n) FROM generate_series(1, contacts / 4) n;
     INSERT INTO document_type_folders (company_id, type_id, folder_id)
     SELECT company, id, pg_temp.made('FD', base + 1) FROM document_types WHERE company_id = company;
     COMMIT;

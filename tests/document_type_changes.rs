@@ -699,7 +699,8 @@ async fn used_types_and_fields_are_retired_not_deleted(app: Application) -> lara
     assert!(logged(a, "document_type.deleted").await?.is_empty());
     assert!(logged(a, "document_type.field_deleted").await?.is_empty());
 
-    // Once nothing uses them, they go, with an entry each.
+    // Once nothing uses them, they go, with an entry each. Someone is still
+    // asked for one (W10.3); a checklist only loses it.
     db::query!(
         "UPDATE documents SET document_type_id = NULL, type_details = '{{}}' WHERE id = {document}"
     )
@@ -716,6 +717,12 @@ async fn used_types_and_fields_are_retired_not_deleted(app: Application) -> lara
             json!({ "field_id": driver, "label": "Driver" })
         )]
     );
+    delete(format!("/document-types/{custom}"))
+        .await
+        .assert_invalid_messages(&[("document_type", TYPE_IN_USE)]);
+    db::query!("DELETE FROM document_requests WHERE document_type_id = {custom}")
+        .delete()
+        .await?;
     delete(format!("/document-types/{custom}"))
         .await
         .assert_redirect_to("/document-types");

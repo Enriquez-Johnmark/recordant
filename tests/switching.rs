@@ -730,6 +730,10 @@ async fn someone_removed_from_the_company_they_work_in_moves_to_their_next_one(
     let (device, _) = signed_in(&app, &pair.both).await?;
     working_in(&app, &device, pair.a.name).await;
 
+    // What they asked colleagues for goes first (W10.3).
+    db::query!("DELETE FROM document_requests WHERE company_id = {pair.a.company}")
+        .delete()
+        .await?;
     db::query!(
         "DELETE FROM memberships WHERE company_id = {pair.a.company} AND user_id = {pair.both.id}"
     )

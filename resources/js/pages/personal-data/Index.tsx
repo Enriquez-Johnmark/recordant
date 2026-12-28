@@ -203,6 +203,9 @@ function Records({ found }: { found: Found }) {
             <Group title="Comments" show={found.comments.length > 0}>
                 {found.comments.map((one) => <Item key={one.id} href={`/documents/${one.document}`} name={one.title} details={[`${one.by}: ${one.says}`]} times={[formatDate(one.at)]} />)}
             </Group>
+            <Group title="Requests" show={found.requests.length > 0}>
+                {found.requests.map((one) => <Item key={one.id} href={`/${one.to}s/${one.record}`} name={one.name} details={[`Asked for: ${one.needed}`]} times={[formatDate(one.at)]} />)}
+            </Group>
             <Group title="Folder names" show={found.folders.length > 0}>
                 {found.folders.map((one) => <Item key={one.id} href={`/folders?folder=${one.id}`} name={one.path} details={[]} />)}
             </Group>

@@ -225,7 +225,14 @@ pub async fn show(
             } else {
                 None
             };
-            let files = Files::of(tx, gate, user, (To::Contact, id), showing.documents()).await?;
+            let files = Files::of(
+                tx,
+                gate,
+                (user, access.abilities),
+                (To::Contact, id),
+                showing.documents(),
+            )
+            .await?;
             Ok((
                 contact,
                 merged,
@@ -246,6 +253,11 @@ pub async fn show(
             documents => files.documents,
             attach => files.attach,
             arriving => files.arriving,
+            checklist => files.checklist,
+            // The open ones (W10.3); left out by name, as the log is.
+            if let Some(requests) = files.requests {
+                requests => requests,
+            }
             can_change => can_change,
             // Left out by name, so nothing tells the others of a log.
             if let Some(activity) = activity {

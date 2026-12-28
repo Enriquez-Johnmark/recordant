@@ -1,13 +1,17 @@
 import { type Who, whoName } from './document-page.ts';
 import { formatDay, formatTime } from './format.ts';
 
-/** What someone did with a Document the person took part in (W10.5, D-228), or that one of its days came near (W10.2, D-229). */
+/** What someone did with a Document the person took part in (W10.5, D-228), or that one of its days came near (W10.2, D-229), or a request of it (W10.3, D-231). */
 export type Notification = {
     id: string;
-    kind: 'filed' | 'version_added' | 'version_official' | 'version_withdrawn' | 'expiry' | 'review' | 'commented' | 'mentioned';
+    kind: 'filed' | 'version_added' | 'version_official' | 'version_withdrawn' | 'expiry' | 'review' | 'commented' | 'mentioned' | 'requested' | 'request_due' | 'request_filled';
     by: Who;
-    document: string;
+    /** Where it leads; none for a request nothing was filed for, or nothing they can open. */
+    document: string | null;
+    /** The Document's title, or what is asked for. */
     title: string;
+    /** The Contact or Project a request is for. */
+    about: string | null;
     number: number | null;
     /** The day a reminder is of. */
     day: string | null;
@@ -25,11 +29,14 @@ export const EMAILS: { value: Emails; label: string; meaning: string }[] = [
 ];
 
 /** What happened, under the Document's title; `today`: the day it is, as YYYY-MM-DD. */
-export function happened({ kind, by, number, day, at }: Notification, today: string): string {
+export function happened({ kind, by, about, number, day, at }: Notification, today: string): string {
     if (day !== null) {
+        if (kind === 'request_due') return `Needed by ${formatDay(day)}, for ${about}`;
         if (kind === 'review') return `To be reviewed on ${formatDay(day)}`;
         return `${day < today ? 'Expired' : 'Expires'} on ${formatDay(day)}`;
     }
+    if (kind === 'requested') return `${whoName(by)} asks you for it, for ${about}, ${formatTime(at)}`;
+    if (kind === 'request_filled') return `${whoName(by)} filed what you asked for, for ${about}, ${formatTime(at)}`;
     return `${did(kind, whoName(by), number)}, ${formatTime(at)}`;
 }
 

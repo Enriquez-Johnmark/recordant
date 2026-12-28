@@ -10,6 +10,8 @@ export type FoundContact = { id: string; name: string; kind: ContactKind; delete
 export type FoundProject = { id: string; name: string; code: string | null; deleted: boolean };
 export type FoundFolder = { id: string; path: string };
 export type FoundMember = { id: number; name: string; email: string };
+/** What someone is asked for in words, of a request still open (W10.3). */
+export type FoundRequest = { id: string; to: 'contact' | 'project'; record: string; name: string; needed: string; at: string };
 export type FoundComment = { id: string; document: string; title: string; by: string; says: string; at: string };
 export type FoundEntry = ActivityItem & { erasable: boolean };
 
@@ -24,6 +26,7 @@ export type Found = {
     facts: Fact[];
     /** Those that name the person, or that they wrote (W10.6). */
     comments: FoundComment[];
+    requests: FoundRequest[];
     entries: FoundEntry[];
     more_documents: boolean;
     more_facts: boolean;
@@ -44,6 +47,7 @@ export function foundLine(found: Found, projects: { one: string; many: string })
         { count: found.members.length, one: 'member', many: 'members' },
         { count: found.facts.length, one: 'Fact', many: 'Facts' },
         { count: found.comments.length, one: 'comment', many: 'comments' },
+        { count: found.requests.length, one: 'request', many: 'requests' },
         { count: found.entries.length, one: 'log entry', many: 'log entries' },
     ].filter(({ count }) => count > 0).map(({ count, one, many }) => plural(count, one, many));
     const last = parts.pop();

@@ -225,6 +225,10 @@ async fn the_list_of_one_type_is_no_others(app: Application) -> laravel::Result<
     )
     .await
     .assert_redirect_to(format!("/document-types?type={id}"));
+    // Nobody is asked for one any more (W10.3).
+    db::query!("DELETE FROM document_requests WHERE company_id = {a}")
+        .delete()
+        .await?;
     app.delete(format!("/document-types/{waybill}"))
         .acting_as(maria)
         .with_session(in_a(&office))

@@ -498,7 +498,8 @@ pub const TYPE_LIMIT: &str =
 pub const LABEL_TAKEN: &str = "This type already has a field with that label.";
 pub const FIELD_LIMIT: &str = "A Document type can have at most 40 fields.";
 pub const PRESET_KEPT: &str = "A preset is never deleted. Retire it instead.";
-pub const TYPE_IN_USE: &str = "Documents have this type, so it can only be retired.";
+pub const TYPE_IN_USE: &str =
+    "A Document or an open request has this type, so it can only be retired.";
 pub const PRESET_FIELD_KEPT: &str = "A preset's field is never deleted. Retire it instead.";
 pub const FIELD_IN_USE: &str = "Documents have a value for this field, so it can only be retired.";
 pub const ORDER_STALE: &str = "The fields changed meanwhile. Reload the page and try again.";

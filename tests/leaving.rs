@@ -846,6 +846,19 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
     let link = str::ulid();
     for sql in [
         format!(
+            "WITH made AS (INSERT INTO checklists (company_id, id, name, is_for, created_by)
+                 VALUES ('{a}', '{link}', 'Supplier', 'contact', {maria}) RETURNING company_id, id),
+             listed AS (INSERT INTO checklist_types (company_id, checklist_id, document_type_id)
+                 SELECT company_id, id, (SELECT max(id) FROM document_types WHERE company_id = '{a}') FROM made)
+             INSERT INTO record_checklists (company_id, checklist_id, contact_id)
+             SELECT company_id, id, (SELECT max(id) FROM contacts WHERE company_id = '{a}') FROM made"
+        ),
+        format!(
+            "INSERT INTO document_requests (company_id, id, contact_id, document_type_id, asked_of, asked_by)
+             SELECT '{a}', '{link}', max(id), (SELECT max(id) FROM document_types WHERE company_id = '{a}'), {maria}, {maria}
+             FROM contacts WHERE company_id = '{a}'"
+        ),
+        format!(
             "WITH said AS (INSERT INTO comments (company_id, id, document_id, author_id, body)
                  SELECT '{a}', '{link}', max(id), {maria}, 'Is it paid?' FROM documents WHERE company_id = '{a}'
                  RETURNING company_id, id)

@@ -9,9 +9,10 @@ use serde::Serialize;
 
 use super::inbox;
 use super::uploads::Arriving;
+use crate::abilities::{Abilities, Ability};
 use crate::access::{self, Gate, Level, Seen};
 use crate::links::{self, ItsDocuments, LinkType, To};
-use crate::{attaching, document_types};
+use crate::{attaching, checklists, document_types, requests};
 
 #[derive(Serialize)]
 struct Folder {
@@ -76,13 +77,16 @@ pub(super) struct Files {
     /// None for someone who can file nowhere.
     pub attach: Option<Attach>,
     pub arriving: Vec<Arriving>,
+    /// None for someone who may not change it.
+    pub requests: Option<requests::OnRecord>,
+    pub checklist: checklists::OnRecord,
 }
 
 impl Files {
     pub(super) async fn of(
         tx: &mut Transaction<'_>,
         gate: &Gate,
-        user: i64,
+        (user, abilities): (i64, Abilities),
         record: (To, Ulid),
         (document_type, page): (Option<Ulid>, i64),
     ) -> laravel::Result<Self> {
@@ -94,10 +98,18 @@ impl Files {
         if let Some(attach) = &mut attach {
             attach.link_types.retain(|one| one.is_for(record.0));
         }
+        let can_change = attach.is_some() || abilities.has(Ability::Admin);
+        let requests = if can_change {
+            Some(requests::on_record(tx, (user, abilities), record).await?)
+        } else {
+            None
+        };
         Ok(Self {
             documents,
             attach,
             arriving,
+            requests,
+            checklist: checklists::on_record(tx, gate, record, can_change).await?,
         })
     }
 }

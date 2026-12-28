@@ -1,5 +1,5 @@
 // The Notifications page (W10.5, D-228): what others did with the Documents
-// the person took part in and which of their days came near (W10.2, D-229), of
+// the person took part in, what they are asked for (W10.3, D-231) and which of their days came near (W10.2, D-229), of
 // those they can open now. Opening it is reading
 // it, so there is nothing to tick off; "New" stays until the next visit. The
 // empty page says the same whether there is nothing or nothing they may see
@@ -23,7 +23,7 @@ export default function Index({ items, emails, today }: Props) {
         <CompanyLayout>
             <Head title="Notifications" />
             <h1 className="text-2xl font-semibold tracking-tight">Notifications</h1>
-            <p className="mt-1 max-w-prose text-sm text-muted-foreground">What others did with Documents you sent, filed or added a Version to, and when those expire or are to be reviewed. Kept for 90 days.</p>
+            <p className="mt-1 max-w-prose text-sm text-muted-foreground">What others did with Documents you sent, filed or added a Version to, when those expire or are to be reviewed, and what you are asked for. Kept for 90 days.</p>
 
             <output aria-live="polite" className="block">
                 {status && (
@@ -38,7 +38,7 @@ export default function Index({ items, emails, today }: Props) {
                 <section className="mt-6 max-w-3xl rounded-lg border bg-card p-6">
                     <h2 className="text-base font-semibold">Nothing to tell you</h2>
                     <p className="mt-1 max-w-prose text-sm text-muted-foreground">
-                        When someone files a Document you sent, or adds, withdraws or marks a Version of one you took part in, it is listed here. So is one that expires soon.
+                        When someone files a Document you sent, or adds, withdraws or marks a Version of one you took part in, it is listed here. So is one that expires soon, and one someone asks you for.
                     </p>
                 </section>
             ) : (
@@ -46,7 +46,7 @@ export default function Index({ items, emails, today }: Props) {
                     {items.map((item) => (
                         <li key={item.id} className="px-5 py-3.5">
                             <div className="flex items-start justify-between gap-3">
-                                <Link href={`/documents/${item.document}`} className="min-w-0 text-sm font-medium break-words underline-offset-4 hover:underline">{item.title}</Link>
+                                <Link href={item.document ? `/documents/${item.document}` : '/requests'} className="min-w-0 text-sm font-medium break-words underline-offset-4 hover:underline">{item.title}</Link>
                                 {item.new && <Badge>New</Badge>}
                             </div>
                             <p className="mt-0.5 text-sm break-words text-muted-foreground">{happened(item, today)}</p>

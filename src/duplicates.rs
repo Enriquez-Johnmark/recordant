@@ -21,6 +21,7 @@ use crate::access::{self, Level, SameFile};
 use crate::activity::{self, Event};
 use crate::jobs::RemoveFiles;
 use crate::links;
+use crate::requests;
 use crate::storage::{Marks, Storage, Stored};
 
 /// A Document that holds the same file as an Inbox item, for someone who may
@@ -144,6 +145,8 @@ pub async fn use_existing(
         if filed && let Some(link) = links::asked_with(tx, item).await? {
             gate.document(tx, existing, Level::Contribute).await?;
             links::or_there(tx, company, actor, existing, &link).await?;
+            // What was sent for a request is here already (W10.3).
+            requests::filled(tx, company, actor, item, (existing, None)).await?;
         }
         db::query!(
             tx,

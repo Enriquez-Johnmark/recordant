@@ -14,15 +14,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { type Arriving, arrived } from '@/lib/document-page';
 import { standing, totalLine } from '@/lib/folder-list';
 import { formatDay } from '@/lib/format';
+import { type OpenRequest, wanted } from '@/lib/requests';
 import { type Attach, byYear, documentsUrl, firstPlace, type Place, placeProblems, type RecordDocument, type RecordDocuments as List, withType } from '@/lib/record-documents';
 import { startUpload, stopUpload, type Upload } from '@/lib/uploads';
 import type { SharedProps } from '@/types';
 
 /** What a finished check changes on the page. */
-const CHANGED = ['documents', 'arriving'];
+const CHANGED = ['documents', 'arriving', 'requests', 'checklist'];
 const ALL = 'all';
 
-export function RecordDocuments({ path, templates, documents: list, attach, arriving }: {
+export function RecordDocuments({ path, templates, documents: list, attach, arriving, answering, onAnswered }: {
     /** The address of the page. */
     path: string;
     /** The templates, for this Contact or Project (W14.10). */
@@ -31,6 +32,9 @@ export function RecordDocuments({ path, templates, documents: list, attach, arri
     /** None for someone who can file nowhere. */
     attach: Attach | null;
     arriving: Arriving[];
+    /** The request that a file is attached for (W10.3): its form is open. */
+    answering: OpenRequest | null;
+    onAnswered: () => void;
 }) {
     const { can } = usePage<SharedProps>().props.auth;
     const [open, setOpen] = useState(false);
@@ -46,6 +50,7 @@ export function RecordDocuments({ path, templates, documents: list, attach, arri
     function close() {
         setOpen(false);
         setOwn(null);
+        onAnswered();
         button.current?.focus();
     }
 
@@ -61,17 +66,18 @@ export function RecordDocuments({ path, templates, documents: list, attach, arri
                 {attach && (
                     <div className="flex flex-wrap gap-2">
                         {can.download && <Button asChild variant="outline" size="sm"><Link href={templates}><FileText aria-hidden /> From a template</Link></Button>}
-                        <Button ref={button} variant="outline" size="sm" aria-expanded={open} onClick={() => {
-                            setOpen(!open);
+                        <Button ref={button} variant="outline" size="sm" aria-expanded={open || answering !== null} onClick={() => {
+                            setOpen(!open && answering === null);
                             setOwn(null);
+                            onAnswered();
                         }}><Paperclip aria-hidden /> Attach a file</Button>
                     </div>
                 )}
             </div>
 
-            {open && attach && (
+            {(open || answering) && attach && (
                 <section aria-label="Attach a file" className="border-t p-5">
-                    <AttachForm path={path} attach={attach} upload={sending.find(({ key }) => key === own) ?? null} onClose={close} onStart={setOwn} />
+                    <AttachForm key={answering?.id} path={path} attach={attach} request={answering} upload={sending.find(({ key }) => key === own) ?? null} onClose={close} onStart={setOwn} />
                 </section>
             )}
             <OnTheWay sending={sending.filter(({ key }) => key !== own)} arriving={arriving} sent={sent} />
@@ -120,8 +126,8 @@ function Row({ document }: { document: RecordDocument }) {
     );
 }
 
-function AttachForm({ path, attach, upload, onClose, onStart }: { path: string; attach: Attach; upload: Upload | null; onClose: () => void; onStart: (key: string) => void }) {
-    const [place, setPlace] = useState(() => firstPlace(attach));
+function AttachForm({ path, attach, request, upload, onClose, onStart }: { path: string; attach: Attach; request: OpenRequest | null; upload: Upload | null; onClose: () => void; onStart: (key: string) => void }) {
+    const [place, setPlace] = useState(() => (request ? withType(firstPlace(attach), request.type_id, attach) : firstPlace(attach)));
     const [file, setFile] = useState<File | null>(null);
     const [problems, setProblems] = useState<ReturnType<typeof placeProblems>>({});
     const busy = upload !== null && upload.state !== 'failed';
@@ -143,7 +149,7 @@ function AttachForm({ path, attach, upload, onClose, onStart }: { path: string; 
             toFirstWrong();
             return;
         }
-        const key = startUpload(file, path, { url: `${path}/files`, more: place });
+        const key = startUpload(file, path, { url: `${path}/files`, more: request ? { ...place, request: request.id } : place });
         // One that failed, for another place or another file.
         if (upload && upload.key !== key) stopUpload(upload.key);
         onStart(key);
@@ -152,7 +158,7 @@ function AttachForm({ path, attach, upload, onClose, onStart }: { path: string; 
     const chosen = attach.document_types.find((type) => type.id === place.document_type);
     const choice = (name: keyof Place, label: string, hint: string | undefined, options: { id: string; text: string }[], onChoose: (id: string) => void) => (
         <Field id={`attach-${name}`} label={label} error={problems[name]} hint={hint}>
-            <Select value={place[name]} disabled={busy} onValueChange={onChoose}>
+            <Select value={place[name]} disabled={busy || (name === 'document_type' && request !== null)} onValueChange={onChoose}>
                 <SelectTrigger id={`attach-${name}`} className="w-full min-w-0" {...wrong(`attach-${name}`, problems[name], hint !== undefined)}><SelectValue placeholder="Choose one" /></SelectTrigger>
                 <SelectContent>{options.map(({ id, text }) => <SelectItem key={id} value={id}>{text}</SelectItem>)}</SelectContent>
             </Select>
@@ -161,6 +167,7 @@ function AttachForm({ path, attach, upload, onClose, onStart }: { path: string; 
 
     return (
         <form ref={form} onSubmit={submit} noValidate className="grid gap-4 sm:max-w-md">
+            {request && <p className="text-sm">For the request: <strong className="font-medium break-words">{wanted(request)}</strong></p>}
             <Field id="attach-file" label="File" error={problems.file}>
                 <input ref={input} id="attach-file" type="file" disabled={busy} onChange={(event) => {
                     setFile(event.target.files?.[0] ?? null);

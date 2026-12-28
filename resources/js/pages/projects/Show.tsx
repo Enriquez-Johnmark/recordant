@@ -10,6 +10,7 @@ import { MergedPanel, MergeForm } from '@/components/merges';
 import { ProjectForm } from '@/components/project-form';
 import { ProjectStatusLabel, useProjectWord } from '@/components/project-parts';
 import { RecordDocuments } from '@/components/record-documents';
+import { RecordNeeds } from '@/components/record-needs';
 import { Button } from '@/components/ui/button';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { type ActivityPanel, type Arriving, whoName } from '@/lib/document-page';
@@ -18,6 +19,7 @@ import { formatDate, formatDay } from '@/lib/format';
 import type { MergedRecord } from '@/lib/merges';
 import type { Project } from '@/lib/projects';
 import type { Attach, RecordDocuments as List } from '@/lib/record-documents';
+import { answered, type OpenRequest, type RecordChecklist, type Requests } from '@/lib/requests';
 import type { SharedProps } from '@/types';
 
 type Props = {
@@ -31,12 +33,16 @@ type Props = {
     documents: List;
     attach: Attach | null;
     arriving: Arriving[];
+    checklist: RecordChecklist;
+    /** The open ones (W10.3); none for someone who may only look. */
+    requests?: Requests;
     /** None for someone who may only look. */
     activity: ActivityPanel | null;
 };
 
-export default function Show({ project, can_change: canChange, merged, today, documents, attach, arriving, activity }: Props) {
-    const { auth } = usePage<SharedProps>().props;
+export default function Show({ project, can_change: canChange, merged, today, documents, attach, arriving, checklist, requests, activity }: Props) {
+    const { props: { auth }, url } = usePage<SharedProps>();
+    const [answering, setAnswering] = useState<OpenRequest | null>(() => answered(url, requests?.open ?? []));
     const { one, many } = useProjectWord();
     const heading = useRef<HTMLHeadingElement>(null);
     const { open, toggle, close } = useOneOpen<'edit' | 'merge' | 'delete'>(useCallback(() => heading.current, []));
@@ -73,7 +79,10 @@ export default function Show({ project, can_change: canChange, merged, today, do
             <FlashStatus />
 
             <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
-                <RecordDocuments path={`/projects/${project.id}`} templates={`/templates?project=${project.id}`} documents={documents} attach={attach} arriving={arriving} />
+                <div className="grid min-w-0 gap-6">
+                    <RecordDocuments path={`/projects/${project.id}`} templates={`/templates?project=${project.id}`} documents={documents} attach={attach} arriving={arriving} answering={answering} onAnswered={() => setAnswering(null)} />
+                    <RecordNeeds path={`/projects/${project.id}`} checklist={checklist} requests={requests ?? null} attach={attach} answering={answering} onAnswer={setAnswering} />
+                </div>
                 <div className="grid min-w-0 gap-6 lg:row-span-2"><Details project={project} /><MergedPanel kept={kept} merged={merged} canUndo={auth.can.admin} onUndone={() => heading.current?.focus()} /></div>
                 {activity && <EntryPanel page={`/projects/${project.id}`} about={project.id} empty="Nothing has happened to it yet." panel={activity} />}
             </div>

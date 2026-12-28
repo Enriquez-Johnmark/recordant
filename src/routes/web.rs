@@ -3,10 +3,10 @@ use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    account, activity, auth, authenticator, comments, company_export, company_settings, console,
-    contacts, document_types, documents, facts, folders, home, imports, inbox, invitations,
-    line_items, link_types, links, merges, notifications, passkeys, passwords, people,
-    personal_data, projects, reentry, relations, roles, saved_filters, scanning, search,
+    account, activity, auth, authenticator, checklists, comments, company_export, company_settings,
+    console, contacts, document_types, documents, facts, folders, home, imports, inbox,
+    invitations, line_items, link_types, links, merges, notifications, passkeys, passwords, people,
+    personal_data, projects, reentry, relations, requests, roles, saved_filters, scanning, search,
     single_sign_on, switching, templates, trash, uploads, usage, verification, versions,
 };
 use crate::http::middleware::{
@@ -220,6 +220,8 @@ pub fn routes(route: &mut Router) {
                     );
                     route.post("/contacts/{contact}/erase", personal_data::erase_contact);
                     route.post("/contacts/{contact}/files", uploads::start_for_contact);
+                    route.post("/contacts/{contact}/requests", requests::ask_for_contact);
+                    route.post("/contacts/{contact}/checklist", requests::give_contact);
                     route.get("/projects", projects::index);
                     route.post("/projects", projects::store);
                     route.get("/projects/find", projects::find);
@@ -235,6 +237,16 @@ pub fn routes(route: &mut Router) {
                         merges::undo_project,
                     );
                     route.post("/projects/{project}/files", uploads::start_for_project);
+                    route.post("/projects/{project}/requests", requests::ask_for_project);
+                    route.post("/projects/{project}/checklist", requests::give_project);
+                    // What someone is asked for and asked for (W10.3, D-231),
+                    // and the lists of what a Contact or Project should have.
+                    route.get("/requests", requests::index);
+                    route.delete("/requests/{request}", requests::cancel);
+                    route.get("/checklists", checklists::index);
+                    route.post("/checklists", checklists::store);
+                    route.post("/checklists/{checklist}", checklists::update);
+                    route.delete("/checklists/{checklist}", checklists::destroy);
                     // Many files at once (W15.4, D-220). The two that take the
                     // names of 10,000 files take more than a form does.
                     route.get("/imports", imports::index);

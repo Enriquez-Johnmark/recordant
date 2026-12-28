@@ -572,6 +572,77 @@ fn what_happens_to_contacts_is_one_plain_sentence() {
 }
 
 #[test]
+fn what_is_asked_for_and_which_checklists_there_are_is_one_plain_sentence() {
+    let (names, _) = names();
+    let asked =
+        json!({ "request_id": "x", "type": "Permit", "user_id": 1, "due_on": "2027-01-31" });
+    let anytime = json!({ "request_id": "x", "type": "Permit", "user_id": 2, "due_on": null });
+    let list = |name: &str, types: &str| json!({ "name": name, "types": types });
+    for of in ["contact", "project"] {
+        let did = |action: &str, values: &Value| told(&format!("{of}.{action}"), values, &names);
+        for (action, values, sentence) in [
+            (
+                "document_requested",
+                &asked,
+                "asked Jose for its “Permit”, needed by Jan 31, 2027",
+            ),
+            (
+                "document_requested",
+                &anytime,
+                "asked Pia (no longer in the company) for its “Permit”",
+            ),
+            ("document_requested", &Value::Null, "asked for a Document"),
+            (
+                "request_cancelled",
+                &asked,
+                "cancelled the request to Jose for its “Permit”",
+            ),
+            (
+                "request_cancelled",
+                &Value::Null,
+                "cancelled the request for a Document",
+            ),
+        ] {
+            assert_eq!(did(action, values).did, sentence);
+        }
+        let given = json!({ "old": { "checklist": null }, "new": { "checklist": "Supplier" } });
+        let given = did("checklist_changed", &given);
+        assert_eq!(given.did, "changed its checklist");
+        assert_eq!(
+            given.changes,
+            [changed("Checklist", None, Some("Supplier"))]
+        );
+    }
+    assert_eq!(
+        said("document.request_filled", json!({ "request_id": "x" })),
+        "Maria filled a request with it"
+    );
+    let added = json!({ "old": null, "new": list("Supplier", "Permit, Contract") });
+    let added = told("checklist.added", &added, &names);
+    assert_eq!(added.did, "added the checklist “Supplier”");
+    assert_eq!(
+        added.changes,
+        [changed("Document types", None, Some("Permit, Contract"))]
+    );
+    let to = json!({ "old": list("Supplier", "Permit"), "new": list("Vendor", "Permit") });
+    let to = told("checklist.changed", &to, &names);
+    assert_eq!(to.did, "changed the checklist “Supplier”");
+    assert_eq!(
+        to.changes,
+        [changed("Name", Some("Supplier"), Some("Vendor"))]
+    );
+    let gone = json!({ "old": list("Vendor", "Permit"), "new": null });
+    assert_eq!(
+        said("checklist.deleted", gone),
+        "Maria deleted the checklist “Vendor”"
+    );
+    assert_eq!(
+        said("checklist.deleted", Value::Null),
+        "Maria deleted a checklist"
+    );
+}
+
+#[test]
 fn a_folder_the_reader_cannot_open_is_left_out_and_nothing_says_so() {
     let (names, [contracts, finance, hidden]) = names();
     let did = |action: &str, values: Value| told(action, &values, &names).did;

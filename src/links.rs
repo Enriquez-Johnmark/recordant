@@ -55,6 +55,13 @@ pub enum To {
 }
 
 impl To {
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Contact => "contact",
+            Self::Project => "project",
+        }
+    }
+
     /// `record` as a Contact's or as a Project's: an id, or several.
     pub(crate) fn either<T>(self, record: T) -> (Option<T>, Option<T>) {
         match self {

@@ -83,6 +83,7 @@ pub mod fixtures {
 
     use laravel::model::create;
 
+    use crate::links::To;
     use crate::mfa;
     use crate::models::User;
 
@@ -660,6 +661,62 @@ pub mod fixtures {
         Ok(id)
     }
 
+    /// A request for a Document of `document_type` (W10.3), for a Contact or
+    /// a Project, as if `by` had asked `of` for it.
+    ///
+    /// # Errors
+    ///
+    /// Returns the insert's error.
+    pub async fn request(
+        company: Ulid,
+        (to, record): (To, Ulid),
+        (document_type, needed): (Ulid, Option<&str>),
+        (of, by): (i64, i64),
+        due_on: Option<&str>,
+    ) -> laravel::Result<Ulid> {
+        let id = str::ulid();
+        let (contact, project) = to.either(record);
+        db::query!(
+            "INSERT INTO document_requests (company_id, id, contact_id, project_id, document_type_id, needed,
+                                            asked_of, asked_by, due_on)
+             VALUES ({company}, {id}, {contact}, {project}, {document_type}, {needed}, {of}, {by},
+                     {due_on}::text::date)"
+        )
+        .insert()
+        .await?;
+        Ok(id)
+    }
+
+    /// A checklist of Document types (W10.3), for Contacts or Projects.
+    ///
+    /// # Errors
+    ///
+    /// Returns the insert's error.
+    pub async fn checklist(
+        company: Ulid,
+        name: &str,
+        to: To,
+        types: &[Ulid],
+        by: i64,
+    ) -> laravel::Result<Ulid> {
+        let (id, is_for) = (str::ulid(), to.name());
+        db::query!(
+            "INSERT INTO checklists (company_id, id, name, is_for, created_by)
+             VALUES ({company}, {id}, {name}, {is_for}, {by})"
+        )
+        .insert()
+        .await?;
+        for one in types {
+            db::query!(
+                "INSERT INTO checklist_types (company_id, checklist_id, document_type_id)
+                 VALUES ({company}, {id}, {one})"
+            )
+            .insert()
+            .await?;
+        }
+        Ok(id)
+    }
+
     /// Move a Version to `state` (`official`, `superseded` through marking
     /// another, `withdrawn` with a reason), through the database's own moves
     /// (W2.2): marking one Official supersedes the Document's current one.
@@ -692,6 +749,7 @@ pub mod look_alike {
     use laravel::str::{self, Ulid};
 
     use super::fixtures;
+    use crate::links::To;
     use crate::models::User;
 
     /// One company's side of the pair.
@@ -727,6 +785,10 @@ pub mod look_alike {
         pub projects: Vec<Ulid>,
         /// The export the shared person made two days ago (W9.6).
         pub export: Ulid,
+        /// The shared person asks the colleague for a Waybill for the
+        /// renovation (W10.3), which has a checklist with that type.
+        pub request: Ulid,
+        pub checklist: Ulid,
     }
 
     impl Side {
@@ -743,7 +805,7 @@ pub mod look_alike {
                 .chain(&self.filters)
                 .chain(&self.contacts)
                 .chain(&self.projects)
-                .chain(std::iter::once(&self.export))
+                .chain([&self.export, &self.request, &self.checklist])
                 .copied()
                 .collect()
         }
@@ -889,6 +951,19 @@ pub mod look_alike {
         .insert()
         .await?;
 
+        let to = (To::Project, renovation);
+        let waybills = (waybill, Some("Signed by the driver"));
+        let request =
+            fixtures::request(company, to, waybills, (colleague.id, both.id), None).await?;
+        let checklist =
+            fixtures::checklist(company, "Works", To::Project, &[waybill], both.id).await?;
+        db::query!(
+            "INSERT INTO record_checklists (company_id, checklist_id, project_id)
+             VALUES ({company}, {checklist}, {renovation})"
+        )
+        .insert()
+        .await?;
+
         Ok(Side {
             company,
             name,
@@ -904,6 +979,8 @@ pub mod look_alike {
             contacts,
             projects: vec![renovation, audit],
             export,
+            request,
+            checklist,
         })
     }
 }

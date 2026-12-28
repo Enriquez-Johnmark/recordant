@@ -342,6 +342,10 @@ async fn someone_who_left_is_not_named(_app: Application) -> laravel::Result<()>
     let (lease, ..) = lease(&office);
     let added = fixtures::version(a, lease, office.jose.id).await?;
     versions::label(a, office.jose.id, added, labelled("Rev C")).await?;
+    // Nor is he asked for a Document any more (W10.3).
+    db::query!("DELETE FROM document_requests WHERE company_id = {a}")
+        .delete()
+        .await?;
     db::query!("DELETE FROM folder_grants WHERE company_id = {a} AND user_id = {office.jose.id}")
         .delete()
         .await?;

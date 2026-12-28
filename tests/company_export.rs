@@ -479,6 +479,9 @@ async fn every_list_is_exact_and_holds_nothing_of_another_company(
          UNION ALL SELECT 'document_type_facts', count(*) FROM document_type_facts WHERE company_id = {a}
          UNION ALL SELECT 'document_type_fields', count(*) FROM document_type_fields WHERE company_id = {a}
          UNION ALL SELECT 'sensitivity_folders', count(*) FROM sensitivity_folders WHERE company_id = {a}
+         UNION ALL SELECT 'checklists', count(*) FROM checklists WHERE company_id = {a}
+         UNION ALL SELECT 'record_checklists', count(*) FROM record_checklists WHERE company_id = {a}
+         UNION ALL SELECT 'document_requests', count(*) FROM document_requests WHERE company_id = {a}
          UNION ALL SELECT 'contacts', count(*) FROM contacts WHERE company_id = {a}
          UNION ALL SELECT 'projects', count(*) FROM projects WHERE company_id = {a}
          UNION ALL SELECT 'link_types', count(*) FROM link_types WHERE company_id = {a}
@@ -488,7 +491,7 @@ async fn every_list_is_exact_and_holds_nothing_of_another_company(
     )
     .select()
     .await?;
-    assert_eq!(counts.len(), 14);
+    assert_eq!(counts.len(), 17);
     for row in &counts {
         let (name, expected): (String, i64) = (row.try_get("list")?, row.try_get("rows")?);
         let rows = list(folder, &name);
@@ -602,6 +605,11 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ("facts", &["words", "source_version_id", "source_page"]),
     // Whom one mentions is with the comment.
     ("comments", &["words"]),
+    // The last reminder of one that is open is with nobody but us (W10.3).
+    ("document_requests", &["reminded_days", "words"]),
+    // With its checklist, whose kind says which records can have it.
+    ("checklist_types", &["checklist_id", "document_type_id"]),
+    ("record_checklists", &["is_for"]),
     ("comment_mentions", &["*"]),
     // How much we read for it, which is on its settings page (D-097).
     ("pages_read", &["*"]),

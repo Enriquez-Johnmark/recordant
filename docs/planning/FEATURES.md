@@ -245,8 +245,8 @@ Everything Recordant will do, from the first line of code to the final product, 
 |---|---|---|---|
 | F10.1 | Approval chains | Approval steps before "mark official", formal rejection, urgent bypass with a reason | D-014, D-037 |
 | F10.2 | Reminders | Review dates and expiry reminders (permits, contracts, licences) by email and in the app. **Built** | D-014, D-021 |
-| F10.3 | Document requests | A placeholder with an assignee, due date and reminders, filled by an upload | D-022 |
-| F10.4 | Missing-documents checklist | Per Contact or Project, from a list of required Document types | D-120 |
+| F10.3 | Document requests | A placeholder with an assignee, due date and reminders, filled by an upload | **Built** |
+| F10.4 | Missing-documents checklist | Per Contact or Project, from a list of required Document types | **Built** |
 | F10.5 | Scan-to-email | A per-company address, approved senders only, DMARC failures held, about 35 MB per message; after the copier check | D-015, D-094 |
 | F10.6 | Notifications | An in-app notification centre and email digests. **Built** | **New** |
 | F10.7 | Comments and mentions | Comments on a Document, with @mentions; logged | **Built** |

@@ -36,6 +36,7 @@ use serde_json::{Value, json};
 use crate::abilities::{Abilities, Ability};
 use crate::access::Level;
 use crate::activity_words::{self, Kind, Names, Telling, Told};
+use crate::checklists::Checklist;
 use crate::facts::{Did as FactDid, Said};
 use crate::fixity::Outcome;
 use crate::links::To;
@@ -201,6 +202,42 @@ pub enum Event<'a> {
     /// It was taken out of the Inbox without being filed, because the same
     /// file was in Recordant already (W3.8, D-194).
     InboxItemPutAside { document: Ulid },
+    /// `asked_of` is asked for a Document of a type for a Contact or a
+    /// Project (W10.3, D-231). What is needed in words is with the request,
+    /// and not here.
+    DocumentRequested {
+        request: Ulid,
+        to: To,
+        record: Ulid,
+        type_name: &'a str,
+        asked_of: i64,
+        due_on: Option<Date>,
+    },
+    RequestCancelled {
+        request: Ulid,
+        to: To,
+        record: Ulid,
+        type_name: &'a str,
+        asked_of: i64,
+    },
+    /// `document` is what `asked_by` had asked for.
+    RequestFilled {
+        request: Ulid,
+        document: Ulid,
+        asked_by: i64,
+    },
+    /// A checklist was added, changed or deleted (W10.3).
+    ChecklistChanged {
+        old: Option<&'a Checklist>,
+        new: Option<&'a Checklist>,
+    },
+    /// A Contact or a Project got another checklist, or none.
+    ChecklistGiven {
+        to: To,
+        record: Ulid,
+        old: Option<&'a str>,
+        new: Option<&'a str>,
+    },
     /// Someone commented on `document` (W10.6, D-230). What they wrote is
     /// with the Document, and not here.
     Commented { document: Ulid, comment: Ulid },
@@ -829,6 +866,77 @@ impl Event<'_> {
                 "document",
                 Some(*document),
                 json!({ "why": "same_file" }),
+            ),
+            Self::DocumentRequested {
+                request,
+                to,
+                record,
+                type_name,
+                asked_of,
+                due_on,
+            } => (
+                match to {
+                    To::Contact => "contact.document_requested",
+                    To::Project => "project.document_requested",
+                },
+                to.name(),
+                Some(*record),
+                json!({ "request_id": request, "type": type_name, "user_id": asked_of, "due_on": due_on }),
+            ),
+            Self::RequestCancelled {
+                request,
+                to,
+                record,
+                type_name,
+                asked_of,
+            } => (
+                match to {
+                    To::Contact => "contact.request_cancelled",
+                    To::Project => "project.request_cancelled",
+                },
+                to.name(),
+                Some(*record),
+                json!({ "request_id": request, "type": type_name, "user_id": asked_of }),
+            ),
+            Self::RequestFilled {
+                request,
+                document,
+                asked_by: _,
+            } => (
+                "document.request_filled",
+                "document",
+                Some(*document),
+                json!({ "request_id": request }),
+            ),
+            Self::ChecklistChanged { old, new } => {
+                let types = |list: &Checklist| {
+                    let names: Vec<_> = list.types.iter().map(|one| one.name.as_str()).collect();
+                    json!({ "name": list.name, "types": names.join(", ") })
+                };
+                (
+                    match (old, new) {
+                        (None, _) => "checklist.added",
+                        (_, None) => "checklist.deleted",
+                        _ => "checklist.changed",
+                    },
+                    "checklist",
+                    old.or(*new).map(|list| list.id),
+                    json!({ "old": old.map(types), "new": new.map(types) }),
+                )
+            }
+            Self::ChecklistGiven {
+                to,
+                record,
+                old,
+                new,
+            } => (
+                match to {
+                    To::Contact => "contact.checklist_changed",
+                    To::Project => "project.checklist_changed",
+                },
+                to.name(),
+                Some(*record),
+                json!({ "old": { "checklist": old }, "new": { "checklist": new } }),
             ),
             Self::Commented { document, comment } => (
                 "document.commented",
@@ -2751,6 +2859,9 @@ pub async fn of_record(
          WHERE l.subject_id = {id} AND l.subject_type = {subject}
            -- Who looked at what is for admins (D-053).
            AND l.action <> 'facts.viewed'
+           -- One that was asked for and is not open any more would say that
+           -- a Document exists (D-231).
+           AND l.action NOT LIKE '%.document_requested' AND l.action NOT LIKE '%.request_cancelled'
          ORDER BY l.occurred_at DESC, c.position DESC, l.id DESC
          LIMIT {limit}"
     )

@@ -34,7 +34,7 @@ use crate::ledger::{self, Item};
 use crate::reentry::Reentered;
 use crate::search::{self, Postgres};
 use crate::trash::{self, Again, Category};
-use crate::{comments, contacts, csv, exports, facts, projects, tenancy};
+use crate::{comments, contacts, csv, exports, facts, projects, requests, tenancy};
 
 /// The most ways to write one person that a report looks for.
 pub const MOST_NAMES: usize = 5;
@@ -124,6 +124,8 @@ pub struct Found {
     pub facts: Vec<facts::Fact>,
     /// What people said of Documents (W10.6, D-230).
     pub comments: Vec<comments::Naming>,
+    /// What someone is asked for in words, of requests still open (W10.3).
+    pub requests: Vec<requests::Naming>,
     pub entries: Vec<Told>,
     /// There are more Documents, Facts, comments or entries than a report
     /// holds.
@@ -198,6 +200,7 @@ async fn found(
         more_facts,
         comments,
         more_comments,
+        requests: requests::naming(tx, &naming, MOST).await?,
         entries,
         more_entries,
     })
@@ -399,6 +402,9 @@ fn written(found: Found, project: &str) -> String {
     for one in found.comments {
         let said = format!("{}: {}", one.by, one.says);
         add("Comment", one.title, String::new(), said);
+    }
+    for one in found.requests {
+        add("Request", one.name, String::new(), one.needed);
     }
     for one in found.trash {
         let details = one

@@ -198,7 +198,7 @@ impl Paper {
 /// # Errors
 ///
 /// Returns an error when the time zone is not known.
-pub(crate) fn today() -> laravel::Result<Date> {
+pub fn today() -> laravel::Result<Date> {
     Ok(laravel::now().in_tz("Asia/Manila")?.date())
 }
 

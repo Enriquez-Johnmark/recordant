@@ -6,7 +6,7 @@ use laravel::console::command;
 use laravel::db;
 
 use crate::notifications::{self, Emails};
-use crate::{details, reminders};
+use crate::{details, reminders, requests};
 
 /// Send the emails about new notifications.
 #[command("notifications:send")]
@@ -30,6 +30,9 @@ pub async fn send(
         // One company's trouble keeps no other from being reminded; its own
         // are made up for the next morning.
         if let Err(error) = reminders::send(company, today).await {
+            laravel::report(error);
+        }
+        if let Err(error) = requests::remind(company, today).await {
             laravel::report(error);
         }
     }

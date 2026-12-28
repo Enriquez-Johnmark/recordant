@@ -327,6 +327,14 @@ _Avoid_: Note, remark, message, annotation
 A person's name after an @ in a Comment, which tells them of it. It gives nobody access (D-230).
 _Avoid_: Tag, ping
 
+**Request**:
+Asking a colleague to attach a Document of one type to a Contact or a Project, with a day it is needed by if there is one. It gives nobody access, and is filled when the file attached for it is filed (D-231).
+_Avoid_: Task, to-do, ticket
+
+**Checklist**:
+The Document types a Contact or a Project should have, kept by a company admin. What is missing is counted for whoever looks (D-231).
+_Avoid_: Template, requirements, compliance status
+
 **Review date**:
 The day someone should look at a Document again. It says nothing about whether the Document still holds, which is the **expiry date**.
 _Avoid_: Due date, reminder date

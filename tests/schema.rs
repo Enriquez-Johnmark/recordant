@@ -278,6 +278,10 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("alerts", "DELETE,INSERT,SELECT"),
         ("cache", rw),
         ("cache_locks", rw),
+        // A list keeps what it is for, so it is written through columns
+        // (W10.3, D-231).
+        ("checklist_types", "DELETE,INSERT,SELECT"),
+        ("checklists", "DELETE,SELECT"),
         // What was said never changes, and goes through a function (W10.6).
         ("comment_mentions", "INSERT,SELECT"),
         ("comments", "SELECT"),
@@ -293,6 +297,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("document_links", "DELETE,INSERT,SELECT"),
         // Added and removed, never changed (W9.2, D-166).
         ("document_relations", "DELETE,INSERT,SELECT"),
+        // Who asked whom for what never changes (W10.3).
+        ("document_requests", "SELECT"),
         // What a type usually says (W14.13): a type's own is never moved to
         // another, so it is written through columns too.
         ("document_type_facts", "DELETE,SELECT"),
@@ -338,6 +344,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("passkeys", rw),
         // Projects are marked deleted, as Contacts are (W6.2, D-164).
         ("projects", "INSERT,SELECT"),
+        // Which checklist a Contact or a Project has (W10.3).
+        ("record_checklists", "DELETE,SELECT"),
         ("recovery_codes", rw),
         // What was reminded of; the day alone moves on (W10.2).
         ("reminders", "INSERT,SELECT"),
@@ -400,6 +408,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge activity_log: DELETE,SELECT".to_owned(),
         // Blanks a payload on a client's instruction (D-061, D-147).
         "recordant_purge activity_payloads: DELETE,SELECT,UPDATE".to_owned(),
+        "recordant_purge checklist_types: DELETE,SELECT".to_owned(),
+        "recordant_purge checklists: DELETE,SELECT".to_owned(),
         "recordant_purge comment_mentions: DELETE,SELECT".to_owned(),
         "recordant_purge comments: DELETE,SELECT".to_owned(),
         "recordant_purge company_exports: DELETE,SELECT".to_owned(),
@@ -409,6 +419,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge derived_files: DELETE,SELECT".to_owned(),
         "recordant_purge document_links: DELETE,SELECT".to_owned(),
         "recordant_purge document_relations: DELETE,SELECT".to_owned(),
+        "recordant_purge document_requests: DELETE,SELECT".to_owned(),
         "recordant_purge document_type_facts: DELETE,SELECT".to_owned(),
         "recordant_purge document_type_fields: DELETE,SELECT".to_owned(),
         "recordant_purge document_type_folders: DELETE,SELECT".to_owned(),
@@ -434,6 +445,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge page_texts: SELECT".to_owned(),
         "recordant_purge pages_read: DELETE,SELECT".to_owned(),
         "recordant_purge projects: DELETE,SELECT".to_owned(),
+        "recordant_purge record_checklists: DELETE,SELECT".to_owned(),
         "recordant_purge reminders: DELETE,SELECT".to_owned(),
         "recordant_purge roles: DELETE,SELECT".to_owned(),
         "recordant_purge saved_filters: DELETE,SELECT".to_owned(),
@@ -1170,6 +1182,9 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             // Of `company_id` alone, which the policy keeps as it is: the
             // right to hold the row until the commit (D-176).
             "contacts UPDATE: company_id",
+            // What a file was asked for with, once it is filed (W10.3).
+            "document_requests SELECT: asked_by,company_id,document_type_id,id,state",
+            "document_requests UPDATE: document_id,ended_at,ended_by,needed,state",
             "document_types UPDATE: company_id",
             "documents INSERT: company_id,created_by,id,title",
             // Who took part in it, to tell them of a new Version (W10.5).
@@ -1184,7 +1199,7 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "imports UPDATE: ended_at",
             "link_types UPDATE: company_id",
             "memberships SELECT: company_id,deactivated_at,role_id,user_id",
-            "notifications INSERT: actor_id,company_id,document_id,id,kind,user_id,version_id",
+            "notifications INSERT: actor_id,company_id,document_id,id,kind,request_id,user_id,version_id",
             // Text read again takes the place of the old; it reads none (W4.3).
             "page_texts SELECT: company_id,page,read_from,version_id",
             "page_texts UPDATE: body,read_from,sure",

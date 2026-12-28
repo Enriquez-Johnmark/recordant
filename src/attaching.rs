@@ -23,6 +23,7 @@ use crate::document_types::{self, DocumentType};
 use crate::duplicates;
 use crate::imports::{self, Typed};
 use crate::links::{self, Chosen, To};
+use crate::requests;
 use crate::sensitivity::{self, Choice, NOT_A_CHOICE};
 use crate::templates::Making;
 use crate::tenancy;
@@ -38,6 +39,8 @@ pub struct Place {
     pub folder: Option<Ulid>,
     /// None for a file of an import (W15.4), which is filed without one.
     pub link: Option<Chosen>,
+    /// The request it is sent for (W10.3).
+    pub request: Option<Ulid>,
 }
 
 /// A place that fits, held until the transaction ends.
@@ -94,10 +97,34 @@ async fn fit(
 ///
 /// Returns a form error for what does not fit, or the database's error.
 pub async fn check(tx: &mut Transaction<'_>, user: i64, place: &Place) -> laravel::Result<()> {
-    if let Err((field, message)) = fit(tx, user, place).await? {
-        let mut errors = InvalidInput::new();
-        errors.add(field.to_owned(), message.to_owned());
-        return Err(errors.into());
+    match fit(tx, user, place).await? {
+        Err((field, message)) => {
+            let mut errors = InvalidInput::new();
+            errors.add(field.to_owned(), message.to_owned());
+            Err(errors.into())
+        }
+        Ok(fit) => match place.request {
+            Some(request) => fits_request(tx, request, &fit, place).await,
+            None => Ok(()),
+        },
+    }
+}
+
+/// Refuse a file that `request` does not ask for.
+async fn fits_request(
+    tx: &mut Transaction<'_>,
+    request: Ulid,
+    fit: &Fit,
+    place: &Place,
+) -> laravel::Result<()> {
+    let fits = match (&place.link, fit.link) {
+        (Some(link), Some((_, record))) => {
+            requests::fitting(tx, request, (link.to, record), fit.document_type.id).await?
+        }
+        _ => Err(requests::ENDED),
+    };
+    if let Err(message) = fits {
+        invalid!(document_type => message);
     }
     Ok(())
 }
@@ -122,6 +149,9 @@ pub async fn keep(
             return Err(errors.into());
         }
     };
+    if let Some(request) = place.request {
+        fits_request(tx, request, &fit, place).await?;
+    }
     let (link_type, record) = fit.link.unzip();
     let (contact, project) = match (&place.link, record) {
         (Some(link), Some(record)) => link.to.either(record),
@@ -130,9 +160,9 @@ pub async fn keep(
     db::query!(
         tx,
         "INSERT INTO upload_attachments (company_id, upload_id, document_type_id, folder_id,
-                                         link_type_id, contact_id, project_id)
+                                         link_type_id, contact_id, project_id, request_id)
          VALUES ({company}, {upload}, {fit.document_type.id}, {fit.folder}, {link_type},
-                 {contact}, {project})"
+                 {contact}, {project}, {place.request})"
     )
     .insert()
     .await?;
@@ -193,6 +223,8 @@ pub(crate) async fn file(
                 .map(|record| record.to_string()),
             link_type: Some(link_type.to_string()),
         }),
+        // Filled below if it is still open: the file is filed all the same.
+        request: None,
     };
     let Ok(fit) = fit(tx, user, &place).await? else {
         return Ok(false);
@@ -258,6 +290,14 @@ pub(crate) async fn file(
     if let Some(link) = place.link {
         links::while_filing(tx, company, user, document, &[link]).await?;
     }
+    requests::filled(
+        tx,
+        company,
+        user,
+        document,
+        (document, Some(document_type.id)),
+    )
+    .await?;
     // What was typed is in the Document now, and nowhere else.
     db::query!(
         tx,

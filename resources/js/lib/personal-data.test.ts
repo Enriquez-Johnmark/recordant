@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { erasable, type Found, foundLine, type FoundEntry, moreLine, reportRefusal } from './personal-data.ts';
 
-const nothing: Found = { documents: [], trash: [], contacts: [], projects: [], folders: [], members: [], facts: [], comments: [], entries: [], more_documents: false, more_facts: false, more_comments: false, more_entries: false };
+const nothing: Found = { documents: [], trash: [], contacts: [], projects: [], folders: [], members: [], facts: [], comments: [], requests: [], entries: [], more_documents: false, more_facts: false, more_comments: false, more_entries: false };
 const some = (length: number) => Array.from({ length }, () => ({}));
 const matters = { one: 'Matter', many: 'Matters' };
 const entry = (id: string, can: boolean) => ({ id, erasable: can }) as FoundEntry;

@@ -46,10 +46,19 @@ pub enum Kind {
     Commented,
     /// Someone mentioned them in a comment (W10.6).
     Mentioned,
+    /// They are asked for a Document (W10.3).
+    Requested,
+    /// The day comes that it is needed by.
+    RequestDue,
+    /// What they asked for was filed.
+    RequestFilled,
 }
 
 impl Kind {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 11] = [
+        Self::Requested,
+        Self::RequestDue,
+        Self::RequestFilled,
         Self::Mentioned,
         Self::Commented,
         Self::Expiry,
@@ -70,6 +79,9 @@ impl Kind {
             Self::Review => "review",
             Self::Commented => "commented",
             Self::Mentioned => "mentioned",
+            Self::Requested => "requested",
+            Self::RequestDue => "request_due",
+            Self::RequestFilled => "request_filled",
         }
     }
 
@@ -90,6 +102,12 @@ impl Kind {
             (Self::Commented, _) => format!("There are {many} new comments"),
             (Self::Mentioned, 1) => "You were mentioned in 1 comment".to_owned(),
             (Self::Mentioned, _) => format!("You were mentioned in {many} comments"),
+            (Self::Requested, 1) => "You are asked for 1 Document".to_owned(),
+            (Self::Requested, _) => format!("You are asked for {many} Documents"),
+            (Self::RequestDue, 1) => "1 Document you are asked for is due".to_owned(),
+            (Self::RequestDue, _) => format!("{many} Documents you are asked for are due"),
+            (Self::RequestFilled, 1) => "1 Document you asked for was filed".to_owned(),
+            (Self::RequestFilled, _) => format!("{many} Documents you asked for were filed"),
             (Self::Review, 1) => "1 Document is due for review".to_owned(),
             (Self::Review, _) => format!("{many} Documents are due for review"),
         }
@@ -138,6 +156,17 @@ pub(crate) async fn tell(
         Event::Commented { document, comment } => {
             return tell_of_comment(tx, company, actor, *document, *comment).await;
         }
+        Event::DocumentRequested {
+            request, asked_of, ..
+        } => {
+            return tell_of_request(tx, company, actor, Kind::Requested, *request, *asked_of).await;
+        }
+        Event::RequestFilled {
+            request, asked_by, ..
+        } => {
+            return tell_of_request(tx, company, actor, Kind::RequestFilled, *request, *asked_by)
+                .await;
+        }
         _ => return Ok(()),
     };
     let kind = kind.name();
@@ -177,6 +206,58 @@ async fn tell_of_comment(
         .insert()
         .await?;
     }
+    Ok(())
+}
+
+async fn tell_of_request(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    actor: Option<i64>,
+    kind: Kind,
+    request: Ulid,
+    person: i64,
+) -> laravel::Result<()> {
+    if actor == Some(person) {
+        return Ok(());
+    }
+    let (id, kind) = (str::ulid(), kind.name());
+    db::query!(
+        tx,
+        "INSERT INTO notifications (company_id, id, user_id, kind, request_id, actor_id)
+         VALUES ({company}, {id}, {person}, {kind}, {request}, {actor})"
+    )
+    .insert()
+    .await?;
+    Ok(())
+}
+
+/// Remind `person` of `day`, by which they are asked for `request` (W10.3,
+/// D-231). An earlier reminder of it makes room.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn remind_of_request(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    request: Ulid,
+    person: i64,
+    day: Date,
+) -> laravel::Result<()> {
+    let (id, kind) = (str::ulid(), Kind::RequestDue.name());
+    db::query!(
+        tx,
+        "DELETE FROM notifications WHERE request_id = {request} AND kind = {kind}"
+    )
+    .delete()
+    .await?;
+    db::query!(
+        tx,
+        "INSERT INTO notifications (company_id, id, user_id, kind, request_id, day)
+         VALUES ({company}, {id}, {person}, {kind}, {request}, {day})"
+    )
+    .insert()
+    .await?;
     Ok(())
 }
 
@@ -230,8 +311,13 @@ pub struct Notification {
     pub id: Ulid,
     pub kind: Kind,
     pub by: Who,
-    pub document: Ulid,
+    /// The Document it leads to; none for a request that is open, or that a
+    /// Document filled which they cannot open.
+    pub document: Option<Ulid>,
+    /// The Document's title, or what is asked for.
     pub title: String,
+    /// The Contact or Project a request is for.
+    pub about: Option<String>,
     /// The number of the Version it is about.
     pub number: Option<i32>,
     /// The day it reminds of.

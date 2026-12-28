@@ -73,6 +73,11 @@ facts, fact_sources   What your people recorded that a Document says of a
 link_types, document_links
                       Which Document belongs to which Contact or Project,
                       and how.
+checklists            The Document types a Contact or a Project should have.
+record_checklists     Which Contact or Project has which of them.
+document_requests     Who was asked for which Document, by when, and what
+                      filled it. What was needed in words is kept only while
+                      a request is open.
 comments              What people said of each Document, and in mentions the
                       people it names. One with a time in deleted_at was
                       deleted, with its words.

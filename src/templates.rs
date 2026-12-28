@@ -238,6 +238,7 @@ pub async fn start(
         document_type: wanted.document_type,
         folder: wanted.folder,
         link: Some(link),
+        request: None,
     };
     attaching::check(tx, user, &place).await?;
 

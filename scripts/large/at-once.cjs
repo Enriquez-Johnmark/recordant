@@ -11,7 +11,7 @@
 // changes. Names of races as arguments run those alone.
 const { chromium } = require('playwright');
 const crypto = require('crypto');
-const { ask, base, id, signIn } = require('./support.cjs');
+const { ask, base, id, later, signIn } = require('./support.cjs');
 
 const company = id('CM', 1, 0);
 const admins = [1, 6, 7];
@@ -408,14 +408,61 @@ async function session(browser, email) {
       }
       return [answers, { 'one of them deleted it': once && answers.filter(({ status }) => status === 302).length === 6 }];
     },
+    async 'a request filled and cancelled at once'() {
+      const answers = [];
+      let once = true;
+      const contact = id('CN', 13);
+      for (const item of ask(`SELECT id FROM documents WHERE company_id = '${company}' AND status = 'inbox' AND put_aside_at IS NULL LIMIT 6`).split('\n')) {
+        const chosen = ask(`SELECT id FROM document_types WHERE company_id = '${company}' AND preset_key = 'contract'`);
+        const needed = some();
+        await done(at[0]('POST', `/contacts/${contact}/requests`, { document_type: chosen, person: people[1], needed }));
+        const request = ask(`SELECT id FROM document_requests WHERE company_id = '${company}' AND needed = '${needed}'`);
+        ask(`INSERT INTO upload_attachments (company_id, upload_id, request_id) SELECT company_id, id, '${request}' FROM uploads WHERE document_id = '${item}'
+          ON CONFLICT (company_id, upload_id) DO UPDATE SET request_id = excluded.request_id`);
+        answers.push(...await Promise.all([
+          at[0]('POST', `/inbox/${item}/file`, { document_type: chosen, file_as: 'official', title: some(), folder: general }),
+          at[1]('DELETE', `/requests/${request}`),
+          at[2]('DELETE', `/requests/${request}`),
+        ]));
+        const filled = logged('document.request_filled', item);
+        const cancelled = count(`activity_log l JOIN activity_payloads p ON p.entry_id = l.id WHERE l.company_id = '${company}' AND l.action = 'contact.request_cancelled' AND p.payload->>'request_id' = '${request}'`);
+        once &&= filled + cancelled === 1 && count(`document_requests WHERE id = '${request}' AND state = '${filled ? 'filled' : 'cancelled'}'`) === 1;
+      }
+      return [answers, { 'it ends once, as the log says': once }];
+    },
+    async 'a checklist changed, given and deleted at once'() {
+      const answers = [];
+      const [one, two] = ask(`SELECT id FROM document_types WHERE company_id = '${company}' AND retired_at IS NULL ORDER BY id LIMIT 2`).split('\n');
+      const project = id('PR', 13);
+      let whole = true;
+      for (let round = 0; round < 6; round++) {
+        const name = some();
+        answers.push(...await nine((send) => send('POST', '/checklists', { name, is_for: 'project', types: [one] })));
+        whole &&= count(`checklists WHERE company_id = '${company}' AND name = '${name}'`) === 1;
+        const list = ask(`SELECT id FROM checklists WHERE company_id = '${company}' AND name = '${name}'`);
+        answers.push(...await nine((send, i) => [
+          () => send('POST', `/checklists/${list}`, { name, types: [two] }),
+          () => send('POST', `/projects/${project}/checklist`, { checklist: list }),
+          () => send('DELETE', `/checklists/${list}`),
+        ][i % 3]()));
+        whole &&= count(`record_checklists WHERE company_id = '${company}' AND project_id = '${project}'`) <= 1 && count(`checklists WHERE id = '${list}'`) === 0;
+      }
+      return [answers, { 'one has the name, and a deleted one is nowhere': whole }];
+    },
     async 'someone who opens their notifications while they are sent'() {
       const answers = [];
-      for (let round = 0; round < 12; round++) {
-        // The newest last, so that the page and the emails come to them from two sides.
+      for (let round = 0; round < 3; round++) {
+        await done(at[0]('POST', '/notifications/emails', { emails: 'never' }));
+        // The page comes to them by their ids, and the emails as they lie: from two sides. Someone
+        // holds the one in the middle until both stand before it.
+        const lie = (n) => `01KDNW${String(n).padStart(20, '0')}`;
         ask(`DELETE FROM notifications WHERE company_id = '${company}' AND user_id = ${people[0]};
-          INSERT INTO notifications (company_id, id, user_id, kind, document_id, actor_id, created_at)
-          SELECT '${company}', '01KDNW' || lpad(n::text, 20, '0'), ${people[0]}, 'filed', '${id('DC', 1)}', ${people[1]}, now() - n * interval '1 minute' FROM generate_series(1, 20000) n`);
-        answers.push(...await Promise.all(Array.from({ length: 6 }, (_, i) => (i % 2 ? at[0]('GET', '/notifications') : at[0]('POST', '/notifications/emails', { emails: ['daily', 'at_once', 'never'][i / 2] })))));
+          INSERT INTO notifications (company_id, id, user_id, kind, document_id, actor_id)
+          SELECT '${company}', '01KDNW' || lpad(n::text, 20, '0'), ${people[0]}, 'filed', '${id('DC', 1)}', ${people[1]} FROM generate_series(90, 1, -1) n`);
+        const held = later(`BEGIN; SELECT 1 FROM notifications WHERE company_id = '${company}' AND id = '${lie(45)}' FOR UPDATE; SELECT pg_sleep(1.5); COMMIT`);
+        await new Promise((go) => { setTimeout(go, 500); });
+        answers.push(...await Promise.all([at[0]('GET', '/notifications'), at[0]('POST', '/notifications/emails', { emails: 'at_once' })]));
+        await held;
       }
       return [answers, {}];
     },

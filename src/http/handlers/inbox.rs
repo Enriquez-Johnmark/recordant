@@ -30,7 +30,7 @@ use crate::links::{self, Chosen, To};
 use crate::models::User;
 use crate::sensitivity::{self, Sensitivity};
 use crate::versions::{self, Labels};
-use crate::{document_types, merges, reading, tenancy};
+use crate::{document_types, merges, reading, requests, tenancy};
 
 /// What a Folder the person cannot file into is told: the same whether it
 /// exists or not.
@@ -523,6 +523,15 @@ pub async fn file(
                 versions::file_as_official(tx, company, user.id, document).await?;
             }
             links::while_filing(tx, company, user.id, document, &form.links).await?;
+            // It may have been sent for a request (W10.3).
+            requests::filled(
+                tx,
+                company,
+                user.id,
+                document,
+                (document, Some(document_type.id)),
+            )
+            .await?;
             duplicates::tell(tx, company, user.id, document).await?;
         }
         Ok(if filed == 1 {

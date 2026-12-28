@@ -1,9 +1,12 @@
 // What the scripts of the large database share (Q5, D-174, D-176).
-const { execFileSync } = require('child_process');
+const { execFile, execFileSync } = require('child_process');
 const crypto = require('crypto');
+const { promisify } = require('util');
 
 const base = `http://127.0.0.1:${process.env.LARGE_WEB_PORT}`;
 const ask = (query) => execFileSync(process.env.LARGE_PSQL, [process.env.LARGE_ADMIN, '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-c', query]).toString().trim();
+/** The same, for what others must meet on its way. */
+const later = (query) => promisify(execFile)(process.env.LARGE_PSQL, [process.env.LARGE_ADMIN, '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-c', query]);
 /** The id scripts/large/data.sql gave record `n` of a kind. */
 const id = (kind, n, company = 1) => `01KC${kind}${String(company * 1e9 + n).padStart(20, '0')}`;
 
@@ -33,4 +36,4 @@ async function signIn(browser, email) {
   return page.context();
 }
 
-module.exports = { ask, base, id, signIn };
+module.exports = { ask, base, id, later, signIn };

@@ -285,6 +285,10 @@ pub struct Attached {
     #[serde(default)]
     #[validate(max_length(26))]
     link_type: Option<String>,
+    /// The request it is for (W10.3).
+    #[serde(default)]
+    #[validate(max_length(26))]
+    request: Option<String>,
 }
 
 /// Start attaching a file to a Contact (W6.4, D-180).
@@ -328,6 +332,7 @@ async fn attach(
             id: Some(record.to_string()),
             link_type: form.link_type,
         }),
+        request: id(form.request),
     };
     tenancy::within(company, async |tx| {
         // Another company's, or a deleted one, is not there.

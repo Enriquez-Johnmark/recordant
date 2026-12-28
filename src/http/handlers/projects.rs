@@ -136,7 +136,14 @@ pub async fn show(
             } else {
                 None
             };
-            let files = Files::of(tx, gate, user, (To::Project, id), showing.documents()).await?;
+            let files = Files::of(
+                tx,
+                gate,
+                (user, access.abilities),
+                (To::Project, id),
+                showing.documents(),
+            )
+            .await?;
             Ok((project, merged, activity, files))
         })
         .await?;
@@ -151,6 +158,11 @@ pub async fn show(
             documents => files.documents,
             attach => files.attach,
             arriving => files.arriving,
+            checklist => files.checklist,
+            // The open ones (W10.3); left out by name, as the log is.
+            if let Some(requests) = files.requests {
+                requests => requests,
+            }
             can_change => can_change,
             today => today,
             // The history, for those who may change it.

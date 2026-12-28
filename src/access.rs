@@ -31,6 +31,7 @@ use laravel::time::civil::Date;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
+use crate::activity;
 use crate::activity_words::Who;
 use crate::details::{self, PaperOriginal};
 use crate::document_list::{Filter, Listed, Order, Recorded, Wanted};
@@ -320,6 +321,39 @@ impl Gate {
              ORDER BY lower(t.name), t.id"
         )
         .select_as::<LinkedType>()
+        .await
+    }
+
+    /// The types of those Documents that have an Official Version, and
+    /// whether one of each has not expired: what a checklist counts as there
+    /// (W10.3, D-231).
+    pub(crate) async fn standing_types(
+        &self,
+        tx: &mut Transaction<'_>,
+        (to, record): (To, Ulid),
+    ) -> laravel::Result<Vec<StandingType>> {
+        let user = self.user;
+        let (contact, project) = to.either(merges::one_subject(tx, (to, record)).await?);
+        let today = details::today()?;
+        db::query!(
+            tx,
+            "WITH a AS MATERIALIZED (SELECT folder_id FROM folder_access({user}))
+             SELECT d.document_type_id AS id, bool_or(d.expiry_date IS NULL OR d.expiry_date >= {today}) AS current
+             FROM (SELECT DISTINCT l.document_id FROM document_links l
+                   WHERE l.contact_id = ANY (string_to_array({contact}, ',')) OR l.project_id = ANY (string_to_array({project}, ','))) l
+             -- By its key, as when counting.
+             CROSS JOIN LATERAL (
+                 SELECT d.company_id, d.id, d.folder_id, d.document_type_id, d.expiry_date FROM documents d
+                 WHERE d.id = l.document_id AND d.trashed_at IS NULL
+                 LIMIT 1
+             ) d
+             JOIN a ON a.folder_id = d.folder_id
+             WHERE EXISTS (SELECT 1 FROM version_states s
+                           WHERE s.company_id = d.company_id AND s.document_id = d.id
+                             AND s.state = 'official')
+             GROUP BY d.document_type_id"
+        )
+        .select_as::<StandingType>()
         .await
     }
 
@@ -711,6 +745,14 @@ pub(crate) struct FactRow {
     pub sources: String,
     pub level_rank: i16,
     pub stands: bool,
+}
+
+/// A type with an Official Document on a Contact's or a Project's page.
+#[derive(Clone, Debug, PartialEq, Eq, db::FromRow)]
+pub(crate) struct StandingType {
+    pub id: Ulid,
+    /// Whether one of them has not expired.
+    pub current: bool,
 }
 
 /// How many Documents of a type are linked to a Contact or Project, for one
@@ -1130,6 +1172,56 @@ pub async fn level(
     rank.map(Level::from_rank).transpose()
 }
 
+/// Everyone who can file a Document in at least one Folder of the company of
+/// the open transaction, by name: who can be asked for one (W10.3, D-231).
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn people_who_file(
+    tx: &mut Transaction<'_>,
+) -> laravel::Result<Vec<comments::Person>> {
+    let needs = Level::Contribute.rank();
+    db::query!(
+        tx,
+        "SELECT u.id, u.name, CASE WHEN count(*) OVER (PARTITION BY lower(u.name)) > 1 THEN u.email END AS email
+         FROM memberships m JOIN users u ON u.id = m.user_id
+         WHERE m.deactivated_at IS NULL
+           AND EXISTS (SELECT 1 FROM folder_access(m.user_id) a WHERE a.level_rank >= {needs})
+         ORDER BY lower(u.name), u.id"
+    )
+    .select_as::<comments::Person>()
+    .await
+}
+
+/// A Document that filled a request, for someone who can open it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, db::FromRow)]
+pub struct Answered {
+    pub id: Ulid,
+    pub title: String,
+}
+
+/// Those of `documents` that `user` can open now.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn answers(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    documents: &[Ulid],
+) -> laravel::Result<Vec<Answered>> {
+    let documents = activity::listed(documents);
+    db::query!(
+        tx,
+        "SELECT d.id, d.title FROM documents d
+         JOIN folder_access({user}) a ON a.folder_id = d.folder_id
+         WHERE d.id = ANY (string_to_array({documents}, ',')) AND d.trashed_at IS NULL"
+    )
+    .select_as::<Answered>()
+    .await
+}
+
 /// Whether `user` can file a Document in at least one Folder of the company
 /// of the open transaction: who may add and change Contacts (W6.1, D-163).
 ///
@@ -1453,8 +1545,9 @@ struct NotificationRow {
     kind: notifications::Kind,
     actor_id: Option<i64>,
     actor: Option<String>,
-    document: Ulid,
+    document: Option<Ulid>,
     title: String,
+    about: Option<String>,
     number: Option<i32>,
     day: Option<Date>,
     at: String,
@@ -1479,22 +1572,38 @@ pub(crate) async fn notifications(
     let all_from = Level::Contribute.rank();
     let rows = db::query!(
         tx,
-        "SELECT n.id, n.kind, n.actor_id, u.name AS actor, d.id AS document, d.title, v.number, n.day,
+        "WITH a AS MATERIALIZED (SELECT folder_id, level_rank FROM folder_access({user}))
+         SELECT n.id, n.kind, n.actor_id, u.name AS actor, d.id AS document,
+                CASE WHEN n.request_id IS NULL THEN d.title ELSE coalesce(q.needed, t.name, '') END AS title,
+                r.name AS about, v.number, n.day,
                 to_char(n.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at,
                 n.read_at IS NULL AS new
          FROM notifications n
-         JOIN documents d ON d.company_id = n.company_id AND d.id = n.document_id AND d.trashed_at IS NULL
-         JOIN folder_access({user}) a ON a.folder_id = d.folder_id
+         LEFT JOIN document_requests q ON q.company_id = n.company_id AND q.id = n.request_id
+         LEFT JOIN document_types t ON t.company_id = q.company_id AND t.id = q.document_type_id
+         LEFT JOIN LATERAL (
+             SELECT c.name FROM contacts c WHERE c.company_id = q.company_id AND c.id = q.contact_id
+             UNION ALL
+             SELECT p.name FROM projects p WHERE p.company_id = q.company_id AND p.id = q.project_id
+         ) r ON true
+         LEFT JOIN (documents d JOIN a ON a.folder_id = d.folder_id)
+                ON d.company_id = n.company_id AND d.id = coalesce(n.document_id, q.document_id) AND d.trashed_at IS NULL
          LEFT JOIN versions v ON v.company_id = n.company_id AND v.id = n.version_id
          LEFT JOIN version_states s ON s.company_id = n.company_id AND s.version_id = n.version_id
          LEFT JOIN users u ON u.id = n.actor_id
          WHERE n.user_id = {user}
            AND (NOT {unread} OR n.read_at IS NULL)
            AND (NOT {to_send} OR n.emailed_at IS NULL)
-           AND s.trashed_at IS NULL
-           AND (n.day IS NULL OR n.day = CASE n.kind WHEN 'expiry' THEN d.expiry_date ELSE d.review_date END)
-           AND (a.level_rank >= {all_from} OR n.kind IN ('filed', 'expiry', 'review')
-                OR (n.kind = 'version_official' AND s.state = 'official'))
+           AND CASE
+               -- That it was filled is told to whoever asked, and which
+               -- Document it is only while they can open it (D-231).
+               WHEN n.kind = 'request_filled' THEN q.state = 'filled'
+               WHEN n.request_id IS NOT NULL THEN q.state = 'open' AND (n.day IS NULL OR n.day = q.due_on)
+               ELSE d.id IS NOT NULL AND s.trashed_at IS NULL
+                   AND (n.day IS NULL OR n.day = CASE n.kind WHEN 'expiry' THEN d.expiry_date ELSE d.review_date END)
+                   AND (a.level_rank >= {all_from} OR n.kind IN ('filed', 'expiry', 'review')
+                        OR (n.kind = 'version_official' AND s.state = 'official'))
+               END
          ORDER BY n.created_at DESC, n.id DESC
          LIMIT {limit}"
     )
@@ -1508,6 +1617,7 @@ pub(crate) async fn notifications(
             by: Who::new(row.actor_id, row.actor),
             document: row.document,
             title: row.title,
+            about: row.about,
             number: row.number,
             day: row.day,
             at: row.at,
