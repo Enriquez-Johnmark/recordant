@@ -237,6 +237,63 @@ async fn nothing_is_kept_before_the_second_step(app: Application) -> laravel::Re
     Ok(())
 }
 
+/// Between the two steps the account became someone else's: nobody is signed
+/// in with it.
+#[laravel::test(app = with_both)]
+async fn an_account_given_to_someone_else_meanwhile_signs_nobody_in(
+    app: Application,
+) -> laravel::Result<()> {
+    let office = office().await?;
+    let jose = jose(&office).await?;
+    let maria = &office.pair.both;
+    let secret = enrol(&jose).await?;
+    let sent = mail::fake();
+    let _google = google("g-1", &jose.email, Some(DOMAIN));
+    let arrived = arrive(&app, "google").await;
+    db::query!("INSERT INTO sign_in_accounts (user_id, provider, subject) VALUES ({maria.id}, 'google', 'g-1')")
+        .update()
+        .await?;
+    let code = right(&secret);
+    let answer = app
+        .post("/login/mfa")
+        .with_cookies_from(&arrived)
+        .form([("code", code.as_str())])
+        .await;
+    said(&app, &answer, UNFINISHED).await;
+    assert_eq!(
+        known().await?,
+        [(maria.id, "google".to_owned(), "g-1".to_owned())]
+    );
+    sent.assert_queued_times::<AccountConnected>(0);
+    Ok(())
+}
+
+/// What a browser signed in with before says nothing of a password now.
+#[laravel::test(app = with_both)]
+async fn a_password_forgets_an_account_from_before(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let maria = &office.pair.both;
+    let secret = enrol(maria).await?;
+    let password = app
+        .post("/login")
+        .with_session(json!({ "sign_in.with": { "provider": "google", "organisation": DOMAIN } }))
+        .form([
+            ("email", maria.email.as_str()),
+            ("password", fixtures::PASSWORD),
+        ])
+        .await;
+    let code = right(&secret);
+    let signed_in = app
+        .post("/login/mfa")
+        .with_cookies_from(&password)
+        .form([("code", code.as_str())])
+        .await;
+    signed_in.assert_authenticated_as(maria);
+    requires(office.pair.a.company, DOMAIN).await?;
+    working_in(&app, &signed_in, office.pair.b.name).await;
+    Ok(())
+}
+
 #[laravel::test(app = with_both)]
 async fn an_account_that_is_nobodys_here_signs_nobody_in(app: Application) -> laravel::Result<()> {
     let office = office().await?;
@@ -550,7 +607,7 @@ async fn no_other_session_works_in_the_company(app: Application) -> laravel::Res
     let here = json!({ "provider": "google", "organisation": DOMAIN });
     app.get("/inbox")
         .acting_as(&office.jose)
-        .with_session(session(here))
+        .with_session(session(here.clone()))
         .await
         .assert_ok();
     for less in [
@@ -565,8 +622,22 @@ async fn no_other_session_works_in_the_company(app: Application) -> laravel::Res
             .await
             .assert_redirect_to("/login");
     }
-    // Maria's session names company A, and she is taken to B.
+    // Maria used A last, and her session names no company yet: it is B.
     let maria = &office.pair.both;
+    db::query!(
+        "UPDATE memberships SET last_used_at = now() WHERE user_id = {maria.id} AND company_id = {a}"
+    )
+    .update()
+    .await?;
+    for (with, company) in [(json!(null), &office.pair.b), (here, &office.pair.a)] {
+        app.get("/inbox")
+            .acting_as(maria)
+            .with_session(json!({ "sign_in.with": with }))
+            .await
+            .assert_inertia()
+            .equals("company", company.name);
+    }
+    // One that names company A is taken to B.
     app.get("/uploads/recent")
         .acting_as(maria)
         .with_session(in_a(&office))

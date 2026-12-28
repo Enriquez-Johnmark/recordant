@@ -17,10 +17,11 @@ use crate::{lockout, reentry};
 /// back, or an old address was opened again.
 pub const UNFINISHED: &str = "That sign-in did not finish. Try again.";
 
-/// The provider an address names, if we have a client of it. A 404 for any
-/// other, those the framework knows and we do not offer included.
+/// The provider an address names. A 404 for any other, those the framework
+/// knows and we do not offer included; for one we have no client of, the
+/// framework says so.
 fn offered(name: &str) -> laravel::Result<Provider> {
-    match Provider::from_name(name).filter(|one| Provider::offered().contains(one)) {
+    match Provider::from_name(name) {
         Some(provider) => Ok(provider),
         None => laravel::abort!(404),
     }
