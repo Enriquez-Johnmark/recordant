@@ -35,6 +35,8 @@ exclude_re = [
     # this very moment: what these hold is only for two at once.
     'src/notifications\.rs:.*: replace take_turns -> laravel::Result<\(\)> with Ok\(\(\)\)$',
     'src/checklists\.rs:.*: replace take_turns -> laravel::Result<\(\)> with Ok\(\(\)\)$',
+    # The same: this only holds a Document's Versions while its approvals change.
+    'src/versions\.rs:.*: replace hold_all -> laravel::Result<\(\)> with Ok\(\(\)\)$',
     # The fourth step and all after it are the same size.
     'src/storage\.rs:.*: replace < with <= in best_part$',
     # Whoever asks takes no more than it asked for.
