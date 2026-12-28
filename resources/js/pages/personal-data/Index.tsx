@@ -119,6 +119,7 @@ export default function Index({ most, most_names, most_at_once }: Props) {
                     <li><span className="font-medium text-foreground">Contacts:</span> delete the Contact, then erase it from <Link href="/contacts/deleted" className="text-foreground underline underline-offset-4">Deleted Contacts</Link>.</li>
                     <li><span className="font-medium text-foreground">Facts:</span> find the person here, then erase each. One also goes when the last Document that says it is deleted for good.</li>
                     <li><span className="font-medium text-foreground">The Activity log:</span> find the person here, then choose the entries. The log keeps that something happened, when and by whom.</li>
+                    <li>What is on <Link href="/legal-holds" className="text-foreground underline underline-offset-4">legal hold</Link> stays until the hold is released.</li>
                     <li>Our backups lose it within 120 days.</li>
                 </ul>
             </section>
@@ -206,6 +207,9 @@ function Records({ found }: { found: Found }) {
             <Group title="Requests" show={found.requests.length > 0}>
                 {found.requests.map((one) => <Item key={one.id} href={`/${one.to}s/${one.record}`} name={one.name} details={[`Asked for: ${one.needed}`]} times={[formatDate(one.at)]} />)}
             </Group>
+            <Group title="Legal holds" show={found.holds.length > 0}>
+                {found.holds.map((one) => <Item key={one.id} href="/legal-holds" name={one.name} details={[one.reason]} />)}
+            </Group>
             <Group title="Folder names" show={found.folders.length > 0}>
                 {found.folders.map((one) => <Item key={one.id} href={`/folders?folder=${one.id}`} name={one.path} details={[]} />)}
             </Group>
@@ -260,7 +264,7 @@ function Facts({ facts, onErased }: { facts: Fact[]; onErased: () => void }) {
                 onErased();
             },
             onError: (errors) => {
-                if (!reentry.askIfNeeded(errors, () => erase(id))) setRefusal('It was not erased. Try again.');
+                if (!reentry.askIfNeeded(errors, () => erase(id))) setRefusal(errors.fact ?? 'It was not erased. Try again.');
             },
         });
     }
@@ -338,7 +342,7 @@ function Entries({ entries, most, onErased }: { entries: FoundEntry[]; most: num
             <div className="px-5 pt-4 sm:px-6">
                 <h3 className="text-sm font-semibold">Activity log</h3>
                 <p className="mt-1 max-w-prose text-xs text-muted-foreground">
-                    Entries whose details name the person. An entry about someone’s rights or about an export can’t be chosen: its details stay.
+                    Entries whose details name the person. An entry about someone’s rights, about an export or about something on legal hold can’t be chosen: its details stay.
                 </p>
                 {all.length > 0 && (
                     <div className="mt-3 flex items-center gap-2.5">

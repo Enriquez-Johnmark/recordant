@@ -1,5 +1,6 @@
 // What the Trash page says (W2.10, D-155).
 import { formatCount } from './format.ts';
+import type { NamedHold } from './holds.ts';
 import type { Elsewhere } from './same-file.ts';
 
 export type TrashedItem = {
@@ -11,6 +12,8 @@ export type TrashedItem = {
     by: string | null;
     at: string;
     can_delete: boolean;
+    /** The legal holds that keep it; told to an admin alone (W11.2). */
+    holds: NamedHold[];
     /** Where a copy stays, for someone who may delete it. */
     elsewhere: Elsewhere | null;
 };

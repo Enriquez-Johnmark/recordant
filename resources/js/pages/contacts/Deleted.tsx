@@ -50,15 +50,20 @@ export default function Deleted({ contacts }: { contacts: DeletedContact[] }) {
 function Row({ contact }: { contact: DeletedContact }) {
     const [busy, setBusy] = useState(false);
     const [asking, setAsking] = useState(false);
+    const [refusal, setRefusal] = useState<string | null>(null);
     const reentry = useReentry();
 
     function erase() {
         router.post(`/contacts/${contact.id}/erase`, {}, {
             preserveScroll: true,
-            onStart: () => setBusy(true),
+            onStart: () => { setBusy(true); setRefusal(null); },
             onFinish: () => setBusy(false),
             // One dialog at a time: the password first, then this again.
-            onError: (errors) => setAsking(!reentry.askIfNeeded(errors, erase)),
+            onError: (errors) => {
+                const again = reentry.askIfNeeded(errors, erase);
+                setAsking(!again);
+                if (!again) setRefusal(errors.contact ?? 'It was not erased. Try again.');
+            },
         });
     }
 
@@ -86,6 +91,7 @@ function Row({ contact }: { contact: DeletedContact }) {
                                 Its name, details and people are gone, also from the Activity log, and it can’t be restored. Documents linked to it stay, and say “Erased Contact”.
                             </DialogDescription>
                         </DialogHeader>
+                        {refusal && <p role="alert" className="text-sm whitespace-normal text-destructive">{refusal}</p>}
                         <DialogFooter>
                             <Button variant="ghost" disabled={busy} onClick={() => setAsking(false)}>Cancel</Button>
                             <Button variant="destructive" disabled={busy} onClick={erase}>{busy ? 'Erasing…' : 'Erase for good'}</Button>

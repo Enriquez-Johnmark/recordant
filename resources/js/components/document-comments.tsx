@@ -60,6 +60,7 @@ function Item({ about, comment }: { about: string; comment: Comment }) {
     const { id, by, at, says, mentions, can_delete } = comment;
     const [asking, setAsking] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [refusal, setRefusal] = useState<string | null>(null);
     const item = useRef<HTMLLIElement>(null);
     const who = whoName(by);
 
@@ -67,8 +68,9 @@ function Item({ about, comment }: { about: string; comment: Comment }) {
         router.delete(`/documents/${about}/comments/${id}`, {
             preserveScroll: true,
             preserveState: true,
-            onStart: () => setBusy(true),
+            onStart: () => { setBusy(true); setRefusal(null); },
             onFinish: () => setBusy(false),
+            onError: (errors) => setRefusal(errors.comment ?? 'It was not deleted. Try again.'),
             onSuccess: () => {
                 setAsking(false);
                 item.current?.focus();
@@ -99,6 +101,7 @@ function Item({ about, comment }: { about: string; comment: Comment }) {
                         <Button variant="destructive" size="sm" disabled={busy} onClick={remove}>{busy ? 'Deleting…' : 'Delete comment'}</Button>
                         <Button variant="ghost" size="sm" disabled={busy} onClick={() => setAsking(false)}>Cancel</Button>
                     </div>
+                    {refusal && <p role="alert" className="text-destructive">{refusal}</p>}
                 </fieldset>
             )}
         </li>

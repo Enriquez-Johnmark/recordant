@@ -9,7 +9,7 @@ export function wrong(id: string, error: string | undefined, hinted = false): Pi
 
 export function Field({ id, label, hint, error, children }: { id: string; label: string; hint?: string | undefined; error: string | undefined; children: ReactNode }) {
     return (
-        <div className="grid min-w-0 content-start gap-1.5">
+        <div className="grid min-w-0 grid-cols-1 content-start gap-1.5">
             <Label htmlFor={id}>{label}</Label>
             {children}
             {(error ?? hint) && <div id={`${id}-note`}>{error ? <FieldError message={error} /> : <p className="text-xs text-muted-foreground">{hint}</p>}</div>}

@@ -18,6 +18,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { formatDate } from '@/lib/format';
+import { holdNames } from '@/lib/holds';
 import { elsewhereLine } from '@/lib/same-file';
 import { DELETE_CATEGORIES, foundLine, itemName, itemUrl, type TrashedItem } from '@/lib/trash';
 
@@ -132,6 +133,7 @@ function ItemRow({ item }: { item: TrashedItem }) {
             <td className="px-4 py-3">
                 <p className="font-medium break-words">{name}</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">{item.kind === 'version' ? 'One Version' : 'Document, with its Versions'}</p>
+                {item.holds.length > 0 && <p className="mt-0.5 text-xs break-words text-warn">On legal hold for {holdNames(item.holds)}, so it can’t be deleted</p>}
             </td>
             <td className="px-4 py-3 break-words">{item.folder}</td>
             <td className="px-4 py-3">
@@ -143,7 +145,7 @@ function ItemRow({ item }: { item: TrashedItem }) {
                     <Button variant="outline" size="sm" disabled={busy} onClick={restore} aria-label={`Restore ${name}`}>
                         {busy ? 'Restoring…' : 'Restore'}
                     </Button>
-                    {item.can_delete && (
+                    {item.can_delete && item.holds.length === 0 && (
                         <Button variant="ghost" size="sm" disabled={busy} onClick={() => setDeleting(true)} aria-label={`Delete permanently: ${name}`}>
                             Delete permanently
                         </Button>
@@ -162,6 +164,8 @@ function DeleteDialog({ item, open, onOpenChange }: { item: TrashedItem; open: b
     const reentry = useReentry();
     const name = itemName(item);
     const id = `delete-${item.id}`;
+    // One was placed since the page was opened (W11.2).
+    const refusal = (form.errors as Record<string, string | undefined>).hold;
 
     function send() {
         form.delete(itemUrl(item), {
@@ -201,6 +205,7 @@ function DeleteDialog({ item, open, onOpenChange }: { item: TrashedItem; open: b
                                     : 'The Document, its details, and every Version with its file are deleted.'}
                             </DialogDescription>
                         </DialogHeader>
+                        {refusal && <p role="alert" className="text-sm break-words text-destructive">{refusal}</p>}
                         {item.elsewhere && (
                             <p className="flex items-start gap-2 rounded-md bg-warn-soft px-3 py-2 text-sm break-words"><Copy className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden /><span className="min-w-0">{elsewhereLine(item.elsewhere)}</span></p>
                         )}

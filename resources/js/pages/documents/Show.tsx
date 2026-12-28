@@ -11,6 +11,7 @@ import { EntryPanel } from '@/components/entry-panel';
 import { Facts } from '@/components/document-facts';
 import { DocumentComments } from '@/components/document-comments';
 import { DetailsForm, MoveForm } from '@/components/document-forms';
+import { DocumentHolds } from '@/components/document-holds';
 import { LinkForm, LinkList } from '@/components/document-links';
 import { UseReference } from '@/components/found-reference';
 import { InPlace, useOneOpen } from '@/components/in-place';
@@ -49,6 +50,7 @@ import type { DocumentFacts } from '@/lib/facts';
 import type { Found, FoundReference } from '@/lib/findings';
 import { folderUrl, type Reason } from '@/lib/folders';
 import { formatAmount, formatDate, formatDay } from '@/lib/format';
+import type { DocumentHolds as Holds } from '@/lib/holds';
 import type { DocumentLink, LinkType } from '@/lib/links';
 import type { RelatedDocument } from '@/lib/related';
 import { sensitivityLabel } from '@/lib/sensitivity';
@@ -62,6 +64,8 @@ type Props = {
     /** Not there at all with View, like `activity`. */
     types?: DocumentType[];
     activity?: ActivityPanel;
+    /** The legal holds it is on; for an admin alone (W11.2). */
+    holds?: Holds;
     /** What people said of it; from Contribute, as `types` (W10.6). */
     comments?: Comments;
     /** Only with Manage: where the Document can go. */
@@ -85,7 +89,7 @@ type Props = {
     arriving?: Arriving[];
 };
 
-export default function Show({ document, folder, versions, types, activity, comments, targets, why, related, links, link_types, facts, template, found, everyone, arriving }: Props) {
+export default function Show({ document, folder, versions, types, activity, holds, comments, targets, why, related, links, link_types, facts, template, found, everyone, arriving }: Props) {
     const { many } = useProjectWord();
     const heading = useRef<HTMLHeadingElement>(null);
     const { open, toggle, close } = useOneOpen<OpenForm>(useCallback(() => heading.current, []));
@@ -215,6 +219,7 @@ export default function Show({ document, folder, versions, types, activity, comm
                             </details>
                         )}
                     </Panel>
+                    {holds && <Panel id="holds-title" title="Legal hold"><DocumentHolds document={document.document} holds={holds} /></Panel>}
                 </div>
                 {found.lines && <LineItems key={found.lines.found_in} document={document.document} found={found.lines} canAnswer={types !== undefined} />}
                 {comments && <DocumentComments document={document.document} panel={comments} />}
