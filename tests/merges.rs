@@ -347,9 +347,12 @@ async fn two_that_were_merged_are_shown_and_found_as_one(app: Application) -> la
         assert_eq!(prop(&found, "answer")["total"], 3);
         assert_eq!(prop(&found, "contact"), "Meralco");
     }
-    let body = json!({ "project": twins.tower });
-    let found = send(&app, office, jose, "/search", &body).await;
-    assert_eq!(prop(&found, "answer")["total"], 2);
+    for project in [twins.tower, twins.tower_twin] {
+        let body = json!({ "project": project });
+        let found = send(&app, office, jose, "/search", &body).await;
+        assert_eq!(prop(&found, "answer")["total"], 2);
+        assert_eq!(prop(&found, "project"), "Tower One");
+    }
 
     // Said in the history of the one that was kept, by names alone.
     let told = prop(&get(&app, office, jose, &page).await, "activity");

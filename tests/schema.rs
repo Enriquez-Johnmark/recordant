@@ -1140,7 +1140,7 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "companies SELECT: id,storage_folder",
             // Which exports to remove, and nothing else of them (W9.6).
             "company_exports SELECT: company_id,state,storage_key",
-            "contacts SELECT: company_id,deleted_at,id",
+            "contacts SELECT: company_id,deleted_at,id,merged_into",
             // Of `company_id` alone, which the policy keeps as it is: the
             // right to hold the row until the commit (D-176).
             "contacts UPDATE: company_id",
@@ -1161,7 +1161,7 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "page_texts SELECT: company_id,page,read_from,version_id",
             "page_texts UPDATE: body,read_from,sure",
             "pages_read UPDATE: pages",
-            "projects SELECT: company_id,deleted_at,id",
+            "projects SELECT: company_id,deleted_at,id,merged_into",
             "projects UPDATE: company_id",
             "roles SELECT: abilities,company_id,id",
             "scanner_reports UPDATE: answered_at,asked_at,signatures_made_at",
