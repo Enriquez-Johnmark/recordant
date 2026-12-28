@@ -1,4 +1,4 @@
-const { launch, withTheApp } = require('./support/browser.cjs');
+const { launch, settle, withTheApp } = require('./support/browser.cjs');
 const crypto = require('crypto');
 // Browser check of approval chains (W10.1, D-233): Demo says who approves
 // Contracts, Jose asks for the approval of a Draft, Pia and then Demo approve
@@ -141,7 +141,7 @@ const version = n => `01KC0000000000000000VRAP0${n}`;
   check(sql(`SELECT state FROM version_states WHERE version_id = '${version(1)}'`) === 'draft', 'nothing is Official by itself');
   await shot(demo, '11-approved');
   await press(demo, /^Mark v1 Official|^Mark Official/, 'Mark Official');
-  await demo.getByText('Lease rev 1.pdf').first().waitFor(); await demo.waitForLoadState('networkidle');
+  await settle(demo);
   check(sql(`SELECT state || unapproved FROM version_states WHERE version_id = '${version(1)}'`) === 'officialfalse', 'approved, it is Official like any other');
   await jose.goto(`${base}/notifications`);
   check(await jose.getByText(/approved v1, the last step/).isVisible(), 'Jose is told that it was approved');

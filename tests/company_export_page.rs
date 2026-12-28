@@ -388,13 +388,17 @@ print(json.dumps({
         .assert_invalid_messages(&[("export", ONE_A_DAY)]);
     app.travel(2.hours());
     made(&app, &office).await?;
-    // Another admin has not had one today.
+    // Another admin has not had one today. Only asked for: made inside the
+    // request, as a queue that runs at once does, it is more than a thread's
+    // stack holds.
     an_admin(a, office.pia.id).await?;
+    let asked = queue::fake();
     app.post(PAGE)
         .acting_as(&office.pia)
         .with_session(reentered(a))
         .await
         .assert_redirect_to(PAGE);
+    asked.assert_pushed_times::<MakeExport>(1);
     Ok(())
 }
 

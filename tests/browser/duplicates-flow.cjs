@@ -135,7 +135,8 @@ async function signIn(p, email) {
              JOIN documents d ON d.id = v.document_id WHERE d.status = 'filed' AND d.title LIKE 'Lease%'`) === '1', 'the file is stored once');
   await admin.goto(`${base}/documents/${lease}`); await admin.waitForLoadState('networkidle');
   await admin.getByText('filed the same file again, in “Lease, for the bank”').waitFor();
-  await jose.goto(`${base}/documents/${lease}`); await jose.waitForLoadState('networkidle');
+  // The Inbox asks now and then what became of an upload: not while he leaves.
+  await settle(jose); await jose.goto(`${base}/documents/${lease}`); await jose.waitForLoadState('networkidle');
   check(await jose.getByText('filed the same file again').count() === 0, 'only those who manage the Folder read that');
 
   // 4. A new Version that is the same file says which one it repeats.
