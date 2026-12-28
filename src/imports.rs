@@ -384,11 +384,11 @@ fn headings<'a>(row: &[String], types: &'a [DocumentType]) -> laravel::Result<Ve
     Ok(found)
 }
 
+/// Of the types offered, whose retired fields are left out already.
 fn fields(types: &[DocumentType]) -> impl Iterator<Item = (&DocumentType, &Field)> {
     types
         .iter()
         .flat_map(|one| one.fields.iter().map(move |field| (one, field)))
-        .filter(|(_, field)| !field.retired)
 }
 
 /// Give the files of `plan` what the CSV file says of them.
@@ -490,7 +490,7 @@ fn with_details(
             let field = document_type
                 .fields
                 .iter()
-                .find(|field| !field.retired && field.label.to_lowercase() == label.to_lowercase());
+                .find(|field| field.label.to_lowercase() == label.to_lowercase());
             let Some(field) = field else {
                 plan.problem(
                     row,
