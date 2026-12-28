@@ -621,6 +621,9 @@ async fn people_who_left_keep_their_name_and_staff_have_none(
     })
     .await?;
     // Nor is he asked for a Document any more (W10.3).
+    db::query!("DELETE FROM approvals WHERE company_id = {a}")
+        .delete()
+        .await?;
     db::query!("DELETE FROM document_requests WHERE company_id = {a}")
         .delete()
         .await?;

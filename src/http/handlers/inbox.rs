@@ -476,6 +476,7 @@ pub async fn file(
         {
             return Ok(Filing::StatusRefused);
         }
+        let file_as = document_type.files_as(&form.file_as);
         access::keep_folder(tx, folder).await?;
         let level = access::level(tx, user.id, folder).await?;
         if level.is_none_or(|level| level < Level::Contribute) {
@@ -507,7 +508,7 @@ pub async fn file(
                     document,
                     document_type: document_type.id,
                     type_name: &document_type.name,
-                    file_as: &form.file_as,
+                    file_as,
                     folder,
                     title: &form.title,
                     standard: &standard,
@@ -519,7 +520,7 @@ pub async fn file(
             versions::file_with_labels(tx, document, &labels).await?;
             // Filed as Official, Version 1 is the Official one (D-036,
             // D-150); filed as a Draft it stays one.
-            if form.file_as == "official" {
+            if file_as == "official" {
                 versions::file_as_official(tx, company, user.id, document).await?;
             }
             links::while_filing(tx, company, user.id, document, &form.links).await?;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { formatTime } from './format.ts';
-import { answered, askedLine, attachUrl, endedLine, type MyRequest, myLine, type OpenRequest, progress, type Required, wanted } from './requests.ts';
+import { answered, approveLine, askedLine, attachUrl, endedLine, type MyRequest, myLine, type OpenRequest, progress, type Required, wanted } from './requests.ts';
 
 const pia = { kind: 'member', name: 'Pia Lim' } as const;
 const jose = { kind: 'member', name: 'Jose Reyes' } as const;
@@ -40,4 +40,10 @@ test('the address opens the form for a request that is still open', () => {
 test('a checklist counts what is there', () => {
     assert.equal(progress([type('there'), type('expired'), type('missing')]), '1 of 3 there.');
     assert.equal(progress([type('there')]), 'Everything on it is there.');
+});
+
+test('a Version that waits for approval says which step it is (W10.1)', () => {
+    const one = { document: 'D', title: 'Lease', number: 2, type_name: 'Contract', asked_by: { kind: 'member', name: 'Jose Cruz' } as const, asked_at: '2026-12-28T08:00:00Z', step: 1, steps: 2 };
+    assert.equal(approveLine(one), 'v2 · Contract · Step 1 of 2 · Asked for by Jose Cruz, Dec 28, 2026');
+    assert.equal(approveLine({ ...one, steps: 1 }), 'v2 · Contract · Asked for by Jose Cruz, Dec 28, 2026');
 });

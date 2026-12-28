@@ -620,6 +620,7 @@ fn yes_and_no_are_kept_as_true_and_false() {
         remind_days: vec![],
         preset_key: None,
         retired: false,
+        needs_approval: false,
         fields: vec![field],
     };
     for (answer, kept) in [("yes", true), ("no", false)] {

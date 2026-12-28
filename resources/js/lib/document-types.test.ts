@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { DocumentType } from '../types.ts';
-import { aliasLabel, kindLabel, moved, resolveType, splitAliases, splitOptions, reminderLine } from './document-types.ts';
+import { aliasLabel, kindLabel, moved, resolveType, splitAliases, splitOptions, reminderLine, stepKind } from './document-types.ts';
 
 const type = (id: string, name: string, aliases: string[] = []): DocumentType => ({
     id,
@@ -16,6 +16,7 @@ const type = (id: string, name: string, aliases: string[] = []): DocumentType =>
     usually_expires: false, remind_days: [30],
     preset_key: null,
     retired: false,
+    needs_approval: false,
     fields: [],
 });
 
@@ -74,4 +75,9 @@ test('a type says when it reminds', () => {
     assert.equal(reminderLine([30, 7, 0]), 'Reminds 30 and 7 days before and on the day a Document expires.');
     assert.equal(reminderLine([0]), 'Reminds on the day a Document expires.');
     assert.equal(reminderLine([]), null);
+});
+
+test('a step names a role or one person (W10.1)', () => {
+    assert.equal(stepKind('role:01J'), 'Anyone with this role');
+    assert.equal(stepKind('person:7'), 'This person');
 });

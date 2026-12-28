@@ -497,6 +497,32 @@ async fn an_attached_file_is_filed_directly_with_its_link(app: Application) -> l
     Ok(())
 }
 
+/// A type that needs approval is filed as a Draft, though it says Official
+/// (W10.1, D-233). The worker files it, with its own login.
+#[laravel::test(app = app_with_storage)]
+async fn an_attached_file_that_needs_approval_is_a_draft(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let client = client().await?;
+    let office = &client.office;
+    let (a, pia) = (office.pair.a.company, &office.pia);
+    let about = link_type(a, "Permit or licence of").await?;
+    let permit = fixtures::preset_type(a, "permit_licence").await?;
+    let approver = format!("person:{}", office.jose.id);
+    app::approvals::set_steps(a, office.pair.both.id, permit, &[approver]).await?;
+    let [path, _] = client.pages();
+    let place = (permit, office.contracts, about);
+    let id = sent(&app, office, pia, &path, place, &pdf(4096)).await?;
+    finish(&app, office, pia, &id).await;
+    let document = became(&id).await?.expect("a Document");
+    assert_eq!(document["status"], json!("filed"));
+    assert_eq!(document["state"], json!("draft"));
+    let filed = logged(a, "document.filed").await?;
+    assert_eq!(filed.last().expect("it").2["file_as"], json!("draft"));
+    Ok(())
+}
+
 #[laravel::test]
 async fn only_what_fits_can_be_attached(app: Application) -> laravel::Result<()> {
     let client = client().await?;

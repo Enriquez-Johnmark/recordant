@@ -3,11 +3,12 @@ use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    account, activity, auth, authenticator, checklists, comments, company_export, company_settings,
-    console, contacts, document_types, documents, facts, folders, home, imports, inbox,
-    invitations, line_items, link_types, links, merges, notifications, passkeys, passwords, people,
-    personal_data, projects, reentry, relations, reports, requests, roles, saved_filters, scanning,
-    search, single_sign_on, switching, templates, trash, uploads, usage, verification, versions,
+    account, activity, approvals, auth, authenticator, checklists, comments, company_export,
+    company_settings, console, contacts, document_types, documents, facts, folders, home, imports,
+    inbox, invitations, line_items, link_types, links, merges, notifications, passkeys, passwords,
+    people, personal_data, projects, reentry, relations, reports, requests, roles, saved_filters,
+    scanning, search, single_sign_on, switching, templates, trash, uploads, usage, verification,
+    versions,
 };
 use crate::http::middleware::{
     end_long_sessions, read_only_while_leaving, refuse_other_companies_tabs, require_staff,
@@ -182,6 +183,8 @@ pub fn routes(route: &mut Router) {
                         "/document-types/{type}/fields/{field}",
                         document_types::destroy_field,
                     );
+                    // Who approves its Versions (W10.1, D-233).
+                    route.post("/document-types/{type}/steps", document_types::set_steps);
                     // What each type usually says (W14.13, D-224).
                     route.post("/document-types/{type}/facts", document_types::store_fact);
                     route.post(
@@ -323,6 +326,11 @@ pub fn routes(route: &mut Router) {
                     // Folder marks a Version Official or withdraws the Official.
                     route.post("/versions/{version}/official", versions::mark_official);
                     route.post("/versions/{version}/withdraw", versions::withdraw);
+                    // Who approves it first (W10.1, D-233).
+                    route.post("/versions/{version}/approval", approvals::ask);
+                    route.delete("/versions/{version}/approval", approvals::cancel);
+                    route.post("/versions/{version}/approval/approve", approvals::approve);
+                    route.post("/versions/{version}/approval/reject", approvals::reject);
                     // Its revision label and issue status (W2.6, D-157).
                     route.post("/versions/{version}/labels", versions::label);
                     route.post("/versions/{version}/read-again", versions::read_again);

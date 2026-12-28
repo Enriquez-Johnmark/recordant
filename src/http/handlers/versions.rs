@@ -36,6 +36,11 @@ pub struct Marking {
     #[serde(default)]
     #[validate(max_length(1000))]
     note: Option<String>,
+    /// Why it becomes Official without the approval its type asks for
+    /// (W10.1, D-233).
+    #[serde(default)]
+    #[validate(max_length(1000))]
+    reason: Option<String>,
 }
 
 #[laravel::input]
@@ -56,8 +61,11 @@ pub async fn mark_official(
     Valid(form): Valid<Marking>,
 ) -> laravel::Result<Redirect> {
     let access = abilities::require(&session, user.id, Ability::Use).await?;
-    let note = form.note.as_deref();
-    let document = versions::mark_official(access.company, user.id, version, note).await?;
+    let (company, note) = (access.company, form.note.as_deref());
+    let document = match form.reason.as_deref() {
+        Some(reason) => versions::mark_unapproved(company, user.id, version, note, reason).await?,
+        None => versions::mark_official(company, user.id, version, note).await?,
+    };
     inertia::flash("status", "Version marked Official.")?;
     Ok(Redirect::to(format!("/documents/{document}")))
 }

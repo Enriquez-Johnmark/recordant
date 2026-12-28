@@ -9,6 +9,7 @@ use laravel::prelude::*;
 use laravel::str::Ulid;
 
 use crate::abilities::{self, Ability};
+use crate::approvals;
 use crate::checklists;
 use crate::links::To;
 use crate::models::User;
@@ -17,9 +18,11 @@ use crate::requests::{self, Wanted};
 pub async fn index(user: Authenticated<User>, session: Session) -> laravel::Result<Page> {
     let access = abilities::require(&session, user.id, Ability::Use).await?;
     let requests = requests::of_person(access.company, user.id).await?;
+    // What waits for their approval (W10.1, D-233).
+    let to_approve = approvals::waiting_for(access.company, user.id).await?;
     Ok(inertia::render(
         "requests/Index",
-        props! { to_do => requests.to_do, asked => requests.asked },
+        props! { to_approve => to_approve, to_do => requests.to_do, asked => requests.asked },
     ))
 }
 

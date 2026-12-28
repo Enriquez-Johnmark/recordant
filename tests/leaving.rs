@@ -893,6 +893,17 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
             "INSERT INTO document_relations (company_id, id, kind, from_id, to_id, created_by)
              SELECT '{a}', '{link}', 'amends', min(id), max(id), {maria} FROM documents WHERE company_id = '{a}'"
         ),
+        // Who approves a type, and one asked for (W10.1).
+        format!(
+            "WITH asked AS (INSERT INTO approvals (company_id, id, version_id, document_type_id, asked_by)
+                 SELECT v.company_id, '{link}', v.id, d.document_type_id, {maria}
+                 FROM versions v JOIN documents d ON d.company_id = v.company_id AND d.id = v.document_id
+                 WHERE v.company_id = '{a}' AND d.document_type_id IS NOT NULL ORDER BY v.id DESC LIMIT 1
+                 RETURNING company_id, id, document_type_id),
+             steps AS (INSERT INTO document_type_steps (company_id, type_id, position, user_id)
+                 SELECT company_id, document_type_id, 1, {maria} FROM asked)
+             INSERT INTO approval_steps (company_id, approval_id, position, user_id) SELECT company_id, id, 1, {maria} FROM asked"
+        ),
         format!(
             "INSERT INTO invitations (company_id, id, email, name, role_id, token_hash, sent_at, expires_at, invited_by)
              SELECT '{a}', '{link}', 'new@example.test', 'New', max(id), repeat('c', 64), now(), now() + interval '7 days', {maria}

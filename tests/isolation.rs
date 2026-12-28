@@ -543,6 +543,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     (
         "POST",
+        "/document-types/{type}/steps",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
         "/document-types/{type}/facts",
         Sweep::ForeignIds,
         Some(Ability::Admin),
@@ -1045,6 +1051,30 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     (
         "POST",
         "/versions/{version}/withdraw",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/versions/{version}/approval",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "DELETE",
+        "/versions/{version}/approval",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/versions/{version}/approval/approve",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/versions/{version}/approval/reject",
         Sweep::ForeignIds,
         Some(Ability::Use),
     ),
@@ -1792,7 +1822,7 @@ async fn call_as(
                 .form([("note", "Signed copy received")])
                 .await
         }
-        ("POST", "/versions/{version}/withdraw") => {
+        ("POST", "/versions/{version}/withdraw" | "/versions/{version}/approval/reject") => {
             app.post(uri)
                 .acting_as(person)
                 .with_session(session)
@@ -1934,6 +1964,13 @@ async fn call_as(
                 .json(json!({ "name": "Taken over", "abilities": ["use", "admin"] }))
                 .await
         }
+        ("POST", "/document-types/{type}/steps") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .json(json!({ "steps": [] }))
+                .await
+        }
         ("POST", "/company-settings") => {
             app.post(uri)
                 .acting_as(person)
@@ -1986,6 +2023,8 @@ async fn call_as(
             | "/documents/{document}/trash"
             | "/versions/{version}/read-again"
             | "/versions/{version}/trash"
+            | "/versions/{version}/approval"
+            | "/versions/{version}/approval/approve"
             | "/trash/documents/{document}/restore"
             | "/trash/versions/{version}/restore"
             | "/companies/{company}/switch/passkey/options",
@@ -2250,6 +2289,9 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'types', (SELECT json_agg(t ORDER BY t.id) FROM document_types t WHERE t.company_id = {company}),
             'fields', (SELECT json_agg(f ORDER BY f.id) FROM document_type_fields f WHERE f.company_id = {company}),
             'usual_facts', (SELECT json_agg(f ORDER BY f.id) FROM document_type_facts f WHERE f.company_id = {company}),
+            'steps', (SELECT json_agg(s ORDER BY s.type_id, s.position) FROM document_type_steps s WHERE s.company_id = {company}),
+            'approvals', (SELECT json_agg(p ORDER BY p.id) FROM approvals p WHERE p.company_id = {company}),
+            'approval_steps', (SELECT json_agg(p ORDER BY p.approval_id, p.position) FROM approval_steps p WHERE p.company_id = {company}),
             'suggestions', (SELECT json_agg(s ORDER BY s.sensitivity) FROM sensitivity_folders s WHERE s.company_id = {company}),
             'type_folders', (SELECT json_agg(f ORDER BY f.type_id) FROM document_type_folders f WHERE f.company_id = {company}),
             'imports', (SELECT json_agg(i ORDER BY i.id) FROM imports i WHERE i.company_id = {company}),
@@ -2576,6 +2618,18 @@ const LEVELS: &[(&str, &str, Level)] = &[
     ("POST", "/documents/{document}/versions", Level::Contribute),
     ("POST", "/documents/{document}/trash", Level::Manage),
     ("POST", "/versions/{version}/official", Level::Manage),
+    ("POST", "/versions/{version}/approval", Level::Contribute),
+    ("DELETE", "/versions/{version}/approval", Level::Contribute),
+    (
+        "POST",
+        "/versions/{version}/approval/approve",
+        Level::Contribute,
+    ),
+    (
+        "POST",
+        "/versions/{version}/approval/reject",
+        Level::Contribute,
+    ),
     ("POST", "/versions/{version}/withdraw", Level::Manage),
     ("POST", "/versions/{version}/labels", Level::Contribute),
     ("POST", "/versions/{version}/read-again", Level::Manage),

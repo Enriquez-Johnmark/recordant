@@ -54,10 +54,10 @@ impl Attach {
                 .await?
                 .into_iter()
                 .map(|one| DocumentType {
+                    file_as: one.files_as(&one.default_file_as).to_owned(),
                     folder: defaults.get(&one.id).copied(),
                     id: one.id,
                     name: one.name,
-                    file_as: one.default_file_as,
                 })
                 .collect(),
             folders: folders

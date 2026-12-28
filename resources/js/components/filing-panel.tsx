@@ -135,11 +135,12 @@ export function FilingPanel({ item, types, linkTypes, folders, suggested }: { it
                     </div>
                     <div className="space-y-2">
                         <Label>File as</Label>
-                        <ToggleGroup type="single" variant="outline" value={form.data.file_as}
+                        <ToggleGroup type="single" variant="outline" value={chosen?.needs_approval ? 'draft' : form.data.file_as} disabled={chosen?.needs_approval}
                             onValueChange={(v) => v && form.setData('file_as', v as 'official' | 'draft')}>
                             <ToggleGroupItem value="official" className="px-4">Official record</ToggleGroupItem>
                             <ToggleGroupItem value="draft" className="px-4">Draft</ToggleGroupItem>
                         </ToggleGroup>
+                        {chosen?.needs_approval && <p className="text-xs text-muted-foreground">“{chosen.name}” needs approval before it is Official, so it is filed as a Draft.</p>}
                     </div>
                     {/* This Version's own labels; they say nothing about Draft or Official (W2.6, D-157). */}
                     <div className="grid gap-3 sm:grid-cols-2">

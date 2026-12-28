@@ -28,6 +28,9 @@ import CompanyLayout from '@/layouts/CompanyLayout';
 import type { Comments } from '@/lib/comments';
 import {
     type ActivityPanel,
+    type Approval,
+    approvalLine,
+    approvalSteps,
     type Arriving,
     basedOn,
     type DocumentDetails,
@@ -239,6 +242,7 @@ function OnlyOfficial({ document, official }: { document: string; official: Offi
                 <div className="mt-3">
                     <p className="font-medium">{versionName(official.number, official.labels)}</p>
                     <p className="mt-1 text-sm text-muted-foreground">Added {formatDate(official.added_at)}</p>
+                    {official.unapproved && <p className="mt-2 text-sm text-muted-foreground">It was made Official without the approval this Document type asks for.</p>}
                     <SignatureNote signature={official.signature} />
                     <VersionFile document={document} number={official.number} file={official.file} />
                 </div>
@@ -246,6 +250,22 @@ function OnlyOfficial({ document, official }: { document: string; official: Offi
                 <p className="mt-1 text-sm text-muted-foreground">This Document has no Official Version now.</p>
             )}
         </Panel>
+    );
+}
+
+/** How its approval stands, step by step (W10.1, D-233). */
+function ApprovalOf({ approval }: { approval: Approval }) {
+    const line = approvalLine(approval);
+    if (!line) return null;
+    return (
+        <div className="mt-3 rounded-md border bg-muted/40 px-3 py-2.5 text-sm">
+            <p className="font-medium">{line}</p>
+            <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-muted-foreground">
+                {approvalSteps(approval).map((step, index) => <li key={index} className="break-words">{step}</li>)}
+            </ol>
+            {approval.reason && <p className="mt-1.5 break-words whitespace-pre-line">Reason: {approval.reason}</p>}
+            {approval.stuck && <p className="mt-1.5 text-warn">Nobody can take this step now: whoever it names doesn’t work here any more or can’t see this Draft. Stop asking, and ask again once that is put right.</p>}
+        </div>
     );
 }
 
@@ -285,6 +305,7 @@ function VersionItem({ document, version, official, children }: { document: stri
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <h3 className="text-sm font-semibold break-words">{versionName(version.number, version.labels)}</h3>
                 <StatusLabel tone={state.tone}>{state.label}</StatusLabel>
+                {version.unapproved && <StatusLabel tone="warn">Not approved</StatusLabel>}
                 {base && !version.out_of_date && <span className="text-xs text-muted-foreground">{base}</span>}
             </div>
             {base && version.out_of_date && (
@@ -301,6 +322,7 @@ function VersionItem({ document, version, official, children }: { document: stri
             {reason && <p className="mt-1 text-sm break-words whitespace-pre-line">Reason: {reason}</p>}
             {marked?.note && <p className="mt-1 text-sm break-words whitespace-pre-line">Note: {marked.note}</p>}
             <VersionFile document={document} number={version.number} file={version.file} changes />
+            {version.approval && <ApprovalOf approval={version.approval} />}
             {children}
         </li>
     );

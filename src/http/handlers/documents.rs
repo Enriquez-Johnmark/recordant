@@ -196,7 +196,7 @@ async fn read(
     };
     let details = details::read(tx, document, level).await?;
     let versions = if contributes {
-        let mut all = versions::all_of(tx, document, user, level).await?;
+        let mut all = versions::all_of(tx, document, details.type_id, user, level).await?;
         if admin && manages {
             let finished = reading::finished(tx, document).await?;
             for version in &mut all {

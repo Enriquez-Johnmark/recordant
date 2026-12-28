@@ -5,7 +5,8 @@
 //! nobody's access. The Folder each sensitivity label suggests when filing
 //! is chosen here too (W2.6, D-157), and the one each type starts with when a
 //! file is attached to a Contact or Project (W6.4, D-180), and which Facts it
-//! usually says (W14.13, D-224).
+//! usually says (W14.13, D-224), and who approves its Versions (W10.1,
+//! D-233).
 
 use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
@@ -14,6 +15,7 @@ use laravel::str::Ulid;
 use laravel::validation::invalid;
 
 use crate::abilities::{self, Ability};
+use crate::approvals;
 use crate::attaching;
 use crate::document_types::{self, Kind};
 use crate::models::User;
@@ -33,14 +35,24 @@ pub async fn index(
     Query(selection): Query<Selection>,
 ) -> laravel::Result<Page> {
     let access = abilities::require(&session, user.id, Ability::Admin).await?;
-    let (types, folders, suggestions, defaults, usual) =
+    let (types, folders, suggestions, defaults, usual, steps, approvers) =
         tenancy::within(access.company, async |tx| {
             let types = document_types::all(tx).await?;
             let folders = sensitivity::choices(tx, user.id).await?;
             let suggestions = sensitivity::suggestions(tx, &folders).await?;
             let defaults = attaching::defaults_for_admin(tx, &folders).await?;
             let usual = usual_facts::all(tx).await?;
-            Ok((types, folders, suggestions, defaults, usual))
+            let steps = approvals::steps(tx, None).await?;
+            let approvers = approvals::choices(tx).await?;
+            Ok((
+                types,
+                folders,
+                suggestions,
+                defaults,
+                usual,
+                steps,
+                approvers,
+            ))
         })
         .await?;
     // A type the company does not have is passed over, as if not asked for.
@@ -57,6 +69,8 @@ pub async fn index(
             suggestions => suggestions,
             default_folders => defaults,
             usual_facts => usual,
+            steps => steps,
+            approvers => approvers,
         },
     ))
 }
@@ -380,4 +394,26 @@ pub async fn suggest_folder(
     sensitivity::suggest(access.company, user.id, form.sensitivity, folder).await?;
     inertia::flash("status", "Suggested Folder saved.")?;
     Ok(Redirect::back())
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct Steps {
+    /// `role:<id>` or `person:<id>` for each step; empty for no approval.
+    #[serde(default)]
+    #[validate(each(max_length(50)))]
+    steps: Vec<String>,
+}
+
+/// Say who approves the Versions of a type, and in which order (W10.1).
+pub async fn set_steps(
+    user: Authenticated<User>,
+    session: Session,
+    Params(id): Params<Ulid>,
+    Valid(form): Valid<Steps>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    approvals::set_steps(access.company, user.id, id, &form.steps).await?;
+    inertia::flash("status", "Approval steps saved.")?;
+    Ok(to_type(id))
 }

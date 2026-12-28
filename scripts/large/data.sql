@@ -274,6 +274,20 @@ BEGIN
     SELECT company, pg_temp.made('CK', base + 1 + mod(n, 40)), pg_temp.made('PR', base + n) FROM generate_series(1, contacts / 4) n;
     INSERT INTO record_checklists (company_id, checklist_id, contact_id)
     SELECT company, pg_temp.made('CK', base + 41 + mod(n, 40)), pg_temp.made('CN', base + n) FROM generate_series(1, contacts / 4) n;
+    -- Every second Version that is Official was approved in two steps, and up to 600 Drafts wait for the first of them, a
+    -- half for each of two people (W10.1). The types have no steps now, so that nothing here needs approval.
+    INSERT INTO approvals (company_id, id, version_id, document_type_id, state, asked_by, asked_at, ended_by, ended_at)
+    SELECT company, pg_temp.made('AP', base + n), pg_temp.made('V2', base + n), d.document_type_id,
+           CASE WHEN mod(n, 6) = 0 THEN 'approved' ELSE 'open' END, first_user + 3, now() - interval '2 days' - mod(n, 700) * interval '1 day',
+           CASE WHEN mod(n, 6) = 0 THEN first_user + 1 END, CASE WHEN mod(n, 6) = 0 THEN now() - mod(n, 700) * interval '1 day' END
+    FROM generate_series(3, many, 3) n
+    JOIN documents d ON d.company_id = company AND d.id = pg_temp.made('DC', base + n)
+    WHERE mod(n, 6) = 0 OR n <= 3600;
+    INSERT INTO approval_steps (company_id, approval_id, position, user_id, decided_by, decided_at)
+    SELECT company, a.id, p, w.person, CASE WHEN a.state = 'approved' THEN w.person END, a.ended_at
+    FROM approvals a CROSS JOIN generate_series(1, 2) p
+    CROSS JOIN LATERAL (SELECT first_user + CASE WHEN (p = 1) = (mod(right(a.id, 9)::int, 4) < 2) THEN 1 ELSE 4 END AS person) w
+    WHERE a.company_id = company;
     INSERT INTO document_type_folders (company_id, type_id, folder_id)
     SELECT company, id, pg_temp.made('FD', base + 1) FROM document_types WHERE company_id = company;
     COMMIT;

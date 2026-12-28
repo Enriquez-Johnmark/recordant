@@ -682,6 +682,54 @@ async fn each_file_is_filed_where_and_as_the_list_says(app: Application) -> lara
     Ok(())
 }
 
+/// What needs approval is filed as a Draft, also when its type got its steps
+/// after the import had started; the list cannot ask for Official (W10.1).
+#[laravel::test(app = app_with_storage)]
+async fn what_needs_approval_is_filed_as_a_draft(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, &office.pair.both);
+    let files = [("One.pdf", 900), ("Two.pdf", 901)];
+    let wanted = asked(&office, &files).await?;
+    let import = start(
+        &app,
+        &office,
+        with(wanted.clone(), "details", "File,Status\nOne.pdf,Official\n"),
+    )
+    .await;
+    send(&app, &office, (&import, 1), &pdf(900)).await?;
+    assert_eq!(document(&import, 1).await?["state"], json!("official"));
+
+    let invoice = fixtures::preset_type(a, "purchase_invoice").await?;
+    let approver = format!("person:{}", office.jose.id);
+    app::approvals::set_steps(a, maria.id, invoice, &[approver]).await?;
+    send(&app, &office, (&import, 2), &pdf(901)).await?;
+    assert_eq!(document(&import, 2).await?["state"], json!("draft"));
+
+    let check = async |status: &str| {
+        let csv = format!("File,Status\nOne.pdf,{status}\n");
+        let body = with(wanted.clone(), "details", csv);
+        problems(&post(&app, &office, maria, "/imports/check", body).await)
+    };
+    assert_eq!(
+        check("Official").await,
+        [(
+            Some(2),
+            "Status".to_owned(),
+            "“Invoice (purchase)” needs approval before it is Official. Write Draft, or leave the cell empty."
+                .to_owned()
+        )]
+    );
+    assert!(check("Draft").await.is_empty());
+    assert!(check("").await.is_empty());
+    let import = start(&app, &office, wanted).await;
+    send(&app, &office, (&import, 1), &pdf(900)).await?;
+    assert_eq!(document(&import, 1).await?["state"], json!("draft"));
+    Ok(())
+}
+
 #[laravel::test(app = app_with_storage)]
 async fn what_cannot_be_filed_waits_or_is_refused_and_is_in_the_report(
     app: Application,

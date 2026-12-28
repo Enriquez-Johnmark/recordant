@@ -15,7 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { markingHint, type VersionRow } from '@/lib/document-page';
 import type { SharedProps } from '@/types';
 
-export type VersionAction = 'official' | 'withdraw' | 'labels' | 'read-again' | 'evidence' | 'trash';
+export type VersionAction = 'approve' | 'reject' | 'ask' | 'stop-asking' | 'official' | 'withdraw' | 'labels' | 'read-again' | 'evidence' | 'trash';
 /** The form open on the page: one of a Version's, or of the Document's. */
 export type OpenForm = 'details' | 'move' | 'trash-document' | 'related' | 'link' | 'fact' | `fact:${string}` | `${VersionAction}:${string}`;
 
@@ -47,7 +47,12 @@ export function VersionActions({ document, version, official, issueStatuses, mai
         </Button>
     );
     const buttons = [
-        can.mark && !main && (restores ? button('official', 'Restore as Official') : button('official', 'Mark Official')),
+        can.approve && <Button key="approve" size="sm" className="mr-1" aria-label={`Approve ${name}`} aria-expanded={open === `approve:${id}`} onClick={() => onToggle(`approve:${id}`)}>Approve</Button>,
+        can.approve && button('reject', 'Reject'),
+        can.ask && button('ask', 'Ask for approval'),
+        can.cancel && button('stop-asking', 'Stop asking'),
+        can.mark_unapproved && button('official', restores ? 'Restore without approval' : 'Mark Official without approval'),
+        can.mark && !can.mark_unapproved && !main && (restores ? button('official', 'Restore as Official') : button('official', 'Mark Official')),
         can.withdraw && button('withdraw', 'Withdraw'),
         can.label && button('labels', 'Edit labels'),
         can.read_again && button('read-again', 'Read text again'),
@@ -58,7 +63,32 @@ export function VersionActions({ document, version, official, issueStatuses, mai
     return (
         <>
             {buttons.length > 0 && <div className="mt-2 flex flex-wrap gap-1">{buttons}</div>}
-            {open === `official:${id}` && (
+            {open === `approve:${id}` && (
+                <InPlace as="h4" title={`Approve ${name}?`} hint={version.approval && version.approval.steps.filter((step) => !step.by).length > 1 ? 'The next step is asked after you.' : 'Yours is the last step. Someone who manages the Folder then marks it Official.'} onClose={onClose}>
+                    <Confirm url={`/versions/${id}/approval/approve`} problemKey="version" label={`Approve ${name}`} busyLabel="Approving…" cancelLabel="Cancel" failed="It could not be approved. Try again." onClose={onClose} />
+                </InPlace>
+            )}
+            {open === `reject:${id}` && (
+                <InPlace as="h4" title={`Reject ${name}`} hint="This ends its approval. Asking again starts from the first step." onClose={onClose}>
+                    <NoteForm url={`/versions/${id}/approval/reject`} withReason withNote={false} submitLabel={`Reject ${name}`} busyLabel="Rejecting…" onClose={onClose} />
+                </InPlace>
+            )}
+            {open === `ask:${id}` && (
+                <InPlace as="h4" title={`Ask for approval of ${name}?`} hint="Whoever the first step names is told now, and the next ones in turn. You can’t approve what you ask for." onClose={onClose}>
+                    <Confirm url={`/versions/${id}/approval`} problemKey="version" label="Ask for approval" busyLabel="Asking…" cancelLabel="Cancel" failed="It could not be asked for. Try again." onClose={onClose} />
+                </InPlace>
+            )}
+            {open === `stop-asking:${id}` && (
+                <InPlace as="h4" title={`Stop asking for approval of ${name}?`} hint="What was approved so far no longer counts." onClose={onClose}>
+                    <Confirm url={`/versions/${id}/approval`} removes problemKey="version" label="Stop asking" busyLabel="Stopping…" cancelLabel="Keep asking" failed="It could not be stopped. Try again." onClose={onClose} />
+                </InPlace>
+            )}
+            {open === `official:${id}` && can.mark_unapproved && (
+                <InPlace as="h4" title={restores ? `Restore ${name} without approval` : `Mark ${name} Official without approval`} hint={`Only when it cannot wait: this Document type asks for approval first. The Version and the Activity log say that it was not approved. ${markingHint(version, official)}`} onClose={onClose}>
+                    <NoteForm url={`/versions/${id}/official`} withReason withNote={false} submitLabel={restores ? 'Restore as Official' : 'Mark Official'} busyLabel="Saving…" onClose={onClose} />
+                </InPlace>
+            )}
+            {open === `official:${id}` && !can.mark_unapproved && (
                 <InPlace as="h4" title={restores ? `Restore ${name} as Official` : `Mark ${name} Official`} hint={markingHint(version, official)} onClose={onClose}>
                     <NoteForm url={`/versions/${id}/official`} submitLabel={restores ? 'Restore as Official' : 'Mark Official'} busyLabel="Saving…" onClose={onClose} />
                 </InPlace>
@@ -155,7 +185,7 @@ function Words({ id, label, hint, value, error, required = false, first = false,
     );
 }
 
-function NoteForm({ url, withReason = false, submitLabel, busyLabel, onClose }: { url: string; withReason?: boolean; submitLabel: string; busyLabel: string; onClose: () => void }) {
+function NoteForm({ url, withReason = false, withNote = true, submitLabel, busyLabel, onClose }: { url: string; withReason?: boolean; withNote?: boolean; submitLabel: string; busyLabel: string; onClose: () => void }) {
     const form = useForm({ reason: '', note: '' });
     // What the rules refuse comes back about the Version itself.
     const errors = form.errors as Record<string, string | undefined>;
@@ -168,8 +198,8 @@ function NoteForm({ url, withReason = false, submitLabel, busyLabel, onClose }: 
 
     return (
         <form onSubmit={submit} noValidate className="grid gap-4 sm:max-w-md">
-            {withReason && <Words id="version-reason" label="Reason" hint="Shown on the Version to those who contribute, and kept in the Activity log." required first value={form.data.reason} error={errors.reason} onChange={(reason) => form.setData('reason', reason)} />}
-            <Words id="version-note" label="Note (optional)" hint="Such as who approved it." first={!withReason} value={form.data.note} error={errors.note} onChange={(note) => form.setData('note', note)} />
+            {withReason && <Words id="version-reason" label="Reason" hint="Shown to those who contribute, and kept in the Activity log." required first value={form.data.reason} error={errors.reason} onChange={(reason) => form.setData('reason', reason)} />}
+            {withNote && <Words id="version-note" label="Note (optional)" hint="Such as who approved it." first={!withReason} value={form.data.note} error={errors.note} onChange={(note) => form.setData('note', note)} />}
             <FieldError message={errors.version} />
             <FormButtons busy={form.processing} disabled={withReason && form.data.reason.trim() === ''} submitLabel={submitLabel} busyLabel={busyLabel} onClose={onClose} />
         </form>
@@ -222,9 +252,9 @@ export function ConfirmTrash({ url, problemKey, onClose }: { url: string; proble
     return <Confirm url={url} problemKey={problemKey} label="Move to Trash" busyLabel="Moving…" cancelLabel="Keep it" failed="It could not be moved. Try again." onClose={onClose} />;
 }
 
-type Confirming = { url: string; problemKey: string; label: string; busyLabel: string; cancelLabel: string; /** What is said when the server gave no reason. */ failed: string; onClose: () => void };
+type Confirming = { url: string; /** Sent as a removal of what is at `url`. */ removes?: boolean; problemKey: string; label: string; busyLabel: string; cancelLabel: string; /** What is said when the server gave no reason. */ failed: string; onClose: () => void };
 
-function Confirm({ url, problemKey, label, busyLabel, cancelLabel, failed, onClose }: Confirming) {
+function Confirm({ url, removes = false, problemKey, label, busyLabel, cancelLabel, failed, onClose }: Confirming) {
     const [busy, setBusy] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
     const confirm = useRef<HTMLButtonElement>(null);
@@ -233,7 +263,8 @@ function Confirm({ url, problemKey, label, busyLabel, cancelLabel, failed, onClo
 
     function send() {
         setProblem(null);
-        router.post(url, {}, {
+        router.visit(url, {
+            method: removes ? 'delete' : 'post',
             preserveScroll: true,
             onStart: () => setBusy(true),
             onSuccess: onClose,

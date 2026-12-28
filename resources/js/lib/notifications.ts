@@ -4,7 +4,7 @@ import { formatDay, formatTime } from './format.ts';
 /** What someone did with a Document the person took part in (W10.5, D-228), or that one of its days came near (W10.2, D-229), or a request of it (W10.3, D-231). */
 export type Notification = {
     id: string;
-    kind: 'filed' | 'version_added' | 'version_official' | 'version_withdrawn' | 'expiry' | 'review' | 'commented' | 'mentioned' | 'requested' | 'request_due' | 'request_filled';
+    kind: 'filed' | 'version_added' | 'version_official' | 'version_withdrawn' | 'expiry' | 'review' | 'commented' | 'mentioned' | 'requested' | 'request_due' | 'request_filled' | 'approval_asked' | 'approved' | 'approval_rejected';
     by: Who;
     /** Where it leads; none for a request nothing was filed for, or nothing they can open. */
     document: string | null;
@@ -44,6 +44,9 @@ function did(kind: Notification['kind'], who: string, number: number | null): st
     if (kind === 'filed') return `${who} filed it`;
     if (kind === 'mentioned') return `${who} mentioned you in a comment`;
     if (kind === 'commented') return `${who} commented on it`;
+    if (kind === 'approval_asked') return `v${number} waits for your approval`;
+    if (kind === 'approved') return `${who} approved v${number}, the last step`;
+    if (kind === 'approval_rejected') return `${who} rejected v${number}`;
     if (kind === 'version_added') return `${who} added v${number}`;
     return kind === 'version_official' ? `${who} marked v${number} Official` : `${who} withdrew v${number}`;
 }

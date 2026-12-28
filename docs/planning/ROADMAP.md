@@ -107,7 +107,7 @@ These come from decisions and are not repeated on each item.
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice, and W7.2 and W7.4, and W7.6 and W7.7 in part) |
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
 | 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | In progress (W9.2 to W9.7 are done, before their stage) |
-| 10 | Workflow | W10.1–W10.7 | Approvals, reminders, requests, scan-to-email | In progress, before its stage (W10.2, W10.3 and W10.5 to W10.7 are done) |
+| 10 | Workflow | W10.1–W10.7 | Approvals, reminders, requests, scan-to-email | In progress, before its stage (all but W10.4 are done) |
 | 11 | Records management and evidence | W11.1–W11.7 | Retention, legal hold, disposal, evidence pack | In progress (W11.4, W11.5 and W11.7 are built, before their stage; the lawyer still has to read W11.5, and W11.7 waits for AWS) |
 | 12 | Sharing and client portal | W12.1–W12.3 | Share links and external users | Pending |
 | 13 | Industry packs | W13.1–W13.16 | One pack per paper-heavy segment | Pending |
@@ -344,7 +344,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
-| [W10.1](#w101--approval-chains) | Approval chains | F10.1 | W2.2, W9.8 | Pending |
+| [W10.1](#w101--approval-chains) | Approval chains | F10.1 | W2.2, W9.8 | Done, before its stage |
 | [W10.2](#w102--reminders) | Reminders | F10.2 | W2.6, W10.5 | Done, before its stage (D-229) |
 | [W10.3](#w103--document-requests-and-the-missing-documents-checklist) | Document requests and the missing-documents checklist | F10.3, F10.4 | W6.4, W10.5 | Done, before its stage (D-231) |
 | [W10.4](#w104--scan-to-email) | Scan-to-email | F10.5 | W3.3, CT-13 | Pending |
@@ -1993,15 +1993,15 @@ Goal: approvals, reminders, document requests and scan-to-email.
 
 #### W10.1 — Approval chains
 
-**Status:** Pending · **Features:** F10.1 · **Decisions:** D-014, D-037 · **Depends on:** W2.2, W9.8
+**Status:** Done, before its stage · **Features:** F10.1 · **Decisions:** D-014, D-037, D-233 · **Depends on:** W2.2, W9.8
 
 **Scope:** approval steps per Document type before "mark official"; formal rejection with a reason; urgent bypass by a Manage holder with a reason; all logged.
 
 **Acceptance criteria**
-- [ ] A Document type with a two-step chain can't become Official until both steps approve.
-- [ ] A bypass needs a reason and is flagged in the log.
+- [x] A Document type with a two-step chain can't become Official until both steps approve (`it_is_official_only_once_both_steps_approved_it`; the database refuses it too, `the_database_holds_to_the_steps`).
+- [x] A bypass needs a reason and is flagged in the log (`a_manager_can_go_without_approval_with_a_reason`), and on the Version.
 
-**Tests:** feature tests.
+**Tests:** `tests/approvals.rs`, `tests/isolation.rs`, `tests/activity_words.rs`, `tests/browser/approvals-flow.cjs`; the Requests page in `scripts/large/pages.cjs` and a race in `scripts/large/at-once.cjs`.
 
 #### W10.2 — Reminders
 

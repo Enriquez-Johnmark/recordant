@@ -2,7 +2,7 @@
 // what the screens say of it.
 import type { Person } from './comments.ts';
 import { type Who, whoName } from './document-page.ts';
-import { formatDay, formatTime } from './format.ts';
+import { formatDate, formatDay, formatTime } from './format.ts';
 
 export type OpenRequest = {
     id: string;
@@ -52,6 +52,14 @@ export type MyRequest = {
     state: 'open' | 'filled' | 'cancelled';
     document: { id: string; title: string } | null;
 };
+
+/** A Version whose approval is the person's turn (W10.1, D-233). */
+export type ToApprove = { document: string; title: string; number: number; type_name: string; asked_by: Who; asked_at: string; step: number; steps: number };
+
+/** "v2 · Contract · Step 1 of 2 · Asked for by Jose Cruz, Dec 28, 2026". */
+export function approveLine({ number, type_name, step, steps, asked_by, asked_at }: ToApprove): string {
+    return [`v${number}`, type_name, steps > 1 && `Step ${step} of ${steps}`, `Asked for by ${whoName(asked_by)}, ${formatDate(asked_at)}`].filter(Boolean).join(' · ');
+}
 
 export type Checklist = {
     id: string;

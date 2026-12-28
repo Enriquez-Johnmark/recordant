@@ -6,6 +6,7 @@ pub mod activity_words;
 pub mod alerts;
 pub mod antivirus;
 mod app;
+pub mod approvals;
 pub mod attaching;
 pub mod chain;
 pub mod checklists;

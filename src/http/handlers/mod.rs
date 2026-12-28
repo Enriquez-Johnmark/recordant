@@ -1,5 +1,6 @@
 pub mod account;
 pub mod activity;
+pub mod approvals;
 pub mod auth;
 pub mod authenticator;
 pub mod checklists;

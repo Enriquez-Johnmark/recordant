@@ -275,7 +275,27 @@ pub enum Event<'a> {
         number: i32,
         old: State,
         note: Option<&'a str>,
+        /// Why it became Official without the approval its Document type asks
+        /// for, when it did (W10.1, D-233).
+        unapproved: Option<&'a str>,
     },
+    /// Someone asked for the approval of a Version (W10.1, D-233).
+    ApprovalAsked { version: Ulid, number: i32 },
+    /// It was approved for one of its steps, of so many.
+    VersionApproved {
+        version: Ulid,
+        number: i32,
+        step: i32,
+        steps: i32,
+    },
+    /// Its approval was refused, with a reason.
+    ApprovalRejected {
+        version: Ulid,
+        number: i32,
+        reason: &'a str,
+    },
+    /// It waits for approval no more.
+    ApprovalCancelled { version: Ulid, number: i32 },
     /// The Official Version became Superseded when Version `by` was marked
     /// Official.
     VersionSuperseded { version: Ulid, number: i32, by: i32 },
@@ -424,6 +444,13 @@ pub enum Event<'a> {
         document_type: Ulid,
         old: Vec<String>,
         new: Vec<String>,
+    },
+    /// Who approves the Versions of a type, and in which order, changed
+    /// (W10.1, D-233): each step a role by its name, or a person by id.
+    TypeStepsChanged {
+        document_type: Ulid,
+        old: Vec<Value>,
+        new: Vec<Value>,
     },
     /// A Fact was put on the list of what a type usually says (W14.13, D-224).
     TypeFactAdded {
@@ -991,11 +1018,48 @@ impl Event<'_> {
                 number,
                 old,
                 note,
-            } => (
-                "version.marked_official",
+                unapproved,
+            } => {
+                let mut values =
+                    json!({ "number": number, "old": old.name(), "new": "official", "note": note });
+                if let Some(reason) = unapproved {
+                    values["unapproved"] = json!(true);
+                    values["reason"] = json!(reason);
+                }
+                ("version.marked_official", "version", Some(*version), values)
+            }
+            Self::ApprovalAsked { version, number } => (
+                "version.approval_asked",
                 "version",
                 Some(*version),
-                json!({ "number": number, "old": old.name(), "new": "official", "note": note }),
+                json!({ "number": number }),
+            ),
+            Self::VersionApproved {
+                version,
+                number,
+                step,
+                steps,
+            } => (
+                "version.approved",
+                "version",
+                Some(*version),
+                json!({ "number": number, "step": step, "steps": steps }),
+            ),
+            Self::ApprovalRejected {
+                version,
+                number,
+                reason,
+            } => (
+                "version.approval_rejected",
+                "version",
+                Some(*version),
+                json!({ "number": number, "reason": reason }),
+            ),
+            Self::ApprovalCancelled { version, number } => (
+                "version.approval_cancelled",
+                "version",
+                Some(*version),
+                json!({ "number": number }),
             ),
             Self::VersionSuperseded {
                 version,
@@ -1443,6 +1507,16 @@ impl Event<'_> {
                 new,
             } => (
                 "document_type.fields_reordered",
+                "document_type",
+                Some(*document_type),
+                json!({ "old": old, "new": new }),
+            ),
+            Self::TypeStepsChanged {
+                document_type,
+                old,
+                new,
+            } => (
+                "document_type.approval_changed",
                 "document_type",
                 Some(*document_type),
                 json!({ "old": old, "new": new }),

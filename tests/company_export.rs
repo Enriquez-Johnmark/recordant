@@ -478,6 +478,9 @@ async fn every_list_is_exact_and_holds_nothing_of_another_company(
          UNION ALL SELECT 'document_types', count(*) FROM document_types WHERE company_id = {a}
          UNION ALL SELECT 'document_type_facts', count(*) FROM document_type_facts WHERE company_id = {a}
          UNION ALL SELECT 'document_type_fields', count(*) FROM document_type_fields WHERE company_id = {a}
+         UNION ALL SELECT 'document_type_steps', count(*) FROM document_type_steps WHERE company_id = {a}
+         UNION ALL SELECT 'approvals', count(*) FROM approvals WHERE company_id = {a}
+         UNION ALL SELECT 'approval_steps', count(*) FROM approval_steps WHERE company_id = {a}
          UNION ALL SELECT 'sensitivity_folders', count(*) FROM sensitivity_folders WHERE company_id = {a}
          UNION ALL SELECT 'checklists', count(*) FROM checklists WHERE company_id = {a}
          UNION ALL SELECT 'record_checklists', count(*) FROM record_checklists WHERE company_id = {a}
@@ -491,7 +494,7 @@ async fn every_list_is_exact_and_holds_nothing_of_another_company(
     )
     .select()
     .await?;
-    assert_eq!(counts.len(), 17);
+    assert_eq!(counts.len(), 20);
     for row in &counts {
         let (name, expected): (String, i64) = (row.try_get("list")?, row.try_get("rows")?);
         let rows = list(folder, &name);

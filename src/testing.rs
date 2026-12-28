@@ -964,6 +964,30 @@ pub mod look_alike {
         .insert()
         .await?;
 
+        // An admin approves Waybills; and the lease's Draft was asked to be
+        // approved once, which was stopped (W10.1).
+        db::query!(
+            "INSERT INTO document_type_steps (company_id, type_id, position, role_id)
+             SELECT company_id, {waybill}, 1, id FROM roles WHERE company_id = {company} AND name = 'Admin'"
+        )
+        .insert()
+        .await?;
+        let (approval, draft, colleague_id) =
+            (str::ulid(), versions[versions.len() - 1], colleague.id);
+        db::query!(
+            "INSERT INTO approvals (company_id, id, version_id, document_type_id, state, asked_by, ended_by, ended_at)
+             SELECT company_id, {approval}, {draft}, document_type_id, 'cancelled', {colleague_id}, {colleague_id}, now()
+             FROM documents WHERE company_id = {company} AND id = {filed}"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "INSERT INTO approval_steps (company_id, approval_id, position, role_id)
+             SELECT company_id, {approval}, 1, id FROM roles WHERE company_id = {company} AND name = 'Admin'"
+        )
+        .insert()
+        .await?;
+
         Ok(Side {
             company,
             name,

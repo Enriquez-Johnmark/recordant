@@ -71,3 +71,19 @@ export function moved<T>(ids: T[], index: number, step: -1 | 1): T[] {
     [next[index], next[to]] = [next[to] as T, next[index] as T];
     return next;
 }
+
+/** A step of a type's approval (W10.1, D-233); `who`: `role:<id>` or `person:<id>`, `gone`: that person does not work here any more. */
+export type ApprovalStep = { who: string; name: string; gone: boolean };
+
+type Approver = { who: string; name: string; /** Of a person whose name someone else has too. */ email: string | null };
+
+/** What a step can name. */
+export type Approvers = { roles: Approver[]; people: Approver[] };
+
+/** The server refuses more. */
+export const MOST_STEPS = 5;
+
+/** What a step names, beside its name. */
+export function stepKind(who: string): string {
+    return who.startsWith('role:') ? 'Anyone with this role' : 'This person';
+}

@@ -264,10 +264,11 @@ pub(crate) async fn file(
     // What we made of a template waits for someone to read it (D-217).
     let file_as = match made {
         Some(_) => "draft",
-        None => row
-            .file_as
-            .as_deref()
-            .unwrap_or(document_type.default_file_as.as_str()),
+        None => document_type.files_as(
+            row.file_as
+                .as_deref()
+                .unwrap_or(&document_type.default_file_as),
+        ),
     };
     let event = Event::DocumentFiled {
         document,

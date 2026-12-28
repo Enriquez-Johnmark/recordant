@@ -19,6 +19,12 @@ test('a notification says who did what', () => {
     assert.equal(happened({ ...one, kind: 'mentioned' }, today), `Pia Lim mentioned you in a comment, ${when}`);
 });
 
+test('an approval says whose turn it is and how it ended (W10.1)', () => {
+    assert.equal(happened({ ...one, kind: 'approval_asked', number: 2 }, today), `v2 waits for your approval, ${when}`);
+    assert.equal(happened({ ...one, kind: 'approved', number: 2 }, today), `Pia Lim approved v2, the last step, ${when}`);
+    assert.equal(happened({ ...one, kind: 'approval_rejected', number: 2 }, today), `Pia Lim rejected v2, ${when}`);
+});
+
 test('a reminder says the day it is of', () => {
     const due = { ...one, kind: 'expiry' as const, by: { kind: 'system' as const } };
     assert.equal(happened({ ...due, day: '2027-01-27' }, today), 'Expires on Jan 27, 2027');

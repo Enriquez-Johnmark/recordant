@@ -1759,7 +1759,8 @@ pub(crate) async fn notifications(
     let all_from = Level::Contribute.rank();
     let rows = db::query!(
         tx,
-        "WITH a AS MATERIALIZED (SELECT folder_id, level_rank FROM folder_access({user}))
+        "WITH a AS MATERIALIZED (SELECT folder_id, level_rank FROM folder_access({user})),
+              turns AS MATERIALIZED (SELECT version_id FROM approvals_for({user}))
          SELECT n.id, n.kind, n.actor_id, u.name AS actor, d.id AS document,
                 CASE WHEN n.request_id IS NULL THEN d.title ELSE coalesce(q.needed, t.name, '') END AS title,
                 r.name AS about, v.number, n.day,
@@ -1791,6 +1792,8 @@ pub(crate) async fn notifications(
                WHEN n.request_id IS NOT NULL THEN q.state = 'open' AND (n.day IS NULL OR n.day = q.due_on)
                ELSE d.id IS NOT NULL AND s.trashed_at IS NULL
                    AND (n.day IS NULL OR n.day = CASE n.kind WHEN 'expiry' THEN d.expiry_date ELSE d.review_date END)
+                   -- Only while it is their turn (W10.1, D-233).
+                   AND (n.kind <> 'approval_asked' OR n.version_id IN (SELECT version_id FROM turns))
                    AND (a.level_rank >= {all_from} OR n.kind IN ('filed', 'expiry', 'review')
                         OR (n.kind = 'version_official' AND s.state = 'official'))
                END
@@ -1812,6 +1815,83 @@ pub(crate) async fn notifications(
             day: row.day,
             at: row.at,
             new: row.new,
+        })
+        .collect())
+}
+
+/// A Version that waits for someone to approve it (W10.1, D-233).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ToApprove {
+    pub document: Ulid,
+    pub title: String,
+    pub number: i32,
+    pub type_name: String,
+    pub asked_by: Who,
+    /// In UTC.
+    pub asked_at: String,
+    /// Which step it is, of so many.
+    pub step: i32,
+    pub steps: i32,
+}
+
+#[derive(db::FromRow)]
+struct ToApproveRow {
+    document: Ulid,
+    title: String,
+    number: i32,
+    type_name: String,
+    asked_by: i64,
+    asker: Option<String>,
+    asked_at: String,
+    step: i32,
+    steps: i32,
+}
+
+/// The Versions it is `user`'s turn to approve and that they can see, up to
+/// `most`, the ones that wait longest first. A step gives nobody access, so
+/// one they cannot see is left out here.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn to_approve(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    most: i64,
+) -> laravel::Result<Vec<ToApprove>> {
+    let needs = Level::Contribute.rank();
+    let rows = db::query!(
+        tx,
+        "WITH t AS MATERIALIZED (SELECT approval_id, version_id, step FROM approvals_for({user})),
+              a AS MATERIALIZED (SELECT folder_id FROM folder_access({user}) WHERE level_rank >= {needs})
+         SELECT d.id AS document, d.title, v.number, y.name AS type_name, p.asked_by, u.name AS asker,
+                to_char(p.asked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS asked_at, t.step,
+                (SELECT count(*)::integer FROM approval_steps s
+                 WHERE s.company_id = p.company_id AND s.approval_id = p.id) AS steps
+         FROM t
+         JOIN approvals p ON p.id = t.approval_id
+         JOIN document_types y ON y.company_id = p.company_id AND y.id = p.document_type_id
+         JOIN versions v ON v.company_id = p.company_id AND v.id = p.version_id
+         JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id AND s.trashed_at IS NULL
+         JOIN documents d ON d.company_id = v.company_id AND d.id = v.document_id AND d.trashed_at IS NULL
+         JOIN a ON a.folder_id = d.folder_id
+         LEFT JOIN users u ON u.id = p.asked_by
+         ORDER BY p.asked_at, p.id
+         LIMIT {most}"
+    )
+    .select_as::<ToApproveRow>()
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| ToApprove {
+            document: row.document,
+            title: row.title,
+            number: row.number,
+            type_name: row.type_name,
+            asked_by: Who::new(Some(row.asked_by), row.asker),
+            asked_at: row.asked_at,
+            step: row.step,
+            steps: row.steps,
         })
         .collect())
 }

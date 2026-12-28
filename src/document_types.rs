@@ -102,7 +102,18 @@ pub struct DocumentType {
     /// The preset it is, which never changes; none for an added type.
     pub preset_key: Option<String>,
     pub retired: bool,
+    /// Its Versions need approval before they are Official (W10.1, D-233).
+    pub needs_approval: bool,
     pub fields: Vec<Field>,
+}
+
+impl DocumentType {
+    /// How a file of this type is filed when `wanted` was asked for: one that
+    /// needs approval starts as a Draft.
+    #[must_use]
+    pub fn files_as<'a>(&self, wanted: &'a str) -> &'a str {
+        if self.needs_approval { "draft" } else { wanted }
+    }
 }
 
 #[derive(db::FromRow)]
@@ -121,6 +132,7 @@ struct TypeRow {
     remind_days: Vec<i32>,
     preset_key: Option<String>,
     retired: bool,
+    needs_approval: bool,
 }
 
 #[derive(db::FromRow)]
@@ -153,7 +165,9 @@ async fn load(tx: &mut Transaction<'_>, only: Option<Ulid>) -> laravel::Result<V
         "SELECT t.id, t.name, to_jsonb(t.aliases) AS aliases, t.default_file_as, t.default_sensitivity,
                 to_jsonb(t.issue_statuses) AS issue_statuses, t.usually_on_paper, t.usually_expires,
                 to_jsonb(t.remind_days) AS remind_days, t.preset_key,
-                t.retired_at IS NOT NULL AS retired
+                t.retired_at IS NOT NULL AS retired,
+                EXISTS (SELECT 1 FROM document_type_steps s
+                        WHERE s.company_id = t.company_id AND s.type_id = t.id) AS needs_approval
          FROM document_types t
          WHERE t.id = coalesce({only}, t.id)
          ORDER BY lower(t.name), t.id"
@@ -198,6 +212,7 @@ async fn load(tx: &mut Transaction<'_>, only: Option<Ulid>) -> laravel::Result<V
             remind_days: row.remind_days,
             preset_key: row.preset_key,
             retired: row.retired,
+            needs_approval: row.needs_approval,
         })
         .collect())
 }

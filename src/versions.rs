@@ -33,6 +33,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::access::{self, Level};
 use crate::activity::{self, Event, Who};
+use crate::approvals::{self, Approval, OnDocument};
 use crate::document_types;
 use crate::fixity::Checked;
 use crate::quarantine::Unchecked;
@@ -159,6 +160,11 @@ impl State {
 /// What marking the Official Version Official again is told.
 pub const ALREADY_OFFICIAL: &str = "This Version is already the Official one.";
 
+/// What marking one Official is told that lacks the approval its Document
+/// type asks for (W10.1, D-233).
+pub const NEEDS_APPROVAL: &str =
+    "This Version is not approved. Say why it becomes Official without approval.";
+
 /// What withdrawing a Version that is not the Official one is told.
 pub const ONLY_THE_OFFICIAL: &str = "Only the Official Version can be withdrawn.";
 
@@ -247,6 +253,39 @@ async fn hold(tx: &mut Transaction<'_>, document: Ulid, version: Ulid) -> larave
             .any(|other| other.version_id != version && !other.in_trash),
         official,
     })
+}
+
+/// [`hold`] for `version`, which is not in Trash: its number and state.
+///
+/// # Errors
+///
+/// 404 when it is in Trash, or the database's error.
+pub(crate) async fn hold_outside_trash(
+    tx: &mut Transaction<'_>,
+    document: Ulid,
+    version: Ulid,
+) -> laravel::Result<(i32, State)> {
+    let held = hold(tx, document, version).await?;
+    if held.in_trash {
+        laravel::abort!(404)
+    }
+    Ok((held.number, held.state))
+}
+
+/// Lock the states of every Version of `document`, as [`hold`] does.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn hold_all(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<()> {
+    db::query!(
+        tx,
+        "SELECT version_id FROM version_states WHERE document_id = {document}
+         ORDER BY version_id FOR UPDATE"
+    )
+    .select()
+    .await?;
+    Ok(())
 }
 
 /// The Document a Version belongs to, for a Version in Trash or for one
@@ -362,18 +401,47 @@ async fn set_trashed(
 /// Mark `version` Official, with an optional note: from Draft, or again
 /// from Superseded or Withdrawn (a restore). The Document's current Official
 /// becomes Superseded. Each Version changed gets its Activity log entry.
-/// Returns the Document.
+/// One whose Document type has approval steps needs their approval first
+/// (W10.1, D-233), or [`mark_unapproved`]. Returns the Document.
 ///
 /// # Errors
 ///
 /// 404 when the person cannot open the Document (or it is not filed), 403
 /// without Manage on its Folder, a validation error on `version` when it is
-/// already the Official one, or the database's error.
+/// already the Official one and on `reason` when it lacks approval and
+/// nothing says why, or the database's error.
 pub async fn mark_official(
     company: Ulid,
     actor: i64,
     version: Ulid,
     note: Option<&str>,
+) -> laravel::Result<Ulid> {
+    mark(company, actor, version, note, None).await
+}
+
+/// [`mark_official`], and for a Version that lacks the approval its type asks
+/// for, the reason why it is made Official without it: its entry and the
+/// Version say so (W10.1, D-233).
+///
+/// # Errors
+///
+/// As [`mark_official`].
+pub async fn mark_unapproved(
+    company: Ulid,
+    actor: i64,
+    version: Ulid,
+    note: Option<&str>,
+    reason: &str,
+) -> laravel::Result<Ulid> {
+    mark(company, actor, version, note, Some(reason)).await
+}
+
+async fn mark(
+    company: Ulid,
+    actor: i64,
+    version: Ulid,
+    note: Option<&str>,
+    unapproved: Option<&str>,
 ) -> laravel::Result<Ulid> {
     access::within(company, actor, async |tx, gate| {
         let document = document_of(tx, version, false).await?;
@@ -391,11 +459,18 @@ pub async fn mark_official(
         if old == State::Official {
             invalid!(version => ALREADY_OFFICIAL);
         }
+        let document_type = gate.type_of(tx, document).await?;
+        let lacks = approvals::lacks_approval(tx, document_type, version).await?;
+        if lacks && unapproved.is_none() {
+            invalid!(reason => NEEDS_APPROVAL);
+        }
+        let unapproved = unapproved.filter(|_| lacks);
+        approvals::stop(tx, company, actor, version).await?;
         // Its row is held, so this changes it; the database refuses a move
         // it does not allow, and supersedes the current Official.
         db::query!(
             tx,
-            "UPDATE version_states SET state = 'official', reason = NULL WHERE version_id = {version}"
+            "UPDATE version_states SET state = 'official', reason = NULL, unapproved = {lacks} WHERE version_id = {version}"
         )
         .update()
         .await?;
@@ -412,6 +487,7 @@ pub async fn mark_official(
             number,
             old,
             note,
+            unapproved,
         };
         activity::record(tx, company, Some(actor), &event).await?;
         Ok(document)
@@ -606,6 +682,7 @@ pub async fn file_as_official(
         number: 1,
         old: State::Draft,
         note: None,
+        unapproved: None,
     };
     // That it was filed is the news.
     activity::record_untold(tx, company, Some(actor), &event).await
@@ -651,6 +728,8 @@ pub struct Official {
     /// `signed` when the PDF holds a digital signature, `not_checked` when
     /// nobody looked (W2.11, D-159).
     pub signature: Option<String>,
+    /// It was made Official without the approval its type asks for (W10.1).
+    pub unapproved: bool,
 }
 
 /// One of a Document's Versions, as someone who contributes sees it.
@@ -677,6 +756,10 @@ pub struct Row {
     pub signature: Option<String>,
     /// The first Version before it that is the same file (W3.8, D-194).
     pub same_as: Option<i32>,
+    /// It is Official without the approval its type asks for (W10.1, D-233).
+    pub unapproved: bool,
+    /// How its approval stands; none while nobody asked for it.
+    pub approval: Option<Approval>,
     pub can: Can,
 }
 
@@ -686,6 +769,12 @@ pub struct Row {
 pub struct Can {
     /// Mark it Official, which restores a Superseded or Withdrawn one.
     pub mark: bool,
+    /// Marking it takes a reason, as it is not approved (W10.1).
+    pub mark_unapproved: bool,
+    /// Ask for its approval, stop asking, and approve or reject it.
+    pub ask: bool,
+    pub cancel: bool,
+    pub approve: bool,
     pub withdraw: bool,
     pub label: bool,
     pub trash: bool,
@@ -707,12 +796,29 @@ impl Can {
         );
         Self {
             mark: manages && !official,
+            mark_unapproved: false,
+            ask: false,
+            cancel: false,
+            approve: false,
             withdraw: manages && official,
             label: manages || (draft && level >= Level::Contribute),
             trash: (manages || (draft && own && level >= Level::Contribute)) && !official && others,
             read_again: false,
             evidence: manages,
         }
+    }
+
+    /// What they may do about its approval (W10.1), as [`approvals`] holds
+    /// to.
+    fn approving(mut self, level: Level, row: &SeenRow, all: &OnDocument) -> Self {
+        let state = all.approvals.get(&row.id).map(|one| one.state.as_str());
+        let lacks = all.needed && row.state != State::Official.name() && state != Some("approved");
+        self.mark_unapproved = self.mark && lacks;
+        self.ask = lacks && state != Some("open");
+        self.cancel =
+            state == Some("open") && (level >= Level::Manage || all.asked.contains(&row.id));
+        self.approve = all.theirs.contains(&row.id);
+        self
     }
 }
 
@@ -748,6 +854,7 @@ struct SeenRow {
     unchecked: Option<String>,
     checked_at: Option<String>,
     sound: bool,
+    unapproved: bool,
     sha256: String,
 }
 
@@ -809,6 +916,7 @@ pub(crate) async fn official_of(
             },
             added_at: row.added_at,
             signature: row.signature,
+            unapproved: row.unapproved,
         })
         .next())
 }
@@ -822,10 +930,12 @@ pub(crate) async fn official_of(
 pub(crate) async fn all_of(
     tx: &mut Transaction<'_>,
     document: Ulid,
+    document_type: Ulid,
     actor: i64,
     level: Level,
 ) -> laravel::Result<Vec<Row>> {
     let rows = seen(tx, document).await?;
+    let mut approving = approvals::of_document(tx, actor, document, document_type).await?;
     let mut read = how_read(tx, &rows).await?;
     let others = rows.len() > 1;
     let official = rows
@@ -842,7 +952,10 @@ pub(crate) async fn all_of(
         .map(|row| (read.remove(&row.id).unwrap_or_default(), row))
         .map(|((read, copy, unlock), row)| Row {
             same_as: first.get(&row.sha256).copied().filter(|n| *n < row.number),
-            can: Can::new(level, &row.state, row.created_by == Some(actor), others),
+            can: Can::new(level, &row.state, row.created_by == Some(actor), others)
+                .approving(level, &row, &approving),
+            approval: approving.approvals.remove(&row.id),
+            unapproved: row.unapproved,
             out_of_date: row.state == State::Draft.name() && row.based_on != official,
             id: row.id,
             file: OriginalFile {
@@ -897,7 +1010,8 @@ async fn seen(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<Vec<S
                 (SELECT to_char(max(f.checked_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
                  FROM fixity_checks f
                  WHERE f.company_id = v.company_id AND f.version_id = v.id) AS checked_at,
-                file_is_sound(v.company_id, v.id) AS sound
+                file_is_sound(v.company_id, v.id) AS sound,
+                s.unapproved AND s.state = 'official' AS unapproved
          FROM versions v
          JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
          JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id

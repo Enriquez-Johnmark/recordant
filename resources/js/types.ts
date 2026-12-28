@@ -112,6 +112,8 @@ export type DocumentType = {
     remind_days: number[];
     preset_key: string | null;
     retired: boolean;
+    /** Its Versions need approval before they are Official (W10.1, D-233). */
+    needs_approval: boolean;
     fields: TypeField[];
 };
 

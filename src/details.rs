@@ -26,6 +26,7 @@ use serde_json::{Map, Value, json};
 
 use crate::access::{self, Level};
 use crate::activity::{self, Event};
+use crate::approvals;
 use crate::document_types::{self, CURRENCIES, DocumentType, Field};
 use crate::sensitivity::Sensitivity;
 
@@ -591,6 +592,10 @@ pub async fn change(
         let change = Change::between(&before, &after);
         if change.is_empty() {
             return Ok(());
+        }
+        // Another type has other steps, or none (W10.1, D-233).
+        if !same_type {
+            approvals::stop_all(tx, company, actor, document).await?;
         }
         save(tx, document, &after).await?;
         let event = Event::DetailsChanged {

@@ -78,7 +78,9 @@ const everyone = (folder, document, rare) => [
   [`/templates/${template}`, '"asks_project":true'],
   // A few of the thousands each was told of; every page counts them (W10.5).
   ['/notifications', '"kind":"filed"'],
+  // With the Drafts that wait for one's approval (W10.1).
   ['/requests', '"state":"filled"'],
+  ['/requests', '"to_approve":[{'],
   // The reports (W10.7); the first counts every Document once.
   ['/reports', '"no_official":'],
   ['/reports?report=expiring&when=90', '"expiry_date":'],

@@ -327,6 +327,14 @@ _Avoid_: Note, remark, message, annotation
 A person's name after an @ in a Comment, which tells them of it. It gives nobody access (D-230).
 _Avoid_: Tag, ping
 
+**Approval**:
+What a Version of some Document types needs before it can be Official: each step says yes to that very Version, in order. It gives nobody access, and makes nothing Official by itself.
+_Avoid_: Sign-off, signature, review
+
+**Approval step**:
+One role or person whose yes is needed, kept by admins on the Document type.
+_Avoid_: Stage, level
+
 **Request**:
 Asking a colleague to attach a Document of one type to a Contact or a Project, with a day it is needed by if there is one. It gives nobody access, and is filled when the file attached for it is filed (D-231).
 _Avoid_: Task, to-do, ticket

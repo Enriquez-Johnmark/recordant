@@ -75,6 +75,10 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("document.permanently_deleted", Kind::Documents),
     ("version.added", Kind::Documents),
     ("version.marked_official", Kind::Documents),
+    ("version.approval_asked", Kind::Documents),
+    ("version.approved", Kind::Documents),
+    ("version.approval_rejected", Kind::Documents),
+    ("version.approval_cancelled", Kind::Documents),
     ("version.superseded", Kind::Documents),
     ("version.withdrawn", Kind::Documents),
     ("version.labels_changed", Kind::Documents),
@@ -162,6 +166,7 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("document_type.field_restored", Kind::Setup),
     ("document_type.field_deleted", Kind::Setup),
     ("document_type.fields_reordered", Kind::Setup),
+    ("document_type.approval_changed", Kind::Setup),
     ("document_type.fact_added", Kind::Setup),
     ("document_type.fact_changed", Kind::Setup),
     ("document_type.fact_removed", Kind::Setup),
@@ -513,10 +518,27 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
             "added {version}{}",
             place("from", text(&values["filename"]))
         )),
-        "version.marked_official" => Said::did(match text(&values["old"]) {
-            Some("superseded" | "withdrawn") => format!("restored {version} as Official"),
-            _ => format!("marked {version} Official"),
+        "version.marked_official" => Said::did(
+            match text(&values["old"]) {
+                Some("superseded" | "withdrawn") => format!("restored {version} as Official"),
+                _ => format!("marked {version} Official"),
+            } + if values["unapproved"] == true {
+                ", without approval"
+            } else {
+                ""
+            },
+        ),
+        "version.approval_asked" => Said::did(format!("asked for approval of {version}")),
+        "version.approved" => Said::did(match (&values["step"], &values["steps"]) {
+            (step, steps) if steps.is_number() && *steps != 1 => {
+                format!("approved {version}, step {step} of {steps}")
+            }
+            _ => format!("approved {version}"),
         }),
+        "version.approval_rejected" => Said::did(format!("rejected {version}")),
+        "version.approval_cancelled" => {
+            Said::did(format!("stopped asking for approval of {version}"))
+        }
         "version.superseded" => Said {
             by_someone: false,
             ..Said::did(match values["by"].as_i64() {
@@ -935,6 +957,22 @@ fn of_setup(entry: &Telling<'_>, names: &Names) -> Said {
             format!("put the fields of {} in another order", of_type()),
             between("Order", list(old), list(new)),
         ),
+        "document_type.approval_changed" => {
+            let steps = |value: &Value| {
+                let named = value
+                    .as_array()?
+                    .iter()
+                    .map(|step| match text(&step["role"]) {
+                        Some(role) => role.to_owned(),
+                        None => names.person(&step["user_id"]),
+                    });
+                Some(named.collect::<Vec<_>>().join(", then ")).filter(|said| !said.is_empty())
+            };
+            Said::changing(
+                format!("changed who approves Versions of {}", of_type()),
+                between("Approval", steps(old), steps(new)),
+            )
+        }
         "document_type.fact_added" => {
             Said::did(format!("added {} to {}", usual(&values["name"]), of_type()))
         }

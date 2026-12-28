@@ -430,6 +430,33 @@ async function session(browser, email) {
       }
       return [answers, { 'it ends once, as the log says': once }];
     },
+    async 'a Version approved, rejected and stopped at once'() {
+      const answers = [];
+      let once = true, whole = true;
+      const kind = `01KDTT${crypto.randomBytes(10).toString('hex').toUpperCase()}`;
+      ask(`INSERT INTO document_types (company_id, id, name) VALUES ('${company}', '${kind}', 'Approved ${some()}')`);
+      for (const document of official(8)) {
+        ask(`UPDATE documents SET document_type_id = '${kind}' WHERE id = '${document}'`);
+        const version = anotherVersion(document);
+        // Nine give it its steps; one wins, and none is there twice.
+        answers.push(...await nine((send) => send('POST', `/document-types/${kind}/steps`, { steps: [`person:${people[1]}`, `person:${people[2]}`] })));
+        whole &&= count(`document_type_steps WHERE type_id = '${kind}'`) === 2;
+        answers.push(...await Promise.all([0, 1, 2].map(() => at[0]('POST', `/versions/${version}/approval`))));
+        whole &&= count(`approvals WHERE version_id = '${version}'`) === 1;
+        const step = (n) => at[n]('POST', `/versions/${version}/approval/approve`);
+        answers.push(...await Promise.all([
+          step(1), step(1), step(2), step(2), at[2]('POST', `/versions/${version}/approval/reject`, { reason: 'Page 3 is missing' }),
+          at[0]('DELETE', `/versions/${version}/approval`), at[0]('POST', `/versions/${version}/official`),
+        ]));
+        const state = ask(`SELECT state FROM approvals WHERE version_id = '${version}'`);
+        const approved = logged('version.approved', version);
+        const ended = logged('version.approval_rejected', version) + logged('version.approval_cancelled', version);
+        once &&= (state === 'approved' ? approved === 2 && ended === 0 : approved < 2 && ended === (state === 'open' ? 0 : 1))
+          && approved === count(`approval_steps s JOIN approvals a ON a.company_id = s.company_id AND a.id = s.approval_id WHERE a.version_id = '${version}' AND s.decided_at IS NOT NULL`);
+        whole &&= count(`version_states WHERE version_id = '${version}' AND state = 'official'`) === 0 || state === 'approved';
+      }
+      return [answers, { 'each step is taken once': once, 'nothing is Official without its approval': whole }];
+    },
     async 'a checklist changed, given and deleted at once'() {
       const answers = [];
       const [one, two] = ask(`SELECT id FROM document_types WHERE company_id = '${company}' AND retired_at IS NULL ORDER BY id LIMIT 2`).split('\n');

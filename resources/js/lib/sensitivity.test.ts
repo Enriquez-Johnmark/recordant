@@ -7,7 +7,7 @@ import { placeForLabel, placeForType, SENSITIVITIES, sensitivityLabel } from './
 
 const type = (default_sensitivity: DocumentType['default_sensitivity']): DocumentType => ({
     id: 't', name: 'Contract', aliases: [], default_file_as: 'official', default_sensitivity, issue_statuses: [],
-    usually_on_paper: false, usually_expires: false, remind_days: [30], preset_key: null, retired: false, fields: [],
+    usually_on_paper: false, usually_expires: false, remind_days: [30], preset_key: null, retired: false, needs_approval: false, fields: [],
 });
 const suggested = { confidential: 'contracts', internal: 'general' };
 const nothing = { sensitivity: '', folder: '' } as const;

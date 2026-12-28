@@ -48,6 +48,8 @@ pub const ADMIN_FIXED: &str = "The Admin role can't be changed. Copy it to make 
 pub const PRESET_KEPT: &str = "Admin, Staff and Viewer can't be deleted.";
 /// What someone who tries to delete a role in use is told.
 pub const IN_USE: &str = "Someone has this role, or an invitation is waiting for it. Give them another role, or cancel the invitation, before deleting it.";
+/// What deleting a role is told that a step of an approval names (W10.1).
+pub const APPROVES: &str = "This role approves Versions of a Document type, or a Version waits for it. Change those steps on the Document types page, and cancel what waits, before deleting it.";
 /// What someone who adds one role too many is told.
 pub const TOO_MANY: &str = "A company can have at most 50 roles. Delete one you no longer use.";
 
@@ -286,6 +288,18 @@ pub async fn delete(
         .await?;
         if in_use != Some(false) {
             invalid!(role => IN_USE);
+        }
+        let approves: Option<bool> = db::query!(
+            tx,
+            "SELECT EXISTS (SELECT 1 FROM document_type_steps WHERE role_id = {role})
+                 OR EXISTS (SELECT 1 FROM approval_steps s
+                            JOIN approvals a ON a.company_id = s.company_id AND a.id = s.approval_id
+                            WHERE s.role_id = {role} AND a.state = 'open')"
+        )
+        .scalar()
+        .await?;
+        if approves != Some(false) {
+            invalid!(role => APPROVES);
         }
         let event = Event::RoleDeleted {
             role,

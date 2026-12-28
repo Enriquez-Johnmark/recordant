@@ -252,6 +252,19 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             number: 2,
             old: State::Withdrawn,
             note: Some(DETAIL),
+            unapproved: Some(REASON),
+        },
+        // Approvals (W10.1): why one was rejected is typed, and so are the
+        // names of the roles that approve.
+        Event::ApprovalRejected {
+            version: document,
+            number: 2,
+            reason: REASON,
+        },
+        Event::TypeStepsChanged {
+            document_type: document,
+            old: vec![json!({ "role": NAME })],
+            new: vec![json!({ "role": TITLE })],
         },
         Event::VersionWithdrawn {
             version: document,

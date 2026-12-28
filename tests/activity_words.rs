@@ -190,6 +190,37 @@ fn what_happens_to_a_document_is_one_plain_sentence() {
             "Maria restored v2 as Official",
         ),
         (
+            "version.marked_official",
+            json!({ "old": "draft", "unapproved": true, "reason": "Urgent" }),
+            "Maria marked v2 Official, without approval",
+        ),
+        (
+            "version.approval_asked",
+            json!({}),
+            "Maria asked for approval of v2",
+        ),
+        (
+            "version.approved",
+            json!({ "step": 1, "steps": 2 }),
+            "Maria approved v2, step 1 of 2",
+        ),
+        (
+            "version.approved",
+            json!({ "step": 1, "steps": 1 }),
+            "Maria approved v2",
+        ),
+        ("version.approved", Value::Null, "Maria approved v2"),
+        (
+            "version.approval_rejected",
+            json!({ "reason": "Page 3 is missing" }),
+            "Maria rejected v2",
+        ),
+        (
+            "version.approval_cancelled",
+            json!({}),
+            "Maria stopped asking for approval of v2",
+        ),
+        (
             "version.superseded",
             json!({ "by": 3 }),
             "v2 became Superseded by v3",
@@ -351,6 +382,11 @@ fn what_happens_to_people_and_settings_is_one_plain_sentence() {
             "document_type.field_deleted",
             json!({ "label": "Due date" }),
             "Maria deleted the field Due date of the Document type Contract",
+        ),
+        (
+            "document_type.approval_changed",
+            json!({ "old": [], "new": [{ "role": "Finance" }] }),
+            "Maria changed who approves Versions of the Document type Contract",
         ),
         (
             "document_type.fact_added",
@@ -568,6 +604,16 @@ fn what_happens_to_contacts_is_one_plain_sentence() {
                 Some("Liza Tan, Accounts, 0917; Bo")
             ),
         ]
+    );
+}
+
+/// Who approves a type, from the first step to the last (W10.1).
+#[test]
+fn who_approves_is_said_in_turn() {
+    let values = json!({ "old": [], "new": [{ "role": "Finance" }, { "user_id": 1 }] });
+    assert_eq!(
+        told("document_type.approval_changed", &values, &names().0).changes,
+        [changed("Approval", None, Some("Finance, then Jose"))]
     );
 }
 
@@ -971,6 +1017,13 @@ fn notes_follow_the_sentence() {
             json!({ "reason": "Wrong page", "note": "See Ana" })
         ),
         ["Reason: Wrong page", "Note: See Ana"]
+    );
+    assert_eq!(
+        notes(
+            "version.approval_rejected",
+            json!({ "reason": "Page 3 is missing" })
+        ),
+        ["Reason: Page 3 is missing"]
     );
     assert!(
         notes(

@@ -329,7 +329,7 @@ async fn plan(tx: &mut Transaction<'_>, user: i64, asked: &Asked<'_>) -> laravel
             size,
             folders: names,
             document_type: default.id,
-            file_as: default.default_file_as.clone(),
+            file_as: default.files_as(&default.default_file_as).to_owned(),
             typed: Typed::default(),
         });
     }
@@ -457,7 +457,18 @@ fn with_details(
             }
         };
         let file_as = match known("Status").map(str::to_lowercase).as_deref() {
-            None => document_type.default_file_as.as_str(),
+            None => document_type.files_as(&document_type.default_file_as),
+            Some("official") if document_type.needs_approval => {
+                plan.problem(
+                    row,
+                    "Status",
+                    format!(
+                        "“{}” needs approval before it is Official. Write Draft, or leave the cell empty.",
+                        document_type.name
+                    ),
+                );
+                continue;
+            }
             Some("official") => "official",
             Some("draft") => "draft",
             Some(_) => {

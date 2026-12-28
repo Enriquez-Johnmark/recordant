@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use crate::access;
 use crate::activity::{self, Event};
 use crate::activity_words::Who;
+use crate::approvals;
 use crate::mail::NewNotifications;
 use crate::tenancy;
 
@@ -52,10 +53,18 @@ pub enum Kind {
     RequestDue,
     /// What they asked for was filed.
     RequestFilled,
+    /// It is their turn to approve a Version (W10.1).
+    ApprovalAsked,
+    /// The Version they asked to have approved was, by every step.
+    Approved,
+    ApprovalRejected,
 }
 
 impl Kind {
-    const ALL: [Self; 11] = [
+    const ALL: [Self; 14] = [
+        Self::ApprovalAsked,
+        Self::Approved,
+        Self::ApprovalRejected,
         Self::Requested,
         Self::RequestDue,
         Self::RequestFilled,
@@ -82,6 +91,9 @@ impl Kind {
             Self::Requested => "requested",
             Self::RequestDue => "request_due",
             Self::RequestFilled => "request_filled",
+            Self::ApprovalAsked => "approval_asked",
+            Self::Approved => "approved",
+            Self::ApprovalRejected => "approval_rejected",
         }
     }
 
@@ -108,6 +120,12 @@ impl Kind {
             (Self::RequestDue, _) => format!("{many} Documents you are asked for are due"),
             (Self::RequestFilled, 1) => "1 Document you asked for was filed".to_owned(),
             (Self::RequestFilled, _) => format!("{many} Documents you asked for were filed"),
+            (Self::ApprovalAsked, 1) => "1 Version waits for your approval".to_owned(),
+            (Self::ApprovalAsked, _) => format!("{many} Versions wait for your approval"),
+            (Self::Approved, 1) => "1 Version was approved".to_owned(),
+            (Self::Approved, _) => format!("{many} Versions were approved"),
+            (Self::ApprovalRejected, 1) => "1 Version was not approved".to_owned(),
+            (Self::ApprovalRejected, _) => format!("{many} Versions were not approved"),
             (Self::Review, 1) => "1 Document is due for review".to_owned(),
             (Self::Review, _) => format!("{many} Documents are due for review"),
         }
@@ -155,6 +173,24 @@ pub(crate) async fn tell(
         Event::VersionWithdrawn { version, .. } => (Kind::VersionWithdrawn, None, Some(*version)),
         Event::Commented { document, comment } => {
             return tell_of_comment(tx, company, actor, *document, *comment).await;
+        }
+        Event::ApprovalAsked { version, .. } => {
+            return tell_whose_turn(tx, company, actor, *version).await;
+        }
+        Event::VersionApproved {
+            version,
+            step,
+            steps,
+            ..
+        } => {
+            return if step == steps {
+                tell_whoever_asked(tx, company, actor, Kind::Approved, *version).await
+            } else {
+                tell_whose_turn(tx, company, actor, *version).await
+            };
+        }
+        Event::ApprovalRejected { version, .. } => {
+            return tell_whoever_asked(tx, company, actor, Kind::ApprovalRejected, *version).await;
         }
         Event::DocumentRequested {
             request, asked_of, ..
@@ -206,6 +242,59 @@ async fn tell_of_comment(
         .insert()
         .await?;
     }
+    Ok(())
+}
+
+/// Tell the people of the step whose turn it is (W10.1, D-233). What they were
+/// told of the Version before makes room: it is one thing to do.
+async fn tell_whose_turn(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    actor: Option<i64>,
+    version: Ulid,
+) -> laravel::Result<()> {
+    let kind = Kind::ApprovalAsked.name();
+    db::query!(
+        tx,
+        "DELETE FROM notifications WHERE version_id = {version} AND kind = {kind}"
+    )
+    .delete()
+    .await?;
+    for (document, person) in approvals::whose_turn(tx, version).await? {
+        tell_of_version(tx, company, actor, kind, (document, version), person).await?;
+    }
+    Ok(())
+}
+
+async fn tell_whoever_asked(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    actor: Option<i64>,
+    kind: Kind,
+    version: Ulid,
+) -> laravel::Result<()> {
+    if let Some((document, person)) = approvals::whoever_asked(tx, version).await? {
+        tell_of_version(tx, company, actor, kind.name(), (document, version), person).await?;
+    }
+    Ok(())
+}
+
+async fn tell_of_version(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    actor: Option<i64>,
+    kind: &str,
+    (document, version): (Ulid, Ulid),
+    person: i64,
+) -> laravel::Result<()> {
+    let id = str::ulid();
+    db::query!(
+        tx,
+        "INSERT INTO notifications (company_id, id, user_id, kind, document_id, version_id, actor_id)
+         VALUES ({company}, {id}, {person}, {kind}, {document}, {version}, {actor})"
+    )
+    .insert()
+    .await?;
     Ok(())
 }
 
@@ -556,6 +645,9 @@ mod tests {
         assert_eq!(
             lines(&Kind::ALL),
             [
+                "1 Version waits for your approval",
+                "1 Version was approved",
+                "1 Version was not approved",
                 "You are asked for 1 Document",
                 "1 Document you are asked for is due",
                 "1 Document you asked for was filed",
@@ -573,6 +665,9 @@ mod tests {
         assert_eq!(
             lines(&twice),
             [
+                "2 Versions wait for your approval",
+                "2 Versions were approved",
+                "2 Versions were not approved",
                 "You are asked for 2 Documents",
                 "2 Documents you are asked for are due",
                 "2 Documents you asked for were filed",

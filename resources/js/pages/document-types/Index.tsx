@@ -11,6 +11,7 @@ import { ArrowDown, ArrowUp, CircleCheck, FileText, Plus } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { FieldError } from '@/components/field-error';
 import { useProjectWord } from '@/components/project-parts';
+import { ApprovalSteps } from '@/components/approval-steps';
 import { TypeTabs } from '@/components/type-tabs';
 import { UsualFacts } from '@/components/usual-facts';
 import { Button } from '@/components/ui/button';
@@ -20,7 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import CompanyLayout from '@/layouts/CompanyLayout';
-import { KINDS, kindLabel, moved, reminderLine, splitAliases, splitOptions } from '@/lib/document-types';
+import { type ApprovalStep, type Approvers, KINDS, kindLabel, moved, reminderLine, splitAliases, splitOptions } from '@/lib/document-types';
 import type { ListedFact } from '@/lib/facts';
 import { COMMON_STATUSES, SENSITIVITIES, sensitivityLabel } from '@/lib/sensitivity';
 import type { DocumentType, Sensitivity, Suggestion, SuggestionChoice, TypeField } from '@/types';
@@ -34,6 +35,9 @@ type Props = {
     default_folders: Record<string, string | null>;
     /** By type, only for one that has any (W14.13). */
     usual_facts: Record<string, ListedFact[]>;
+    /** Who approves the Versions of each type that needs it. */
+    steps: Record<string, ApprovalStep[]>;
+    approvers: Approvers;
 };
 
 /** "Nothing chosen" in a select, which cannot be blank there. */
@@ -45,7 +49,7 @@ function fieldsLine(type: DocumentType) {
     return count === 1 ? 'Filing asks for 1 field of its own, all optional.' : `Filing asks for ${count} fields of its own, all optional.`;
 }
 
-export default function Index({ document_types, selected, folders, suggestions, default_folders: defaults, usual_facts: usual }: Props) {
+export default function Index({ document_types, selected, folders, suggestions, default_folders: defaults, usual_facts: usual, steps, approvers }: Props) {
     const flash = usePage().flash as { status?: unknown } | undefined;
     const status = typeof flash?.status === 'string' ? flash.status : null;
     const offered = document_types.filter((type) => !type.retired);
@@ -99,7 +103,7 @@ export default function Index({ document_types, selected, folders, suggestions, 
                         </details>
                     )}
                 </div>
-                {current && <TypeDetail key={current.id} type={current} folders={folders} folder={defaults[current.id]} usual={usual[current.id] ?? []} />}
+                {current && <TypeDetail key={current.id} type={current} folders={folders} folder={defaults[current.id]} usual={usual[current.id] ?? []} steps={steps[current.id] ?? []} approvers={approvers} />}
             </div>
 
             <SuggestedFolders folders={folders} suggestions={suggestions} />
@@ -216,7 +220,7 @@ function Pill({ tone = 'neutral', children }: { tone?: 'neutral' | 'warn'; child
 
 type TypeMode = 'edit' | 'retire' | 'delete' | 'field' | null;
 
-function TypeDetail({ type, folders, folder, usual }: { type: DocumentType; folders: SuggestionChoice[]; /** Its default Folder: not there for none, null for a hidden one. */ folder: string | null | undefined; usual: ListedFact[] }) {
+function TypeDetail({ type, folders, folder, usual, steps, approvers }: { type: DocumentType; folders: SuggestionChoice[]; /** Its default Folder: not there for none, null for a hidden one. */ folder: string | null | undefined; usual: ListedFact[]; steps: ApprovalStep[]; approvers: Approvers }) {
     const { one } = useProjectWord();
     const [mode, setMode] = useState<TypeMode>(null);
     const toggle = (next: TypeMode) => setMode((now) => (now === next ? null : next));
@@ -236,6 +240,7 @@ function TypeDetail({ type, folders, folder, usual }: { type: DocumentType; fold
                 <p className="mt-3 max-w-prose text-sm">
                     {type.retired
                         ? 'Not offered when filing. Documents that have it keep it.'
+                        : type.needs_approval ? `Filed as a Draft, which needs approval before it is Official. ${fieldsLine(type)}`
                         : `Filed as ${type.default_file_as === 'draft' ? 'a Draft' : 'Official'} unless the person filing chooses otherwise. ${fieldsLine(type)}`}
                 </p>
                 {!type.retired && settingsLines(type).length > 0 && (
@@ -325,6 +330,7 @@ function TypeDetail({ type, folders, folder, usual }: { type: DocumentType; fold
                 )}
             </section>
 
+            <ApprovalSteps type={type} steps={steps} approvers={approvers} />
             <UsualFacts type={type} facts={usual} />
         </section>
     );

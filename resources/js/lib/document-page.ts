@@ -2,7 +2,7 @@
 // each level. Its Activity log entries come from the server in words.
 import type { Sensitivity, Signature, TypeField, Unchecked } from '@/types';
 import type { Level } from './folders.ts';
-import { formatAmount, formatCount, formatDay } from './format.ts';
+import { formatAmount, formatCount, formatDate, formatDay } from './format.ts';
 import type { Unlock } from './unlocking.ts';
 
 export type Amount = { amount: string; currency: string };
@@ -60,6 +60,41 @@ export function hardToRead({ hard_pages: pages, no_words: none }: Pick<OriginalF
     return `Search misses words on pages ${[first, ...others].join(', ')} and ${last}.`;
 }
 
+/** How the approval of a Version stands (W10.1, D-233): the last one asked for. */
+export type Approval = {
+    state: 'open' | 'approved' | 'rejected' | 'cancelled';
+    asked_by: Who;
+    asked_at: string;
+    ended_by: Who | null;
+    ended_at: string | null;
+    /** Why it was rejected. */
+    reason: string | null;
+    /** In order; `name`: the role or person who can take it, none for a role that was deleted. */
+    steps: { name: string | null; by: Who | null; at: string | null }[];
+    /** Nobody can take the step whose turn it is, as things are now. */
+    stuck: boolean;
+};
+
+/** "Waiting for approval, asked for by Jose Cruz, Dec 28, 2026"; nothing of one that was only asked for and stopped. */
+export function approvalLine({ state, asked_by, asked_at, ended_by, ended_at }: Approval): string | null {
+    if (state === 'open') return `Waiting for approval, asked for by ${whoName(asked_by)}, ${formatDate(asked_at)}`;
+    if (state === 'approved' && ended_at) return `Approved, ${formatDate(ended_at)}`;
+    if (state === 'rejected' && ended_by && ended_at) return `Not approved: rejected by ${whoName(ended_by)}, ${formatDate(ended_at)}`;
+    return null;
+}
+
+/** Each step in words: who took it, who can now, or whose turn comes later. */
+export function approvalSteps({ state, steps, ended_by }: Approval): string[] {
+    const turn = steps.findIndex((step) => !step.by);
+    return steps.map(({ name, by, at }, index) => {
+        const who = name ?? 'A role that was deleted';
+        if (by && at) return `${who}: approved by ${whoName(by)}, ${formatDate(at)}`;
+        if (state === 'rejected' && ended_by && index === turn) return `${who}: rejected by ${whoName(ended_by)}`;
+        if (state !== 'open') return `${who}: did not decide`;
+        return index === turn ? `${who}: their turn` : `${who}: after that`;
+    });
+}
+
 export type VersionState = 'draft' | 'official' | 'superseded' | 'withdrawn';
 
 export type VersionRow = {
@@ -78,14 +113,17 @@ export type VersionRow = {
     reason: string | null;
     marked: { by: Who; at: string; note: string | null } | null;
     signature: Signature;
+    /** It is Official without the approval its type asks for (W10.1). */
+    unapproved: boolean;
+    approval: Approval | null;
     /** What the person may do to it; the server checks each again. */
-    can: { mark: boolean; withdraw: boolean; label: boolean; trash: boolean; read_again: boolean; evidence: boolean };
+    can: { mark: boolean; /** Marking it takes a reason, as it is not approved. */ mark_unapproved: boolean; ask: boolean; cancel: boolean; approve: boolean; withdraw: boolean; label: boolean; trash: boolean; read_again: boolean; evidence: boolean };
 };
 
 /** With View, the Official Version alone; from Contribute, all of them. */
 export type Versions = { official: OfficialVersion | null } | { all: VersionRow[] };
 
-export type OfficialVersion = { file: OriginalFile; number: number; labels: VersionLabels; added_at: string; signature: Signature };
+export type OfficialVersion = { file: OriginalFile; number: number; labels: VersionLabels; added_at: string; signature: Signature; unapproved: boolean };
 
 /** The person's own file, being checked or refused lately. One attached to a Contact or Project (W6.4) that could not be filed there waits in the `inbox`. */
 export type Arriving = { id: string; filename: string; status: 'quarantined' | 'held' | 'rejected' | 'inbox' | 'same_file'; reject_reason: string | null; slow: boolean };
@@ -151,7 +189,8 @@ export function valueText(value: unknown): string | null {
 export function waitingDraft(versions: VersionRow[]): VersionRow | null {
     const official = versions.find((version) => version.state === 'official')?.number ?? 0;
     const newest = versions.find((version) => version.state === 'draft');
-    return newest && newest.number > official && newest.can.mark ? newest : null;
+    // One that lacks approval is not what the page asks for (W10.1).
+    return newest && newest.number > official && newest.can.mark && !newest.can.mark_unapproved ? newest : null;
 }
 
 /** What a Version was based on, and for a Draft what is Official instead (W9.2, D-039). */

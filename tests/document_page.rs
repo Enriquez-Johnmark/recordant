@@ -109,7 +109,17 @@ async fn view_sees_the_official_version_and_no_sign_of_another(
     );
     let mut told: Vec<_> = shown["official"].as_object().expect("it").keys().collect();
     told.sort();
-    assert_eq!(told, ["added_at", "file", "labels", "number", "signature"]);
+    assert_eq!(
+        told,
+        [
+            "added_at",
+            "file",
+            "labels",
+            "number",
+            "signature",
+            "unapproved"
+        ]
+    );
     assert_eq!(shown.get("all"), None);
     // Not even the names of what only others get.
     for others in ["activity", "everyone"] {
@@ -343,6 +353,9 @@ async fn someone_who_left_is_not_named(_app: Application) -> laravel::Result<()>
     let added = fixtures::version(a, lease, office.jose.id).await?;
     versions::label(a, office.jose.id, added, labelled("Rev C")).await?;
     // Nor is he asked for a Document any more (W10.3).
+    db::query!("DELETE FROM approvals WHERE company_id = {a}")
+        .delete()
+        .await?;
     db::query!("DELETE FROM document_requests WHERE company_id = {a}")
         .delete()
         .await?;

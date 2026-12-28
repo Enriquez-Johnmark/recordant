@@ -276,6 +276,10 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("activity_payloads", "INSERT,SELECT"),
         // What is wrong right now, which we were told of (W3.3, D-193).
         ("alerts", "DELETE,INSERT,SELECT"),
+        // Who is asked and by whom never changes; what each said is written
+        // once, through the columns below (W10.1, D-233).
+        ("approval_steps", "SELECT"),
+        ("approvals", "SELECT"),
         ("cache", rw),
         ("cache_locks", rw),
         // A list keeps what it is for, so it is written through columns
@@ -307,6 +311,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("document_type_fields", "DELETE,SELECT"),
         // The Folder a type starts with: its Folder alone may change (W6.4).
         ("document_type_folders", "DELETE,INSERT,SELECT"),
+        // Who approves a type is taken away and put again (W10.1).
+        ("document_type_steps", "DELETE,INSERT,SELECT"),
         ("document_types", "DELETE,SELECT"),
         ("documents", "INSERT,SELECT,UPDATE"),
         // A Fact is written through the columns below and closed once; its
@@ -408,6 +414,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge activity_log: DELETE,SELECT".to_owned(),
         // Blanks a payload on a client's instruction (D-061, D-147).
         "recordant_purge activity_payloads: DELETE,SELECT,UPDATE".to_owned(),
+        "recordant_purge approval_steps: DELETE,SELECT".to_owned(),
+        "recordant_purge approvals: DELETE,SELECT".to_owned(),
         "recordant_purge checklist_types: DELETE,SELECT".to_owned(),
         "recordant_purge checklists: DELETE,SELECT".to_owned(),
         "recordant_purge comment_mentions: DELETE,SELECT".to_owned(),
@@ -423,6 +431,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge document_type_facts: DELETE,SELECT".to_owned(),
         "recordant_purge document_type_fields: DELETE,SELECT".to_owned(),
         "recordant_purge document_type_folders: DELETE,SELECT".to_owned(),
+        "recordant_purge document_type_steps: DELETE,SELECT".to_owned(),
         "recordant_purge document_types: DELETE,SELECT".to_owned(),
         // Permanent delete from Trash (W2.10, D-155).
         "recordant_purge documents: DELETE,SELECT".to_owned(),
@@ -537,7 +546,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "state",
             // The mark of being in Trash (W2.10).
             "trashed_at",
-            "trashed_by"
+            "trashed_by",
+            "unapproved"
         ]
     );
 
@@ -760,6 +770,27 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "recordant_app subject_user_id: INSERT",
             "recordant_purge id: SELECT",
             "recordant_purge occurred_at: SELECT",
+        ]
+    );
+
+    // Who asked for an approval, of what, and who may give it are written
+    // once; then only how it went (W10.1, D-233).
+    let approval_columns = strings(
+        "SELECT table_name || ' ' || privilege_type || ': ' || string_agg(column_name, ',' ORDER BY column_name) AS v
+         FROM information_schema.column_privileges
+         WHERE grantee = 'recordant_app' AND table_name IN ('approvals', 'approval_steps')
+           AND privilege_type IN ('INSERT', 'UPDATE')
+         GROUP BY table_name, privilege_type
+         ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(
+        approval_columns,
+        [
+            "approval_steps INSERT: approval_id,company_id,position,role_id,user_id",
+            "approval_steps UPDATE: decided_at,decided_by",
+            "approvals INSERT: asked_by,company_id,document_type_id,id,version_id",
+            "approvals UPDATE: ended_at,ended_by,state",
         ]
     );
 
@@ -1062,6 +1093,8 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "activity_people()",
             "app_company_id()",
             "app_user_visible(bigint)",
+            // The approvals of every Version, and whose turn it is (W10.1).
+            "approvals_for(bigint)",
             // How text is cut into words for search (W4.4, D-204), called by the
             // columns that keep them as whoever writes the row.
             "bare_numbers(text)",
@@ -1185,6 +1218,8 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             // What a file was asked for with, once it is filed (W10.3).
             "document_requests SELECT: asked_by,company_id,document_type_id,id,state",
             "document_requests UPDATE: document_id,ended_at,ended_by,needed,state",
+            // Whether a type needs approval, never whose (W10.1).
+            "document_type_steps SELECT: company_id,type_id",
             "document_types UPDATE: company_id",
             "documents INSERT: company_id,created_by,id,title",
             // Who took part in it, to tell them of a new Version (W10.5).

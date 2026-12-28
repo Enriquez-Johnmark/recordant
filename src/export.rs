@@ -178,6 +178,10 @@ pub const LISTS: &[(&str, &[&str])] = &[
             "updated_at",
         ],
     ),
+    (
+        "document_type_steps",
+        &["type_id", "position", "role_id", "user_id"],
+    ),
     ("sensitivity_folders", &["sensitivity", "folder_id"]),
     (
         "saved_filters",
@@ -292,6 +296,7 @@ pub const LISTS: &[(&str, &[&str])] = &[
             "based_on",
             "state",
             "reason",
+            "unapproved",
             "changed_at",
             "revision_label",
             "issue_status",
@@ -308,6 +313,30 @@ pub const LISTS: &[(&str, &[&str])] = &[
             "unchecked",
             "virus",
             "file",
+        ],
+    ),
+    (
+        "approvals",
+        &[
+            "id",
+            "version_id",
+            "document_type_id",
+            "state",
+            "asked_by",
+            "asked_at",
+            "ended_by",
+            "ended_at",
+        ],
+    ),
+    (
+        "approval_steps",
+        &[
+            "approval_id",
+            "position",
+            "role_id",
+            "user_id",
+            "decided_by",
+            "decided_at",
         ],
     ),
     ("fixity_checks", &["version_id", "checked_at", "outcome"]),
@@ -485,6 +514,8 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
          UNION ALL SELECT 'document_type_facts', row_to_json(x)::text, NULL FROM (
              SELECT id, type_id, name, kind, unit, several, created_at, updated_at
              FROM document_type_facts ORDER BY type_id, created_at, id) x
+         UNION ALL SELECT 'document_type_steps', row_to_json(x)::text, NULL FROM (
+             SELECT type_id, position, role_id, user_id FROM document_type_steps ORDER BY type_id, position) x
          UNION ALL SELECT 'sensitivity_folders', row_to_json(x)::text, NULL FROM (
              SELECT sensitivity, folder_id FROM sensitivity_folders ORDER BY sensitivity) x
          UNION ALL SELECT 'saved_filters', row_to_json(x)::text, NULL FROM (
@@ -512,7 +543,7 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
                     put_aside_at, put_aside_by, put_aside_for
              FROM documents ORDER BY id) x
          UNION ALL SELECT 'versions', (to_jsonb(x) - 'storage_key')::text, x.storage_key FROM (
-             SELECT v.id, v.document_id, v.number, v.based_on, s.state, s.reason, s.changed_at,
+             SELECT v.id, v.document_id, v.number, v.based_on, s.state, s.reason, s.unapproved, s.changed_at,
                     s.revision_label, s.issue_status, s.trashed_at, s.trashed_by, v.created_by,
                     v.created_at, o.filename, o.media_type, o.size_bytes, o.sha256, o.digitally_signed,
                     o.signature_state, o.unchecked, u.virus, o.storage_key
@@ -521,6 +552,12 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
              JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
              LEFT JOIN unlockings u ON u.company_id = v.company_id AND u.version_id = v.id
              ORDER BY v.document_id, v.number) x
+         UNION ALL SELECT 'approvals', row_to_json(x)::text, NULL FROM (
+             SELECT id, version_id, document_type_id, state, asked_by, asked_at, ended_by, ended_at
+             FROM approvals ORDER BY version_id, asked_at, id) x
+         UNION ALL SELECT 'approval_steps', row_to_json(x)::text, NULL FROM (
+             SELECT approval_id, position, role_id, user_id, decided_by, decided_at
+             FROM approval_steps ORDER BY approval_id, position) x
          UNION ALL SELECT 'fixity_checks', row_to_json(x)::text, NULL FROM (
              SELECT version_id, checked_at, outcome FROM fixity_checks ORDER BY version_id, checked_at) x
          UNION ALL SELECT 'line_items', row_to_json(x)::text, NULL FROM (

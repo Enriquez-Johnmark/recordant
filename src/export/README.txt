@@ -31,6 +31,8 @@ document_types, document_type_fields
                       how many days before its expiry date a Document of the
                       type is reminded of.
 document_type_facts   The Facts each type usually says.
+document_type_steps   Who approves a Version of a type before it is Official,
+                      in turn: a role or a person.
 sensitivity_folders   The Folder suggested for each sensitivity label.
 saved_filters         Those shared with the company. A person's own are
                       theirs alone and are not here.
@@ -54,6 +56,11 @@ versions              Every Version: its state, labels, file name, SHA-256,
                       arrived: "intact" since it was last signed, "added_to"
                       after that, "changed" after it was signed, or "unclear"
                       when that could not be told. Who signed was not checked.
+approvals, approval_steps
+                      Each time a Version was asked to be approved, with the
+                      steps as they were then, and who approved which. In
+                      versions, "unapproved" is true for one that was made
+                      Official without it. Why is in the Activity log.
 fixity_checks         Each time a Version's stored file was compared with its
                       SHA-256: "sound" when it was the same, "changed" or
                       "missing" when not. Files are checked at least every 90

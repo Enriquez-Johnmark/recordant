@@ -243,7 +243,7 @@ Everything Recordant will do, from the first line of code to the final product, 
 
 | ID | Feature | Details | From |
 |---|---|---|---|
-| F10.1 | Approval chains | Approval steps before "mark official", formal rejection, urgent bypass with a reason | D-014, D-037 |
+| F10.1 | Approval chains | Approval steps before "mark official", formal rejection, urgent bypass with a reason. **Built** | D-014, D-037, D-233 |
 | F10.2 | Reminders | Review dates and expiry reminders (permits, contracts, licences) by email and in the app. **Built** | D-014, D-021 |
 | F10.3 | Document requests | A placeholder with an assignee, due date and reminders, filled by an upload | **Built** |
 | F10.4 | Missing-documents checklist | Per Contact or Project, from a list of required Document types | **Built** |
