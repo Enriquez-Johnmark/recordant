@@ -28,6 +28,7 @@ Raw research notes live in [`research/`](research/). Each note cites its own sou
 | R20 | [MVP scope synthesis](research/R20-mvp-scope-synthesis.md) | MVP feature inventory from D-001–D-088, conflicts, effort vs timeline, release gates | Done 2026-10-21 | Section 17 |
 | R21 | [Architecture proposal](research/R21-architecture-proposal.md) | Context, components, key flows, deployment, cross-cutting concerns, code-review checks; ADRs in `docs/adr/` | Done 2026-10-21 | Section 20 |
 | R22 | [Risk register and roadmap](research/R22-risk-register-and-roadmap.md) | All risks RK-01–RK-85 ranked with owners; month-by-month roadmap, critical path, next release | Done 2026-10-21 | Sections 19, 21 |
+| R23 | [E-signatures and eNotarization](research/R23-e-signatures-and-enotarization.md) | What W14.9 must know of e-signature law, and what changed since R09 | Partly done 2026-12-28 | W14.9 |
 
 ## Not yet researched (planned)
 

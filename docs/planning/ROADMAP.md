@@ -2811,12 +2811,12 @@ These are not developer work, but work items depend on them. Owners and timing f
 |---|---|---|---|---|
 | RS-01 | Government: procurement rules, records law (RA 9470, National Archives disposition schedules), audit, hosting and data-residency expectations | W13.5, W11.1 (F11.8), W16.4 | RK-91, OQ-037 | Pending |
 | RS-02 | Health: sensitive personal information and health-records rules | W13.6 | RK-92 | Pending |
-| RS-03 | Law firms: client confidences and cloud hosting (CPRA s.27–28), client-file retention | W13.3 | A13, OQ-010, OQ-022, RK-26 | Pending |
+| RS-03 | Law firms: client confidences and cloud hosting (CPRA s.27–28), client-file retention | W13.3 | A13, OQ-010, OQ-022, RK-26 | Partly done: [R08](research/R08-doc-types-law-and-construction.md) read the lawyers' code (L1, L2) and found no period for keeping files. Cloud hosting and copies after turnover are for the lawyer |
 | RS-04 | Construction: drawing control, permits and retention | W13.4 | OQ-023 | Pending |
 | RS-05 | Finance: BSP, CDA, SEC and AMLA record rules | W13.9 | Section 21 | Pending |
 | RS-06 | Other segments: education records, Insurance Commission, customs, FDA and dangerous drugs, identity documents | W13.7, W13.10, W13.12, W13.14, W13.16 | Section 21 | Pending |
 | RS-07 | Embedding model for Filipino and Taglish (for example multilingual-e5-small or BGE-M3), benchmarked on our own question set | W14.18 | OQ-041 | Pending |
-| RS-08 | E-signatures: Philippine law and the Supreme Court's e-notarisation rules | W14.9 | Section 10 | Pending |
+| RS-08 | E-signatures: Philippine law and the Supreme Court's e-notarisation rules | W14.9 | Section 10 | Partly done 2026-12-28 ([R23](research/R23-e-signatures-and-enotarization.md)): the Court's own pages could not be read, and signing in the app waits for the lawyer |
 | RS-09 | Trusted time-stamping and whether DICT's PNPKI service is live | W11.6 | OQ-027 | Partly done 2026-12-28 (D-226): FreeTSA's terms allow our use; PNPKI's pages could not be read |
 
 ---
