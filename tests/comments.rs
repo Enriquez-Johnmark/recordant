@@ -565,6 +565,17 @@ async fn the_personal_data_page_finds_a_name_in_one(_app: Application) -> larave
     let says: Vec<_> = found.comments.iter().map(|one| one.says.as_str()).collect();
     assert_eq!(says, ["Ask Liwayway Ocampo first"]);
     assert!(!found.more_comments);
+    // As many as one report holds, and then one more, which it says.
+    for (more, says_so) in [(1999, false), (1, true)] {
+        db::query!(
+            "INSERT INTO comments (company_id, id, document_id, author_id, body)
+             SELECT {a}, new_ulid(), {document}, {maria.id}, 'Liwayway Ocampo' FROM generate_series(1, {more})"
+        )
+        .insert()
+        .await?;
+        let found = personal_data::find(a, reader, &["Liwayway Ocampo".to_owned()]).await?;
+        assert_eq!((found.comments.len(), found.more_comments), (2000, says_so));
+    }
     // And what they wrote themselves.
     let found = personal_data::find(a, reader, std::slice::from_ref(&jose.name)).await?;
     assert_eq!(found.comments.len(), 1);
