@@ -853,6 +853,25 @@ async fn a_file_on_its_way_to_a_duplicate_goes_to_the_one_kept(
         .await
         .assert_redirect();
     }
+    // On the page of the one that was kept while they are checked.
+    let both = on_their_way.join(",");
+    let set = async |to: &str| {
+        db::query!("UPDATE uploads SET status = {to} WHERE company_id = {a} AND id::text = ANY (string_to_array({both}, ','))")
+            .update()
+            .await
+    };
+    assert_eq!(set("quarantined").await?, 2);
+    for (path, id) in [
+        format!("/contacts/{contact}"),
+        format!("/projects/{project}"),
+    ]
+    .iter()
+    .zip(&on_their_way)
+    {
+        let arriving = prop(&app, office, jose, path, "arriving").await;
+        assert_eq!(arriving[0]["id"], json!(id), "{path}");
+    }
+    assert_eq!(set("uploading").await?, 2);
     for id in &on_their_way {
         finish(&app, office, jose, id).await;
         let became = became(id).await?.expect("a Document");

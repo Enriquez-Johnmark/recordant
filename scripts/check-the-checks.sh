@@ -110,7 +110,10 @@ seed_criteria()  { sed -i 's/`a_document_has_at_most_one_official_version`/`a_te
 seed_threats()   { sed -i 's/`a_reset_link_works_once`/`a_threat_test_that_was_renamed`/' docs/planning/THREAT-MODEL.md; }
 seed_migration() { printf 'ALTER TABLE documents ADD COLUMN planted timestamptz NOT NULL DEFAULT clock_timestamp();\n' > database/sql/9999_planted.sql; }
 
+# The break is in the floor alone, so the second time reads what the tests
+# covered the first time: they take over a quarter of an hour.
 coverage_run() {
+  if [[ -s "$WORK/coverage.json" ]]; then python3 scripts/check-coverage.py "$WORK/coverage.json"; return; fi
   # A build of its own, as large as the one before it: a GitHub runner has no
   # room for both, and nothing after this needs the first.
   if [[ "$CARGO_TARGET_DIR" == "$ROOT/target/check-the-checks" ]]; then rm -rf "$CARGO_TARGET_DIR/debug"; fi
