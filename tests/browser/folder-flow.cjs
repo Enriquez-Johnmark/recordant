@@ -120,7 +120,8 @@ async function signIn(p, email) {
   await p.getByRole('button', { name: 'Give access' }).click();
   await p.fill('#reentry-password', password); await p.keyboard.press('Enter');
   await status(p, 'Access saved.');
-  check(await p.getByRole('button', { name: 'Remove Viewer' }).isVisible(), 'Viewers are on the list');
+  // The page is read again once the password's dialog has gone.
+  await p.getByRole('button', { name: 'Remove Viewer' }).waitFor(); console.log('ok: Viewers are on the list');
   await shot(p, '03-access-given');
 
   // 5. Mark Leases Restricted ten minutes later: the password is asked for again.
