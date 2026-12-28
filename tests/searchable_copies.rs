@@ -567,7 +567,8 @@ async fn one_that_cannot_be_made_says_so(app: Application) -> laravel::Result<()
     ask(&app, &office, &office.jose, number)
         .await
         .assert_redirect();
-    // Another file lies there now: nothing is made of it.
+    // Another file lies there now, which would make a copy as well as the one
+    // that was stored: nothing is made of it.
     let key: Option<String> =
         db::query!("SELECT storage_key FROM original_files WHERE version_id = {version}")
             .scalar()
@@ -584,7 +585,9 @@ async fn one_that_cannot_be_made_says_so(app: Application) -> laravel::Result<()
             .await
             .map_err(app::storage::s3_error)
     };
-    put(sample("reading/scan.pdf")).await?;
+    let mut other = sample("reading/mixed.pdf");
+    other.extend_from_slice(b"\n% not what was stored\n");
+    put(other).await?;
     make(&app, &office, version).await;
     assert_eq!(shown(&app, &office, number).await, "failed");
     fetch(&app, &office, &office.jose, number)
