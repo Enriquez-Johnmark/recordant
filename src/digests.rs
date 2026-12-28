@@ -96,8 +96,10 @@ pub struct Digests {
 /// Returns the storage error, or one when something else is there: only
 /// someone else can have put it there.
 pub async fn of(storage: &Storage, company: Ulid) -> laravel::Result<Digests> {
-    let mut digests = Digests::default();
-    digests.names = storage.every_digest(&format!("{company}/")).await?;
+    let mut digests = Digests {
+        names: storage.every_digest(&format!("{company}/")).await?,
+        ..Digests::default()
+    };
     for name in &digests.names {
         let of = name.replace(STAMP, ".json");
         if of != *name && digests.names.contains(&of) {
