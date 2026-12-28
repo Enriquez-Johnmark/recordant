@@ -129,12 +129,16 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("contact.changed", Kind::Contacts),
     ("contact.deleted", Kind::Contacts),
     ("contact.restored", Kind::Contacts),
+    ("contact.merged", Kind::Contacts),
+    ("contact.unmerged", Kind::Contacts),
     ("contact.erased", Kind::Contacts),
     ("contacts.imported", Kind::Contacts),
     ("project.added", Kind::Projects),
     ("project.changed", Kind::Projects),
     ("project.deleted", Kind::Projects),
     ("project.restored", Kind::Projects),
+    ("project.merged", Kind::Projects),
+    ("project.unmerged", Kind::Projects),
     ("projects.renamed", Kind::Projects),
     ("document_type.created", Kind::Setup),
     ("document_type.changed", Kind::Setup),
@@ -959,6 +963,7 @@ fn of_contact(entry: &Telling<'_>) -> Said {
         ),
         "contact.deleted" => Said::did("deleted it"),
         "contact.restored" => Said::did("restored it"),
+        "contact.merged" | "contact.unmerged" => merged(entry),
         "contact.erased" => Said::did("erased it for good"),
         "contacts.imported" => {
             let mut said = Said::did(match values["contacts"].as_u64() {
@@ -989,6 +994,7 @@ fn of_project(entry: &Telling<'_>) -> Said {
         "project.changed" => Said::changing("changed it", changes(old, new, &Value::Null)),
         "project.deleted" => Said::did("deleted it"),
         "project.restored" => Said::changing("restored it", changes(old, new, &Value::Null)),
+        "project.merged" | "project.unmerged" => merged(entry),
         "projects.renamed" => Said::did(format!(
             "changed what Projects are called{}{}",
             place("from", text(&old["many"])),
@@ -996,6 +1002,18 @@ fn of_project(entry: &Telling<'_>) -> Said {
         )),
         _ => Said::did(NOT_WORDED),
     }
+}
+
+/// Two that are one and the same (W14.13, D-225).
+fn merged(entry: &Telling<'_>) -> Said {
+    let other = entry
+        .related
+        .map_or_else(|| "another".to_owned(), |other| format!("“{other}”"));
+    Said::did(if entry.action.ends_with(".merged") {
+        format!("merged {other} into it, as a duplicate")
+    } else {
+        format!("undid that {other} was merged into it")
+    })
 }
 
 /// An export of the log (D-162): how much, and by which filters.

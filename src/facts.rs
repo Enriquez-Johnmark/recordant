@@ -41,7 +41,7 @@ use crate::reading;
 use crate::reentry::Reentered;
 use crate::trash::Category;
 use crate::usual_facts::{self, Usual};
-use crate::{abilities, exports};
+use crate::{abilities, exports, merges};
 
 /// The most Facts one page shows.
 pub const MOST: usize = 1000;
@@ -294,18 +294,24 @@ pub struct Fact {
     pub can_change: bool,
     #[serde(skip)]
     beside_others: bool,
+    /// The one it was recorded of. What changes it stays with that one, so
+    /// that undoing a merge gives both back their own (W14.13, D-225).
+    #[serde(skip)]
+    own: (To, Ulid),
 }
 
 impl Fact {
     fn of(row: &FactRow) -> laravel::Result<Self> {
+        let to = if row.to == "contact" {
+            To::Contact
+        } else {
+            To::Project
+        };
         Ok(Self {
             id: row.id,
+            own: (to, row.own_id),
             about: About {
-                to: if row.to == "contact" {
-                    To::Contact
-                } else {
-                    To::Project
-                },
+                to,
                 id: row.record_id,
                 name: row.record.clone(),
                 deleted: row.record_deleted,
@@ -658,6 +664,8 @@ async fn chosen(tx: &mut Transaction<'_>, typed: &Typed) -> laravel::Result<Opti
     else {
         return Ok(None);
     };
+    // It may have been merged since it was chosen (D-225).
+    let id = merges::standing(tx, (typed.to, id)).await?;
     let found = match typed.to {
         To::Contact => db::query!(
             tx,
@@ -689,6 +697,18 @@ enum From {
 }
 
 impl Doing {
+    /// The same about the one that all of `earlier` were recorded of, when
+    /// it is one: of two that were merged, either may have them.
+    fn after(self, earlier: &[&Fact]) -> Self {
+        match earlier {
+            [first, others @ ..] if others.iter().all(|fact| fact.own == first.own) => Self {
+                about: first.own,
+                ..self
+            },
+            _ => self,
+        }
+    }
+
     /// Add `said` as a Fact of its own. It stands beside others when
     /// `beside` says so, or when a value the person cannot read is in its
     /// way: they are never told of it (D-056).
@@ -709,12 +729,13 @@ impl Doing {
         let id = str::ulid();
         let (first, next) = (said.from, said.until.map(Date::tomorrow).transpose()?);
         let closing = activity::listed(instead);
+        let one = merges::one_subject(tx, self.about).await?;
         let (name, kind) = (&said.name, said.value.kind());
         let in_the_way: Option<bool> = db::query!(
             tx,
             "SELECT EXISTS (
                  SELECT 1 FROM facts f
-                 WHERE coalesce(f.contact_id, f.project_id) = {record} AND lower(f.name) = lower({name})
+                 WHERE coalesce(f.contact_id, f.project_id) = ANY (string_to_array({one}, ',')) AND lower(f.name) = lower({name})
                    AND f.held_until IS NULL AND f.emptied_at IS NULL AND NOT f.beside_others
                    AND f.id <> ALL (string_to_array({closing}, ','))
                    AND daterange(f.valid_from, f.valid_to) && daterange({first}, {next}))"
@@ -1000,9 +1021,15 @@ pub async fn record(
                 }
                 let last = first.yesterday()?;
                 for fact in &earlier {
-                    doing.end(tx, fact, last, "succeeded").await?;
+                    let its = Doing {
+                        about: fact.own,
+                        ..doing
+                    };
+                    its.end(tx, fact, last, "succeeded").await?;
                 }
+                // It goes on with the one whose value it follows.
                 let id = doing
+                    .after(&earlier)
                     .add(tx, &said, From::Page(source.id, page), false, &[])
                     .await?;
                 doing.log(tx, Did::Recorded, (id, &said), at).await?;
@@ -1011,7 +1038,10 @@ pub async fn record(
                 let [wrong] = earlier.as_slice() else {
                     invalid!(earlier => ONE_AT_A_TIME);
                 };
-                doing.correct(tx, wrong, &said, (at, false)).await?;
+                doing
+                    .after(&earlier)
+                    .correct(tx, wrong, &said, (at, false))
+                    .await?;
             }
         }
         replacing(tx, true).await?;
@@ -1080,7 +1110,7 @@ pub async fn end(
         let doing = Doing {
             company,
             actor,
-            about: (fact.about.to, fact.about.id),
+            about: fact.own,
         };
         replacing(tx, false).await?;
         doing.end(tx, &fact, last, "ended").await?;
@@ -1114,7 +1144,7 @@ pub async fn correct(
         let doing = Doing {
             company,
             actor,
-            about: (fact.about.to, fact.about.id),
+            about: fact.own,
         };
         let all = held(tx, gate, doing.about).await?;
         let others: Vec<&Fact> = all
@@ -1167,7 +1197,7 @@ pub async fn retract(company: Ulid, actor: i64, document: Ulid, id: Ulid) -> lar
         let doing = Doing {
             company,
             actor,
-            about: (fact.about.to, fact.about.id),
+            about: fact.own,
         };
         doing.close(tx, fact.id, "retracted", None).await?;
         doing

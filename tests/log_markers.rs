@@ -335,6 +335,18 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             project: document,
             change: &contact_change,
         },
+        Event::Merged {
+            to: To::Contact,
+            kept: document,
+            merged: document,
+            undone: false,
+        },
+        Event::Merged {
+            to: To::Project,
+            kept: document,
+            merged: document,
+            undone: true,
+        },
         Event::ProjectDeleted {
             project: document,
             name: NAME,

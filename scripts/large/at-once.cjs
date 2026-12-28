@@ -91,6 +91,20 @@ async function session(browser, email) {
       const answers = await nine((send, i) => send('POST', `/contacts/${contact}`, { revision: before, name: `Saved ${i}`, kind: 'organisation' }));
       return [answers, { 'one save counts': Number(ask(`SELECT revision FROM contacts WHERE id = '${contact}'`)) === before + 1, 'one is logged': logged('contact.changed', contact) === entries + 1 }];
     },
+    async 'Contacts merged each into the other'() {
+      const answers = [];
+      const wrong = () => count(`contacts d JOIN contacts k ON k.company_id = d.company_id AND k.id = d.merged_into
+        WHERE k.merged_into IS NOT NULL OR d.deleted_at IS NULL`);
+      const merged = [];
+      for (let i = 0; i < 8; i += 1) {
+        const names = [1, 2, 3].map((n) => `Twin ${n} ${some()}`);
+        for (const name of names) await done(at[0]('POST', '/contacts', { name, kind: 'organisation', client: true }));
+        const three = names.map((name) => ask(`SELECT id FROM contacts WHERE company_id = '${company}' AND name = '${name}'`));
+        answers.push(...await Promise.all([0, 1, 2].map((n) => at[n]('POST', `/contacts/${three[n]}/merge`, { duplicate: three[(n + 1) % 3] }))));
+        merged.push(count(`contacts WHERE id IN ('${three.join("','")}') AND merged_into IS NOT NULL`));
+      }
+      return [answers, { 'nobody follows two pointers': wrong() === 0, 'one or two of three were merged': merged.every((n) => n === 1 || n === 2) }];
+    },
     async 'one Project code taken nine times'() {
       const code = `R-${some()}`;
       const answers = await nine((send, i) => send('POST', '/projects', { name: `${code} ${i}`, code, status: 'active' }));

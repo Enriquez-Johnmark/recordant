@@ -5,9 +5,9 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     account, activity, auth, authenticator, company_export, company_settings, console, contacts,
     document_types, documents, facts, folders, home, imports, inbox, invitations, line_items,
-    link_types, links, passkeys, passwords, people, personal_data, projects, reentry, relations,
-    roles, saved_filters, scanning, search, single_sign_on, switching, templates, trash, uploads,
-    usage, verification, versions,
+    link_types, links, merges, passkeys, passwords, people, personal_data, projects, reentry,
+    relations, roles, saved_filters, scanning, search, single_sign_on, switching, templates, trash,
+    uploads, usage, verification, versions,
 };
 use crate::http::middleware::{
     end_long_sessions, read_only_while_leaving, refuse_other_companies_tabs, require_staff,
@@ -213,6 +213,11 @@ pub fn routes(route: &mut Router) {
                     route.post("/contacts/{contact}", contacts::update);
                     route.delete("/contacts/{contact}", contacts::destroy);
                     route.post("/contacts/{contact}/restore", contacts::restore);
+                    route.post("/contacts/{contact}/merge", merges::merge_contact);
+                    route.post(
+                        "/contacts/{contact}/merged/{merged}/undo",
+                        merges::undo_contact,
+                    );
                     route.post("/contacts/{contact}/erase", personal_data::erase_contact);
                     route.post("/contacts/{contact}/files", uploads::start_for_contact);
                     route.get("/projects", projects::index);
@@ -224,6 +229,11 @@ pub fn routes(route: &mut Router) {
                     route.post("/projects/{project}", projects::update);
                     route.delete("/projects/{project}", projects::destroy);
                     route.post("/projects/{project}/restore", projects::restore);
+                    route.post("/projects/{project}/merge", merges::merge_project);
+                    route.post(
+                        "/projects/{project}/merged/{merged}/undo",
+                        merges::undo_project,
+                    );
                     route.post("/projects/{project}/files", uploads::start_for_project);
                     // Many files at once (W15.4, D-220). The two that take the
                     // names of 10,000 files take more than a form does.

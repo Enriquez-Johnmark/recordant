@@ -30,7 +30,7 @@ use crate::links::{self, Chosen, To};
 use crate::models::User;
 use crate::sensitivity::{self, Sensitivity};
 use crate::versions::{self, Labels};
-use crate::{document_types, reading, tenancy};
+use crate::{document_types, merges, reading, tenancy};
 
 /// What a Folder the person cannot file into is told: the same whether it
 /// exists or not.
@@ -213,8 +213,11 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
              LEFT JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
              LEFT JOIN upload_attachments a ON a.company_id = u.company_id AND a.upload_id = u.id
              LEFT JOIN link_types lt ON lt.company_id = a.company_id AND lt.id = a.link_type_id AND lt.retired_at IS NULL
-             LEFT JOIN contacts c ON c.company_id = a.company_id AND c.id = a.contact_id AND c.deleted_at IS NULL
-             LEFT JOIN projects p ON p.company_id = a.company_id AND p.id = a.project_id AND p.deleted_at IS NULL
+             -- One merged since is filed with the one that was kept (D-225).
+             LEFT JOIN contacts ac ON ac.company_id = a.company_id AND ac.id = a.contact_id
+             LEFT JOIN contacts c ON c.company_id = ac.company_id AND c.id = coalesce(ac.merged_into, ac.id) AND c.deleted_at IS NULL
+             LEFT JOIN projects ap ON ap.company_id = a.company_id AND ap.id = a.project_id
+             LEFT JOIN projects p ON p.company_id = ap.company_id AND p.id = coalesce(ap.merged_into, ap.id) AND p.deleted_at IS NULL
              ORDER BY u.created_at, u.id"
         )
         .select_as::<InboxItem>()
@@ -240,7 +243,7 @@ pub(super) async fn on_the_way(
     user: i64,
     (to, record): (To, Ulid),
 ) -> laravel::Result<Vec<Arriving>> {
-    let (contact, project) = to.either(record);
+    let (contact, project) = to.either(merges::one_subject(tx, (to, record)).await?);
     let mut arriving = db::query!(
         tx,
         "SELECT u.id, u.document_id, u.filename, CASE u.status WHEN 'clean' THEN 'inbox' ELSE u.status END AS status,
@@ -249,7 +252,8 @@ pub(super) async fn on_the_way(
          FROM upload_attachments a
          JOIN uploads u ON u.company_id = a.company_id AND u.id = a.upload_id
          LEFT JOIN documents d ON d.company_id = u.company_id AND d.id = u.document_id
-         WHERE (a.contact_id = {contact} OR a.project_id = {project}) AND u.user_id = {user}
+         WHERE (a.contact_id = ANY (string_to_array({contact}, ',')) OR a.project_id = ANY (string_to_array({project}, ',')))
+           AND u.user_id = {user}
            AND (u.status IN ('quarantined', 'held') OR (d.status = 'inbox' AND d.put_aside_at IS NULL)
                 OR (u.status = 'rejected' AND u.updated_at > now() - interval '1 day'))
          ORDER BY u.created_at, u.id"

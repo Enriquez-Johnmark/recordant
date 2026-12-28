@@ -197,9 +197,9 @@ impl Engine for Postgres {
                    AND ({least}::numeric IS NULL OR d.amount >= {least})
                    AND ({most}::numeric IS NULL OR d.amount <= {most})
                    AND ({wanted.contact}::text IS NULL
-                        OR EXISTS (SELECT 1 FROM document_links l WHERE l.document_id = d.id AND l.contact_id = {wanted.contact}))
+                        OR EXISTS (SELECT 1 FROM document_links l WHERE l.document_id = d.id AND l.contact_id = ANY (string_to_array({wanted.contact}, ','))))
                    AND ({wanted.project}::text IS NULL
-                        OR EXISTS (SELECT 1 FROM document_links l WHERE l.document_id = d.id AND l.project_id = {wanted.project}))
+                        OR EXISTS (SELECT 1 FROM document_links l WHERE l.document_id = d.id AND l.project_id = ANY (string_to_array({wanted.project}, ','))))
              ),
              -- Whatever the details lack of the words, one Version has: the
              -- Official one, or else the newest Draft, or else the newest of

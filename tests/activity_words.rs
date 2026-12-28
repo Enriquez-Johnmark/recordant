@@ -445,6 +445,16 @@ fn what_happens_to_projects_is_one_plain_sentence() {
         ("project.deleted", Value::Null, "Maria deleted it"),
         ("project.restored", Value::Null, "Maria restored it"),
         (
+            "project.merged",
+            json!({ "other_id": str::ulid() }),
+            "Maria merged another into it, as a duplicate",
+        ),
+        (
+            "project.unmerged",
+            json!({}),
+            "Maria undid that another was merged into it",
+        ),
+        (
             "projects.renamed",
             json!({ "old": words("Matters"), "new": words("Cases") }),
             "Maria changed what Projects are called from Matters to Cases",
@@ -490,6 +500,16 @@ fn what_happens_to_contacts_is_one_plain_sentence() {
             "Maria restored it",
         ),
         ("contact.erased", json!({}), "Maria erased it for good"),
+        (
+            "contact.merged",
+            json!({ "other_id": str::ulid() }),
+            "Maria merged another into it, as a duplicate",
+        ),
+        (
+            "contact.unmerged",
+            json!({}),
+            "Maria undid that another was merged into it",
+        ),
         (
             "contacts.imported",
             json!({ "contacts": 1, "skipped": 0 }),

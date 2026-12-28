@@ -37,7 +37,7 @@ use crate::links::To;
 use crate::quarantine::Held;
 use crate::security::{self, Event, Reason};
 use crate::sensitivity::Sensitivity;
-use crate::tenancy;
+use crate::{merges, tenancy};
 
 /// What a person may do in a Folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -297,13 +297,13 @@ impl Gate {
         (to, record): (To, Ulid),
     ) -> laravel::Result<Vec<LinkedType>> {
         let user = self.user;
-        let (contact, project) = to.either(record);
+        let (contact, project) = to.either(merges::one_subject(tx, (to, record)).await?);
         db::query!(
             tx,
             "WITH a AS MATERIALIZED (SELECT folder_id FROM folder_access({user}))
              SELECT t.id, t.name, count(*) AS documents
              FROM (SELECT DISTINCT l.document_id FROM document_links l
-                   WHERE l.contact_id = {contact} OR l.project_id = {project}) l
+                   WHERE l.contact_id = ANY (string_to_array({contact}, ',')) OR l.project_id = ANY (string_to_array({project}, ','))) l
              -- One at a time by its key: a join reads every Document of the
              -- company for a Contact with a few thousand (Q5, D-174).
              CROSS JOIN LATERAL (
@@ -331,7 +331,7 @@ impl Gate {
         (page, per_page): (i64, i64),
     ) -> laravel::Result<Vec<LinkedRow>> {
         let user = self.user;
-        let (contact, project) = to.either(record);
+        let (contact, project) = to.either(merges::one_subject(tx, (to, record)).await?);
         let today = details::today()?;
         let skip = (page - 1) * per_page;
         let drafts_from = Level::Contribute.rank();
@@ -341,7 +341,7 @@ impl Gate {
              p AS MATERIALIZED (
                  SELECT d.*, k.day, a.level_rank
                  FROM (SELECT DISTINCT l.document_id FROM document_links l
-                       WHERE l.contact_id = {contact} OR l.project_id = {project}) l
+                       WHERE l.contact_id = ANY (string_to_array({contact}, ',')) OR l.project_id = ANY (string_to_array({project}, ','))) l
                  -- By its key, as when counting.
                  CROSS JOIN LATERAL (
                      SELECT d.* FROM documents d WHERE d.id = l.document_id AND d.trashed_at IS NULL LIMIT 1
@@ -356,9 +356,12 @@ impl Gate {
              )
              SELECT p.id, p.title, t.name AS type_name,
                     (SELECT string_agg(o.name, ', ' ORDER BY lower(o.name))
-                     FROM document_links l
-                     JOIN link_types o ON o.company_id = l.company_id AND o.id = l.type_id
-                     WHERE l.document_id = p.id AND (l.contact_id = {contact} OR l.project_id = {project})) AS link_types,
+                     FROM link_types o
+                     WHERE o.company_id = p.company_id AND o.id IN (
+                         SELECT l.type_id FROM document_links l
+                         WHERE l.document_id = p.id
+                           AND (l.contact_id = ANY (string_to_array({contact}, ','))
+                                OR l.project_id = ANY (string_to_array({project}, ','))))) AS link_types,
                     p.folder_id, p.reference, p.document_date, p.day,
                     coalesce(p.expiry_date < {today}, false) AS expired, v.official IS NOT NULL AS official,
                     -- Only Contribute is told of a Draft (D-053, D-158).
@@ -398,7 +401,9 @@ impl Gate {
         let (mut contact, mut project, mut document, mut one) = (None, None, None, None);
         let (mut naming, mut contacts) = ("[]", "");
         match whose {
-            Whose::Record(to, record) => (contact, project) = to.either(record),
+            Whose::Record(to, record) => {
+                (contact, project) = to.either(merges::one_subject(tx, (to, record)).await?);
+            }
             Whose::Document(id) => document = Some(id),
             Whose::Naming(words, about) => (naming, contacts) = (words, about),
             Whose::One(id) => one = Some(id),
@@ -416,14 +421,15 @@ impl Gate {
                  UNION SELECT f.id FROM facts f
                        WHERE {naming}::text <> '[]' AND EXISTS (SELECT 1 FROM asked k WHERE f.words @@ k.word)
                  UNION SELECT f.id FROM facts f WHERE f.contact_id = ANY (string_to_array({contacts}, ','))
-                 UNION SELECT f.id FROM facts f WHERE f.contact_id = {contact}
-                 UNION SELECT f.id FROM facts f WHERE f.project_id = {project}
+                 UNION SELECT f.id FROM facts f WHERE f.contact_id = ANY (string_to_array({contact}, ','))
+                 UNION SELECT f.id FROM facts f WHERE f.project_id = ANY (string_to_array({project}, ','))
                  UNION SELECT s.fact_id FROM fact_sources s
                        JOIN versions v ON v.company_id = s.company_id AND v.id = s.version_id
                        WHERE v.document_id = {document}
              )
              SELECT f.id, CASE WHEN f.contact_id IS NULL THEN 'project' ELSE 'contact' END AS to,
-                    coalesce(f.contact_id, f.project_id) AS record_id, coalesce(c.name, p.name) AS record,
+                    coalesce(f.contact_id, f.project_id) AS own_id, coalesce(c.id, p.id) AS record_id,
+                    coalesce(c.name, p.name) AS record,
                     coalesce(c.deleted_at, p.deleted_at) IS NOT NULL AS record_deleted,
                     f.name, f.kind,
                     CASE f.kind WHEN 'text' THEN f.text_value WHEN 'date' THEN f.date_value::text
@@ -439,8 +445,11 @@ impl Gate {
              FROM w
              CROSS JOIN at
              JOIN facts f ON f.id = w.id
-             LEFT JOIN contacts c ON c.company_id = f.company_id AND c.id = f.contact_id
-             LEFT JOIN projects p ON p.company_id = f.company_id AND p.id = f.project_id
+             -- One merged into another is shown as that one (D-225).
+             LEFT JOIN contacts fc ON fc.company_id = f.company_id AND fc.id = f.contact_id
+             LEFT JOIN contacts c ON c.company_id = fc.company_id AND c.id = coalesce(fc.merged_into, fc.id)
+             LEFT JOIN projects fp ON fp.company_id = f.company_id AND fp.id = f.project_id
+             LEFT JOIN projects p ON p.company_id = fp.company_id AND p.id = coalesce(fp.merged_into, fp.id)
              JOIN users r ON r.id = f.recorded_by
              CROSS JOIN LATERAL (
                  SELECT jsonb_agg(jsonb_build_object(
@@ -679,6 +688,8 @@ pub(crate) enum Whose<'a> {
 pub(crate) struct FactRow {
     pub id: Ulid,
     pub to: String,
+    /// The one it was recorded of, which may be merged into the other.
+    pub own_id: Ulid,
     pub record_id: Ulid,
     pub record: String,
     pub record_deleted: bool,

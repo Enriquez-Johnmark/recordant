@@ -12,6 +12,7 @@ use laravel::str::Ulid;
 use serde::Serialize;
 
 use super::files::Files;
+use super::merges;
 use crate::abilities::{self, Ability};
 use crate::access;
 use crate::activity::{self, DocumentEntry};
@@ -201,14 +202,18 @@ pub async fn show(
     session: Session,
     Params(id): Params<Ulid>,
     Query(showing): Query<Entries>,
-) -> laravel::Result<Page> {
+) -> laravel::Result<Response> {
     let access = abilities::require(&session, user.id, Ability::Use).await?;
+    if let Some(there) = merges::moved(access.company, (To::Contact, id), "").await? {
+        return Ok(there);
+    }
     let limit = showing.limit();
     let user = user.id;
-    let (contact, projects, activity, files) =
+    let (contact, merged, projects, activity, files) =
         access::within(access.company, user, async |tx, gate| {
             let can_change = contacts::may_change(tx, user, access.abilities).await?;
             let contact = contacts::find(tx, id, can_change).await?;
+            let merged = contacts::merged(tx, id, can_change).await?;
             let its = projects::Asked {
                 contact: Some(id),
                 status: projects::Shown::All,
@@ -221,7 +226,13 @@ pub async fn show(
                 None
             };
             let files = Files::of(tx, gate, user, (To::Contact, id), showing.documents()).await?;
-            Ok((contact, Projects { projects, total }, activity, files))
+            Ok((
+                contact,
+                merged,
+                Projects { projects, total },
+                activity,
+                files,
+            ))
         })
         .await?;
     let can_change = activity.is_some();
@@ -229,6 +240,8 @@ pub async fn show(
         "contacts/Show",
         props! {
             contact => contact,
+            // The duplicates that were merged into it (W14.13).
+            merged => merged,
             projects => projects,
             documents => files.documents,
             attach => files.attach,
@@ -239,7 +252,8 @@ pub async fn show(
                 activity => activity,
             }
         },
-    ))
+    )
+    .into_response())
 }
 
 #[laravel::input]

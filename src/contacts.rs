@@ -26,6 +26,7 @@ use crate::access::{self, Level};
 use crate::activity::{self, Event, Who};
 use crate::forms::{Change, blank, email, filled, line, lines};
 use crate::ledger::{self, Item};
+use crate::merges::{self, Merged};
 use crate::trash::Category;
 use crate::{security, tenancy, tin};
 
@@ -280,6 +281,9 @@ pub async fn list(
                 OR strpos(lower(c.name), lower({text})) > 0
                 OR EXISTS (SELECT 1 FROM contact_people p
                            WHERE p.contact_id = c.id AND strpos(lower(p.name), lower({text})) > 0)
+                -- By the name of a duplicate that was merged into it (D-225).
+                OR EXISTS (SELECT 1 FROM contacts m
+                           WHERE m.merged_into = c.id AND m.erased_at IS NULL AND strpos(lower(m.name), lower({text})) > 0)
                 -- A person's TIN is not to be found by trying numbers.
                 OR (({changes} OR c.kind <> 'person') AND starts_with(rpad(c.tin, 14, '0'), {digits}::text)))
          ORDER BY lower(c.name), c.id
@@ -320,16 +324,19 @@ pub async fn choices(tx: &mut Transaction<'_>, text: &str) -> laravel::Result<Ve
     .await
 }
 
-/// The name of the Contact `id`, a deleted one too; none when the company
-/// has none.
+/// The name of the Contact `id`, a deleted one too, or of the one it was
+/// merged into; none when the company has none.
 ///
 /// # Errors
 ///
 /// Returns the database's error.
 pub async fn name_of(tx: &mut Transaction<'_>, id: Ulid) -> laravel::Result<Option<String>> {
-    db::query!(tx, "SELECT name FROM contacts WHERE id = {id}")
-        .scalar()
-        .await
+    db::query!(
+        tx,
+        "SELECT k.name FROM contacts c JOIN contacts k ON k.id = coalesce(c.merged_into, c.id) WHERE c.id = {id}"
+    )
+    .scalar()
+    .await
 }
 
 /// One Contact, for its page.
@@ -443,6 +450,64 @@ pub async fn find(tx: &mut Transaction<'_>, id: Ulid, changes: bool) -> laravel:
     })
 }
 
+#[derive(db::FromRow)]
+struct MergedRow {
+    id: Ulid,
+    name: String,
+    at: String,
+    by: Option<String>,
+    tin: Option<String>,
+    address: Option<String>,
+    email: Option<String>,
+    phone: Option<String>,
+    people: Option<String>,
+}
+
+/// The duplicates merged into the Contact `id`, with what is recorded of
+/// each, for its page (W14.13, D-225). `changes`: whether the reader may
+/// change Contacts, and so be given a person's TIN.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn merged(
+    tx: &mut Transaction<'_>,
+    id: Ulid,
+    changes: bool,
+) -> laravel::Result<Vec<Merged>> {
+    let rows = db::query!(
+        tx,
+        "SELECT c.id, c.name,
+                to_char(c.deleted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at,
+                u.name AS by,
+                CASE WHEN {changes} OR c.kind <> 'person' THEN c.tin END AS tin, c.address, c.email, c.phone,
+                (SELECT string_agg(concat_ws(', ', p.name, p.job, p.email, p.phone), '; ' ORDER BY p.place)
+                 FROM contact_people p WHERE p.contact_id = c.id) AS people
+         FROM contacts c
+         LEFT JOIN users u ON u.id = c.deleted_by
+         WHERE c.merged_into = {id} AND c.erased_at IS NULL
+         ORDER BY lower(c.name), c.id"
+    )
+    .select_as::<MergedRow>()
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| Merged {
+            id: row.id,
+            name: row.name,
+            at: row.at,
+            by: row.by,
+            details: merges::recorded([
+                ("TIN", row.tin.as_deref().map(tin::formatted)),
+                ("Address", row.address),
+                ("Email", row.email),
+                ("Phone", row.phone),
+                ("Contact persons", row.people),
+            ]),
+        })
+        .collect())
+}
+
 /// A name and TIN to look for among the Contacts, by a number of the
 /// caller's own.
 #[derive(Debug, Serialize)]
@@ -482,6 +547,12 @@ pub async fn similar(
         "WITH held AS MATERIALIZED (
              SELECT id, name, lower(name) AS by_name, rpad(tin, 14, '0') AS by_tin
              FROM contacts WHERE deleted_at IS NULL AND id IS DISTINCT FROM {except}
+             UNION ALL
+             -- What a duplicate was called or had is there under the one that
+             -- was kept (D-225).
+             SELECT k.id, k.name, lower(m.name), rpad(m.tin, 14, '0')
+             FROM contacts m JOIN contacts k ON k.id = m.merged_into AND k.deleted_at IS NULL
+             WHERE m.merged_into IS DISTINCT FROM {except} AND m.erased_at IS NULL
          ), names AS (SELECT DISTINCT ON (by_name) by_name, name FROM held ORDER BY by_name, id
          ), tins AS (
              SELECT DISTINCT ON (by_tin) by_tin, name FROM held WHERE by_tin IS NOT NULL ORDER BY by_tin, id
@@ -742,7 +813,7 @@ pub async fn set_deleted(
              SET deleted_at = CASE WHEN {deleted} THEN now() END,
                  deleted_by = CASE WHEN {deleted} THEN {actor}::bigint END,
                  updated_at = now()
-             WHERE id = {id} AND (deleted_at IS NULL) = {deleted} AND erased_at IS NULL
+             WHERE id = {id} AND (deleted_at IS NULL) = {deleted} AND erased_at IS NULL AND merged_into IS NULL
              RETURNING name"
         )
         .select()
@@ -801,9 +872,16 @@ pub async fn naming(tx: &mut Transaction<'_>, naming: &str) -> laravel::Result<V
              SELECT c.id, true AS own FROM contacts c WHERE EXISTS (SELECT 1 FROM asked a WHERE c.words @@ a.word)
              UNION ALL
              SELECT p.contact_id, false FROM contact_people p WHERE EXISTS (SELECT 1 FROM asked a WHERE p.words @@ a.word)
+         ), one AS (
+             -- The company said that these are one and the same (D-225).
+             SELECT id, own FROM found
+             UNION ALL
+             SELECT o.id, true
+             FROM (SELECT DISTINCT coalesce(c.merged_into, c.id) AS id FROM found f JOIN contacts c ON c.id = f.id WHERE f.own) k
+             JOIN contacts o ON o.id = k.id OR o.merged_into = k.id
          )
          SELECT c.id, c.name, c.kind, c.deleted_at IS NOT NULL AS deleted, NOT f.own AS among_people
-         FROM (SELECT id, bool_or(own) AS own FROM found GROUP BY id) f
+         FROM (SELECT id, bool_or(own) AS own FROM one GROUP BY id) f
          JOIN contacts c ON c.id = f.id AND c.erased_at IS NULL
          ORDER BY lower(c.name), c.id"
     )
@@ -873,7 +951,7 @@ pub async fn deleted(tx: &mut Transaction<'_>) -> laravel::Result<Vec<Deleted>> 
                 u.name AS by
          FROM contacts c
          LEFT JOIN users u ON u.id = c.deleted_by
-         WHERE c.deleted_at IS NOT NULL AND c.erased_at IS NULL
+         WHERE c.deleted_at IS NOT NULL AND c.erased_at IS NULL AND c.merged_into IS NULL
          ORDER BY c.deleted_at DESC, c.id DESC"
     )
     .select_as::<Deleted>()

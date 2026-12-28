@@ -334,7 +334,7 @@ Recordant remembers **what Documents say and when each thing was true**. The des
 | F14.24 | Typed values | Dates, amounts with currency and numbers with units are stored as types, so Facts can drive reminders (lease ends, permit expires). **Built** | D-130, D-222; F10.2 |
 | F14.25 | Self-correction when Versions change | When a source Version is Withdrawn or Superseded, Facts that rest only on it are flagged for review. Nothing changes without approval. **Built** | D-130, D-222, D-038 |
 | F14.26 | Facts leave with their Documents | Disposal and erasure (F11.3, F11.4) also remove the text of Facts that came only from those Documents; the rows, dates and log entries stay. **Built** | D-130, D-222 |
-| F14.27 | Things Facts are about | Contacts and Projects are the main subjects; other things (a property, a court case, a permit) are added as needed. Duplicates are merged with approval, and a merge can be undone | D-130 |
+| F14.27 | Things Facts are about | Contacts and Projects are the main subjects; other things (a property, a court case, a permit) are added as needed. Duplicates are merged by a company admin, and a merge can be undone at any time. **Built** for Contacts and Projects | D-130, D-225 |
 
 **Left out of Kronomind** (built for coding agents, not needed in a DMS): the MCP server and agent tools, the code map and checks against source code, the recall hook, archiving unused Facts, and agent feedback on confidence. Kronomind's TypeScript code is not reused; its rules and table design are.
 

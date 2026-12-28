@@ -77,6 +77,7 @@ imports       | imports
 single_sign_on | single_sign_on
 facts         | facts personal_data restore properties
 usual_facts   | usual_facts
+merges        | merges links facts search attaching
 zip           | zip company_export_page
 activity      | activity activity_page activity_words document_page access_log roles factors invitations sign_in_log contacts same_file restore fixity
 versions      | versions version_states version_marking version_labels new_versions trash permanent_delete document_page inbox same_file

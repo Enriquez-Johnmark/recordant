@@ -37,6 +37,8 @@ pub use self::words::{Term, terms};
 use crate::access::{self, Seen};
 use crate::details::YEARS;
 use crate::document_types::{self, CURRENCIES, DocumentType};
+use crate::links::To;
+use crate::merges;
 use crate::versions::State;
 
 /// How many Documents a page of results holds.
@@ -209,8 +211,9 @@ pub struct Wanted {
     pub document_type: Option<Ulid>,
     /// Only Documents directly in one of these.
     pub folders: Option<Vec<Ulid>>,
-    pub contact: Option<Ulid>,
-    pub project: Option<Ulid>,
+    /// A Contact, with those merged into it: their ids, with commas between.
+    pub contact: Option<String>,
+    pub project: Option<String>,
     pub dated_from: Option<Date>,
     pub dated_to: Option<Date>,
     pub currency: Option<String>,
@@ -444,8 +447,14 @@ pub async fn find(
         history: asked.history,
         document_type: asked.document_type,
         folders: asked.folder.map(|folder| tree.inside(folder)),
-        contact: asked.contact,
-        project: asked.project,
+        contact: match asked.contact {
+            Some(id) => Some(merges::one_subject(tx, (To::Contact, id)).await?),
+            None => None,
+        },
+        project: match asked.project {
+            Some(id) => Some(merges::one_subject(tx, (To::Project, id)).await?),
+            None => None,
+        },
         dated_from: asked.dated_from,
         dated_to: asked.dated_to,
         currency: asked.currency.clone(),

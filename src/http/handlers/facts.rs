@@ -5,12 +5,13 @@
 //! Activity log, whether or not it shows anything (F14.23).
 
 use laravel::auth::Authenticated;
-use laravel::inertia::{self, Page, props};
+use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::str::Ulid;
 use laravel::time::civil::Date;
 use serde::Serialize;
 
+use super::merges;
 use crate::abilities::{self, Ability};
 use crate::access;
 use crate::facts::{self, Asked, Did, Typed};
@@ -106,8 +107,11 @@ async fn page(
     session: &Session,
     about: (To, Ulid),
     days: &Days,
-) -> laravel::Result<Page> {
+) -> laravel::Result<Response> {
     let access = abilities::require(session, user, Ability::Use).await?;
+    if let Some(there) = merges::moved(access.company, about, "/facts").await? {
+        return Ok(there);
+    }
     let today = details::today()?;
     let looks_back = facts::may_look_back(access.abilities);
     let known = day(days.known.as_deref()).filter(|known| *known < today);
@@ -146,7 +150,8 @@ async fn page(
             today,
             looks_back,
         },
-    ))
+    )
+    .into_response())
 }
 
 pub async fn of_contact(
@@ -154,7 +159,7 @@ pub async fn of_contact(
     session: Session,
     Params(id): Params<Ulid>,
     Query(days): Query<Days>,
-) -> laravel::Result<Page> {
+) -> laravel::Result<Response> {
     page(user.id, &session, (To::Contact, id), &days).await
 }
 
@@ -163,6 +168,6 @@ pub async fn of_project(
     session: Session,
     Params(id): Params<Ulid>,
     Query(days): Query<Days>,
-) -> laravel::Result<Page> {
+) -> laravel::Result<Response> {
     page(user.id, &session, (To::Project, id), &days).await
 }

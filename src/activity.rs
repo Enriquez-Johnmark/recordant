@@ -439,6 +439,14 @@ pub enum Event<'a> {
         name: &'a str,
         deleted: bool,
     },
+    /// A Contact or a Project was merged into the one that is `kept`, or that
+    /// was undone (W14.13, D-225). The entry is `kept`'s.
+    Merged {
+        to: To,
+        kept: Ulid,
+        merged: Ulid,
+        undone: bool,
+    },
     /// A Contact was erased for good, on a person's request (W11.4, D-215).
     /// It says nothing of who it was.
     ContactErased { contact: Ulid },
@@ -1073,6 +1081,25 @@ impl Event<'_> {
                 "contact",
                 Some(*contact),
                 json!({ "name": name }),
+            ),
+            Self::Merged {
+                to,
+                kept,
+                merged,
+                undone,
+            } => (
+                match (to, undone) {
+                    (To::Contact, false) => "contact.merged",
+                    (To::Contact, true) => "contact.unmerged",
+                    (To::Project, false) => "project.merged",
+                    (To::Project, true) => "project.unmerged",
+                },
+                match to {
+                    To::Contact => "contact",
+                    To::Project => "project",
+                },
+                Some(*kept),
+                json!({ "other_id": merged }),
             ),
             Self::ContactErased { contact } => {
                 ("contact.erased", "contact", Some(*contact), json!({}))
@@ -2217,10 +2244,12 @@ async fn seen_among(
                 CASE WHEN seen_related.level_rank IS NOT NULL THEN ro.title ELSE coalesce(lc.name, lp.name) END AS related
          FROM entry l
          LEFT JOIN contacts lc
-                ON (l.action IN ('document.linked', 'document.unlinked') OR l.action LIKE 'version.fact%') AND lc.company_id = l.company_id
+                ON (l.action IN ('document.linked', 'document.unlinked', 'contact.merged', 'contact.unmerged',
+                                    'project.merged', 'project.unmerged') OR l.action LIKE 'version.fact%') AND lc.company_id = l.company_id
                AND lc.id = l.other_id
          LEFT JOIN projects lp
-                ON (l.action IN ('document.linked', 'document.unlinked') OR l.action LIKE 'version.fact%') AND lp.company_id = l.company_id
+                ON (l.action IN ('document.linked', 'document.unlinked', 'contact.merged', 'contact.unmerged',
+                                    'project.merged', 'project.unmerged') OR l.action LIKE 'version.fact%') AND lp.company_id = l.company_id
                AND lp.id = l.other_id
          LEFT JOIN document_types dt
                 ON l.subject_type = 'document_type' AND dt.company_id = l.company_id AND dt.id = l.subject_id
@@ -2659,9 +2688,11 @@ pub async fn of_record(
                 to_char(l.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at,
                 l.actor_id, a.name AS actor, l.action, NULL::integer AS number,
                 NULL::text AS ip, NULL::text AS device, p.payload::text AS payload,
-                NULL::text AS related
+                coalesce(mc.name, mp.name) AS related
          FROM activity_log l
          LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
+         LEFT JOIN contacts mc ON mc.company_id = l.company_id AND mc.id = p.payload ->> 'other_id'
+         LEFT JOIN projects mp ON mp.company_id = l.company_id AND mp.id = p.payload ->> 'other_id'
          LEFT JOIN users a ON a.id = l.actor_id
          LEFT JOIN activity_chain c ON c.company_id = l.company_id AND c.entry_id = l.id
          WHERE l.subject_id = {id} AND l.subject_type = {subject}

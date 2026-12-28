@@ -589,9 +589,10 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ),
     // The words of what is in the export already, for search (D-204).
     ("documents", &["words"]),
-    ("contacts", &["words"]),
+    // The last two are worked out from `merged_into`.
+    ("contacts", &["words", "stands", "merged_into_stands"]),
     ("contact_people", &["words"]),
-    ("projects", &["words"]),
+    ("projects", &["words", "stands", "merged_into_stands"]),
     ("folders", &["words"]),
     // One of its sources, which are in a list of their own.
     ("facts", &["words", "source_version_id", "source_page"]),

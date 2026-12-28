@@ -11,6 +11,7 @@ use serde::Serialize;
 
 use super::contacts::{Activity, Entries, page_number, searched};
 use super::files::Files;
+use super::merges;
 use crate::abilities::{self, Ability};
 use crate::access;
 use crate::links::To;
@@ -120,26 +121,33 @@ pub async fn show(
     session: Session,
     Params(id): Params<Ulid>,
     Query(showing): Query<Entries>,
-) -> laravel::Result<Page> {
+) -> laravel::Result<Response> {
     let access = abilities::require(&session, user.id, Ability::Use).await?;
+    if let Some(there) = merges::moved(access.company, (To::Project, id), "").await? {
+        return Ok(there);
+    }
     let user = user.id;
-    let (project, activity, files) = access::within(access.company, user, async |tx, gate| {
-        let project = projects::find(tx, id).await?;
-        let activity = if contacts::may_change(tx, user, access.abilities).await? {
-            Some(Activity::of(tx, "project", id, showing.limit()).await?)
-        } else {
-            None
-        };
-        let files = Files::of(tx, gate, user, (To::Project, id), showing.documents()).await?;
-        Ok((project, activity, files))
-    })
-    .await?;
+    let (project, merged, activity, files) =
+        access::within(access.company, user, async |tx, gate| {
+            let project = projects::find(tx, id).await?;
+            let merged = projects::merged(tx, id).await?;
+            let activity = if contacts::may_change(tx, user, access.abilities).await? {
+                Some(Activity::of(tx, "project", id, showing.limit()).await?)
+            } else {
+                None
+            };
+            let files = Files::of(tx, gate, user, (To::Project, id), showing.documents()).await?;
+            Ok((project, merged, activity, files))
+        })
+        .await?;
     let can_change = activity.is_some();
     let today = details::today()?;
     Ok(inertia::render(
         "projects/Show",
         props! {
             project => project,
+            // The duplicates that were merged into it (W14.13).
+            merged => merged,
             documents => files.documents,
             attach => files.attach,
             arriving => files.arriving,
@@ -148,7 +156,8 @@ pub async fn show(
             // The history, for those who may change it.
             activity => activity,
         },
-    ))
+    )
+    .into_response())
 }
 
 /// A Project as its form sends it. What fits is `src/projects.rs`'s to say.

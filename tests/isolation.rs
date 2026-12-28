@@ -623,6 +623,18 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     (
         "POST",
+        "/contacts/{contact}/merge",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/contacts/{contact}/merged/{merged}/undo",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
         "/contacts/{contact}/erase",
         Sweep::ForeignIds,
         Some(Ability::Admin),
@@ -751,6 +763,18 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     (
         "POST",
         "/projects/{project}/restore",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/projects/{project}/merge",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/projects/{project}/merged/{merged}/undo",
         Sweep::ForeignIds,
         Some(Ability::Admin),
     ),
@@ -1818,6 +1842,10 @@ async fn call_as(
             | "/people/{member}/two-step-reset"
             | "/contacts/{contact}/restore"
             | "/contacts/{contact}/erase"
+            | "/contacts/{contact}/merge"
+            | "/contacts/{contact}/merged/{merged}/undo"
+            | "/projects/{project}/merge"
+            | "/projects/{project}/merged/{merged}/undo"
             | "/documents/{document}/trash"
             | "/versions/{version}/read-again"
             | "/versions/{version}/trash"

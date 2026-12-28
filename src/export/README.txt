@@ -35,7 +35,9 @@ saved_filters         Those shared with the company. A person's own are
 contacts, contact_people, projects
                       Contacts, the people named on them, and Projects. A
                       Contact with a time in erased_at was erased for good at
-                      a person's request: only its id is left.
+                      a person's request: only its id is left. One with
+                      merged_into was a duplicate of the one with that id: its
+                      links and Facts still name it, and count as that one's.
 documents             Every Document and its details. status is "inbox" until
                       it is filed; one in Trash has the time in trashed_at.
                       One taken out of the Inbox unfiled, because the same

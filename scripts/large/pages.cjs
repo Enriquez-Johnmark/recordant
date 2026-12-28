@@ -61,6 +61,9 @@ const everyone = (folder, document, rare) => [
   [`/contacts/${id('CN', 7)}`, 'Supply 7'],
   [`/contacts/${id('CN', 5)}`, '"link_types":"'],
   [`/contacts/${id('CN', 5)}?type=${type}&documents=2`, '"link_types":"'],
+  // A name only its duplicate has finds the one that was kept (W14.13).
+  ['/contacts?q=bautista%20supply%2033', 'Santos Supply 5'],
+  ['/projects?q=lot%2033&status=all', 'Works at Lot 5'],
   ['/projects', 'Works at Lot'],
   ['/projects?q=P-12&status=active', 'Works at Lot 12'],
   [`/projects/${id('PR', 7)}`, 'Works at Lot 7'],

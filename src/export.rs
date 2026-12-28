@@ -208,6 +208,7 @@ pub const LISTS: &[(&str, &[&str])] = &[
             "deleted_by",
             "deleted_at",
             "erased_at",
+            "merged_into",
         ],
     ),
     (
@@ -230,6 +231,7 @@ pub const LISTS: &[(&str, &[&str])] = &[
             "updated_at",
             "deleted_by",
             "deleted_at",
+            "merged_into",
         ],
     ),
     (
@@ -439,14 +441,14 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
              FROM saved_filters WHERE private_to IS NULL ORDER BY id) x
          UNION ALL SELECT 'contacts', row_to_json(x)::text, NULL FROM (
              SELECT id, name, kind, client, supplier, tin, address, email, phone, revision, import_batch,
-                    created_by, created_at, updated_at, deleted_by, deleted_at, erased_at
+                    created_by, created_at, updated_at, deleted_by, deleted_at, erased_at, merged_into
              FROM contacts ORDER BY id) x
          UNION ALL SELECT 'contact_people', row_to_json(x)::text, NULL FROM (
              SELECT id, contact_id, place, name, job, email, phone
              FROM contact_people ORDER BY contact_id, place, id) x
          UNION ALL SELECT 'projects', row_to_json(x)::text, NULL FROM (
              SELECT id, name, code, contact_id, status, starts_on, ends_on, revision, created_by,
-                    created_at, updated_at, deleted_by, deleted_at
+                    created_at, updated_at, deleted_by, deleted_at, merged_into
              FROM projects ORDER BY id) x
          UNION ALL SELECT 'link_types', row_to_json(x)::text, NULL FROM (
              SELECT id, name, for_contacts, for_projects, retired_at, created_by, created_at, updated_at

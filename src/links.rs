@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use crate::access::{self, Gate, Level, LinkedType, Seen};
 use crate::activity::{self, Event};
 use crate::forms::{blank, line};
-use crate::tenancy;
+use crate::{merges, tenancy};
 
 /// The most Links one Document has.
 pub const MOST: usize = 50;
@@ -55,8 +55,8 @@ pub enum To {
 }
 
 impl To {
-    /// `record` as a Contact's id or as a Project's.
-    pub(crate) const fn either(self, record: Ulid) -> (Option<Ulid>, Option<Ulid>) {
+    /// `record` as a Contact's or as a Project's: an id, or several.
+    pub(crate) fn either<T>(self, record: T) -> (Option<T>, Option<T>) {
         match self {
             Self::Contact => (Some(record), None),
             Self::Project => (None, Some(record)),
@@ -84,6 +84,8 @@ pub struct Chosen {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, db::FromRow)]
 pub struct Linked {
     pub id: Ulid,
+    #[serde(skip)]
+    type_id: Ulid,
     pub link_type: String,
     /// `contact` or `project`.
     pub to: String,
@@ -123,17 +125,25 @@ impl LinkType {
 pub(crate) async fn of(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<Vec<Linked>> {
     db::query!(
         tx,
-        "SELECT l.id, t.name AS link_type,
-                CASE WHEN l.contact_id IS NULL THEN 'project' ELSE 'contact' END AS to,
-                coalesce(l.contact_id, l.project_id) AS record_id, coalesce(c.name, p.name) AS name, p.code,
-                to_char(coalesce(c.deleted_at, p.deleted_at) AT TIME ZONE 'UTC',
-                        'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS deleted_at
-         FROM document_links l
-         JOIN link_types t ON t.company_id = l.company_id AND t.id = l.type_id
-         LEFT JOIN contacts c ON c.company_id = l.company_id AND c.id = l.contact_id
-         LEFT JOIN projects p ON p.company_id = l.company_id AND p.id = l.project_id
-         WHERE l.document_id = {document}
-         ORDER BY lower(t.name), lower(coalesce(c.name, p.name)), l.id"
+        // One merged into another is shown as that one, and two Links that
+        // are one and the same since then once (W14.13, D-225).
+        "SELECT o.* FROM (
+             SELECT DISTINCT ON (t.id, coalesce(c.id, p.id))
+                    l.id, t.id AS type_id, t.name AS link_type,
+                    CASE WHEN l.contact_id IS NULL THEN 'project' ELSE 'contact' END AS to,
+                    coalesce(c.id, p.id) AS record_id, coalesce(c.name, p.name) AS name, p.code,
+                    to_char(coalesce(c.deleted_at, p.deleted_at) AT TIME ZONE 'UTC',
+                            'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS deleted_at
+             FROM document_links l
+             JOIN link_types t ON t.company_id = l.company_id AND t.id = l.type_id
+             LEFT JOIN contacts lc ON lc.company_id = l.company_id AND lc.id = l.contact_id
+             LEFT JOIN contacts c ON c.company_id = lc.company_id AND c.id = coalesce(lc.merged_into, lc.id)
+             LEFT JOIN projects lp ON lp.company_id = l.company_id AND lp.id = l.project_id
+             LEFT JOIN projects p ON p.company_id = lp.company_id AND p.id = coalesce(lp.merged_into, lp.id)
+             WHERE l.document_id = {document}
+             ORDER BY t.id, coalesce(c.id, p.id), l.id
+         ) o
+         ORDER BY lower(o.link_type), lower(o.name), o.id"
     )
     .select_as::<Linked>()
     .await
@@ -287,6 +297,8 @@ pub(crate) async fn fitting(
     let Some(record) = ulid(chosen.id.as_deref()) else {
         return Ok(Err(("id", CHOOSE)));
     };
+    // It may have been merged since it was chosen (D-225).
+    let record = merges::standing(tx, (chosen.to, record)).await?;
     let found = match chosen.to {
         To::Contact => {
             db::query!(
@@ -309,18 +321,26 @@ pub(crate) async fn fitting(
 
 /// Link `document` as `chosen` says and log it. The caller has checked that
 /// `actor` may, and holds the Document, so nothing else changes its Links
-/// meanwhile.
+/// meanwhile. `there` are those it has: one through a duplicate that was
+/// merged (D-225) is the same, which the database does not know. One that is
+/// being filed has none, and the scan worker, which files too, may read none.
 async fn link(
     tx: &mut Transaction<'_>,
     company: Ulid,
     actor: i64,
-    document: Ulid,
+    (document, there): (Ulid, &[Linked]),
     chosen: &Chosen,
 ) -> laravel::Result<Result<(), Refusal>> {
     let (link_type, record) = match fitting(tx, chosen).await? {
         Ok(fitting) => fitting,
         Err(refusal) => return Ok(Err(refusal)),
     };
+    if there
+        .iter()
+        .any(|one| one.type_id == link_type.id && one.record_id == record)
+    {
+        return Ok(Err(("id", ALREADY)));
+    }
     let (contact, project) = chosen.to.either(record);
     let id = str::ulid();
     let added = db::query!(
@@ -359,10 +379,11 @@ pub async fn add(
 ) -> laravel::Result<()> {
     access::within(company, actor, async |tx, gate| {
         gate.document(tx, document, Level::Contribute).await?;
-        if of(tx, document).await?.len() >= MOST {
+        let links = of(tx, document).await?;
+        if links.len() >= MOST {
             invalid!(id => TOO_MANY);
         }
-        if let Err((field, message)) = link(tx, company, actor, document, chosen).await? {
+        if let Err((field, message)) = link(tx, company, actor, (document, &links), chosen).await? {
             let mut errors = InvalidInput::new();
             errors.add(field.to_owned(), message.to_owned());
             return Err(errors.into());
@@ -387,7 +408,7 @@ pub(crate) async fn while_filing(
 ) -> laravel::Result<()> {
     let mut errors = InvalidInput::new();
     for (place, one) in chosen.iter().enumerate() {
-        if let Err((field, message)) = link(tx, company, actor, document, one).await? {
+        if let Err((field, message)) = link(tx, company, actor, (document, &[]), one).await? {
             errors.add(format!("links.{place}.{field}"), message.to_owned());
         }
     }
@@ -432,7 +453,10 @@ pub(crate) async fn asked_with(
         id: contact.or(project),
         link_type: Some(link_type),
     };
-    Ok(fitting(tx, &link).await?.is_ok().then_some(link))
+    Ok(fitting(tx, &link).await?.ok().map(|(_, record)| Chosen {
+        id: Some(record.to_string()),
+        ..link
+    }))
 }
 
 /// Link `document` as `chosen` says, unless it is linked so already.
@@ -447,7 +471,8 @@ pub(crate) async fn or_there(
     document: Ulid,
     chosen: &Chosen,
 ) -> laravel::Result<()> {
-    let (field, message) = match link(tx, company, actor, document, chosen).await? {
+    let there = of(tx, document).await?;
+    let (field, message) = match link(tx, company, actor, (document, &there), chosen).await? {
         // Counted with the new one: an error takes it back out.
         Ok(()) if of(tx, document).await?.len() > MOST => ("id", TOO_MANY),
         Ok(()) | Err((_, ALREADY)) => return Ok(()),
@@ -472,9 +497,22 @@ pub async fn remove(company: Ulid, actor: i64, document: Ulid, id: Ulid) -> lara
         let Some(linked) = found.into_iter().find(|linked| linked.id == id) else {
             laravel::abort!(404)
         };
-        let removed = db::query!(tx, "DELETE FROM document_links WHERE id = {id}")
-            .delete()
-            .await?;
+        let to = if linked.to == "contact" {
+            To::Contact
+        } else {
+            To::Project
+        };
+        // Those of one merged into it say the same, and go along (D-225).
+        let (contact, project) = to.either(merges::one_subject(tx, (to, linked.record_id)).await?);
+        let removed = db::query!(
+            tx,
+            "DELETE FROM document_links
+             WHERE document_id = {document} AND type_id = {linked.type_id}
+               AND (contact_id = ANY (string_to_array({contact}, ','))
+                    OR project_id = ANY (string_to_array({project}, ',')))"
+        )
+        .delete()
+        .await?;
         if removed == 0 {
             // Someone else was first, and has the entry.
             laravel::abort!(404)
@@ -482,11 +520,7 @@ pub async fn remove(company: Ulid, actor: i64, document: Ulid, id: Ulid) -> lara
         let event = Event::DocumentUnlinked {
             document,
             link_type: &linked.link_type,
-            to: if linked.to == "contact" {
-                To::Contact
-            } else {
-                To::Project
-            },
+            to,
             other: linked.record_id,
         };
         activity::record(tx, company, Some(actor), &event).await

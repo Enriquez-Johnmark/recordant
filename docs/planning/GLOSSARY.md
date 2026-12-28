@@ -200,6 +200,10 @@ _Avoid_: Hard copy, source paper
 A client, supplier, person or agency a company deals with, kept in Recordant so Documents can be linked to it (D-120).
 _Avoid_: Customer, party, client record
 
+**Merge** (a duplicate):
+Say that two Contacts, or two Projects, are one and the same, and which one is kept. The other leaves the lists, and what is its own is shown with the one that was kept, until the merge is undone (D-225).
+_Avoid_: Combine, join, deduplicate; "link" (Documents are linked)
+
 **Project**:
 A piece of work, such as an engagement, a job or a loan, that Documents can be linked to (D-120). Some Industry packs call it a Matter, Case, Job or Loan.
 _Avoid_: Record, file, folder

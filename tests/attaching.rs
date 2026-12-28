@@ -812,6 +812,64 @@ async fn what_no_longer_fits_when_it_is_checked_waits_in_the_inbox(
     Ok(())
 }
 
+/// The scan worker files it, with its own login, which may read no name: a
+/// merge meanwhile (D-225) sends its Link to the one that was kept.
+#[laravel::test(app = app_with_storage)]
+async fn a_file_on_its_way_to_a_duplicate_goes_to_the_one_kept(
+    app: Application,
+) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let client = client().await?;
+    let office = &client.office;
+    let (a, jose) = (office.pair.a.company, &office.jose);
+    let (about, contract) = (
+        link_type(a, "About").await?,
+        link_type(a, "Contract of").await?,
+    );
+    let (kept, _) = fixtures::custom_type(a, "Permit", "Number").await?;
+    let contact = fixtures::contact(a, "Ang Realty Inc", None, jose.id).await?;
+    let project = fixtures::project(a, "Makati fit out", None, None, jose.id).await?;
+    let mut on_their_way = Vec::new();
+    for (path, link_type, size) in [
+        (&client.pages()[0], contract, 6000),
+        (&client.pages()[1], about, 6100),
+    ] {
+        let to = (kept, office.contracts, link_type);
+        on_their_way.push(sent(&app, office, jose, path, to, &pdf(size)).await?);
+    }
+    for (to, one, duplicate) in [
+        ("contacts", contact, client.contact),
+        ("projects", project, client.project),
+    ] {
+        send(
+            &app,
+            office,
+            &office.pair.both,
+            &format!("/{to}/{one}/merge"),
+            json!({ "duplicate": duplicate }),
+        )
+        .await
+        .assert_redirect();
+    }
+    for id in &on_their_way {
+        finish(&app, office, jose, id).await;
+        let became = became(id).await?.expect("a Document");
+        assert_eq!(
+            [&became["status"], &became["links"]],
+            [&json!("filed"), &json!(1)]
+        );
+    }
+    let linked: Option<i64> = db::query!(
+        "SELECT count(*) FROM document_links WHERE contact_id = {contact} OR project_id = {project}"
+    )
+    .scalar()
+    .await?;
+    assert_eq!(linked, Some(2));
+    Ok(())
+}
+
 /// A file being checked or refused may be for a Folder that is closed to
 /// the Inbox's reviewer: Maria is an admin and cannot open Personnel.
 #[laravel::test(app = app_with_storage)]

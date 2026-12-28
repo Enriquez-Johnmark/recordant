@@ -8,6 +8,7 @@ import { ContactForm } from '@/components/contact-form';
 import { EntryPanel } from '@/components/entry-panel';
 import { FlashStatus } from '@/components/flash-status';
 import { InPlace, useOneOpen } from '@/components/in-place';
+import { MergedPanel, MergeForm } from '@/components/merges';
 import { ProjectStatusLabel, useProjectWord } from '@/components/project-parts';
 import { RecordDocuments } from '@/components/record-documents';
 import { Badge } from '@/components/ui/badge';
@@ -17,6 +18,7 @@ import { type Contact, type ContactPerson, kindLabel, tinLine } from '@/lib/cont
 import { type ActivityPanel, type Arriving, whoName } from '@/lib/document-page';
 import { factsUrl } from '@/lib/facts';
 import { formatCount, formatDate } from '@/lib/format';
+import type { MergedRecord } from '@/lib/merges';
 import { type ListedProject, projectsUrl } from '@/lib/projects';
 import type { Attach, RecordDocuments as List } from '@/lib/record-documents';
 import type { SharedProps } from '@/types';
@@ -24,6 +26,8 @@ import type { SharedProps } from '@/types';
 type Props = {
     contact: Contact;
     can_change: boolean;
+    /** The duplicates that were merged into it (W14.13). */
+    merged: MergedRecord[];
     /** The first few of its Projects, those not closed first (W6.2). */
     projects: { projects: ListedProject[]; total: number };
     /** The Documents linked to it that the reader can open (W6.4). */
@@ -34,10 +38,12 @@ type Props = {
     activity?: ActivityPanel;
 };
 
-export default function Show({ contact, can_change: canChange, projects, documents, attach, arriving, activity }: Props) {
+export default function Show({ contact, can_change: canChange, merged, projects, documents, attach, arriving, activity }: Props) {
     const { auth } = usePage<SharedProps>().props;
     const heading = useRef<HTMLHeadingElement>(null);
-    const { open, toggle, close } = useOneOpen<'edit' | 'delete'>(useCallback(() => heading.current, []));
+    const { open, toggle, close } = useOneOpen<'edit' | 'merge' | 'delete'>(useCallback(() => heading.current, []));
+
+    const kept = { to: 'contact', id: contact.id, name: contact.name } as const;
 
     return (
         <CompanyLayout>
@@ -59,6 +65,7 @@ export default function Show({ contact, can_change: canChange, projects, documen
                 <div className="flex flex-wrap gap-2">
                     {canChange && <Button aria-expanded={open === 'edit'} onClick={() => toggle('edit')}>Edit</Button>}
                     <Button asChild variant="outline"><Link href={factsUrl({ to: 'contact', id: contact.id })}>Facts</Link></Button>
+                    {auth.can.admin && <Button variant="ghost" aria-expanded={open === 'merge'} onClick={() => toggle('merge')}>Merge duplicate</Button>}
                     {auth.can.admin && <Button variant="ghost" aria-expanded={open === 'delete'} onClick={() => toggle('delete')}>Delete</Button>}
                 </div>
             </header>
@@ -68,6 +75,7 @@ export default function Show({ contact, can_change: canChange, projects, documen
                     <Editing contact={contact} onClose={close} />
                 </InPlace>
             )}
+            {open === 'merge' && <MergeForm kept={kept} onClose={close} />}
             {open === 'delete' && <InPlace as="h2" title="Delete this Contact?" hint="It leaves the list for everyone. Company admins can restore it from Deleted Contacts." onClose={close}><ConfirmDelete contact={contact} onClose={close} /></InPlace>}
             <FlashStatus />
 
@@ -77,7 +85,7 @@ export default function Show({ contact, can_change: canChange, projects, documen
                     <People people={contact.people} />
                     <Projects of={contact.id} projects={projects.projects} total={projects.total} />
                 </div>
-                <div className="min-w-0 lg:row-span-2"><Details contact={contact} /></div>
+                <div className="grid min-w-0 gap-6 lg:row-span-2"><Details contact={contact} /><MergedPanel kept={kept} merged={merged} canUndo={auth.can.admin} onUndone={() => heading.current?.focus()} /></div>
                 {/* Last, since it is the longest: on a phone the details come before it. */}
                 {activity && <EntryPanel page={`/contacts/${contact.id}`} about={contact.id} empty="Nothing has happened to this Contact yet." panel={activity} />}
             </div>

@@ -19,6 +19,8 @@ use crate::abilities::Abilities;
 use crate::activity::{self, Event, Who};
 use crate::contacts::changing;
 use crate::forms::{Change, blank, day, filled, line};
+use crate::links::To;
+use crate::merges::{self, Merged};
 use crate::tenancy;
 
 /// How many Projects a page of the list holds.
@@ -128,6 +130,8 @@ async fn fitting(
     let mut contact = None;
     if let Some(typed) = filled(sent.contact) {
         if let Ok(id) = typed.parse::<Ulid>() {
+            // It may have been merged since it was chosen (D-225).
+            let id = merges::standing(tx, (To::Contact, id)).await?;
             let kept = before.and_then(|card| card.contact_id);
             let name: Option<String> = db::query!(
                 tx,
@@ -165,6 +169,20 @@ async fn refuse_taken_code(
     except: Ulid,
 ) -> laravel::Result<()> {
     let Some(code) = code else { return Ok(()) };
+    if let Some(holder) = code_holder(tx, company, code, except).await? {
+        invalid!(code => format!("“{holder}” already has this code."));
+    }
+    Ok(())
+}
+
+/// The name of the Project other than `except` that has this `code`. Whoever
+/// asks has the turn until the transaction ends.
+pub(crate) async fn code_holder(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    code: &str,
+    except: Ulid,
+) -> laravel::Result<Option<String>> {
     let turn = format!("the codes of {company}");
     db::query!(
         tx,
@@ -172,17 +190,13 @@ async fn refuse_taken_code(
     )
     .statement()
     .await?;
-    let holder: Option<String> = db::query!(
+    db::query!(
         tx,
         "SELECT name FROM projects
          WHERE deleted_at IS NULL AND lower(code) = lower({code}) AND id <> {except}"
     )
     .scalar()
-    .await?;
-    if let Some(holder) = holder {
-        invalid!(code => format!("“{holder}” already has this code."));
-    }
-    Ok(())
+    .await
 }
 
 /// Warn, under `already_there`, when a Project other than `except` has this
@@ -194,10 +208,11 @@ async fn warn_of_similar(
 ) -> laravel::Result<()> {
     let same: Option<String> = db::query!(
         tx,
-        "SELECT name FROM projects
-         WHERE deleted_at IS NULL AND lower(name) = lower({card.name})
-           AND contact_id IS NOT DISTINCT FROM {card.contact_id} AND id <> {except}
-         ORDER BY id LIMIT 1"
+        "SELECT p.name FROM projects p
+         LEFT JOIN contacts c ON c.company_id = p.company_id AND c.id = p.contact_id
+         WHERE p.deleted_at IS NULL AND lower(p.name) = lower({card.name})
+           AND coalesce(c.merged_into, c.id) IS NOT DISTINCT FROM {card.contact_id} AND p.id <> {except}
+         ORDER BY p.id LIMIT 1"
     )
     .scalar()
     .await?;
@@ -289,21 +304,30 @@ pub async fn list(
 ) -> laravel::Result<(Vec<Listed>, i64)> {
     let text = asked.q.as_deref();
     let statuses = asked.status.statuses();
+    let contacts = match asked.contact {
+        Some(id) => Some(merges::one_subject(tx, (To::Contact, id)).await?),
+        None => None,
+    };
     let skip = (page - 1) * per_page;
     let rows = db::query!(
         tx,
         "SELECT p.id, p.name, p.code, p.status, p.starts_on, p.ends_on,
-                p.contact_id, c.name AS contact, c.deleted_at IS NOT NULL AS contact_deleted,
+                c.id AS contact_id, c.name AS contact, c.deleted_at IS NOT NULL AS contact_deleted,
                 count(*) OVER () AS total
          FROM projects p
-         LEFT JOIN contacts c ON c.company_id = p.company_id AND c.id = p.contact_id
+         LEFT JOIN contacts o ON o.company_id = p.company_id AND o.id = p.contact_id
+         LEFT JOIN contacts c ON c.company_id = o.company_id AND c.id = coalesce(o.merged_into, o.id)
          WHERE p.deleted_at IS NULL
            AND p.status = ANY (string_to_array({statuses}, ','))
-           AND ({asked.contact}::text IS NULL OR p.contact_id = {asked.contact})
+           AND ({contacts}::text IS NULL OR p.contact_id = ANY (string_to_array({contacts}, ',')))
            AND ({text}::text IS NULL
                 OR strpos(lower(p.name), lower({text})) > 0
                 OR strpos(lower(p.code), lower({text})) > 0
-                OR strpos(lower(c.name), lower({text})) > 0)
+                OR strpos(lower(c.name), lower({text})) > 0
+                -- By a duplicate that was merged into it (D-225).
+                OR EXISTS (SELECT 1 FROM projects m
+                           WHERE m.merged_into = p.id
+                             AND (strpos(lower(m.name), lower({text})) > 0 OR strpos(lower(m.code), lower({text})) > 0)))
          ORDER BY p.status = 'closed', lower(p.name), p.id
          LIMIT {per_page} OFFSET {skip}"
     )
@@ -342,15 +366,19 @@ pub async fn choices(tx: &mut Transaction<'_>, text: &str) -> laravel::Result<Ve
     .await
 }
 
-/// The name of one of the company's Projects, deleted or not.
+/// The name of one of the company's Projects, deleted or not, or of the one
+/// it was merged into.
 ///
 /// # Errors
 ///
 /// Returns the database's error.
 pub async fn name_of(tx: &mut Transaction<'_>, id: Ulid) -> laravel::Result<Option<String>> {
-    db::query!(tx, "SELECT name FROM projects WHERE id = {id}")
-        .scalar()
-        .await
+    db::query!(
+        tx,
+        "SELECT k.name FROM projects p JOIN projects k ON k.id = coalesce(p.merged_into, p.id) WHERE p.id = {id}"
+    )
+    .scalar()
+    .await
 }
 
 /// A Project that names a person, for a report on them (W11.4, D-215).
@@ -427,14 +455,15 @@ async fn row(
     }
     let row = db::query!(
         tx,
-        "SELECT p.revision, p.name, p.code, p.status, p.starts_on, p.ends_on, p.contact_id,
+        "SELECT p.revision, p.name, p.code, p.status, p.starts_on, p.ends_on, c.id AS contact_id,
                 c.name AS contact, c.deleted_at IS NOT NULL AS contact_deleted,
                 to_char(p.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS added_at,
                 p.created_by, u.name AS adder
          FROM projects p
-         LEFT JOIN contacts c ON c.company_id = p.company_id AND c.id = p.contact_id
+         LEFT JOIN contacts o ON o.company_id = p.company_id AND o.id = p.contact_id
+         LEFT JOIN contacts c ON c.company_id = o.company_id AND c.id = coalesce(o.merged_into, o.id)
          LEFT JOIN users u ON u.id = p.created_by
-         WHERE p.id = {id} AND (p.deleted_at IS NOT NULL) = {deleted}"
+         WHERE p.id = {id} AND (p.deleted_at IS NOT NULL) = {deleted} AND p.merged_into IS NULL"
     )
     .select_as::<Row>()
     .await?
@@ -458,6 +487,62 @@ async fn row(
         added_at: row.added_at,
         added_by: Who::new(Some(row.created_by), row.adder),
     })
+}
+
+#[derive(db::FromRow)]
+struct MergedRow {
+    id: Ulid,
+    name: String,
+    at: String,
+    by: Option<String>,
+    code: Option<String>,
+    status: String,
+    starts_on: Option<Date>,
+    ends_on: Option<Date>,
+    contact: Option<String>,
+}
+
+/// The duplicates merged into the Project `id`, with what is recorded of
+/// each, for its page (W14.13, D-225).
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn merged(tx: &mut Transaction<'_>, id: Ulid) -> laravel::Result<Vec<Merged>> {
+    let rows = db::query!(
+        tx,
+        "SELECT p.id, p.name,
+                to_char(p.deleted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at,
+                u.name AS by, p.code, p.status, p.starts_on, p.ends_on, c.name AS contact
+         FROM projects p
+         LEFT JOIN contacts o ON o.company_id = p.company_id AND o.id = p.contact_id
+         LEFT JOIN contacts c ON c.company_id = o.company_id AND c.id = coalesce(o.merged_into, o.id)
+         LEFT JOIN users u ON u.id = p.deleted_by
+         WHERE p.merged_into = {id}
+         ORDER BY lower(p.name), p.id"
+    )
+    .select_as::<MergedRow>()
+    .await?;
+    let day = |day: Option<Date>| day.map(|day| day.strftime("%b %-d, %Y").to_string());
+    Ok(rows
+        .into_iter()
+        .map(|row| Merged {
+            id: row.id,
+            name: row.name,
+            at: row.at,
+            by: row.by,
+            details: merges::recorded([
+                ("Code", row.code),
+                (
+                    "Status",
+                    Status::from_name(&row.status).map(|status| status.label().to_owned()),
+                ),
+                ("Main Contact", row.contact),
+                ("Start date", day(row.starts_on)),
+                ("End date", day(row.ends_on)),
+            ]),
+        })
+        .collect())
 }
 
 /// The Project `id`.
@@ -542,10 +627,14 @@ pub async fn change(
             warn_of_similar(tx, &card, id).await?;
         }
         let status = card.status.name();
+        // Shown as the one it was merged into, it is still its own until
+        // somebody chooses another (D-225).
+        let another = before.card.contact_id != card.contact_id;
         db::query!(
             tx,
             "UPDATE projects
-             SET name = {card.name}, code = {card.code}, contact_id = {card.contact_id}, status = {status},
+             SET name = {card.name}, code = {card.code}, status = {status},
+                 contact_id = CASE WHEN {another} THEN {card.contact_id} ELSE contact_id END,
                  starts_on = {card.starts_on}, ends_on = {card.ends_on},
                  revision = revision + 1, updated_at = now()
              WHERE id = {id}"
@@ -662,9 +751,10 @@ pub async fn deleted(tx: &mut Transaction<'_>) -> laravel::Result<Vec<Deleted>> 
                 to_char(p.deleted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at,
                 u.name AS by
          FROM projects p
-         LEFT JOIN contacts c ON c.company_id = p.company_id AND c.id = p.contact_id
+         LEFT JOIN contacts o ON o.company_id = p.company_id AND o.id = p.contact_id
+         LEFT JOIN contacts c ON c.company_id = o.company_id AND c.id = coalesce(o.merged_into, o.id)
          LEFT JOIN users u ON u.id = p.deleted_by
-         WHERE p.deleted_at IS NOT NULL
+         WHERE p.deleted_at IS NOT NULL AND p.merged_into IS NULL
          ORDER BY p.deleted_at DESC, p.id DESC"
     )
     .select_as::<Deleted>()

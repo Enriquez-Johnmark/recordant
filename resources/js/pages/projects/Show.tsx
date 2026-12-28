@@ -6,6 +6,7 @@ import { type ReactNode, useCallback, useRef, useState } from 'react';
 import { EntryPanel } from '@/components/entry-panel';
 import { FlashStatus } from '@/components/flash-status';
 import { InPlace, useOneOpen } from '@/components/in-place';
+import { MergedPanel, MergeForm } from '@/components/merges';
 import { ProjectForm } from '@/components/project-form';
 import { ProjectStatusLabel, useProjectWord } from '@/components/project-parts';
 import { RecordDocuments } from '@/components/record-documents';
@@ -14,6 +15,7 @@ import CompanyLayout from '@/layouts/CompanyLayout';
 import { type ActivityPanel, type Arriving, whoName } from '@/lib/document-page';
 import { factsUrl } from '@/lib/facts';
 import { formatDate, formatDay } from '@/lib/format';
+import type { MergedRecord } from '@/lib/merges';
 import type { Project } from '@/lib/projects';
 import type { Attach, RecordDocuments as List } from '@/lib/record-documents';
 import type { SharedProps } from '@/types';
@@ -21,6 +23,8 @@ import type { SharedProps } from '@/types';
 type Props = {
     project: Project;
     can_change: boolean;
+    /** The duplicates that were merged into it (W14.13). */
+    merged: MergedRecord[];
     /** The day in Manila. */
     today: string;
     /** The Documents linked to it that the reader can open (W6.4). */
@@ -31,11 +35,13 @@ type Props = {
     activity: ActivityPanel | null;
 };
 
-export default function Show({ project, can_change: canChange, today, documents, attach, arriving, activity }: Props) {
+export default function Show({ project, can_change: canChange, merged, today, documents, attach, arriving, activity }: Props) {
     const { auth } = usePage<SharedProps>().props;
     const { one, many } = useProjectWord();
     const heading = useRef<HTMLHeadingElement>(null);
-    const { open, toggle, close } = useOneOpen<'edit' | 'delete'>(useCallback(() => heading.current, []));
+    const { open, toggle, close } = useOneOpen<'edit' | 'merge' | 'delete'>(useCallback(() => heading.current, []));
+
+    const kept = { to: 'project', id: project.id, name: project.name } as const;
 
     return (
         <CompanyLayout>
@@ -56,17 +62,19 @@ export default function Show({ project, can_change: canChange, today, documents,
                 <div className="flex flex-wrap gap-2">
                     {canChange && <Button aria-expanded={open === 'edit'} onClick={() => toggle('edit')}>Edit</Button>}
                     <Button asChild variant="outline"><Link href={factsUrl({ to: 'project', id: project.id })}>Facts</Link></Button>
+                    {auth.can.admin && <Button variant="ghost" aria-expanded={open === 'merge'} onClick={() => toggle('merge')}>Merge duplicate</Button>}
                     {auth.can.admin && <Button variant="ghost" aria-expanded={open === 'delete'} onClick={() => toggle('delete')}>Delete</Button>}
                 </div>
             </header>
 
             {open === 'edit' && canChange && <InPlace as="h2" title={`Edit this ${one}`} onClose={close}><Editing project={project} today={today} onClose={close} /></InPlace>}
+            {open === 'merge' && <MergeForm kept={kept} onClose={close} />}
             {open === 'delete' && <InPlace as="h2" title={`Delete this ${one}?`} hint={`It leaves the list for everyone. Company admins can restore it from Deleted ${many}.`} onClose={close}><ConfirmDelete project={project} onClose={close} /></InPlace>}
             <FlashStatus />
 
             <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
                 <RecordDocuments path={`/projects/${project.id}`} templates={`/templates?project=${project.id}`} documents={documents} attach={attach} arriving={arriving} />
-                <div className="min-w-0 lg:row-span-2"><Details project={project} /></div>
+                <div className="grid min-w-0 gap-6 lg:row-span-2"><Details project={project} /><MergedPanel kept={kept} merged={merged} canUndo={auth.can.admin} onUndone={() => heading.current?.focus()} /></div>
                 {activity && <EntryPanel page={`/projects/${project.id}`} about={project.id} empty="Nothing has happened to it yet." panel={activity} />}
             </div>
         </CompanyLayout>

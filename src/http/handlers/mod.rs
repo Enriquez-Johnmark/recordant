@@ -19,6 +19,7 @@ pub mod invitations;
 pub mod line_items;
 pub mod link_types;
 pub mod links;
+pub mod merges;
 pub mod passkeys;
 pub mod passwords;
 pub mod people;

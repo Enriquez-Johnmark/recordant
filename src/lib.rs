@@ -39,6 +39,7 @@ pub mod links;
 pub mod lockout;
 pub mod mail;
 pub mod members;
+pub mod merges;
 pub mod mfa;
 pub mod models;
 pub mod passkeys;

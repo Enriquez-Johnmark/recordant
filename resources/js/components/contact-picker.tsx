@@ -9,12 +9,14 @@ type Props = {
     name: string;
     error: string | undefined;
     onChange: (contact: string) => void;
+    /** Said when no Contact has what was typed. */
+    none?: string;
 };
 
-export function ContactPicker({ id, contact, name, error, onChange }: Props) {
+export function ContactPicker({ id, contact, name, error, onChange, none = 'No Contact has this in its name. Add it on the Contacts page first, or leave this empty.' }: Props) {
     return (
         <RecordPicker<FoundContact> id={id} chosen={contact} name={name} error={error} from="/contacts/find" offer={choicesOf} onChange={onChange}
-            none="No Contact has this in its name. Add it on the Contacts page first, or leave this empty."
+            none={none}
             failed="The Contacts could not be looked up. Check your connection and type again." />
     );
 }
