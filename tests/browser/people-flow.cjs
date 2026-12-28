@@ -163,7 +163,9 @@ async function signIn(p, email) {
   await p.getByRole('button', { name: 'Edit Records clerk' }).click();
   await p.getByLabel('Name').fill('Archivist');
   await shot('11-edit-role');
+  sql(`UPDATE sessions SET payload = regexp_replace(payload, 'confirmed_at":[0-9]+', 'confirmed_at":0') WHERE payload LIKE '%confirmed_at":%'`);
   await p.getByRole('button', { name: 'Save role' }).click();
+  await p.fill('#reentry-password', password); await p.keyboard.press('Enter');
   await status('Role saved');
   check(await p.getByRole('button', { name: 'Delete Staff' }).count() === 0, 'a preset has no Delete');
   await p.getByRole('button', { name: 'Delete Archivist' }).click();

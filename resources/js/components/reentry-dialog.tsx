@@ -46,6 +46,9 @@ function ReentryDialog({ open, onCancel, onConfirmed }: { open: boolean; onCance
 
     function submit(event: FormEvent) {
         event.preventDefault();
+        // React passes this on to a form the dialog is written in, which would
+        // then send itself in place of the password (W11.2).
+        event.stopPropagation();
         form.post('/confirm-password', {
             preserveScroll: true,
             preserveState: true,

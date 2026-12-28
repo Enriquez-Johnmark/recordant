@@ -115,7 +115,10 @@ async function signIn(p, email) {
 
   // 4. Give Viewers access: signing in a moment ago counts as typing the password.
   await p.locator('#grantee').click(); await p.getByRole('option', { name: 'Viewer' }).click();
+  // Ten minutes after the last one, a form asks for the password and then sends itself.
+  sql(`UPDATE sessions SET payload = regexp_replace(payload, 'confirmed_at":[0-9]+', 'confirmed_at":0') WHERE payload LIKE '%confirmed_at":%'`);
   await p.getByRole('button', { name: 'Give access' }).click();
+  await p.fill('#reentry-password', password); await p.keyboard.press('Enter');
   await status(p, 'Access saved.');
   check(await p.getByRole('button', { name: 'Remove Viewer' }).isVisible(), 'Viewers are on the list');
   await shot(p, '03-access-given');
