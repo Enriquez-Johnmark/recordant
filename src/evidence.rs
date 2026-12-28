@@ -57,6 +57,7 @@ struct Facts {
     media_type: String,
     size_bytes: i64,
     digitally_signed: Option<bool>,
+    signature_state: Option<String>,
     unchecked: Option<String>,
     added_by: Option<i64>,
     /// In UTC (`2026-12-22T09:00:00Z`).
@@ -234,7 +235,7 @@ async fn facts(
     let facts = db::query!(
         tx,
         "SELECT c.name AS company, s.state,
-                o.storage_key, o.sha256, o.filename, o.media_type, o.size_bytes, o.digitally_signed, o.unchecked,
+                o.storage_key, o.sha256, o.filename, o.media_type, o.size_bytes, o.digitally_signed, o.signature_state, o.unchecked,
                 v.created_by AS added_by,
                 to_char(v.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS added_at,
                 file_is_sound(v.company_id, v.id) AS sound,
@@ -317,7 +318,18 @@ async fn texts(
         added = added,
         by = by,
         signature = match facts.digitally_signed {
-            Some(true) => "The file contains one. Whether it is valid was not checked.",
+            Some(true) => match facts.signature_state.as_deref() {
+                Some("intact") => {
+                    "The file contains one, and is as it was when it was last signed. Who signed was not checked."
+                }
+                Some("added_to") => {
+                    "The file contains one. What was signed is as it was, and something was added after it. Who signed was not checked."
+                }
+                Some("changed") => {
+                    "The file contains one, and was changed after it was signed, before Recordant had it."
+                }
+                _ => "The file contains one. Whether it is intact is not known.",
+            },
             Some(false) => "none found",
             None if facts.media_type == "application/pdf" => "not looked for",
             None => "looked for in PDF files only",

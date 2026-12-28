@@ -47,7 +47,7 @@ import { formatAmount, formatDate, formatDay } from '@/lib/format';
 import type { DocumentLink, LinkType } from '@/lib/links';
 import type { RelatedDocument } from '@/lib/related';
 import { sensitivityLabel } from '@/lib/sensitivity';
-import { signatureLine } from '@/lib/signatures';
+import { signatureSaid } from '@/lib/signatures';
 import type { DocumentType, FolderChoice, Signature } from '@/types';
 
 type Props = {
@@ -244,9 +244,16 @@ function OnlyOfficial({ document, official }: { document: string; official: Offi
     );
 }
 
-/** That a signature is there, never that it is valid (W2.11, D-159). */
+/** That a signature is there and whether it is intact, never that it is valid (W14.9, D-227). */
 function SignatureNote({ signature }: { signature: Signature }) {
-    return signature && <Badge variant="secondary" className="mt-2"><SignatureIcon /> {signatureLine(signature)}</Badge>;
+    if (!signature) return null;
+    const { line, meaning, careful } = signatureSaid(signature);
+    return (
+        <div className="mt-2 space-y-1">
+            <Badge variant="secondary" className={careful ? 'text-warn' : ''}><SignatureIcon /> {line}</Badge>
+            {meaning && <p className="text-sm text-muted-foreground">{meaning}</p>}
+        </div>
+    );
 }
 
 function AllVersions({ document, versions, official, onTheWay, children }: { document: string; versions: VersionRow[]; official: number | null; onTheWay: ReactNode; children: (version: VersionRow) => ReactNode }) {

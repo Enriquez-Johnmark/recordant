@@ -19,7 +19,7 @@ import { TypePicker } from '@/components/type-picker';
 import { codeOn } from '@/lib/findings';
 import { formatSize } from '@/lib/format';
 import type { ChosenLink, LinkType } from '@/lib/links';
-import { signatureLine } from '@/lib/signatures';
+import { signatureSaid } from '@/lib/signatures';
 import { uncheckedLine } from '@/lib/unchecked';
 import { placeForLabel, placeForType, SENSITIVITIES, sensitivityLabel } from '@/lib/sensitivity';
 import type { DocumentType, FolderChoice, InboxItem, Sensitivity, SuggestedFolders } from '@/types';
@@ -108,6 +108,8 @@ export function FilingPanel({ item, types, linkTypes, folders, suggested }: { it
         form.post(`/inbox/${item.document_id}/file`, { preserveScroll: true });
     }
 
+    const signature = item.signature && signatureSaid(item.signature);
+
     return (
         <form onSubmit={submit} className="flex h-full flex-col" aria-label={`File ${item.filename}`}>
             <div className="space-y-1 border-b p-5">
@@ -116,8 +118,9 @@ export function FilingPanel({ item, types, linkTypes, folders, suggested }: { it
                 <div className="flex flex-wrap gap-1.5 pt-1">
                     {item.unchecked ? <Badge variant="secondary" className="text-warn"><ShieldQuestion /> {uncheckedLine(item.unchecked)}</Badge> : <Badge variant="secondary"><CheckCircle2 /> Checked</Badge>}
                     <Badge variant="secondary" title={item.sha256 ?? ''}><Fingerprint /> Fingerprint recorded</Badge>
-                    {item.signature && <Badge variant="secondary"><Signature /> {signatureLine(item.signature)}</Badge>}
+                    {signature && <Badge variant="secondary" className={signature.careful ? 'text-warn' : ''}><Signature /> {signature.line}</Badge>}
                 </div>
+                {signature?.meaning && <p className="pt-1 text-sm text-muted-foreground">{signature.meaning}</p>}
             </div>
 
             {/* Positioned, so the selects' hidden inputs cannot stretch the page. */}

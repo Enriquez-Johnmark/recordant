@@ -20,6 +20,7 @@ use laravel::testing::prelude::*;
 use serde_json::{Value, json};
 use support::folders::{Office, in_a, logged, office, refused};
 use support::storage::{app_with_storage, pdf, put_part, storage_running};
+use support::tools::tools_ready;
 use support::trash::{filed, lease, trash_document};
 
 const SIGNED: &[u8] = include_bytes!("files/signed.pdf");
@@ -166,7 +167,8 @@ async fn checking(office: &Office, user: &User, document: Ulid) -> laravel::Resu
 
 #[laravel::test(app = app_with_storage)]
 async fn a_new_version_arrives_as_a_draft_of_its_document(app: Application) -> laravel::Result<()> {
-    if !storage_running() {
+    // Whether its signature is intact is for the real tool (W14.9).
+    if !storage_running() || !tools_ready() {
         return Ok(());
     }
     let office = office().await?;
@@ -197,7 +199,7 @@ async fn a_new_version_arrives_as_a_draft_of_its_document(app: Application) -> l
         ("state", json!("draft")),
         // Version 2 is only a Draft: it is made against the Official one.
         ("based_on", json!(1)),
-        ("signature", json!("signed")),
+        ("signature", json!("intact")),
         ("added_by", json!({ "kind": "member", "name": "Pia Lim" })),
     ] {
         assert_eq!(newest[name], value, "{name}");

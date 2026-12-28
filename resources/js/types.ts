@@ -63,8 +63,11 @@ export type Unchecked = 'password' | 'unfinished' | null;
 /** A file that waits for an admin's decision. */
 export type HeldFile = { id: string; filename: string; size_bytes: number; uploader: string; created_at: string; held_for: NonNullable<Unchecked> };
 
-/** Whether a PDF holds a digital signature (W2.11, D-159); null when it holds none, and for other files. */
-export type Signature = 'signed' | 'not_checked' | null;
+/**
+ * Whether a PDF holds a digital signature (W2.11, D-159), and whether it is as
+ * it was signed (W14.9, D-227); null when it holds none, and for other files.
+ */
+export type Signature = 'intact' | 'added_to' | 'changed' | 'unclear' | 'signed' | 'not_checked' | null;
 
 /** The kinds of a Document type's fields (W2.3, D-153). */
 export type FieldKind = 'text' | 'number' | 'amount' | 'date' | 'choice' | 'yes_no';

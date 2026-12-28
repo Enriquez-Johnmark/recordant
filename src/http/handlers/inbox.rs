@@ -201,7 +201,7 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
                     to_char(u.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
                     u.reject_reason, usr.name AS uploader, u.sha256, o.unchecked,
                     u.status = 'quarantined' AND u.updated_at < now() - interval '15 minutes' AS slow,
-                    CASE WHEN o.digitally_signed THEN 'signed'
+                    CASE WHEN o.digitally_signed THEN coalesce(o.signature_state, 'signed')
                          WHEN o.media_type = 'application/pdf' AND o.digitally_signed IS NULL THEN 'not_checked'
                     END AS signature,
                     CASE WHEN lt.id IS NOT NULL THEN coalesce(c.name, p.name) END AS sent_to

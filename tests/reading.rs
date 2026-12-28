@@ -492,6 +492,7 @@ async fn what_was_missed_is_found_at_night(app: Application) -> laravel::Result<
     version_of(&pair, b"PK", "application/zip", Marks::clean(None)).await?;
     let unchecked = Marks {
         digitally_signed: None,
+        signature: None,
         unchecked: Some(app::quarantine::Unchecked::Unfinished),
     };
     let accepted = version_of(&pair, b"five", "text/plain", unchecked).await?;

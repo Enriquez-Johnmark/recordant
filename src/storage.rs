@@ -34,6 +34,7 @@ use sha2::{Digest, Sha256};
 
 use crate::activity::Logged;
 use crate::quarantine::Unchecked;
+use crate::signatures;
 
 #[derive(Clone, Section)]
 pub struct Storage {
@@ -476,6 +477,8 @@ pub struct Marks {
     /// Whether the PDF holds a digital signature (W2.11, D-159); `None` for
     /// any other kind of file.
     pub digitally_signed: Option<bool>,
+    /// Whether a signed PDF is as it was signed (W14.9, D-227).
+    pub signature: Option<signatures::State>,
     /// Why it was let in without being checked completely (W3.3, D-193);
     /// `None` for one the scanner found clean.
     pub unchecked: Option<Unchecked>,
@@ -487,6 +490,7 @@ impl Marks {
     pub const fn clean(digitally_signed: Option<bool>) -> Self {
         Self {
             digitally_signed,
+            signature: None,
             unchecked: None,
         }
     }

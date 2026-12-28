@@ -66,6 +66,7 @@ ledger        | restore
 leaving       | leaving
 exports       | company_export_page
 searchable    | searchable_copies
+signatures    | signatures
 pdfa          | pdfa searchable_copies
 evidence      | evidence
 personal_data | personal_data restore facts

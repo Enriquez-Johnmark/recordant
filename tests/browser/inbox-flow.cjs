@@ -83,12 +83,25 @@ function totp(secret, t = Date.now()) {
   await p.setInputFiles('[data-testid=upload-input]', path.join(__dirname, '../files/signed.pdf'));
   const signedRow = p.locator('li', { hasText: 'signed.pdf' });
   await signedRow.getByText('Ready').waitFor({ timeout: 30000 });
-  await signedRow.getByText('Contains a digital signature').waitFor();
-  if (await p.getByText('Contains a digital signature').count() !== 1) throw new Error('another file is said to be signed');
+  await signedRow.getByText('Digital signature intact').waitFor();
+  if (await p.getByText(/digital signature/i).count() !== 1) throw new Error('another file is said to be signed');
   await signedRow.getByRole('link').click();
-  await p.locator('form[aria-label="File signed.pdf"]').getByText('Contains a digital signature').waitFor();
+  await p.locator('form[aria-label="File signed.pdf"]').getByText('Digital signature intact').waitFor();
   await shot('signed-pdf');
   await p.setViewportSize({ width: 390, height: 844 }); await shot('signed-pdf-phone');
+  await p.setViewportSize({ width: 1360, height: 860 });
+  // One changed after it was signed says that (W14.9, D-227).
+  const tampered = fs.readFileSync(path.join(__dirname, '../files/signed.pdf'));
+  tampered[tampered.indexOf('opensource')] ^= 1;
+  fs.writeFileSync(path.join(files, 'altered.pdf'), tampered);
+  await p.setInputFiles('[data-testid=upload-input]', path.join(files, 'altered.pdf'));
+  const alteredRow = p.locator('li', { hasText: 'altered.pdf' });
+  await alteredRow.getByText('Ready').waitFor({ timeout: 30000 });
+  await alteredRow.getByText('Digital signature not intact').waitFor();
+  await alteredRow.getByRole('link').click();
+  await p.locator('form[aria-label="File altered.pdf"]').getByText('The file was changed after it was signed').waitFor();
+  await shot('altered-pdf');
+  await p.setViewportSize({ width: 390, height: 844 }); await shot('altered-pdf-phone');
   await p.setViewportSize({ width: 1360, height: 860 });
   // Confidential papers are suggested the Folder General (W2.6, D-157).
   await p.goto('http://127.0.0.1:8000/document-types'); await p.waitForLoadState('networkidle');

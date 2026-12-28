@@ -38,6 +38,7 @@ use crate::fixity::Checked;
 use crate::quarantine::Unchecked;
 use crate::reading::{self, HowRead};
 use crate::searchable::{self, Copy};
+use crate::signatures;
 use crate::storage::Stored;
 use crate::unlocking::{self, Unlocked};
 
@@ -75,11 +76,12 @@ pub async fn add(
         original.marks(),
     );
     let unchecked = marks.unchecked.map(Unchecked::name);
+    let signature = marks.signature.map(signatures::State::name);
     hold_file(tx, key).await?;
     db::query!(
         tx,
-        "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename, digitally_signed, unchecked)
-         VALUES ({company}, {id}, {key}, {sha256}, {size}, {media_type}, {filename}, {marks.digitally_signed}, {unchecked})"
+        "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename, digitally_signed, signature_state, unchecked)
+         VALUES ({company}, {id}, {key}, {sha256}, {size}, {media_type}, {filename}, {marks.digitally_signed}, {signature}, {unchecked})"
     )
     .insert()
     .await?;
@@ -888,7 +890,7 @@ async fn seen(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<Vec<S
                 v.created_by, u.name AS added_by, v.based_on, s.reason,
                 to_char(m.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS marked_at,
                 m.actor_id AS marked_by_id, mu.name AS marked_by, m.note,
-                CASE WHEN o.digitally_signed THEN 'signed'
+                CASE WHEN o.digitally_signed THEN coalesce(o.signature_state, 'signed')
                      WHEN o.media_type = 'application/pdf' AND o.digitally_signed IS NULL THEN 'not_checked'
                 END AS signature, o.unchecked, o.sha256,
                 (SELECT to_char(max(f.checked_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')

@@ -53,6 +53,9 @@ rm -f "$WEB_PID_FILE" "$WORKER_PID_FILE"
 sockets="$(mktemp -d)"
 export SCANNER_STAND_IN="$sockets/clamd.sock"
 python3 scripts/scanner-stand-in.py "$SCANNER_STAND_IN" > "$out/scanner.log" 2>&1 & scanner=$!
+# And the engine of the file tools, which says of a signed PDF whether it is
+# intact (W14.9). GitHub has none of our containers here, so neither have we.
+export TOOLS_STAND_IN="$PWD/scripts/tools-stand-in.py"
 end() {
   local file program
   for file in "$WEB_PID_FILE" "$WORKER_PID_FILE"; do

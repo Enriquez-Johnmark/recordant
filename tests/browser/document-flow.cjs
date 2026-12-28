@@ -290,7 +290,7 @@ async function signIn(p, email) {
   await upload(file('agreement-rev-b.pdf', fs.readFileSync(path.join(__dirname, '../files/signed.pdf'))));
   await jose.getByText('agreement-rev-b.pdf was added as a Draft.').waitFor({ timeout: 30000 }); check(true, 'a new Version is checked and added as a Draft');
   const newest = await panel(jose, 'Versions').getByRole('listitem').first().innerText();
-  check(/v2/.test(newest) && /Draft/.test(newest) && /Added by Jose Reyes/.test(newest) && /Contains a digital signature/.test(newest) && !/valid/i.test(newest), 'Version 2, by Jose, with its digital signature told');
+  check(/v2/.test(newest) && /Draft/.test(newest) && /Added by Jose Reyes/.test(newest) && /Digital signature intact/.test(newest) && !/valid/i.test(newest), 'Version 2, by Jose, with its digital signature intact');
   await has(panel(jose, 'Activity'), 'added v2 from agreement-rev-b.pdf', 'and in the Activity log');
   // The file itself (W3.6, D-192), the same as he sent.
   const saving = jose.waitForEvent('download');

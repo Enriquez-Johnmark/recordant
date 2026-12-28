@@ -100,6 +100,9 @@ pub enum Task {
     UnlockPdf,
     /// The same of a Word, Excel or PowerPoint file.
     UnlockOffice,
+    /// What each signature in a PDF covers, and whether that is as it was
+    /// (W14.9): one part, as the tool says it.
+    Signatures,
     /// The words of an email, as one such part.
     ReadEmail,
     /// The words of a Visio or draw.io file, each page one such part.
@@ -176,6 +179,8 @@ impl Task {
                     .to_owned()
             }
             Self::UnlockOffice => read("unlock"),
+            // Without looking at who signed: that would ask the network.
+            Self::Signatures => "pdfsig -nocert /in/file > /tmp/out/1".to_owned(),
             Self::ReadEmail => read("email"),
             Self::ReadDiagram => read("diagram"),
         }

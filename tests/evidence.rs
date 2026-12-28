@@ -422,17 +422,19 @@ async fn it_says_what_was_not_checked(app: Application) -> laravel::Result<()> {
         abilities: abilities::Abilities::NONE.with(abilities::Ability::Admin),
     };
     let pdf = "application/pdf";
-    for (media_type, signed, unchecked, paper, signature, viruses) in [
+    for (media_type, signed, state, unchecked, paper, signature, viruses) in [
         (
             pdf,
             Some(true),
             None,
             None,
-            "The file contains one. Whether it is valid was not checked.",
+            None,
+            "The file contains one. Whether it is intact is not known.",
             "nothing found",
         ),
         (
             pdf,
+            None,
             None,
             Some("password"),
             Some("none"),
@@ -443,6 +445,7 @@ async fn it_says_what_was_not_checked(app: Application) -> laravel::Result<()> {
         (
             pdf,
             Some(false),
+            None,
             Some(UNLOCKED),
             Some("none"),
             "none found",
@@ -451,10 +454,47 @@ async fn it_says_what_was_not_checked(app: Application) -> laravel::Result<()> {
         (
             "image/png",
             None,
+            None,
             Some("unfinished"),
             Some("none"),
             "looked for in PDF files only",
             "not finished. An admin let it in.",
+        ),
+        (
+            pdf,
+            Some(true),
+            Some("intact"),
+            None,
+            None,
+            "The file contains one, and is as it was when it was last signed. Who signed was not checked.",
+            "nothing found",
+        ),
+        (
+            pdf,
+            Some(true),
+            Some("added_to"),
+            None,
+            None,
+            "The file contains one. What was signed is as it was, and something was added after it. Who signed was not checked.",
+            "nothing found",
+        ),
+        (
+            pdf,
+            Some(true),
+            Some("changed"),
+            None,
+            None,
+            "The file contains one, and was changed after it was signed, before Recordant had it.",
+            "nothing found",
+        ),
+        (
+            pdf,
+            Some(true),
+            Some("unclear"),
+            None,
+            None,
+            "The file contains one. Whether it is intact is not known.",
+            "nothing found",
         ),
     ] {
         let unlocked = unchecked == Some(UNLOCKED);
@@ -471,7 +511,7 @@ async fn it_says_what_was_not_checked(app: Application) -> laravel::Result<()> {
             .statement()
             .await?;
         db::query!(
-            "UPDATE original_files SET media_type = {media_type}, digitally_signed = {signed}, unchecked = {unchecked}
+            "UPDATE original_files SET media_type = {media_type}, digitally_signed = {signed}, signature_state = {state}, unchecked = {unchecked}
              WHERE version_id = (SELECT id FROM versions WHERE document_id = {document})"
         )
         .update()

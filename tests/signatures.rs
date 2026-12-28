@@ -8,17 +8,18 @@ mod support;
 
 use app::jobs::ScanUpload;
 use app::models::User;
-use app::signatures::Finder;
+use app::signatures::{self, Finder, State};
 use app::storage::Storage;
 use app::tenancy;
 use app::testing::fixtures;
+use app::tools::Tools;
 use laravel::db;
 use laravel::http::client;
 use laravel::str::{self, Ulid};
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use support::storage::{app_with_storage, storage_running};
+use support::storage::{app_with_storage, configure_with_storage, storage_running};
 use support::tools::tools_ready;
 
 /// Which of them opens only with a password, as the file tools say.
@@ -116,8 +117,8 @@ async fn admin_of(name: &str, slug: &str) -> laravel::Result<(Ulid, User)> {
 }
 
 /// Upload `file` through the routes; the scan has run when this returns.
-/// Gives the Document it became.
-async fn upload(app: &Application, user: &User, name: &str, file: &[u8]) -> laravel::Result<Ulid> {
+/// Gives the upload.
+async fn send(app: &Application, user: &User, name: &str, file: &[u8]) -> laravel::Result<String> {
     let started = app
         .post("/uploads")
         .acting_as(user)
@@ -143,6 +144,12 @@ async fn upload(app: &Application, user: &User, name: &str, file: &[u8]) -> lara
         .json(json!({}))
         .await
         .assert_ok();
+    Ok(id)
+}
+
+/// [`send`], and the Document it became.
+async fn upload(app: &Application, user: &User, name: &str, file: &[u8]) -> laravel::Result<Ulid> {
+    let id = send(app, user, name, file).await?;
     if name == NEEDS_A_PASSWORD {
         // It waits for an admin first (W3.3), which Alice is.
         let confirmed = laravel::now().timestamp().as_second();
@@ -400,17 +407,24 @@ async fn the_mark_never_changes(_app: Application) -> laravel::Result<()> {
 #[laravel::test]
 async fn the_inbox_says_a_signature_is_there(app: Application) -> laravel::Result<()> {
     let (acme, alice) = admin_of("Acme Law", "acme").await?;
-    for (minute, name, media_type, mark) in [
-        (1, "signed.pdf", "application/pdf", Some(true)),
-        (2, "unsigned.pdf", "application/pdf", Some(false)),
-        (3, "older.pdf", "application/pdf", None),
-        (4, "scan.png", "image/png", None),
+    for (minute, name, media_type, mark, state) in [
+        (1, "signed.pdf", "application/pdf", Some(true), None),
+        (2, "unsigned.pdf", "application/pdf", Some(false), None),
+        (3, "older.pdf", "application/pdf", None, None),
+        (4, "scan.png", "image/png", None, None),
+        (
+            5,
+            "altered.pdf",
+            "application/pdf",
+            Some(true),
+            Some("changed"),
+        ),
     ] {
         let document = fixtures::document(acme, name, alice.id).await?;
         let version = str::ulid();
         db::query!(
-            "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename, digitally_signed)
-             VALUES ({acme}, {version}, (SELECT storage_folder || '/k' FROM companies WHERE id = {acme}), repeat('a', 64), 10, {media_type}, {name}, {mark})"
+            "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename, digitally_signed, signature_state)
+             VALUES ({acme}, {version}, (SELECT storage_folder || '/k' FROM companies WHERE id = {acme}), repeat('a', 64), 10, {media_type}, {name}, {mark}, {state})"
         )
         .insert()
         .await?;
@@ -438,7 +452,208 @@ async fn the_inbox_says_a_signature_is_there(app: Application) -> laravel::Resul
         .equals("items.0.signature", "signed")
         .equals("items.1.signature", Value::Null)
         .equals("items.2.signature", "not_checked")
-        .equals("items.3.signature", Value::Null);
+        .equals("items.3.signature", Value::Null)
+        .equals("items.4.signature", "changed");
 
+    Ok(())
+}
+
+/// `file` with `new` in the place of what is at `at`.
+fn with(file: &[u8], at: usize, new: &[u8]) -> Vec<u8> {
+    let mut file = file.to_vec();
+    file[at..at + new.len()].copy_from_slice(new);
+    file
+}
+
+fn place_of(what: &[u8], file: &[u8]) -> usize {
+    file.windows(what.len())
+        .position(|there| there == what)
+        .expect("in the sample")
+}
+
+/// What became of a signed PDF (W14.9, D-227), by the real tool: whatever is
+/// changed is noticed, and so is what someone hid where the signature itself
+/// is, which the tool alone calls valid.
+#[laravel::test]
+async fn a_change_after_signing_is_noticed(_app: Application) -> laravel::Result<()> {
+    if !tools_ready() {
+        return Ok(());
+    }
+    let sample = |name| {
+        let mut all = SIGNED.iter().chain(&UNSIGNED);
+        all.find(|(called, _)| *called == name).expect("a sample").1
+    };
+    let (once, twice) = (sample("signed.pdf"), sample("signed-twice.pdf"));
+    let words = place_of(b"opensource", once);
+    // The signature is a string of hex digits with zeros behind it.
+    let starts = place_of(b"/Contents <", once).max(place_of(b"<30", once)) + 1;
+    let ends = starts + place_of(b">", &once[starts..]);
+    let hidden = b">/Reason(I agree to pay)/X<";
+    let mut added = once.to_vec();
+    added.extend_from_slice(b"\n% later\n");
+    let mut short = once.to_vec();
+    short.truncate(once.len() - 40);
+
+    let config = laravel::config();
+    let tools = config.section::<Tools>();
+    for (what, file, expected) in [
+        ("signed", once.to_vec(), State::Intact),
+        ("signed by two", twice.to_vec(), State::Intact),
+        ("certified", sample("certified.pdf").to_vec(), State::Intact),
+        (
+            "compressed",
+            sample("signed-compressed.pdf").to_vec(),
+            State::Intact,
+        ),
+        ("added to", added, State::AddedTo),
+        ("one byte changed", with(once, words, b"O"), State::Changed),
+        (
+            "the first of two changed",
+            with(twice, place_of(b"opensource", twice), b"O"),
+            State::Changed,
+        ),
+        (
+            "the second of two changed",
+            with(twice, once.len() + 40, b"9"),
+            State::Changed,
+        ),
+        (
+            "words hidden in the signature",
+            with(once, ends - hidden.len() - 20, hidden),
+            State::Unclear,
+        ),
+        (
+            "a broken signature",
+            with(once, starts + 400, b"ffffffff"),
+            State::Unclear,
+        ),
+        ("cut short", short, State::Unclear),
+        (
+            "with a password",
+            sample(NEEDS_A_PASSWORD).to_vec(),
+            State::Unclear,
+        ),
+        (
+            "not signed",
+            sample("unsigned.pdf").to_vec(),
+            State::Unclear,
+        ),
+        (
+            "an empty place to sign",
+            sample("unsigned-field.pdf").to_vec(),
+            State::Unclear,
+        ),
+    ] {
+        let folder = tempfile::tempdir()?;
+        let (copy, said) = (folder.path().join("file"), folder.path().join("said"));
+        std::fs::write(&copy, file)?;
+        std::fs::create_dir(&said)?;
+        assert_eq!(
+            signatures::state(tools, &copy, &said).await?,
+            expected,
+            "{what}"
+        );
+    }
+    Ok(())
+}
+
+/// The roadmap's criterion: a tampered signed PDF is told as not intact, from
+/// its upload to its Document's page. It is kept like any other.
+#[laravel::test(app = app_with_storage)]
+async fn a_tampered_signed_pdf_is_shown_as_not_intact(app: Application) -> laravel::Result<()> {
+    if !storage_running() || !tools_ready() {
+        return Ok(());
+    }
+    let (company, alice) = admin_of("Acme Law", "acme").await?;
+    let folder = fixtures::folder(company, None, "Contracts", false).await?;
+    let signed = SIGNED[0].1;
+    let tampered = with(signed, place_of(b"opensource", signed), b"O");
+    for (name, file, state) in [
+        ("signed.pdf", signed, Some("intact")),
+        ("tampered.pdf", tampered.as_slice(), Some("changed")),
+        (NEEDS_A_PASSWORD, SIGNED[3].1, Some("unclear")),
+        ("unsigned.pdf", UNSIGNED[0].1, None),
+    ] {
+        let document = upload(&app, &alice, name, file).await?;
+        fixtures::file(company, document, folder).await?;
+        app.get(format!("/documents/{document}"))
+            .acting_as(&alice)
+            .await
+            .assert_ok()
+            .assert_inertia()
+            .equals("versions.all.0.signature", json!(state));
+    }
+    Ok(())
+}
+
+fn app_without_tools() -> Application {
+    configure_with_storage()
+        .with_envs([("TOOLS_ENGINE", "/nowhere/docker")])
+        .create()
+}
+
+/// Without the tool nobody can say, so a signed PDF waits as every file does
+/// without the scanner, and an unsigned one does not.
+#[laravel::test(app = app_without_tools)]
+async fn without_the_tool_a_signed_pdf_waits(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let (_, alice) = admin_of("Acme Law", "acme").await?;
+    for (name, file, status) in [
+        ("signed.pdf", SIGNED[0].1, "quarantined"),
+        ("unsigned.pdf", UNSIGNED[0].1, "clean"),
+    ] {
+        let id = send(&app, &alice, name, file).await?;
+        let now: Option<String> = db::query!("SELECT status FROM uploads WHERE id = {id}")
+            .scalar()
+            .await?;
+        assert_eq!(now.as_deref(), Some(status), "{name}");
+    }
+    let kept: Option<i64> = db::query!("SELECT count(*) FROM original_files")
+        .scalar()
+        .await?;
+    assert_eq!(kept, Some(1));
+    Ok(())
+}
+
+/// The state is a signed PDF's alone, one of four words, and is never changed.
+#[laravel::test]
+async fn only_a_signed_pdf_has_a_state(_app: Application) -> laravel::Result<()> {
+    let (acme, _) = admin_of("Acme Law", "acme").await?;
+    for (signed, state, taken) in [
+        (Some(true), Some("intact"), true),
+        (Some(true), Some("added_to"), true),
+        (Some(true), Some("changed"), true),
+        (Some(true), Some("unclear"), true),
+        (Some(true), None, true),
+        (Some(false), None, true),
+        (Some(true), Some("valid"), false),
+        (Some(false), Some("intact"), false),
+        (None, Some("intact"), false),
+    ] {
+        let id = str::ulid();
+        let written = db::transaction(async |tx| {
+            db::query!(
+                tx,
+                "INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename, digitally_signed, signature_state)
+                 VALUES ({acme}, {id}, (SELECT storage_folder || '/k' FROM companies WHERE id = {acme}), repeat('a', 64), 10, 'application/pdf', 'a.pdf', {signed}, {state})"
+            )
+            .insert()
+            .await
+        })
+        .await;
+        match written {
+            Ok(_) => assert!(taken, "{signed:?} {state:?}"),
+            Err(error) => {
+                assert!(!taken, "{signed:?} {state:?}: {error}");
+                let error = error.to_string();
+                assert!(
+                    error.contains("original_files_only_signed_pdfs_have_a_signature_state"),
+                    "{error}"
+                );
+            }
+        }
+    }
     Ok(())
 }

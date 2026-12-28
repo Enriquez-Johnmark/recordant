@@ -45,6 +45,7 @@ async fn locked(office: &Office, name: &str) -> laravel::Result<(Ulid, i32)> {
     let pdf = name.ends_with(".pdf");
     let marks = Marks {
         digitally_signed: pdf.then_some(false),
+        signature: None,
         unchecked: Some(Unchecked::Password),
     };
     let kind = if pdf { PDF } else { OFFICE };
@@ -537,6 +538,7 @@ async fn only_a_locked_file_without_a_signature_is_unlocked(
     let queue = queue::fake();
     let marks = |digitally_signed, unchecked| Marks {
         digitally_signed,
+        signature: None,
         unchecked,
     };
     let password = Some(Unchecked::Password);
@@ -805,6 +807,7 @@ async fn a_copy_passes_the_checks_of_an_upload(app: Application) -> laravel::Res
     let cut = &sample("unlocking/contract.docx")[..3000];
     let marks = Marks {
         digitally_signed: None,
+        signature: None,
         unchecked: Some(Unchecked::Password),
     };
     let version = version_of(&office.pair, cut, OFFICE, marks).await?;

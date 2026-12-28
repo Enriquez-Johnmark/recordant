@@ -362,10 +362,26 @@ impl ScanUpload {
         // Object before row (D-075): the receipt exists only once the file
         // is stored, and the Version cannot be recorded without it.
         // Only a PDF can be asked whether it is signed (W2.11, D-159).
-        let marks = Marks {
+        let mut marks = Marks {
             digitally_signed: (mime_type == PDF).then(|| signature.found()),
+            signature: None,
             unchecked,
         };
+        // One nobody could look into is not judged either (W14.9, D-227).
+        if marks.digitally_signed == Some(true) {
+            marks.signature = Some(signatures::State::Unclear);
+            if unchecked.is_none() {
+                let said = folder.path().join("signatures");
+                tokio::fs::create_dir(&said).await?;
+                match signatures::state(&tools, &copy, &said).await {
+                    Ok(state) => marks.signature = Some(state),
+                    Err(error) => {
+                        wait(attempt, &error);
+                        return Ok(());
+                    }
+                }
+            }
+        }
         // The same content is stored once in a company (W3.8, D-070).
         let again = tenancy::within_for_worker(company, async |tx| {
             duplicates::stored_already(tx, &storage, (&sha256, size), mime_type, marks).await

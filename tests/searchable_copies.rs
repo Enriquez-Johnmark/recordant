@@ -429,6 +429,7 @@ async fn what_can_have_none_is_offered_none(app: Application) -> laravel::Result
     // Let in by an admin without a whole check (D-193): not even looked at.
     let marks = Marks {
         digitally_signed: Some(false),
+        signature: None,
         unchecked: Some(Unchecked::Unfinished),
     };
     if storage_running() {

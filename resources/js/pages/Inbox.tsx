@@ -9,7 +9,7 @@ import { UploadButton } from '@/components/upload-button';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { formatSize, formatTime } from '@/lib/format';
 import type { LinkType } from '@/lib/links';
-import { signatureLine } from '@/lib/signatures';
+import { signatureSaid } from '@/lib/signatures';
 import { uncheckedLine } from '@/lib/unchecked';
 import { cn } from '@/lib/utils';
 import type { DocumentType, FolderChoice, HeldFile, InboxItem, SuggestedFolders } from '@/types';
@@ -96,7 +96,7 @@ export default function Inbox({ items, held, waiting, selected, document_types, 
                                             Upload · {item.uploader} · {formatTime(item.created_at)} · {formatSize(item.size_bytes)}
                                             {item.status === 'quarantined' && (item.slow ? ' · takes longer than usual' : ' · usually under a minute')}
                                         </p>
-                                        {item.signature && <p className="text-xs text-muted-foreground">{signatureLine(item.signature)}</p>}
+                                        {item.signature && <p className={cn('text-xs', signatureSaid(item.signature).careful ? 'text-warn' : 'text-muted-foreground')}>{signatureSaid(item.signature).line}</p>}
                                         {item.unchecked && <p className="text-xs text-warn">{uncheckedLine(item.unchecked)}</p>}
                                         {item.hard_to_read && <p className="text-xs text-warn">Hard to read, so search will miss words. Scan it again if you still have the paper.</p>}
                                         {item.same.length > 0 && <p className="text-xs text-muted-foreground">Already in Recordant</p>}
