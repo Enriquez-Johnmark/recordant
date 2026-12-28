@@ -597,6 +597,8 @@ async fn a_digest_waits_for_no_time_stamp(app: Application) -> laravel::Result<(
         drop(http);
         stamp
     };
+    let before = body(&kept[0]).await?;
+    app.travel(1.minutes());
     let http = client::fake().with("*", client::response().body(other.as_bytes().to_vec()));
     app.command(&format!("{NIGHTLY} {}", companies[0]))
         .await
@@ -604,6 +606,14 @@ async fn a_digest_waits_for_no_time_stamp(app: Application) -> laravel::Result<(
         .assert_error_output_contains("no time-stamp");
     drop(http);
     assert_eq!(names(companies[0]).await?, [kept[0].clone()]);
+    assert_eq!(body(&kept[0]).await?, before, "it was kept a second time");
+
+    // Two without an answer, one with, and then the count begins anew.
+    app.travel(1.minutes());
+    let http = authority.listen_but(|n| n != 7);
+    app.command(NIGHTLY).await.assert_successful();
+    http.assert_sent_count(13);
+    drop(http);
 
     app.travel(1.minutes());
     let http = authority.listen();
@@ -611,7 +621,7 @@ async fn a_digest_waits_for_no_time_stamp(app: Application) -> laravel::Result<(
         .await
         .assert_successful()
         .assert_error_output_missing("time-stamp");
-    http.assert_sent_count(5);
+    http.assert_sent_count(4);
     for (&company, digest) in companies.iter().zip(&kept) {
         let stamp = digest.replace(".json", ".tsr");
         assert_eq!(names(company).await?, [digest.clone(), stamp.clone()]);

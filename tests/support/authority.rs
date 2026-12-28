@@ -3,6 +3,7 @@
 
 use std::path::Path;
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use laravel::http::client::{self, HttpFake, Request};
 use tempfile::TempDir;
@@ -70,12 +71,21 @@ impl Authority {
 
     /// Answer what the app asks, as long as this is held.
     pub fn listen(&self) -> HttpFake {
+        self.listen_but(|_| false)
+    }
+
+    /// The same, but for the requests that `refuses` picks, the first being 1.
+    pub fn listen_but(&self, refuses: impl Fn(usize) -> bool + Send + Sync + 'static) -> HttpFake {
         let folder = self.0.path().to_owned();
+        let asked = AtomicUsize::new(0);
         client::fake().with("stamps.recordant.test/*", move |request: &Request| {
             assert_eq!(
                 request.header("content-type"),
                 Some("application/timestamp-query")
             );
+            if refuses(asked.fetch_add(1, Ordering::Relaxed) + 1) {
+                return client::response().status(503);
+            }
             client::response().body(Self::answer(&folder, request.body()))
         })
     }

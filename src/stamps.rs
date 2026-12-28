@@ -79,8 +79,8 @@ pub async fn ask(url: &str, file: &[u8]) -> laravel::Result<Stamp> {
     let answer = client::post(url)
         .body(request(&hash, number), "application/timestamp-query")
         .timeout(20.seconds())
+        // Which also makes an answer other than 200 an error.
         .retry(3, 5.seconds())
-        .ensure_successful()
         .await?
         .bytes()
         .to_vec();

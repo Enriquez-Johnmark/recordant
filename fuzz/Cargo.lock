@@ -4006,10 +4006,12 @@ checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 name = "recordant"
 version = "0.0.1"
 dependencies = [
+ "aes-gcm",
  "aws-sdk-s3",
  "aws-smithy-http-client",
  "bytes",
  "cfb",
+ "der 0.7.10",
  "encoding_rs",
  "flate2",
  "hex",
