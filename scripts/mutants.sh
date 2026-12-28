@@ -23,7 +23,7 @@ cd "$ROOT"
 
 # module | the test files that belong to it
 TESTS="
-tenancy       | tenancy switching hash_chain suspension members company_settings leaving restore
+tenancy       | tenancy switching hash_chain suspension members company_settings leaving restore single_sign_on
 abilities     | abilities access_log roles activity_words
 access        | folder_pages confidential_folders related_documents document_page folder_list_page trash new_versions contacts details folders folder_model folder_changes attaching same_file
 confidential  | confidential_notices confidential_pages people
@@ -82,7 +82,7 @@ versions      | versions version_states version_marking version_labels new_versi
 storage       | storage uploads versions signatures headers permanent_delete company_export duplicates
 jobs/sweep_storage | storage
 jobs/remove_files  | storage permanent_delete new_versions duplicates
-trash         | trash trash_search trash_rules permanent_delete restore storage activity_words same_file
+trash         | trash trash_search trash_rules permanent_delete restore storage activity_words same_file company_export_page
 production    | production_check
 invitations   | invitations invitation_links invitation_records confidential_notices
 folders       | folder_changes folders folder_pages confidential_pages confidential_folders

@@ -220,22 +220,23 @@ pub async fn ask(
             Some(_) => return Ok(None),
         }
         let sealed = sealing.seal(password.as_str(), (company, version))?;
-        let again = db::query!(
+        db::query!(
             tx,
             "UPDATE unlockings SET state = 'waiting', reason = NULL, sealed = {sealed}, asked_by = {user}, asked_at = now()
              WHERE version_id = {version} AND state = 'failed'"
         )
         .update()
         .await?;
-        // Nothing when someone else asked at the same moment.
-        let first = db::query!(
+        // Nothing when someone else asked at the same moment; the worker does
+        // a file once, however often it is sent.
+        db::query!(
             tx,
             "INSERT INTO unlockings (company_id, version_id, sealed, asked_by)
              VALUES ({company}, {version}, {sealed}, {user}) ON CONFLICT DO NOTHING"
         )
         .insert()
         .await?;
-        Ok((again + first.rows_affected() > 0).then_some(version))
+        Ok(Some(version))
     })
     .await?;
     if let Some(version_id) = version {
