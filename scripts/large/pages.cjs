@@ -26,8 +26,8 @@ const EVERYWHERE = { text: 'lease renewed year' };
 // to an engine of its own once one search in twenty takes over 1.5 seconds;
 // here it may take twice that, on a machine that also writes every plan down.
 const SLOWEST_SEARCH_MS = 3000;
-// Counting Documents by type, and all that ever expired, is the same (W10.7).
-const readsAll = (address, form) => address === '/reports' || address.includes('when=passed') || address.includes('/related?text=') || (form && !form.text?.startsWith('scan-'));
+// Counting Documents by type, all that ever expired, and what every checklist misses are the same (W10.7).
+const readsAll = (address, form) => address === '/reports' || address.includes('when=passed') || address.includes('report=missing') || address.includes('/related?text=') || (form && !form.text?.startsWith('scan-'));
 
 const documents = Number(ask(`SELECT count(*) FROM documents WHERE company_id = '01KCCM${'1'.padStart(20, '0')}' AND status = 'filed'`));
 // In a small table, reading all of it is the right plan.

@@ -1366,7 +1366,10 @@ pub(crate) async fn incomplete(
              SELECT coalesce(merged_into, id), id FROM projects WHERE deleted_at IS NULL OR merged_into IS NOT NULL
          ), had AS MATERIALIZED (
              SELECT DISTINCT ON (one.record) one.record, r.checklist_id
-             FROM record_checklists r JOIN one ON one.id = coalesce(r.contact_id, r.project_id)
+             FROM (SELECT contact_id AS id, checklist_id FROM record_checklists WHERE contact_id IS NOT NULL
+                   UNION ALL
+                   SELECT project_id, checklist_id FROM record_checklists WHERE project_id IS NOT NULL) r
+             JOIN one ON one.id = r.id
              ORDER BY one.record, one.id <> one.record, one.id
          ), named AS MATERIALIZED (
              SELECT h.record, h.checklist_id, false AS project, c.name
@@ -1374,12 +1377,15 @@ pub(crate) async fn incomplete(
              UNION ALL
              SELECT h.record, h.checklist_id, true, p.name
              FROM had h JOIN projects p ON p.id = h.record AND p.deleted_at IS NULL
+         ), wanted AS MATERIALIZED (
+             SELECT one.record, one.id FROM one WHERE one.record IN (SELECT record FROM named)
          ), there AS MATERIALIZED (
              SELECT l.record, d.document_type_id, bool_or(d.expiry_date IS NULL OR d.expiry_date >= {today}) AS current
-             FROM (SELECT DISTINCT one.record, k.document_id
-                   FROM document_links k
-                   JOIN one ON one.id = coalesce(k.contact_id, k.project_id)
-                   WHERE one.record IN (SELECT record FROM named)) l
+             -- A Contact's and a Project's apart: PostgreSQL cannot tell how
+             -- many there are of coalesce(contact_id, project_id) (Q5).
+             FROM (SELECT o.record, k.document_id FROM wanted o JOIN document_links k ON k.contact_id = o.id
+                   UNION
+                   SELECT o.record, k.document_id FROM wanted o JOIN document_links k ON k.project_id = o.id) l
              JOIN documents d ON d.id = l.document_id AND d.trashed_at IS NULL
              JOIN a ON a.folder_id = d.folder_id
              JOIN version_states s ON s.company_id = d.company_id AND s.document_id = d.id AND s.state = 'official'
@@ -1768,7 +1774,10 @@ pub(crate) async fn notifications(
              SELECT p.name FROM projects p WHERE p.company_id = q.company_id AND p.id = q.project_id
          ) r ON true
          LEFT JOIN (documents d JOIN a ON a.folder_id = d.folder_id)
-                ON d.company_id = n.company_id AND d.id = coalesce(n.document_id, q.document_id) AND d.trashed_at IS NULL
+                -- Never coalesce(): row-level security takes it for one that
+                -- could leak, so no index finds the Document by it (Q5).
+                ON d.company_id = n.company_id AND d.trashed_at IS NULL
+               AND d.id = CASE WHEN n.document_id IS NULL THEN q.document_id ELSE n.document_id END
          LEFT JOIN versions v ON v.company_id = n.company_id AND v.id = n.version_id
          LEFT JOIN version_states s ON s.company_id = n.company_id AND s.version_id = n.version_id
          LEFT JOIN users u ON u.id = n.actor_id
