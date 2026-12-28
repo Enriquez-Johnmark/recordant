@@ -40,6 +40,15 @@ function check(ok, what) { if (!ok) throw new Error(`failed: ${what}`); console.
 async function seen(locator, what) { await locator.waitFor({ timeout: 5000 }).catch(() => null); check(await locator.isVisible(), what); }
 function sql(query) { return execFileSync('psql', [db, '-At', '-c', query]).toString().trim(); }
 
+/** The same page on a phone, with nothing past its edge. */
+async function onAPhone(p, name) {
+  const size = p.viewportSize();
+  await p.setViewportSize({ width: 390, height: 844 });
+  check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} fits a phone`);
+  await pictured(p, path.join(dir, `${name}-phone.png`));
+  await p.setViewportSize(size);
+}
+
 /** Sign in with the password and set up an authenticator (first sign-in). */
 async function signIn(p, email) {
   await p.goto(`${base}/login`);
@@ -89,6 +98,7 @@ async function signIn(p, email) {
   await p.waitForURL('**/login');
   await seen(p.getByRole('alert').getByText('That sign-in did not finish. Try again.'), 'someone who went back reads so');
   await pictured(p, path.join(dir, '02-went-back.png'));
+  await onAPhone(p, '02-went-back');
 
   // The Account page: nothing while no account signs her in.
   await signIn(p, 'demo@acme.test');
@@ -98,6 +108,7 @@ async function signIn(p, email) {
   await p.reload();
   await seen(p.getByRole('heading', { name: 'Google and Microsoft' }), 'the accounts that sign her in are listed');
   await pictured(p, path.join(dir, '03-account.png'));
+  await onAPhone(p, '03-account');
   sql(`UPDATE sessions SET payload = regexp_replace(payload, 'confirmed_at":[0-9]+', 'confirmed_at":0') WHERE payload LIKE '%confirmed_at":%'`);
   await p.getByRole('button', { name: 'Remove Microsoft' }).click();
   await p.getByRole('dialog').waitFor();
@@ -122,6 +133,7 @@ async function signIn(p, email) {
   await p.locator('output', { hasText: 'Saved.' }).waitFor();
   await seen(p.getByText('Everyone who works here signs in with a Google account of delacruz.test'), 'it is required');
   await pictured(p, path.join(dir, '06-required.png'));
+  await onAPhone(p, '06-required');
 
   // Jose, who came with a password, is out at his next click and stays out.
   await jose.getByRole('link', { name: 'Folders' }).click();
@@ -131,6 +143,7 @@ async function signIn(p, email) {
   await jose.click('button[type=submit]');
   await seen(jose.locator('#email-error, [role=alert]').getByText(asks).first(), 'his password is refused, with what to do instead');
   await pictured(jose, path.join(dir, '07-refused.png'));
+  await onAPhone(jose, '07-refused');
 
   // The admin works on, and allows passwords again.
   await p.goto(`${base}/inbox`);
