@@ -489,6 +489,13 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
     })
     .await;
     read_only(&word.expect_err("read-only"));
+    let emails = tenancy::within(a, async |tx| {
+        db::query!(tx, "UPDATE companies SET fingerprint_emails = false")
+            .update()
+            .await
+    })
+    .await;
+    read_only(&emails.expect_err("read-only"));
     let id = str::ulid();
     let upload = tenancy::within(a, async |tx| {
         db::query!(
