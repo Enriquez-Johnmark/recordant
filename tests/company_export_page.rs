@@ -485,11 +485,13 @@ async fn only_whoever_asked_can_fetch_it_for_seven_days(app: Application) -> lar
         );
     assert_eq!(rest.text(), String::from_utf8_lossy(&bytes[1000..]));
     // What we do not know, or past its end, gets all of it.
+    let past = format!("bytes={}-", bytes.len());
     for range in [
         "bytes=0-",
         "bytes=5-9",
         "bytes=-5",
         "bytes=99999999999-",
+        past.as_str(),
         "x",
     ] {
         app.get(&download)
@@ -501,9 +503,9 @@ async fn only_whoever_asked_can_fetch_it_for_seven_days(app: Application) -> lar
             .assert_header("content-length", &bytes.len().to_string());
     }
     let logged = exports_logged(a).await?;
-    assert_eq!(logged.len(), 8);
+    assert_eq!(logged.len(), 9);
     assert_eq!(
-        logged[7],
+        logged[8],
         ("company.export_downloaded".to_owned(), Some(maria.id), true)
     );
 

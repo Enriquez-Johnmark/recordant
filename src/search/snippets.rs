@@ -412,9 +412,11 @@ mod tests {
     #[test]
     fn what_is_shown_has_room_for_all_of_the_words() {
         // Too far from the first to be shown with it.
-        let body = format!("March {}Meralco of March", "x ".repeat(90));
-        let shown = marked(&body, "meralco march");
-        assert!(shown.ends_with("[Meralco] of [March]"), "{shown}");
+        for far in [90, 100] {
+            let body = format!("March {}Meralco of March", "x ".repeat(far));
+            let shown = marked(&body, "meralco march");
+            assert!(shown.ends_with("[Meralco] of [March]"), "{shown}");
+        }
         // About fifty letters stand before the first.
         let shown = marked(&format!("{}Meralco", "x ".repeat(100)), "meralco");
         assert_eq!(shown, format!("…{}[Meralco]", "x ".repeat(24)));

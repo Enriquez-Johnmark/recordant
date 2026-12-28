@@ -119,6 +119,8 @@ fn a_page_is_no_larger_than_a_pdf_may_have_it() {
         pdf.page(&picture("scan.jpg"), Some(wide), &[])
             .expect("a page");
     }
+    let upright = "invoice-straight.jpg";
+    pdf.page(&picture(upright), Some(1e9), &[]).expect("a page");
     // One that does not say how large it is: as on A4, upright or lying.
     for name in [
         "scan.jpg",
@@ -141,6 +143,7 @@ fn a_page_is_no_larger_than_a_pdf_may_have_it() {
             "5.000 3.000",
             "5.000 3.000",
             "14400.000 8640.000",
+            "10185.600 14400.000",
             "841.890 505.134",
             "595.280 841.583",
             "763.398 595.280"

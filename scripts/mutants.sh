@@ -14,7 +14,8 @@
 # Usage: scripts/mutants.sh                    every module (hours)
 #        scripts/mutants.sh access reentry     only those
 #        scripts/mutants.sh --changed REF      those changed since REF
-#        scripts/mutants.sh --part 2/6         the second of six shares of them
+#        scripts/mutants.sh --part 2/6         the second of six shares of them,
+#                                              each about as long as the others
 #        scripts/mutants.sh --changed REF --part 1/4    a share of those changed
 #        scripts/mutants.sh --list             their names
 set -euo pipefail
@@ -25,7 +26,7 @@ cd "$ROOT"
 TESTS="
 tenancy       | tenancy switching hash_chain suspension members company_settings leaving restore single_sign_on
 abilities     | abilities access_log roles activity_words
-access        | folder_pages confidential_folders related_documents document_page folder_list_page trash new_versions contacts details folders folder_model folder_changes attaching same_file facts templates quarantine trash_search
+access        | folder_pages confidential_folders related_documents document_page folder_list_page trash new_versions contacts details folders folder_model folder_changes attaching same_file facts templates quarantine trash_search usual_facts
 confidential  | confidential_notices confidential_pages people
 reentry       | reentry account switching
 roles         | roles roles_page people
@@ -46,7 +47,7 @@ fixity        | fixity
 jobs/check_files | fixity
 reading       | reading reading_queue
 jobs/read_version | reading reading_queue
-search        | search search_page suggestions trash_search properties
+search        | search search_page suggestions trash_search personal_data properties
 search/postgres | search search_page suggestions trash_search personal_data
 search/snippets | search properties
 search/watch  | search_counts
@@ -82,7 +83,7 @@ merges        | merges links facts search attaching
 zip           | zip company_export_page
 activity      | activity activity_page activity_words document_page access_log roles factors invitations sign_in_log contacts same_file restore fixity personal_data
 versions      | versions version_states version_marking version_labels new_versions trash permanent_delete document_page inbox same_file
-storage       | storage uploads versions signatures headers permanent_delete company_export duplicates
+storage       | storage uploads versions signatures headers permanent_delete company_export duplicates company_export_page quarantine leaving
 jobs/sweep_storage | storage
 jobs/remove_files  | storage permanent_delete new_versions duplicates
 trash         | trash trash_search trash_rules permanent_delete restore storage activity_words same_file company_export_page
@@ -117,9 +118,16 @@ while [[ $# -gt 0 ]]; do
       modules=("${touched[@]}")
       shift 2 ;;
     --part)
+      # In pieces of about 30 changes: some modules have two and some over a
+      # hundred, and a share that runs out of time leaves the rest untried.
       share=()
-      for at in "${!modules[@]}"; do
-        if (( at % ${2#*/} == ${2%/*} - 1 )); then share+=("${modules[at]}"); fi
+      at=0
+      for name in "${modules[@]}"; do
+        many="$(cargo mutants --list --file "src/$name.rs" | wc -l)"
+        pieces=$(( many > 30 ? (many + 29) / 30 : 1 ))
+        for (( piece = 0; piece < pieces; piece++ )); do
+          if (( at++ % ${2#*/} == ${2%/*} - 1 )); then share+=("$name:$piece/$pieces"); fi
+        done
       done
       modules=("${share[@]}")
       shift 2 ;;
@@ -143,14 +151,17 @@ export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="prlimit --as=$((6 << 30))"
 export REQUIRE_STORAGE=1 REQUIRE_ANTIVIRUS=1 REQUIRE_TOOLS=1
 
 bad=()
-for module in "${modules[@]}"; do
+for piece in "${modules[@]}"; do
+  module="${piece%:*}"
+  only=()
+  [[ "$piece" != *:* ]] || only=(--shard "${piece#*:}")
   tests="$(tests_of "$module")"
   [[ -n "$tests" ]] || { echo "mutants: no module called $module (see --list)" >&2; exit 1; }
   chosen=()
   for test in $tests; do chosen+=("--cargo-arg=--test=$test"); done
   # A module with tests of its own is tried with those too.
   if grep -q '^#\[cfg(test)\]' "src/$module.rs" 2>/dev/null; then chosen+=("--cargo-arg=--lib"); fi
-  printf '\n==> src/%s.rs, with%s\n' "$module" "$tests"
+  printf '\n==> src/%s.rs %s, with%s\n' "$module" "${only[*]}" "$tests"
   # The last commit is what is tried. A module that is not in it, or that holds
   # nothing to change, would otherwise pass without one test being asked.
   if [[ -z "$(cargo mutants --list --file "src/$module.rs")" ]]; then
@@ -161,10 +172,10 @@ for module in "${modules[@]}"; do
   mkdir -p "$(dirname "$WORK/$module")"
   result=0
   cargo mutants --in-place --no-shuffle --colors never --minimum-test-timeout 60 \
-    --file "src/$module.rs" --output "$WORK/$module" --cargo-arg=--locked "${chosen[@]}" || result=$?
+    "${only[@]}" --file "src/$module.rs" --output "$WORK/$module" --cargo-arg=--locked "${chosen[@]}" || result=$?
   # 3 says a change made the tests run for ever, and nothing else survived:
   # that is noticed too.
-  [[ $result -eq 0 || $result -eq 3 ]] || bad+=("$module")
+  [[ $result -eq 0 || $result -eq 3 ]] || bad+=("$piece")
 done
 
 if [[ ${#bad[@]} -gt 0 ]]; then

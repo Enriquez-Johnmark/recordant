@@ -560,7 +560,6 @@ async fn meant(
     }
     let wanted = Wanted {
         terms: terms(&nearest::with(text, &better)),
-        page: 1,
         ..wanted.clone()
     };
     let found = engine.find(tx, user, &wanted).await?.total > 0;

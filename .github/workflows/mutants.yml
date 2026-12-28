@@ -30,8 +30,11 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
+      # The other checks of a push need machines too.
+      max-parallel: 6
       matrix:
-        part: ${{ github.event_name == 'push' && fromJSON('["1/4","2/4","3/4","4/4"]') || fromJSON('["1/8","2/8","3/8","4/8","5/8","6/8","7/8","8/8"]') }}
+        # The number of shares is so that each ends well within its time.
+        part: ${{ github.event_name == 'push' && fromJSON('["1/12","2/12","3/12","4/12","5/12","6/12","7/12","8/12","9/12","10/12","11/12","12/12"]') || fromJSON('["1/24","2/24","3/24","4/24","5/24","6/24","7/24","8/24","9/24","10/24","11/24","12/24","13/24","14/24","15/24","16/24","17/24","18/24","19/24","20/24","21/24","22/24","23/24","24/24"]') }}
     services:
       postgres:
         image: postgres:16

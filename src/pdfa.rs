@@ -394,3 +394,24 @@ impl Picture {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A word is written as one, and not letter by letter.
+    #[test]
+    fn letters_of_one_font_go_together() {
+        let mut pdf = PdfA::new("x", Timestamp::UNIX_EPOCH);
+        let word = Piece {
+            text: "Resibo".to_owned(),
+            x: 0.0,
+            y: 0.0,
+            angle: 0.0,
+            length: 10.0,
+            height: 1.0,
+        };
+        let said = pdf.words(&[word], 100.0, 100.0);
+        assert_eq!(said.matches(" Tf <").count(), 1, "{said}");
+    }
+}

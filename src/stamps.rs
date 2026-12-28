@@ -212,6 +212,7 @@ mod tests {
             &b"<html>Down for maintenance</html>"[..],
             &whole[..whole.len() - 1],
             &[0x30, 0x05, 0x30, 0x03, 0x02, 0x01, 0x00],
+            &[0; LARGEST],
             b"",
         ] {
             assert!(answers(broken, &HASH, &NUMBER).is_err());
