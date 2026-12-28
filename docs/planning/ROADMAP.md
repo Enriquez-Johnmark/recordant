@@ -345,7 +345,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
 | [W10.1](#w101--approval-chains) | Approval chains | F10.1 | W2.2, W9.8 | Pending |
-| [W10.2](#w102--reminders) | Reminders | F10.2 | W2.6, W10.5 | Pending |
+| [W10.2](#w102--reminders) | Reminders | F10.2 | W2.6, W10.5 | In progress, before its stage (D-229) |
 | [W10.3](#w103--document-requests-and-the-missing-documents-checklist) | Document requests and the missing-documents checklist | F10.3, F10.4 | W6.4, W10.5 | Pending |
 | [W10.4](#w104--scan-to-email) | Scan-to-email | F10.5 | W3.3, CT-13 | Pending |
 | [W10.5](#w105--notifications) | Notifications | F10.6 | W9.8 | In progress, before its stage (D-228) |
@@ -2005,7 +2005,7 @@ Goal: approvals, reminders, document requests and scan-to-email.
 
 #### W10.2 — Reminders
 
-**Status:** Pending · **Features:** F10.2 · **Decisions:** D-014, D-021 · **Depends on:** W2.6, W10.5
+**Status:** In progress, before its stage · **Features:** F10.2 · **Decisions:** D-014, D-021, D-229 · **Depends on:** W2.6, W10.5
 
 **Scope:** review dates and expiry reminders (permits, contracts, licences) by email and in the app, with lead times per Document type.
 
