@@ -793,8 +793,34 @@ async fn a_mistake_is_answered_with_what_was_meant(_app: Application) -> laravel
             "{typed}"
         );
     }
-    // Nothing is guessed at when there is something.
+    // Nothing is guessed at when there is something, though a word like it is
+    // in another title.
     assert_eq!(meant(jose, words("meralco")).await?, (1, None));
+    let slip = document(a, office.contracts, "Slip 7", maria).await?;
+    says(a, slip, maria, ("official", &["a load of gabbrox"])).await?;
+    document(a, office.contracts, "Gabbro", maria).await?;
+    assert_eq!(meant(jose, words("gabbrox")).await?, (1, None));
+    // Two letters too many.
+    assert_eq!(
+        meant(jose, words("meralcosy")).await?,
+        (0, Some("meralco".to_owned()))
+    );
+    // A nearer word in something closed, or in Trash, stands in the way of
+    // none that the person can read: that would say that it is there.
+    document(a, office.personnel, "Quartzite", maria).await?;
+    document(a, office.contracts, "Quartzes", maria).await?;
+    document(a, office.contracts, "Feldstr", maria).await?;
+    for (user, typed, says) in [
+        (jose, "quartzte", "quartzite"),
+        (maria, "quartzte", "quartzes"),
+        (maria, "feldspr", "feldstr"),
+    ] {
+        assert_eq!(
+            meant(user, words(typed)).await?,
+            (0, Some(says.to_owned())),
+            "{typed}"
+        );
+    }
     // From an address with a page that is not there.
     let further = Asked {
         page: Some(3),
