@@ -752,6 +752,81 @@ async fn erased_details_are_gone_and_the_chain_verifies(app: Application) -> lar
     Ok(())
 }
 
+/// Whatever is written of someone finds them, not their name alone, and what
+/// was deleted is still held. In the log, the newest comes first.
+#[laravel::test]
+async fn it_finds_them_by_an_address_a_number_and_a_code(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, b, maria) = (
+        office.pair.a.company,
+        office.pair.b.company,
+        &office.pair.both,
+    );
+    let mut one = person("Liza Reyes");
+    one["email"] = json!("liza@home.test");
+    one["phone"] = json!("0918 222 3344");
+    one["people"] = json!([
+        { "name": "Liza Reyes", "job": "Herself", "email": "work@reyes.test", "phone": "0919 777 8899" },
+    ]);
+    for company in [a, b] {
+        contact(&app, (maria, company), one.clone()).await?;
+        let case = json!({ "name": "Leave", "code": "HR-7718", "status": "active" });
+        send(&app, (maria, company), "/projects", &case)
+            .await
+            .assert_redirect();
+    }
+    for (asked, among) in [
+        ("liza@home.test", false),
+        ("0918 222 3344", false),
+        ("work@reyes.test", true),
+        ("0919 777 8899", true),
+        // By their own name and among its people: it is theirs.
+        ("Liza Reyes", false),
+    ] {
+        let report = found(&app, (maria, a), asked).await;
+        assert_eq!(each(&report, "contacts", "name"), ["Liza Reyes"], "{asked}");
+        assert_eq!(
+            report["contacts"][0]["among_people"],
+            json!(among),
+            "{asked}"
+        );
+    }
+    // What finds them in the log is the company's own.
+    let entries: Option<i64> = tenancy::within(a, async |tx| {
+        db::query!(
+            tx,
+            "SELECT count(*) FROM entries_with(ARRAY['liza'::tsquery])"
+        )
+        .scalar()
+        .await
+    })
+    .await?;
+    assert_eq!(entries, Some(1));
+    db::query!(
+        "UPDATE projects SET deleted_at = now(), deleted_by = {maria.id} WHERE company_id = {a}"
+    )
+    .update()
+    .await?;
+    let report = found(&app, (maria, a), "HR-7718").await;
+    assert_eq!(each(&report, "projects", "name"), ["Leave"]);
+    assert_eq!(report["projects"][0]["deleted"], json!(true));
+
+    let id: Option<Ulid> = db::query!("SELECT id FROM contacts WHERE company_id = {a}")
+        .scalar()
+        .await?;
+    one["phone"] = json!("0918 222 0000");
+    one["revision"] = json!(1);
+    one["anyway"] = json!(true);
+    let uri = format!("/contacts/{}", id.expect("the Contact"));
+    send(&app, (maria, a), &uri, &one).await.assert_redirect();
+    let report = found(&app, (maria, a), "Liza Reyes").await;
+    assert_eq!(
+        each(&report, "entries", "action"),
+        ["contact.changed", "contact.added"]
+    );
+    Ok(())
+}
+
 async fn logged_details(company: Ulid) -> laravel::Result<Vec<(i64, Value)>> {
     db::query!(
         "SELECT l.actor_id, p.payload::text AS payload FROM activity_log l
