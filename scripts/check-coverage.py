@@ -87,6 +87,7 @@ CRITICAL = {
     # What Documents say of a Contact or a Project (W14.12).
     "src/facts.rs": 95.0,
     "src/http/handlers/facts.rs": 95.0,
+    "src/usual_facts.rs": 95.0,
     "src/jobs/check_files.rs": 95.0,
     # The uncovered lines map errors from the TOTP and QR libraries that
     # cannot be triggered from outside; corrupt secrets are tested.

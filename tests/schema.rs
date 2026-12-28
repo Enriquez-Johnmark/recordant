@@ -290,6 +290,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("document_links", "DELETE,INSERT,SELECT"),
         // Added and removed, never changed (W9.2, D-166).
         ("document_relations", "DELETE,INSERT,SELECT"),
+        // What a type usually says (W14.13): a type's own is never moved to
+        // another, so it is written through columns too.
+        ("document_type_facts", "DELETE,SELECT"),
         // Document types and their fields (W2.3, D-153): written through
         // the columns below, so a preset key is never set by the app.
         ("document_type_fields", "DELETE,SELECT"),
@@ -397,6 +400,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge derived_files: DELETE,SELECT".to_owned(),
         "recordant_purge document_links: DELETE,SELECT".to_owned(),
         "recordant_purge document_relations: DELETE,SELECT".to_owned(),
+        "recordant_purge document_type_facts: DELETE,SELECT".to_owned(),
         "recordant_purge document_type_fields: DELETE,SELECT".to_owned(),
         "recordant_purge document_type_folders: DELETE,SELECT".to_owned(),
         "recordant_purge document_types: DELETE,SELECT".to_owned(),
@@ -765,7 +769,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     let type_columns = strings(
         "SELECT table_name || '.' || column_name || ': ' || string_agg(privilege_type, ',' ORDER BY privilege_type) AS v
          FROM information_schema.column_privileges
-         WHERE grantee = 'recordant_app' AND table_name IN ('document_types', 'document_type_fields')
+         WHERE grantee = 'recordant_app' AND table_name IN ('document_types', 'document_type_fields', 'document_type_facts')
            AND privilege_type IN ('INSERT', 'UPDATE')
          GROUP BY table_name, column_name
          ORDER BY 1",
@@ -774,6 +778,14 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     assert_eq!(
         type_columns,
         [
+            "document_type_facts.company_id: INSERT",
+            "document_type_facts.id: INSERT",
+            "document_type_facts.kind: INSERT,UPDATE",
+            "document_type_facts.name: INSERT,UPDATE",
+            "document_type_facts.several: INSERT,UPDATE",
+            "document_type_facts.type_id: INSERT",
+            "document_type_facts.unit: INSERT,UPDATE",
+            "document_type_facts.updated_at: UPDATE",
             "document_type_fields.company_id: INSERT",
             "document_type_fields.id: INSERT",
             "document_type_fields.kind: INSERT",

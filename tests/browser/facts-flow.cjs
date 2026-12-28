@@ -3,8 +3,8 @@ const crypto = require('crypto');
 // Browser check of Facts (W14.12, D-222): someone records the monthly rent
 // a lease says, then the new one of its amendment, and says that it changed;
 // asks what it was on a day; corrects one, ends one and takes one back; sees
-// what the records said before; and erases one that names a person. On a
-// desktop and a phone.
+// what the records said before; records what the Document's type usually says
+// (W14.13); and erases one that names a person. On a desktop and a phone.
 // Needs the web server on a fresh database with the demo seed, as
 // scripts/browser-flows.sh makes them.
 // Usage: node tests/browser/facts-flow.cjs <screenshot-dir>
@@ -193,6 +193,34 @@ function sql(query) { return execFileSync('psql', [db, '-At', '-c', query]).toSt
   await noScroll(p, 'the form on a phone');
   await shot('9-phone-form');
 
+  // What its type usually says is offered until it is recorded (W14.13): of
+  // tenants there may be two, so nothing is asked about the first.
+  sql(`INSERT INTO document_type_facts (company_id, id, type_id, name, kind, several)
+       SELECT company_id, new_ulid(), document_type_id, x.name, x.kind, x.several
+       FROM documents, (VALUES ('MONTHLY RENT', 'amount', false), ('Tenant', 'text', true), ('Last day to renew the lease', 'date', false)) x (name, kind, several)
+       WHERE id = '${amendment}'`);
+  await p.reload();
+  const missing = panel.getByRole('list', { name: 'Usual for this type and not recorded yet:' });
+  await missing.waitFor();
+  check(!(await missing.innerText()).includes('MONTHLY RENT'), 'the rent is recorded already');
+  await missing.getByRole('button', { name: 'Record Last day to renew the lease' }).click();
+  check(await p.getByLabel('What the Document says').getAttribute('type') === 'date', 'its value is a day');
+  await missing.getByRole('button', { name: 'Record Tenant' }).click();
+  await p.waitForFunction(() => [...globalThis.document.querySelectorAll('input')].some((input) => input.value === 'Tenant'));
+  await noScroll(p, 'what is offered on a phone');
+  await shot('10-usual');
+  await p.locator('input[list]').fill('Santos Realty and Property Management Corporation');
+  await p.locator('datalist option').first().waitFor({ state: 'attached' });
+  await p.getByLabel('What the Document says').fill('Lina Reyes');
+  await p.getByRole('button', { name: 'Record Fact' }).click();
+  await says('Lina Reyes');
+  check(!(await missing.innerText()).includes('Tenant'), 'what was recorded is offered no more');
+  await panel.getByRole('button', { name: 'Record another Fact' }).click();
+  await p.locator('input[list]').fill('Santos Realty and Property Management Corporation');
+  await p.locator('datalist option').first().waitFor({ state: 'attached' });
+  await record({ name: 'Tenant', value: 'Marco Diaz' });
+  await says('Marco Diaz');
+
   // The caretaker asks to be forgotten.
   await p.goto(`${base}/personal-data`);
   const find = async () => {
@@ -203,7 +231,7 @@ function sql(query) { return execFileSync('psql', [db, '-At', '-c', query]).toSt
   await p.getByRole('heading', { name: /^Found 2 Facts and/ }).waitFor();
   await noScroll(p, 'the Personal data page on a phone');
   await panel.getByRole('button', { name: /^Erase the Fact/ }).first().click();
-  await shot('10-erasing');
+  await shot('11-erasing');
   sql(`UPDATE sessions SET payload = regexp_replace(payload, 'confirmed_at":[0-9]+', 'confirmed_at":0') WHERE payload LIKE '%confirmed_at":%'`);
   await p.getByRole('button', { name: 'Erase Fact' }).click();
   await p.locator('#reentry-password').waitFor(); await p.fill('#reentry-password', password);

@@ -213,6 +213,26 @@ impl Gate {
         }
     }
 
+    /// The Document type of the filed Document `document`. Check that they can
+    /// open it first.
+    ///
+    /// # Errors
+    ///
+    /// Returns the database's error.
+    pub(crate) async fn type_of(
+        &self,
+        tx: &mut Transaction<'_>,
+        document: Ulid,
+    ) -> laravel::Result<Option<Ulid>> {
+        db::query!(
+            tx,
+            "SELECT document_type_id FROM documents
+             WHERE id = {document} AND folder_id IS NOT NULL AND trashed_at IS NULL"
+        )
+        .scalar()
+        .await
+    }
+
     /// The Documents related to `document` that the person can open, by what
     /// joins them (W9.2, D-166). Check that they can open `document` first.
     /// One they cannot open is left out inside the query, and nothing says

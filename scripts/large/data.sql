@@ -214,6 +214,9 @@ BEGIN
     JOIN version_states s ON s.company_id = company AND s.document_id = d.id AND s.state = 'official' AND s.trashed_at IS NULL;
     INSERT INTO fact_sources (company_id, fact_id, version_id, page, added_by)
     SELECT f.company_id, f.id, f.source_version_id, 1, first_user + 1 FROM facts f WHERE f.company_id = company;
+    -- Every type has a list of what it usually says (W14.13).
+    INSERT INTO document_type_facts (company_id, id, type_id, name, kind)
+    SELECT company, new_ulid(), t.id, 'Usual Fact ' || n, 'text' FROM document_types t, generate_series(1, 20) n WHERE t.company_id = company;
     -- Those of a type that asks for a day have one (W9.7).
     UPDATE documents d SET type_details = jsonb_build_object(f.id, (DATE '2025-01-01' + pg_temp.one_of(length(d.title) * 7919 + ascii(right(d.title, 1)), 700)::int)::text)
     FROM (SELECT DISTINCT ON (type_id) type_id, id FROM document_type_fields WHERE company_id = company AND kind = 'date' ORDER BY type_id, position) f

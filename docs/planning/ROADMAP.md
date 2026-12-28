@@ -111,7 +111,7 @@ These come from decisions and are not repeated on each item.
 | 11 | Records management and evidence | W11.1–W11.7 | Retention, legal hold, disposal, evidence pack | In progress (W11.4, W11.5 and W11.7 are built, before their stage; the lawyer still has to read W11.5, and W11.7 waits for AWS) |
 | 12 | Sharing and client portal | W12.1–W12.3 | Share links and external users | Pending |
 | 13 | Industry packs | W13.1–W13.16 | One pack per paper-heavy segment | Pending |
-| 14 | Intelligence, Recordant Memory, signing | W14.1–W14.22 | AI extraction, auto-filing, Recordant Memory, e-signatures | In progress, before its stage (W14.5, W14.8, W14.10, W14.12, W14.17 and W14.19 to W14.21 are done; W14.7 and W14.16 in part) |
+| 14 | Intelligence, Recordant Memory, signing | W14.1–W14.22 | AI extraction, auto-filing, Recordant Memory, e-signatures | In progress, before its stage (W14.5, W14.8, W14.10, W14.12, W14.17 and W14.19 to W14.21 are done; W14.7, W14.13 and W14.16 in part) |
 | 15 | Platform and growth | W15.1–W15.11 | API, integrations, mobile, sign-up, billing, SSO | In progress, before its stage (W15.4 is done; W15.8 is built and waits for the owner's clients at Google and Microsoft) |
 | 16 | Scale and enterprise | W16.1–W16.9 | Bigger search, own keys, government hosting | Pending |
 
@@ -409,7 +409,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W14.10](#w1410--document-templates) | Document templates | F14.10 | W6.2 | Done (2026-12-27) |
 | [W14.11](#w1411--copy-issued-from-company-records) | "Copy issued from [Company] records" | F14.11 | CT-04 | Pending |
 | [W14.12](#w1412--memory-schema-facts-with-two-dates-sources-and-typed-values) | Memory schema: Facts, two dates, sources, typed values | F14.14, F14.15, F14.24 | W2.2, W5.1 | Done (2026-12-28), before its stage (D-222) |
-| [W14.13](#w1413--fact-templates-and-subjects) | Fact templates and subjects | F14.16, F14.27 | W14.12, W13.1 | Pending |
+| [W14.13](#w1413--fact-templates-and-subjects) | Fact templates and subjects | F14.16, F14.27 | W14.12, W13.1 | Partly done (D-224): the lists |
 | [W14.14](#w1414--fact-extraction) | Fact extraction | F14.17 | W14.1, W14.13 | Pending |
 | [W14.15](#w1415--fact-proposals-and-approval) | Fact proposals and approval | F14.18 | W14.14 | Pending |
 | [W14.16](#w1416--one-value-at-a-time-and-amendments) | One value at a time, and amendments | F14.19 | W14.15, W9.2 | Partly done |
@@ -2443,15 +2443,19 @@ Goal: AI help that stays opt-in and reviewed, Recordant Memory, and signing. All
 
 #### W14.13 — Fact templates and subjects
 
-**Status:** Pending · **Features:** F14.16, F14.27 · **Decisions:** D-130 · **Depends on:** W14.12, W13.1
+**Status:** Partly done (2026-12-28), before its stage (D-224) · **Features:** F14.16, F14.27 · **Decisions:** D-130, D-224 · **Depends on:** W14.12, W13.1
 
 **Scope:** per Document type, which Facts it holds and whether each has one value at a time (Lease: rent, start, end, lessor, lessee; Business permit: number, valid until); packs supply templates. Subjects: Contacts and Projects first, other things (a property, a court case, a permit) as needed; merging duplicates needs approval and can be undone.
 
 **Acceptance criteria**
+- [x] A Document's page offers the Facts its type usually says and nobody recorded from it yet, and only to whoever can record them (`a_documents_page_offers_what_its_type_says`).
+- [x] Of what may be true several at once a second one is recorded without a question, and of everything else it is asked (`what_may_be_true_twice_is_asked_nothing`).
 - [ ] The lease template drives extraction of exactly its listed Facts.
 - [ ] A subject merge can be undone, restoring both subjects and their Facts.
 
-**Tests:** feature tests.
+**Built:** the lists: migration 0078, `src/usual_facts.rs`, Usual Facts on the Document types page (`resources/js/components/usual-facts.tsx`) and what the Facts panel offers. **Left:** merging subjects, which can be built now; what an AI extracts by a list, with W14.14; lists from packs, with W13.1.
+
+**Tests:** `tests/usual_facts.rs`; `resources/js/lib/facts.test.ts`; `tests/browser/document-types-flow.cjs` and `facts-flow.cjs`.
 
 #### W14.14 — Fact extraction
 

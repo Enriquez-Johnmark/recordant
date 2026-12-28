@@ -73,6 +73,7 @@ pub mod tools;
 pub mod trash;
 pub mod unlocking;
 pub mod usage;
+pub mod usual_facts;
 pub mod versions;
 pub mod zip;
 

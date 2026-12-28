@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { FormButtons, type OpenForm } from '@/components/version-actions';
-import { type DocumentFacts, EARLIER, type Fact, type FactKind, factsUrl, KINDS, newFact, onlyLink, periodLine, type TypedFact, typedOf, valueLine } from '@/lib/facts';
+import { asUsual, type DocumentFacts, EARLIER, type Fact, type FactKind, factsUrl, KINDS, newFact, notRecorded, onlyLink, periodLine, type TypedFact, typedOf, type UsualFact, valueLine } from '@/lib/facts';
 import { type DocumentLink, type FoundProject, type LinkTo, projectChoices } from '@/lib/links';
 
 type Props = {
@@ -30,7 +30,16 @@ type Props = {
 };
 
 export function Facts({ document, says, links, canRecord, open, onToggle, onClose }: Props) {
-    const { facts, source } = says;
+    const { facts, source, usual } = says;
+    /** What the form starts with, once someone chose what is still to record. */
+    const [chosen, setChosen] = useState('');
+    const missing = notRecorded(says);
+
+    function record(name: string) {
+        setChosen(name);
+        if (open !== 'fact' || name === chosen) onToggle('fact');
+    }
+
     return (
         <>
             {facts.length === 0 && <p className="mt-1 text-sm text-muted-foreground">What this Document says of a Contact or a Project, and from when, such as the monthly rent.</p>}
@@ -59,12 +68,24 @@ export function Facts({ document, says, links, canRecord, open, onToggle, onClos
                     ))}
                 </ul>
             )}
+            {canRecord && source && missing.length > 0 && (
+                <div className="mt-4">
+                    <p id="facts-missing" className="text-xs text-muted-foreground">Usual for this type and not recorded yet:</p>
+                    <ul aria-labelledby="facts-missing" className="mt-2 flex flex-wrap gap-1.5">
+                        {missing.map(({ name }) => (
+                            <li key={name} className="max-w-full">
+                                <Button variant="outline" size="sm" className="h-auto max-w-full py-1 text-left break-words whitespace-normal" aria-expanded={open === 'fact' && chosen === name} aria-label={`Record ${name}`} onClick={() => record(name)}>{name}</Button>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
             {canRecord && (source
-                ? <Button variant="outline" size="sm" className="mt-4" aria-expanded={open === 'fact'} onClick={() => onToggle('fact')}>Record a Fact</Button>
+                ? <Button variant="outline" size="sm" className="mt-4" aria-expanded={open === 'fact' && chosen === ''} onClick={() => record('')}>Record {missing.length > 0 ? 'another' : 'a'} Fact</Button>
                 : <p className="mt-3 text-xs text-muted-foreground">To record one, mark a Version Official first.</p>)}
             {open === 'fact' && source && (
                 <InPlace as="h3" title="Record a Fact" hint={`From v${source.number}, which is Official. Whoever can open this Document sees it.`} onClose={onClose}>
-                    <FactForm document={document} source={source} about={onlyLink(links)} onClose={onClose} />
+                    <FactForm key={chosen} document={document} source={source} about={onlyLink(links)} usual={usual.find(({ name }) => name === chosen)} onClose={onClose} />
                 </InPlace>
             )}
         </>
@@ -77,10 +98,10 @@ function pagesHere(fact: Fact, document: string): string[] {
 
 type Source = NonNullable<DocumentFacts['source']>;
 
-function FactForm({ document, source, about, fact, onClose }: { document: string; source: Source; about: { to: LinkTo; id: string; name: string } | null; /** The one being corrected. */ fact?: Fact; onClose: () => void }) {
+function FactForm({ document, source, about, usual, fact, onClose }: { document: string; source: Source; about: { to: LinkTo; id: string; name: string } | null; /** What the type usually says and this one records. */ usual?: UsualFact | undefined; /** The one being corrected. */ fact?: Fact; onClose: () => void }) {
     const id = useId();
     const { one, many } = useProjectWord();
-    const form = useForm<TypedFact>(fact ? typedOf(fact, document) : newFact(about));
+    const form = useForm<TypedFact>(fact ? typedOf(fact, document) : { ...newFact(about), ...(usual && asUsual(usual)) });
     /** What it says already for some of these days, once the server told. */
     const [question, setQuestion] = useState<string | null>(null);
     const sheet = useRef<HTMLFormElement>(null);

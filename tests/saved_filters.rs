@@ -392,7 +392,7 @@ async fn a_filter_keeps_what_the_list_was_asked_for(app: Application) -> laravel
 async fn a_filter_whose_type_is_gone_says_so(app: Application) -> laravel::Result<()> {
     let office = office().await?;
     let (a, maria) = (office.pair.a.company, &office.pair.both);
-    let [waybill, driver] = office.pair.a.document_types[..] else {
+    let [waybill, driver, _] = office.pair.a.document_types[..] else {
         panic!("the Waybill type and its field")
     };
     let by_field = json!({ "type": waybill, "field": driver, "value": "Ben" });

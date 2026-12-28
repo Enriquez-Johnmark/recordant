@@ -182,6 +182,16 @@ pub fn routes(route: &mut Router) {
                         "/document-types/{type}/fields/{field}",
                         document_types::destroy_field,
                     );
+                    // What each type usually says (W14.13, D-224).
+                    route.post("/document-types/{type}/facts", document_types::store_fact);
+                    route.post(
+                        "/document-types/{type}/facts/{fact}",
+                        document_types::update_fact,
+                    );
+                    route.delete(
+                        "/document-types/{type}/facts/{fact}",
+                        document_types::destroy_fact,
+                    );
                     // The types a Link can have (W6.3, D-179), for admins.
                     route.get("/link-types", link_types::index);
                     route.post("/link-types", link_types::store);

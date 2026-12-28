@@ -30,8 +30,14 @@ export type Fact = {
     can_change: boolean;
 };
 
-/** The Facts a Document says; `source` is its Official Version, from Contribute. */
-export type DocumentFacts = { facts: Fact[]; source: { number: number; pages: number | null } | null };
+/** What a Document's type usually says (W14.13, D-224). */
+export type UsualFact = { name: string; kind: FactKind; unit: string | null; /** Several can be true at once. */ several: boolean };
+
+/** One on the list of the Document types page. */
+export type ListedFact = UsualFact & { id: string };
+
+/** The Facts a Document says; `source` is its Official Version, from Contribute, and `usual` what its type usually says. */
+export type DocumentFacts = { facts: Fact[]; source: { number: number; pages: number | null } | null; usual: UsualFact[] };
 
 /** The Facts of one name about a Contact or a Project. */
 export type NamedFacts = { name: string; then: Fact[]; others: Fact[] };
@@ -79,6 +85,23 @@ export function onlyLink(links: readonly DocumentLink[]): { to: LinkTo; id: stri
 
 export function newFact(about: { to: LinkTo; id: string } | null): TypedFact {
     return { ...NOTHING, to: about?.to ?? 'contact', id: about?.id ?? '' };
+}
+
+/** What the type usually says and nobody recorded from this Document yet. */
+export function notRecorded({ usual, facts }: Pick<DocumentFacts, 'usual' | 'facts'>): UsualFact[] {
+    const recorded = new Set(facts.map(({ name }) => name.toLowerCase()));
+    return usual.filter(({ name }) => !recorded.has(name.toLowerCase()));
+}
+
+/** What the form takes over from one the type usually says. */
+export function asUsual({ name, kind, unit }: UsualFact): Pick<TypedFact, 'name' | 'kind' | 'unit' | 'value'> {
+    return { name, kind, unit: unit ?? '', value: '' };
+}
+
+/** "Number, in sq m · several at once". */
+export function usualLine({ kind, unit, several }: UsualFact): string {
+    const what = KINDS.find(({ value }) => value === kind)?.label ?? kind;
+    return [unit ? `${what}, in ${unit}` : what, several && 'several at once'].filter(Boolean).join(' · ');
 }
 
 /** The form for correcting `fact`, which `document` says. */

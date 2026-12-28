@@ -377,6 +377,25 @@ pub enum Event<'a> {
         old: Vec<String>,
         new: Vec<String>,
     },
+    /// A Fact was put on the list of what a type usually says (W14.13, D-224).
+    TypeFactAdded {
+        document_type: Ulid,
+        fact: Ulid,
+        new: Value,
+    },
+    /// One on that list changed.
+    TypeFactChanged {
+        document_type: Ulid,
+        fact: Ulid,
+        old: Value,
+        new: Value,
+    },
+    /// One was taken off that list.
+    TypeFactRemoved {
+        document_type: Ulid,
+        fact: Ulid,
+        name: &'a str,
+    },
     /// The Folder a sensitivity label suggests when filing was chosen,
     /// changed or cleared (W2.6, D-157). By id alone: an admin may not know
     /// the name of a Confidential folder another admin chose.
@@ -1262,6 +1281,37 @@ impl Event<'_> {
                 "document_type",
                 Some(*document_type),
                 json!({ "old": old, "new": new }),
+            ),
+            Self::TypeFactAdded {
+                document_type,
+                fact,
+                new,
+            } => (
+                "document_type.fact_added",
+                "document_type",
+                Some(*document_type),
+                json!({ "fact_id": fact, "name": new["name"], "new": new }),
+            ),
+            Self::TypeFactChanged {
+                document_type,
+                fact,
+                old,
+                new,
+            } => (
+                "document_type.fact_changed",
+                "document_type",
+                Some(*document_type),
+                json!({ "fact_id": fact, "old": old, "new": new }),
+            ),
+            Self::TypeFactRemoved {
+                document_type,
+                fact,
+                name,
+            } => (
+                "document_type.fact_removed",
+                "document_type",
+                Some(*document_type),
+                json!({ "fact_id": fact, "name": name }),
             ),
             Self::LinkTypeAdded { link_type, name } => (
                 "link_type.added",

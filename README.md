@@ -345,7 +345,7 @@ The Activity page check (W5.4) adds Finance, a Confidential folder the admin can
 node tests/browser/activity-flow.cjs /tmp/recordant-activity
 ```
 
-The Facts check (W14.12) records the rent a lease says and the new one of its amendment, says that it changed, asks what it was on a day, corrects one, ends one and takes one back, sees what the records said before, and erases one that names a person, on a desktop and a phone.
+The Facts check (W14.12) records the rent a lease says and the new one of its amendment, says that it changed, asks what it was on a day, corrects one, ends one and takes one back, sees what the records said before, records what the Document’s type usually says (W14.13), and erases one that names a person, on a desktop and a phone.
 
 The check of signing in with Google or Microsoft (W15.8) follows the button to Google's address, where a stand-in answers, comes back without having signed in, takes an account away on the Account page, and requires Google of everyone: a colleague is signed out at the next click and refused with a password. What a real sign-in leaves behind is written with `psql`.
 
@@ -427,7 +427,7 @@ The held files check (W3.3) has the demo admin send a file with the test virus, 
 scripts/browser-flows.sh held-files
 ```
 
-The Document types check (W2.3) adds a Staff colleague with `psql`, then has the demo admin open the Document types page from the sidebar, meet a name another type uses as an alias, add a type with aliases, add a text field and a choice, move a field and change a choice's options, retire a field, retire and restore the type, and delete it once nothing uses it, with every change in the Activity log. The page is checked on a phone, and the colleague has no link and gets a 403. It needs the demo seed on a fresh database:
+The Document types check (W2.3) adds a Staff colleague with `psql`, then has the demo admin open the Document types page from the sidebar, meet a name another type uses as an alias, add a type with aliases, add a text field and a choice, move a field and change a choice's options, retire a field, retire and restore the type, list what it usually says of a Contact or a Project (W14.13), and delete it once nothing uses it, with every change in the Activity log. The page is checked on a phone, and the colleague has no link and gets a 403. It needs the demo seed on a fresh database:
 
 ```bash
 node tests/browser/document-types-flow.cjs /tmp/recordant-types
@@ -504,6 +504,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/imports.rs`, `src/http/handlers/imports.rs` | Importing up to 10,000 files at once (W15.4, D-220): what will happen and what is wrong, said before anything is sent; the Folders made; each file as an ordinary upload behind people's own; and the report of every file |
 | `src/single_sign_on.rs`, `src/http/handlers/single_sign_on.rs` | Signing in with a Google or Microsoft account in place of the password, and a company that requires one of its own organisation (W15.8, D-221) |
 | `src/facts.rs`, `src/http/handlers/facts.rs` | Facts (W14.12, D-222): what a Document says of a Contact or a Project, such as the monthly rent, on which days and on which page; recorded by people, never edited, and seen by whoever can open a Document that says it |
+| `src/usual_facts.rs` | Which Facts a Document type usually says (W14.13, D-224): a list a company admin keeps on the Document types page, from which a Document's page offers what nobody recorded yet |
 | `src/evidence.rs`, `src/evidence/` | The evidence pack of one Version (W11.5, D-214): the Original file with its SHA-256, its checks, the Document's Activity log and a draft affidavit, as a ZIP file made while it is downloaded. Its words are in the folder, for a lawyer to read |
 | `src/search.rs`, `src/search/`, `src/http/handlers/search.rs` | Search (W4.4 to W4.6, D-204): the Documents a person may open whose details, or the text of whose files, hold every word they typed, older Versions too when asked for, and what is in Trash on its page (W9.3). PostgreSQL looks the words up (`database/sql/0060_search.sql`) |
 | `src/search/watch.rs`, `src/console/search.rs` | How search does, for us (W4.7, D-205): how many searches a day, how many found nothing or were slow, and `search:measure`, every night, for how much text there is. On the staff console's Search page, beside the limits that would call for a search engine |

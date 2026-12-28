@@ -342,6 +342,28 @@ pub mod fixtures {
         Ok((id, field))
     }
 
+    /// Put `name`, a text, on the list of what Document type `type_id` usually
+    /// says (W14.13).
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn usual_fact(
+        company: Ulid,
+        type_id: Ulid,
+        name: &str,
+        several: bool,
+    ) -> laravel::Result<Ulid> {
+        let id = str::ulid();
+        db::query!(
+            "INSERT INTO document_type_facts (company_id, id, type_id, name, kind, several)
+             VALUES ({company}, {id}, {type_id}, {name}, 'text', {several})"
+        )
+        .insert()
+        .await?;
+        Ok(id)
+    }
+
     /// Create a Folder (top-level when `parent` is `None`) and return its id.
     ///
     /// # Errors
@@ -803,6 +825,7 @@ pub mod look_alike {
         versions.push(first);
         versions.push(fixtures::version(company, filed, both.id).await?);
         let (waybill, driver) = fixtures::custom_type(company, "Waybill", "Driver").await?;
+        let consignee = fixtures::usual_fact(company, waybill, "Consignee", false).await?;
         let leases = serde_json::json!({ "reference": "LEASE" });
         let filters = vec![
             fixtures::filter(company, both.id, "My leases", &leases, false).await?,
@@ -855,7 +878,7 @@ pub mod look_alike {
             grants,
             versions,
             ready_upload: ready_upload.expect("a clean upload by the shared person"),
-            document_types: vec![waybill, driver],
+            document_types: vec![waybill, driver, consignee],
             filters,
             contacts,
             projects: vec![renovation, audit],

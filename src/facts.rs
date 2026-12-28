@@ -40,6 +40,7 @@ use crate::links::To;
 use crate::reading;
 use crate::reentry::Reentered;
 use crate::trash::Category;
+use crate::usual_facts::{self, Usual};
 use crate::{abilities, exports};
 
 /// The most Facts one page shows.
@@ -87,6 +88,34 @@ pub enum Kind {
     Date,
     Amount,
     Number,
+}
+
+impl Kind {
+    const ALL: [Self; 4] = [Self::Text, Self::Date, Self::Amount, Self::Number];
+
+    /// As the database has it.
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Text => "text",
+            Self::Date => "date",
+            Self::Amount => "amount",
+            Self::Number => "number",
+        }
+    }
+
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.name() == name)
+    }
+
+    /// As the Activity log says it.
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::Text => "Text",
+            Self::Date => "Date",
+            Self::Amount => "Amount",
+            Self::Number => "Number",
+        }
+    }
 }
 
 impl Value {
@@ -307,6 +336,8 @@ pub struct OnDocument {
     pub facts: Vec<Fact>,
     /// The Official Version, from Contribute.
     pub source: Option<Official>,
+    /// What its type usually says (W14.13), for whoever can record it.
+    pub usual: Vec<Usual>,
 }
 
 /// The Version a new Fact comes from.
@@ -351,13 +382,19 @@ pub(crate) async fn of_document(
     let rows = gate
         .facts(tx, Whose::Document(document), None, false, ONE_MORE - 1)
         .await?;
+    let source = if level >= Level::Contribute {
+        official(tx, document).await?
+    } else {
+        None
+    };
     Ok(OnDocument {
         facts: facts(&rows)?,
-        source: if level >= Level::Contribute {
-            official(tx, document).await?
+        usual: if source.is_some() {
+            usual_facts::of_document(tx, gate, document).await?
         } else {
-            None
+            Vec::new()
         },
+        source,
     })
 }
 
@@ -854,6 +891,20 @@ fn says_already(earlier: &[&Fact]) -> String {
     format!("It says already: {}.", says.join("; "))
 }
 
+/// Whether the type of `document` says that several of `name` may be true at
+/// once (W14.13, D-224).
+async fn several_at_once(
+    tx: &mut Transaction<'_>,
+    gate: &Gate,
+    document: Ulid,
+    name: &str,
+) -> laravel::Result<bool> {
+    let usual = usual_facts::of_document(tx, gate, document).await?;
+    Ok(usual
+        .iter()
+        .any(|usual| usual.several && usual.name.to_lowercase() == name.to_lowercase()))
+}
+
 /// Record what a page of the Official Version of `document` says. Said
 /// already in the very same words, the page becomes one more source. When
 /// another value stands for some of the same days, the person says what
@@ -919,6 +970,7 @@ pub async fn record(
             .collect();
         let answer = match typed.earlier {
             _ if earlier.is_empty() => Earlier::Beside,
+            None if several_at_once(tx, gate, document, &said.name).await? => Earlier::Beside,
             None => invalid!(earlier => format!("{} Say what is right.", says_already(&earlier))),
             Some(answer) => answer,
         };

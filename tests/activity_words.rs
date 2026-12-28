@@ -337,6 +337,21 @@ fn what_happens_to_people_and_settings_is_one_plain_sentence() {
             json!({ "label": "Due date" }),
             "Maria deleted the field Due date of the Document type Contract",
         ),
+        (
+            "document_type.fact_added",
+            json!({ "name": "Monthly rent" }),
+            "Maria added the usual Fact Monthly rent to the Document type Contract",
+        ),
+        (
+            "document_type.fact_changed",
+            json!({ "old": { "name": "Rent" }, "new": { "name": "Monthly rent" } }),
+            "Maria changed the usual Fact Monthly rent of the Document type Contract",
+        ),
+        (
+            "document_type.fact_removed",
+            json!({ "name": "Monthly rent" }),
+            "Maria removed the usual Fact Monthly rent from the Document type Contract",
+        ),
         ("filter.saved", Value::Null, "Maria saved a filter"),
         (
             "filter.changed",
@@ -934,6 +949,21 @@ fn a_change_shows_the_old_and_new_values_each_in_words() {
         [
             changed("Label", Some("Kind"), Some("Class")),
             changed("Options", Some("A"), Some("A, B"))
+        ]
+    );
+    assert_eq!(
+        change(
+            "document_type.fact_changed",
+            json!({
+                "old": { "name": "Area", "value_kind": "Text", "unit": null, "several": false },
+                "new": { "name": "Floor area", "value_kind": "Number", "unit": "sq m", "several": true },
+            })
+        ),
+        [
+            changed("Name", Some("Area"), Some("Floor area")),
+            changed("Kind of value", Some("Text"), Some("Number")),
+            changed("Unit", None, Some("sq m")),
+            changed("Several true at once", Some("No"), Some("Yes")),
         ]
     );
     assert_eq!(

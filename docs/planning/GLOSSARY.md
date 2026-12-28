@@ -277,6 +277,10 @@ _Avoid_: Upload date, system time
 Say that a Fact should never have been recorded. It is held no more and nothing replaces it; admins and people with `export` still see that it was there.
 _Avoid_: Delete, remove, retract (on screens)
 
+**Usual Fact**:
+A Fact that Documents of one type usually say, on a list a company admin keeps: a lease says a monthly rent, an owner and a tenant. It helps people record Facts under the same names, and requires nothing (D-224).
+_Avoid_: Fact template, required Fact
+
 **Fact proposal**:
 A Fact, or a change to one, waiting for a person to approve or reject it. Nothing changes until then.
 _Avoid_: Suggestion, draft fact

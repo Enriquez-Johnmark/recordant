@@ -361,6 +361,22 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             to: To::Project,
             other: document,
         },
+        Event::TypeFactAdded {
+            document_type: document,
+            fact: document,
+            new: json!({ "name": NAME }),
+        },
+        Event::TypeFactChanged {
+            document_type: document,
+            fact: document,
+            old: json!({ "name": NAME }),
+            new: json!({ "name": TITLE }),
+        },
+        Event::TypeFactRemoved {
+            document_type: document,
+            fact: document,
+            name: NAME,
+        },
         Event::LinkTypeAdded {
             link_type: document,
             name: NAME,

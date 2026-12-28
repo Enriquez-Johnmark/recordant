@@ -4,7 +4,8 @@
 //! type or field is not found (404). No password re-entry: a type changes
 //! nobody's access. The Folder each sensitivity label suggests when filing
 //! is chosen here too (W2.6, D-157), and the one each type starts with when a
-//! file is attached to a Contact or Project (W6.4, D-180).
+//! file is attached to a Contact or Project (W6.4, D-180), and which Facts it
+//! usually says (W14.13, D-224).
 
 use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
@@ -18,6 +19,7 @@ use crate::document_types::{self, Kind};
 use crate::models::User;
 use crate::sensitivity::{self, Sensitivity};
 use crate::tenancy;
+use crate::usual_facts;
 
 #[laravel::query]
 pub struct Selection {
@@ -31,14 +33,16 @@ pub async fn index(
     Query(selection): Query<Selection>,
 ) -> laravel::Result<Page> {
     let access = abilities::require(&session, user.id, Ability::Admin).await?;
-    let (types, folders, suggestions, defaults) = tenancy::within(access.company, async |tx| {
-        let types = document_types::all(tx).await?;
-        let folders = sensitivity::choices(tx, user.id).await?;
-        let suggestions = sensitivity::suggestions(tx, &folders).await?;
-        let defaults = attaching::defaults_for_admin(tx, &folders).await?;
-        Ok((types, folders, suggestions, defaults))
-    })
-    .await?;
+    let (types, folders, suggestions, defaults, usual) =
+        tenancy::within(access.company, async |tx| {
+            let types = document_types::all(tx).await?;
+            let folders = sensitivity::choices(tx, user.id).await?;
+            let suggestions = sensitivity::suggestions(tx, &folders).await?;
+            let defaults = attaching::defaults_for_admin(tx, &folders).await?;
+            let usual = usual_facts::all(tx).await?;
+            Ok((types, folders, suggestions, defaults, usual))
+        })
+        .await?;
     // A type the company does not have is passed over, as if not asked for.
     let selected = selection
         .selected
@@ -52,6 +56,7 @@ pub async fn index(
             folders => folders,
             suggestions => suggestions,
             default_folders => defaults,
+            usual_facts => usual,
         },
     ))
 }
@@ -278,6 +283,41 @@ pub async fn reorder_fields(
     };
     document_types::reorder_fields(access.company, user.id, id, &order).await?;
     inertia::flash("status", "Fields reordered.")?;
+    Ok(to_type(id))
+}
+
+pub async fn store_fact(
+    user: Authenticated<User>,
+    session: Session,
+    Params(id): Params<Ulid>,
+    Valid(typed): Valid<usual_facts::Typed>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    usual_facts::add(access.company, user.id, id, &typed).await?;
+    inertia::flash("status", "Usual Fact added.")?;
+    Ok(to_type(id))
+}
+
+pub async fn update_fact(
+    user: Authenticated<User>,
+    session: Session,
+    Params((id, fact)): Params<(Ulid, Ulid)>,
+    Valid(typed): Valid<usual_facts::Typed>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    usual_facts::change(access.company, user.id, id, fact, &typed).await?;
+    inertia::flash("status", "Usual Fact saved.")?;
+    Ok(to_type(id))
+}
+
+pub async fn destroy_fact(
+    user: Authenticated<User>,
+    session: Session,
+    Params((id, fact)): Params<(Ulid, Ulid)>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    usual_facts::remove(access.company, user.id, id, fact).await?;
+    inertia::flash("status", "Usual Fact removed.")?;
     Ok(to_type(id))
 }
 

@@ -28,6 +28,7 @@ folder_grants         Who can open which Folder: a role or a person, and the
                       level (view, contribute, manage).
 document_types, document_type_fields
                       The types, and the details each asks for.
+document_type_facts   The Facts each type usually says.
 sensitivity_folders   The Folder suggested for each sensitivity label.
 saved_filters         Those shared with the company. A person's own are
                       theirs alone and are not here.

@@ -163,6 +163,19 @@ pub const LISTS: &[(&str, &[&str])] = &[
             "updated_at",
         ],
     ),
+    (
+        "document_type_facts",
+        &[
+            "id",
+            "type_id",
+            "name",
+            "kind",
+            "unit",
+            "several",
+            "created_at",
+            "updated_at",
+        ],
+    ),
     ("sensitivity_folders", &["sensitivity", "folder_id"]),
     (
         "saved_filters",
@@ -416,6 +429,9 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
          UNION ALL SELECT 'document_type_fields', row_to_json(x)::text, NULL FROM (
              SELECT id, type_id, preset_key, label, kind, options, position, retired_at, created_at, updated_at
              FROM document_type_fields ORDER BY type_id, position, id) x
+         UNION ALL SELECT 'document_type_facts', row_to_json(x)::text, NULL FROM (
+             SELECT id, type_id, name, kind, unit, several, created_at, updated_at
+             FROM document_type_facts ORDER BY type_id, created_at, id) x
          UNION ALL SELECT 'sensitivity_folders', row_to_json(x)::text, NULL FROM (
              SELECT sensitivity, folder_id FROM sensitivity_folders ORDER BY sensitivity) x
          UNION ALL SELECT 'saved_filters', row_to_json(x)::text, NULL FROM (

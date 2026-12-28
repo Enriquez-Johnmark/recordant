@@ -514,6 +514,24 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::ForeignIds,
         Some(Ability::Admin),
     ),
+    (
+        "POST",
+        "/document-types/{type}/facts",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/document-types/{type}/facts/{fact}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "DELETE",
+        "/document-types/{type}/facts/{fact}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
     ("GET", "/link-types", Sweep::OnlyOwn, Some(Ability::Admin)),
     (
         "POST",
@@ -1479,6 +1497,16 @@ async fn call_as(
                 .form([("label", "Taken over")])
                 .await
         }
+        (
+            "POST",
+            "/document-types/{type}/facts" | "/document-types/{type}/facts/{fact}",
+        ) => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("name", "Taken over"), ("kind", "text")])
+                .await
+        }
         ("POST", "/document-types/{type}/field-order") => {
             // Any well-formed field id: the type's own check comes first.
             app.post(uri)
@@ -2039,6 +2067,7 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'folders', (SELECT json_agg(f ORDER BY f.id) FROM folders f WHERE f.company_id = {company}),
             'types', (SELECT json_agg(t ORDER BY t.id) FROM document_types t WHERE t.company_id = {company}),
             'fields', (SELECT json_agg(f ORDER BY f.id) FROM document_type_fields f WHERE f.company_id = {company}),
+            'usual_facts', (SELECT json_agg(f ORDER BY f.id) FROM document_type_facts f WHERE f.company_id = {company}),
             'suggestions', (SELECT json_agg(s ORDER BY s.sensitivity) FROM sensitivity_folders s WHERE s.company_id = {company}),
             'type_folders', (SELECT json_agg(f ORDER BY f.type_id) FROM document_type_folders f WHERE f.company_id = {company}),
             'imports', (SELECT json_agg(i ORDER BY i.id) FROM imports i WHERE i.company_id = {company}),
@@ -2416,6 +2445,16 @@ const LEVELS: &[(&str, &str, Level)] = &[
 
 /// Routes with such an id that go by something else, and what.
 const NO_LEVEL: &[(&str, &str, &str)] = &[
+    (
+        "POST",
+        "/document-types/{type}/facts/{fact}",
+        "one on a type's list, which only admins keep (tests/usual_facts.rs)",
+    ),
+    (
+        "DELETE",
+        "/document-types/{type}/facts/{fact}",
+        "one on a type's list, which only admins keep (tests/usual_facts.rs)",
+    ),
     (
         "POST",
         "/inbox/{document}/file",

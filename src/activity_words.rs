@@ -148,6 +148,9 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("document_type.field_restored", Kind::Setup),
     ("document_type.field_deleted", Kind::Setup),
     ("document_type.fields_reordered", Kind::Setup),
+    ("document_type.fact_added", Kind::Setup),
+    ("document_type.fact_changed", Kind::Setup),
+    ("document_type.fact_removed", Kind::Setup),
     ("sensitivity.suggested_folder_changed", Kind::Setup),
     ("filter.saved", Kind::Setup),
     ("filter.changed", Kind::Setup),
@@ -799,6 +802,7 @@ fn of_setup(entry: &Telling<'_>, names: &Names) -> Said {
     let this_type = || named("Document type", text(&values["name"]).or(entry.subject));
     let of_type = || named("Document type", entry.subject);
     let field = || named("field", text(&values["label"]));
+    let usual = |name: &Value| named("usual Fact", text(name));
     let (old, new) = (&values["old"], &values["new"]);
     let link_type = |name: &Value| named("Link type", text(name));
     match entry.action {
@@ -894,6 +898,18 @@ fn of_setup(entry: &Telling<'_>, names: &Names) -> Said {
             format!("put the fields of {} in another order", of_type()),
             between("Order", list(old), list(new)),
         ),
+        "document_type.fact_added" => {
+            Said::did(format!("added {} to {}", usual(&values["name"]), of_type()))
+        }
+        "document_type.fact_changed" => Said::changing(
+            format!("changed {} of {}", usual(&new["name"]), of_type()),
+            changes(old, new, &Value::Null),
+        ),
+        "document_type.fact_removed" => Said::did(format!(
+            "removed {} from {}",
+            usual(&values["name"]),
+            of_type()
+        )),
         "sensitivity.suggested_folder_changed" => Said::did(format!(
             "changed the Folder suggested{}{}{}",
             place("for", sensitivity(&values["sensitivity"])),
@@ -1089,6 +1105,10 @@ const VALUES: &[(&str, &str, As)] = &[
     ("issue_statuses", "Issue statuses", As::List),
     ("usually_on_paper", "Usually on paper", As::Value),
     ("usually_expires", "Usually expires", As::Value),
+    // What a type usually says (W14.13).
+    ("value_kind", "Kind of value", As::Typed),
+    ("unit", "Unit", As::Typed),
+    ("several", "Several true at once", As::Value),
     // A Contact (W6.1).
     ("kind", "Kind", As::ContactKind),
     ("client", "Client", As::Value),

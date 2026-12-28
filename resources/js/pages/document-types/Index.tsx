@@ -12,6 +12,7 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'rea
 import { FieldError } from '@/components/field-error';
 import { useProjectWord } from '@/components/project-parts';
 import { TypeTabs } from '@/components/type-tabs';
+import { UsualFacts } from '@/components/usual-facts';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -20,6 +21,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { KINDS, kindLabel, moved, splitAliases, splitOptions } from '@/lib/document-types';
+import type { ListedFact } from '@/lib/facts';
 import { COMMON_STATUSES, SENSITIVITIES, sensitivityLabel } from '@/lib/sensitivity';
 import type { DocumentType, Sensitivity, Suggestion, SuggestionChoice, TypeField } from '@/types';
 
@@ -30,6 +32,8 @@ type Props = {
     suggestions: Suggestion[];
     /** By type, only for one that has it: null is a Folder this admin may not know. */
     default_folders: Record<string, string | null>;
+    /** By type, only for one that has any (W14.13). */
+    usual_facts: Record<string, ListedFact[]>;
 };
 
 /** "Nothing chosen" in a select, which cannot be blank there. */
@@ -41,7 +45,7 @@ function fieldsLine(type: DocumentType) {
     return count === 1 ? 'Filing asks for 1 field of its own, all optional.' : `Filing asks for ${count} fields of its own, all optional.`;
 }
 
-export default function Index({ document_types, selected, folders, suggestions, default_folders: defaults }: Props) {
+export default function Index({ document_types, selected, folders, suggestions, default_folders: defaults, usual_facts: usual }: Props) {
     const flash = usePage().flash as { status?: unknown } | undefined;
     const status = typeof flash?.status === 'string' ? flash.status : null;
     const offered = document_types.filter((type) => !type.retired);
@@ -95,7 +99,7 @@ export default function Index({ document_types, selected, folders, suggestions, 
                         </details>
                     )}
                 </div>
-                {current && <TypeDetail key={current.id} type={current} folders={folders} folder={defaults[current.id]} />}
+                {current && <TypeDetail key={current.id} type={current} folders={folders} folder={defaults[current.id]} usual={usual[current.id] ?? []} />}
             </div>
 
             <SuggestedFolders folders={folders} suggestions={suggestions} />
@@ -211,7 +215,7 @@ function Pill({ tone = 'neutral', children }: { tone?: 'neutral' | 'warn'; child
 
 type TypeMode = 'edit' | 'retire' | 'delete' | 'field' | null;
 
-function TypeDetail({ type, folders, folder }: { type: DocumentType; folders: SuggestionChoice[]; /** Its default Folder: not there for none, null for a hidden one. */ folder: string | null | undefined }) {
+function TypeDetail({ type, folders, folder, usual }: { type: DocumentType; folders: SuggestionChoice[]; /** Its default Folder: not there for none, null for a hidden one. */ folder: string | null | undefined; usual: ListedFact[] }) {
     const { one } = useProjectWord();
     const [mode, setMode] = useState<TypeMode>(null);
     const toggle = (next: TypeMode) => setMode((now) => (now === next ? null : next));
@@ -319,6 +323,8 @@ function TypeDetail({ type, folders, folder }: { type: DocumentType; folders: Su
                     </ol>
                 )}
             </section>
+
+            <UsualFacts type={type} facts={usual} />
         </section>
     );
 }

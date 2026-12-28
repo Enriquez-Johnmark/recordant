@@ -6,7 +6,8 @@ const crypto = require('crypto');
 // changes a choice's options, sets the type's sensitivity label, issue statuses
 // and reminders (W2.6), retires a field, retires and restores the
 // type, and deletes it once nothing uses it; a preset offers no Delete. The
-// Folder a sensitivity label suggests is chosen and cleared. A
+// Folder a sensitivity label suggests is chosen and cleared, and what the
+// type usually says is listed (W14.13). A
 // Staff member has no link and gets a 403. The page is checked on a phone
 // too.
 // Needs the web server on a fresh database with the demo seed (README); the
@@ -152,6 +153,35 @@ async function signIn(p, email) {
   await p.click('#suggested-internal'); await p.getByRole('option', { name: 'No suggestion' }).click(); await settle(p);
   check(await p.locator('#suggested-internal').textContent() === 'No suggestion', 'and then nothing again');
 
+  // 6c. What it usually says of a Contact or a Project (W14.13, D-224).
+  const usual = p.getByRole('region', { name: 'Usual Facts' });
+  const addUsual = async (name, kind, more = async () => {}) => {
+    await usual.getByRole('button', { name: 'Add usual Fact' }).click();
+    await p.getByLabel('What it is').fill(name);
+    await p.getByLabel('Kind of value').click(); await p.getByRole('option', { name: kind, exact: true }).click();
+    await more();
+    await usual.getByRole('button', { name: 'Add usual Fact' }).last().click(); await settle(p);
+  };
+  await usual.getByText('None yet.').waitFor();
+  await addUsual('Load', 'Number', async () => { await p.getByLabel('Unit (optional)').fill('kg'); });
+  await addUsual('load', 'Text');
+  await usual.getByText('This type has a Fact of that name already.').waitFor();
+  check(await p.getByLabel('What it is').evaluate((input) => input === document.activeElement), 'the name to put right has the focus');
+  await p.getByLabel('What it is').fill('Driver'); await p.getByLabel('Several can be true at once').check();
+  await shot(p, '05d-usual-fact');
+  await usual.getByRole('button', { name: 'Add usual Fact' }).last().click(); await settle(p);
+  await usual.getByText('Text · several at once').waitFor();
+  check(await usual.getByText('Number, in kg').isVisible(), 'both are listed, with what each holds');
+  await usual.getByRole('button', { name: 'Edit Load' }).click();
+  await p.getByLabel('Unit (optional)').fill('tonnes');
+  await usual.getByRole('button', { name: 'Save', exact: true }).click();
+  await usual.getByText('Number, in tonnes').waitFor();
+  await usual.getByRole('button', { name: 'Remove Driver' }).click();
+  await usual.getByRole('button', { name: 'Remove', exact: true }).click();
+  await usual.getByRole('button', { name: 'Edit Driver' }).waitFor({ state: 'detached' });
+  check((await status(p)).includes('Usual Fact removed.'), 'one is taken off the list');
+  await shot(p, '05e-usual-facts');
+
   // 7. Nothing uses it, so it can be deleted.
   await p.getByRole('button', { name: 'Delete', exact: true }).click();
   await p.getByRole('button', { name: 'Delete type' }).click();
@@ -159,7 +189,7 @@ async function signIn(p, email) {
   check((await status(p)).includes('Document type deleted.'), 'the unused type is deleted');
   const logged = sql(`SELECT string_agg(action, ',' ORDER BY id) FROM activity_log WHERE company_id = '${company}' AND subject_type = 'document_type'`);
   console.log('logged:', logged);
-  check(logged.split(',').length === 10, 'every change is in the Activity log');
+  check(logged.split(',').length === 14, 'every change is in the Activity log');
 
   // 8. On a phone.
   await p.setViewportSize({ width: 390, height: 844 });

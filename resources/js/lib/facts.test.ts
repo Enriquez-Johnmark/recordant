@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { closedLine, type Fact, factsUrl, newFact, onlyLink, pageLine, periodLine, typedOf, valueLine } from './facts.ts';
+import { asUsual, closedLine, type Fact, factsUrl, newFact, notRecorded, onlyLink, pageLine, periodLine, typedOf, usualLine, valueLine } from './facts.ts';
 import type { DocumentLink } from './links.ts';
 
 const link = (record_id: string, more: Partial<DocumentLink> = {}): DocumentLink => ({ id: `l${record_id}`, link_type: 'About', to: 'contact', record_id, name: record_id, code: null, deleted_at: null, ...more });
@@ -51,4 +51,17 @@ test('each has its page and its address', () => {
     assert.equal(pageLine({ page: 3, number: 2 }), 'Page 3 of v2');
     assert.equal(factsUrl({ to: 'contact', id: '1' }), '/contacts/1/facts');
     assert.equal(factsUrl({ to: 'project', id: '1' }), '/projects/1/facts');
+});
+
+test('what the type usually says is offered until it is recorded', () => {
+    const rent = { name: 'Monthly rent', kind: 'amount', unit: null, several: false } as const;
+    const area = { name: 'Area', kind: 'number', unit: 'sq m', several: true } as const;
+    const usual = [rent, area];
+    const recorded = { name: 'MONTHLY rent' } as Fact;
+    assert.deepEqual(notRecorded({ usual, facts: [recorded] }), [area]);
+    assert.deepEqual(notRecorded({ usual, facts: [] }), usual);
+    assert.deepEqual(asUsual(rent), { name: 'Monthly rent', kind: 'amount', unit: '', value: '' });
+    assert.equal(asUsual(area).unit, 'sq m');
+    assert.equal(usualLine(rent), 'Amount');
+    assert.equal(usualLine(area), 'Number, in sq m · several at once');
 });

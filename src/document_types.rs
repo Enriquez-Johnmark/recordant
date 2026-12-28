@@ -635,7 +635,7 @@ pub fn field_settings(
 
 /// The type `id` of the company of `tx`, with all its fields; 404 when the
 /// company has no such type.
-async fn one(tx: &mut Transaction<'_>, id: Ulid) -> laravel::Result<DocumentType> {
+pub(crate) async fn one(tx: &mut Transaction<'_>, id: Ulid) -> laravel::Result<DocumentType> {
     // Held for the change, against a Document being given this type (D-176).
     db::query!(
         tx,
