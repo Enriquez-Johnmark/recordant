@@ -259,7 +259,7 @@ BEGIN
     INSERT INTO document_requests (company_id, id, contact_id, document_type_id, needed, asked_of, asked_by, asked_at, due_on,
                                    state, ended_at, ended_by, document_id)
     SELECT company, pg_temp.made('RQ', base + n), pg_temp.made('CN', base + CASE WHEN n <= 10 THEN 5 ELSE 1 + pg_temp.one_of(n, contacts) END),
-           d.document_type_id, CASE WHEN n <= 100 THEN 'The one of Ana Cruz, page ' || n END, first_user + 1 + mod(n, 2), first_user + 2 - mod(n, 2),
+           d.document_type_id, CASE WHEN n <= 100 THEN 'The one of Ana Cruz, page ' || n END, first_user + 1 + 3 * mod(n, 2), first_user + 4 - 3 * mod(n, 2),
            now() - interval '1 day' - mod(n, 700) * interval '1 day', CASE WHEN n <= 100 THEN current_date + mod(n, 30) END,
            CASE WHEN n <= 100 THEN 'open' ELSE 'filled' END, CASE WHEN n > 100 THEN now() - mod(n, 700) * interval '1 day' END,
            CASE WHEN n > 100 THEN first_user + 1 END, CASE WHEN n > 100 THEN d.id END

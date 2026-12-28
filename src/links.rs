@@ -191,7 +191,8 @@ pub struct ItsDocuments {
 
 /// The Documents linked to `record` that the person of `gate` can open,
 /// newest first, narrowed to `document_type` when there are any of it.
-/// `seen` is every Folder they can open.
+/// `seen` is every Folder they can open; of the types of `checklist` it says
+/// how they stand.
 ///
 /// # Errors
 ///
@@ -200,11 +201,11 @@ pub async fn documents(
     tx: &mut Transaction<'_>,
     gate: &Gate,
     record: (To, Ulid),
-    seen: &[Seen],
+    (seen, checklist): (&[Seen], &[Ulid]),
     document_type: Option<Ulid>,
     page: i64,
 ) -> laravel::Result<ItsDocuments> {
-    let types = gate.linked_types(tx, record).await?;
+    let types = gate.linked_types(tx, record, checklist).await?;
     let document_type = document_type.filter(|id| types.iter().any(|one| one.id == *id));
     let total: i64 = types
         .iter()

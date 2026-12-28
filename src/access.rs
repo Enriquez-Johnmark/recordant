@@ -295,65 +295,51 @@ impl Gate {
     /// The Documents linked to a Contact or a Project that the person can
     /// open, by type, with how many each type has (W6.4, D-180). One they
     /// cannot open is left out inside the query, so no number tells of it.
+    ///
+    /// For the types of `checklist` it says how each stands too (W10.3,
+    /// D-231): in the same query, because one more reads every Document of a
+    /// Contact with a few thousand once more (Q5).
     pub(crate) async fn linked_types(
         &self,
         tx: &mut Transaction<'_>,
         (to, record): (To, Ulid),
+        checklist: &[Ulid],
     ) -> laravel::Result<Vec<LinkedType>> {
-        let user = self.user;
+        let (user, today) = (self.user, details::today()?);
+        let checklist = activity::listed(checklist);
         let (contact, project) = to.either(merges::one_subject(tx, (to, record)).await?);
         db::query!(
             tx,
-            "WITH a AS MATERIALIZED (SELECT folder_id FROM folder_access({user}))
-             SELECT t.id, t.name, count(*) AS documents
-             FROM (SELECT DISTINCT l.document_id FROM document_links l
-                   WHERE l.contact_id = ANY (string_to_array({contact}, ',')) OR l.project_id = ANY (string_to_array({project}, ','))) l
-             -- One at a time by its key: a join reads every Document of the
-             -- company for a Contact with a few thousand (Q5, D-174).
-             CROSS JOIN LATERAL (
-                 SELECT d.company_id, d.folder_id, d.document_type_id FROM documents d
-                 WHERE d.id = l.document_id AND d.trashed_at IS NULL
-                 LIMIT 1
-             ) d
-             JOIN a ON a.folder_id = d.folder_id
-             JOIN document_types t ON t.company_id = d.company_id AND t.id = d.document_type_id
-             GROUP BY t.id, t.name
+            "WITH a AS MATERIALIZED (SELECT folder_id FROM folder_access({user})),
+             -- Put together before the person's Folders are joined, or each
+             -- Document goes through all of those (Q5).
+             d AS MATERIALIZED (
+                 SELECT d.* FROM (
+                     SELECT DISTINCT l.document_id FROM document_links l
+                     WHERE l.contact_id = ANY (string_to_array({contact}, ',')) OR l.project_id = ANY (string_to_array({project}, ','))) l
+                 -- One at a time by its key: a join reads every Document of the
+                 -- company for a Contact with a few thousand (Q5, D-174).
+                 CROSS JOIN LATERAL (
+                     SELECT d.company_id, d.id, d.folder_id, d.document_type_id, d.expiry_date FROM documents d
+                     WHERE d.id = l.document_id AND d.trashed_at IS NULL
+                     LIMIT 1
+                 ) d
+             )
+             SELECT t.id, t.name, k.documents, k.standing
+             FROM (
+                 SELECT d.document_type_id, count(*) AS documents,
+                        bool_or(d.expiry_date IS NULL OR d.expiry_date >= {today}) FILTER (
+                            WHERE d.document_type_id = ANY (string_to_array({checklist}, ','))
+                              AND EXISTS (SELECT 1 FROM version_states s
+                                          WHERE s.company_id = d.company_id AND s.document_id = d.id
+                                            AND s.state = 'official')) AS standing
+                 FROM d JOIN a ON a.folder_id = d.folder_id
+                 GROUP BY d.document_type_id
+             ) k
+             JOIN document_types t ON t.id = k.document_type_id
              ORDER BY lower(t.name), t.id"
         )
         .select_as::<LinkedType>()
-        .await
-    }
-
-    /// The types of those Documents that have an Official Version, and
-    /// whether one of each has not expired: what a checklist counts as there
-    /// (W10.3, D-231).
-    pub(crate) async fn standing_types(
-        &self,
-        tx: &mut Transaction<'_>,
-        (to, record): (To, Ulid),
-    ) -> laravel::Result<Vec<StandingType>> {
-        let user = self.user;
-        let (contact, project) = to.either(merges::one_subject(tx, (to, record)).await?);
-        let today = details::today()?;
-        db::query!(
-            tx,
-            "WITH a AS MATERIALIZED (SELECT folder_id FROM folder_access({user}))
-             SELECT d.document_type_id AS id, bool_or(d.expiry_date IS NULL OR d.expiry_date >= {today}) AS current
-             FROM (SELECT DISTINCT l.document_id FROM document_links l
-                   WHERE l.contact_id = ANY (string_to_array({contact}, ',')) OR l.project_id = ANY (string_to_array({project}, ','))) l
-             -- By its key, as when counting.
-             CROSS JOIN LATERAL (
-                 SELECT d.company_id, d.id, d.folder_id, d.document_type_id, d.expiry_date FROM documents d
-                 WHERE d.id = l.document_id AND d.trashed_at IS NULL
-                 LIMIT 1
-             ) d
-             JOIN a ON a.folder_id = d.folder_id
-             WHERE EXISTS (SELECT 1 FROM version_states s
-                           WHERE s.company_id = d.company_id AND s.document_id = d.id
-                             AND s.state = 'official')
-             GROUP BY d.document_type_id"
-        )
-        .select_as::<StandingType>()
         .await
     }
 
@@ -375,14 +361,19 @@ impl Gate {
         db::query!(
             tx,
             "WITH a AS MATERIALIZED (SELECT folder_id, level_rank FROM folder_access({user})),
-             p AS MATERIALIZED (
-                 SELECT d.*, k.day, a.level_rank
-                 FROM (SELECT DISTINCT l.document_id FROM document_links l
-                       WHERE l.contact_id = ANY (string_to_array({contact}, ',')) OR l.project_id = ANY (string_to_array({project}, ','))) l
-                 -- By its key, as when counting.
+             -- By its key, and before the Folders, as when counting.
+             its AS MATERIALIZED (
+                 SELECT d.* FROM (
+                     SELECT DISTINCT l.document_id FROM document_links l
+                     WHERE l.contact_id = ANY (string_to_array({contact}, ',')) OR l.project_id = ANY (string_to_array({project}, ','))) l
                  CROSS JOIN LATERAL (
-                     SELECT d.* FROM documents d WHERE d.id = l.document_id AND d.trashed_at IS NULL LIMIT 1
+                     SELECT d.company_id, d.id, d.title, d.reference, d.folder_id, d.document_type_id, d.document_date,
+                            d.expiry_date, d.filed_at, d.created_at
+                     FROM documents d WHERE d.id = l.document_id AND d.trashed_at IS NULL LIMIT 1
                  ) d
+             ), p AS MATERIALIZED (
+                 SELECT d.*, k.day, a.level_rank
+                 FROM its d
                  JOIN a ON a.folder_id = d.folder_id
                  CROSS JOIN LATERAL (
                      SELECT coalesce(d.document_date, (coalesce(d.filed_at, d.created_at) AT TIME ZONE 'Asia/Manila')::date) AS day
@@ -747,14 +738,6 @@ pub(crate) struct FactRow {
     pub stands: bool,
 }
 
-/// A type with an Official Document on a Contact's or a Project's page.
-#[derive(Clone, Debug, PartialEq, Eq, db::FromRow)]
-pub(crate) struct StandingType {
-    pub id: Ulid,
-    /// Whether one of them has not expired.
-    pub current: bool,
-}
-
 /// How many Documents of a type are linked to a Contact or Project, for one
 /// person, as [`Gate::linked_types`] gives it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, db::FromRow)]
@@ -762,6 +745,10 @@ pub struct LinkedType {
     pub id: Ulid,
     pub name: String,
     pub documents: i64,
+    /// Of a type on its checklist (W10.3): whether an Official one has not
+    /// expired. None when there is no Official one, or it is not asked.
+    #[serde(skip)]
+    pub standing: Option<bool>,
 }
 
 /// A Document linked to a Contact or Project, as [`Gate::linked`] gives it.
@@ -1343,7 +1330,7 @@ pub(crate) async fn waiting_in_inbox(
 
 /// The Contacts and Projects whose checklist is not complete with what
 /// `user` can open, by name, as each one's own page counts it
-/// ([`Gate::standing_types`]): `most` of them after the first `skip`
+/// ([`Gate::linked_types`]): `most` of them after the first `skip`
 /// (W10.7, D-232).
 ///
 /// # Errors
@@ -1379,16 +1366,19 @@ pub(crate) async fn incomplete(
              FROM had h JOIN projects p ON p.id = h.record AND p.deleted_at IS NULL
          ), wanted AS MATERIALIZED (
              SELECT one.record, one.id FROM one WHERE one.record IN (SELECT record FROM named)
+         -- Joined whole: one at a time costs more for half the Documents (Q5).
+         ), official AS MATERIALIZED (
+             SELECT document_id FROM version_states WHERE state = 'official'
          ), there AS MATERIALIZED (
              SELECT l.record, d.document_type_id, bool_or(d.expiry_date IS NULL OR d.expiry_date >= {today}) AS current
              -- A Contact's and a Project's apart: PostgreSQL cannot tell how
              -- many there are of coalesce(contact_id, project_id) (Q5).
              FROM (SELECT o.record, k.document_id FROM wanted o JOIN document_links k ON k.contact_id = o.id
-                   UNION
+                   UNION ALL
                    SELECT o.record, k.document_id FROM wanted o JOIN document_links k ON k.project_id = o.id) l
              JOIN documents d ON d.id = l.document_id AND d.trashed_at IS NULL
              JOIN a ON a.folder_id = d.folder_id
-             JOIN version_states s ON s.company_id = d.company_id AND s.document_id = d.id AND s.state = 'official'
+             JOIN official s ON s.document_id = d.id
              GROUP BY l.record, d.document_type_id
          )
          SELECT n.record, n.project, n.name, c.name AS checklist, count(*) AS types,

@@ -130,7 +130,7 @@ const readers = {
     ['/personal-data', '"found":{"documents":[{', { names: 'scan-20\nSantos Supply 6' }],
     ['/personal-data', '"more_documents":true', { names: EVERYWHERE.text }],
   ],
-  'person4@large.test': everyone(shared, sharedDocument, Number(sharedDocument.slice(-9))).filter(([address]) => address !== '/inbox' && !address.includes('page=3')),
+  'person4@large.test': everyone(shared, sharedDocument, Number(sharedDocument.slice(-9))).filter(([address]) => !['/inbox', '/reports?report=inbox'].includes(address) && !address.includes('page=3')),
 };
 
 /** The plans PostgreSQL has written since the last call. */

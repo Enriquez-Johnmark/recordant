@@ -3,7 +3,7 @@
 //! or a Project gives it one.
 //!
 //! What is missing is worked out for the reader alone, by
-//! [`Gate::standing_types`]: a type is there when a Document of it is linked,
+//! [`Gate::linked_types`]: a type is there when a Document of it is linked,
 //! they can open it, and it has an Official Version and has not expired. The
 //! page says that only Documents they can open count, to everyone alike, so
 //! it never tells of another (D-056).
@@ -16,7 +16,7 @@ use laravel::validation::{InvalidInput, invalid};
 use serde::Serialize;
 
 use crate::abilities::Abilities;
-use crate::access::Gate;
+use crate::access::LinkedType;
 use crate::activity::{self, Event};
 use crate::links::To;
 use crate::{contacts, document_types, forms, merges, requests, tenancy};
@@ -143,15 +143,33 @@ pub struct Offered {
     pub name: String,
 }
 
-/// The checklist of `record`, and how each of its types stands for the
-/// person of `gate`.
+impl OnRecord {
+    /// The types to ask about ([`Self::stands`]).
+    pub(crate) fn asks(&self) -> Vec<Ulid> {
+        self.types.iter().map(|one| one.document_type.id).collect()
+    }
+
+    /// Say how each type stands, from what the reader can open of it.
+    pub(crate) fn stands(&mut self, linked: &[LinkedType]) {
+        for one in &mut self.types {
+            let found = linked.iter().find(|it| it.id == one.document_type.id);
+            one.standing = match found.and_then(|it| it.standing) {
+                Some(true) => Standing::There,
+                Some(false) => Standing::Expired,
+                None => Standing::Missing,
+            };
+        }
+    }
+}
+
+/// The checklist of `record`, with every type missing until
+/// [`OnRecord::stands`] is told what is there.
 ///
 /// # Errors
 ///
 /// Returns the database's error.
 pub async fn on_record(
     tx: &mut Transaction<'_>,
-    gate: &Gate,
     (to, record): (To, Ulid),
     can_change: bool,
 ) -> laravel::Result<OnRecord> {
@@ -170,21 +188,15 @@ pub async fn on_record(
     .scalar()
     .await?;
     let list = lists.iter().find(|list| Some(list.id) == chosen);
-    let mut types = Vec::new();
-    if let Some(list) = list {
-        let standing = gate.standing_types(tx, (to, record)).await?;
-        for document_type in &list.types {
-            let found = standing.iter().find(|one| one.id == document_type.id);
-            types.push(Required {
-                document_type: document_type.clone(),
-                standing: match found {
-                    Some(one) if one.current => Standing::There,
-                    Some(_) => Standing::Expired,
-                    None => Standing::Missing,
-                },
-            });
-        }
-    }
+    let types = list
+        .map(|list| &list.types[..])
+        .unwrap_or_default()
+        .iter()
+        .map(|document_type| Required {
+            document_type: document_type.clone(),
+            standing: Standing::Missing,
+        })
+        .collect();
     Ok(OnRecord {
         chosen,
         name: list.map(|list| list.name.clone()),

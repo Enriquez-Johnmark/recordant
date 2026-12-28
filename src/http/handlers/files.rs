@@ -91,14 +91,18 @@ impl Files {
         (document_type, page): (Option<Ulid>, i64),
     ) -> laravel::Result<Self> {
         let mut seen = access::folders(tx, user, Level::View).await?;
-        let documents = links::documents(tx, gate, record, &seen, document_type, page).await?;
+        let files_somewhere = seen.iter().any(|folder| folder.level >= Level::Contribute);
+        let can_change = files_somewhere || abilities.has(Ability::Admin);
+        let mut checklist = checklists::on_record(tx, record, can_change).await?;
+        let asked = (&seen[..], &checklist.asks()[..]);
+        let documents = links::documents(tx, gate, record, asked, document_type, page).await?;
+        checklist.stands(&documents.types);
         let arriving = inbox::on_the_way(tx, user, record).await?;
         seen.retain(|folder| folder.level >= Level::Contribute);
         let mut attach = Attach::of(tx, seen).await?;
         if let Some(attach) = &mut attach {
             attach.link_types.retain(|one| one.is_for(record.0));
         }
-        let can_change = attach.is_some() || abilities.has(Ability::Admin);
         let requests = if can_change {
             Some(requests::on_record(tx, (user, abilities), record).await?)
         } else {
@@ -109,7 +113,7 @@ impl Files {
             attach,
             arriving,
             requests,
-            checklist: checklists::on_record(tx, gate, record, can_change).await?,
+            checklist,
         })
     }
 }
