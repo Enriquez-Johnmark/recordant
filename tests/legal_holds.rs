@@ -170,6 +170,27 @@ async fn link(
     Ok(())
 }
 
+/// Each hold in the way is named, so that an admin knows all there is to
+/// release.
+#[laravel::test]
+async fn every_hold_in_the_way_is_named(app: Application) -> laravel::Result<()> {
+    let _queue = queue::fake();
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    let lease = filed(a, office.contracts, "Lease", maria).await?;
+    trash_document(a, lease, maria).await?;
+    for name in ["Audit", "Boundary", "Cruz case"] {
+        fixtures::hold(a, name, "document", lease, maria).await?;
+    }
+    delete(&app, &office, &format!("documents/{lease}"), "clean_up")
+        .await
+        .assert_invalid_messages(&[(
+            "hold",
+            "This is on the legal holds “Audit”, “Boundary” and “Cruz case”, so it can’t be deleted until those are released.",
+        )]);
+    Ok(())
+}
+
 #[laravel::test]
 async fn nobody_deletes_what_is_on_hold(app: Application) -> laravel::Result<()> {
     let _queue = queue::fake();
@@ -585,6 +606,25 @@ async fn the_page_names_only_what_the_admin_can_open(app: Application) -> larave
                 { "what": "folder", "id": closed, "name": "Cases › Closed" },
             ]))
         )
+    );
+    // Everything else on it is named too: a Document by its title.
+    let ang = fixtures::contact(a, "Ang Realty", None, maria.id).await?;
+    let unit = fixtures::project(a, "Unit 3B", None, None, maria.id).await?;
+    for (what, id) in [
+        (holds::What::Document, open),
+        (holds::What::Contact, ang),
+        (holds::What::Project, unit),
+    ] {
+        holds::extend(a, maria.id, hold, (what, Some(&id.to_string()))).await?;
+    }
+    let items = read(maria).await.1.expect("what is on it");
+    assert_eq!(
+        items.as_array().map(|items| items[2..].to_vec()),
+        Some(vec![
+            json!({ "what": "document", "id": open, "name": "Open" }),
+            json!({ "what": "contact", "id": ang, "name": "Ang Realty" }),
+            json!({ "what": "project", "id": unit, "name": "Unit 3B" }),
+        ])
     );
     // Nothing of it for a Document that is not theirs to open.
     let b = &office.pair.b;
