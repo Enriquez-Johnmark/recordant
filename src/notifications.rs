@@ -511,19 +511,23 @@ async fn send_in(company: Ulid, when: &str) -> laravel::Result<()> {
 /// It says how many there are of each kind, and names nobody and nothing: an
 /// inbox is not ours, and keeps what someone may no longer open.
 fn email(name: &str, company: &str, kinds: &[Kind]) -> NewNotifications {
-    let lines = Kind::ALL
+    NewNotifications {
+        name: name.to_owned(),
+        company: company.to_owned(),
+        lines: lines(kinds),
+        url: format!("{}/notifications", laravel::config().app.url),
+    }
+}
+
+/// How many there are of each kind, in the order an email lists them.
+fn lines(kinds: &[Kind]) -> Vec<String> {
+    Kind::ALL
         .into_iter()
         .filter_map(|kind| {
             let many = kinds.iter().filter(|one| **one == kind).count();
             (many > 0).then(|| kind.many(many))
         })
-        .collect();
-    NewNotifications {
-        name: name.to_owned(),
-        company: company.to_owned(),
-        lines,
-        url: format!("{}/notifications", laravel::config().app.url),
-    }
+        .collect()
 }
 
 /// Remove what `company` kept for longer than it is shown.
@@ -541,4 +545,47 @@ pub async fn forget_old(company: Ulid) -> laravel::Result<u64> {
         .await
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Kind, lines};
+
+    #[test]
+    fn an_email_says_how_many_of_what_and_nothing_else() {
+        assert_eq!(
+            lines(&Kind::ALL),
+            [
+                "You are asked for 1 Document",
+                "1 Document you are asked for is due",
+                "1 Document you asked for was filed",
+                "You were mentioned in 1 comment",
+                "There is 1 new comment",
+                "1 Document is expiring",
+                "1 Document is due for review",
+                "1 Document you sent was filed",
+                "1 Version was added",
+                "1 Version was marked Official",
+                "1 Version was withdrawn",
+            ]
+        );
+        let twice = [Kind::ALL, Kind::ALL].concat();
+        assert_eq!(
+            lines(&twice),
+            [
+                "You are asked for 2 Documents",
+                "2 Documents you are asked for are due",
+                "2 Documents you asked for were filed",
+                "You were mentioned in 2 comments",
+                "There are 2 new comments",
+                "2 Documents are expiring",
+                "2 Documents are due for review",
+                "2 Documents you sent were filed",
+                "2 Versions were added",
+                "2 Versions were marked Official",
+                "2 Versions were withdrawn",
+            ]
+        );
+        assert!(lines(&[]).is_empty());
+    }
 }

@@ -97,17 +97,24 @@ async fn fit(
 ///
 /// Returns a form error for what does not fit, or the database's error.
 pub async fn check(tx: &mut Transaction<'_>, user: i64, place: &Place) -> laravel::Result<()> {
-    match fit(tx, user, place).await? {
+    fitted(tx, user, place).await.map(|_| ())
+}
+
+/// [`fit`], with what does not fit as the form error it is told as, and a
+/// request the file is not for refused too.
+async fn fitted(tx: &mut Transaction<'_>, user: i64, place: &Place) -> laravel::Result<Fit> {
+    let fit = match fit(tx, user, place).await? {
+        Ok(fit) => fit,
         Err((field, message)) => {
             let mut errors = InvalidInput::new();
             errors.add(field.to_owned(), message.to_owned());
-            Err(errors.into())
+            return Err(errors.into());
         }
-        Ok(fit) => match place.request {
-            Some(request) => fits_request(tx, request, &fit, place).await,
-            None => Ok(()),
-        },
+    };
+    if let Some(request) = place.request {
+        fits_request(tx, request, &fit, place).await?;
     }
+    Ok(fit)
 }
 
 /// Refuse a file that `request` does not ask for.
@@ -141,17 +148,7 @@ pub async fn keep(
     upload: Ulid,
     place: &Place,
 ) -> laravel::Result<()> {
-    let fit = match fit(tx, user, place).await? {
-        Ok(fit) => fit,
-        Err((field, message)) => {
-            let mut errors = InvalidInput::new();
-            errors.add(field.to_owned(), message.to_owned());
-            return Err(errors.into());
-        }
-    };
-    if let Some(request) = place.request {
-        fits_request(tx, request, &fit, place).await?;
-    }
+    let fit = fitted(tx, user, place).await?;
     let (link_type, record) = fit.link.unzip();
     let (contact, project) = match (&place.link, record) {
         (Some(link), Some(record)) => link.to.either(record),
