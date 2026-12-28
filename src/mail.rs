@@ -111,6 +111,19 @@ pub struct ExportOver {
     pub url: String,
 }
 
+/// Sent to someone with news of Documents they took part in, when they chose
+/// to have it by email (W10.5, D-228). It names nobody and nothing: see
+/// `notifications::email`.
+#[derive(Debug, Mailable)]
+#[mail(subject = "New notifications in Recordant")]
+pub struct NewNotifications {
+    pub name: String,
+    pub company: String,
+    /// So many of each kind.
+    pub lines: Vec<String>,
+    pub url: String,
+}
+
 /// Sent to someone whose two-step sign-in a company admin reset (W7.1,
 /// D-165), so one nobody asked for does not go unnoticed.
 #[derive(Mailable)]

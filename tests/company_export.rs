@@ -552,6 +552,9 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     // Files refused or still being checked, and where a file was sent.
     ("uploads", &["*"]),
     ("upload_attachments", &["*"]),
+    // Who was told what, for 90 days; what happened is in the Activity log
+    // (W10.5).
+    ("notifications", &["*"]),
     // The reports of imports, for whoever made them, for 90 days (W15.4). What
     // came in is in the lists.
     ("imports", &["*"]),
@@ -617,7 +620,8 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     // Which filters are private: none of those is here (D-160).
     ("saved_filters", &["private_to"]),
     // Where a person works in another tab.
-    ("memberships", &["last_used_at"]),
+    // How each person uses the app.
+    ("memberships", &["last_used_at", "notification_emails"]),
 ];
 
 /// A table's columns that go by another name in a list, or that a list

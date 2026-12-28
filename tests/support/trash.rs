@@ -73,6 +73,7 @@ pub async fn whole(document: Ulid) -> laravel::Result<String> {
 pub async fn left_of(document: Ulid, versions: &[Ulid]) -> laravel::Result<i64> {
     let left: Option<i64> = db::query!(
         "SELECT (SELECT count(*) FROM documents WHERE id = {document})
+              + (SELECT count(*) FROM notifications WHERE document_id = {document})
               + (SELECT count(*) FROM uploads WHERE document_id = {document})
               + (SELECT count(*) FROM versions WHERE id IN ({...versions}))
               + (SELECT count(*) FROM version_states WHERE version_id IN ({...versions}))

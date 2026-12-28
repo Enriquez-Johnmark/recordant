@@ -1,0 +1,366 @@
+//! Notifications (W10.5, D-228): what others did with the Documents a person
+//! took part in, which is having sent one or a Version of it, or filed it.
+//!
+//! [`tell`] is called by the Activity log's writer for every entry, so an
+//! event people are told of is told wherever it happens. A row keeps who is
+//! told of what, and no title or name: whether they may open the Document is
+//! asked each time, by [`access::notifications`], for the page, for its
+//! number in the sidebar and for the emails alike.
+
+use laravel::db::{self, Transaction};
+use laravel::mail;
+use laravel::prelude::*;
+use laravel::str::{self, Ulid};
+use serde::{Deserialize, Serialize};
+
+use crate::access;
+use crate::activity::{self, Event};
+use crate::activity_words::Who;
+use crate::mail::NewNotifications;
+use crate::tenancy;
+
+/// How many the page shows and the sidebar counts.
+const SHOWN: i64 = 100;
+
+/// How many an email counts before it says "or more".
+const COUNTED: i64 = 1000;
+
+/// How many days they are kept.
+const KEPT_DAYS: i32 = 90;
+
+/// What someone is told of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Filed,
+    VersionAdded,
+    VersionOfficial,
+    VersionWithdrawn,
+}
+
+impl Kind {
+    const ALL: [Self; 4] = [
+        Self::Filed,
+        Self::VersionAdded,
+        Self::VersionOfficial,
+        Self::VersionWithdrawn,
+    ];
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Filed => "filed",
+            Self::VersionAdded => "version_added",
+            Self::VersionOfficial => "version_official",
+            Self::VersionWithdrawn => "version_withdrawn",
+        }
+    }
+
+    /// So many of them, as an email says it.
+    fn many(self, many: usize) -> String {
+        match (self, many) {
+            (Self::Filed, 1) => "1 Document you sent was filed".to_owned(),
+            (Self::Filed, _) => format!("{many} Documents you sent were filed"),
+            (Self::VersionAdded, 1) => "1 Version was added".to_owned(),
+            (Self::VersionAdded, _) => format!("{many} Versions were added"),
+            (Self::VersionOfficial, 1) => "1 Version was marked Official".to_owned(),
+            (Self::VersionOfficial, _) => format!("{many} Versions were marked Official"),
+            (Self::VersionWithdrawn, 1) => "1 Version was withdrawn".to_owned(),
+            (Self::VersionWithdrawn, _) => format!("{many} Versions were withdrawn"),
+        }
+    }
+}
+
+/// When someone has them by email.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Emails {
+    /// Within a minute or so.
+    AtOnce,
+    Daily,
+    Never,
+}
+
+impl Emails {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::AtOnce => "at_once",
+            Self::Daily => "daily",
+            Self::Never => "never",
+        }
+    }
+}
+
+/// Tell whoever took part in the Document of `event`, but for `actor`, when
+/// it is one that people are told of.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn tell(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    actor: Option<i64>,
+    event: &Event<'_>,
+) -> laravel::Result<()> {
+    let (kind, document, version) = match event {
+        Event::DocumentFiled { document, .. } => (Kind::Filed, Some(*document), None),
+        Event::VersionAdded { version, .. } => (Kind::VersionAdded, None, Some(*version)),
+        Event::VersionMarkedOfficial { version, .. } => {
+            (Kind::VersionOfficial, None, Some(*version))
+        }
+        Event::VersionWithdrawn { version, .. } => (Kind::VersionWithdrawn, None, Some(*version)),
+        _ => return Ok(()),
+    };
+    let kind = kind.name();
+    for (document, person) in access::took_part(tx, document, version, actor).await? {
+        let id = str::ulid();
+        db::query!(
+            tx,
+            "INSERT INTO notifications (company_id, id, user_id, kind, document_id, version_id, actor_id)
+             VALUES ({company}, {id}, {person}, {kind}, {document}, {version}, {actor})"
+        )
+        .insert()
+        .await?;
+    }
+    Ok(())
+}
+
+/// Which of a person's notifications.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Which {
+    All,
+    Unread,
+    /// Unread, and in no email yet.
+    ToSend,
+}
+
+/// One as the page shows it.
+#[derive(Debug, Serialize)]
+pub struct Notification {
+    pub id: Ulid,
+    pub kind: Kind,
+    pub by: Who,
+    pub document: Ulid,
+    pub title: String,
+    /// The number of the Version it is about.
+    pub number: Option<i32>,
+    pub at: String,
+    /// Not shown before.
+    pub new: bool,
+}
+
+/// What `user` can be told of now, newest first, which is then read; and when
+/// they have it by email.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn read(company: Ulid, user: i64) -> laravel::Result<(Vec<Notification>, Emails)> {
+    tenancy::within(company, async |tx| {
+        let shown = access::notifications(tx, user, Which::All, SHOWN).await?;
+        // Those they may not know of stay unread, for the day they may.
+        let new: Vec<Ulid> = shown
+            .iter()
+            .filter(|one| one.new)
+            .map(|one| one.id)
+            .collect();
+        if !new.is_empty() {
+            take_turns(tx, user).await?;
+            let new = activity::listed(&new);
+            db::query!(
+                tx,
+                "UPDATE notifications SET read_at = now()
+                 WHERE id = ANY (string_to_array({new}, ',')) AND read_at IS NULL"
+            )
+            .update()
+            .await?;
+        }
+        let emails: Option<Emails> = db::query!(
+            tx,
+            "SELECT notification_emails FROM memberships
+             WHERE user_id = {user} AND deactivated_at IS NULL"
+        )
+        .scalar()
+        .await?;
+        let emails = emails.ok_or_else(|| laravel::Error::msg("no such member"))?;
+        Ok((shown, emails))
+    })
+    .await
+}
+
+/// How many `user` has not read, up to [`SHOWN`]: only of what they can open.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn unread(tx: &mut Transaction<'_>, user: i64) -> laravel::Result<usize> {
+    // On every page, and mostly there is none.
+    let any: Option<bool> = db::query!(
+        tx,
+        "SELECT EXISTS (SELECT 1 FROM notifications WHERE user_id = {user} AND read_at IS NULL)"
+    )
+    .scalar()
+    .await?;
+    if any != Some(true) {
+        return Ok(0);
+    }
+    Ok(access::notifications(tx, user, Which::Unread, SHOWN)
+        .await?
+        .len())
+}
+
+/// Have `user` get emails as `when` says from now on. What waited to be sent
+/// is in no email any more, or "never" and back would bring old news.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn send_when(company: Ulid, user: i64, when: Emails) -> laravel::Result<()> {
+    let when = when.name();
+    tenancy::within(company, async |tx| {
+        let changed = db::query!(
+            tx,
+            "UPDATE memberships SET notification_emails = {when}
+             WHERE user_id = {user} AND deactivated_at IS NULL AND notification_emails <> {when}"
+        )
+        .update()
+        .await?;
+        if changed > 0 {
+            in_an_email(tx, user).await?;
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// Whatever marks several of a person's holds their membership first: two
+/// that met half-way would each wait for the other.
+async fn take_turns(tx: &mut Transaction<'_>, user: i64) -> laravel::Result<()> {
+    db::query!(
+        tx,
+        "SELECT user_id FROM memberships /* deactivated_at: either */
+         WHERE user_id = {user} FOR NO KEY UPDATE"
+    )
+    .select()
+    .await?;
+    Ok(())
+}
+
+async fn in_an_email(tx: &mut Transaction<'_>, user: i64) -> laravel::Result<()> {
+    take_turns(tx, user).await?;
+    db::query!(
+        tx,
+        "UPDATE notifications SET emailed_at = now() WHERE user_id = {user} AND emailed_at IS NULL"
+    )
+    .update()
+    .await?;
+    Ok(())
+}
+
+#[derive(db::FromRow)]
+struct Reader {
+    id: i64,
+    name: String,
+    email: String,
+}
+
+/// Send whoever chose `when` what they have not read, in every company. One
+/// that fails leaves the others be, and is tried again the next time.
+///
+/// # Errors
+///
+/// Returns the database's error when it cannot say which companies.
+pub async fn send(when: Emails) -> laravel::Result<()> {
+    let name = when.name();
+    let companies = db::query!("SELECT id FROM companies_to_notify({name}) AS id")
+        .select()
+        .await?;
+    for company in companies {
+        let company: Ulid = company.try_get("id")?;
+        if let Err(error) = send_in(company, name).await {
+            laravel::report(error);
+        }
+    }
+    Ok(())
+}
+
+async fn send_in(company: Ulid, when: &str) -> laravel::Result<()> {
+    let emails = tenancy::within(company, async |tx| {
+        // Nobody works in a company that is suspended or deleted.
+        let name: Option<String> = db::query!(
+            tx,
+            "SELECT name FROM companies
+             WHERE id = {company} AND status = 'active' AND deleted_at IS NULL"
+        )
+        .scalar()
+        .await?;
+        let Some(name) = name else {
+            return Ok(Vec::new());
+        };
+        let readers = db::query!(
+            tx,
+            "SELECT u.id, u.name, u.email FROM memberships m JOIN users u ON u.id = m.user_id
+             WHERE m.deactivated_at IS NULL AND m.notification_emails = {when}
+               AND EXISTS (SELECT 1 FROM notifications n
+                           WHERE n.company_id = m.company_id AND n.user_id = m.user_id
+                             AND n.read_at IS NULL AND n.emailed_at IS NULL)
+             ORDER BY u.id"
+        )
+        .select_as::<Reader>()
+        .await?;
+        let mut emails = Vec::new();
+        for reader in readers {
+            let new = access::notifications(tx, reader.id, Which::ToSend, COUNTED).await?;
+            // Those they may not know of too: when they may, it is old news.
+            in_an_email(tx, reader.id).await?;
+            if !new.is_empty() {
+                let kinds: Vec<Kind> = new.iter().map(|one| one.kind).collect();
+                emails.push((reader.email, email(&reader.name, &name, &kinds)));
+            }
+        }
+        Ok(emails)
+    })
+    .await?;
+    for (address, email) in emails {
+        let name = email.name.clone();
+        mail::to((address.as_str(), name.as_str()))
+            .queue(email)
+            .await?;
+    }
+    Ok(())
+}
+
+/// It says how many there are of each kind, and names nobody and nothing: an
+/// inbox is not ours, and keeps what someone may no longer open.
+fn email(name: &str, company: &str, kinds: &[Kind]) -> NewNotifications {
+    let lines = Kind::ALL
+        .into_iter()
+        .filter_map(|kind| {
+            let many = kinds.iter().filter(|one| **one == kind).count();
+            (many > 0).then(|| kind.many(many))
+        })
+        .collect();
+    NewNotifications {
+        name: name.to_owned(),
+        company: company.to_owned(),
+        lines,
+        url: format!("{}/notifications", laravel::config().app.url),
+    }
+}
+
+/// Remove what `company` kept for longer than it is shown.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn forget_old(company: Ulid) -> laravel::Result<u64> {
+    tenancy::within(company, async |tx| {
+        db::query!(
+            tx,
+            "DELETE FROM notifications WHERE created_at < now() - make_interval(days => {KEPT_DAYS})"
+        )
+        .delete()
+        .await
+    })
+    .await
+}

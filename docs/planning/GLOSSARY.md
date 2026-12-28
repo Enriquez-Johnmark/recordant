@@ -310,3 +310,7 @@ _Avoid_: Backup, checksum file
 **Fixity check**:
 Re-reading a stored Original file to confirm it still matches the fingerprint taken when it arrived.
 _Avoid_: Integrity scan, virus scan
+
+**Notification**:
+One line that tells a person what someone else did with a Document they took part in, for as long as they can open it.
+_Avoid_: Alert (what our own staff are told of the servers), reminder (before a date, W10.2)

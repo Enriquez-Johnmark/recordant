@@ -31,9 +31,11 @@ use laravel::time::civil::Date;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+use crate::activity_words::Who;
 use crate::details::{self, PaperOriginal};
 use crate::document_list::{Filter, Listed, Order, Recorded, Wanted};
 use crate::links::To;
+use crate::notifications::{self, Notification, Which};
 use crate::quarantine::Held;
 use crate::security::{self, Event, Reason};
 use crate::sensitivity::Sensitivity;
@@ -1229,6 +1231,107 @@ pub(crate) async fn template(
     )
     .select_one_as::<TemplateFile>()
     .await
+}
+
+/// Who took part in a Document, given by itself or by a Version of it: whoever
+/// sent it or a Version of it, or filed it, and still works in the company
+/// (W10.5). Each with the Document; `but` is left out. It says nothing of
+/// what they may open now.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn took_part(
+    tx: &mut Transaction<'_>,
+    document: Option<Ulid>,
+    version: Option<Ulid>,
+    but: Option<i64>,
+) -> laravel::Result<Vec<(Ulid, i64)>> {
+    let rows = db::query!(
+        tx,
+        "WITH d AS (
+             SELECT id, created_by, filed_by FROM documents
+             WHERE id = coalesce({document}, (SELECT document_id FROM versions WHERE id = {version}))
+         ), who AS (
+             SELECT id, created_by AS person FROM d
+             UNION SELECT id, filed_by FROM d
+             UNION SELECT d.id, v.created_by FROM d JOIN versions v ON v.document_id = d.id
+         )
+         SELECT who.id, who.person FROM who
+         JOIN memberships m ON m.user_id = who.person AND m.deactivated_at IS NULL
+         WHERE who.person IS DISTINCT FROM {but}
+         ORDER BY who.person"
+    )
+    .select()
+    .await?;
+    rows.iter()
+        .map(|row| Ok((row.try_get("id")?, row.try_get("person")?)))
+        .collect()
+}
+
+#[derive(db::FromRow)]
+struct NotificationRow {
+    id: Ulid,
+    kind: notifications::Kind,
+    actor_id: Option<i64>,
+    actor: Option<String>,
+    document: Ulid,
+    title: String,
+    number: Option<i32>,
+    at: String,
+    new: bool,
+}
+
+/// The newest `limit` notifications of `user` of what they can open now
+/// (W10.5, D-228). Someone with View is told what their pages show: that a
+/// Document was filed, and of the Version that is Official now (D-053).
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn notifications(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    which: Which,
+    limit: i64,
+) -> laravel::Result<Vec<Notification>> {
+    let (unread, to_send) = (which != Which::All, which == Which::ToSend);
+    let all_from = Level::Contribute.rank();
+    let rows = db::query!(
+        tx,
+        "SELECT n.id, n.kind, n.actor_id, u.name AS actor, d.id AS document, d.title, v.number,
+                to_char(n.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at,
+                n.read_at IS NULL AS new
+         FROM notifications n
+         JOIN documents d ON d.company_id = n.company_id AND d.id = n.document_id AND d.trashed_at IS NULL
+         JOIN folder_access({user}) a ON a.folder_id = d.folder_id
+         LEFT JOIN versions v ON v.company_id = n.company_id AND v.id = n.version_id
+         LEFT JOIN version_states s ON s.company_id = n.company_id AND s.version_id = n.version_id
+         LEFT JOIN users u ON u.id = n.actor_id
+         WHERE n.user_id = {user}
+           AND (NOT {unread} OR n.read_at IS NULL)
+           AND (NOT {to_send} OR n.emailed_at IS NULL)
+           AND s.trashed_at IS NULL
+           AND (a.level_rank >= {all_from} OR n.kind = 'filed'
+                OR (n.kind = 'version_official' AND s.state = 'official'))
+         ORDER BY n.created_at DESC, n.id DESC
+         LIMIT {limit}"
+    )
+    .select_as::<NotificationRow>()
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| Notification {
+            id: row.id,
+            kind: row.kind,
+            by: Who::new(row.actor_id, row.actor),
+            document: row.document,
+            title: row.title,
+            number: row.number,
+            at: row.at,
+            new: row.new,
+        })
+        .collect())
 }
 
 /// The path of `folder` as the person of `seen` sees it; empty when they

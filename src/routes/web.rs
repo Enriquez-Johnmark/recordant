@@ -5,9 +5,9 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     account, activity, auth, authenticator, company_export, company_settings, console, contacts,
     document_types, documents, facts, folders, home, imports, inbox, invitations, line_items,
-    link_types, links, merges, passkeys, passwords, people, personal_data, projects, reentry,
-    relations, roles, saved_filters, scanning, search, single_sign_on, switching, templates, trash,
-    uploads, usage, verification, versions,
+    link_types, links, merges, notifications, passkeys, passwords, people, personal_data, projects,
+    reentry, relations, roles, saved_filters, scanning, search, single_sign_on, switching,
+    templates, trash, uploads, usage, verification, versions,
 };
 use crate::http::middleware::{
     end_long_sessions, read_only_while_leaving, refuse_other_companies_tabs, require_staff,
@@ -400,6 +400,9 @@ pub fn routes(route: &mut Router) {
                     route.post("/roles/{role}", roles::update);
                     route.delete("/roles/{role}", roles::destroy);
                     route.get("/usage", usage::show);
+                    // What others did with one's Documents (W10.5, D-228).
+                    route.get("/notifications", notifications::show);
+                    route.post("/notifications/emails", notifications::update);
                     // Every record of the company (W9.6): `admin` and `export`,
                     // with a password re-entry to ask and to fetch.
                     route.get("/company-export", company_export::show);

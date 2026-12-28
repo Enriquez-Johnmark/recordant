@@ -20,12 +20,14 @@ type Props = {
     sections: Section[];
     /** The page fills the window and scrolls inside itself, like the Inbox. */
     bleed?: boolean;
+    /** At the end of the strip on a phone, where the sidebar is folded away. */
+    strip?: ReactNode;
     /** One line above every page, across its whole width. */
     notice?: ReactNode;
     children: ReactNode;
 };
 
-function SidebarBody({ subtitle, company, label, sections, floating = false }: Omit<Props, 'children' | 'bleed' | 'notice'> & { floating?: boolean }) {
+function SidebarBody({ subtitle, company, label, sections, floating = false }: Omit<Props, 'children' | 'bleed' | 'notice' | 'strip'> & { floating?: boolean }) {
     const page = usePage<SharedProps>();
     const { auth } = page.props;
 
@@ -48,7 +50,7 @@ function SidebarBody({ subtitle, company, label, sections, floating = false }: O
     );
 }
 
-export default function ShellLayout({ subtitle, company, label, sections, bleed = false, notice, children }: Props) {
+export default function ShellLayout({ subtitle, company, label, sections, bleed = false, strip, notice, children }: Props) {
     const [open, setOpen] = useState(false);
 
     return (
@@ -71,6 +73,7 @@ export default function ShellLayout({ subtitle, company, label, sections, bleed 
                     </DialogPrimitive.Portal>
                 </DialogPrimitive.Root>
                 <span className="text-[15px] font-semibold tracking-tight text-white">Recordant</span>
+                {strip}
             </div>
 
             <aside className="sticky top-0 hidden h-screen w-60 shrink-0 bg-shell text-shell-foreground lg:block">

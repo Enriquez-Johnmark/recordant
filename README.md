@@ -327,6 +327,12 @@ The check of the Usage page (W7.2) reads it before any page was read and with a 
 node tests/browser/usage-flow.cjs /tmp/recordant-usage
 ```
 
+The notifications check (W10.5) has a colleague mark a Version of a Document Official. Whoever sent it sees the number on the next page, on a phone too, reads what happened by opening the page, and turns the emails off; once the Document is in Trash nothing is said of it. It needs the demo seed on a fresh database:
+
+```bash
+node tests/browser/notifications-flow.cjs /tmp/recordant-notifications
+```
+
 The saved filters check (W2.12) adds Finance with three Documents, a Staff colleague and a Viewer, with `psql`. The colleague opens the built-in filters, saves one of his own, renames it, shares it after reading who will see what, puts another list in its place and deletes it; the Viewer uses the shared one, cannot change it, and keeps one nobody else sees. The page is checked on a phone. It needs the demo seed on a fresh database:
 
 ```bash
@@ -506,6 +512,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/facts.rs`, `src/http/handlers/facts.rs` | Facts (W14.12, D-222): what a Document says of a Contact or a Project, such as the monthly rent, on which days and on which page; recorded by people, never edited, and seen by whoever can open a Document that says it |
 | `src/usual_facts.rs` | Which Facts a Document type usually says (W14.13, D-224): a list a company admin keeps on the Document types page, from which a Document's page offers what nobody recorded yet |
 | `src/merges.rs` | Merging duplicate Contacts and Projects, and undoing it (W14.13, D-225): nothing moves, so that an undo gives both back what is theirs |
+| `src/notifications.rs`, `src/console/notifications.rs` | What others did with the Documents someone took part in (W10.5, D-228): the Notifications page, its number on every page, and `notifications:send`, every minute for who wants an email at once and every morning with `--daily`. An email names no Document |
 | `src/evidence.rs`, `src/evidence/` | The evidence pack of one Version (W11.5, D-214): the Original file with its SHA-256, its checks, the Document's Activity log and a draft affidavit, as a ZIP file made while it is downloaded. Its words are in the folder, for a lawyer to read |
 | `src/search.rs`, `src/search/`, `src/http/handlers/search.rs` | Search (W4.4 to W4.6, D-204): the Documents a person may open whose details, or the text of whose files, hold every word they typed, older Versions too when asked for, and what is in Trash on its page (W9.3). PostgreSQL looks the words up (`database/sql/0060_search.sql`) |
 | `src/search/watch.rs`, `src/console/search.rs` | How search does, for us (W4.7, D-205): how many searches a day, how many found nothing or were slow, and `search:measure`, every night, for how much text there is. On the staff console's Search page, beside the limits that would call for a search engine |

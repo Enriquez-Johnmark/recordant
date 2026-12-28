@@ -607,7 +607,8 @@ pub async fn file_as_official(
         old: State::Draft,
         note: None,
     };
-    activity::record(tx, company, Some(actor), &event).await
+    // That it was filed is the news.
+    activity::record_untold(tx, company, Some(actor), &event).await
 }
 
 /// The Original file of a Version, as the Document page names it.

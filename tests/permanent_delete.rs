@@ -85,6 +85,14 @@ async fn a_document_is_deleted_with_everything_of_it(app: Application) -> larave
     )
     .insert()
     .await?;
+    // What people were told of it, and of what is kept (W10.5).
+    db::query!(
+        "INSERT INTO notifications (company_id, id, user_id, kind, document_id, version_id)
+         SELECT {a}, '01J' || upper(substr(md5(v.id), 1, 23)), {maria.id}, 'version_added', v.document_id, v.id
+         FROM versions v WHERE v.document_id IN ({document}, {kept})"
+    )
+    .insert()
+    .await?;
     let others = (whole(kept).await?, whole(theirs).await?);
     assert!(others.0.contains("What it says"), "{}", others.0);
 
@@ -102,6 +110,10 @@ async fn a_document_is_deleted_with_everything_of_it(app: Application) -> larave
     .assert_redirect_to("/trash");
 
     assert_eq!(left_of(document, &[v1, v2]).await?, 0);
+    let told: Option<i64> = db::query!("SELECT count(*) FROM notifications")
+        .scalar()
+        .await?;
+    assert_eq!(told, Some(1));
     assert_eq!((whole(kept).await?, whole(theirs).await?), others);
     assert_eq!(
         logged(a, "document.permanently_deleted").await?,

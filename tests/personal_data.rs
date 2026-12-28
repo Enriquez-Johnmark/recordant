@@ -885,9 +885,11 @@ async fn it_finds_them_by_an_address_a_number_and_a_code(app: Application) -> la
     assert_eq!(each(&report, "projects", "name"), ["Leave"]);
     assert_eq!(report["projects"][0]["deleted"], json!(true));
 
-    let id: Option<Ulid> = db::query!("SELECT id FROM contacts WHERE company_id = {a}")
-        .scalar()
-        .await?;
+    // Company A has other Contacts, deleted ones too.
+    let id: Option<Ulid> =
+        db::query!("SELECT id FROM contacts WHERE company_id = {a} AND name = 'Liza Reyes'")
+            .scalar()
+            .await?;
     one["phone"] = json!("0918 222 0000");
     one["revision"] = json!(1);
     one["anyway"] = json!(true);

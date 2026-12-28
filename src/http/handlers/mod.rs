@@ -20,6 +20,7 @@ pub mod line_items;
 pub mod link_types;
 pub mod links;
 pub mod merges;
+pub mod notifications;
 pub mod passkeys;
 pub mod passwords;
 pub mod people;

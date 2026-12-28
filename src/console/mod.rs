@@ -7,6 +7,7 @@ pub mod company_export;
 pub mod database_login;
 pub mod exit;
 pub mod fixity;
+pub mod notifications;
 pub mod production_settings;
 pub mod restore;
 pub mod retention;
@@ -87,6 +88,18 @@ fn schedule(schedule: &mut Schedule) {
     schedule
         .command("search:measure")
         .daily_at("20:55")
+        .on_one_runner();
+    // W10.5, D-228.
+    schedule
+        .command("notifications:send")
+        .every_minute()
+        .without_overlapping()
+        .on_one_runner();
+    // 08:00 in Manila.
+    schedule
+        .command("notifications:send --daily")
+        .daily_at("00:00")
+        .without_overlapping()
         .on_one_runner();
     // 08:05 in Manila (W7.3, D-200).
     schedule

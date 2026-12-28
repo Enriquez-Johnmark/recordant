@@ -1,0 +1,16 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>New notifications in Recordant</h1>
+    <p>Hello {{ name }},</p>
+    <p>At {{ company }}, on Documents you took part in:</p>
+    <ul>
+        {% for line in lines %}<li>{{ line }}</li>
+        {% endfor %}
+    </ul>
+    {{ mail.button("Open your notifications", url) }}
+    <p>
+        Which Documents they are is in Recordant only. The same page is where you choose to get these emails at once, once a day or never.
+    </p>
+{% endblock %}

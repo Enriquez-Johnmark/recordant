@@ -378,6 +378,15 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     ("GET", "/activity", Sweep::OnlyOwn, Some(Ability::Admin)),
     ("GET", "/usage", Sweep::OnlyOwn, Some(Ability::Admin)),
+    ("GET", "/notifications", Sweep::OnlyOwn, Some(Ability::Use)),
+    (
+        "POST",
+        "/notifications/emails",
+        Sweep::NoCompanyData(
+            "a choice of the person's own in the signed-in company; takes no id (tests/notifications.rs)",
+        ),
+        Some(Ability::Use),
+    ),
     (
         "POST",
         "/activity/export",
@@ -1547,6 +1556,13 @@ async fn call_as(
                 .form([("fields[]", company.to_string())])
                 .await
         }
+        ("POST", "/notifications/emails") => {
+            app.post(uri)
+                .acting_as(person)
+                .with_session(session)
+                .form([("emails", "never")])
+                .await
+        }
         ("POST", "/link-types" | "/link-types/{type}") => {
             app.post(uri)
                 .acting_as(person)
@@ -1966,6 +1982,14 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
         .await?;
         // The Activity page (W5.4) has an entry of each company's.
         let filed = *side.documents.last().expect("a filed Document");
+        // The Notifications page (W10.5) has one about it.
+        let news = laravel::str::ulid();
+        db::query!(
+            "INSERT INTO notifications (company_id, id, user_id, kind, document_id)
+             VALUES ({company}, {news}, {admin}, 'filed', {filed})"
+        )
+        .insert()
+        .await?;
         let origin = Origin::new([203, 0, 113, 7].into(), "");
         let _receipt =
             activity::record_access(company, admin, Access::Viewed, filed, 1, &origin).await?;
@@ -2083,7 +2107,8 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         // The Document types page lists A's own Waybill type.
         "/document-types" => pair.a.document_types[0].to_string(),
         // The Activity page links to A's filed Document.
-        "/activity" => pair.a.documents.last().expect("A's").to_string(),
+        // The Notifications page links to it too.
+        "/activity" | "/notifications" => pair.a.documents.last().expect("A's").to_string(),
         _ => panic!("no marker of company A's data for {route}: add one to `own_marker`"),
     }
 }
@@ -2117,6 +2142,7 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'import_files', (SELECT json_agg(f ORDER BY f.import_id, f.number) FROM import_files f WHERE f.company_id = {company}),
             'attachments', (SELECT json_agg(t ORDER BY t.upload_id) FROM upload_attachments t WHERE t.company_id = {company}),
             'made_from_templates', (SELECT json_agg(t ORDER BY t.upload_id) FROM upload_templates t WHERE t.company_id = {company}),
+            'notifications', (SELECT json_agg(n ORDER BY n.id) FROM notifications n WHERE n.company_id = {company}),
             'filters', (SELECT json_agg(f ORDER BY f.id) FROM saved_filters f WHERE f.company_id = {company}),
             'links', (SELECT json_agg(l ORDER BY l.id) FROM document_links l WHERE l.company_id = {company}),
             'facts', (SELECT json_agg(f ORDER BY f.id) FROM facts f WHERE f.company_id = {company}),

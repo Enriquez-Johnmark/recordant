@@ -242,6 +242,11 @@ BEGIN
            d.folder_id, d.document_type_id, 'official', pg_temp.made('VP', base + n)
     FROM generate_series(1, many / 10) n
     JOIN documents d ON d.company_id = company AND d.id = pg_temp.made('DC', base + n);
+    -- Whoever sent a Document was told it was filed (W10.5), all of it unread.
+    INSERT INTO notifications (company_id, id, user_id, kind, document_id, actor_id, created_at)
+    SELECT company, pg_temp.made('NT', base + n), d.created_by, 'filed', d.id, first_user + 1, now() - mod(n, 89) * interval '1 day'
+    FROM generate_series(1, many) n
+    JOIN documents d ON d.company_id = company AND d.id = pg_temp.made('DC', base + n);
     INSERT INTO document_type_folders (company_id, type_id, folder_id)
     SELECT company, id, pg_temp.made('FD', base + 1) FROM document_types WHERE company_id = company;
     COMMIT;

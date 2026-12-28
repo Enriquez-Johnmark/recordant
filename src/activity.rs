@@ -44,7 +44,9 @@ use crate::sensitivity::Sensitivity;
 use crate::single_sign_on::Required;
 use crate::trash::{Category, DeletedVersion};
 use crate::versions::{Labels, State};
-use crate::{contacts, details, document_types, forms, mfa, projects, sessions, tenancy};
+use crate::{
+    contacts, details, document_types, forms, mfa, notifications, projects, sessions, tenancy,
+};
 
 pub use crate::activity_words::Who;
 
@@ -1676,12 +1678,29 @@ pub async fn mark_restored(
 }
 
 /// Add `event` to `company`'s Activity log, in the caller's transaction,
-/// done by `actor` (`None` for our operator or the system).
+/// done by `actor` (`None` for our operator or the system), and tell the
+/// people it is news for (W10.5).
 ///
 /// # Errors
 ///
 /// Returns the database's error, so the caller's change rolls back with it.
 pub async fn record(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    actor: Option<i64>,
+    event: &Event<'_>,
+) -> laravel::Result<()> {
+    record_untold(tx, company, actor, event).await?;
+    notifications::tell(tx, company, actor, event).await
+}
+
+/// [`record`] for what people are told of in another way: nobody is told of
+/// `event` by a notification.
+///
+/// # Errors
+///
+/// Returns the database's error, so the caller's change rolls back with it.
+pub(crate) async fn record_untold(
     tx: &mut Transaction<'_>,
     company: Ulid,
     actor: Option<i64>,

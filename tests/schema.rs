@@ -326,6 +326,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // (W6.3, D-179).
         ("link_types", "SELECT"),
         ("memberships", rw),
+        // Added through the columns below; read and sent later (W10.5).
+        ("notifications", "DELETE,SELECT"),
         // Write-once: the file as received and its Version (W2.1, D-149).
         ("original_files", "INSERT,SELECT"),
         // How much was read is the worker's to count (W4.3, D-203).
@@ -419,6 +421,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge invitations: DELETE,SELECT".to_owned(),
         "recordant_purge link_types: DELETE,SELECT".to_owned(),
         "recordant_purge memberships: DELETE,SELECT".to_owned(),
+        "recordant_purge notifications: DELETE,SELECT".to_owned(),
         "recordant_purge original_files: DELETE,SELECT".to_owned(),
         "recordant_purge page_places: SELECT".to_owned(),
         "recordant_purge page_texts: SELECT".to_owned(),
@@ -980,6 +983,14 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "memberships.company_id: SELECT",
             // The console counts the people who work there (W7.1).
             "memberships.deactivated_at: SELECT",
+            // In which companies there is an email to send (W10.5): who has
+            // something new, and never of what.
+            "memberships.notification_emails: SELECT",
+            "memberships.user_id: SELECT",
+            "notifications.company_id: SELECT",
+            "notifications.emailed_at: SELECT",
+            "notifications.read_at: SELECT",
+            "notifications.user_id: SELECT",
             "original_files.company_id: SELECT",
             "original_files.size_bytes: SELECT",
             "original_files.storage_key: SELECT",
@@ -1037,6 +1048,8 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             // Links the entries this very transaction wrote (W5.1, D-161),
             // and not `chain_entry`, which it calls.
             "chain_new_entries()",
+            // Ids of companies alone (W10.5).
+            "companies_to_notify(text)",
             "console_admin_invitations()",
             "console_cancel_first_admin(character varying,bigint,timestamp with time zone)",
             "console_companies()",
@@ -1149,7 +1162,8 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "contacts UPDATE: company_id",
             "document_types UPDATE: company_id",
             "documents INSERT: company_id,created_by,id,title",
-            "documents SELECT: company_id,document_type_id,folder_id,id,status,trashed_at,versions_made",
+            // Who took part in it, to tell them of a new Version (W10.5).
+            "documents SELECT: company_id,created_by,document_type_id,filed_by,folder_id,id,status,trashed_at,versions_made",
             // With what the CSV file of an import says of it (W15.4).
             "documents UPDATE: amount,currency,document_date,document_type_id,event_date,expiry_date,filed_at,filed_by,folder_id,reference,sensitivity,status,title,type_details,updated_at,versions_made",
             "folder_grants SELECT: company_id,folder_id,level,role_id,user_id",
@@ -1160,6 +1174,7 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "imports UPDATE: ended_at",
             "link_types UPDATE: company_id",
             "memberships SELECT: company_id,deactivated_at,role_id,user_id",
+            "notifications INSERT: actor_id,company_id,document_id,id,kind,user_id,version_id",
             // Text read again takes the place of the old; it reads none (W4.3).
             "page_texts SELECT: company_id,page,read_from,version_id",
             "page_texts UPDATE: body,read_from,sure",

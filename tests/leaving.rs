@@ -389,6 +389,8 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
         "imports",
         "invitations",
         "memberships",
+        // People read theirs, and choose when to have them by email (W10.5).
+        "notifications",
         // What a file says changes nothing of it (W4.1).
         "page_places",
         "page_texts",
@@ -810,6 +812,13 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
     db::query!(
         "INSERT INTO unlockings (company_id, version_id, sealed, asked_by)
          SELECT company_id, id, 'x', created_by FROM versions WHERE id = {version}"
+    )
+    .insert()
+    .await?;
+    let news = laravel::str::ulid();
+    db::query!(
+        "INSERT INTO notifications (company_id, id, user_id, kind, document_id, version_id)
+         SELECT {a}, {news}, created_by, 'version_added', document_id, id FROM versions WHERE id = {version}"
     )
     .insert()
     .await?;

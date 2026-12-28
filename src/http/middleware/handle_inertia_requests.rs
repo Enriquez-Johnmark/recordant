@@ -6,6 +6,7 @@ use crate::abilities::{self, Abilities};
 use crate::leaving;
 use crate::mail::manila;
 use crate::models::User;
+use crate::notifications;
 use crate::projects::{self, Word};
 use crate::tenancy::{self, Named};
 
@@ -30,6 +31,8 @@ struct Working {
     others: Vec<Named>,
     /// What it calls its Projects (W6.2), for the sidebar and every page.
     projects: Word,
+    /// How many notifications they have not read (W10.5), up to 100.
+    unread: usize,
     /// Until when its records can be read, its contract having ended (W7.3),
     /// in Manila time. Nothing can be changed any more.
     readable_until: Option<String>,
@@ -56,10 +59,11 @@ impl inertia::Middleware for HandleInertiaRequests {
                 let Some((company, others)) = working else {
                     return Ok(None);
                 };
-                let (projects, ended) = tenancy::within(company.id, async |tx| {
+                let (projects, ended, unread) = tenancy::within(company.id, async |tx| {
                     Ok((
                         projects::word(tx).await?,
                         leaving::since(tx, company.id).await?,
+                        notifications::unread(tx, user_id).await?,
                     ))
                 })
                 .await?;
@@ -69,6 +73,7 @@ impl inertia::Middleware for HandleInertiaRequests {
                     name: company.name,
                     others,
                     projects,
+                    unread,
                     readable_until: until.map(|until| manila(until.as_second())),
                 }))
             }

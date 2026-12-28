@@ -20,6 +20,8 @@ export type Working = Company & {
     others: Company[];
     /** What it calls its Projects (W6.2, D-164): Matter and Matters, for example. */
     projects: { one: string; many: string };
+    /** Notifications the person has not read (W10.5), up to 100. */
+    unread: number;
     /** Its contract has ended: until when its records can be read, and nothing can be changed (W7.3). */
     readable_until: string | null;
 };

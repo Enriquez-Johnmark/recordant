@@ -1,11 +1,12 @@
-import { usePage } from '@inertiajs/react';
-import { Activity, BookUser, BriefcaseBusiness, CalendarClock, CircleUserRound, FileStack, FolderTree, Gauge, Inbox, Search, Settings, Trash2, Users } from 'lucide-react';
+import { Link, usePage } from '@inertiajs/react';
+import { Activity, Bell, BookUser, BriefcaseBusiness, CalendarClock, CircleUserRound, FileStack, FolderTree, Gauge, Inbox, Search, Settings, Trash2, Users } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import { toast } from 'sonner';
 import { useProjectWord } from '@/components/project-parts';
 import { Toaster } from '@/components/ui/sonner';
 import { UploadsPanel } from '@/components/uploads-panel';
 import ShellLayout from '@/layouts/ShellLayout';
+import { unreadLabel } from '@/lib/notifications';
 import type { SharedProps } from '@/types';
 
 // A company user's pages (D-142): only sections that exist, and that the
@@ -16,6 +17,8 @@ import type { SharedProps } from '@/types';
 // So is Contacts (W6.1, D-163): who may change them is up to the page.
 // So is Projects (W6.2, D-164), by the company's own word for them.
 // So is Trash: each sees what they may restore (W2.10, D-155).
+// Notifications has the number of what is new, for what each can open (W10.5,
+// D-228).
 // Document types, Activity, Usage and Company settings are for company
 // admins too (W2.3, D-153, with the Link types of W6.3; W5.4, D-162; W7.2,
 // D-207; W7.1, D-165).
@@ -53,11 +56,18 @@ export default function CompanyLayout({ bleed = false, children }: { bleed?: boo
     }, [errors]);
     const { many } = useProjectWord();
     const projects = { label: many, href: '/projects', icon: BriefcaseBusiness };
+    const unread = auth.company?.unread ?? 0;
+    const notifications = { label: 'Notifications', href: '/notifications', icon: Bell, unread };
     const sections = auth.can.admin
-        ? [inbox, folders, search, contacts, projects, trash, people, documentTypes, activity, usage, settings, account]
-        : [inbox, folders, search, contacts, projects, trash, account];
+        ? [inbox, folders, search, notifications, contacts, projects, trash, people, documentTypes, activity, usage, settings, account]
+        : [inbox, folders, search, notifications, contacts, projects, trash, account];
     return (
         <ShellLayout company={auth.company} label="Recordant" sections={sections} bleed={bleed}
+            strip={unread > 0 && (
+                <Link href="/notifications" className="shell-button ml-auto h-10 gap-1.5 px-3 text-sm tabular-nums">
+                    <Bell className="size-5" aria-hidden /><span className="sr-only">Notifications: </span>{unreadLabel(unread)}<span className="sr-only"> new</span>
+                </Link>
+            )}
             notice={auth.company?.readable_until && <Leaving company={auth.company.name} until={auth.company.readable_until} />}>
             {children}
             <UploadsPanel />
