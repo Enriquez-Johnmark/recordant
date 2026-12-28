@@ -151,7 +151,7 @@ CRITICAL = {
     # The daily digests (W5.2), measured 2026-12-27.
     "src/digests.rs": 98.0,
     # Their time-stamps (W11.6), measured 2026-12-28.
-    "src/stamps.rs": 95.0,
+    "src/stamps.rs": 97.0,
     # The ledger of permanent deletes and finishing a restore (W7.4).
     "src/ledger.rs": 97.0,
     "src/console/restore.rs": 97.0,

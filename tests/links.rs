@@ -304,6 +304,25 @@ async fn whoever_opens_it_sees_its_links_and_a_contributor_changes_them(
             json!({ "link_type": "About", "to": "contact", "other_id": contact })
         )]
     );
+    // One to a Project goes the same way.
+    link(&app, &office, jose, lease, ("project", project, about))
+        .await
+        .assert_redirect();
+    let of_lease = kept(a).await?.into_iter().find(|one| one.0 != hidden);
+    let of_lease = of_lease.expect("the new Link").0;
+    unlink(&app, &office, jose, lease, of_lease)
+        .await
+        .assert_redirect_to(format!("/documents/{lease}"));
+    assert_eq!(kept(a).await?.len(), 1);
+    let entries = logged(a, "document.unlinked").await?;
+    assert!(
+        entries.contains(&(
+            lease,
+            jose.id,
+            json!({ "link_type": "About", "to": "project", "other_id": project })
+        )),
+        "{entries:?}"
+    );
     Ok(())
 }
 
@@ -579,6 +598,12 @@ async fn links_are_chosen_while_filing_and_all_or_nothing(app: Application) -> l
     send(&app, &office, jose, &uri, &form)
         .await
         .assert_invalid(&["links"]);
+
+    form["links"] = json!([good.clone(), good.clone()]);
+    send(&app, &office, jose, &uri, &form)
+        .await
+        .assert_invalid_messages(&[("links.1.id", ALREADY)]);
+    assert_eq!(kept(a).await?, []);
 
     form["links"] = json!([good, { "to": "project", "id": project, "link_type": about }]);
     send(&app, &office, jose, &uri, &form)
