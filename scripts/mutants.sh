@@ -84,7 +84,7 @@ merges        | merges links facts search attaching
 zip           | zip company_export_page
 activity      | activity activity_page activity_words document_page access_log roles factors invitations sign_in_log contacts same_file restore fixity personal_data
 versions      | versions version_states version_marking version_labels new_versions trash permanent_delete document_page inbox same_file
-storage       | storage uploads versions signatures headers permanent_delete company_export duplicates company_export_page quarantine leaving
+storage       | storage uploads versions signatures headers permanent_delete company_export duplicates company_export_page quarantine leaving digests restore
 jobs/sweep_storage | storage
 jobs/remove_files  | storage permanent_delete new_versions duplicates
 trash         | trash trash_search trash_rules permanent_delete restore storage activity_words same_file company_export_page

@@ -165,6 +165,16 @@ mod tests {
     }
 
     #[test]
+    fn how_long_the_words_are_says_how_near_they_must_be() {
+        // A word of three letters is never meant, one of four may be.
+        assert_eq!(nearest("leaz", &["lea"]), None);
+        assert_eq!(nearest("renta", &["rent"]), Some("rent"));
+        // Two letters may be wrong from six on.
+        assert_eq!(nearest("pirmo", &["permi"]), None);
+        assert_eq!(nearest("pirmot", &["permit"]), Some("permit"));
+    }
+
+    #[test]
     fn only_words_about_as_long_are_asked_for() {
         assert_eq!(lengths("meralko"), Some((5, 9)));
         assert_eq!(lengths("lease of meralko"), Some((4, 9)));
