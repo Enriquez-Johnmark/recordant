@@ -175,7 +175,8 @@ function made(name, size) {
   const dropped = p.waitForResponse((response) => response.request().method() === 'DELETE');
   await p.getByRole('button', { name: 'Stop: Wrong file.pdf' }).click();
   await dropped;
-  check(sql("SELECT count(*) FROM uploads WHERE filename = 'Wrong file.pdf'") === '0' && await p.getByText('Wrong file.pdf').count() === 0, 'one that is stopped is gone');
+  await p.getByText('Wrong file.pdf').first().waitFor({ state: 'detached' });
+  check(sql("SELECT count(*) FROM uploads WHERE filename = 'Wrong file.pdf'") === '0', 'one that is stopped is gone');
   const signedIn = await context.storageState();
   await context.close();
 
