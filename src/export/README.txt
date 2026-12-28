@@ -88,6 +88,9 @@ document_requests     Who was asked for which Document, by when, and what
 comments              What people said of each Document, and in mentions the
                       people it names. One with a time in deleted_at was
                       deleted, with its words.
+support_accesses      Which of our staff asked to be let in and why, who
+                      decided, until when, and the Folders it opened. The
+                      Activity log has every page they opened.
 document_relations    Which Document amends, replaces or is attached to which.
 activity              The Activity log, oldest first.
 

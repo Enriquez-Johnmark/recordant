@@ -55,6 +55,7 @@ fn names() -> (Names, [Ulid; 3]) {
             (2, Who::Former("Pia".to_owned())),
         ]
         .into(),
+        support: [(9, "Sam Cruz".to_owned())].into(),
         ..Names::default()
     };
     (names, folders)
@@ -991,6 +992,97 @@ fn who_can_open_a_folder_is_said_by_name() {
             json!({ "old": null, "new": { "provider": "google", "organisation": "a.test" } }),
             "changed how everyone signs in",
         ),
+        // Our staff, let in (W9.1, D-234).
+        (
+            "support.asked",
+            json!({ "emergency": false, "ticket": "T-1", "reason": "Why", "hours": 4, "downloads": false }),
+            "asked to look at records here for 4 hours",
+        ),
+        (
+            "support.asked",
+            json!({ "emergency": false, "hours": 1, "downloads": true }),
+            "asked to look at records here for 1 hour, and to download",
+        ),
+        (
+            "support.asked",
+            json!({ "emergency": true, "hours": 1 }),
+            "asked to be let in without an admin, as an emergency",
+        ),
+        (
+            "support.approved",
+            json!({ "user_id": 9, "hours": 2, "downloads": false, "folders": [] }),
+            "let Recordant Support – Sam Cruz in for 2 hours",
+        ),
+        (
+            "support.refused",
+            json!({ "user_id": 9 }),
+            "did not let Recordant Support – Sam Cruz in",
+        ),
+        (
+            "support.withdrawn",
+            Value::Null,
+            "no longer asks to be let in",
+        ),
+        (
+            "support.emergency",
+            json!({ "user_id": 9, "ticket": "T-1", "reason": "Why" }),
+            "let Recordant Support – Sam Cruz in for 1 hour without an admin, as an emergency",
+        ),
+        (
+            "support.ended",
+            json!({ "user_id": 9 }),
+            "ended the access of Recordant Support – Sam Cruz",
+        ),
+        (
+            "support.opened",
+            json!({ "page": "folders" }),
+            "opened the Folders page as support",
+        ),
+        (
+            "support.opened",
+            json!({ "page": "search" }),
+            "opened the Search page as support",
+        ),
+        (
+            "support.opened",
+            json!({ "page": "searched" }),
+            "searched as support",
+        ),
+        (
+            "support.opened",
+            json!({ "page": "contacts" }),
+            "opened the Contacts page as support",
+        ),
+        (
+            "support.opened",
+            json!({ "page": "projects" }),
+            "opened the Projects page as support",
+        ),
+        (
+            "support.opened",
+            json!({ "page": "document" }),
+            "opened the page of a Document as support",
+        ),
+        (
+            "support.opened",
+            json!({ "page": "download" }),
+            "asked for a file as support",
+        ),
+        (
+            "support.opened",
+            json!({ "page": "contact" }),
+            "opened the page of a Contact as support",
+        ),
+        (
+            "support.opened",
+            json!({ "page": "project" }),
+            "opened the page of a Project as support",
+        ),
+        (
+            "support.opened",
+            json!({ "page": "facts" }),
+            "opened a page of Facts as support",
+        ),
     ] {
         assert_eq!(did(action, values), sentence);
     }
@@ -1024,6 +1116,19 @@ fn notes_follow_the_sentence() {
             json!({ "reason": "Page 3 is missing" })
         ),
         ["Reason: Page 3 is missing"]
+    );
+    assert_eq!(
+        notes(
+            "support.asked",
+            json!({ "ticket": "T-1", "reason": "A lease does not open." })
+        ),
+        ["Ticket T-1.", "Reason: A lease does not open."]
+    );
+    // One the reader may not know of is left out, and nothing says so.
+    let (_, [contracts, _, closed]) = names();
+    assert!(
+        notes("support.approved", json!({ "folders": [closed] })).is_empty(),
+        "{contracts}"
     );
     assert!(
         notes(

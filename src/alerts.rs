@@ -12,7 +12,7 @@ use laravel::mail;
 use laravel::str::Ulid;
 
 use crate::mail::{Alert, manila};
-use crate::{leaving, servers, tenancy};
+use crate::{leaving, servers, support, tenancy};
 
 /// Who is told, on the web server.
 #[derive(Clone, Section)]
@@ -102,6 +102,8 @@ pub enum Kind {
     DiskFull,
     /// A server's clock is off (W1.12, W7.6).
     ClockOff,
+    /// Someone of ours is in a company without an admin's yes (W9.1).
+    EmergencyAccess,
 }
 
 /// What [`look`] sees to, every minute.
@@ -131,6 +133,7 @@ const ALL: [&[Kind]; 5] = [
         Kind::SecurityLogWaits,
         Kind::DeletionWaits,
         Kind::CompanyOverdue,
+        Kind::EmergencyAccess,
     ],
 ];
 
@@ -155,6 +158,7 @@ impl Kind {
             Self::JobFailed => "job_failed",
             Self::DiskFull => "disk_full",
             Self::ClockOff => "clock_off",
+            Self::EmergencyAccess => "emergency_access",
         }
     }
 
@@ -225,6 +229,10 @@ impl Kind {
                 "A server's clock is wrong",
                 "It is more than a second away from the database's. The command server:status says on which server. Sign-in codes stop working and times are recorded wrong when it grows. Look at that server's time service.",
             ),
+            Self::EmergencyAccess => (
+                "Emergency access to a company was given",
+                "Two of our staff agreed that one of them reads in a company without an admin's yes, for one hour. Its admins got an email. The staff console says who, where and why. If you don't know of an incident, end the access and treat it as one.",
+            ),
         }
     }
 
@@ -247,6 +255,7 @@ impl Kind {
             Self::JobFailed => "No job has failed for good since yesterday",
             Self::DiskFull => "Every server's disk has room again",
             Self::ClockOff => "Every server's clock is right again",
+            Self::EmergencyAccess => "The emergency access to a company is over",
         }
     }
 }
@@ -376,6 +385,16 @@ pub async fn look_at_the_ledger(to: &Recipients) -> laravel::Result<()> {
 /// As [`look`].
 pub async fn look_at_who_left(to: &Recipients) -> laravel::Result<()> {
     one(to, Kind::CompanyOverdue, leaving::one_is_overdue().await?).await
+}
+
+/// The same for emergency access to a company (W9.1, D-234). Asked when it
+/// is given, and every five minutes, which tells that it is over.
+///
+/// # Errors
+///
+/// As [`look`].
+pub async fn look_at_emergencies(to: &Recipients) -> laravel::Result<()> {
+    one(to, Kind::EmergencyAccess, support::emergency_now().await?).await
 }
 
 /// The same for our servers and their queues (W7.6, D-208). The scheduler

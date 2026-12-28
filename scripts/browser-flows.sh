@@ -44,6 +44,8 @@ export GOOGLE_CLIENT_ID=flows GOOGLE_CLIENT_SECRET=flows MICROSOFT_CLIENT_ID=flo
 
 # Which programs run, in files: a flow may stop one and start it again
 # (processing-flow.cjs), and says so there.
+# Our staff can ask to be let in, as in no client's contract yet (W9.1).
+export SUPPORT_ACCESS=true
 export WEB_PID_FILE="$out/web.pid" WORKER_PID_FILE="$out/worker.pid"
 rm -f "$WEB_PID_FILE" "$WORKER_PID_FILE"
 

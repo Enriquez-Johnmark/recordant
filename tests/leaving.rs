@@ -852,6 +852,9 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
     )
     .insert()
     .await?;
+    // Someone of our staff was let in (W9.1).
+    let ours = fixtures::staff("Rey Ocampo", "rey@recordant.test").await?;
+    fixtures::support(a, ours.id, Some((&office.pair.a.folders, 60))).await?;
     let link = str::ulid();
     for sql in [
         format!(

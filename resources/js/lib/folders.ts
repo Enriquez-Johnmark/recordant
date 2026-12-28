@@ -111,7 +111,7 @@ export function confidentiality(folder: SeenFolder): Confidentiality {
 
 /** One way into a Folder, and the level it gives (W2.9, D-154). */
 export type Way = {
-    via: 'person' | 'role' | 'admin';
+    via: 'person' | 'role' | 'admin' | 'support';
     /** The role it comes from; none for a grant of their own. */
     role: string | null;
     level: Level;
@@ -132,6 +132,8 @@ export function reasonLine(reason: Reason): string {
             return `${reason.list} gives the ${reason.role} role ${levelLabel(reason.level)}.`;
         case 'admin':
             return `Your role, ${reason.role}, manages every Folder that isn’t Confidential.`;
+        case 'support':
+            return `An admin let you in as support, with ${levelLabel(reason.level)}.`;
     }
 }
 

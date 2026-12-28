@@ -291,6 +291,8 @@ def other_settings(made):
         "MAIL_QUEUE": "mail",
         "AWS_DEFAULT_REGION": REGION,
         "ALERTS_TO": ",".join(given["told"]),
+        # Only once the contract says so (W9.1, D-095).
+        "SUPPORT_ACCESS": "true" if given.get("support_access") else "false",
         "DIGESTS_BUCKET": buckets["recordant-digests"],
         # Free, also for a business: one request a second (W11.6, D-226).
         "TIMESTAMP_URL": "https://freetsa.org/tsr",

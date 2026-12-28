@@ -608,6 +608,10 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ("facts", &["words", "source_version_id", "source_page"]),
     // Whom one mentions is with the comment.
     ("comments", &["words"]),
+    // Our own number of who asked; their name is there (W9.1). The Folders
+    // are with it.
+    ("support_accesses", &["staff_id"]),
+    ("support_access_folders", &["*"]),
     // The last reminder of one that is open is with nobody but us (W10.3).
     ("document_requests", &["reminded_days", "words"]),
     // With its checklist, whose kind says which records can have it.

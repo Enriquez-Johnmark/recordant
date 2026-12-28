@@ -8,6 +8,7 @@ use crate::mail::manila;
 use crate::models::User;
 use crate::notifications;
 use crate::projects::{self, Word};
+use crate::support;
 use crate::tenancy::{self, Named};
 
 pub struct HandleInertiaRequests;
@@ -36,6 +37,8 @@ struct Working {
     /// Until when its records can be read, its contract having ended (W7.3),
     /// in Manila time. Nothing can be changed any more.
     readable_until: Option<String>,
+    /// Until when someone of our staff was let in (W9.1), in UTC.
+    support_until: Option<String>,
 }
 
 impl inertia::Middleware for HandleInertiaRequests {
@@ -67,6 +70,7 @@ impl inertia::Middleware for HandleInertiaRequests {
                     ))
                 })
                 .await?;
+                let visit = support::visit(&session_for_company, user_id).await?;
                 let until = ended.map(leaving::last_day).transpose()?;
                 Ok(Some(Working {
                     id: company.id,
@@ -75,6 +79,7 @@ impl inertia::Middleware for HandleInertiaRequests {
                     projects,
                     unread,
                     readable_until: until.map(|until| manila(until.as_second())),
+                    support_until: visit.map(|visit| visit.until),
                 }))
             }
             None => Ok::<_, laravel::Error>(None),

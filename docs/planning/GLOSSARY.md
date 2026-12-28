@@ -260,7 +260,7 @@ One of the sensitivity labels on a Document (W2.6, D-098). It suggests a Folder 
 _Avoid_: Confidential folder
 
 **Support access**:
-Time-limited, read-only access to a company's Documents by Recordant staff, approved by that company's admin.
+Time-limited, read-only access to Folders a company's admin chooses, for one of Recordant's staff. In an emergency a second one of our staff approves it instead, and every admin is told at once (W9.1, D-234).
 _Avoid_: Impersonation, log in as user, admin override
 
 ### Document memory

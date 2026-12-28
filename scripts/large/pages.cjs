@@ -125,6 +125,7 @@ const readers = {
     ['/imports', '"to_send":'],
     [`/imports/${id('MP', 1)}`, '"filed":'],
     ['/company-settings', 'Dela Cruz'],
+    ['/support-access', '"ticket":'],
     // What the company holds about one person (W11.4): a rare name, and
     // words that stand in more Documents and entries than a report has.
     ['/personal-data', '"found":{"documents":[{', { names: 'scan-20\nSantos Supply 6' }],

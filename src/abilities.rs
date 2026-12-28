@@ -187,7 +187,12 @@ pub async fn in_company(tx: &mut Transaction<'_>, user_id: i64) -> laravel::Resu
         "SELECT unnest(r.abilities) AS ability
          FROM memberships m
          JOIN roles r ON r.company_id = m.company_id AND r.id = m.role_id
-         WHERE m.user_id = {user_id} AND m.deactivated_at IS NULL"
+         WHERE m.user_id = {user_id} AND m.deactivated_at IS NULL
+         -- Someone of our staff, for as long as an admin let them in (W9.1,
+         -- D-234): to look, and to download where the admin said so.
+         UNION ALL
+         SELECT unnest(CASE WHEN s.downloads THEN ARRAY['use', 'download'] ELSE ARRAY['use'] END)
+         FROM support_now({user_id}) s"
     )
     .select()
     .await?;

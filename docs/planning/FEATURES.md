@@ -225,7 +225,7 @@ Everything Recordant will do, from the first line of code to the final product, 
 
 | ID | Feature | Details | From |
 |---|---|---|---|
-| F9.1 | Support access workflow | Request → client admin approves with MFA → read-only, 4 hours by default, auto-revoked, shown in the client's log. Break-glass needs two approvers and tells the client within 24 hours | D-057, D-109 |
+| F9.1 | Support access workflow | Request → client admin approves with MFA → read-only, 4 hours by default, auto-revoked, shown in the client's log. Break-glass needs two approvers and tells the client within 24 hours. **Built,** off until the contract allows it | D-057, D-109, D-234 |
 | F9.2 | Stale-draft warning | "Based on v1, but v2 is now official" | D-039, D-090 |
 | F9.3 | Related documents | An amendment "amends" the original | D-040, D-090 |
 | F9.4 | Include history and Search Trash | Superseded and Withdrawn text on request; Trash search for Manage holders | D-065, D-090 |

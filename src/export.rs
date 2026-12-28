@@ -441,6 +441,28 @@ pub const LISTS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "support_accesses",
+        &[
+            "id",
+            "kind",
+            "staff_name",
+            "ticket",
+            "reason",
+            "hours",
+            "wants_downloads",
+            "asked_at",
+            "state",
+            "decided_by",
+            "decided_at",
+            "second_name",
+            "ends_at",
+            "downloads",
+            "folders",
+            "ended_by",
+            "ended_at",
+        ],
+    ),
+    (
         "document_relations",
         &["id", "kind", "from_id", "to_id", "created_by", "created_at"],
     ),
@@ -596,6 +618,13 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
                      WHERE m.company_id = c.company_id AND m.comment_id = c.id) AS mentions,
                     c.created_at, c.deleted_at, c.deleted_by
              FROM comments c ORDER BY c.document_id, c.created_at, c.id) x
+         UNION ALL SELECT 'support_accesses', row_to_json(x)::text, NULL FROM (
+             SELECT a.id, a.kind, a.staff_name, a.ticket, a.reason, a.hours, a.wants_downloads, a.asked_at, a.state,
+                    a.decided_by, a.decided_at, a.second_name, a.ends_at, a.downloads,
+                    (SELECT coalesce(jsonb_agg(f.folder_id ORDER BY f.folder_id), '[]') FROM support_access_folders f
+                     WHERE f.company_id = a.company_id AND f.access_id = a.id) AS folders,
+                    a.ended_by, a.ended_at
+             FROM support_accesses a ORDER BY a.asked_at, a.id) x
          UNION ALL SELECT 'document_relations', row_to_json(x)::text, NULL FROM (
              SELECT id, kind, from_id, to_id, created_by, created_at FROM document_relations ORDER BY id) x
          UNION ALL SELECT 'activity', row_to_json(x)::text, NULL FROM (

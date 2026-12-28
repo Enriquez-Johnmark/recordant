@@ -25,7 +25,7 @@ use crate::activity_words::{self, Changed, Kind, Names, Telling, Told, Who};
 use crate::csv;
 use crate::details::YEARS;
 use crate::reentry::Reentered;
-use crate::{projects, tenancy};
+use crate::{projects, support, tenancy};
 
 /// How many entries a page holds.
 pub const PER_PAGE: i64 = 50;
@@ -61,13 +61,14 @@ pub struct Asked {
 impl Asked {
     /// These without a day no record has, or a person who is not among
     /// `people`: another company's reads as one that does not exist.
-    fn fitting(self, people: &[Person]) -> Self {
+    fn fitting(self, people: &[Person], support: &[(i64, String)]) -> Self {
         let day = |day: Option<Date>| day.filter(|day| YEARS.contains(&day.year()));
         Self {
             person: self.person.filter(|id| {
                 people
                     .iter()
                     .any(|person| person.user_id == *id && !person.staff)
+                    || support.iter().any(|(ours, _)| ours == id)
             }),
             from: day(self.from),
             to: day(self.to),
@@ -150,7 +151,9 @@ pub struct Page {
 /// Returns the database's error.
 pub async fn page(tx: &mut Transaction<'_>, reader: Reader, asked: Asked) -> laravel::Result<Page> {
     let (names, people) = names(tx, reader).await?;
-    let asked = asked.fitting(&people);
+    let mut support: Vec<(i64, String)> = names.support.clone().into_iter().collect();
+    support.sort_by(|a, b| a.1.cmp(&b.1).then(a.0.cmp(&b.0)));
+    let asked = asked.fitting(&people, &support);
     let filter = asked.filter();
     let (rows, older, newer) = rows(tx, reader, &filter, &asked).await?;
     let about = match asked.about {
@@ -176,6 +179,10 @@ pub async fn page(tx: &mut Transaction<'_>, reader: Reader, asked: Asked) -> lar
                 id: person.user_id,
                 name: person.who().words(),
             })
+            .chain(support.into_iter().map(|(id, name)| Choice {
+                id,
+                name: Who::Support(name).words(),
+            }))
             .collect(),
         kinds: Kind::ALL
             .map(|kind| KindChoice {
@@ -243,6 +250,7 @@ pub(crate) async fn names(
             .iter()
             .map(|person| (person.user_id, person.who()))
             .collect(),
+        support: support::names(tx).await?.into_iter().collect(),
         projects: projects::word(tx).await?,
     };
     Ok((names, people))
@@ -251,6 +259,13 @@ pub(crate) async fn names(
 fn who(row: &Row, names: &Names) -> Who {
     match row.actor_id {
         None => Who::System,
+        // Of what they did elsewhere, a company is told that it was us.
+        Some(id)
+            if let Some(name) = names.support.get(&id)
+                && (row.action.starts_with("support.") || row.action.starts_with("document.")) =>
+        {
+            Who::Support(name.clone())
+        }
         Some(id) => names.people.get(&id).cloned().unwrap_or(Who::Left),
     }
 }
@@ -358,8 +373,11 @@ pub async fn export(
     most: i64,
     origin: &Origin,
 ) -> laravel::Result<(String, Logged)> {
-    let people = tenancy::within(company, async |tx| activity::people(tx).await).await?;
-    let filter = asked.fitting(&people).filter();
+    let (people, support) = tenancy::within(company, async |tx| {
+        Ok((activity::people(tx).await?, support::names(tx).await?))
+    })
+    .await?;
+    let filter = asked.fitting(&people, &support).filter();
     let (rows, (names, _), logged) = activity::export(
         company,
         reader,

@@ -58,11 +58,11 @@ async fn staff_sign_in_to_the_console(app: Application) -> laravel::Result<()> {
         .equals("companies.0.status", "active")
         .equals("auth.user.is_staff", true);
 
-    // Company pages are not theirs: home sends them back to the console.
+    // A company's page is not there for them (W9.1).
     app.get("/inbox")
         .with_cookies_from(&signed_in)
         .await
-        .assert_redirect_to("/console");
+        .assert_not_found();
 
     Ok(())
 }
@@ -235,11 +235,18 @@ fn shows_no_content(response: &TestResponse, what: &str) {
     }
 }
 
+/// The app with support access turned on (W9.1).
+fn with_support() -> Application {
+    app::testing::configure()
+        .with_envs([("SUPPORT_ACCESS", "true")])
+        .create()
+}
+
 /// The acceptance test for D-095: walk every console route, from the
 /// framework's own route table, and find no document content in any answer
 /// or in the page that follows. A new console route fails here until it is
 /// added to the walk.
-#[laravel::test]
+#[laravel::test(app = with_support)]
 async fn no_console_route_shows_document_content(app: Application) -> laravel::Result<()> {
     let pair = look_alike::create().await?;
     let sam = staff().await?;
@@ -248,6 +255,18 @@ async fn no_console_route_shows_document_content(app: Application) -> laravel::R
     // the re-entry they need (W1.9).
     let carmen = fixtures::company("Carmen Foods", "carmen-foods").await?;
     let signed_in = fixtures::sign_in(&app, &sam, fixtures::PASSWORD).await?;
+    // Let into every Folder of company A, and an emergency someone else of
+    // ours asks for (W9.1): the console says nothing of what is there.
+    let ben = fixtures::staff("Ben Ang", "ben@recordant.test").await?;
+    let access = fixtures::support(a, sam.id, Some((&pair.a.folders, 60))).await?;
+    let own = fixtures::support(pair.b.company, sam.id, None).await?;
+    let waits = laravel::str::ulid();
+    db::query!(
+        "INSERT INTO support_accesses (company_id, id, kind, staff_id, ticket, reason, hours)
+         VALUES ({a}, {waits}, 'emergency', {ben.id}, 'T-2', 'Nobody can sign in.', 1)"
+    )
+    .insert()
+    .await?;
 
     let routes: Vec<(String, String)> = app
         .routes()
@@ -263,7 +282,7 @@ async fn no_console_route_shows_document_content(app: Application) -> laravel::R
             (methods.join("|"), route.uri.clone())
         })
         .collect();
-    assert_eq!(routes.len(), 10, "console routes changed: {routes:?}");
+    assert_eq!(routes.len(), 16, "console routes changed: {routes:?}");
 
     for (method, uri) in &routes {
         let response = match (method.as_str(), uri.as_str()) {
@@ -281,6 +300,57 @@ async fn no_console_route_shows_document_content(app: Application) -> laravel::R
                 page.assert_ok();
                 page.assert_see(pair.a.name).assert_see(pair.b.name);
                 page
+            }
+            ("GET", "/console/support") => {
+                let page = app.get("/console/support").acting_as(&sam).await;
+                page.assert_ok()
+                    .assert_see(pair.a.name)
+                    .assert_see("Nobody can sign in.");
+                page
+            }
+            ("POST", "/console/companies/{company}/support") => {
+                let asked = app
+                    .post(uri.replace("{company}", &carmen.to_string()))
+                    .acting_as(&sam)
+                    .form([("ticket", "T-1"), ("reason", "Why"), ("hours", "4")])
+                    .await;
+                asked.assert_redirect_to("/console/support");
+                asked
+            }
+            ("POST", "/console/companies/{company}/support/{access}/approve") => {
+                let approved = app
+                    .post(
+                        uri.replace("{company}", &a.to_string())
+                            .replace("{access}", &waits.to_string()),
+                    )
+                    .with_cookies_from(&signed_in)
+                    .await;
+                approved.assert_redirect_to("/console/support");
+                approved
+            }
+            ("POST", "/console/support/{access}/enter") => {
+                let entered = app
+                    .post(uri.replace("{access}", &access.to_string()))
+                    .with_cookies_from(&signed_in)
+                    .await;
+                entered.assert_redirect_to("/folders");
+                entered
+            }
+            ("POST", "/console/support/leave") => {
+                let left = app.post(uri).acting_as(&sam).await;
+                left.assert_redirect_to("/console/support");
+                left
+            }
+            ("DELETE", "/console/companies/{company}/support/{access}") => {
+                let ended = app
+                    .delete(
+                        uri.replace("{company}", &pair.b.company.to_string())
+                            .replace("{access}", &own.to_string()),
+                    )
+                    .acting_as(&sam)
+                    .await;
+                ended.assert_redirect_to("/console/support");
+                ended
             }
             ("POST", "/console/companies") => {
                 app.post("/console/companies")

@@ -7,11 +7,12 @@ use crate::http::handlers::{
     company_settings, console, contacts, document_types, documents, facts, folders, home, imports,
     inbox, invitations, line_items, link_types, links, merges, notifications, passkeys, passwords,
     people, personal_data, projects, reentry, relations, reports, requests, roles, saved_filters,
-    scanning, search, single_sign_on, switching, templates, trash, uploads, usage, verification,
-    versions,
+    scanning, search, single_sign_on, support_access, switching, templates, trash, uploads, usage,
+    verification, versions,
 };
 use crate::http::middleware::{
-    end_long_sessions, read_only_while_leaving, refuse_other_companies_tabs, require_staff,
+    as_support, end_long_sessions, read_only_while_leaving, refuse_other_companies_tabs,
+    require_staff,
 };
 
 pub fn routes(route: &mut Router) {
@@ -137,9 +138,10 @@ pub fn routes(route: &mut Router) {
                 .middleware(Throttle::per_minute(6).bucket("verification-verify"));
 
             // Company pages only for a verified address (W1.3), and nothing
-            // to change there for a company that is leaving (W7.3).
+            // to change there for a company that is leaving (W7.3). Our staff
+            // are there only while an admin lets them in (W9.1).
             route
-                .middleware((RequireVerifiedEmail, read_only_while_leaving))
+                .middleware((RequireVerifiedEmail, as_support, read_only_while_leaving))
                 .group(|route| {
                     route.get("/scanning", scanning::show);
                     route.get("/inbox", inbox::show);
@@ -434,6 +436,12 @@ pub fn routes(route: &mut Router) {
                     route.post("/roles/{role}", roles::update);
                     route.delete("/roles/{role}", roles::destroy);
                     route.get("/usage", usage::show);
+
+                    // Letting our staff in (W9.1, D-234).
+                    route.get("/support-access", support_access::show);
+                    route.post("/support-access/{access}/approve", support_access::approve);
+                    route.post("/support-access/{access}/refuse", support_access::refuse);
+                    route.post("/support-access/{access}/end", support_access::end);
                     // What others did with one's Documents (W10.5, D-228).
                     route.get("/notifications", notifications::show);
                     route.post("/notifications/emails", notifications::update);
@@ -494,6 +502,19 @@ pub fn routes(route: &mut Router) {
             route.middleware(require_staff).group(|route| {
                 route.get("/console", console::companies);
                 route.get("/console/search", console::search);
+                // Support access (W9.1, D-234).
+                route.get("/console/support", support_access::console);
+                route.post("/console/companies/{company}/support", support_access::ask);
+                route.post(
+                    "/console/companies/{company}/support/{access}/approve",
+                    support_access::second,
+                );
+                route.delete(
+                    "/console/companies/{company}/support/{access}",
+                    support_access::end_own,
+                );
+                route.post("/console/support/{access}/enter", support_access::enter);
+                route.post("/console/support/leave", support_access::leave);
                 route.post("/console/companies", console::create_company);
                 route.post("/console/companies/{company}/suspend", console::suspend);
                 route.post(

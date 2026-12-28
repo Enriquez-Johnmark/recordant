@@ -166,6 +166,9 @@ async fn company_references_include_the_company(_app: Application) -> laravel::R
             "activity_chain.document_id",
             "activity_log.subject_id",
             "deletions_due.item_id",
+            // The list of people a Folder had when it was opened to our staff
+            // (W9.1): it is compared, and closes the Folder when it changed.
+            "support_access_folders.acl_folder_id",
             // A template may be deleted before it is used (W14.10), and is
             // looked for within the company.
             "upload_templates.template_id"
@@ -376,6 +379,10 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // Which account signs a person in never changes, only when it last did
         // (W15.8, D-221).
         ("sign_in_accounts", "DELETE,INSERT,SELECT"),
+        // Which Folders our staff were let into is never changed; what was
+        // asked and decided is written through columns (W9.1, D-234).
+        ("support_access_folders", "INSERT,SELECT"),
+        ("support_accesses", "SELECT"),
         // It writes a password for the worker and never reads one (W14.7,
         // D-219): the columns are below.
         ("unlockings", "INSERT"),
@@ -405,6 +412,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // does, in counts (W7.2, W4.7).
         "recordant_console pages_read: SELECT".to_owned(),
         "recordant_console search_counts: SELECT".to_owned(),
+        // What our own staff asked for (W9.1).
+        "recordant_console support_accesses: SELECT".to_owned(),
         // Reads a row of the Security log until its copy is kept (W5.5).
         // And a permanent delete until it is in the ledger (W7.4).
         "recordant_copy deletions_due: DELETE,SELECT".to_owned(),
@@ -465,6 +474,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge security_log: DELETE".to_owned(),
         "recordant_purge sensitivity_folders: DELETE,SELECT".to_owned(),
         "recordant_purge shared_files: DELETE,SELECT".to_owned(),
+        "recordant_purge support_access_folders: DELETE,SELECT".to_owned(),
+        "recordant_purge support_accesses: DELETE,SELECT".to_owned(),
         "recordant_purge unlockings: SELECT".to_owned(),
         "recordant_purge upload_attachments: DELETE,SELECT".to_owned(),
         "recordant_purge upload_templates: DELETE,SELECT".to_owned(),
@@ -503,6 +514,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_worker searchable_copies: SELECT".to_owned(),
         "recordant_worker server_reports: INSERT,SELECT".to_owned(),
         "recordant_worker shared_files: INSERT".to_owned(),
+        // The Folder check asks who has support access (W9.1).
+        "recordant_worker support_access_folders: SELECT".to_owned(),
         // The password goes once it was tried (W14.7).
         "recordant_worker unlockings: DELETE,SELECT".to_owned(),
         "recordant_worker upload_attachments: SELECT".to_owned(),
@@ -887,6 +900,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "activity_log.actor_id: SELECT",
             "activity_log.company_id: SELECT",
             "companies.id: SELECT",
+            // Nobody of ours goes in once a contract ended (W9.1).
+            "companies.leaving_at: SELECT",
             "companies.name: SELECT",
             // What it requires people to sign in with (W15.8, D-221).
             "companies.sign_in_organisation: SELECT",
@@ -898,6 +913,13 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "memberships.deactivated_at: SELECT",
             "memberships.last_used_at: SELECT",
             "memberships.user_id: SELECT",
+            // Whether one of our staff may be in a company now, and nothing
+            // of why (W9.1, D-234).
+            "support_accesses.company_id: SELECT",
+            "support_accesses.ends_at: SELECT",
+            "support_accesses.id: SELECT",
+            "support_accesses.staff_id: SELECT",
+            "support_accesses.state: SELECT",
             "users.id: SELECT",
             "users.is_staff: SELECT",
             "users.name: SELECT"
@@ -1062,7 +1084,26 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "search_counts.over_1500_ms: SELECT",
             "search_counts.over_500_ms: SELECT",
             "search_counts.searches: SELECT",
-            "search_counts.text_bytes: SELECT"
+            "search_counts.text_bytes: SELECT",
+            // What our own staff asked a company for (W9.1).
+            "support_accesses.asked_at: SELECT",
+            "support_accesses.company_id: SELECT",
+            "support_accesses.decided_at: SELECT",
+            "support_accesses.decided_by: SELECT",
+            "support_accesses.downloads: SELECT",
+            "support_accesses.ended_at: SELECT",
+            "support_accesses.ended_by: SELECT",
+            "support_accesses.ends_at: SELECT",
+            "support_accesses.hours: SELECT",
+            "support_accesses.id: SELECT",
+            "support_accesses.kind: SELECT",
+            "support_accesses.reason: SELECT",
+            "support_accesses.second_name: SELECT",
+            "support_accesses.staff_id: SELECT",
+            "support_accesses.staff_name: SELECT",
+            "support_accesses.state: SELECT",
+            "support_accesses.ticket: SELECT",
+            "support_accesses.wants_downloads: SELECT"
         ]
     );
 
@@ -1118,6 +1159,8 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             // The end of a contract, and everything of a company that left
             // once its 30 days are over (W7.3, D-200).
             "console_set_leaving(character varying,timestamp with time zone)",
+            // What our staff asked for, for our staff (W9.1).
+            "console_support()",
             // One search more today: a day, whether it found something, and how
             // long it took; never its words.
             "count_search(date,boolean,integer)",
@@ -1149,6 +1192,8 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "measure_text(date)",
             // Pure checks a CHECK and a trigger call as the app (W2.3).
             "names_are_tidy(text[],integer)",
+            // The name of one of our staff, and of nobody else (W9.1).
+            "our_staff(bigint)",
             "page_with_most(character varying[],tsquery[])",
             "people_of_this_company_alone()",
             // What stands between the brackets, never the rest of the text
@@ -1166,6 +1211,9 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "security_copy_waits(timestamp with time zone)",
             "security_rows_copied(text)",
             "security_rows_to_copy()",
+            // Whether one of our staff may be in a company now (W9.1).
+            "support_access_of(bigint,character varying)",
+            "support_now(bigint)",
             // The same kind of check for a typed text (W2.6).
             "text_is_tidy(text,integer)",
             "type_detail_fits(text,text[],jsonb)",
@@ -1245,6 +1293,8 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "scanner_reports UPDATE: answered_at,asked_at,signatures_made_at",
             "searchable_copies UPDATE: state,text_of",
             "server_reports UPDATE: clock_off,disk_used,reported_at",
+            // For the Folder check: never why, or who said yes (W9.1).
+            "support_accesses SELECT: company_id,downloads,ends_at,id,staff_id,state",
             "unlockings UPDATE: reason,sealed,state,told_at,virus",
             "uploads UPDATE: accepted_by,cleared_at,document_id,held_for,reject_reason,released_at,sha256,size_bytes,status,updated_at,virus",
             "version_findings UPDATE: decided_at,decided_by,lines,lines_state,reference,reference_page,reference_square,text_of",
@@ -1280,6 +1330,7 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             // Pure checks of what a row holds, called as whoever writes it.
             "names_are_tidy(text[],integer)",
             "plain_words(text)",
+            "support_now(bigint)",
             "text_is_tidy(text,integer)",
             "type_detail_fits(text,text[],jsonb)",
             "values_in(jsonb)",

@@ -186,6 +186,7 @@ async fn pages_name_the_company_being_worked_in(app: Application) -> laravel::Re
                     "projects": { "one": "Project", "many": "Projects" },
                     "unread": 0,
                     "readable_until": null,
+                    "support_until": null,
                 }),
             );
     }

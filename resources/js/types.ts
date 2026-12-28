@@ -24,6 +24,8 @@ export type Working = Company & {
     unread: number;
     /** Its contract has ended: until when its records can be read, and nothing can be changed (W7.3). */
     readable_until: string | null;
+    /** For someone of our staff who was let in: until when (W9.1, D-234). */
+    support_until: string | null;
 };
 
 export type SharedProps = {

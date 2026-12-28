@@ -686,6 +686,41 @@ pub enum Event<'a> {
     },
     /// An admin asked for an export of every record of the company (W9.6).
     CompanyExportAsked,
+    /// Someone of our staff asked to be let in (W9.1, D-234).
+    SupportAsked {
+        access: Ulid,
+        emergency: bool,
+        ticket: &'a str,
+        reason: &'a str,
+        hours: i16,
+        downloads: bool,
+    },
+    /// An admin let that one in, to these Folders and what is in them.
+    SupportApproved {
+        access: Ulid,
+        staff: i64,
+        hours: i16,
+        downloads: bool,
+        folders: &'a [Ulid],
+    },
+    /// An admin did not let that one in.
+    SupportRefused { access: Ulid, staff: i64 },
+    /// That one no longer asks.
+    SupportWithdrawn { access: Ulid },
+    /// A second one of our staff let the first in, with no admin.
+    SupportEmergency {
+        access: Ulid,
+        staff: i64,
+        ticket: &'a str,
+        reason: &'a str,
+    },
+    /// Someone ended it before its time.
+    SupportEnded { access: Ulid, staff: i64 },
+    /// Someone of ours opened a page: which one, and what it is about.
+    SupportOpened {
+        page: &'static str,
+        about: Option<(&'static str, Ulid)>,
+    },
     /// We restored the database from a backup made at `to`, so what happened
     /// after it is gone (W7.4, D-199). `entries` is how many entries were
     /// left, and `lost` at least how many were not, as far as a digest says.
@@ -1744,6 +1779,67 @@ impl Event<'_> {
                 json!({ "user_id": asked_by, "reason": reason }),
             ),
             Self::CompanyExportAsked => ("company.export_asked", "company", None, json!({})),
+            Self::SupportAsked {
+                access,
+                emergency,
+                ticket,
+                reason,
+                hours,
+                downloads,
+            } => (
+                "support.asked",
+                "support_access",
+                Some(*access),
+                json!({ "emergency": emergency, "ticket": ticket, "reason": reason, "hours": hours,
+                        "downloads": downloads }),
+            ),
+            Self::SupportApproved {
+                access,
+                staff,
+                hours,
+                downloads,
+                folders,
+            } => (
+                "support.approved",
+                "support_access",
+                Some(*access),
+                json!({ "user_id": staff, "hours": hours, "downloads": downloads, "folders": folders }),
+            ),
+            Self::SupportRefused { access, staff } => (
+                "support.refused",
+                "support_access",
+                Some(*access),
+                json!({ "user_id": staff }),
+            ),
+            Self::SupportWithdrawn { access } => (
+                "support.withdrawn",
+                "support_access",
+                Some(*access),
+                json!({}),
+            ),
+            Self::SupportEmergency {
+                access,
+                staff,
+                ticket,
+                reason,
+            } => (
+                "support.emergency",
+                "support_access",
+                Some(*access),
+                json!({ "user_id": staff, "ticket": ticket, "reason": reason }),
+            ),
+            Self::SupportEnded { access, staff } => (
+                "support.ended",
+                "support_access",
+                Some(*access),
+                json!({ "user_id": staff }),
+            ),
+            Self::SupportOpened { page, about } => (
+                "support.opened",
+                about.map_or("page", |(subject, _)| subject),
+                about.map(|(_, id)| id),
+                json!({ "page": page }),
+            ),
             Self::RestoredFromBackup {
                 to,
                 reason,
@@ -2078,7 +2174,7 @@ pub async fn record_access(
         | Access::LinesDownloaded
         | Access::UnlockedDownloaded => None,
     };
-    let written = tenancy::within(company, async |tx| {
+    let written = tenancy::within_to_log(company, async |tx| {
         db::query!(
             tx,
             "SELECT activity_add({company}, {id}, {actor}, {action}, 'document', {document}, NULL,
@@ -2149,7 +2245,7 @@ async fn record_download(
     let id = str::ulid();
     let values = values.map(|values| values.to_string());
     let (ip, device) = (origin.ip.to_string(), origin.device.as_str());
-    let written = tenancy::within(company, async |tx| {
+    let written = tenancy::within_to_log(company, async |tx| {
         db::query!(
             tx,
             "SELECT activity_add({company}, {id}, {actor}, {action}, 'company', NULL, {values}::jsonb,
@@ -2887,11 +2983,15 @@ pub async fn of_document(
              WHERE e.subject_id = ANY (ARRAY(SELECT {document}::text UNION ALL
                                              SELECT v.id FROM versions v WHERE v.document_id = {document}))
                AND e.subject_type IN ('document', 'version')
-               AND ({accesses} OR (e.version IS NULL AND e.action <> 'document.same_file_filed'))
+               AND ({accesses} OR (e.version IS NULL AND e.action NOT IN ('document.same_file_filed', 'support.opened')))
          )
          SELECT l.id,
                 to_char(l.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at,
-                l.actor_id, a.name AS actor, l.action, coalesce(sv.number, l.version) AS number,
+                l.actor_id,
+                -- Ours are named where they were let in (W9.1, D-234).
+                coalesce(a.name, (SELECT 'Recordant Support – ' || s.staff_name FROM support_accesses s
+                                  WHERE s.staff_id = l.actor_id LIMIT 1)) AS actor,
+                l.action, coalesce(sv.number, l.version) AS number,
                 host(l.ip) AS ip, l.device, l.payload::text AS payload,
                 CASE WHEN seen_related.level_rank IS NOT NULL THEN ro.title ELSE coalesce(lc.name, lp.name) END AS related
          FROM l
@@ -2949,7 +3049,7 @@ pub async fn of_record(
          LEFT JOIN activity_chain c ON c.company_id = l.company_id AND c.entry_id = l.id
          WHERE l.subject_id = {id} AND l.subject_type = {subject}
            -- Who looked at what is for admins (D-053).
-           AND l.action <> 'facts.viewed'
+           AND l.action NOT IN ('facts.viewed', 'support.opened')
            -- One that was asked for and is not open any more would say that
            -- a Document exists (D-231).
            AND l.action NOT LIKE '%.document_requested' AND l.action NOT LIKE '%.request_cancelled'

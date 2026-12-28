@@ -18,6 +18,7 @@ First run `server:status` with the web server's settings. It shows each server's
 
 | The email says | How soon | Do this |
 |---|---|---|
+| Our staff was let into a company in an emergency | At once, day or night | Ask the two whose names are in the console (Support access) whether it was them, and what the incident is. If nobody says it was them, it is an incident. The company's admins were told by email already (W9.1, D-234) |
 | A stored file is not what was stored | At once, day or night | [FIXITY-PROCEDURE.md](FIXITY-PROCEDURE.md) |
 | An Activity log is not as it was written | At once, day or night | Keep the database and its backups as they are. `activity:verify` says which company, from which entry on, and why |
 | The monitor says `not ok`, or nothing answers | At once, day or night | The web server, its scheduler, the database and the mail worker, in this order |

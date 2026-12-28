@@ -74,6 +74,7 @@ pub mod signatures;
 pub mod single_sign_on;
 pub mod stamps;
 pub mod storage;
+pub mod support;
 pub mod templates;
 pub mod tenancy;
 pub mod testing;

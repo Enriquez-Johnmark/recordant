@@ -106,7 +106,7 @@ These come from decisions and are not repeated on each item.
 | 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | Done 2026-12-27 (W6.1 to W6.4) |
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice, and W7.2 and W7.4, and W7.6 and W7.7 in part) |
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
-| 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | In progress (W9.2 to W9.7 are done, before their stage) |
+| 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | In progress (W9.1 to W9.7 are done, before their stage) |
 | 10 | Workflow | W10.1–W10.7 | Approvals, reminders, requests, scan-to-email | In progress, before its stage (all but W10.4 are done) |
 | 11 | Records management and evidence | W11.1–W11.7 | Retention, legal hold, disposal, evidence pack | In progress (W11.4, W11.5 and W11.7 are built, before their stage; the lawyer still has to read W11.5, and W11.7 waits for AWS) |
 | 12 | Sharing and client portal | W12.1–W12.3 | Share links and external users | Pending |
@@ -331,7 +331,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
-| [W9.1](#w91--support-access-workflow) | Support access workflow | F9.1 | W8.7 | Pending |
+| [W9.1](#w91--support-access-workflow) | Support access workflow | F9.1 | W8.7 | Done, before its stage; off until the contract allows it |
 | [W9.2](#w92--stale-draft-warning-and-related-documents) | Stale-draft warning and related documents | F9.2, F9.3 | W2.2 | Done |
 | [W9.3](#w93--include-history-and-search-trash) | Include history and Search Trash | F9.4 | W4.4, W2.10 | Done |
 | [W9.4](#w94--taglish-synonyms-and-the-ocr-quality-flag) | Taglish synonyms and the OCR-quality flag | F9.5, F9.6 | W4.4, W4.2 | Done |
@@ -1877,7 +1877,7 @@ Goal: what the second client needs. **Ends with:** the second-client gate (see �
 
 #### W9.1 — Support access workflow
 
-**Status:** Pending · **Features:** F9.1 · **Decisions:** D-057, D-109 · **Depends on:** W8.7
+**Status:** Done, before its stage; turned off until the contract allows it (D-095) · **Features:** F9.1 · **Decisions:** D-057, D-109, D-234 · **Depends on:** W8.7
 
 **Objective:** Our staff can help inside a client's company only with the client's approval, read-only and time-limited.
 
@@ -1886,13 +1886,15 @@ Goal: what the second client needs. **Ends with:** the second-client gate (see �
 - Break-glass access needs two of our approvers and tells the client within 24 hours.
 
 **Acceptance criteria**
-- [ ] Without an approved request, a staff account gets 404 on every company route.
-- [ ] Access ends on time without anyone acting.
-- [ ] Every page a staff member opens during access is in the client's log.
-- [ ] Break-glass with one approver is refused; with two it works and the client notice is sent.
-- [ ] Approving a request needs a recent password re-entry as well as MFA (W1.9, D-143).
+- [x] Without an approved request, a staff account gets 404 on every company route (`our_staff_reach_nothing_of_a_company`, over every route of the isolation sweep).
+- [x] Access ends on time without anyone acting (`it_ends_by_itself_and_an_admin_ends_it_sooner`).
+- [x] Every page a staff member opens during access is in the client's log (`every_page_they_open_is_in_the_companys_log`).
+- [x] Break-glass with one approver is refused; with two it works and the client notice is sent (`an_emergency_takes_two_of_us_and_tells_every_admin`).
+- [x] Approving a request needs a recent password re-entry as well as MFA (W1.9, D-143) (`an_admin_lets_our_staff_in_to_the_folders_they_choose`; the second step is part of every sign-in, D-144).
 
-**Tests:** feature tests; isolation tests; time-travel tests.
+**Before it is turned on:** the lawyer words it in the data processing addendum (CT-04), the clients are told, and then `SUPPORT_ACCESS=true` on the web server (`"support_access": true` in our AWS settings).
+
+**Tests:** `tests/support_access.rs`, `tests/isolation.rs`, `tests/activity_words.rs`, `resources/js/lib/support-access.test.ts`, `tests/browser/support-flow.cjs`.
 
 #### W9.2 — Stale-draft warning and related documents
 
@@ -2772,7 +2774,7 @@ A gate is passed only when every item is checked with evidence. The owner signs 
 
 ### Second-client gate
 
-- [ ] Support-access workflow with break-glass built and tested (W9.1).
+- [x] Support-access workflow with break-glass built and tested (W9.1; `tests/support_access.rs`).
 - [ ] Second quarterly restore drill done (W9.8).
 - [ ] First client stable for 6 weeks.
 - [ ] Risk register reviewed ([Section 19](sections/19-risk-register.md)).

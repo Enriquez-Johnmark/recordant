@@ -1973,6 +1973,8 @@ pub enum Via {
     /// Their role has `admin`, which manages every Folder that is not
     /// Confidential.
     Admin,
+    /// Someone of our staff, let in by an admin for some hours (W9.1).
+    Support,
 }
 
 impl Via {
@@ -1982,6 +1984,7 @@ impl Via {
             "person" => Ok(Self::Person),
             "role" => Ok(Self::Role),
             "admin" => Ok(Self::Admin),
+            "support" => Ok(Self::Support),
             _ => Err(laravel::Error::msg(format!("unknown way in {name:?}"))),
         }
     }
@@ -2088,7 +2091,11 @@ pub async fn why(tx: &mut Transaction<'_>, user: i64, folder: Ulid) -> laravel::
                     role: row.role,
                     level: Level::from_rank(row.level_rank)?,
                 },
-                list: row.list_id.map(|list| path(&names, list)),
+                // No list of people gives our staff anything.
+                list: row
+                    .list_id
+                    .filter(|_| row.via != "support")
+                    .map(|list| path(&names, list)),
             })
         })
         .collect::<laravel::Result<Vec<_>>>()?;

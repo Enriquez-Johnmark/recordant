@@ -1,0 +1,15 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Recordant Support was let into {{ company }} in an emergency</h1>
+    <p>Hello {{ name }},</p>
+    <p>
+        On {{ at }} two of our support team agreed that one of them can look at records of {{ company }} without an admin’s yes, for 1 hour, because of ticket {{ ticket }}. They write:
+    </p>
+    <p>{{ reason }}</p>
+    <p>
+        They can’t open Confidential folders, download a file or change anything. Every page they open is written in your Activity log. You can end their access at any moment.
+    </p>
+    {{ mail.button("Open the Support access page", url) }}
+{% endblock %}

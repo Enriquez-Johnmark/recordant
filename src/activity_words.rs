@@ -110,6 +110,13 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("company.export_asked", Kind::Access),
     ("company.export_downloaded", Kind::Access),
     ("personal_data.exported", Kind::Access),
+    ("support.asked", Kind::Access),
+    ("support.approved", Kind::Access),
+    ("support.refused", Kind::Access),
+    ("support.withdrawn", Kind::Access),
+    ("support.emergency", Kind::Access),
+    ("support.ended", Kind::Access),
+    ("support.opened", Kind::Access),
     ("report.exported", Kind::Access),
     ("folder.created", Kind::Folders),
     ("import.started", Kind::Folders),
@@ -236,6 +243,9 @@ pub enum Who {
     Former(String),
     /// They have left the company, so its members no longer see their name.
     Left,
+    /// Someone of our staff, where an admin let them in (W9.1, D-234): the
+    /// one place where a company is told our names.
+    Support(String),
     /// Recordant itself: the system, or our staff.
     System,
 }
@@ -256,6 +266,7 @@ impl Who {
             Self::Member(name) => name.clone(),
             Self::Former(name) => format!("{name} (no longer in the company)"),
             Self::Left => "Someone who has left".to_owned(),
+            Self::Support(name) => format!("Recordant Support – {name}"),
             Self::System => "Recordant".to_owned(),
         }
     }
@@ -269,6 +280,8 @@ pub struct Names {
     /// The people an entry can be about; none for a Document's page, whose
     /// entries are about nobody.
     pub people: HashMap<i64, Who>,
+    /// Those of our staff the company let in, or was asked to (W9.1).
+    pub support: HashMap<i64, String>,
     /// What the company calls its Projects (W6.2).
     pub projects: Word,
 }
@@ -277,6 +290,15 @@ impl Names {
     fn folder(&self, value: &Value) -> Option<&str> {
         let id = value.as_str()?.parse::<Ulid>().ok()?;
         self.folders.get(&id).map(String::as_str)
+    }
+
+    /// One of our staff whom the company let in.
+    fn staff(&self, value: &Value) -> String {
+        value
+            .as_i64()
+            .and_then(|id| self.support.get(&id))
+            .map_or(Who::System, |name| Who::Support(name.clone()))
+            .words()
     }
 
     fn person(&self, value: &Value) -> String {
@@ -341,6 +363,7 @@ pub fn tell(entry: &Telling<'_>, names: &Names) -> Told {
         "checklist" | "document_type" | "link_type" | "sensitivity" | "filter" | "company" => {
             of_setup(entry, names)
         }
+        "support" => support(entry.action, values, names),
         "activity" if entry.action == "activity.details_erased" => {
             let many = entry.values["entries"].as_u64().unwrap_or_default();
             Said::did(format!(
@@ -1381,4 +1404,78 @@ pub(crate) fn thousands(digits: &str) -> String {
         grouped.push(digit);
     }
     grouped
+}
+
+/// What our staff did in a company that let them in, and who did (W9.1,
+/// D-234).
+fn support(action: &str, values: &Value, names: &Names) -> Said {
+    let staff = || names.staff(&values["user_id"]);
+    // The reason follows it, as for every entry with one.
+    let ticket = || text(&values["ticket"]).map(|ticket| format!("Ticket {ticket}."));
+    let hours = || {
+        let hours = values["hours"].as_i64().unwrap_or(1);
+        format!("{hours} hour{}", if hours == 1 { "" } else { "s" })
+    };
+    let downloads = values["downloads"] == true;
+    match action {
+        "support.asked" => {
+            let mut said = Said::did(if values["emergency"] == true {
+                "asked to be let in without an admin, as an emergency".to_owned()
+            } else {
+                format!(
+                    "asked to look at records here for {}{}",
+                    hours(),
+                    if downloads { ", and to download" } else { "" }
+                )
+            });
+            said.notes.extend(ticket());
+            said
+        }
+        "support.approved" => {
+            let folders = values["folders"].as_array().map_or(&[][..], Vec::as_slice);
+            let known: Vec<&str> = folders.iter().filter_map(|id| names.folder(id)).collect();
+            let mut said = Said::did(format!("let {} in for {}", staff(), hours()));
+            // One without a name here is not told of (D-056).
+            if !known.is_empty() {
+                said.notes.push(format!("Opened: {}.", known.join(", ")));
+            }
+            if downloads {
+                said.notes.push("Downloads were allowed.".to_owned());
+            }
+            said
+        }
+        "support.refused" => Said::did(format!("did not let {} in", staff())),
+        "support.withdrawn" => Said::did("no longer asks to be let in"),
+        "support.emergency" => {
+            let mut said = Said::did(format!(
+                "let {} in for 1 hour without an admin, as an emergency",
+                staff()
+            ));
+            said.notes.extend(ticket());
+            said
+        }
+        "support.ended" => Said::did(format!("ended the access of {}", staff())),
+        _ => Said::did(match text(&values["page"]) {
+            Some("searched") => "searched as support",
+            Some("download") => "asked for a file as support",
+            Some("document") => "opened the page of a Document as support",
+            Some("contact") => "opened the page of a Contact as support",
+            Some("project") => {
+                return Said::did(format!(
+                    "opened the page of a {} as support",
+                    names.projects.one
+                ));
+            }
+            Some("facts") => "opened a page of Facts as support",
+            Some("folders") => "opened the Folders page as support",
+            Some("search") => "opened the Search page as support",
+            Some("contacts") => "opened the Contacts page as support",
+            _ => {
+                return Said::did(format!(
+                    "opened the {} page as support",
+                    names.projects.many
+                ));
+            }
+        }),
+    }
 }

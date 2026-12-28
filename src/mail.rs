@@ -111,6 +111,33 @@ pub struct ExportOver {
     pub url: String,
 }
 
+/// Sent to a company's admins when someone of our staff asks to be let in
+/// (W9.1, D-234). See `src/support.rs`.
+#[derive(Debug, Mailable)]
+#[mail(subject = "Recordant Support asks to look at records of {company}")]
+pub struct SupportAsked {
+    pub name: String,
+    pub company: String,
+    pub ticket: String,
+    pub reason: String,
+    pub hours: i16,
+    pub url: String,
+}
+
+/// Sent to them at once when a second one of our staff let the first in
+/// without an admin, which D-057 allows in an emergency alone.
+#[derive(Debug, Mailable)]
+#[mail(subject = "Recordant Support was let into {company} in an emergency")]
+pub struct SupportEmergency {
+    pub name: String,
+    pub company: String,
+    pub ticket: String,
+    pub reason: String,
+    /// When, as people in the Philippines read it.
+    pub at: String,
+    pub url: String,
+}
+
 /// Sent to someone with news of Documents they took part in, when they chose
 /// to have it by email (W10.5, D-228). It names nobody and nothing: see
 /// `notifications::email`.

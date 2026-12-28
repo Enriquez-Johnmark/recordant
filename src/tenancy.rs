@@ -9,12 +9,36 @@
 //!
 //! The jobs of the processing server run inside [`within_for_worker`], the
 //! same guard with that server's own role.
+//!
+//! While someone of our staff is in a company (W9.1), PostgreSQL refuses to
+//! write in any of its transactions ([`reading`]).
+
+use std::future::Future;
 
 use laravel::db::{self, Transaction};
 use laravel::str::Ulid;
 
 use crate::security;
 use crate::single_sign_on::{self, Required};
+use crate::support;
+
+tokio::task_local! {
+    /// Set while a request may only read ([`reading`]).
+    static READING: ();
+}
+
+/// Run `request` so that no company's transaction in it can write (W9.1,
+/// D-234): PostgreSQL refuses, whatever the code asks for. The Activity log
+/// alone is still written, by [`within_to_log`].
+pub async fn reading<T>(request: impl Future<Output = T>) -> T {
+    READING.scope((), request).await
+}
+
+/// Whether this request may only read.
+#[must_use]
+pub fn is_reading() -> bool {
+    READING.try_with(|()| ()).is_ok()
+}
 
 /// Run `callback` with row-level security bound to `company_id`.
 ///
@@ -25,7 +49,20 @@ pub async fn within<T>(
     company_id: Ulid,
     callback: impl AsyncFnOnce(&mut Transaction<'_>) -> laravel::Result<T>,
 ) -> laravel::Result<T> {
-    guarded(company_id, Role::App, callback).await
+    guarded(company_id, Role::App, is_reading(), callback).await
+}
+
+/// [`within`] for an entry of the Activity log that says who looks at what,
+/// which is written for someone who may only read too ([`reading`]).
+///
+/// # Errors
+///
+/// Returns the callback's error after rolling its writes back.
+pub(crate) async fn within_to_log<T>(
+    company_id: Ulid,
+    callback: impl AsyncFnOnce(&mut Transaction<'_>) -> laravel::Result<T>,
+) -> laravel::Result<T> {
+    guarded(company_id, Role::App, false, callback).await
 }
 
 /// The same, as `recordant_worker` (W3.5, D-189): for the jobs of the
@@ -40,7 +77,7 @@ pub async fn within_for_worker<T>(
     company_id: Ulid,
     callback: impl AsyncFnOnce(&mut Transaction<'_>) -> laravel::Result<T>,
 ) -> laravel::Result<T> {
-    guarded(company_id, Role::Worker, callback).await
+    guarded(company_id, Role::Worker, false, callback).await
 }
 
 /// Whose rights a company's transaction has.
@@ -53,6 +90,7 @@ enum Role {
 async fn guarded<T>(
     company_id: Ulid,
     role: Role,
+    reads: bool,
     callback: impl AsyncFnOnce(&mut Transaction<'_>) -> laravel::Result<T>,
 ) -> laravel::Result<T> {
     db::transaction(async move |tx| {
@@ -75,15 +113,22 @@ async fn guarded<T>(
         }
         .statement()
         .await?;
+        if reads {
+            db::query!(tx, "SET LOCAL transaction_read_only = on")
+                .statement()
+                .await?;
+        }
 
         let result = callback(tx).await?;
 
         // Link the Activity log entries this wrote to the company's hash
         // chain (W5.1, D-161). Last of all: from here to the commit, others
         // who write to this company's log wait.
-        db::query!(tx, "SELECT chain_new_entries()")
-            .select()
-            .await?;
+        if !reads {
+            db::query!(tx, "SELECT chain_new_entries()")
+                .select()
+                .await?;
+        }
         // Put the enclosing transaction back as it was (matters for nested use).
         db::query!(
             tx,
@@ -181,8 +226,12 @@ async fn asking(user_id: i64) -> laravel::Result<Vec<Asking>> {
 }
 
 /// The companies this session may work in: the person's active ones, without
-/// those that require another way of signing in (W15.8, D-221).
+/// those that require another way of signing in (W15.8, D-221); for our staff
+/// the one they were let into, while that lasts (W9.1, D-234).
 async fn open_to(session: &laravel::prelude::Session, user_id: i64) -> laravel::Result<Vec<Ulid>> {
+    if let Some(visit) = support::visit(session, user_id).await? {
+        return Ok(vec![visit.company.id]);
+    }
     let with = single_sign_on::of(session);
     let companies = asking(user_id).await?.into_iter();
     Ok(companies
@@ -396,6 +445,9 @@ pub async fn working(
     session: &laravel::prelude::Session,
     user_id: i64,
 ) -> laravel::Result<Option<(Named, Vec<Named>)>> {
+    if let Some(visit) = support::visit(session, user_id).await? {
+        return Ok(Some((visit.company, Vec::new())));
+    }
     let Some(company) = chosen_company(session, user_id).await? else {
         return Ok(None);
     };
@@ -442,6 +494,16 @@ pub async fn switch_to(
     .await?;
     session.put(CURRENT_COMPANY, company);
     Ok(Some(to))
+}
+
+/// Someone of our staff goes into `company` with this session, or out of it
+/// again. For `src/support.rs` alone, which asks whether they may.
+pub(crate) fn visit(session: &laravel::prelude::Session, company: Ulid) {
+    session.put(CURRENT_COMPANY, company);
+}
+
+pub(crate) fn end_visit(session: &laravel::prelude::Session) {
+    session.forget(CURRENT_COMPANY);
 }
 
 /// The person was moved off a company they can no longer work in (W1.5,

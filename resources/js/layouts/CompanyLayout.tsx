@@ -1,11 +1,12 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Activity, Bell, BookUser, BriefcaseBusiness, CalendarClock, ChartNoAxesColumn, CircleUserRound, ClipboardList, FileStack, FolderTree, Gauge, Inbox, Search, Settings, Trash2, Users } from 'lucide-react';
+import { Activity, Bell, BookUser, BriefcaseBusiness, CalendarClock, ChartNoAxesColumn, CircleUserRound, ClipboardList, FileStack, FolderTree, Gauge, Inbox, LifeBuoy, Search, Settings, Trash2, Users } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import { toast } from 'sonner';
 import { useProjectWord } from '@/components/project-parts';
 import { Toaster } from '@/components/ui/sonner';
 import { UploadsPanel } from '@/components/uploads-panel';
 import ShellLayout from '@/layouts/ShellLayout';
+import { formatTime } from '@/lib/format';
 import { unreadLabel } from '@/lib/notifications';
 import type { SharedProps } from '@/types';
 
@@ -37,7 +38,7 @@ const people = { label: 'People', href: '/people', icon: Users, also: '/roles' }
 const documentTypes = { label: 'Document types', href: '/document-types', icon: FileStack, also: ['/link-types', '/checklists'] };
 const activity = { label: 'Activity', href: '/activity', icon: Activity };
 const usage = { label: 'Usage', href: '/usage', icon: Gauge };
-const settings = { label: 'Company settings', href: '/company-settings', icon: Settings, also: ['/company-export', '/personal-data'] };
+const settings = { label: 'Company settings', href: '/company-settings', icon: Settings, also: ['/company-export', '/personal-data', '/support-access'] };
 const account = { label: 'Account', href: '/account', icon: CircleUserRound };
 
 /** On every page of a company whose contract has ended (W7.3, D-200). */
@@ -52,6 +53,19 @@ function Leaving({ company, until }: { company: string; until: string }) {
     );
 }
 
+/** On every page of a company that let someone of our staff in (W9.1, D-234). */
+function Visiting({ company, until }: { company: string; until: string }) {
+    return (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-warn/25 bg-warn-soft px-4 py-3 text-sm text-warn sm:px-6 lg:px-10">
+            <p className="flex min-w-0 basis-72 grow items-start gap-2">
+                <LifeBuoy className="mt-0.5 size-4 shrink-0" aria-hidden />
+                <span>You’re in {company} as support until {formatTime(until)}. You can change nothing, and its Activity log has every page you open.</span>
+            </p>
+            <Link href="/console/support/leave" method="post" as="button" className="font-medium underline underline-offset-4">Leave</Link>
+        </div>
+    );
+}
+
 export default function CompanyLayout({ bleed = false, children }: { bleed?: boolean; children: ReactNode }) {
     const { auth, errors } = usePage<SharedProps>().props;
     // Why a change was refused (src/http/middleware/leaving.rs).
@@ -62,7 +76,10 @@ export default function CompanyLayout({ bleed = false, children }: { bleed?: boo
     const projects = { label: many, href: '/projects', icon: BriefcaseBusiness };
     const unread = auth.company?.unread ?? 0;
     const notifications = { label: 'Notifications', href: '/notifications', icon: Bell, unread };
-    const sections = auth.can.admin
+    const visit = auth.company?.support_until;
+    const sections = visit
+        ? [folders, search, contacts, projects]
+        : auth.can.admin
         ? [inbox, folders, search, notifications, requests, contacts, projects, reports, trash, people, documentTypes, activity, usage, settings, account]
         : [inbox, folders, search, notifications, requests, contacts, projects, reports, trash, account];
     return (
@@ -72,7 +89,8 @@ export default function CompanyLayout({ bleed = false, children }: { bleed?: boo
                     <Bell className="size-5" aria-hidden /><span className="sr-only">Notifications: </span>{unreadLabel(unread)}<span className="sr-only"> new</span>
                 </Link>
             )}
-            notice={auth.company?.readable_until && <Leaving company={auth.company.name} until={auth.company.readable_until} />}>
+            notice={visit && auth.company ? <Visiting company={auth.company.name} until={visit} />
+                : auth.company?.readable_until && <Leaving company={auth.company.name} until={auth.company.readable_until} />}>
             {children}
             <UploadsPanel />
             <Toaster richColors position="top-right" />

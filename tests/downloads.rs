@@ -15,8 +15,9 @@ use laravel::db;
 use laravel::str::Ulid;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use serde_json::json;
 use support::folders::{Office, in_a, office, refused};
-use support::storage::{app_with_storage, storage_running};
+use support::storage::{app_with_storage, configure_with_storage, storage_running};
 use support::trash::{lease, trash_document, trash_version};
 
 /// What the file holds: a page that would act if a browser opened it.
@@ -293,5 +294,66 @@ async fn a_file_storage_does_not_give_is_not_logged_as_downloaded(
     answer.assert_status(503).assert_see(NOT_NOW);
     assert_nothing_of_it(&answer);
     assert_eq!(downloads(&office).await?, []);
+    Ok(())
+}
+
+/// The app where our staff can be let in (W9.1).
+fn with_support() -> Application {
+    configure_with_storage()
+        .with_envs([("SUPPORT_ACCESS", "true")])
+        .create()
+}
+
+/// W9.1 (D-234): our staff download only when the admin said that they may,
+/// and then the Official Version alone.
+#[laravel::test(app = with_support)]
+async fn our_staff_download_only_when_the_admin_said_so(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let office = office().await?;
+    let company = office.pair.a.company;
+    let (document, _, _) = lease(&office);
+    let official = stored(&office, document, "Lease.pdf").await?;
+    fixtures::state(company, official.id, "official").await?;
+    let draft = stored(&office, document, "Lease 2.pdf").await?;
+    let sam = fixtures::staff("Sam Cruz", "sam@recordant.test").await?;
+
+    for (allowed, of_official, of_draft) in [(false, 403, 403), (true, 200, 404)] {
+        let open = fixtures::support(company, sam.id, None).await?;
+        let answer = app
+            .post(format!("/support-access/{open}/approve"))
+            .acting_as(&office.pair.both)
+            .with_session(json!({
+                "company_id": company.to_string(),
+                "reentry.confirmed_at": laravel::now().timestamp().as_second(),
+            }))
+            .json(json!({ "hours": 1, "downloads": allowed, "folders": [office.contracts] }))
+            .await;
+        answer.assert_redirect_to("/support-access");
+        let session =
+            json!({ "company_id": company.to_string(), "support_access": open.to_string() });
+        for (version, status) in [(official, of_official), (draft, of_draft)] {
+            let uri = format!("/documents/{document}/versions/{}/download", version.number);
+            let answer = app
+                .get(uri)
+                .acting_as(&sam)
+                .with_session(session.clone())
+                .await;
+            assert_eq!(answer.status(), status, "downloads: {allowed}");
+            if status != 200 {
+                assert_nothing_of_it(&answer);
+            }
+        }
+        app.post(format!("/support-access/{open}/end"))
+            .acting_as(&office.pair.both)
+            .with_session(json!({ "company_id": company.to_string() }))
+            .await
+            .assert_redirect_to("/support-access");
+    }
+    assert_eq!(
+        downloads(&office).await?,
+        [(sam.id, document, official.number)]
+    );
     Ok(())
 }

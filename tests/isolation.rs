@@ -17,6 +17,7 @@
 mod support;
 
 use std::collections::BTreeSet;
+use std::pin::Pin;
 
 use app::abilities::Ability;
 use app::access::Level;
@@ -26,9 +27,10 @@ use app::testing::fixtures;
 use app::testing::look_alike::{self, Pair, Side};
 use laravel::db;
 use laravel::http::client::Attachment;
+use laravel::queue;
 use laravel::str::{self, Ulid};
-use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use laravel::testing::{TestRequest, TestResponse};
 use serde_json::json;
 use support::reading::copied_scan;
 use support::storage::storage_running;
@@ -1339,6 +1341,56 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     ("GET", "/console", Sweep::StaffOnly, None),
     ("GET", "/console/search", Sweep::StaffOnly, None),
+    ("GET", "/console/support", Sweep::StaffOnly, None),
+    ("POST", "/console/support/leave", Sweep::StaffOnly, None),
+    (
+        "POST",
+        "/console/support/{access}/enter",
+        Sweep::StaffOnly,
+        None,
+    ),
+    (
+        "POST",
+        "/console/companies/{company}/support",
+        Sweep::StaffOnly,
+        None,
+    ),
+    (
+        "POST",
+        "/console/companies/{company}/support/{access}/approve",
+        Sweep::StaffOnly,
+        None,
+    ),
+    (
+        "DELETE",
+        "/console/companies/{company}/support/{access}",
+        Sweep::StaffOnly,
+        None,
+    ),
+    (
+        "GET",
+        "/support-access",
+        Sweep::OnlyOwn,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/support-access/{access}/approve",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/support-access/{access}/refuse",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/support-access/{access}/end",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
     ("POST", "/console/companies", Sweep::StaffOnly, None),
     (
         "POST",
@@ -1475,6 +1527,9 @@ async fn call_on_a_record(
         "/projects" | "/projects/{project}" | "/projects/{project}/restore" | "/projects/word" => {
             json!({ "revision": 1, "name": "Taken over", "status": "active", "one": "Job", "many": "Jobs" })
         }
+        "/support-access/{access}/approve" | "/console/companies/{company}/support" => {
+            json!({ "hours": 1, "ticket": "T-1", "reason": "Taken over" })
+        }
         _ => json!({ "name": "Taken over", "types": [company], "is_for": "project" }),
     };
     app.post(uri)
@@ -1590,6 +1645,52 @@ async fn call_on_a_document(
     }
 }
 
+/// `request` as `person`. A function that gives a box, because the sweep has
+/// so many requests that together they are more than a test's stack holds.
+fn boxed(
+    request: TestRequest,
+    person: &User,
+    session: serde_json::Value,
+) -> Pin<Box<dyn Future<Output = TestResponse>>> {
+    Box::pin(
+        request
+            .acting_as(person)
+            .with_session(session)
+            .into_future(),
+    )
+}
+
+/// POST `form` to `uri` as `person`.
+fn post_form(
+    app: &Application,
+    person: &User,
+    session: serde_json::Value,
+    uri: &str,
+    form: &(impl serde::Serialize + ?Sized),
+) -> Pin<Box<dyn Future<Output = TestResponse>>> {
+    boxed(app.post(uri).form(form), person, session)
+}
+
+/// The same with a JSON body.
+fn post_json(
+    app: &Application,
+    person: &User,
+    session: serde_json::Value,
+    uri: &str,
+    body: serde_json::Value,
+) -> Pin<Box<dyn Future<Output = TestResponse>>> {
+    boxed(app.post(uri).json(body), person, session)
+}
+
+async fn role_named(company: Ulid, name: &str) -> Ulid {
+    let role: Option<Ulid> =
+        db::query!("SELECT id FROM roles WHERE company_id = {company} AND name = {name}")
+            .scalar()
+            .await
+            .expect("a role");
+    role.expect("a role of that name")
+}
+
 /// Call `method uri` as `person`, working in `company`.
 async fn call_as(
     app: &Application,
@@ -1611,7 +1712,7 @@ async fn call_as(
         session["evidence_pack_opened"] = json!(format!("{}/{}", version[2], version[4]));
     }
     match (method, route) {
-        ("GET", _) => app.get(uri).acting_as(person).with_session(session).await,
+        ("GET", _) => boxed(app.get(uri), person, session).await,
         (
             "POST",
             "/activity/export"
@@ -1624,89 +1725,85 @@ async fn call_as(
             | "/company-export/{export}/open"
             | "/documents/{document}/versions/{number}/searchable-copy"
             | "/documents/{document}/versions/{number}/evidence-pack",
-        ) => app.post(uri).acting_as(person).with_session(session).await,
+        ) => boxed(app.post(uri), person, session).await,
         ("POST", "/documents/{document}/versions/{number}/unlocked-copy") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("password", "Blue Lamp 7")])
-                .await
+            post_form(app, person, session, uri, &[("password", "Blue Lamp 7")]).await
         }
         ("POST", "/documents/{document}/versions/{number}/line-items") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("answer", "confirmed"), ("found_in", LINES_FOUND)])
-                .await
+            post_form(
+                app,
+                person,
+                session,
+                uri,
+                &[("answer", "confirmed"), ("found_in", LINES_FOUND)],
+            )
+            .await
         }
         ("POST", "/inbox/{document}/file") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form(filing(company).await)
-                .await
+            post_form(app, person, session, uri, &filing(company).await).await
         }
         ("POST", "/inbox/{document}/use-existing") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("document", str::ulid().to_string())])
-                .await
+            post_form(
+                app,
+                person,
+                session,
+                uri,
+                &[("document", str::ulid().to_string())],
+            )
+            .await
         }
         ("POST", "/document-types" | "/document-types/{type}") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("name", "Taken over"), ("default_file_as", "official")])
-                .await
+            post_form(
+                app,
+                person,
+                session,
+                uri,
+                &[("name", "Taken over"), ("default_file_as", "official")],
+            )
+            .await
         }
         (
             "POST",
             "/document-types/{type}/retired"
             | "/document-types/{type}/fields/{field}/retired"
             | "/link-types/{type}/retired",
-        ) => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("retired", "yes")])
-                .await
-        }
+        ) => post_form(app, person, session, uri, &[("retired", "yes")]).await,
         ("POST", "/document-types/{type}/fields") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("label", "Taken over"), ("kind", "text")])
-                .await
+            post_form(
+                app,
+                person,
+                session,
+                uri,
+                &[("label", "Taken over"), ("kind", "text")],
+            )
+            .await
         }
         ("POST", "/document-types/{type}/fields/{field}") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("label", "Taken over")])
-                .await
+            post_form(app, person, session, uri, &[("label", "Taken over")]).await
         }
         ("POST", "/document-types/{type}/facts" | "/document-types/{type}/facts/{fact}") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("name", "Taken over"), ("kind", "text")])
-                .await
+            post_form(
+                app,
+                person,
+                session,
+                uri,
+                &[("name", "Taken over"), ("kind", "text")],
+            )
+            .await
         }
         ("POST", "/document-types/{type}/field-order") => {
             // Any well-formed field id: the type's own check comes first.
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("fields[]", company.to_string())])
-                .await
+            post_form(
+                app,
+                person,
+                session,
+                uri,
+                &[("fields[]", company.to_string())],
+            )
+            .await
         }
         ("POST", "/notifications/emails") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("emails", "never")])
-                .await
+            post_form(app, person, session, uri, &[("emails", "never")]).await
         }
         (
             "POST",
@@ -1725,14 +1822,12 @@ async fn call_as(
             | "/checklists"
             | "/checklists/{checklist}"
             | "/link-types"
-            | "/link-types/{type}",
+            | "/link-types/{type}"
+            | "/support-access/{access}/approve"
+            | "/console/companies/{company}/support",
         ) => Box::pin(call_on_a_record(app, person, company, session, route, uri)).await,
         ("POST", "/folders" | "/folders/{folder}/folders" | "/folders/{folder}/rename") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("name", "Taken over")])
-                .await
+            post_form(app, person, session, uri, &[("name", "Taken over")]).await
         }
         // What to save is in the query; a filter of B's is not found first.
         ("POST", "/saved-filters") => {
@@ -1743,61 +1838,36 @@ async fn call_as(
                 .await
         }
         ("POST", "/saved-filters/{filter}") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("name", "Taken over")])
-                .await
+            post_form(app, person, session, uri, &[("name", "Taken over")]).await
         }
         ("POST", "/saved-filters/{filter}/shared") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("shared", "yes")])
-                .await
+            post_form(app, person, session, uri, &[("shared", "yes")]).await
         }
         ("POST", "/folders/{folder}/move") => {
             // To the top: the shared person is an admin, so only the
             // Folder's own check can refuse.
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("parent", "")])
-                .await
+            post_form(app, person, session, uri, &[("parent", "")]).await
         }
         ("POST", "/folders/{folder}/restricted") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("restricted", "yes")])
-                .await
+            post_form(app, person, session, uri, &[("restricted", "yes")]).await
         }
         ("POST", "/folders/{folder}/confidential") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("confidential", "yes")])
-                .await
+            post_form(app, person, session, uri, &[("confidential", "yes")]).await
         }
         ("POST", "/folders/{folder}/admins") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("level", "view")])
-                .await
+            post_form(app, person, session, uri, &[("level", "view")]).await
         }
         ("POST", "/folders/{folder}/grants") => {
-            let role: Option<Ulid> =
-                db::query!("SELECT id FROM roles WHERE company_id = {company} AND name = 'Staff'")
-                    .scalar()
-                    .await
-                    .expect("the Staff role");
-            let grantee = format!("role:{}", role.expect("the Staff role"));
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("grantee", grantee.as_str()), ("level", "manage")])
-                .await
+            let role = Box::pin(role_named(company, "Staff")).await;
+            let grantee = format!("role:{}", role);
+            post_form(
+                app,
+                person,
+                session,
+                uri,
+                &[("grantee", grantee.as_str()), ("level", "manage")],
+            )
+            .await
         }
         (
             "POST",
@@ -1816,60 +1886,67 @@ async fn call_as(
             .await
         }
         ("POST", "/versions/{version}/official") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("note", "Signed copy received")])
-                .await
+            post_form(
+                app,
+                person,
+                session,
+                uri,
+                &[("note", "Signed copy received")],
+            )
+            .await
         }
         ("POST", "/versions/{version}/withdraw" | "/versions/{version}/approval/reject") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("reason", "Signed in error"), ("note", "See the new one")])
-                .await
+            post_form(
+                app,
+                person,
+                session,
+                uri,
+                &[("reason", "Signed in error"), ("note", "See the new one")],
+            )
+            .await
         }
         ("POST", "/versions/{version}/labels") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("revision_label", "Taken over")])
-                .await
+            post_form(
+                app,
+                person,
+                session,
+                uri,
+                &[("revision_label", "Taken over")],
+            )
+            .await
         }
         ("POST", "/document-types/{type}/folder") => {
             // One of the company's own, so only the type is another's.
             let general = fixtures::general(company).await.expect("a General Folder");
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("folder", general.to_string())])
-                .await
+            post_form(
+                app,
+                person,
+                session,
+                uri,
+                &[("folder", general.to_string())],
+            )
+            .await
         }
         ("POST", "/suggested-folders") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("sensitivity", "public"), ("folder", "")])
-                .await
+            post_form(
+                app,
+                person,
+                session,
+                uri,
+                &[("sensitivity", "public"), ("folder", "")],
+            )
+            .await
         }
         ("POST", "/uploads/{upload}/parts") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .json(json!({ "parts": [1] }))
-                .await
+            post_json(app, person, session, uri, json!({ "parts": [1] })).await
         }
         ("POST", "/uploads/{upload}/complete") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .json(json!({}))
-                .await
+            post_json(app, person, session, uri, json!({})).await
         }
         (
             "POST",
             "/uploads/{upload}/accept" | "/uploads/{upload}/refuse" | "/imports/{import}/stop",
-        ) => app.post(uri).acting_as(person).with_session(session).await,
+        ) => boxed(app.post(uri), person, session).await,
         ("DELETE", "/trash/documents/{document}" | "/trash/versions/{version}") => {
             app.delete(uri)
                 .acting_as(person)
@@ -1884,18 +1961,16 @@ async fn call_as(
             | "/personal-data/erase"
             | "/personal-data/facts/{fact}/erase",
         ) => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .json(json!({ "names": "Juan dela Cruz", "entries": [str::ulid()] }))
-                .await
+            post_json(
+                app,
+                person,
+                session,
+                uri,
+                json!({ "names": "Juan dela Cruz", "entries": [str::ulid()] }),
+            )
+            .await
         }
-        ("DELETE", _) => {
-            app.delete(uri)
-                .acting_as(person)
-                .with_session(session)
-                .await
-        }
+        ("DELETE", _) => boxed(app.delete(uri), person, session).await,
         (
             "POST",
             "/uploads"
@@ -1904,105 +1979,84 @@ async fn call_as(
             | "/projects/{project}/files"
             | "/imports/{import}/files/{number}",
         ) => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .json(json!({ "filename": "scan.pdf", "mime_type": "application/pdf", "size": 1 }))
-                .await
+            post_json(
+                app,
+                person,
+                session,
+                uri,
+                json!({ "filename": "scan.pdf", "mime_type": "application/pdf", "size": 1 }),
+            )
+            .await
         }
         ("POST", "/imports" | "/imports/check") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .json(json!({ "files": [{ "path": "scan.pdf", "size": 1 }] }))
-                .await
+            post_json(
+                app,
+                person,
+                session,
+                uri,
+                json!({ "files": [{ "path": "scan.pdf", "size": 1 }] }),
+            )
+            .await
         }
         ("POST", "/console/companies") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("name", "Taken Over"), ("legal_name", "Taken Over Inc.")])
-                .await
+            post_form(
+                app,
+                person,
+                session,
+                uri,
+                &[("name", "Taken Over"), ("legal_name", "Taken Over Inc.")],
+            )
+            .await
         }
         ("POST", "/companies/{company}/switch") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("code", "123456")])
-                .await
+            post_form(app, person, session, uri, &[("code", "123456")]).await
         }
         ("POST", "/companies/{company}/switch/passkey") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("credential", "{}")])
-                .await
+            post_form(app, person, session, uri, &[("credential", "{}")]).await
         }
         ("POST", "/people/{member}/role") => {
-            let role: Option<Ulid> =
-                db::query!("SELECT id FROM roles WHERE company_id = {company} AND name = 'Viewer'")
-                    .scalar()
-                    .await
-                    .expect("a role");
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([("role", role.expect("Viewer").to_string())])
-                .await
+            let role = Box::pin(role_named(company, "Viewer")).await;
+            post_form(app, person, session, uri, &[("role", role.to_string())]).await
         }
         ("POST", "/people/{member}/deactivated") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .json(json!({ "deactivated": true }))
-                .await
+            post_json(app, person, session, uri, json!({ "deactivated": true })).await
         }
         ("POST", "/roles" | "/roles/{role}") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .json(json!({ "name": "Taken over", "abilities": ["use", "admin"] }))
-                .await
+            post_json(
+                app,
+                person,
+                session,
+                uri,
+                json!({ "name": "Taken over", "abilities": ["use", "admin"] }),
+            )
+            .await
         }
         ("POST", "/document-types/{type}/steps") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .json(json!({ "steps": [] }))
-                .await
+            post_json(app, person, session, uri, json!({ "steps": [] })).await
         }
         ("POST", "/company-settings") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .json(json!({ "idle_minutes": 15 }))
-                .await
+            post_json(app, person, session, uri, json!({ "idle_minutes": 15 })).await
         }
         ("POST", "/company-settings/fingerprints") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .json(json!({ "on": false }))
-                .await
+            post_json(app, person, session, uri, json!({ "on": false })).await
         }
         ("POST", "/company-settings/sign-in") => {
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .json(json!({ "required": false }))
-                .await
+            post_json(app, person, session, uri, json!({ "required": false })).await
         }
         ("POST", "/people/invitations") => {
             // Any well-formed role id: the ability check comes first.
-            app.post(uri)
-                .acting_as(person)
-                .with_session(session)
-                .form([
+            post_form(
+                app,
+                person,
+                session,
+                uri,
+                &[
                     ("name", "Ana Reyes"),
                     ("email", "ana.reyes@example.test"),
                     ("role", company.to_string().as_str()),
-                ])
-                .await
+                ],
+            )
+            .await
         }
         (
             "POST",
@@ -2027,8 +2081,13 @@ async fn call_as(
             | "/versions/{version}/approval/approve"
             | "/trash/documents/{document}/restore"
             | "/trash/versions/{version}/restore"
-            | "/companies/{company}/switch/passkey/options",
-        ) => app.post(uri).acting_as(person).with_session(session).await,
+            | "/companies/{company}/switch/passkey/options"
+            | "/support-access/{access}/refuse"
+            | "/support-access/{access}/end"
+            | "/console/support/leave"
+            | "/console/support/{access}/enter"
+            | "/console/companies/{company}/support/{access}/approve",
+        ) => boxed(app.post(uri), person, session).await,
         _ => panic!("the sweep does not know how to call {method} {route}: add it to `call`"),
     }
 }
@@ -2105,6 +2164,7 @@ const fn many_pages(side: &Side) -> usize {
 async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> {
     let mut ids = Vec::new();
     let trashed = trash_in_both(pair).await?;
+    let staff = fixtures::staff("Sam Cruz", "sam@recordant.test").await?;
     for (side, trashed) in [&pair.a, &pair.b].into_iter().zip(trashed) {
         let company = side.company;
         let pages = i64::try_from(many_pages(side))?;
@@ -2160,6 +2220,8 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
             3,
             fixtures::comment(company, filed, "Is the rent right?", admin).await?,
         );
+        // Someone of our staff waits to be let in (W9.1).
+        side_ids.insert(4, fixtures::support(company, staff.id, None).await?);
         ids.push(side_ids);
     }
     let b = ids.pop().expect("B's ids");
@@ -2234,6 +2296,7 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         "/people" => a_ids.last().expect("A's invitation").to_string(),
         "/roles" => a_ids[0].to_string(),
         "/usage" => pages_read(&pair.a),
+        "/support-access" => a_ids[4].to_string(),
         // The type of A's filed Documents, which has no id in the pair.
         "/reports" => "\"name\":\"Supporting Document\",\"retired\":false".to_owned(),
         "/company-export" => pair.a.export.to_string(),
@@ -2304,6 +2367,8 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'checklist_types', (SELECT json_agg(t ORDER BY t.checklist_id, t.document_type_id) FROM checklist_types t WHERE t.company_id = {company}),
             'record_checklists', (SELECT json_agg(r ORDER BY r.checklist_id) FROM record_checklists r WHERE r.company_id = {company}),
             'comments', (SELECT json_agg(c ORDER BY c.id) FROM comments c WHERE c.company_id = {company}),
+            'support', (SELECT json_agg(a ORDER BY a.id) FROM support_accesses a WHERE a.company_id = {company}),
+            'support_folders', (SELECT json_agg(f ORDER BY f.access_id, f.folder_id) FROM support_access_folders f WHERE f.company_id = {company}),
             'filters', (SELECT json_agg(f ORDER BY f.id) FROM saved_filters f WHERE f.company_id = {company}),
             'links', (SELECT json_agg(l ORDER BY l.id) FROM document_links l WHERE l.company_id = {company}),
             'facts', (SELECT json_agg(f ORDER BY f.id) FROM facts f WHERE f.company_id = {company}),
@@ -2366,7 +2431,7 @@ fn shows_nothing_of_b(response: &TestResponse, pair: &Pair, foreign: &[Ulid], ur
     }
 }
 
-#[laravel::test]
+#[laravel::test(app = with_support)]
 async fn company_a_never_reaches_company_b(app: Application) -> laravel::Result<()> {
     let pair = look_alike::create().await?;
     let (a_ids, foreign) = invite_in_both(&pair).await?;
@@ -2453,6 +2518,139 @@ async fn company_a_never_reaches_company_b(app: Application) -> laravel::Result<
     Ok(())
 }
 
+/// The app where our staff can ask to be let in (W9.1): turned off, their
+/// routes would answer 404 for that alone.
+fn with_support() -> Application {
+    app::testing::configure()
+        .with_envs([("SUPPORT_ACCESS", "true")])
+        .create()
+}
+
+/// `call_as` for someone of our staff whose session names company A, and, with
+/// `access`, uses the support access they have.
+async fn call_as_staff(
+    app: &Application,
+    staff: &User,
+    company: Ulid,
+    access: Option<Ulid>,
+    (method, route, uri): (&str, &str, &str),
+) -> TestResponse {
+    let session = json!({
+        "company_id": company.to_string(),
+        "support_access": access.map(|id| id.to_string()),
+        "reentry.confirmed_at": laravel::now().timestamp().as_second(),
+    });
+    let ask = match method {
+        "GET" => app.get(uri),
+        "DELETE" => app.delete(uri),
+        "PUT" => app.put(uri),
+        "PATCH" => app.patch(uri),
+        "POST" => app.post(uri),
+        _ => panic!("{method} {route}: how is it asked?"),
+    };
+    // No form: whoever is stopped here never gets as far as what it says.
+    ask.acting_as(staff).with_session(session).await
+}
+
+/// W9.1 (D-095, D-234): of our own staff, whoever was not let in by an admin
+/// reaches no page of any company, whatever their session says; and whoever
+/// was, reads the few pages meant for it and changes nothing.
+#[laravel::test(app = with_support)]
+async fn our_staff_reach_nothing_of_a_company(app: Application) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let (a_ids, foreign) = invite_in_both(&pair).await?;
+    let sam = User::with_email("sam@recordant.test").await?.expect("Sam");
+    let a = pair.a.company;
+    let over = fixtures::support(a, sam.id, Some((&pair.a.folders, -1))).await?;
+    let before = snapshot(a).await?;
+    let company_routes = || ROUTES.iter().filter(|(.., needs)| needs.is_some());
+    let mut asked = 0;
+    for (method, route, ..) in company_routes() {
+        let uris = if route.contains('{') {
+            filled(route, &a_ids, &pair.a).await?
+        } else {
+            vec![(*route).to_owned()]
+        };
+        for uri in uris {
+            // Nobody let them in here: a request that waits is no access.
+            let answer = call_as_staff(&app, &sam, a, None, (method, route, &uri)).await;
+            assert_eq!(answer.status(), 404, "{method} {uri} without access");
+            asked += 1;
+        }
+        // One that is over sends them back to their own page, or answers 404.
+        let uri = with_id(route, a_ids[0]);
+        let answer = call_as_staff(&app, &sam, a, Some(over), (method, route, &uri)).await;
+        let sent_back = *method == "GET" && answer.status().is_redirection();
+        if sent_back {
+            answer.assert_redirect_to("/console/support");
+        } else {
+            assert_eq!(
+                answer.status(),
+                404,
+                "{method} {uri} with access that is over"
+            );
+        }
+    }
+    assert!(asked > 500, "only {asked} requests were made");
+    assert_eq!(
+        snapshot(a).await?,
+        before,
+        "our staff changed company A without access"
+    );
+
+    // Let in, to every Folder there is.
+    let access = fixtures::support(a, sam.id, Some((&pair.a.folders, 60))).await?;
+    let records = async |company: Ulid| -> laravel::Result<serde_json::Value> {
+        let mut all: serde_json::Value = serde_json::from_str(&snapshot(company).await?)
+            .map_err(|e| laravel::Error::msg(e.to_string()))?;
+        // The pages they open are in the log, and nothing else of it changes.
+        for log in ["log", "payloads", "chain"] {
+            all[log] = json!(null);
+        }
+        Ok(all)
+    };
+    let (before, other) = (records(a).await?, snapshot(pair.b.company).await?);
+    for (method, route, _, needs) in company_routes() {
+        let open = app::support::opens(
+            &method.parse().expect("a method"),
+            &with_id(route, a_ids[0]),
+        )
+        .is_some();
+        let ids: Vec<_> = a_ids.iter().map(|&id| (id, false)).collect();
+        let theirs = foreign.iter().map(|&id| (id, true));
+        for (id, foreign_id) in ids.into_iter().chain(theirs) {
+            let uri = with_id(route, id);
+            let answer = call_as_staff(&app, &sam, a, Some(access), (method, route, &uri)).await;
+            let status = answer.status().as_u16();
+            let right = match (open, *method) {
+                // The admin did not say that they may download.
+                (true, _) if *needs == Some(Ability::Download) => status == 403,
+                // A record they may see, or none such; a page that is there.
+                (true, _) if route.contains('{') && !foreign_id => [200, 404].contains(&status),
+                (true, _) if !route.contains('{') => [200, 422, 302, 303].contains(&status),
+                (true, _) | (false, "GET") => status == 404,
+                (false, _) => status == 403,
+            };
+            assert!(
+                right,
+                "{method} {uri} answered {status} to support (foreign: {foreign_id})"
+            );
+            shows_nothing_of_b(&answer, &pair, &foreign, &uri);
+            if !route.contains('{') {
+                break;
+            }
+        }
+    }
+    assert_eq!(
+        records(a).await?,
+        before,
+        "support changed company A's data"
+    );
+    assert_eq!(snapshot(pair.b.company).await?, other, "or company B's");
+
+    Ok(())
+}
+
 /// What the ability check says when `ability` is missing
 /// (`app::abilities`), as it appears in a page or JSON body.
 fn refusal(ability: Ability) -> &'static str {
@@ -2469,7 +2667,7 @@ fn refusal(ability: Ability) -> &'static str {
 /// it needs, even with their own company's ids, and changes nothing. A route
 /// that works on company data and names no ability fails here, so a new route
 /// cannot forget the check.
-#[laravel::test]
+#[laravel::test(app = with_support)]
 async fn a_role_without_the_ability_reaches_nothing(app: Application) -> laravel::Result<()> {
     let pair = look_alike::create().await?;
     fixtures::role(pair.a.company, "No abilities", &[]).await?;
@@ -2914,6 +3112,9 @@ fn refused_with(method: &str, route: &str, role: &str, level: Option<Level>) -> 
 /// ability, someone with only `use` is refused whatever their level.
 #[laravel::test]
 async fn each_level_reaches_what_it_allows_and_no_more(app: Application) -> laravel::Result<()> {
+    // Who gets an answer is asked here, not what the jobs do after it, which
+    // would run inside the request and need more stack than a test has.
+    let _jobs = queue::fake();
     let pair = look_alike::create().await?;
     let company = pair.a.company;
     fixtures::role(company, "Clerk", &["use"]).await?;

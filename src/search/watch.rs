@@ -16,7 +16,7 @@ use laravel::time::{Span, ToSpan};
 use serde::Serialize;
 
 use super::Answer;
-use crate::details;
+use crate::{details, tenancy};
 
 /// A week with fewer searches says nothing yet about how often.
 pub const ENOUGH: i64 = 100;
@@ -35,7 +35,8 @@ pub async fn count(
     answer: &Answer,
     took: Duration,
 ) -> laravel::Result<()> {
-    if answer.asked.page.is_some_and(|page| page > 1) {
+    // Nor what our staff search for in it, who may only read (W9.1).
+    if answer.asked.page.is_some_and(|page| page > 1) || tenancy::is_reading() {
         return Ok(());
     }
     let today = details::today()?;

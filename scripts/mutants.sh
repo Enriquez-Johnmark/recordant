@@ -24,9 +24,9 @@ cd "$ROOT"
 
 # module | the test files that belong to it
 TESTS="
-tenancy       | tenancy switching hash_chain suspension members company_settings leaving restore single_sign_on
+tenancy       | tenancy switching hash_chain suspension members company_settings leaving restore single_sign_on support_access
 abilities     | abilities access_log roles activity_words
-access        | folder_pages confidential_folders related_documents document_page folder_list_page trash new_versions contacts details folders folder_model folder_changes attaching same_file facts templates quarantine trash_search usual_facts notifications reminders comments requests checklists reports approvals
+access        | support_access folder_pages confidential_folders related_documents document_page folder_list_page trash new_versions contacts details folders folder_model folder_changes attaching same_file facts templates quarantine trash_search usual_facts notifications reminders comments requests checklists reports approvals
 confidential  | confidential_notices confidential_pages people
 reentry       | reentry account switching
 roles         | roles roles_page people
@@ -86,6 +86,8 @@ comments      | comments personal_data restore
 requests      | requests checklists contacts notifications
 checklists    | checklists requests
 reports       | reports
+support       | support_access downloads
+http/middleware/support | support_access
 approvals     | approvals versions requests
 reminders     | reminders
 zip           | zip company_export_page

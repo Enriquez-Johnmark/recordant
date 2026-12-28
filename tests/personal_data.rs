@@ -65,6 +65,14 @@ const STAY: &[&str] = &[
     "role.deleted",
     "role.renamed",
     "sensitivity.suggested_folder_changed",
+    // What our staff did, and who let them (W9.1).
+    "support.approved",
+    "support.asked",
+    "support.emergency",
+    "support.ended",
+    "support.opened",
+    "support.refused",
+    "support.withdrawn",
 ];
 
 /// A session in `company`, with the password typed just now or not.

@@ -83,6 +83,11 @@ pub enum Reason {
     FolderLevel(Level),
     /// Someone who is not our staff asked for the staff console.
     NotStaff,
+    /// Someone of our staff asked for a company's page without being let in,
+    /// or for one support access does not open (W9.1).
+    NotLetIn,
+    /// Someone of our staff tried to change something of a company's.
+    ReadOnly,
     /// A tab still on another company (W1.5).
     OtherCompanyTab,
     /// The person signed out.
@@ -111,6 +116,8 @@ impl Reason {
             Self::Missing(ability) => format!("ability:{}", ability.name()),
             Self::FolderLevel(level) => format!("folder:{}", level.name()),
             Self::NotStaff => "not_staff".to_owned(),
+            Self::NotLetIn => "not_let_in".to_owned(),
+            Self::ReadOnly => "read_only".to_owned(),
             Self::OtherCompanyTab => "other_company_tab".to_owned(),
             Self::SignedOut => "signed_out".to_owned(),
             Self::Idle => "idle".to_owned(),
@@ -316,6 +323,29 @@ pub enum Event {
         staff: i64,
         company: Ulid,
     },
+    /// Support access (W9.1, D-234): asked for, given by an admin or, in an
+    /// emergency, by a second one of us, used and ended.
+    SupportAsked {
+        staff: i64,
+        company: Ulid,
+    },
+    SupportApproved {
+        admin: i64,
+        company: Ulid,
+    },
+    SupportEmergency {
+        staff: i64,
+        of: i64,
+        company: Ulid,
+    },
+    SupportEntered {
+        staff: i64,
+        company: Ulid,
+    },
+    SupportEnded {
+        by: i64,
+        company: Ulid,
+    },
     FirstAdminInvitationResent {
         staff: i64,
         company: Ulid,
@@ -477,6 +507,22 @@ impl Event {
             }
             Self::CompanyDeleted { company } => {
                 Row::new("company.deleted", None).company(Some(company))
+            }
+            Self::SupportAsked { staff, company } => {
+                Row::new("support.asked", Some(staff)).company(Some(company))
+            }
+            Self::SupportApproved { admin, company } => {
+                Row::new("support.approved", Some(admin)).company(Some(company))
+            }
+            Self::SupportEmergency { staff, of, company } => Row {
+                subject_user: Some(of),
+                ..Row::new("support.emergency", Some(staff)).company(Some(company))
+            },
+            Self::SupportEntered { staff, company } => {
+                Row::new("support.entered", Some(staff)).company(Some(company))
+            }
+            Self::SupportEnded { by, company } => {
+                Row::new("support.ended", Some(by)).company(Some(company))
             }
             Self::ContractEnded { staff, company } => {
                 Row::new("console.contract_ended", Some(staff)).company(Some(company))

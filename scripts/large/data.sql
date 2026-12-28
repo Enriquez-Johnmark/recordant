@@ -296,6 +296,16 @@ $$;
 
 CALL pg_temp.fill(1, :documents, :'password_hash');
 CALL pg_temp.fill(2, :documents / 10, :'password_hash');
+-- Our staff asked 300 times and nobody answered, and once an admin let them into every Folder (W9.1).
+INSERT INTO users (name, email, password, email_verified_at, is_staff, created_at, updated_at)
+VALUES ('Sam Cruz', 'sam@recordant.test', :'password_hash', now(), true, now(), now());
+INSERT INTO support_accesses (company_id, id, kind, staff_id, ticket, reason, hours, asked_at)
+SELECT pg_temp.made('CM', 1), pg_temp.made('SA', n), 'asked', u.id, 'T-' || n, 'A lease of Ana Cruz does not open.', 24,
+       CASE WHEN n > 300 THEN now() ELSE now() - n * interval '1 day' END
+FROM users u, generate_series(1, 301) n WHERE u.is_staff;
+INSERT INTO support_access_folders (company_id, access_id, folder_id, acl_folder_id, confidential)
+SELECT company_id, pg_temp.made('SA', 301), id, acl_folder_id, confidential FROM folders WHERE company_id = pg_temp.made('CM', 1);
+UPDATE support_accesses SET state = 'open', decided_by = 1, ends_at = now() + interval '1 day' WHERE id = pg_temp.made('SA', 301);
 INSERT INTO security_log (id, occurred_at, event, actor_id, company_id, ip, device)
 SELECT pg_temp.made('SG', n), now() - n * interval '5 minutes', 'login.succeeded', 1 + mod(n, 20), pg_temp.made('CM', 1), '203.0.113.7', 'Chrome on Windows'
 FROM generate_series(1, :documents) n;

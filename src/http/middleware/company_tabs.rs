@@ -79,13 +79,15 @@ pub async fn refuse_other_companies_tabs(
         return Ok(next.run(request).await);
     };
 
+    // Our staff see no Inbox where they were let in (W9.1).
+    let start = if user.is_staff { "/folders" } else { "/inbox" };
     if request.header("x-inertia").is_some() {
         inertia::flash("toast", &message)?;
-        return Ok(inertia::location("/inbox")?.into_response());
+        return Ok(inertia::location(start)?.into_response());
     }
     if *request.method() == Method::GET && !request.wants_json() {
         inertia::flash("toast", &message)?;
-        return Ok(Redirect::to("/inbox").into_response());
+        return Ok(Redirect::to(start).into_response());
     }
     Ok((
         StatusCode::CONFLICT,

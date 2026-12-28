@@ -1,0 +1,18 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Recordant Support asks to look at records of {{ company }}</h1>
+    <p>Hello {{ name }},</p>
+    <p>
+        Someone of our support team asks to be let into {{ company }} for {{ hours }} {% if hours == 1 %}hour{% else %}hours{% endif %}, to work on ticket {{ ticket }}. They write:
+    </p>
+    <p>{{ reason }}</p>
+    <p>
+        You decide which Folders they can open, and for how long. They can look and change nothing, and every page they open is written in your Activity log. Unanswered, this request ends after 12 hours.
+    </p>
+    {{ mail.button("Open the Support access page", url) }}
+    <p>
+        If you did not ask us for help, don’t let anyone in and tell us.
+    </p>
+{% endblock %}

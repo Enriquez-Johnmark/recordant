@@ -291,6 +291,43 @@ async fn each_event_is_stored_with_its_name_ids_and_reason(
                 company: luzon,
             },
         ),
+        // Support access (W9.1, D-234).
+        (
+            Event::SupportAsked {
+                staff: sam,
+                company: luzon,
+            },
+            ("support.asked", s, None, a, None, None),
+        ),
+        (
+            Event::SupportApproved {
+                admin: rosa,
+                company: luzon,
+            },
+            ("support.approved", r, None, a, None, None),
+        ),
+        (
+            Event::SupportEmergency {
+                staff: sam,
+                of: rosa,
+                company: luzon,
+            },
+            ("support.emergency", s, r, a, None, None),
+        ),
+        (
+            Event::SupportEntered {
+                staff: sam,
+                company: luzon,
+            },
+            ("support.entered", s, None, a, None, None),
+        ),
+        (
+            Event::SupportEnded {
+                by: rosa,
+                company: luzon,
+            },
+            ("support.ended", r, None, a, None, None),
+        ),
         (
             Event::StaffCreated { staff: sam },
             ("console.staff_created", None, s, None, None, None),

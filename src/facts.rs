@@ -41,7 +41,7 @@ use crate::reading;
 use crate::reentry::Reentered;
 use crate::trash::Category;
 use crate::usual_facts::{self, Usual};
-use crate::{abilities, exports, merges};
+use crate::{abilities, exports, merges, tenancy};
 
 /// The most Facts one page shows.
 pub const MOST: usize = 1000;
@@ -1299,5 +1299,9 @@ pub async fn looked(
     actor: i64,
     (to, record): (To, Ulid),
 ) -> laravel::Result<()> {
+    // Of our staff the log has every page already (W9.1).
+    if tenancy::is_reading() {
+        return Ok(());
+    }
     activity::record(tx, company, Some(actor), &Event::FactsViewed { to, record }).await
 }

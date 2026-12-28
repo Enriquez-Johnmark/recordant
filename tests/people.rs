@@ -167,9 +167,9 @@ async fn only_admins_reach_the_people_page(app: Application) -> laravel::Result<
         .with_session(session)
         .await
         .assert_forbidden();
-    // Staff belong to no company.
+    // Our staff belong to no company: there is no such page for them (W9.1).
     let sam = fixtures::staff("Sam", "sam@recordant.test").await?;
-    app.get("/people").acting_as(&sam).await.assert_forbidden();
+    app.get("/people").acting_as(&sam).await.assert_not_found();
 
     Ok(())
 }

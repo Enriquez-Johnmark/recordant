@@ -514,6 +514,21 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             role: NAME,
             by: By::Admin,
         },
+        // Our staff asked to be let in, and were in an emergency (W9.1).
+        Event::SupportAsked {
+            access: document,
+            emergency: false,
+            ticket: DETAIL,
+            reason: REASON,
+            hours: 4,
+            downloads: false,
+        },
+        Event::SupportEmergency {
+            access: document,
+            staff: rosa.id,
+            ticket: DETAIL,
+            reason: REASON,
+        },
         // What a Document says of someone (W14.12).
         Event::VersionFact {
             version: document,

@@ -5,13 +5,14 @@
 // What is typed goes in the body of the request, like the search itself, so
 // it is in no address (D-067). A box that cannot ask suggests nothing: the
 // search still works.
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { SearchIcon } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { companyHeaders } from '@/lib/company';
 import { stepped, suggestedLine, type Suggestion } from '@/lib/search';
 import { xsrfToken } from '@/lib/webauthn';
+import type { SharedProps } from '@/types';
 
 /** How long typing pauses before the server is asked. */
 const PAUSE = 200;
@@ -22,7 +23,9 @@ export function SearchBox({ id, describedBy, value, onChange }: { id: string; de
     const [found, setFound] = useState<Suggestion[]>([]);
     const box = useRef<HTMLInputElement>(null);
     const list = useRef<HTMLUListElement>(null);
-    const asked = typed?.trim() ?? '';
+    // Our staff get none (W9.1): each would be a page in the company's log.
+    const visiting = usePage<SharedProps>().props.auth.company?.support_until;
+    const asked = visiting ? '' : typed?.trim() ?? '';
 
     useEffect(() => {
         if (asked === '') return undefined;

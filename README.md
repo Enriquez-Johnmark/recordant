@@ -181,7 +181,7 @@ Set `TRUSTED_PROXIES` to the load balancer's addresses: the sign-in limits and b
 REQUIRE_STORAGE=1 REQUIRE_TOOLS=1 REQUIRE_ANTIVIRUS=1 cargo test --locked
 ```
 
-1,110 Rust tests, 208 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
+1,125 Rust tests, 212 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -361,6 +361,12 @@ The reports check (W10.7) opens the four reports as an admin, at desktop and pho
 
 ```bash
 node tests/browser/reports-flow.cjs /tmp/recordant-reports
+```
+
+The support access check (W9.1) has our staff ask to be let in, and an admin let them into one Folder. Our staff find that Folder, the search, the Contacts and the Projects, and nothing to change; the Activity log says what they opened; and an admin ends it while they are in. Then an emergency, which a second one of our staff approves:
+
+```bash
+node tests/browser/support-flow.cjs /tmp/recordant-support
 ```
 
 The saved filters check (W2.12) adds Finance with three Documents, a Staff colleague and a Viewer, with `psql`. The colleague opens the built-in filters, saves one of his own, renames it, shares it after reading who will see what, puts another list in its place and deletes it; the Viewer uses the shared one, cannot change it, and keeps one nobody else sees. The page is checked on a phone. It needs the demo seed on a fresh database:
@@ -548,6 +554,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/requests.rs`, `src/checklists.rs`, `src/http/handlers/requests.rs`, `src/http/handlers/checklists.rs` | Asking a colleague for a Document, filled by the file attached for it, and the Document types a Contact or Project should have (W10.3, D-231) |
 | `src/approvals.rs`, `src/http/handlers/approvals.rs` | Who approves the Versions of a Document type before one is Official, step by step (W10.1, D-233) |
 | `src/reports.rs`, `src/http/handlers/reports.rs` | Documents by type, what expires, what waits in the Inbox and what a checklist misses, counted for whoever looks, and each as a CSV (W10.7, D-232) |
+| `src/support.rs`, `src/http/middleware/support.rs`, `src/http/handlers/support_access.rs` | Support access: our staff let in by an admin, or in an emergency by a second one of us, to look and never to change (W9.1, D-234); off until `SUPPORT_ACCESS` is on |
 | `src/evidence.rs`, `src/evidence/` | The evidence pack of one Version (W11.5, D-214): the Original file with its SHA-256, its checks, the Document's Activity log and a draft affidavit, as a ZIP file made while it is downloaded. Its words are in the folder, for a lawyer to read |
 | `src/search.rs`, `src/search/`, `src/http/handlers/search.rs` | Search (W4.4 to W4.6, D-204): the Documents a person may open whose details, or the text of whose files, hold every word they typed, older Versions too when asked for, and what is in Trash on its page (W9.3). PostgreSQL looks the words up (`database/sql/0060_search.sql`) |
 | `src/search/watch.rs`, `src/console/search.rs` | How search does, for us (W4.7, D-205): how many searches a day, how many found nothing or were slow, and `search:measure`, every night, for how much text there is. On the staff console's Search page, beside the limits that would call for a search engine |

@@ -122,6 +122,48 @@ pub mod fixtures {
             .ok_or_else(|| laravel::Error::msg("the user just created is gone"))
     }
 
+    /// Someone of our staff asked to be let into `company` (W9.1); with
+    /// `open`, an admin of it did, to these Folders alone, until so many
+    /// minutes from now (before now for one that is over).
+    ///
+    /// # Errors
+    ///
+    /// Returns the database's error.
+    pub async fn support(
+        company: Ulid,
+        staff: i64,
+        open: Option<(&[Ulid], i32)>,
+    ) -> laravel::Result<Ulid> {
+        let id = str::ulid();
+        db::query!(
+            "INSERT INTO support_accesses (company_id, id, kind, staff_id, ticket, reason, hours, wants_downloads)
+             VALUES ({company}, {id}, 'asked', {staff}, 'T-2041', 'A lease opens with an error.', 4, true)"
+        )
+        .insert()
+        .await?;
+        let Some((folders, minutes)) = open else {
+            return Ok(id);
+        };
+        let chosen = crate::activity::listed(folders);
+        db::query!(
+            "INSERT INTO support_access_folders (company_id, access_id, folder_id, acl_folder_id, confidential)
+             SELECT {company}, {id}, f.id, f.acl_folder_id, f.confidential FROM folders f
+             WHERE f.company_id = {company} AND f.id = ANY (string_to_array({chosen}, ','))"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "UPDATE support_accesses SET state = 'open', ends_at = now() + make_interval(mins => {minutes}),
+                decided_by = (SELECT m.user_id FROM memberships m JOIN roles r ON r.company_id = m.company_id AND r.id = m.role_id
+                              WHERE m.company_id = {company} AND m.deactivated_at IS NULL AND 'admin' = ANY (r.abilities)
+                              ORDER BY m.user_id LIMIT 1)
+             WHERE company_id = {company} AND id = {id}"
+        )
+        .update()
+        .await?;
+        Ok(id)
+    }
+
     /// Create a person who has not yet opened their verification link.
     ///
     /// # Errors
