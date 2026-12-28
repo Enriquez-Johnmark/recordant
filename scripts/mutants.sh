@@ -25,7 +25,7 @@ cd "$ROOT"
 TESTS="
 tenancy       | tenancy switching hash_chain suspension members company_settings leaving restore single_sign_on
 abilities     | abilities access_log roles activity_words
-access        | folder_pages confidential_folders related_documents document_page folder_list_page trash new_versions contacts details folders folder_model folder_changes attaching same_file
+access        | folder_pages confidential_folders related_documents document_page folder_list_page trash new_versions contacts details folders folder_model folder_changes attaching same_file facts templates quarantine trash_search
 confidential  | confidential_notices confidential_pages people
 reentry       | reentry account switching
 roles         | roles roles_page people
@@ -40,14 +40,14 @@ passkeys      | passkeys passkey_sign_in account_passkeys
 security      | security_log log_retention security_copy sign_in_log console_log
 antivirus     | antivirus quarantine
 quarantine    | quarantine
-alerts        | servers quarantine fixity digests security_copy restore leaving
+alerts        | servers quarantine fixity digests security_copy restore leaving imports
 duplicates    | duplicates same_file permanent_delete
 fixity        | fixity
 jobs/check_files | fixity
 reading       | reading reading_queue
 jobs/read_version | reading reading_queue
 search        | search search_page suggestions trash_search properties
-search/postgres | search search_page suggestions trash_search
+search/postgres | search search_page suggestions trash_search personal_data
 search/snippets | search properties
 search/watch  | search_counts
 search/words  | search search_page properties
@@ -67,7 +67,7 @@ exports       | company_export_page
 searchable    | searchable_copies
 pdfa          | pdfa searchable_copies
 evidence      | evidence
-personal_data | personal_data restore
+personal_data | personal_data restore facts
 templates     | templates
 templates/word | templates
 findings      | findings
@@ -80,7 +80,7 @@ facts         | facts personal_data restore properties
 usual_facts   | usual_facts
 merges        | merges links facts search attaching
 zip           | zip company_export_page
-activity      | activity activity_page activity_words document_page access_log roles factors invitations sign_in_log contacts same_file restore fixity
+activity      | activity activity_page activity_words document_page access_log roles factors invitations sign_in_log contacts same_file restore fixity personal_data
 versions      | versions version_states version_marking version_labels new_versions trash permanent_delete document_page inbox same_file
 storage       | storage uploads versions signatures headers permanent_delete company_export duplicates
 jobs/sweep_storage | storage
@@ -94,7 +94,7 @@ links         | links activity_words attaching same_file
 attaching     | attaching same_file
 usage         | usage reading_queue
 servers       | servers
-export        | company_export
+export        | company_export company_export_page
 csv           | company_export activity_page contacts
 "
 

@@ -68,6 +68,8 @@ fn it_is_pdf_a_and_its_words_are_found() {
     assert!(words.contains("Señor Peña ₱1,500.00\n"), "{words}");
     assert!(words.contains("below"), "{words}");
     assert!(!words.contains("lost"), "{words}");
+    let title = "<rdf:li xml:lang=\"x-default\">Resibo &amp; &lt;lease&gt; – Peña</rdf:li>";
+    assert!(String::from_utf8_lossy(&pdf).contains(title));
     let compact: String = words.split_whitespace().collect();
     assert!(compact.contains(&format!("{many}𝒳")), "{words}");
     assert_pdf_a(&pdf);
@@ -160,8 +162,9 @@ fn what_is_no_jpeg_is_refused() {
         b"\xFF\xD8",
         b"\xFF\xD8\xFF\xE0\x00\x00",
         b"\xFF\xD8\xFF\xDA\x00\x02",
-        // No width, and four colours.
+        // No width, no height, and four colours.
         b"\xFF\xD8\xFF\xC0\x00\x0B\x08\x00\x10\x00\x00\x03\x00\x00\x00",
+        b"\xFF\xD8\xFF\xC0\x00\x0B\x08\x00\x00\x00\x10\x03\x00\x00\x00",
         b"\xFF\xD8\xFF\xC0\x00\x0B\x08\x00\x10\x00\x10\x04\x00\x00\x00",
         &scan[..20],
     ] {

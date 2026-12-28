@@ -1200,3 +1200,26 @@ fn in_manila(moment: Timestamp) -> laravel::Result<String> {
 }
 
 const README: &str = include_str!("export/README.txt");
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A disk that is full may say so only when the last of a file is written.
+    #[tokio::test]
+    async fn a_full_disk_ends_the_export() {
+        let full = || {
+            let file = OpenOptions::new().write(true).open("/dev/full");
+            let mut file = BufWriter::new(file.expect("a full disk"));
+            file.write_all(b"the last of a list").expect("it waits");
+            file
+        };
+        assert!(on_disk(full()).is_err());
+        let mut place = Place::Folder {
+            root: PathBuf::new(),
+            file: Some(full()),
+        };
+        assert!(place.end().await.is_err());
+        assert!(place.end().await.is_ok(), "no file is open");
+    }
+}

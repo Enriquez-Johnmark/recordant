@@ -19,4 +19,10 @@ exclude_re = [
     'src/zip\.rs:.*: replace \| with \^$',
     # The last page asked for again gives the last page.
     'src/search\.rs:.*: replace > with >= in find$',
+    # A square page is as wide as the short side of A4, upright or lying.
+    'src/pdfa\.rs:.*: replace > with >= in PdfA::page$',
+    # Whether another of its sources went, and its words along, at this very
+    # moment. A test is one transaction, in which nobody else can; the large
+    # database has two people do it (scripts/large/at-once.cjs).
+    'src/facts\.rs:.*: replace still_said -> laravel::Result<bool> with Ok\(true\)$',
 ]

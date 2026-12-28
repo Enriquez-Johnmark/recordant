@@ -316,6 +316,7 @@ print(json.dumps({
     'made_by': manifest['asked_by'], 'company': manifest['company']['name'],
     'other': sys.argv[4].encode() in everything,
     'problems': len(manifest['problems']),
+    'packed': sorted({(one.filename.split('/')[0] if '/' in one.filename else 'about', one.compress_size < one.file_size) for one in zip.infolist() if one.file_size > 200}),
     'readme': zip.read('README.txt').decode().splitlines()[0],
 }))";
     let path = |document: Ulid| format!("files/{document}/v1 - Deed, Peña.pdf");
@@ -345,6 +346,11 @@ print(json.dumps({
     assert_eq!(said["made_by"], maria.id);
     assert_eq!(said["company"], office.pair.a.name);
     assert_eq!(said["other"], false);
+    // What people upload is packed already; the lists are packed here.
+    assert_eq!(
+        said["packed"],
+        json!([["about", true], ["files", false], ["lists", true]])
+    );
     assert_eq!(said["readme"], "YOUR RECORDS, EXPORTED FROM RECORDANT");
 
     // The page says the same, and the fixtures' Versions, which have no
