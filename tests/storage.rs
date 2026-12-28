@@ -25,6 +25,7 @@ use support::storage::{ENDPOINT, app_with_storage, pdf, put_part, storage_runnin
 use support::trash::{trash_document, trash_version};
 
 const ORIGINALS: &str = "recordant-originals";
+const DERIVED: &str = "recordant-derived";
 const QUARANTINE: &str = "recordant-quarantine";
 
 /// The web app's own keys, and none that writes to the originals bucket.
@@ -605,9 +606,23 @@ async fn what_is_erased_leaves_no_copy(_app: Application) -> laravel::Result<()>
             keys.push([first_key, second_key]);
         }
 
+        // What was made from its files and no row names any more, such as a
+        // copy whose Version is gone.
+        let folder = folder_of(a).await?;
+        let made = tempfile::NamedTempFile::new()?;
+        let mut copies_made = Vec::new();
+        for document in &documents {
+            let of = (&folder, *document);
+            copies_made.push(storage().put_derived(of, made.path(), "text/plain").await?);
+        }
+
         delete(a, maria, documents[0], why).await?;
 
-        let folder = folder_of(a).await?;
+        let left = [
+            storage().derived_file(&copies_made[0]).await?.is_some(),
+            storage().derived_file(&copies_made[1]).await?.is_some(),
+        ];
+        assert_eq!(left, [false, true], "{why:?}");
         assert_eq!(
             copies(&folder.of_document(documents[0])).await,
             0,
@@ -649,6 +664,24 @@ async fn every_name_is_found_past_the_first_page(_app: Application) -> laravel::
     assert_eq!(storage().every_name(&prefix).await?, expected);
     storage().remove_every_copy(&prefix).await?;
     assert_eq!(storage().every_name(&prefix).await?, BTreeSet::new());
+
+    // The same of what was made from files, where nothing removed is kept.
+    let client = storage().derived()?.clone();
+    for (n, key) in expected.iter().enumerate() {
+        let put = client.put_object().bucket(DERIVED).key(key);
+        sending.spawn(put.body(b"%PDF".to_vec().into()).send());
+        if n % 20 == 19 {
+            while let Some(sent) = sending.join_next().await {
+                sent?.expect("stored");
+            }
+        }
+    }
+    while let Some(sent) = sending.join_next().await {
+        sent?.expect("stored");
+    }
+    storage().drop_derived(&prefix).await?;
+    let left = client.list_objects_v2().bucket(DERIVED).prefix(&prefix);
+    assert_eq!(left.send().await.expect("a list").key_count(), Some(0));
     Ok(())
 }
 

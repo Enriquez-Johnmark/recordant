@@ -95,7 +95,12 @@ fn it_may_hold_very_many_files() {
         zip.end().expect("end");
     }
     zip.finish().expect("finish");
-    std::fs::write(&path, zip.take()).expect("the disk");
+    let bytes = zip.take();
+    // The record for more than 65,535 files, which some programs go by.
+    let record = bytes.windows(4).rposition(|four| four == b"PK\x06\x06");
+    let record = &bytes[record.expect("the record")..];
+    assert_eq!(record[24..32], 66_000_u64.to_le_bytes());
+    std::fs::write(&path, bytes).expect("the disk");
     let seen = seen(&path);
     assert!(seen.contains("65999 0 ("), "{seen}");
     assert!(seen.ends_with("\n66000\n"), "{seen}");

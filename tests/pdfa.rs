@@ -54,6 +54,7 @@ fn it_is_pdf_a_and_its_words_are_found() {
         &[
             piece(&format!("{many}𝒳"), 100.0, 5000.0, 0.0, 9000.0, 40.0),
             piece("turned", 9000.0, 1000.0, 180.0, 2000.0, 300.0),
+            piece("downwards", 2000.0, 7000.0, 90.0, 2000.0, 300.0),
         ],
     )
     .expect("a page");
@@ -98,6 +99,15 @@ fn it_is_pdf_a_and_its_words_are_found() {
             1300.0 * point,
         ],
     );
+    near(
+        place(&pdf, 2, "downwards"),
+        [
+            2000.0 * point,
+            7000.0 * point,
+            2300.0 * point,
+            9000.0 * point,
+        ],
+    );
 }
 
 #[test]
@@ -108,7 +118,11 @@ fn a_page_is_no_larger_than_a_pdf_may_have_it() {
             .expect("a page");
     }
     // One that does not say how large it is: as on A4, upright or lying.
-    for name in ["scan.jpg", "invoice-straight.jpg"] {
+    for name in [
+        "scan.jpg",
+        "invoice-straight.jpg",
+        "../findings/receipt.jpg",
+    ] {
         pdf.page(&picture(name), None, &[]).expect("a page");
     }
     pdf.finish().expect("the end");
@@ -126,7 +140,8 @@ fn a_page_is_no_larger_than_a_pdf_may_have_it() {
             "5.000 3.000",
             "14400.000 8640.000",
             "841.890 505.134",
-            "595.280 841.583"
+            "595.280 841.583",
+            "763.398 595.280"
         ]
     );
     assert!(!said.contains("NaN"));
