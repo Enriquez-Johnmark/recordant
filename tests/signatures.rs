@@ -568,8 +568,10 @@ async fn a_tampered_signed_pdf_is_shown_as_not_intact(app: Application) -> larav
     let folder = fixtures::folder(company, None, "Contracts", false).await?;
     let signed = SIGNED[0].1;
     let tampered = with(signed, place_of(b"opensource", signed), b"O");
+    let added = [signed, b"\n% later\n".as_slice()].concat();
     for (name, file, state) in [
         ("signed.pdf", signed, Some("intact")),
+        ("added.pdf", added.as_slice(), Some("added_to")),
         ("tampered.pdf", tampered.as_slice(), Some("changed")),
         (NEEDS_A_PASSWORD, SIGNED[3].1, Some("unclear")),
         ("unsigned.pdf", UNSIGNED[0].1, None),
