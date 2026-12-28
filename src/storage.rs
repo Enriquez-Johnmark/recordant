@@ -1018,6 +1018,13 @@ impl Storage {
     }
 }
 
+/// How large a part is best after `sent` others: 16 MiB at first and 256 MiB
+/// from the 4,000th on.
+const fn best_part(sent: usize) -> usize {
+    let doubled = sent / 1000;
+    16 << (20 + if doubled < 4 { doubled } else { 4 })
+}
+
 /// An export on its way into storage, in parts (W9.6). It is there once
 /// [`Writing::done`] says so, and never before.
 #[must_use = "an export that is not finished must be given up"]
@@ -1032,10 +1039,10 @@ pub struct Writing {
 
 impl Writing {
     /// How large the next part is best. S3 takes 10,000 of them, so they grow
-    /// with the export: it holds 2 TB, and a small one takes little memory.
+    /// with the export: it holds 1.8 TB, and a small one takes little memory.
     #[must_use]
     pub fn next_part(&self) -> usize {
-        16 << (20 + (self.parts.len() / 1000).min(4))
+        best_part(self.parts.len())
     }
 
     /// Add the next part.
@@ -1129,4 +1136,18 @@ pub fn s3_error(error: impl std::error::Error + Send + Sync + 'static) -> larave
         source = inner.source();
     }
     laravel::Error::msg(format!("storage: {message}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// S3 takes 10,000 parts, so an export may be 1.8 TB.
+    #[test]
+    fn the_parts_of_an_export_grow_with_it() {
+        let mib = |sent| best_part(sent) >> 20;
+        let sizes = [0, 999, 1000, 1999, 2000, 3000, 4000, 9999].map(mib);
+        assert_eq!(sizes, [16, 16, 32, 32, 64, 128, 256, 256]);
+        assert!((0..10_000).map(mib).sum::<usize>() > 1_700_000);
+    }
 }
