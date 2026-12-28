@@ -59,6 +59,7 @@ const STAY: &[&str] = &[
     "member.two_step_reset",
     "personal_data.exported",
     "projects.renamed",
+    "report.exported",
     "role.abilities_changed",
     "role.created",
     "role.deleted",
@@ -1229,5 +1230,33 @@ async fn what_stays_in_the_log_is_decided(_app: Application) -> laravel::Result<
     }
     stay.sort_unstable();
     assert_eq!(stay, STAY);
+    Ok(())
+}
+
+/// The log is looked through 5,000 entries at a time, the newest first: one
+/// far down is found though none of the first can be told of (Q3).
+#[laravel::test]
+async fn an_entry_far_down_the_log_is_found(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, &office.pair.both);
+    let closed = document(a, office.personnel, "Review", office.jose.id).await?;
+    let ang = fixtures::contact(a, "Ang Realty", None, maria.id).await?;
+    let by = maria.id;
+    for (action, kind, about, many) in [
+        ("contact.changed", "contact", ang, 1),
+        ("document.details_changed", "document", closed, 5001),
+    ] {
+        db::query!(
+            "SELECT count(activity_add({a}, new_ulid(), {by}, {action}, {kind}, {about},
+                                       jsonb_build_object('new', jsonb_build_object('name', 'Rosalinda Bituin'))))
+             FROM generate_series(1, {many})"
+        )
+        .select()
+        .await?;
+        db::query!("SELECT chain_new_entries()").select().await?;
+    }
+    let report = found(&app, (maria, a), "Rosalinda Bituin").await;
+    assert_eq!(each(&report, "entries", "action"), ["contact.changed"]);
+    assert_eq!(report["more_entries"], json!(false));
     Ok(())
 }

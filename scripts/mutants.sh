@@ -78,7 +78,7 @@ findings/lines | findings
 unlocking     | unlocking
 imports       | imports
 single_sign_on | single_sign_on
-facts         | facts personal_data restore properties
+facts         | facts usual_facts merges personal_data restore properties
 usual_facts   | usual_facts
 merges        | merges links facts search attaching
 notifications | notifications reminders comments requests
@@ -89,7 +89,7 @@ reports       | reports
 reminders     | reminders
 zip           | zip company_export_page
 activity      | activity activity_page activity_words document_page access_log roles factors invitations sign_in_log contacts same_file restore fixity personal_data notifications
-versions      | versions version_states version_marking version_labels new_versions trash permanent_delete document_page inbox same_file
+versions      | versions version_states version_marking version_labels new_versions trash permanent_delete document_page inbox same_file restore reading
 storage       | storage uploads versions signatures headers permanent_delete company_export duplicates company_export_page quarantine leaving digests restore
 jobs/sweep_storage | storage
 jobs/remove_files  | storage permanent_delete new_versions duplicates

@@ -7,7 +7,8 @@ mod support;
 
 use std::collections::BTreeSet;
 
-use app::facts::{NOT_OFFICIAL, NOT_YOURS, ONE_AT_A_TIME, SAID_ALREADY};
+use app::abilities::Abilities;
+use app::facts::{self, NOT_OFFICIAL, NOT_YOURS, ONE_AT_A_TIME, SAID_ALREADY};
 use app::jobs::ClearExports;
 use app::models::User;
 use app::testing::{fixtures, reentered};
@@ -1626,4 +1627,18 @@ async fn looking_at_them_is_in_the_log_for_admins(app: Application) -> laravel::
         .assert_not_found();
     assert_eq!(logged(a, "facts.viewed").await?.len(), 1);
     Ok(())
+}
+
+/// Whoever may take the records away may look back in them too, admin or not
+/// (PD-03).
+#[test]
+fn an_admin_and_whoever_may_export_look_back() {
+    for (names, may) in [
+        (&["use", "admin"][..], true),
+        (&["use", "export"], true),
+        (&["use", "download", "inbox_review"], false),
+    ] {
+        let abilities = Abilities::from_names(names.iter().copied()).expect("abilities there are");
+        assert_eq!(facts::may_look_back(abilities), may, "{names:?}");
+    }
 }
