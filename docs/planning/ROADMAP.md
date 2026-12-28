@@ -348,7 +348,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W10.2](#w102--reminders) | Reminders | F10.2 | W2.6, W10.5 | Pending |
 | [W10.3](#w103--document-requests-and-the-missing-documents-checklist) | Document requests and the missing-documents checklist | F10.3, F10.4 | W6.4, W10.5 | Pending |
 | [W10.4](#w104--scan-to-email) | Scan-to-email | F10.5 | W3.3, CT-13 | Pending |
-| [W10.5](#w105--notifications) | Notifications | F10.6 | W9.8 | Pending |
+| [W10.5](#w105--notifications) | Notifications | F10.6 | W9.8 | In progress, before its stage (D-228) |
 | [W10.6](#w106--comments-and-mentions) | Comments and mentions | F10.7 | W10.5 | Pending |
 | [W10.7](#w107--reports) | Reports | F10.8 | W10.3 | Pending |
 
@@ -2041,7 +2041,7 @@ Goal: approvals, reminders, document requests and scan-to-email.
 
 #### W10.5 — Notifications
 
-**Status:** Pending · **Features:** F10.6 · **Decisions:** New (follows D-056) · **Depends on:** W9.8
+**Status:** In progress, before its stage · **Features:** F10.6 · **Decisions:** D-056, D-228 · **Depends on:** W9.8
 
 **Scope:** an in-app notification centre and email digests; per-user settings; no notification names a Document the recipient can't open.
 
