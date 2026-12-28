@@ -729,13 +729,12 @@ impl Doing {
         let id = str::ulid();
         let (first, next) = (said.from, said.until.map(Date::tomorrow).transpose()?);
         let closing = activity::listed(instead);
-        let one = merges::one_subject(tx, self.about).await?;
         let (name, kind) = (&said.name, said.value.kind());
         let in_the_way: Option<bool> = db::query!(
             tx,
             "SELECT EXISTS (
                  SELECT 1 FROM facts f
-                 WHERE coalesce(f.contact_id, f.project_id) = ANY (string_to_array({one}, ',')) AND lower(f.name) = lower({name})
+                 WHERE coalesce(f.contact_id, f.project_id) = {record} AND lower(f.name) = lower({name})
                    AND f.held_until IS NULL AND f.emptied_at IS NULL AND NOT f.beside_others
                    AND f.id <> ALL (string_to_array({closing}, ','))
                    AND daterange(f.valid_from, f.valid_to) && daterange({first}, {next}))"

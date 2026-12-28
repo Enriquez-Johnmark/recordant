@@ -337,6 +337,9 @@ async fn two_that_were_merged_are_shown_and_found_as_one(app: Application) -> la
     assert_eq!(facts[0]["about"]["name"], "Meralco");
     assert_eq!(facts[0]["about"]["id"], json!(kept));
     assert_eq!(facts[0]["about"]["deleted"], false);
+    assert_eq!(facts[1]["about"]["name"], "Tower One");
+    assert_eq!(facts[1]["about"]["id"], json!(twins.tower));
+    assert_eq!(facts[1]["about"]["deleted"], false);
     let secret = get(&app, office, jose, &format!("/documents/{}", twins.secret)).await;
     assert_eq!(each(&prop(&secret, "links"), "name"), ["Meralco"]);
 
@@ -482,6 +485,12 @@ async fn what_changes_after_a_merge_stays_with_the_one_it_was_said_of(
     send(&app, office, jose, &bill, &newer)
         .await
         .assert_redirect();
+
+    let of_which: Option<Ulid> =
+        db::query!("SELECT contact_id FROM facts WHERE company_id = {a} AND amount_value = 70000")
+            .scalar()
+            .await?;
+    assert_eq!(of_which, Some(kept));
 
     // Said once more in the same words, whoever it was said of first.
     let mut same = deposit("130", "2026-01-01", Value::Null);
