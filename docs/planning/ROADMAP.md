@@ -350,7 +350,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W10.4](#w104--scan-to-email) | Scan-to-email | F10.5 | W3.3, CT-13 | Pending |
 | [W10.5](#w105--notifications) | Notifications | F10.6 | W9.8 | Done, before its stage (D-228) |
 | [W10.6](#w106--comments-and-mentions) | Comments and mentions | F10.7 | W10.5 | Done, before its stage (D-230) |
-| [W10.7](#w107--reports) | Reports | F10.8 | W10.3 | Pending |
+| [W10.7](#w107--reports) | Reports | F10.8 | W10.3 | In progress, before its stage (D-232) |
 
 ### Stage 11 — Records management and evidence
 
@@ -2065,7 +2065,7 @@ Goal: approvals, reminders, document requests and scan-to-email.
 
 #### W10.7 — Reports
 
-**Status:** Pending · **Features:** F10.8 · **Decisions:** New · **Depends on:** W10.3
+**Status:** In progress, before its stage · **Features:** F10.8 · **Decisions:** D-143, D-232 · **Depends on:** W10.3
 
 **Scope:** Documents per type, expiring soon, Inbox age, missing documents; CSV export.
 
