@@ -9,6 +9,7 @@ mod support;
 use app::activity::{Access, Event, Origin};
 use app::activity_words::ACTIONS;
 use app::details::Change;
+use app::jobs::ClearExports;
 use app::models::User;
 use app::personal_data::{self, CHANGED, MOST_AT_ONCE};
 use app::reentry::NEEDED;
@@ -17,6 +18,7 @@ use app::trash::{self, Category};
 use app::versions::{self, SentLabels};
 use app::{abilities, activity, chain, folders, tenancy};
 use laravel::db;
+use laravel::queue;
 use laravel::str::{self, Ulid};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -695,6 +697,8 @@ async fn erased_details_are_gone_and_the_chain_verifies(app: Application) -> lar
         says(&erase(json!(many)).await),
         "Choose at most 200 entries at a time."
     );
+    // As many as may be chosen at once, though none of them is there.
+    erase(json!(many[1..])).await.assert_not_found();
     for unseen in [other_company, hidden, str::ulid()] {
         erase(json!([named, unseen])).await.assert_not_found();
     }
@@ -708,9 +712,11 @@ async fn erased_details_are_gone_and_the_chain_verifies(app: Application) -> lar
     verifies(a, 0).await?;
     assert_eq!(holding(a, "Leave of Juan").await?, 1);
 
+    let queue = queue::fake().only::<ClearExports>();
     erase(json!([named, named]))
         .await
         .assert_redirect_to("/personal-data");
+    queue.assert_pushed_where::<ClearExports>(|job| job.company_id == a);
     assert_eq!(holding(a, "Leave of Juan").await?, 0);
     assert_eq!(holding(a, "Warning to Juan").await?, 1);
     assert_eq!(holding(b, "Leave of Juan").await?, 1);
@@ -750,6 +756,73 @@ async fn erased_details_are_gone_and_the_chain_verifies(app: Application) -> lar
         "erased the details of 1 entry of this log"
     );
     assert_eq!(says(&erase(json!([named])).await), CHANGED);
+    Ok(())
+}
+
+/// A report holds 2,000 of each kind, and says when there are more of one.
+#[laravel::test]
+async fn a_report_says_when_it_does_not_hold_everything(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, &office.pair.both);
+    let by = (maria, a);
+    let deed = document(a, office.contracts, "Deed of Juan dela Cruz", maria.id).await?;
+    let others = async |from: i32, until: i32| {
+        db::query!(
+            "INSERT INTO documents (company_id, id, title, document_type_id, created_by, folder_id, status, filed_by, filed_at)
+             SELECT company_id, '01JZ' || lpad(n::text, 22, '0'), title, document_type_id, created_by, folder_id, status, filed_by, filed_at
+             FROM documents, generate_series({from}, {until}) n WHERE id = {deed}"
+        )
+        .insert()
+        .await
+    };
+    // Five lines are allowed, and an empty one or a second one counts for nothing.
+    let names = format!("{PERSON}\n\n{PERSON}\nPedro Penduko\nAna Roces\nLuz Reyes\nBen Go Tan");
+    let has = async || {
+        let report = found(&app, by, &names).await;
+        let many = |of: &str| report[of].as_array().map_or(0, Vec::len);
+        (
+            (many("documents"), report["more_documents"] == json!(true)),
+            (many("entries"), report["more_entries"] == json!(true)),
+        )
+    };
+    let renamed = async |times: usize| {
+        let change = Change {
+            old: Map::from_iter([("title".to_owned(), json!(PERSON))]),
+            new: Map::from_iter([("title".to_owned(), json!("Lease"))]),
+            labels: BTreeMap::new(),
+        };
+        let event = Event::DetailsChanged {
+            document: deed,
+            change: &change,
+        };
+        tenancy::within(a, async |tx| {
+            for _ in 0..times {
+                activity::record(tx, a, Some(maria.id), &event).await?;
+            }
+            Ok(())
+        })
+        .await
+    };
+    others(1, 1999).await?;
+    renamed(2000).await?;
+    assert_eq!(has().await, ((2000, false), (2000, false)));
+    others(2000, 2000).await?;
+    assert_eq!(has().await, ((2000, true), (2000, false)));
+    // It names nobody now.
+    db::query!("UPDATE documents SET title = 'Lease' WHERE id = '01JZ' || lpad('2000', 22, '0')")
+        .update()
+        .await?;
+    renamed(1).await?;
+    assert_eq!(has().await, ((2000, false), (2000, true)));
+    let file = send(
+        &app,
+        by,
+        "/personal-data/download",
+        &json!({ "names": PERSON }),
+    )
+    .await;
+    file.assert_ok();
+    assert!(file.text().contains("There is more"));
     Ok(())
 }
 
