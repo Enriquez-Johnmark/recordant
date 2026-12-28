@@ -40,6 +40,8 @@ Nothing deletes a company by itself. If nobody has done it 5 days after the 30, 
 
    It refuses before the 30 days are over, and when no export was made since the contract ended. When the company does not want one, and said so in writing, add `--without-export`.
 
+   It also refuses while a legal hold is in force, and names it. A hold says that someone needs these records kept: ask the company. When it says in writing that they may go all the same, add `--despite-holds`.
+
    It deletes the rows first, then every copy of every file, looks for what is left, and writes the certificate only when nothing is. If it stops halfway, such as when the storage does not answer, run it again: it goes on where it stopped.
 3. Delete our own copy of the export.
 4. Read the certificate, sign it and send it. It names the day the last backup with these records expires, 120 days after the delete.

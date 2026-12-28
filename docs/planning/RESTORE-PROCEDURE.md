@@ -46,5 +46,6 @@ Point the app at the restored database, with the web server's own settings, and 
 
 - **Tell each company** the moment of the backup and what to enter again. Losing data may be a personal data breach with 72 hours to report it: the incident procedure decides (W8.4).
 - **Ask about the last minutes.** A permanent delete reaches the ledger within a minute. One made in the minute before the database was lost may be missing, so ask an admin who deleted something then to look.
+- **Legal holds** (W11.2). Run `holds:lock --again` with the web app's database login, so that storage holds what the database now says. Ask each company's admins whether they placed or released a hold after the backup: one placed since then has to be placed again. What was deleted before is deleted again, whatever a hold says.
 - **Files without a row** are uploads that were lost with the restore. The nightly sweep removes files older than 7 days, so look at `storage:sweep --report-only` within that time if a company asks for one.
 - Write down what happened, and how long each step took.

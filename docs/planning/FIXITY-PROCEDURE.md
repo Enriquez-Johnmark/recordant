@@ -26,6 +26,7 @@ Write down each step with its time and your name, in the incident's record and n
    Compute the copy's SHA-256 yourself and compare it with `sha256` in the file's row in `original_files`. **Use no other file**, also when it looks the same or the client sends it again.
 4. **Put it back** under the same name in storage. Never delete the damaged version by hand: it is evidence, and the bucket removes it after 35 days. Copy it to the incident's record if the incident takes longer.
 5. **Check it:** `fixity:check <company>`, then `fixity:report <company>` once the worker has run. It must say that 0 are not as they were stored.
+   If its Document is on legal hold, also run `holds:lock --again <company>`: the file you put back is a new one to storage, which does not hold it yet (W11.2).
 6. **Tell the company** what happened, which Documents it was about, and that they are as they were. Name a Document in a Confidential folder only to the people who can open it.
 
 **No good copy anywhere:** the file stays as it is and is not given out. Tell the company at once. If they have the document themselves, they upload it as a new Version, which says who added it and when. Nothing is put in the old one's place, and its row and log entries stay.

@@ -108,7 +108,7 @@ These come from decisions and are not repeated on each item.
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
 | 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | In progress (W9.1 to W9.7 are done, before their stage) |
 | 10 | Workflow | W10.1–W10.7 | Approvals, reminders, requests, scan-to-email | In progress, before its stage (all but W10.4 are done) |
-| 11 | Records management and evidence | W11.1–W11.7 | Retention, legal hold, disposal, evidence pack | In progress (W11.4, W11.5 and W11.7 are built, before their stage; the lawyer still has to read W11.5, and W11.7 waits for AWS) |
+| 11 | Records management and evidence | W11.1–W11.7 | Retention, legal hold, disposal, evidence pack | In progress (W11.2, W11.4, W11.5 and W11.7 are built, before their stage; the lawyer still has to read W11.5, and W11.7 waits for AWS) |
 | 12 | Sharing and client portal | W12.1–W12.3 | Share links and external users | Pending |
 | 13 | Industry packs | W13.1–W13.16 | One pack per paper-heavy segment | Pending |
 | 14 | Intelligence, Recordant Memory, signing | W14.1–W14.22 | AI extraction, auto-filing, Recordant Memory, e-signatures | In progress, before its stage (W14.5, W14.8, W14.10, W14.12, W14.17 and W14.19 to W14.21 are done; W14.7, W14.13 and W14.16 in part) |
@@ -357,7 +357,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
 | [W11.1](#w111--retention-rules-and-schedules) | Retention rules and schedules | F11.1, F11.8 | W9.8, CT-03, CT-04 | Pending |
-| [W11.2](#w112--legal-hold) | Legal hold | F11.2 | W11.1 | In progress |
+| [W11.2](#w112--legal-hold) | Legal hold | F11.2 | W11.1 | Done, before its stage |
 | [W11.3](#w113--disposal-log-and-certified-deletion) | Disposal log and certified deletion | F11.3 | W11.1, W7.4 | Pending |
 | [W11.4](#w114--data-subject-tools) | Data-subject tools | F11.4 | W4.4, W5.1 | Done (2026-12-27) |
 | [W11.5](#w115--evidence-pack) | Evidence pack | F11.5 | W5.3, W5.4 | In progress (waits for the lawyer, CT-04) |
@@ -2099,15 +2099,17 @@ Goal: retention, legal hold, disposal and evidence. Starts only after the lawyer
 
 #### W11.2 — Legal hold
 
-**Status:** In progress (cloud-1, issue #70), before its stage and without waiting for W11.1: a hold needs no retention period · **Features:** F11.2 · **Decisions:** D-033, D-073, D-235 · **Depends on:** W11.1
+**Status:** Done (cloud-1), before its stage and without waiting for W11.1: a hold needs no retention period · **Features:** F11.2 · **Decisions:** D-033, D-073, D-235 · **Depends on:** W11.1
 
-**Scope:** holds on Documents, Folders, Contacts or Projects; a hold blocks deletion and disposal; governance-mode object lock on held Original files.
+**Scope:** holds on Documents, Folders, Contacts or Projects; a hold blocks deletion and disposal; S3's legal hold on held Original files, in place of the governance mode D-073 named.
 
 **Acceptance criteria**
-- [ ] Deleting a held Document is refused, including by an admin.
-- [ ] The held Original file can't be deleted in storage during the hold (tested).
+- [x] Deleting a held Document is refused, including by an admin (`nobody_deletes_what_is_on_hold`, `the_database_keeps_a_hold_in_order`).
+- [x] The held Original file can't be deleted in storage during the hold, tested (`a_held_file_cannot_be_deleted_in_storage`).
 
-**Tests:** feature tests; storage test.
+**Left for later:** W11.1's retention and W11.3's disposal ask `is_held` before anything is due. Whether an erasure someone has a right to must win over a hold is the lawyer's to say (CT-04). On AWS the bucket is made with object lock from the start.
+
+**Tests:** `tests/legal_holds.rs`, `tests/storage.rs`, `tests/leaving.rs`, `tests/activity_words.rs`, `resources/js/lib/holds.test.ts`, `tests/browser/legal-holds-flow.cjs`, two races and a page in `scripts/large-database.sh`.
 
 #### W11.3 — Disposal log and certified deletion
 

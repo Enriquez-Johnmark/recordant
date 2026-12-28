@@ -263,6 +263,10 @@ _Avoid_: Confidential folder
 Time-limited, read-only access to Folders a company's admin chooses, for one of Recordant's staff. In an emergency a second one of our staff approves it instead, and every admin is told at once (W9.1, D-234).
 _Avoid_: Impersonation, log in as user, admin override
 
+**Legal hold**:
+What keeps Documents from being deleted for good, for example during a court case, until an admin releases it. It is about Documents, Folders, or everything linked to a Contact or a Project, and only admins learn of it (W11.2, D-235).
+_Avoid_: Lock, freeze, litigation hold
+
 ### Document memory
 
 **Fact**:
