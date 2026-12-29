@@ -498,6 +498,20 @@ fn what_happens_to_people_and_settings_is_one_plain_sentence() {
         told("company.idle_time_changed", &idle, &Names::default()).changes,
         [changed("Idle time", Some("60 minutes"), Some("15 minutes"))]
     );
+    let sharing = json!({ "old": "contribute", "new": "manage" });
+    assert_eq!(
+        told("company.sharing_changed", &sharing, &Names::default()).changes,
+        [changed(
+            "Who may share",
+            Some("Whoever can add to the Folder"),
+            Some("Whoever manages the Folder"),
+        )]
+    );
+    let nobody = json!({ "old": "manage", "new": "nobody" });
+    assert_eq!(
+        told("company.sharing_changed", &nobody, &Names::default()).changes[0].to,
+        Some("Nobody".to_owned())
+    );
     let google = json!({ "old": null, "new": { "provider": "google", "organisation": "a.test" } });
     assert_eq!(
         told("company.sign_in_changed", &google, &Names::default()).changes,
