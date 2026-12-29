@@ -291,9 +291,9 @@ Each pack adds Document types and fields, a Folder template, the right word for 
 | F13.9 | Insurance agencies and brokers | Policy / Claim | Policies, endorsements, claims documents | Research: Insurance Commission rules |
 | F13.10 | HR, manpower, BPO (and every employer) | Employee 201 file | Employment contracts, SSS, PhilHealth and Pag-IBIG forms, BIR 2316, DOLE documents, IDs | Lawyer answers on labour retention (OQ-022) |
 | F13.11 | Logistics, freight, customs brokers | Shipment | Bills of lading, airway bills, commercial invoices, packing lists, import entries, delivery receipts | Research: customs retention |
-| F13.12 | Manufacturing, distribution, quality (ISO) | Product / Batch | SOPs, work instructions, controlled documents with approvals, QA records, certificates of analysis, FDA licences, calibration records | Uses F10.1 approvals; ISO mapping (Section 04) |
+| F13.12 | Manufacturing, distribution, quality (ISO) | Product / Batch | SOPs, work instructions, controlled documents with approvals, QA records, certificates of analysis, FDA licences, calibration records | Uses F10.1 approvals; ISO mapping (Section 04). Written, not published (D-242) |
 | F13.13 | Pharmacies and drug distributors | Branch / Batch | FDA licences, product registrations, dangerous-drugs records | Research: FDA and dangerous-drugs rules |
-| F13.14 | NGOs, foundations, associations, HOAs, condominium corporations | Grant / Program | SEC registration, board resolutions, minutes, donor agreements, grant reports, membership records | — |
+| F13.14 | NGOs, foundations, associations, HOAs, condominium corporations | Grant / Program | SEC registration, board resolutions, minutes, donor agreements, grant reports, membership records | Written, not published (D-242) |
 | F13.15 | Travel and immigration agencies | Client trip / Application | Passport and visa copies, bookings, application forms | Research: retention of identity documents |
 | F13.16 | Pack builder | D-117, D-238 | Lets us (and later partners) create packs as setup data, without code; a company sees all that a pack adds before it switches it on. **Built**, for our staff | **New** |
 

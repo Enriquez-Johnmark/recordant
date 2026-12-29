@@ -1,0 +1,759 @@
+{
+  "name": "Manufacturing, distribution and quality (ISO)",
+  "about": "For companies that make or distribute goods, or keep a quality management system such as ISO 9001: controlled documents, batch and test records, and licences that expire.\n\nControlled documents are filed as Drafts. Choose who approves them on each Document type’s page, and give each a review date to be reminded of it.",
+  "one": "Product",
+  "many": "Products",
+  "types": [
+    {
+      "name": "Quality Manual or Policy",
+      "aliases": [
+        "Quality Manual",
+        "Quality Policy",
+        "Quality Objectives"
+      ],
+      "draft": true,
+      "sensitivity": "internal",
+      "issue_statuses": [
+        "For Review",
+        "For Approval",
+        "In Use"
+      ],
+      "fields": [
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Manual",
+            "Policy",
+            "Objectives",
+            "Scope"
+          ]
+        },
+        {
+          "label": "Owner",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Procedure (SOP)",
+      "aliases": [
+        "SOP",
+        "Standard Operating Procedure"
+      ],
+      "draft": true,
+      "sensitivity": "internal",
+      "issue_statuses": [
+        "For Review",
+        "For Approval",
+        "In Use"
+      ],
+      "fields": [
+        {
+          "label": "Process or area",
+          "kind": "text"
+        },
+        {
+          "label": "Owner",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Work Instruction",
+      "aliases": [
+        "WI"
+      ],
+      "draft": true,
+      "sensitivity": "internal",
+      "issue_statuses": [
+        "For Review",
+        "For Approval",
+        "In Use"
+      ],
+      "fields": [
+        {
+          "label": "Machine or line",
+          "kind": "text"
+        },
+        {
+          "label": "Procedure it belongs to",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Blank Form",
+      "aliases": [
+        "Form Template",
+        "Checklist Template"
+      ],
+      "draft": true,
+      "sensitivity": "internal",
+      "issue_statuses": [
+        "For Review",
+        "For Approval",
+        "In Use"
+      ],
+      "fields": [
+        {
+          "label": "Procedure it belongs to",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Product Specification",
+      "aliases": [
+        "Raw Material Specification",
+        "Finished Product Specification"
+      ],
+      "draft": true,
+      "sensitivity": "confidential",
+      "issue_statuses": [
+        "For Review",
+        "For Approval",
+        "In Use"
+      ],
+      "fields": [
+        {
+          "label": "Of",
+          "kind": "choice",
+          "options": [
+            "Raw material",
+            "Packaging",
+            "In process",
+            "Finished product"
+          ]
+        },
+        {
+          "label": "Product code",
+          "kind": "text"
+        }
+      ],
+      "facts": [
+        {
+          "name": "Shelf life",
+          "kind": "number",
+          "unit": "months"
+        },
+        {
+          "name": "Storage condition",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Inspection and Test Plan",
+      "aliases": [
+        "Quality Plan",
+        "Control Plan"
+      ],
+      "draft": true,
+      "sensitivity": "internal",
+      "issue_statuses": [
+        "For Review",
+        "For Approval",
+        "In Use"
+      ],
+      "fields": [
+        {
+          "label": "Stage",
+          "kind": "choice",
+          "options": [
+            "Incoming",
+            "In process",
+            "Final",
+            "All"
+          ]
+        },
+        {
+          "label": "Product code",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Batch Record",
+      "aliases": [
+        "Batch Manufacturing Record",
+        "BMR",
+        "Production Record"
+      ],
+      "sensitivity": "confidential",
+      "on_paper": true,
+      "fields": [
+        {
+          "label": "Batch or lot no.",
+          "kind": "text"
+        },
+        {
+          "label": "Made on",
+          "kind": "date"
+        },
+        {
+          "label": "Quantity made",
+          "kind": "number"
+        },
+        {
+          "label": "Unit",
+          "kind": "text"
+        },
+        {
+          "label": "Decision",
+          "kind": "choice",
+          "options": [
+            "Released",
+            "On hold",
+            "Rejected",
+            "Reworked"
+          ]
+        },
+        {
+          "label": "Decided by",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Certificate of Analysis",
+      "aliases": [
+        "COA"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Batch or lot no.",
+          "kind": "text"
+        },
+        {
+          "label": "From",
+          "kind": "choice",
+          "options": [
+            "Our laboratory",
+            "Outside laboratory",
+            "Supplier"
+          ]
+        },
+        {
+          "label": "Laboratory",
+          "kind": "text"
+        },
+        {
+          "label": "Result",
+          "kind": "choice",
+          "options": [
+            "Passed",
+            "Failed"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Inspection or Test Report",
+      "aliases": [
+        "Test Report",
+        "Inspection Report"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Stage",
+          "kind": "choice",
+          "options": [
+            "Incoming",
+            "In process",
+            "Final",
+            "Other"
+          ]
+        },
+        {
+          "label": "Batch or lot no.",
+          "kind": "text"
+        },
+        {
+          "label": "Result",
+          "kind": "choice",
+          "options": [
+            "Passed",
+            "Failed"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Calibration Certificate",
+      "aliases": [
+        "Calibration Record"
+      ],
+      "sensitivity": "internal",
+      "expires": true,
+      "remind_days": [
+        "30",
+        "7"
+      ],
+      "fields": [
+        {
+          "label": "Equipment",
+          "kind": "text"
+        },
+        {
+          "label": "Serial no.",
+          "kind": "text"
+        },
+        {
+          "label": "Calibrated by",
+          "kind": "text"
+        },
+        {
+          "label": "Result",
+          "kind": "choice",
+          "options": [
+            "Fit for use",
+            "Adjusted",
+            "Not fit for use"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Nonconformity Report",
+      "aliases": [
+        "NCR",
+        "Nonconformance Report"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Found in",
+          "kind": "choice",
+          "options": [
+            "Incoming goods",
+            "Production",
+            "Final inspection",
+            "Audit",
+            "Customer complaint",
+            "Other"
+          ]
+        },
+        {
+          "label": "Batch or lot no.",
+          "kind": "text"
+        },
+        {
+          "label": "Decision",
+          "kind": "choice",
+          "options": [
+            "Use as is",
+            "Rework",
+            "Scrap",
+            "Return to supplier",
+            "Other"
+          ]
+        },
+        {
+          "label": "Closed on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Corrective Action Report",
+      "aliases": [
+        "CAR",
+        "CAPA"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Nonconformity no.",
+          "kind": "text"
+        },
+        {
+          "label": "Cause",
+          "kind": "text"
+        },
+        {
+          "label": "Due on",
+          "kind": "date"
+        },
+        {
+          "label": "Checked that it worked",
+          "kind": "yes_no"
+        }
+      ]
+    },
+    {
+      "name": "Customer Complaint",
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Batch or lot no.",
+          "kind": "text"
+        },
+        {
+          "label": "Received on",
+          "kind": "date"
+        },
+        {
+          "label": "Answered on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Product Recall Record",
+      "aliases": [
+        "Product Withdrawal"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Batch or lot no.",
+          "kind": "text"
+        },
+        {
+          "label": "Started by",
+          "kind": "choice",
+          "options": [
+            "Us",
+            "Supplier",
+            "Government agency"
+          ]
+        },
+        {
+          "label": "Quantity recovered",
+          "kind": "number"
+        },
+        {
+          "label": "Closed on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Audit Report",
+      "aliases": [
+        "Internal Audit Report"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Internal",
+            "Supplier",
+            "Customer",
+            "Certification body"
+          ]
+        },
+        {
+          "label": "Standard",
+          "kind": "text"
+        },
+        {
+          "label": "Area audited",
+          "kind": "text"
+        },
+        {
+          "label": "Nonconformities found",
+          "kind": "number"
+        }
+      ]
+    },
+    {
+      "name": "Management Review Minutes",
+      "aliases": [
+        "Management Review"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Period reviewed",
+          "kind": "text"
+        },
+        {
+          "label": "Next review on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Supplier Evaluation",
+      "aliases": [
+        "Supplier Accreditation"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Decision",
+          "kind": "choice",
+          "options": [
+            "Approved",
+            "On trial",
+            "Not approved"
+          ]
+        },
+        {
+          "label": "Score",
+          "kind": "number"
+        }
+      ]
+    },
+    {
+      "name": "Training Record",
+      "aliases": [
+        "Competence Record"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Training",
+          "kind": "text"
+        },
+        {
+          "label": "Trainer",
+          "kind": "text"
+        },
+        {
+          "label": "Result",
+          "kind": "choice",
+          "options": [
+            "Passed",
+            "To be repeated",
+            "Attended"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Site Master File or Risk Management Plan",
+      "aliases": [
+        "Site Master File",
+        "SMF",
+        "Risk Management Plan",
+        "RMP"
+      ],
+      "draft": true,
+      "sensitivity": "confidential",
+      "issue_statuses": [
+        "For Review",
+        "For Approval",
+        "In Use"
+      ],
+      "fields": [
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Site Master File",
+            "Risk Management Plan"
+          ]
+        },
+        {
+          "label": "Site",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "FDA Licence or Registration",
+      "aliases": [
+        "License to Operate",
+        "LTO",
+        "Certificate of Product Registration",
+        "CPR"
+      ],
+      "sensitivity": "internal",
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "180",
+        "90",
+        "30"
+      ],
+      "fields": [
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "License to Operate",
+            "Certificate of Product Registration",
+            "Notification",
+            "Other"
+          ]
+        },
+        {
+          "label": "Product or site",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Environmental Permit",
+      "aliases": [
+        "Permit to Operate",
+        "Wastewater Discharge Permit",
+        "ECC"
+      ],
+      "sensitivity": "internal",
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "90",
+        "30"
+      ],
+      "fields": [
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Permit to Operate (air)",
+            "Wastewater discharge permit",
+            "Hazardous waste generator",
+            "Environmental Compliance Certificate",
+            "Other"
+          ]
+        },
+        {
+          "label": "Issuing office",
+          "kind": "text"
+        },
+        {
+          "label": "Site",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Self-Monitoring Report",
+      "aliases": [
+        "SMR"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Year",
+          "kind": "number"
+        },
+        {
+          "label": "Period",
+          "kind": "choice",
+          "options": [
+            "1st quarter",
+            "2nd quarter",
+            "3rd quarter",
+            "4th quarter",
+            "1st half",
+            "2nd half"
+          ]
+        },
+        {
+          "label": "Filed on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Management System Certificate",
+      "aliases": [
+        "ISO Certificate"
+      ],
+      "sensitivity": "internal",
+      "expires": true,
+      "remind_days": [
+        "180",
+        "90",
+        "30"
+      ],
+      "fields": [
+        {
+          "label": "Standard",
+          "kind": "text"
+        },
+        {
+          "label": "Certification body",
+          "kind": "text"
+        },
+        {
+          "label": "What it covers",
+          "kind": "text"
+        }
+      ]
+    }
+  ],
+  "folders": [
+    {
+      "name": "Quality system",
+      "inside": [
+        {
+          "name": "Manual and policies"
+        },
+        {
+          "name": "Procedures"
+        },
+        {
+          "name": "Work instructions"
+        },
+        {
+          "name": "Forms"
+        },
+        {
+          "name": "Specifications and plans"
+        }
+      ]
+    },
+    {
+      "name": "Production records",
+      "inside": [
+        {
+          "name": "Batch records"
+        },
+        {
+          "name": "Certificates of analysis"
+        },
+        {
+          "name": "Inspections and tests"
+        }
+      ]
+    },
+    {
+      "name": "Quality records",
+      "inside": [
+        {
+          "name": "Nonconformities and corrective actions"
+        },
+        {
+          "name": "Complaints and recalls"
+        },
+        {
+          "name": "Audits and reviews"
+        },
+        {
+          "name": "Calibration"
+        },
+        {
+          "name": "Suppliers"
+        },
+        {
+          "name": "Training"
+        }
+      ]
+    },
+    {
+      "name": "Licences and certificates",
+      "inside": [
+        {
+          "name": "FDA"
+        },
+        {
+          "name": "Environment"
+        },
+        {
+          "name": "Management systems"
+        }
+      ]
+    }
+  ]
+}

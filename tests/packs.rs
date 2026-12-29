@@ -9,6 +9,7 @@ mod support;
 use app::document_types::TYPE_LIMIT;
 use app::links::To;
 use app::models::User;
+use app::packs::builder::Written;
 use app::packs::{Content, NOTHING_CHOSEN, PARENT_NEEDED, STALE};
 use app::testing::fixtures;
 use app::testing::look_alike::{self, Pair};
@@ -317,6 +318,51 @@ async fn switching_a_pack_on_adds_what_was_ticked_to_that_company_only(
     );
     assert_eq!(pack["types"][0]["keep"], Value::Null);
     assert_eq!(standings(&pack, "folders")[0].1, "there");
+    Ok(())
+}
+
+/// A company takes the whole of each pack we wrote (W13.13, W13.15, D-242):
+/// nothing in one clashes with what every company begins with.
+#[laravel::test]
+async fn all_of_one_we_wrote_fits_beside_the_presets(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let sam = fixtures::staff("Sam Cruz", "sam@recordant.test").await?;
+    let a = office.pair.a.company;
+    let mut firm = Firm {
+        office,
+        sam,
+        pack: laravel::str::ulid(),
+    };
+    for written in Written::ALL {
+        let content = written.content()?;
+        firm.pack = fixtures::pack(&content, firm.sam.id).await?;
+        fixtures::publish(firm.pack, &content, firm.sam.id).await?;
+        let before = (types_of(a).await?.len(), folders_of(a).await?.len());
+
+        let shown = page(&app, &firm).await?;
+        let keys = |list: &str| -> Vec<String> {
+            let all = standings(&shown, list);
+            let news = all.iter().filter(|(_, standing)| standing == "new");
+            assert_eq!(news.count(), all.len(), "{all:?}");
+            all.into_iter().map(|(key, _)| key).collect()
+        };
+        let (types, folders) = (keys("types"), keys("folders"));
+        for (index, one) in content.types.iter().enumerate() {
+            assert_eq!(
+                shown["types"][index]["aliases"],
+                json!(one.settings.aliases)
+            );
+        }
+        let all =
+            json!({ "number": 1, "word": true, "types": types, "keep": [], "folders": folders });
+        take(&app, &firm, all).await.assert_redirect();
+        let now = (types_of(a).await?.len(), folders_of(a).await?.len());
+        assert_eq!(now, (before.0 + types.len(), before.1 + folders.len()));
+        let word: Option<String> = db::query!("SELECT project_words FROM companies WHERE id = {a}")
+            .scalar()
+            .await?;
+        assert_eq!(word, content.word.map(|word| word.many));
+    }
     Ok(())
 }
 

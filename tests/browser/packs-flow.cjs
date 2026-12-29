@@ -120,6 +120,22 @@ const company = '01KC0000000000000000DEM001';
   await maria.goto(`${base}/console/packs`); await maria.getByText('Version 1', { exact: true }).waitFor();
   await shot(maria, '06-console-packs');
 
+  // One of ours is where another starts (W13.13).
+  await maria.getByRole('button', { name: 'New pack' }).click();
+  await maria.locator('#pack-from').click(); await maria.getByRole('option', { name: /^Manufacturing/ }).click();
+  await maria.getByText('Leave it empty to keep its own.').waitFor();
+  await maria.getByRole('option').first().waitFor({ state: 'detached' });
+  await shot(maria, '06a-start-from-ours');
+  await maria.getByRole('button', { name: 'Start pack' }).click();
+  await maria.getByText('Pack started. No company sees it before it is published.').waitFor();
+  await maria.getByRole('button', { name: 'Edit Procedure (SOP)' }).click();
+  check(await field(maria, 'types.1.name').inputValue() === 'Procedure (SOP)', 'a pack starts with what we wrote');
+  await maria.getByRole('button', { name: 'Save draft' }).click();
+  await maria.getByText('Draft saved. Companies see it once it is published.').waitFor();
+  await shot(maria, '06b-ours-in-the-builder');
+  sql(`DELETE FROM packs WHERE name LIKE 'Manufacturing%'`);
+  await maria.goto(`${base}/console/packs`);
+
   // 2. Demo sees all of it first, and leaves one type out.
   await demo.reload();
   await demo.getByRole('link', { name: 'Accounting and bookkeeping firms' }).click(); await demo.waitForURL('**/packs/*');

@@ -35,7 +35,7 @@ pub const NOTHING_CHOSEN: &str = "Choose at least one thing to add.";
 pub const PARENT_NEEDED: &str = "Choose the Folder it goes in too.";
 
 /// What a pack holds.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Content {
     pub name: String,
     /// Whom it is for and what is in it, for the admin who chooses.

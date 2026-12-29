@@ -388,9 +388,9 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W13.10](#w132w1316--the-fifteen-industry-packs) | Insurance agencies and brokers pack | F13.9 | W13.1, RS-06 | Pending |
 | [W13.11](#w132w1316--the-fifteen-industry-packs) | HR, manpower and BPO pack | F13.10 | W13.1, CT-04 | Pending |
 | [W13.12](#w132w1316--the-fifteen-industry-packs) | Logistics, freight and customs brokers pack | F13.11 | W13.1, RS-06 | Pending |
-| [W13.13](#w132w1316--the-fifteen-industry-packs) | Manufacturing, distribution and quality (ISO) pack | F13.12 | W13.1, W10.1 | Pending |
+| [W13.13](#w132w1316--the-fifteen-industry-packs) | Manufacturing, distribution and quality (ISO) pack | F13.12 | W13.1, W10.1 | In progress: written (D-242); not yet shown to such a company, nor published |
 | [W13.14](#w132w1316--the-fifteen-industry-packs) | Pharmacies and drug distributors pack | F13.13 | W13.1, RS-06 | Pending |
-| [W13.15](#w132w1316--the-fifteen-industry-packs) | NGOs, foundations, associations, HOAs and condominiums pack | F13.14 | W13.1 | Pending |
+| [W13.15](#w132w1316--the-fifteen-industry-packs) | NGOs, foundations, associations, HOAs and condominiums pack | F13.14 | W13.1 | In progress: written (D-242); waits for the advisers and a trial |
 | [W13.16](#w132w1316--the-fifteen-industry-packs) | Travel and immigration agencies pack | F13.15 | W13.1, RS-06 | Pending |
 
 ### Stage 14 — Intelligence, Recordant Memory and signing
@@ -2285,6 +2285,8 @@ Every pack item uses the same acceptance criteria:
 | W13.14 | Pharmacies and drug distributors | F13.13 | Branch / Batch | FDA licences, product registrations, dangerous-drugs records | RS-06 (FDA and dangerous-drugs rules) |
 | W13.15 | NGOs, foundations, associations, HOAs, condominium corporations | F13.14 | Grant / Program | SEC registration, board resolutions, minutes, donor agreements, grant reports, membership records | — |
 | W13.16 | Travel and immigration agencies | F13.15 | Client trip / Application | Passport and visa copies, bookings, application forms | RS-06 (identity documents) |
+
+**Where W13.13 and W13.15 stand (2026-12-29, D-242):** both are written, from [R24](research/R24-industry-packs.md), in `database/packs/`; our staff start a draft from one on the console. Tests hold each to the builder's rules and have a made-up company take all of it (`tests/packs.rs`, `tests/pack_builder.rs`, `tests/browser/packs-flow.cjs`). Open for both: someone in such a company sees it, and the owner says to publish it. For W13.15 also: the lawyer and tax adviser on how long to keep what it adds (CT-03, CT-04). No box above is ticked for all fifteen, because they are shared.
 
 **Suggested order:** accounting (W13.2) first, because its types are already catalogued and it matches our own company; then construction (W13.4), HR (W13.11) and real estate (W13.8), which need lawyer and tax answers but no regulator research; then the regulated packs as their research completes.
 

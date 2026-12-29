@@ -8,14 +8,15 @@ use laravel::prelude::*;
 use laravel::str::Ulid;
 
 use crate::models::User;
-use crate::packs::builder::{self, NewPack, Typed};
+use crate::packs::builder::{self, NewPack, Typed, Written};
 use crate::reentry;
 
 const PAGE: &str = "/console/packs";
 
 pub async fn index(_staff: Authenticated<User>) -> laravel::Result<Page> {
     let packs = builder::all().await?;
-    Ok(inertia::render("console/Packs", props! { packs }))
+    let written = Written::offered()?;
+    Ok(inertia::render("console/Packs", props! { packs, written }))
 }
 
 pub async fn store(

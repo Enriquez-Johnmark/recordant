@@ -8,11 +8,12 @@
 
 use std::collections::BTreeSet;
 
+use laravel::Enum;
 use laravel::db;
 use laravel::str::{self, Str, Ulid};
 use laravel::time::Timestamp;
 use laravel::validation::{InvalidInput, invalid};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::{Content, PackFact, PackField, PackFolder, PackSubfolder, PackType};
 use crate::document_types::{self, Kind, Settings};
@@ -135,6 +136,7 @@ pub struct TypedFolder {
 #[validate(authenticated)]
 pub struct Typed {
     /// How often it was saved when the page was opened.
+    #[serde(default)]
     edits: i32,
     #[serde(default)]
     #[validate(max_length(1000))]
@@ -157,13 +159,78 @@ pub struct Typed {
     folders: Vec<TypedFolder>,
 }
 
-/// A new pack, by its name alone.
+/// A new pack: its name, and which of ours it starts as.
 #[laravel::input]
 #[validate(authenticated)]
 pub struct NewPack {
     #[serde(default)]
     #[validate(max_length(1000))]
     name: Option<String>,
+    #[serde(default)]
+    from: Option<Written>,
+}
+
+/// The packs we wrote (W13.13, W13.15, D-242), each from its research in
+/// `docs/planning/research/R24-industry-packs.md`. One is where a draft
+/// starts and nothing more: our staff read it, change it and publish it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum Written {
+    Quality,
+    NonProfits,
+}
+
+/// One of them, for whoever starts a pack.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Offered {
+    pub from: Written,
+    pub name: String,
+}
+
+impl Written {
+    pub const ALL: [Self; 2] = [Self::Quality, Self::NonProfits];
+
+    /// What it is written in: the builder's own form, so that the same rules
+    /// hold for it.
+    fn source(self) -> &'static str {
+        match self {
+            Self::Quality => include_str!("../../database/packs/quality.json"),
+            Self::NonProfits => include_str!("../../database/packs/non_profits.json"),
+        }
+    }
+
+    /// The pack as it is written.
+    ///
+    /// # Errors
+    ///
+    /// When the file breaks a rule of the builder, which a test looks for.
+    pub fn content(self) -> laravel::Result<Content> {
+        let typed: Typed = serde_json::from_str(self.source())?;
+        Ok(read(
+            &typed,
+            &Before {
+                draft: Content::default(),
+                versions: Vec::new(),
+            },
+        )?)
+    }
+
+    /// Every one of them, by name.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::content`].
+    pub fn offered() -> laravel::Result<Vec<Offered>> {
+        Self::ALL
+            .into_iter()
+            .map(|from| {
+                Ok(Offered {
+                    from,
+                    name: from.content()?.name,
+                })
+            })
+            .collect()
+    }
 }
 
 /// The keys that are, or ever were, in a pack.
@@ -608,21 +675,23 @@ fn name_clash(error: &laravel::Error) -> bool {
 ///
 /// A form error under `name`; or the database's error.
 pub async fn start(staff: i64, typed: &NewPack) -> laravel::Result<Ulid> {
-    let mut reading = Reading {
-        errors: InvalidInput::new(),
+    let mut content = match typed.from {
+        Some(written) => written.content()?,
+        None => Content::default(),
     };
-    let name = reading.name("name", typed.name.as_deref(), 80, &mut Names::default());
-    if !reading.errors.is_empty() {
-        return Err(reading.errors.into());
+    // One of ours has a name already.
+    if typed.from.is_none() || !blank(typed.name.as_deref()) {
+        let mut reading = Reading {
+            errors: InvalidInput::new(),
+        };
+        content.name = reading.name("name", typed.name.as_deref(), 80, &mut Names::default());
+        if !reading.errors.is_empty() {
+            return Err(reading.errors.into());
+        }
     }
     let id = str::ulid();
-    let draft = serde_json::to_string(&Content {
-        name: name.clone(),
-        about: String::new(),
-        word: None,
-        types: Vec::new(),
-        folders: Vec::new(),
-    })?;
+    let name = &content.name;
+    let draft = serde_json::to_string(&content)?;
     let made = db::query!(
         "INSERT INTO packs (id, name, draft, created_by) VALUES ({id}, {name}, {draft}::jsonb, {staff})"
     )

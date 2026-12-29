@@ -7,7 +7,7 @@
 use app::document_types::Kind;
 use app::models::User;
 use app::packs::Content;
-use app::packs::builder::{CHANGED, EMPTY, KIND_KEPT, NAME_TAKEN, PUBLISHED, SAME, TWICE};
+use app::packs::builder::{CHANGED, EMPTY, KIND_KEPT, NAME_TAKEN, PUBLISHED, SAME, TWICE, Written};
 use app::testing::fixtures;
 use laravel::db;
 use laravel::str::Ulid;
@@ -166,6 +166,65 @@ async fn a_pack_is_built_and_published_on_the_console(app: Application) -> larav
         .component("console/Pack")
         .equals("pack.edits", 1)
         .equals("pack.draft.types.0.key", "engagement_letter");
+    Ok(())
+}
+
+/// The packs we wrote (W13.13, W13.15, D-242) are drafts like any other, and
+/// say nothing yet of how long to keep what they add (CT-03, CT-04).
+#[laravel::test]
+async fn a_pack_starts_as_one_we_wrote(app: Application) -> laravel::Result<()> {
+    let sam = sam().await?;
+    let page = app.get("/console/packs").acting_as(&sam).await;
+    page.assert_inertia().has_count("written", 2);
+
+    for (index, written) in Written::ALL.into_iter().enumerate() {
+        let content = written.content()?;
+        page.assert_inertia().equals(
+            &format!("written.{index}"),
+            json!({ "from": written, "name": content.name }),
+        );
+        assert!(content.types.iter().all(|one| one.keep.is_none()));
+        assert!(content.word.is_some() && !content.folders.is_empty());
+
+        // Under its own name, or under another.
+        for (name, called) in [
+            ("", content.name.as_str()),
+            ("Another name", "Another name"),
+        ] {
+            let answer = app
+                .post("/console/packs")
+                .acting_as(&sam)
+                .json(json!({ "name": name, "from": written }))
+                .await;
+            let to = answer.header("location").expect("the pack").to_owned();
+            let pack: Ulid = to.rsplit('/').next().expect("an id").parse()?;
+            let mut wanted = content.clone();
+            wanted.name = called.to_owned();
+            assert_eq!(draft(pack).await?, wanted);
+            assert!(versions(pack).await?.is_empty());
+            db::query!("DELETE FROM packs WHERE id = {pack}")
+                .delete()
+                .await?;
+        }
+    }
+
+    let again = json!({ "name": "", "from": "quality" });
+    let first = app
+        .post("/console/packs")
+        .acting_as(&sam)
+        .json(&again)
+        .await;
+    first.assert_redirect();
+    app.post("/console/packs")
+        .acting_as(&sam)
+        .json(&again)
+        .await
+        .assert_invalid_messages(&[("name", NAME_TAKEN)]);
+    app.post("/console/packs")
+        .acting_as(&sam)
+        .json(json!({ "name": "Firms", "from": "law" }))
+        .await
+        .assert_invalid(&["from"]);
     Ok(())
 }
 

@@ -1,0 +1,533 @@
+{
+  "name": "NGOs, foundations and associations",
+  "about": "For foundations, NGOs, associations, homeowners’ associations and condominium corporations: board records, grants and donations, registrations that expire, and records of members and of the people helped.\n\nThe Folders for members and beneficiaries hold personal data. Let in only the people who work with it.",
+  "one": "Program",
+  "many": "Programs",
+  "types": [
+    {
+      "name": "Board Resolution",
+      "aliases": [
+        "Trustees’ Resolution",
+        "Members’ Resolution"
+      ],
+      "sensitivity": "internal",
+      "on_paper": true,
+      "fields": [
+        {
+          "label": "Adopted by",
+          "kind": "choice",
+          "options": [
+            "Board",
+            "Members",
+            "Committee"
+          ]
+        },
+        {
+          "label": "Certified by",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Minutes of Meeting",
+      "aliases": [
+        "Minutes"
+      ],
+      "sensitivity": "internal",
+      "on_paper": true,
+      "fields": [
+        {
+          "label": "Meeting",
+          "kind": "choice",
+          "options": [
+            "Board",
+            "Annual members’ meeting",
+            "Special members’ meeting",
+            "Committee",
+            "Other"
+          ]
+        },
+        {
+          "label": "Quorum",
+          "kind": "yes_no"
+        }
+      ]
+    },
+    {
+      "name": "Election Report",
+      "aliases": [
+        "Election of Officers"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Year",
+          "kind": "number"
+        },
+        {
+          "label": "Term ends",
+          "kind": "date"
+        },
+        {
+          "label": "Filed on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Mandatory Disclosure Form",
+      "aliases": [
+        "MDF"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Year",
+          "kind": "number"
+        },
+        {
+          "label": "Filed on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Registration or Accreditation",
+      "aliases": [
+        "DSWD Certificate",
+        "PCNC Certificate",
+        "Donee Institution Certificate",
+        "DHSUD Registration"
+      ],
+      "sensitivity": "internal",
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "180",
+        "90",
+        "30"
+      ],
+      "fields": [
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Registration",
+            "Licence",
+            "Accreditation",
+            "Donee institution",
+            "Other"
+          ]
+        },
+        {
+          "label": "Issued by",
+          "kind": "choice",
+          "options": [
+            "DSWD",
+            "PCNC",
+            "BIR",
+            "DHSUD",
+            "Local government",
+            "Other"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Solicitation Permit",
+      "aliases": [
+        "Fund Drive Permit"
+      ],
+      "sensitivity": "internal",
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "60",
+        "14"
+      ],
+      "fields": [
+        {
+          "label": "Purpose",
+          "kind": "text"
+        },
+        {
+          "label": "Area covered",
+          "kind": "text"
+        },
+        {
+          "label": "Report due on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Grant Proposal",
+      "aliases": [
+        "Concept Note"
+      ],
+      "draft": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Donor",
+          "kind": "text"
+        },
+        {
+          "label": "Status",
+          "kind": "choice",
+          "options": [
+            "Being written",
+            "Sent",
+            "Approved",
+            "Declined"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Grant or Donor Agreement",
+      "aliases": [
+        "Grant Agreement",
+        "Donor Agreement"
+      ],
+      "draft": true,
+      "sensitivity": "confidential",
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "90",
+        "30"
+      ],
+      "fields": [
+        {
+          "label": "Donor",
+          "kind": "text"
+        },
+        {
+          "label": "Start date",
+          "kind": "date"
+        },
+        {
+          "label": "For",
+          "kind": "text"
+        },
+        {
+          "label": "Restricted",
+          "kind": "yes_no"
+        }
+      ],
+      "facts": [
+        {
+          "name": "Grant amount",
+          "kind": "amount"
+        },
+        {
+          "name": "Report due",
+          "kind": "date",
+          "several": true
+        },
+        {
+          "name": "Limit for overhead",
+          "kind": "number",
+          "unit": "percent"
+        }
+      ]
+    },
+    {
+      "name": "Grant Report",
+      "aliases": [
+        "Narrative Report",
+        "Terminal Report",
+        "Liquidation Report"
+      ],
+      "draft": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Narrative",
+            "Financial",
+            "Narrative and financial",
+            "Final"
+          ]
+        },
+        {
+          "label": "Period from",
+          "kind": "date"
+        },
+        {
+          "label": "Period to",
+          "kind": "date"
+        },
+        {
+          "label": "Due on",
+          "kind": "date"
+        },
+        {
+          "label": "Sent on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Certificate of Donation",
+      "aliases": [
+        "BIR 2322",
+        "2322"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Donor",
+          "kind": "text"
+        },
+        {
+          "label": "Donor TIN",
+          "kind": "text"
+        },
+        {
+          "label": "Donated",
+          "kind": "choice",
+          "options": [
+            "Money",
+            "Goods",
+            "Property"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Budget",
+      "aliases": [
+        "Work and Financial Plan"
+      ],
+      "draft": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Year",
+          "kind": "number"
+        },
+        {
+          "label": "Approved on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Accomplishment Report",
+      "aliases": [
+        "Annual Report"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Year",
+          "kind": "number"
+        }
+      ]
+    },
+    {
+      "name": "Membership Record",
+      "aliases": [
+        "Membership Form",
+        "Membership Application"
+      ],
+      "sensitivity": "sensitive_personal",
+      "on_paper": true,
+      "fields": [
+        {
+          "label": "Member",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Application",
+            "Change",
+            "End of membership"
+          ]
+        },
+        {
+          "label": "Member since",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Members’ List",
+      "aliases": [
+        "Masterlist of Members"
+      ],
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "As of",
+          "kind": "date"
+        },
+        {
+          "label": "Members",
+          "kind": "number"
+        }
+      ]
+    },
+    {
+      "name": "Beneficiary Record",
+      "aliases": [
+        "Intake Form"
+      ],
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Beneficiary",
+          "kind": "text"
+        },
+        {
+          "label": "Consent on file",
+          "kind": "yes_no"
+        }
+      ]
+    },
+    {
+      "name": "Volunteer Agreement",
+      "sensitivity": "confidential",
+      "on_paper": true,
+      "expires": true,
+      "fields": [
+        {
+          "label": "Volunteer",
+          "kind": "text"
+        },
+        {
+          "label": "Start date",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Master Deed or Restrictions",
+      "aliases": [
+        "Master Deed",
+        "Deed of Restrictions",
+        "Declaration of Restrictions"
+      ],
+      "sensitivity": "internal",
+      "on_paper": true,
+      "fields": [
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Master deed",
+            "Deed of restrictions",
+            "Declaration of restrictions",
+            "Amendment"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "House Rules",
+      "aliases": [
+        "Community Rules"
+      ],
+      "draft": true,
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "In force from",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Statement of Dues",
+      "aliases": [
+        "Association Dues"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Unit or lot",
+          "kind": "text"
+        },
+        {
+          "label": "Period",
+          "kind": "text"
+        }
+      ]
+    }
+  ],
+  "folders": [
+    {
+      "name": "Governance",
+      "inside": [
+        {
+          "name": "Board"
+        },
+        {
+          "name": "Members’ meetings"
+        },
+        {
+          "name": "Elections"
+        },
+        {
+          "name": "Rules and deeds"
+        }
+      ]
+    },
+    {
+      "name": "Registrations and accreditation",
+      "inside": []
+    },
+    {
+      "name": "Grants and donations",
+      "inside": [
+        {
+          "name": "Proposals"
+        },
+        {
+          "name": "Agreements"
+        },
+        {
+          "name": "Reports to donors"
+        },
+        {
+          "name": "Certificates of donation"
+        }
+      ]
+    },
+    {
+      "name": "Program records",
+      "inside": [
+        {
+          "name": "Reports"
+        },
+        {
+          "name": "Beneficiaries"
+        },
+        {
+          "name": "Volunteers"
+        }
+      ]
+    },
+    {
+      "name": "Membership",
+      "inside": [
+        {
+          "name": "Members"
+        },
+        {
+          "name": "Dues"
+        }
+      ]
+    },
+    {
+      "name": "Budgets",
+      "inside": []
+    }
+  ]
+}
