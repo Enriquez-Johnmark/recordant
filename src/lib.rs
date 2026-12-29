@@ -79,6 +79,7 @@ pub mod security;
 pub mod sensitivity;
 pub mod servers;
 pub mod serving;
+pub mod session_store;
 pub mod sessions;
 pub mod sharing;
 pub mod signatures;

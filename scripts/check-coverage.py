@@ -119,6 +119,8 @@ CRITICAL = {
     "src/console/webhooks.rs": 95.0,
     "src/sharing.rs": 95.0,
     "src/http/handlers/shared.rs": 95.0,
+    "src/session_store.rs": 95.0,
+    "src/http/middleware/session_read.rs": 95.0,
     "src/http/handlers/api/mod.rs": 95.0,
     "src/http/handlers/api/documents.rs": 95.0,
     "src/http/handlers/api/records.rs": 95.0,

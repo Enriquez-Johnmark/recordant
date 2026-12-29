@@ -6,6 +6,7 @@ mod leaving;
 mod origin;
 mod plain_text;
 mod session_limit;
+mod session_read;
 mod staff;
 mod support;
 
@@ -17,5 +18,6 @@ pub use leaving::read_only_while_leaving;
 pub use origin::remember_origin;
 pub use plain_text::without_nul;
 pub use session_limit::end_long_sessions;
+pub use session_read::remember_session;
 pub use staff::require_staff;
 pub use support::{PAGE as SUPPORT_PAGE, as_support};

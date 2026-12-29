@@ -105,16 +105,17 @@ packs         | packs
 packs/builder | pack_builder
 connections   | connections api
 webhooks      | webhooks
-sharing       | sharing
+sharing       | sharing activity_words
+session_store | session_store
 approvals     | approvals versions requests
 reminders     | reminders
 zip           | zip company_export_page
-activity      | activity activity_page activity_words document_page access_log roles factors invitations sign_in_log contacts same_file restore fixity personal_data notifications disposals
+activity      | activity activity_page activity_words document_page access_log roles factors invitations sign_in_log contacts same_file restore fixity personal_data notifications disposals sharing
 versions      | versions version_states version_marking version_labels new_versions trash permanent_delete document_page inbox same_file restore reading approvals searchable_copies
 storage       | storage uploads versions signatures headers permanent_delete company_export duplicates company_export_page quarantine leaving digests restore
 jobs/sweep_storage | storage
 jobs/remove_files  | storage permanent_delete new_versions duplicates
-trash         | trash trash_search trash_rules permanent_delete restore storage activity_words same_file company_export_page disposals
+trash         | trash trash_search trash_rules permanent_delete restore storage activity_words same_file company_export_page disposals inbox_items
 production    | production_check
 invitations   | invitations invitation_links invitation_records confidential_notices
 folders       | folder_changes folders folder_pages confidential_pages confidential_folders

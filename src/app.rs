@@ -5,9 +5,12 @@ use laravel::inertia;
 use laravel::model;
 use laravel::validation::PasswordRule;
 
-use crate::http::middleware::{HandleInertiaRequests, remember_origin, safe_headers, without_nul};
+use crate::http::middleware::{
+    HandleInertiaRequests, remember_origin, remember_session, safe_headers, without_nul,
+};
 use crate::models::User;
 use crate::production::Proxies;
+use crate::session_store::Sessions;
 use crate::{passwords, routes};
 
 laravel::db::migrations!(fn migrations = "database/migrations");
@@ -16,6 +19,10 @@ pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(migrations())
         .with_services(|app| {
+            // In place of the framework's own, which lets requests that
+            // overlap undo each other's session (D-251).
+            app.sessions()
+                .extend("database", |_| async { Ok(Sessions) });
             // The length every `password` rule checks (W1.3, D-138);
             // `passwords::GoodPassword` adds the rest.
             app.instance(PasswordRule::min(passwords::MIN_LENGTH).max(passwords::MAX_LENGTH));
@@ -57,6 +64,8 @@ pub fn configure() -> ApplicationBuilder {
                 // First, so every Security log row written later in the
                 // request knows where it came from (W1.10, D-148).
                 web.prepend(remember_origin);
+                // Before anything changes the session (D-251).
+                web.append(remember_session);
                 web.append(inertia::middleware(HandleInertiaRequests));
             });
         })

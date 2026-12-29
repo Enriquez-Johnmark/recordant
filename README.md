@@ -193,7 +193,7 @@ Set `TRUSTED_PROXIES` to the load balancer's addresses: the sign-in limits and b
 REQUIRE_STORAGE=1 REQUIRE_TOOLS=1 REQUIRE_ANTIVIRUS=1 cargo test --locked
 ```
 
-1,285 Rust tests, 256 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
+1,291 Rust tests, 256 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -555,6 +555,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 |---|---|
 | `src/tenancy.rs` | The company guard: `tenancy::within(company, ...)` sets the company for one transaction and drops to the restricted role |
 | `src/sessions.rs` | How long a session lasts: 60 idle minutes (the session lifetime) or the company's shorter idle time, and 12 hours from sign-in (W1.7, D-141) |
+| `src/session_store.rs`, `src/http/middleware/session_read.rs` | Where sessions are kept (D-251): a request writes only what it changed, so that those that overlap do not undo each other |
 | `src/activity.rs` | The Activity log's one writer (W2.4, D-147): typed events (`activity::record`), access entries with the `Logged` receipt that serving a file needs (`activity::record_access`), and reading the log as each person may see it (`activity::read`) |
 | `src/activity_words.rs`, `src/activity_list.rs`, `src/http/handlers/activity.rs` | The Activity page (W5.4, D-162): what each entry says, in the same words on a Document's page, on this page and in the CSV; the filters and pages; and the export, which needs `export` and a recent password and is itself logged |
 | `src/contacts.rs`, `src/contact_import.rs`, `src/tin.rs`, `src/http/handlers/contacts.rs` | Contacts (W6.1, D-163): the list, each Contact and its history, deleting and restoring, the CSV import that adds everything or nothing, and how a TIN is read and kept; a person's TIN is given only to those who may change Contacts |

@@ -90,13 +90,11 @@ pub async fn update_sharing(
     let reentered = reentry::require(&session)?;
     sharing::set(&reentered, access.company, user.id, form.by).await?;
 
-    inertia::flash(
-        "status",
-        match form.by {
-            By::Nobody => "Saved. No share link opens anything any more.",
-            By::Manage | By::Contribute => "Saved. It holds from now on.",
-        },
-    )?;
+    let said = match form.by {
+        By::Nobody => "Saved. No share link opens anything any more.",
+        By::Manage | By::Contribute => "Saved. It holds from now on.",
+    };
+    inertia::flash("status", said)?;
     Ok(Redirect::to("/company-settings"))
 }
 

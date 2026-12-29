@@ -3,6 +3,7 @@ import { router, usePage } from '@inertiajs/react';
 import { type ReactNode, useEffect, useRef, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
+import { useQuietly } from '@/lib/asking';
 import { currentUploads, onUploads, percentOf, retryUpload, stopUpload, type Upload, uploadsAt, uploadsElsewhere } from '@/lib/uploads';
 import type { SharedProps } from '@/types';
 
@@ -21,6 +22,7 @@ export function useUploads(home?: string): { here: Upload[]; elsewhere: Upload[]
  */
 export function useUploadsHere(home: string, only: string[], onSent?: (upload: Upload) => void): Upload[] {
     const { here } = useUploads(home);
+    const quietly = useQuietly();
     const seen = useRef(new Set<string>());
     const told = useRef(onSent);
     useEffect(() => {
@@ -35,7 +37,7 @@ export function useUploadsHere(home: string, only: string[], onSent?: (upload: U
         for (const upload of here) {
             if (upload.state !== 'sent' || !upload.id || seen.current.has(upload.id)) continue;
             seen.current.add(upload.id);
-            const read = () => router.reload({ only, onFinish: (visit) => {
+            const read = () => router.reload({ ...quietly(), only, onFinish: (visit) => {
                 // Choosing another item just then cancels it, and the page
                 // would never show what arrived: read again after that.
                 if (open.current && (visit.cancelled || visit.interrupted)) {
@@ -48,7 +50,7 @@ export function useUploadsHere(home: string, only: string[], onSent?: (upload: U
             } });
             read();
         }
-    }, [here, only]);
+    }, [here, only, quietly]);
     return here;
 }
 
