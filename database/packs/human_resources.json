@@ -1,0 +1,655 @@
+{
+  "name": "HR, manpower agencies and BPO",
+  "about": "For HR departments, manpower agencies and outsourcing companies: the 201 file of each employee, payroll and time records, notices, and what an agency agrees with its clients.\n\nAlmost all of it is personal, and much of it sensitive. Make the Folders Confidential and let in only who works on them. The labour rules want employee records kept at the workplace, so keep the paper there.",
+  "types": [
+    {
+      "name": "Job Application",
+      "aliases": [
+        "Resume",
+        "Curriculum Vitae"
+      ],
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Applicant",
+          "kind": "text"
+        },
+        {
+          "label": "Position",
+          "kind": "text"
+        },
+        {
+          "label": "Result",
+          "kind": "choice",
+          "options": [
+            "Waiting",
+            "Hired",
+            "Not hired",
+            "Withdrawn"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Job Offer",
+      "aliases": [
+        "Offer Letter"
+      ],
+      "draft": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Offered to",
+          "kind": "text"
+        },
+        {
+          "label": "Position",
+          "kind": "text"
+        },
+        {
+          "label": "Start on",
+          "kind": "date"
+        },
+        {
+          "label": "Answer",
+          "kind": "choice",
+          "options": [
+            "Waiting",
+            "Accepted",
+            "Declined"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Employment Contract",
+      "aliases": [
+        "Probationary Contract",
+        "Project Employment Contract"
+      ],
+      "draft": true,
+      "on_paper": true,
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Employee",
+          "kind": "text"
+        },
+        {
+          "label": "Position",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Probationary",
+            "Regular",
+            "Project",
+            "Fixed term",
+            "Seasonal",
+            "Casual",
+            "Other"
+          ]
+        },
+        {
+          "label": "Start on",
+          "kind": "date"
+        },
+        {
+          "label": "End on",
+          "kind": "date"
+        }
+      ],
+      "facts": [
+        {
+          "name": "Monthly pay",
+          "kind": "amount"
+        },
+        {
+          "name": "Daily pay",
+          "kind": "amount"
+        },
+        {
+          "name": "Position",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Pre-Employment Requirement",
+      "aliases": [
+        "NBI Clearance",
+        "Police Clearance",
+        "Employee ID Copy"
+      ],
+      "expires": true,
+      "remind_days": [
+        "30"
+      ],
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Employee",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "NBI clearance",
+            "Police clearance",
+            "Barangay clearance",
+            "Government ID",
+            "Birth or marriage certificate",
+            "Diploma or transcript",
+            "Other"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Medical Examination",
+      "aliases": [
+        "Fit to Work Certificate"
+      ],
+      "expires": true,
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Employee",
+          "kind": "text"
+        },
+        {
+          "label": "Examined on",
+          "kind": "date"
+        },
+        {
+          "label": "Result",
+          "kind": "choice",
+          "options": [
+            "Fit to work",
+            "Fit with limits",
+            "Not fit",
+            "Waiting"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "SSS, PhilHealth, Pag-IBIG or TIN Form",
+      "aliases": [
+        "SSS Form",
+        "PhilHealth Form",
+        "Pag-IBIG Form"
+      ],
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Employee",
+          "kind": "text"
+        },
+        {
+          "label": "Agency",
+          "kind": "choice",
+          "options": [
+            "SSS",
+            "PhilHealth",
+            "Pag-IBIG",
+            "BIR"
+          ]
+        },
+        {
+          "label": "Form",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Personnel Action",
+      "aliases": [
+        "Promotion",
+        "Transfer Order",
+        "Salary Adjustment"
+      ],
+      "draft": true,
+      "on_paper": true,
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Employee",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Regularization",
+            "Promotion",
+            "Transfer",
+            "Change of pay",
+            "Assignment to a client",
+            "Other"
+          ]
+        },
+        {
+          "label": "Effective on",
+          "kind": "date"
+        }
+      ],
+      "facts": [
+        {
+          "name": "Monthly pay",
+          "kind": "amount"
+        },
+        {
+          "name": "Position",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Performance Evaluation",
+      "aliases": [
+        "Performance Appraisal"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Employee",
+          "kind": "text"
+        },
+        {
+          "label": "Period",
+          "kind": "text"
+        },
+        {
+          "label": "Evaluated by",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Leave or Overtime Form",
+      "aliases": [
+        "Leave Form",
+        "Overtime Authorization"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Employee",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Leave",
+            "Overtime",
+            "Undertime",
+            "Official business",
+            "Other"
+          ]
+        },
+        {
+          "label": "From",
+          "kind": "date"
+        },
+        {
+          "label": "To",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Payroll Register",
+      "aliases": [
+        "Payroll"
+      ],
+      "on_paper": true,
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Period from",
+          "kind": "date"
+        },
+        {
+          "label": "Period to",
+          "kind": "date"
+        },
+        {
+          "label": "Total paid",
+          "kind": "amount"
+        }
+      ]
+    },
+    {
+      "name": "Time Record",
+      "aliases": [
+        "Daily Time Record",
+        "DTR"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Employee",
+          "kind": "text"
+        },
+        {
+          "label": "Period from",
+          "kind": "date"
+        },
+        {
+          "label": "Period to",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Notice to Explain",
+      "aliases": [
+        "NTE",
+        "Show Cause Memo"
+      ],
+      "draft": true,
+      "on_paper": true,
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Employee",
+          "kind": "text"
+        },
+        {
+          "label": "Received on",
+          "kind": "date"
+        },
+        {
+          "label": "Answer due on",
+          "kind": "date"
+        },
+        {
+          "label": "Answered",
+          "kind": "yes_no"
+        }
+      ]
+    },
+    {
+      "name": "Notice of Decision",
+      "aliases": [
+        "Disciplinary Decision",
+        "Notice of Termination"
+      ],
+      "draft": true,
+      "on_paper": true,
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Employee",
+          "kind": "text"
+        },
+        {
+          "label": "Decision",
+          "kind": "choice",
+          "options": [
+            "No action",
+            "Warning",
+            "Suspension",
+            "Dismissal",
+            "Other"
+          ]
+        },
+        {
+          "label": "Received on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Resignation Letter",
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Employee",
+          "kind": "text"
+        },
+        {
+          "label": "Received on",
+          "kind": "date"
+        },
+        {
+          "label": "Last day",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Clearance and Final Pay",
+      "aliases": [
+        "Exit Clearance",
+        "Final Pay Computation"
+      ],
+      "on_paper": true,
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Employee",
+          "kind": "text"
+        },
+        {
+          "label": "Separated on",
+          "kind": "date"
+        },
+        {
+          "label": "Paid on",
+          "kind": "date"
+        },
+        {
+          "label": "Final pay",
+          "kind": "amount"
+        }
+      ]
+    },
+    {
+      "name": "Release and Quitclaim",
+      "aliases": [
+        "Quitclaim"
+      ],
+      "on_paper": true,
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Employee",
+          "kind": "text"
+        },
+        {
+          "label": "Signed on",
+          "kind": "date"
+        },
+        {
+          "label": "Notarized",
+          "kind": "yes_no"
+        }
+      ]
+    },
+    {
+      "name": "Certificate of Employment",
+      "aliases": [
+        "COE"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Employee",
+          "kind": "text"
+        },
+        {
+          "label": "Asked for on",
+          "kind": "date"
+        },
+        {
+          "label": "Given on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Employee Handbook or HR Policy",
+      "aliases": [
+        "Employee Handbook",
+        "Code of Conduct"
+      ],
+      "draft": true,
+      "issue_statuses": [
+        "For Review",
+        "For Approval",
+        "In Use"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Applies to",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Service Agreement with a Client",
+      "aliases": [
+        "Manpower Service Agreement"
+      ],
+      "draft": true,
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "90",
+        "60",
+        "30"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Client",
+          "kind": "text"
+        },
+        {
+          "label": "Work agreed",
+          "kind": "text"
+        },
+        {
+          "label": "People assigned",
+          "kind": "number"
+        },
+        {
+          "label": "Place of work",
+          "kind": "text"
+        }
+      ],
+      "facts": [
+        {
+          "name": "Monthly service fee",
+          "kind": "amount"
+        },
+        {
+          "name": "People assigned",
+          "kind": "number"
+        }
+      ]
+    },
+    {
+      "name": "Contractor Registration with DOLE",
+      "aliases": [
+        "DO 174 Registration"
+      ],
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "120",
+        "90",
+        "60"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Regional office",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Report to DOLE",
+      "aliases": [
+        "Establishment Report"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Report",
+          "kind": "text"
+        },
+        {
+          "label": "Period",
+          "kind": "text"
+        },
+        {
+          "label": "Filed on",
+          "kind": "date"
+        }
+      ]
+    }
+  ],
+  "folders": [
+    {
+      "name": "Employees",
+      "inside": [
+        {
+          "name": "201 files"
+        },
+        {
+          "name": "Applicants"
+        },
+        {
+          "name": "Separated employees"
+        }
+      ]
+    },
+    {
+      "name": "Pay and time",
+      "inside": [
+        {
+          "name": "Payroll"
+        },
+        {
+          "name": "Time records"
+        },
+        {
+          "name": "Government contributions"
+        }
+      ]
+    },
+    {
+      "name": "Employee relations",
+      "inside": [
+        {
+          "name": "Notices and decisions"
+        },
+        {
+          "name": "Policies"
+        }
+      ]
+    },
+    {
+      "name": "Agency",
+      "inside": [
+        {
+          "name": "Client agreements"
+        },
+        {
+          "name": "DOLE registration and reports"
+        }
+      ]
+    }
+  ]
+}

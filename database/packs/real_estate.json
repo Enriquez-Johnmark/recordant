@@ -1,0 +1,647 @@
+{
+  "name": "Real estate and property management",
+  "about": "For developers, brokers, lessors and property managers: titles and taxes of each Property, sales and leases, turnover, and the licences to sell.\n\nBuyers and tenants give copies of their IDs. Let into those Folders only who needs them.",
+  "one": "Property",
+  "many": "Properties",
+  "types": [
+    {
+      "name": "Land or Condominium Title",
+      "aliases": [
+        "Transfer Certificate of Title",
+        "TCT",
+        "Condominium Certificate of Title",
+        "CCT",
+        "Original Certificate of Title",
+        "OCT"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Title no.",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "TCT",
+            "CCT",
+            "OCT",
+            "Other"
+          ]
+        },
+        {
+          "label": "Registered owner",
+          "kind": "text"
+        },
+        {
+          "label": "Registry of Deeds",
+          "kind": "text"
+        },
+        {
+          "label": "Area in square metres",
+          "kind": "number"
+        },
+        {
+          "label": "Who has the owner’s duplicate",
+          "kind": "text"
+        },
+        {
+          "label": "Has a mortgage or other entry",
+          "kind": "yes_no"
+        }
+      ]
+    },
+    {
+      "name": "Tax Declaration",
+      "aliases": [
+        "Real Property Tax Declaration"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Tax declaration no.",
+          "kind": "text"
+        },
+        {
+          "label": "Of",
+          "kind": "choice",
+          "options": [
+            "Land",
+            "Building",
+            "Machinery"
+          ]
+        },
+        {
+          "label": "Declared owner",
+          "kind": "text"
+        },
+        {
+          "label": "Assessed value",
+          "kind": "amount"
+        }
+      ]
+    },
+    {
+      "name": "Real Property Tax Receipt or Clearance",
+      "aliases": [
+        "Amilyar",
+        "Real Property Tax Receipt"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Tax year",
+          "kind": "text"
+        },
+        {
+          "label": "Paid to",
+          "kind": "text"
+        },
+        {
+          "label": "Amount paid",
+          "kind": "amount"
+        },
+        {
+          "label": "Paid on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Survey or Subdivision Plan",
+      "aliases": [
+        "Lot Plan",
+        "Subdivision Plan"
+      ],
+      "on_paper": true,
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Plan no.",
+          "kind": "text"
+        },
+        {
+          "label": "Geodetic engineer",
+          "kind": "text"
+        },
+        {
+          "label": "Approved on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Project Registration or License to Sell",
+      "aliases": [
+        "License to Sell",
+        "LTS"
+      ],
+      "on_paper": true,
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Project or phase",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Certificate of registration",
+            "License to sell",
+            "Development permit",
+            "Other"
+          ]
+        },
+        {
+          "label": "Issued by",
+          "kind": "text"
+        },
+        {
+          "label": "To be finished by",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Authority to Sell or Lease",
+      "aliases": [
+        "Listing Agreement",
+        "Authority to Sell"
+      ],
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "30",
+        "15"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Owner",
+          "kind": "text"
+        },
+        {
+          "label": "Broker",
+          "kind": "text"
+        },
+        {
+          "label": "Exclusive",
+          "kind": "yes_no"
+        }
+      ],
+      "facts": [
+        {
+          "name": "Asking price",
+          "kind": "amount"
+        },
+        {
+          "name": "Commission in percent",
+          "kind": "number"
+        }
+      ]
+    },
+    {
+      "name": "Real Estate License or Accreditation",
+      "aliases": [
+        "Broker’s License",
+        "Salesperson Accreditation"
+      ],
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "90",
+        "30"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Holder",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Broker",
+            "Appraiser",
+            "Salesperson",
+            "Bond",
+            "Other"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Reservation Agreement",
+      "aliases": [
+        "Reservation Form"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Buyer",
+          "kind": "text"
+        },
+        {
+          "label": "Unit",
+          "kind": "text"
+        },
+        {
+          "label": "Reservation fee",
+          "kind": "amount"
+        },
+        {
+          "label": "Reserved until",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Contract to Sell",
+      "draft": true,
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Buyer",
+          "kind": "text"
+        },
+        {
+          "label": "Unit",
+          "kind": "text"
+        },
+        {
+          "label": "Signed on",
+          "kind": "date"
+        },
+        {
+          "label": "Registered on",
+          "kind": "date"
+        },
+        {
+          "label": "Notarized",
+          "kind": "yes_no"
+        }
+      ],
+      "facts": [
+        {
+          "name": "Contract price",
+          "kind": "amount"
+        },
+        {
+          "name": "Monthly amortization",
+          "kind": "amount"
+        }
+      ]
+    },
+    {
+      "name": "Deed of Sale",
+      "aliases": [
+        "Deed of Absolute Sale"
+      ],
+      "draft": true,
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Seller",
+          "kind": "text"
+        },
+        {
+          "label": "Buyer",
+          "kind": "text"
+        },
+        {
+          "label": "Notarized on",
+          "kind": "date"
+        },
+        {
+          "label": "Doc no.",
+          "kind": "text"
+        },
+        {
+          "label": "Page no.",
+          "kind": "text"
+        },
+        {
+          "label": "Book no.",
+          "kind": "text"
+        },
+        {
+          "label": "Series of",
+          "kind": "text"
+        }
+      ],
+      "facts": [
+        {
+          "name": "Sale price",
+          "kind": "amount"
+        }
+      ]
+    },
+    {
+      "name": "Certificate Authorizing Registration",
+      "aliases": [
+        "eCAR"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Seller",
+          "kind": "text"
+        },
+        {
+          "label": "Buyer",
+          "kind": "text"
+        },
+        {
+          "label": "Issued on",
+          "kind": "date"
+        },
+        {
+          "label": "Used at the Registry on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Mortgage or Release of Mortgage",
+      "aliases": [
+        "Real Estate Mortgage",
+        "Cancellation of Mortgage"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Mortgage",
+            "Release",
+            "Approval to mortgage"
+          ]
+        },
+        {
+          "label": "Lender",
+          "kind": "text"
+        },
+        {
+          "label": "Registered on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Buyer or Tenant Identification",
+      "aliases": [
+        "Buyer Information Sheet",
+        "Tenant Application"
+      ],
+      "expires": true,
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Name on it",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Information sheet",
+            "Government ID",
+            "Proof of income",
+            "Other"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Notice of Cancellation or Demand",
+      "aliases": [
+        "Notice of Cancellation",
+        "Demand to Vacate"
+      ],
+      "draft": true,
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Sent to",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Demand to pay",
+            "Cancellation",
+            "Demand to vacate",
+            "End of lease"
+          ]
+        },
+        {
+          "label": "Notarial act",
+          "kind": "yes_no"
+        },
+        {
+          "label": "Received on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Lease Contract",
+      "aliases": [
+        "Contract of Lease"
+      ],
+      "draft": true,
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "90",
+        "60",
+        "30"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Tenant",
+          "kind": "text"
+        },
+        {
+          "label": "Unit",
+          "kind": "text"
+        },
+        {
+          "label": "Lease starts on",
+          "kind": "date"
+        },
+        {
+          "label": "Notarized",
+          "kind": "yes_no"
+        }
+      ],
+      "facts": [
+        {
+          "name": "Monthly rent",
+          "kind": "amount"
+        },
+        {
+          "name": "Security deposit",
+          "kind": "amount"
+        },
+        {
+          "name": "Advance rent",
+          "kind": "amount"
+        }
+      ]
+    },
+    {
+      "name": "Turnover or Acceptance of a Unit",
+      "aliases": [
+        "Certificate of Acceptance",
+        "Move-in Checklist",
+        "Move-out Checklist"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Unit",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Turnover to buyer",
+            "Move-in",
+            "Move-out"
+          ]
+        },
+        {
+          "label": "Done on",
+          "kind": "date"
+        },
+        {
+          "label": "Accepted by",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Appraisal Report",
+      "aliases": [
+        "Property Appraisal"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Appraiser",
+          "kind": "text"
+        },
+        {
+          "label": "Valued as of",
+          "kind": "date"
+        },
+        {
+          "label": "Value",
+          "kind": "amount"
+        }
+      ]
+    },
+    {
+      "name": "Property Inspection or Repair",
+      "aliases": [
+        "Work Order",
+        "Maintenance Report"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Unit",
+          "kind": "text"
+        },
+        {
+          "label": "Done by",
+          "kind": "text"
+        },
+        {
+          "label": "Done on",
+          "kind": "date"
+        },
+        {
+          "label": "Cost",
+          "kind": "amount"
+        }
+      ]
+    }
+  ],
+  "folders": [
+    {
+      "name": "Properties",
+      "inside": [
+        {
+          "name": "Titles and plans"
+        },
+        {
+          "name": "Taxes"
+        },
+        {
+          "name": "Registration and licenses"
+        }
+      ]
+    },
+    {
+      "name": "Sales",
+      "inside": [
+        {
+          "name": "Listings"
+        },
+        {
+          "name": "Buyers"
+        },
+        {
+          "name": "Contracts and deeds"
+        },
+        {
+          "name": "Transfers of title"
+        }
+      ]
+    },
+    {
+      "name": "Leasing",
+      "inside": [
+        {
+          "name": "Tenants"
+        },
+        {
+          "name": "Leases"
+        },
+        {
+          "name": "Notices"
+        }
+      ]
+    },
+    {
+      "name": "Building care",
+      "inside": [
+        {
+          "name": "Inspections and repairs"
+        },
+        {
+          "name": "Turnover"
+        }
+      ]
+    }
+  ]
+}

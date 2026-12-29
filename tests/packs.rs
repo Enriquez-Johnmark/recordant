@@ -321,7 +321,7 @@ async fn switching_a_pack_on_adds_what_was_ticked_to_that_company_only(
     Ok(())
 }
 
-/// A company takes the whole of each pack we wrote (D-242, D-243), one after
+/// A company takes the whole of each pack we wrote (D-242 to D-244), one after
 /// another: nothing in one clashes with what every company begins with, nor
 /// with another pack.
 #[laravel::test]
@@ -362,7 +362,7 @@ async fn all_of_one_we_wrote_fits_beside_the_presets(app: Application) -> larave
         let word: Option<String> = db::query!("SELECT project_words FROM companies WHERE id = {a}")
             .scalar()
             .await?;
-        // One pack, for builders, leaves the company's own word.
+        // Two packs, for builders and for HR, leave the company's own word.
         called = content.word.map(|word| word.many).or(called);
         assert_eq!(word, called);
     }

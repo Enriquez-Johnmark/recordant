@@ -29,7 +29,7 @@ Raw research notes live in [`research/`](research/). Each note cites its own sou
 | R21 | [Architecture proposal](research/R21-architecture-proposal.md) | Context, components, key flows, deployment, cross-cutting concerns, code-review checks; ADRs in `docs/adr/` | Done 2026-10-21 | Section 20 |
 | R22 | [Risk register and roadmap](research/R22-risk-register-and-roadmap.md) | All risks RK-01–RK-85 ranked with owners; month-by-month roadmap, critical path, next release | Done 2026-10-21 | Sections 19, 21 |
 | R23 | [E-signatures and eNotarization](research/R23-e-signatures-and-enotarization.md) | What W14.9 must know of e-signature law, and what changed since R09 | Partly done 2026-12-28 | W14.9 |
-| R24 | [What goes in the first industry packs](research/R24-industry-packs.md) | Document types, fields and Folders for quality (ISO), non-profits, accounting, law and construction, with what says so, and questions for the advisers | Partly done 2026-12-29 | W13.2–W13.4, W13.13, W13.15 |
+| R24 | [What goes in the first industry packs](research/R24-industry-packs.md) | Document types, fields and Folders for quality (ISO), non-profits, accounting, law, construction, HR and real estate, with what says so, and questions for the advisers | Partly done 2026-12-29 | W13.2–W13.4, W13.8, W13.11, W13.13, W13.15 |
 
 ## Not yet researched (planned)
 

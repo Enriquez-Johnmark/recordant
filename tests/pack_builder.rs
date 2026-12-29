@@ -175,7 +175,7 @@ async fn a_pack_is_built_and_published_on_the_console(app: Application) -> larav
 async fn a_pack_starts_as_one_we_wrote(app: Application) -> laravel::Result<()> {
     let sam = sam().await?;
     let page = app.get("/console/packs").acting_as(&sam).await;
-    page.assert_inertia().has_count("written", 5);
+    page.assert_inertia().has_count("written", 7);
 
     for (index, written) in Written::ALL.into_iter().enumerate() {
         let content = written.content()?;
