@@ -95,6 +95,12 @@ support_accesses      Which of our staff asked to be let in and why, who
                       Activity log has every page they opened.
 kept_longer           The Documents an admin keeps longer than their type
                       says, until when and why.
+disposals             What was past its retention and prepared to be deleted
+                      for good, and who approved it; alone says that no
+                      other admin could. disposal_items has each Document,
+                      and once it is deleted what allowed it and the
+                      SHA-256 of its Versions. Its title is in the Activity
+                      log.
 holds                 The legal holds, why each was placed and by whom, and
                       why it was released. hold_items has what each is
                       about, held_documents every Document it keeps now.

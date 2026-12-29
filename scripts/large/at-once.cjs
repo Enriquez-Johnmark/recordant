@@ -282,6 +282,25 @@ async function session(browser, email) {
       const last = ask(`SELECT p.payload ->> 'new' FROM activity_log l JOIN activity_payloads p ON p.entry_id = l.id JOIN activity_chain c ON c.entry_id = l.id WHERE l.action = 'document.kept_longer' AND l.subject_id = '${document}' ORDER BY c.position DESC LIMIT 1`);
       return [answers, { 'the day is the one the log says': kept === last && kept !== '' }];
     },
+    async 'one disposal approved nine times, as one of its Documents is put on hold'() {
+      const answers = [];
+      const wrong = [];
+      for (let i = 0; i < 4; i += 1) {
+        await done(at[0]('POST', '/disposals', { longest: true }));
+        const disposal = ask(`SELECT id FROM disposals WHERE company_id = '${company}' ORDER BY prepared_at DESC LIMIT 1`);
+        const items = `disposal_items WHERE disposal_id = '${disposal}'`;
+        const document = ask(`SELECT document_id FROM ${items} ORDER BY random() LIMIT 1`);
+        answers.push(...await Promise.all([
+          ...Array.from({ length: 9 }, (_, n) => at[n % 3]('POST', `/disposals/${disposal}/approve`)),
+          at[1]('POST', '/legal-holds', { name: `Case ${some()}`, reason: 'They sued us', what: 'document', id: document }),
+        ]));
+        const gone = count(`activity_log l JOIN disposal_items i ON i.document_id = l.subject_id WHERE i.disposal_id = '${disposal}' AND l.action = 'document.permanently_deleted'`);
+        const there = count(`documents WHERE id = '${document}'`);
+        wrong.push(count(items) !== gone, count(`documents d JOIN disposal_items i ON i.document_id = d.id WHERE i.disposal_id = '${disposal}'`) !== 0,
+          logged('disposal.done', disposal) !== 1, count(`held_documents WHERE document_id = '${document}'`) !== there);
+      }
+      return [answers, { 'each went once, and what is on hold is there': wrong.every((one) => !one) }];
+    },
     async 'one hold released nine times'() {
       const name = `Case ${some()}`;
       const [document] = documents(1);

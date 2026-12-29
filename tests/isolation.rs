@@ -1392,6 +1392,45 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::ForeignIds,
         Some(Ability::Admin),
     ),
+    ("GET", "/disposals", Sweep::OnlyOwn, Some(Ability::Admin)),
+    (
+        "POST",
+        "/disposals",
+        Sweep::NoCompanyData(
+            "prepares one in the signed-in company, of what is its own (tests/disposals.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
+    (
+        "GET",
+        "/disposals/{disposal}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "DELETE",
+        "/disposals/{disposal}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "DELETE",
+        "/disposals/{disposal}/documents/{document}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/disposals/{disposal}/approve",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "GET",
+        "/disposals/{disposal}/certificate",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
     ("GET", "/legal-holds", Sweep::OnlyOwn, Some(Ability::Admin)),
     (
         "POST",
@@ -1576,6 +1615,7 @@ async fn call_on_a_record(
         "/support-access/{access}/approve" | "/console/companies/{company}/support" => {
             json!({ "hours": 1, "ticket": "T-1", "reason": "Taken over" })
         }
+        "/disposals" | "/disposals/{disposal}/approve" => json!({ "documents": [company] }),
         "/legal-holds" | "/legal-holds/{hold}/items" | "/legal-holds/{hold}/release" => {
             json!({ "name": "Taken over", "reason": "Taken over", "what": "contact", "id": company })
         }
@@ -1875,6 +1915,8 @@ async fn call_as(
             | "/legal-holds"
             | "/legal-holds/{hold}/items"
             | "/legal-holds/{hold}/release"
+            | "/disposals"
+            | "/disposals/{disposal}/approve"
             | "/support-access/{access}/approve"
             | "/console/companies/{company}/support",
         ) => Box::pin(call_on_a_record(app, person, company, session, route, uri)).await,
@@ -2296,6 +2338,8 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
             5,
             fixtures::hold(company, "Ang case", "contact", contact, admin).await?,
         );
+        // A disposal that waits for another admin (W11.3).
+        side_ids.insert(6, fixtures::disposal(company, filed, admin).await?);
         ids.push(side_ids);
     }
     let b = ids.pop().expect("B's ids");
@@ -2372,6 +2416,7 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         "/usage" => pages_read(&pair.a),
         "/support-access" => a_ids[4].to_string(),
         "/legal-holds" => a_ids[5].to_string(),
+        "/disposals" => a_ids[6].to_string(),
         "/retention" => pair.a.documents.last().expect("the Lease").to_string(),
         // The type of A's filed Documents, which has no id in the pair.
         "/reports" => "\"name\":\"Supporting Document\",\"retired\":false".to_owned(),
@@ -2446,7 +2491,9 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'holds', json_build_array(
                 (SELECT json_agg(h ORDER BY h.id) FROM holds h WHERE h.company_id = {company}),
                 (SELECT json_agg(i ORDER BY i.id) FROM hold_items i WHERE i.company_id = {company}),
-                (SELECT json_agg(d ORDER BY d.document_id, d.hold_id) FROM held_documents d WHERE d.company_id = {company})),
+                (SELECT json_agg(d ORDER BY d.document_id, d.hold_id) FROM held_documents d WHERE d.company_id = {company}),
+                (SELECT json_agg(s ORDER BY s.id) FROM disposals s WHERE s.company_id = {company}),
+                (SELECT json_agg(i ORDER BY i.disposal_id, i.document_id) FROM disposal_items i WHERE i.company_id = {company})),
             'support', (SELECT json_agg(a ORDER BY a.id) FROM support_accesses a WHERE a.company_id = {company}),
             'support_folders', (SELECT json_agg(f ORDER BY f.access_id, f.folder_id) FROM support_access_folders f WHERE f.company_id = {company}),
             'filters', (SELECT json_agg(f ORDER BY f.id) FROM saved_filters f WHERE f.company_id = {company}),
@@ -2973,6 +3020,11 @@ const LEVELS: &[(&str, &str, Level)] = &[
 
 /// Routes with such an id that go by something else, and what.
 const NO_LEVEL: &[(&str, &str, &str)] = &[
+    (
+        "DELETE",
+        "/disposals/{disposal}/documents/{document}",
+        "a disposal is a 404 to an admin who may not manage all in it (tests/disposals.rs)",
+    ),
     (
         "POST",
         "/document-types/{type}/facts/{fact}",

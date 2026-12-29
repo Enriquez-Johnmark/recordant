@@ -1366,6 +1366,36 @@ fn what_happens_to_a_fact_is_one_plain_sentence() {
     assert_eq!(did("facts.viewed", &json!({}), None), "looked at its Facts");
 }
 
+/// W11.3: a disposal says how many went, and when nobody else looked at it.
+#[test]
+fn a_disposal_says_how_many_went() {
+    for (action, values, sentence) in [
+        ("disposal.prepared", json!({}), "Maria prepared a disposal"),
+        (
+            "disposal.cancelled",
+            json!({}),
+            "Maria cancelled a disposal",
+        ),
+        (
+            "disposal.done",
+            json!({ "documents": 1, "alone": true }),
+            "Maria approved the disposal of 1 Document, with no other admin who could",
+        ),
+        (
+            "disposal.done",
+            json!({ "documents": 12, "alone": false }),
+            "Maria approved the disposal of 12 Documents",
+        ),
+        (
+            "disposal.done",
+            Value::Null,
+            "Maria approved the disposal of Documents",
+        ),
+    ] {
+        assert_eq!(said(action, values), sentence);
+    }
+}
+
 /// W11.2: a legal hold is named with what it is on, and that only to an admin
 /// who can open it.
 #[test]

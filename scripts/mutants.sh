@@ -91,6 +91,7 @@ http/middleware/support | support_access
 holds         | legal_holds storage personal_data leaving
 jobs/hold_files | storage legal_holds
 retention     | retention
+disposals     | disposals
 approvals     | approvals versions requests
 reminders     | reminders
 zip           | zip company_export_page

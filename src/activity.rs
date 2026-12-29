@@ -22,6 +22,7 @@
 //! `src/activity_words.rs` puts entries in words, and `src/activity_list.rs`
 //! makes the Activity page and its export of them (W5.4, D-162).
 
+use std::collections::HashMap;
 use std::net::IpAddr;
 
 use laravel::db::{self, Transaction};
@@ -738,6 +739,18 @@ pub enum Event<'a> {
     },
     /// They no longer do.
     DocumentKeptAsUsual { document: Ulid, old: Date },
+    /// An admin prepared a disposal (W11.3, D-237). Who may know of it is the
+    /// database's `disposals_seen_by`, of these three entries too.
+    DisposalPrepared { disposal: Ulid },
+    /// One was cancelled.
+    DisposalCancelled { disposal: Ulid },
+    /// One was approved, and its Documents deleted for good; `alone` when
+    /// nobody but who prepared it could.
+    DisposalDone {
+        disposal: Ulid,
+        documents: usize,
+        alone: bool,
+    },
     /// An admin placed a legal hold (W11.2, D-235), `on` something first.
     HoldPlaced {
         hold: Ulid,
@@ -1903,6 +1916,22 @@ impl Event<'_> {
                 Some(*document),
                 json!({ "old": old }),
             ),
+            Self::DisposalPrepared { disposal } => {
+                ("disposal.prepared", "disposal", Some(*disposal), json!({}))
+            }
+            Self::DisposalCancelled { disposal } => {
+                ("disposal.cancelled", "disposal", Some(*disposal), json!({}))
+            }
+            Self::DisposalDone {
+                disposal,
+                documents,
+                alone,
+            } => (
+                "disposal.done",
+                "disposal",
+                Some(*disposal),
+                json!({ "documents": documents, "alone": alone }),
+            ),
             Self::HoldPlaced {
                 hold,
                 name,
@@ -2633,6 +2662,31 @@ async fn entries_about(tx: &mut Transaction<'_>, about: Ulid) -> laravel::Result
     Ok(ids.join(","))
 }
 
+/// The titles that `documents`, deleted for good, had, as the entry of each
+/// says; none for one whose details were erased. Callers have asked who may
+/// know of them (W11.3).
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn titles_of_deleted(
+    tx: &mut Transaction<'_>,
+    documents: &[Ulid],
+) -> laravel::Result<HashMap<Ulid, String>> {
+    let ids = listed(documents);
+    let titles = db::query!(
+        tx,
+        "SELECT l.subject_id, p.payload ->> 'title'
+         FROM activity_log l
+         JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
+         WHERE l.subject_type = 'document' AND l.subject_id = ANY (string_to_array({ids}, ','))
+           AND l.action = 'document.permanently_deleted' AND p.payload ->> 'title' IS NOT NULL"
+    )
+    .select_as::<(Ulid, String)>()
+    .await?;
+    Ok(titles.into_iter().collect())
+}
+
 /// Of the entries at these places in the chain, the first `limit` this reader
 /// may see, by the rules [`read`] lists.
 async fn seen_among(
@@ -2751,6 +2805,7 @@ async fn seen_among(
                              AND dl.action = 'folder.deleted'
                                  AND (dp.payload ->> 'confidential' = 'true' OR dp.redacted_at IS NOT NULL))
                    END)
+                   WHEN l.subject_type = 'disposal' THEN {admin} AND l.subject_id IN (SELECT disposal_id FROM disposals_seen_by({user_id}))
                    ELSE {admin}
                END)
            AND (l.action NOT IN ('document.related', 'document.unrelated')

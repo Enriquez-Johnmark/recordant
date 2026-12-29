@@ -166,6 +166,9 @@ async fn company_references_include_the_company(_app: Application) -> laravel::R
             "activity_chain.document_id",
             "activity_log.subject_id",
             "deletions_due.item_id",
+            // What a disposal deleted, and the Folder it was in (W11.3).
+            "disposal_items.document_id",
+            "disposal_items.folder_id",
             // The list of people a Folder had when it was opened to our staff
             // (W9.1): it is compared, and closes the Folder when it changed.
             "support_access_folders.acl_folder_id",
@@ -300,6 +303,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("contacts", "INSERT,SELECT"),
         // Made again when a better one can be made, never changed (D-149).
         ("derived_files", "DELETE,INSERT,SELECT"),
+        // A disposal is prepared, decided once and never removed (W11.3).
+        ("disposal_items", "DELETE,SELECT"),
+        ("disposals", "SELECT"),
         // Links are added and removed, never changed (W6.3, D-179).
         ("document_links", "DELETE,INSERT,SELECT"),
         // Added and removed, never changed (W9.2, D-166).
@@ -444,6 +450,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge contacts: DELETE,SELECT".to_owned(),
         "recordant_purge deletions_due: SELECT".to_owned(),
         "recordant_purge derived_files: DELETE,SELECT".to_owned(),
+        "recordant_purge disposal_items: DELETE,SELECT".to_owned(),
+        "recordant_purge disposals: DELETE,SELECT".to_owned(),
         "recordant_purge document_links: DELETE,SELECT".to_owned(),
         "recordant_purge document_relations: DELETE,SELECT".to_owned(),
         "recordant_purge document_requests: DELETE,SELECT".to_owned(),
@@ -1205,6 +1213,8 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "deletions_to_copy()",
             // Which entries of the log may lose their details (W11.4, D-215).
             "details_can_be_erased(text)",
+            // Which disposals an admin may know of (W11.3).
+            "disposals_seen_by(bigint,character varying)",
             // Looks words up; src/search/postgres.rs alone may (Semgrep).
             "documents_with(tsquery[])",
             // Looks words up in the log's details; src/activity.rs alone may.

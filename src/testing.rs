@@ -712,6 +712,27 @@ pub mod fixtures {
         Ok(hold)
     }
 
+    /// A disposal of a Document that waits to be approved (W11.3).
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn disposal(company: Ulid, document: Ulid, by: i64) -> laravel::Result<Ulid> {
+        let disposal = str::ulid();
+        db::query!(
+            "INSERT INTO disposals (company_id, id, prepared_by) VALUES ({company}, {disposal}, {by})"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "INSERT INTO disposal_items (company_id, disposal_id, document_id, folder_id)
+             SELECT company_id, {disposal}, id, folder_id FROM documents WHERE company_id = {company} AND id = {document}"
+        )
+        .insert()
+        .await?;
+        Ok(disposal)
+    }
+
     /// A comment on a Document (W10.6), as if `by` had written it.
     ///
     /// # Errors

@@ -192,6 +192,9 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("company.sign_in_changed", Kind::Setup),
     ("company.passwords_allowed", Kind::Setup),
     ("company.restored_from_backup", Kind::Setup),
+    ("disposal.prepared", Kind::Documents),
+    ("disposal.cancelled", Kind::Documents),
+    ("disposal.done", Kind::Documents),
     ("hold.placed", Kind::Setup),
     ("hold.extended", Kind::Setup),
     ("hold.released", Kind::Setup),
@@ -372,6 +375,7 @@ pub fn tell(entry: &Telling<'_>, names: &Names) -> Told {
         }
         "support" => support(entry.action, values, names),
         "hold" => hold(entry, names),
+        "disposal" => disposal(entry.action, values),
         "activity" if entry.action == "activity.details_erased" => {
             let many = entry.values["entries"].as_u64().unwrap_or_default();
             Said::did(format!(
@@ -1440,6 +1444,28 @@ pub(crate) fn thousands(digits: &str) -> String {
         grouped.push(digit);
     }
     grouped
+}
+
+/// A disposal (W11.3, D-237), which only an admin who may know of all that
+/// was in it reads of.
+fn disposal(action: &str, values: &Value) -> Said {
+    Said::did(match action {
+        "disposal.prepared" => "prepared a disposal".to_owned(),
+        "disposal.cancelled" => "cancelled a disposal".to_owned(),
+        _ => {
+            let documents = match values["documents"].as_i64() {
+                Some(1) => "1 Document".to_owned(),
+                Some(many) => format!("{many} Documents"),
+                None => "Documents".to_owned(),
+            };
+            let alone = if values["alone"] == true {
+                ", with no other admin who could"
+            } else {
+                ""
+            };
+            format!("approved the disposal of {documents}{alone}")
+        }
+    })
 }
 
 /// A legal hold (W11.2, D-235), which only an admin reads of. What was put on

@@ -1,0 +1,35 @@
+CERTIFICATE OF DISPOSAL
+
+Company:          {name}
+Registered name:  {legal_name}
+Our number:       {id}
+Prepared:         {prepared} by {prepared_by}
+Approved:         {approved} by {approved_by}
+Disposed of:      {documents}
+
+{second}
+
+All times are Philippine time.
+
+WHAT WAS DELETED
+
+Each Document below was deleted from Recordant for good, with every Version of
+it and every stored copy of their files, earlier copies included. Its time to
+be kept was over, by the rule the company had set for its type.
+
+{lines}
+WHAT IS LEFT, AND UNTIL WHEN
+
+- Backups. They are locked, so that nobody can delete them early, ourselves
+  included. The last one that holds any of these Documents expires by
+  {backups}, which is {backup_days} days after they were deleted.
+  Should we have to restore a backup before then, these Documents are deleted
+  again before anyone can sign in.
+- The company's Activity log: that each Document was there, what was done with
+  it, and that it was deleted, by whom and why.
+- The number of each Document, without its title, in the list we keep of what
+  was deleted, so that a restore never brings one back.
+- A file that another Document of the company has too stays with that Document.
+
+This says what Recordant did. Whether the Documents could be disposed of is
+for the company to know: Recordant does not know which laws apply to it.

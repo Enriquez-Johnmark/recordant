@@ -12,6 +12,7 @@ mod support;
 use std::collections::BTreeSet;
 
 use app::activity::{self, Reader};
+use app::disposals::{self, Chosen};
 use app::jobs::RemoveFiles;
 use app::ledger::{self, Deleted, Item};
 use app::mail::Alert;
@@ -146,6 +147,63 @@ async fn restored(company: Ulid) -> laravel::Result<Vec<(String, Value)>> {
         Ok((row.try_get("action")?, serde_json::from_str(&payload)?))
     })
     .collect()
+}
+
+/// W11.3: what a disposal deleted is deleted again, and a disposal that
+/// waited when the backup was made deletes nothing more.
+#[laravel::test(app = web)]
+async fn what_was_disposed_of_is_not_brought_back(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let _queue = queue::fake();
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    let old = filed(a, office.contracts, "Lease 2009", maria).await?;
+    let stays = filed(a, office.contracts, "Lease 2026", maria).await?;
+    db::query!("UPDATE documents SET document_date = '2009-01-05' WHERE id = {old}")
+        .update()
+        .await?;
+    db::query!(
+        "UPDATE document_types SET keep_years = 5, keep_from = 'document_date', keep_source = 'Our adviser'
+         WHERE company_id = {a} AND id = (SELECT document_type_id FROM documents WHERE id = {old})"
+    )
+    .update()
+    .await?;
+    let chosen = Chosen {
+        documents: vec![old.to_string()],
+        longest: false,
+    };
+    let disposal = disposals::prepare(a, maria, &chosen).await?;
+    let backup = a_moment_ago();
+
+    then_restore(async || {
+        let did = disposals::approve(&reentered(), a, maria, disposal).await?;
+        assert_eq!((did.deleted, did.left), (1, 0));
+        assert_eq!(ledger::copy_outside(&storage()).await?, 1);
+        Ok(())
+    })
+    .await;
+    assert!(is_there(old).await?, "the restore brought it back");
+    let wrote = ledger_of(a).await?;
+    let wrote: Vec<_> = wrote.iter().map(|d| (d.item, d.category)).collect();
+    assert_eq!(wrote, [(Item::Document(old), Category::Disposal)]);
+
+    app.command(&format!("restore:finish {backup} \"A disk failed\""))
+        .await
+        .assert_successful();
+    assert!(!is_there(old).await?);
+    assert!(is_there(stays).await?);
+    // It waits again, with nothing in it that can go.
+    let shown = disposals::show(a, maria, disposal).await?;
+    assert_eq!(shown.lines.len(), 1);
+    assert_eq!(
+        (&shown.lines[0].title, &shown.lines[0].allowed),
+        (&None, &None)
+    );
+    assert!(!shown.may_approve);
+    disposals::cancel(a, maria, disposal).await?;
+    Ok(())
 }
 
 /// The first criterion: a Document erased after the backup is erased again,

@@ -323,6 +323,16 @@ UPDATE document_types t SET keep_years = 1 + mod(y.n, 5), keep_source = 'Our tax
 FROM types y WHERE t.company_id = pg_temp.made('CM', 1) AND t.id = y.id;
 INSERT INTO kept_longer (company_id, document_id, keep_until, reason, kept_by)
 SELECT pg_temp.made('CM', 1), pg_temp.made('DC', 1000000000 + n), DATE '2090-01-01', 'An audit of that year is not over.', 1 FROM generate_series(1, 50) n;
+-- 200 disposals of 100 Documents that are done, and one of 100 that waits (W11.3).
+INSERT INTO disposals (company_id, id, prepared_by, prepared_at)
+SELECT pg_temp.made('CM', 1), pg_temp.made('DP', n), 1, now() - n * interval '3 days' FROM generate_series(1, 201) n;
+INSERT INTO disposal_items (company_id, disposal_id, document_id, folder_id, type_name, keep_years, keep_from, keep_source, counted_from, kept_until, versions)
+SELECT pg_temp.made('CM', 1), pg_temp.made('DP', d), pg_temp.made('DG', d * 1000 + n), pg_temp.made('FD', 1000000000 + mod(n, 8)), 'Lease', 5, 'expiry_date',
+       'Our tax adviser', DATE '2010-01-01', DATE '2015-01-01', jsonb_build_array(jsonb_build_object('number', 1, 'filename', 'lease.pdf', 'sha256', repeat('a', 64), 'size', 10))
+FROM generate_series(1, 200) d, generate_series(1, 100) n;
+INSERT INTO disposal_items (company_id, disposal_id, document_id, folder_id)
+SELECT d.company_id, pg_temp.made('DP', 201), d.id, d.folder_id FROM documents d WHERE d.company_id = pg_temp.made('CM', 1) AND d.status = 'filed' ORDER BY d.id LIMIT 100;
+UPDATE disposals SET state = 'done', decided_by = 1, alone = true WHERE id < pg_temp.made('DP', 201);
 INSERT INTO security_log (id, occurred_at, event, actor_id, company_id, ip, device)
 SELECT pg_temp.made('SG', n), now() - n * interval '5 minutes', 'login.succeeded', 1 + mod(n, 20), pg_temp.made('CM', 1), '203.0.113.7', 'Chrome on Windows'
 FROM generate_series(1, :documents) n;

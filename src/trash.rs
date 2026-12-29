@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use laravel::db::{self, Transaction};
 use laravel::str::Ulid;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::abilities::{Abilities, Ability};
 use crate::access::{self, Level};
@@ -77,7 +77,7 @@ impl Category {
 }
 
 /// What the Activity log keeps of a Version deleted permanently.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, db::FromRow)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, db::FromRow)]
 pub struct DeletedVersion {
     pub number: i32,
     pub sha256: String,
@@ -438,7 +438,9 @@ pub async fn delete_document(
             category,
             reason,
         };
-        purge_document(tx, company, (document, folder), why).await
+        Ok(purge_document(tx, company, (document, folder), why)
+            .await?
+            .0)
     })
     .await?;
     remove_document_files(company, document, keys, category).await;
@@ -461,7 +463,7 @@ async fn purge_document(
     company: Ulid,
     (document, folder): (Ulid, Ulid),
     why: Why<'_>,
-) -> laravel::Result<Vec<FileKey>> {
+) -> laravel::Result<(Vec<FileKey>, Vec<DeletedVersion>)> {
     let Why {
         by,
         category,
@@ -499,7 +501,43 @@ async fn purge_document(
         versions: &versions,
     };
     activity::record(tx, company, by, &event).await?;
-    Ok(keys)
+    Ok((keys, versions))
+}
+
+/// Delete `document` for good in a disposal that was approved (W11.3), from
+/// the Folder it is in: into Trash and out of it at once. Gives the files to
+/// remove once the transaction is committed, and what was deleted.
+///
+/// # Errors
+///
+/// Returns the database's error, such as one for a legal hold.
+pub(crate) async fn dispose(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    actor: i64,
+    (document, folder): (Ulid, Ulid),
+    reason: &str,
+) -> laravel::Result<(Vec<FileKey>, Vec<DeletedVersion>)> {
+    db::query!(
+        tx,
+        "UPDATE documents SET trashed_at = now(), trashed_by = {actor}
+         WHERE id = {document} AND trashed_at IS NULL"
+    )
+    .update()
+    .await?;
+    let why = Why {
+        by: Some(actor),
+        category: Category::Disposal,
+        reason,
+    };
+    purge_document(tx, company, (document, folder), why).await
+}
+
+/// Remove every copy of the files of what [`dispose`] deleted.
+pub(crate) async fn remove_disposed(company: Ulid, gone: Vec<(Ulid, Vec<FileKey>)>) {
+    for (document, keys) in gone {
+        remove_document_files(company, document, keys, Category::Disposal).await;
+    }
 }
 
 async fn remove_document_files(
@@ -655,7 +693,7 @@ pub async fn delete_again(company: Ulid, item: Item, category: Category) -> lara
             )
             .update()
             .await?;
-            let keys = purge_document(tx, company, (document, folder), why).await?;
+            let (keys, _) = purge_document(tx, company, (document, folder), why).await?;
             Ok(Ok(keys))
         }
         Item::Version(version) => {
@@ -717,7 +755,7 @@ struct VersionThere {
 
 /// A file the deleted rows named.
 #[derive(db::FromRow)]
-struct FileKey {
+pub(crate) struct FileKey {
     storage_key: String,
 }
 

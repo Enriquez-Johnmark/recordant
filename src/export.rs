@@ -470,6 +470,33 @@ pub const LISTS: &[(&str, &[&str])] = &[
         &["document_id", "keep_until", "reason", "kept_by", "kept_at"],
     ),
     (
+        "disposals",
+        &[
+            "id",
+            "prepared_by",
+            "prepared_at",
+            "state",
+            "decided_by",
+            "decided_at",
+            "alone",
+        ],
+    ),
+    (
+        "disposal_items",
+        &[
+            "disposal_id",
+            "document_id",
+            "folder_id",
+            "type_name",
+            "keep_years",
+            "keep_from",
+            "keep_source",
+            "counted_from",
+            "kept_until",
+            "versions",
+        ],
+    ),
+    (
         "holds",
         &[
             "id",
@@ -661,6 +688,11 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
              FROM support_accesses a ORDER BY a.asked_at, a.id) x
          UNION ALL SELECT 'kept_longer', row_to_json(x)::text, NULL FROM (
              SELECT document_id, keep_until, reason, kept_by, kept_at FROM kept_longer ORDER BY document_id) x
+         UNION ALL SELECT 'disposals', row_to_json(x)::text, NULL FROM (
+             SELECT id, prepared_by, prepared_at, state, decided_by, decided_at, alone FROM disposals ORDER BY prepared_at, id) x
+         UNION ALL SELECT 'disposal_items', row_to_json(x)::text, NULL FROM (
+             SELECT disposal_id, document_id, folder_id, type_name, keep_years, keep_from, keep_source, counted_from, kept_until, versions
+             FROM disposal_items ORDER BY disposal_id, document_id) x
          UNION ALL SELECT 'holds', row_to_json(x)::text, NULL FROM (
              SELECT id, name, reason, placed_by, placed_at, released_by, released_at, release_reason FROM holds ORDER BY placed_at, id) x
          UNION ALL SELECT 'hold_items', row_to_json(x)::text, NULL FROM (

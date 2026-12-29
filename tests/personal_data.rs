@@ -44,6 +44,10 @@ const STAY: &[&str] = &[
     "company.restored_from_backup",
     "company.sign_in_changed",
     "contacts.imported",
+    // How many went, and never which (W11.3).
+    "disposal.cancelled",
+    "disposal.done",
+    "disposal.prepared",
     "facts.viewed",
     "folder.admin_added_themselves",
     "folder.confidential_changed",

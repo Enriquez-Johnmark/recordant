@@ -28,7 +28,8 @@ const EVERYWHERE = { text: 'lease renewed year' };
 const SLOWEST_SEARCH_MS = 3000;
 // Counting Documents by type, all that ever expired, and what every checklist misses are the same (W10.7).
 // So is counting what no longer has to be kept (W11.1), and what is on a legal hold for the reader, here with nearly the whole company on one (W11.2).
-const readsAll = (address, form) => ['/reports', '/legal-holds'].includes(address) || address.startsWith('/retention') || address.includes('when=passed') || address.includes('report=missing') || address.includes('/related?text=') || (form && !form.text?.startsWith('scan-'));
+// And which disposals the reader may know of: each Document that went in one is asked (W11.3).
+const readsAll = (address, form) => ['/reports', '/legal-holds', '/disposals'].includes(address) || address.startsWith('/retention') || address.includes('when=passed') || address.includes('report=missing') || address.includes('/related?text=') || (form && !form.text?.startsWith('scan-'));
 
 const documents = Number(ask(`SELECT count(*) FROM documents WHERE company_id = '01KCCM${'1'.padStart(20, '0')}' AND status = 'filed'`));
 // In a small table, reading all of it is the right plan.
@@ -133,6 +134,10 @@ const readers = {
     ['/retention', '"until":"20'],
     ['/retention?page=20', '"until":"20'],
     ['/retention?which=no_day', '"until":null'],
+    // 200 disposals of 100 each, the one that waits and one that is done (W11.3).
+    ['/disposals', '"documents":100'],
+    [`/disposals/${id('DP', 201, 0)}`, '"title":'],
+    [`/disposals/${id('DP', 7, 0)}`, '"sha256":'],
     // What the company holds about one person (W11.4): a rare name, and
     // words that stand in more Documents and entries than a report has.
     ['/personal-data', '"found":{"documents":[{', { names: 'scan-20\nSantos Supply 6' }],

@@ -549,6 +549,14 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             reason: REASON,
         },
         Event::DocumentKeptAsUsual { document, old: day },
+        // Which Documents one is of is with each of them (W11.3).
+        Event::DisposalPrepared { disposal: document },
+        Event::DisposalCancelled { disposal: document },
+        Event::DisposalDone {
+            disposal: document,
+            documents: 1,
+            alone: true,
+        },
         // A legal hold and why (W11.2).
         Event::HoldPlaced {
             hold: document,

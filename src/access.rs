@@ -41,7 +41,7 @@ use crate::quarantine::Held;
 use crate::reminders::Due;
 use crate::security::{self, Event, Reason};
 use crate::sensitivity::Sensitivity;
-use crate::{comments, merges, reports, retention, tenancy};
+use crate::{comments, disposals, merges, reports, retention, tenancy};
 
 /// What a person may do in a Folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -885,6 +885,26 @@ pub(crate) async fn titles_on_holds(
     .collect())
 }
 
+/// Lock all of `documents`, always in the same order.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn lock_documents(
+    tx: &mut Transaction<'_>,
+    documents: &[Ulid],
+) -> laravel::Result<()> {
+    let ids = activity::listed(documents);
+    db::query!(
+        tx,
+        "SELECT id FROM documents WHERE id = ANY (string_to_array({ids}, ','))
+         ORDER BY id FOR UPDATE"
+    )
+    .select()
+    .await?;
+    Ok(())
+}
+
 /// Hold `document` until the transaction ends, so changes to it take turns.
 pub(crate) async fn lock_document(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<()> {
     db::query!(
@@ -1317,6 +1337,101 @@ pub(crate) async fn expiring(
          LIMIT {most} OFFSET {skip}"
     )
     .select_as::<reports::ExpiringRow>()
+    .await
+}
+
+/// The Documents that the admin `user` may dispose of on `today` (W11.3,
+/// D-237): past their retention, in a Folder they manage, not in Trash and
+/// not on legal hold, those over the longest first. All of `only`, or else
+/// the first 100.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn may_be_disposed_of(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    today: Date,
+    only: Option<&[Ulid]>,
+) -> laravel::Result<Vec<disposals::Due>> {
+    let (all, ids) = (only.is_none(), only.map(activity::listed));
+    let (needs, most) = (Level::Manage.rank(), disposals::MOST);
+    db::query!(
+        tx,
+        "WITH a AS MATERIALIZED (SELECT folder_id FROM folder_access({user}) WHERE level_rank >= {needs}),
+              r AS MATERIALIZED (
+             -- In two branches: one plan for both reads every Document.
+             SELECT * FROM retention WHERE {all} AND kept_until < {today} AND NOT trashed
+             UNION ALL
+             SELECT * FROM retention
+             WHERE NOT {all} AND document_id = ANY (string_to_array({ids}, ',')) AND kept_until < {today} AND NOT trashed
+         ), due AS MATERIALIZED (
+             SELECT r.* FROM r
+             WHERE coalesce(r.folder_id IN (SELECT folder_id FROM a), false)
+               AND NOT EXISTS (SELECT 1 FROM held_documents h WHERE h.document_id = r.document_id)
+             ORDER BY r.kept_until, r.document_id
+             LIMIT {most}
+         )
+         SELECT d.id, d.folder_id, d.title, t.name AS type_name, s.keep_years, s.keep_from, s.keep_source,
+                s.counted_from, s.kept_until
+         FROM due s
+         JOIN documents d ON d.company_id = s.company_id AND d.id = s.document_id
+         JOIN document_types t ON t.company_id = d.company_id AND t.id = d.document_type_id
+         ORDER BY s.kept_until, s.document_id"
+    )
+    .select_as::<disposals::Due>()
+    .await
+}
+
+/// The names of the admins other than `prepared_by` who manage every Folder
+/// with something of `disposal` in it, so who can approve it (W11.3).
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn who_can_approve(
+    tx: &mut Transaction<'_>,
+    disposal: Ulid,
+    prepared_by: i64,
+) -> laravel::Result<Vec<String>> {
+    let needs = Level::Manage.rank();
+    let names = db::query!(
+        tx,
+        "WITH within AS MATERIALIZED (
+             SELECT DISTINCT d.folder_id FROM disposal_items i
+             JOIN documents d ON d.company_id = i.company_id AND d.id = i.document_id
+             WHERE i.disposal_id = {disposal}
+         )
+         SELECT u.name FROM memberships m
+         JOIN roles r ON r.company_id = m.company_id AND r.id = m.role_id
+         JOIN users u ON u.id = m.user_id
+         WHERE m.deactivated_at IS NULL AND 'admin' = ANY (r.abilities) AND m.user_id <> {prepared_by}
+           AND NOT EXISTS (
+               SELECT folder_id FROM within
+               EXCEPT SELECT a.folder_id FROM folder_access(m.user_id) a WHERE a.level_rank >= {needs})
+         ORDER BY lower(u.name), u.id"
+    )
+    .select_as::<(String,)>()
+    .await?;
+    Ok(names.into_iter().map(|(name,)| name).collect())
+}
+
+/// The titles of those of `documents` that are there. Callers have asked who
+/// may know of them.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn titles_of(
+    tx: &mut Transaction<'_>,
+    documents: &[Ulid],
+) -> laravel::Result<Vec<(Ulid, String)>> {
+    let ids = activity::listed(documents);
+    db::query!(
+        tx,
+        "SELECT id, title FROM documents WHERE id = ANY (string_to_array({ids}, ',')) ORDER BY id"
+    )
+    .select_as::<(Ulid, String)>()
     .await
 }
 

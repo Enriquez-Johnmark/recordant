@@ -32,7 +32,7 @@ pub const DAYS: i64 = 30;
 const OVERDUE_DAYS: i64 = DAYS + 5;
 
 /// How long the last backup that holds something is kept (D-081).
-const BACKUP_DAYS: i64 = 120;
+pub(crate) const BACKUP_DAYS: i64 = 120;
 
 const READ_ONLY: &str = "Your company is leaving Recordant, so its records can be read and downloaded, but not changed.";
 
@@ -53,7 +53,7 @@ pub fn last_day(leaving_at: Timestamp) -> laravel::Result<Timestamp> {
     after(leaving_at, DAYS)
 }
 
-fn after(moment: Timestamp, days: i64) -> laravel::Result<Timestamp> {
+pub(crate) fn after(moment: Timestamp, days: i64) -> laravel::Result<Timestamp> {
     Ok(moment.checked_add((days * 24).hours())?)
 }
 

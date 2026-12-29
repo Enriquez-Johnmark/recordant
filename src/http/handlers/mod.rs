@@ -9,6 +9,7 @@ pub mod company_export;
 pub mod company_settings;
 pub mod console;
 pub mod contacts;
+pub mod disposals;
 pub mod document_types;
 pub mod documents;
 pub mod facts;

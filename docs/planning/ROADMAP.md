@@ -358,7 +358,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 |---|---|---|---|---|
 | [W11.1](#w111--retention-rules-and-schedules) | Retention rules and schedules | F11.1, F11.8 | W9.8, CT-03, CT-04 | In progress: built, before its stage; periods of our own wait for the advisers |
 | [W11.2](#w112--legal-hold) | Legal hold | F11.2 | W11.1 | Done, before its stage |
-| [W11.3](#w113--disposal-log-and-certified-deletion) | Disposal log and certified deletion | F11.3 | W11.1, W7.4 | Pending |
+| [W11.3](#w113--disposal-log-and-certified-deletion) | Disposal log and certified deletion | F11.3 | W11.1, W7.4 | Done (2026-12-29), before its stage (D-237) |
 | [W11.4](#w114--data-subject-tools) | Data-subject tools | F11.4 | W4.4, W5.1 | Done (2026-12-27) |
 | [W11.5](#w115--evidence-pack) | Evidence pack | F11.5 | W5.3, W5.4 | In progress (waits for the lawyer, CT-04) |
 | [W11.6](#w116--time-stamps-on-the-log-digest) | Time-stamps on the Log digest | F11.6 | W5.2, RS-09 | Done, before its stage |
@@ -2095,7 +2095,7 @@ Goal: retention, legal hold, disposal and evidence. Starts only after the lawyer
 - [x] A Document past its retention period appears in a disposal review list; nothing is deleted automatically (D-041) (`a_document_is_past_its_retention_from_the_day_after`, `a_project_counts_from_the_day_the_last_one_closed`, `the_list_is_of_what_the_admin_manages`).
 - [ ] Each preset retention period cites its source (law, regulation or adviser answer). There is none yet: every type starts without a rule and the page says so. A company's own rule cannot be saved without its source (`an_admin_says_how_long_a_type_is_kept`).
 
-**Left for later:** our own periods with their sources; schedules per industry pack, the National Archives' included (Stage 13); disposal approved by a second admin (W11.3).
+**Left for later:** our own periods with their sources; schedules per industry pack, the National Archives' included (Stage 13). Disposal approved by a second admin is W11.3.
 
 **Tests:** `tests/retention.rs`, `tests/isolation.rs`, `tests/leaving.rs`, `tests/company_export.rs`, `tests/activity_words.rs`, `resources/js/lib/retention.test.ts`, `tests/browser/retention-flow.cjs`, a race and three pages in `scripts/large-database.sh`.
 
@@ -2115,15 +2115,19 @@ Goal: retention, legal hold, disposal and evidence. Starts only after the lawyer
 
 #### W11.3 — Disposal log and certified deletion
 
-**Status:** Pending · **Features:** F11.3 · **Decisions:** D-033, D-041 · **Depends on:** W11.1, W7.4
+**Status:** Done (2026-12-29, cloud-1), before its stage (D-237); the lawyer reads the certificate's words before the first client (CT-04) · **Features:** F11.3 · **Decisions:** D-033, D-041, D-237 · **Depends on:** W11.1, W7.4
 
 **Scope:** a record of what was destroyed, when and by whose approval; a disposal certificate; ledger entries so a restore doesn't bring it back.
 
 **Acceptance criteria**
-- [ ] A disposal produces a certificate listing Documents, approvers and dates.
-- [ ] A restore test does not bring disposed files back.
+- [x] A disposal produces a certificate listing Documents, approvers and dates (`one_admin_prepares_and_another_approves`, `an_admin_alone_is_said_to_be_alone`).
+- [x] A restore test does not bring disposed files back (`what_was_disposed_of_is_not_brought_back`).
 
-**Tests:** feature tests; restore test.
+**Built:** `src/disposals.rs`, the page "Disposals" beside Trash, and choosing on the Retention list; migration `0097`. One admin prepares, another approves with the password; what may no longer go is taken out then and stays.
+
+**Left for later:** an email to whoever can approve; more than two approvals; the lawyer's reading of the certificate (CT-04).
+
+**Tests:** `tests/disposals.rs`, `tests/restore.rs`, `tests/isolation.rs`, `tests/leaving.rs`, `tests/company_export.rs`, `resources/js/lib/disposals.test.ts`, `tests/browser/disposals-flow.cjs`, a race and three pages in `scripts/large-database.sh`.
 
 #### W11.4 — Data-subject tools
 

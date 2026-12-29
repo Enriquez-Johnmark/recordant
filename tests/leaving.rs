@@ -878,6 +878,8 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
     )
     .insert()
     .await?;
+    // A disposal nobody approved (W11.3).
+    fixtures::disposal(a, lease, maria).await?;
     db::query!("INSERT INTO held_files (company_id, storage_key) VALUES ({a}, 'one')")
         .insert()
         .await?;

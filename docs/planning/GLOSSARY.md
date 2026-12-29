@@ -271,6 +271,10 @@ _Avoid_: Lock, freeze, litigation hold
 How long the Documents of a type have to be kept: so many years from a day of the Document or from the day its Project closed, with what requires it. A company's admins set it. From the day after, a Document is past its retention: it may be deleted, and nothing deletes it by itself (W11.1, D-236).
 _Avoid_: Expiry (that is the Document's own expiry date), archive period
 
+**Disposal**:
+Up to 100 Documents past their retention that one admin prepares and another approves, and which are then deleted for good together. Its certificate says what went, by which rule and by whose approval (W11.3, D-237).
+_Avoid_: Purge, destruction, clean-up (that is a reason for one permanent delete)
+
 ### Document memory
 
 **Fact**:

@@ -4,11 +4,11 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     account, activity, approvals, auth, authenticator, checklists, comments, company_export,
-    company_settings, console, contacts, document_types, documents, facts, folders, holds, home,
-    imports, inbox, invitations, line_items, link_types, links, merges, notifications, passkeys,
-    passwords, people, personal_data, projects, reentry, relations, reports, requests, retention,
-    roles, saved_filters, scanning, search, single_sign_on, support_access, switching, templates,
-    trash, uploads, usage, verification, versions,
+    company_settings, console, contacts, disposals, document_types, documents, facts, folders,
+    holds, home, imports, inbox, invitations, line_items, link_types, links, merges, notifications,
+    passkeys, passwords, people, personal_data, projects, reentry, relations, reports, requests,
+    retention, roles, saved_filters, scanning, search, single_sign_on, support_access, switching,
+    templates, trash, uploads, usage, verification, versions,
 };
 use crate::http::middleware::{
     as_support, end_long_sessions, read_only_while_leaving, refuse_other_companies_tabs,
@@ -456,6 +456,18 @@ pub fn routes(route: &mut Router) {
                         "/documents/{document}/keep-longer",
                         retention::keep_as_usual,
                     );
+                    // Disposing of it (W11.3, D-237): one admin prepares,
+                    // another approves with a password re-entry.
+                    route.get("/disposals", disposals::index);
+                    route.post("/disposals", disposals::store);
+                    route.get("/disposals/{disposal}", disposals::show);
+                    route.delete("/disposals/{disposal}", disposals::cancel);
+                    route.delete(
+                        "/disposals/{disposal}/documents/{document}",
+                        disposals::take_out,
+                    );
+                    route.post("/disposals/{disposal}/approve", disposals::approve);
+                    route.get("/disposals/{disposal}/certificate", disposals::certificate);
                     route.get("/legal-holds", holds::show);
                     route.post("/legal-holds", holds::store);
                     route.post("/legal-holds/{hold}/items", holds::extend);

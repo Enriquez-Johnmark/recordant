@@ -19,6 +19,7 @@ pub mod contacts;
 pub mod csv;
 pub mod details;
 pub mod digests;
+pub mod disposals;
 pub mod document_list;
 pub mod document_types;
 pub mod duplicates;
