@@ -111,7 +111,7 @@ These come from decisions and are not repeated on each item.
 | 11 | Records management and evidence | W11.1–W11.7 | Retention, legal hold, disposal, evidence pack | In progress (W11.1, W11.2, W11.4, W11.5 and W11.7 are built, before their stage; the lawyer still has to read W11.5, and W11.7 waits for AWS) |
 | 12 | Sharing and client portal | W12.1–W12.3 | Share links and external users | Pending |
 | 13 | Industry packs | W13.1–W13.16 | One pack per paper-heavy segment | In progress, before its stage (W13.1 is done; all fifteen packs are written and wait for the advisers and a trial) |
-| 14 | Intelligence, Recordant Memory, signing | W14.1–W14.22 | AI extraction, auto-filing, Recordant Memory, e-signatures | In progress, before its stage (W14.5, W14.8, W14.10, W14.12, W14.17 and W14.19 to W14.21 are done; W14.7, W14.13 and W14.16 in part) |
+| 14 | Intelligence, Recordant Memory, signing | W14.1–W14.22 | AI extraction, auto-filing, Recordant Memory, e-signatures | In progress, before its stage (W14.5, W14.8, W14.10, W14.12 and W14.17 to W14.21 are done; W14.7, W14.13 and W14.16 in part) |
 | 15 | Platform and growth | W15.1–W15.11 | API, integrations, mobile, sign-up, billing, SSO | In progress, before its stage (W15.1, W15.2 and W15.4 are done; W15.8 is built and waits for the owner's clients at Google and Microsoft) |
 | 16 | Scale and enterprise | W16.1–W16.9 | Bigger search, own keys, government hosting | Pending |
 
@@ -414,7 +414,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W14.15](#w1415--fact-proposals-and-approval) | Fact proposals and approval | F14.18 | W14.14 | Pending |
 | [W14.16](#w1416--one-value-at-a-time-and-amendments) | One value at a time, and amendments | F14.19 | W14.15, W9.2 | Partly done |
 | [W14.17](#w1417--fact-timeline-and-what-did-our-records-say-on) | Fact timeline and "What did our records say on…" | F14.20, F14.21 | W14.16, W14.19, PD-03 | Done (2026-12-28), before its stage (D-222) |
-| [W14.18](#w1418--search-facts-by-words-and-meaning) | Search Facts by words and meaning | F14.22 | W14.19, RS-07 | In progress, before its stage (D-246) |
+| [W14.18](#w1418--search-facts-by-words-and-meaning) | Search Facts by words and meaning | F14.22 | W14.19, RS-07 | Done, before its stage (D-246); needs a larger web server on AWS |
 | [W14.19](#w1419--facts-follow-folder-access) | Facts follow Folder access | F14.23 | W14.12 | Done (2026-12-28), before its stage (D-222) |
 | [W14.20](#w1420--self-correction-when-versions-change) | Self-correction when Versions change | F14.25 | W14.15 | Done (2026-12-28), before its stage (D-222) |
 | [W14.21](#w1421--facts-leave-with-their-documents) | Facts leave with their Documents | F14.26 | W14.12, W11.3, W11.4 | Done (2026-12-28), before its stage (D-222) |
@@ -2530,7 +2530,7 @@ Goal: AI help that stays opt-in and reviewed, Recordant Memory, and signing. All
 
 #### W14.18 — Search Facts by words and meaning
 
-**Status:** In progress (cloud-1, D-246), before its stage · **Features:** F14.22 · **Decisions:** D-130, D-246 · **Depends on:** W14.19, RS-07
+**Status:** Done (2026-12-29), before its stage (D-246) · **Features:** F14.22 · **Decisions:** D-130, D-246 · **Depends on:** W14.19, RS-07
 
 **Scope:** PostgreSQL full-text search plus search by meaning (a local model chosen by RS-07, so no text leaves our servers; no pgvector, D-246), in one list, with the day and the reader’s Folders inside the query; on the Search page, beside the Documents.
 
