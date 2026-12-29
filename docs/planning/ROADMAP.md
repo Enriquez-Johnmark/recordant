@@ -376,7 +376,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
-| [W13.1](#w131--pack-framework-and-pack-builder) | Pack framework and pack builder | F13.16 | W2.3, W10.2, W11.1 | Pending |
+| [W13.1](#w131--pack-framework-and-pack-builder) | Pack framework and pack builder | F13.16 | W2.3, W10.2, W11.1 | In progress, before its stage (D-238) |
 | [W13.2](#w132w1316--the-fifteen-industry-packs) | Accounting, bookkeeping and audit pack | F13.1 | W13.1, CT-03, CT-04 | Pending |
 | [W13.3](#w132w1316--the-fifteen-industry-packs) | Law firm pack | F13.2 | W13.1, RS-03 | Pending |
 | [W13.4](#w132w1316--the-fifteen-industry-packs) | Construction, engineering and architecture pack | F13.3 | W13.1, RS-04 | Pending |
@@ -2238,7 +2238,7 @@ Goal: one pack per paper-heavy segment (D-117). A pack ships only after its rese
 
 #### W13.1 — Pack framework and pack builder
 
-**Status:** Pending · **Features:** F13.16 · **Decisions:** D-117; New · **Depends on:** W2.3, W10.2, W11.1
+**Status:** In progress (cloud-1), before its stage (D-238) · **Features:** F13.16 · **Decisions:** D-117, D-238 · **Depends on:** W2.3, W10.2, W11.1
 
 **Objective:** Packs are setup data, not code, so we (and later partners) can add them without a release.
 
