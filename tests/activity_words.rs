@@ -1366,6 +1366,36 @@ fn what_happens_to_a_fact_is_one_plain_sentence() {
     assert_eq!(did("facts.viewed", &json!({}), None), "looked at its Facts");
 }
 
+/// W13.1: an industry pack is named as it was then.
+#[test]
+fn an_industry_pack_is_named() {
+    let on = || json!({ "name": "Accounting firms", "number": 2 });
+    for (action, values, sentence) in [
+        (
+            "pack.switched_on",
+            on(),
+            "Maria switched on the industry pack “Accounting firms”",
+        ),
+        (
+            "pack.updated",
+            on(),
+            "Maria looked at what is new in the industry pack “Accounting firms”, and took what they chose",
+        ),
+        (
+            "pack.switched_off",
+            on(),
+            "Maria switched off the industry pack “Accounting firms”",
+        ),
+        (
+            "pack.switched_off",
+            Value::Null,
+            "Maria switched off an industry pack",
+        ),
+    ] {
+        assert_eq!(said(action, values), sentence);
+    }
+}
+
 /// W11.3: a disposal says how many went, and when nobody else looked at it.
 #[test]
 fn a_disposal_says_how_many_went() {

@@ -86,6 +86,10 @@ _Avoid_: File, attachment, record
 The kind of Document, such as Invoice (purchase), BIR 2307 or Contract. It decides which details are asked for. Each Company has its own types: its copies of the presets and any it adds (D-153).
 _Avoid_: Category, doc class
 
+**Industry pack**:
+Document types, Folders and a word for a Project that companies of one kind use, written by our staff and added by a company's admin in one go. What it added is the company's own from then on (W13.1, D-238).
+_Avoid_: Template (that makes a Document), bundle, module
+
 **Preset**:
 One of the 22 general Document types every Company starts with (D-024, D-153). A Company may rename or retire its copy; the preset key behind it never changes, so search aliases and reports still find it.
 _Avoid_: Default type, template, built-in type

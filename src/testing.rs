@@ -86,6 +86,7 @@ pub mod fixtures {
     use crate::links::To;
     use crate::mfa;
     use crate::models::User;
+    use crate::packs::Content;
 
     /// The password every fixture user has.
     pub const PASSWORD: &str = "correct horse battery";
@@ -731,6 +732,67 @@ pub mod fixtures {
         .insert()
         .await?;
         Ok(disposal)
+    }
+
+    /// An industry pack that was never published (W13.1).
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn pack(content: &Content, by: i64) -> laravel::Result<Ulid> {
+        let (id, draft) = (str::ulid(), serde_json::to_string(content)?);
+        db::query!(
+            "INSERT INTO packs (id, name, draft, created_by) VALUES ({id}, {content.name}, {draft}::jsonb, {by})"
+        )
+        .insert()
+        .await?;
+        Ok(id)
+    }
+
+    /// The next version of a pack, with `content` as its draft too.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn publish(pack: Ulid, content: &Content, by: i64) -> laravel::Result<()> {
+        let draft = serde_json::to_string(content)?;
+        db::query!(
+            "UPDATE packs SET draft = {draft}::jsonb, name = {content.name} WHERE id = {pack}"
+        )
+        .update()
+        .await?;
+        db::query!(
+            "INSERT INTO pack_versions (pack_id, number, content, published_by)
+             VALUES ({pack}, (SELECT count(*)::int + 1 FROM pack_versions WHERE pack_id = {pack}), {draft}::jsonb, {by})"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    }
+
+    /// `company` took version 1 of `pack`, whose part `key` is this type of
+    /// its own.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn has_pack(
+        company: Ulid,
+        pack: Ulid,
+        (key, document_type): (&str, Ulid),
+    ) -> laravel::Result<()> {
+        db::query!(
+            "INSERT INTO company_packs (company_id, pack_id, number) VALUES ({company}, {pack}, 1)"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "INSERT INTO pack_parts (company_id, pack_id, kind, key, document_type_id, number)
+             VALUES ({company}, {pack}, 'type', {key}, {document_type}, 1)"
+        )
+        .insert()
+        .await?;
+        Ok(())
     }
 
     /// A comment on a Document (W10.6), as if `by` had written it.

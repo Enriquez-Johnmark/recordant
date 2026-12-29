@@ -9,10 +9,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use laravel::Enum;
 use laravel::db::{self, Transaction};
 use laravel::str::{self, Ulid};
 use laravel::validation::{InvalidInput, invalid};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::activity::{self, Event};
@@ -20,7 +21,7 @@ use crate::sensitivity::Sensitivity;
 use crate::tenancy;
 
 /// The kinds of a type field.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     Text,
@@ -481,7 +482,7 @@ pub fn find(types: &[DocumentType], id: Ulid) -> Option<&DocumentType> {
 // not know to admins alone).
 
 /// What a company admin sets on a type.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
     pub name: String,
     pub aliases: Vec<String>,
@@ -495,7 +496,7 @@ pub struct Settings {
 
 /// What a company admin sets on a field: its label, and a choice's options
 /// in order (none for any other kind).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FieldSettings {
     pub label: String,
     pub options: Vec<String>,
@@ -758,7 +759,7 @@ async fn refuse_clashes(
 }
 
 /// The database's refusals that a person can act on, as form errors.
-fn translate(error: laravel::Error) -> laravel::Error {
+pub(crate) fn translate(error: laravel::Error) -> laravel::Error {
     let text = format!("{error:#}");
     let (field, message) = if text.contains("another Document type is already called") {
         ("name", NAME_TAKEN)
@@ -787,32 +788,47 @@ fn translate(error: laravel::Error) -> laravel::Error {
 /// A form error for a name or alias already taken, or past the limit of
 /// 200 types; or the database's error.
 pub async fn create(company: Ulid, actor: i64, settings: &Settings) -> laravel::Result<Ulid> {
+    tenancy::within(company, async |tx| {
+        refuse_clashes(tx, None, settings).await?;
+        insert(tx, company, actor, settings).await
+    })
+    .await
+    .map_err(translate)
+}
+
+/// Add a type, in a transaction of whoever calls this: what [`translate`]
+/// makes of the database's refusals is theirs to say.
+///
+/// # Errors
+///
+/// Returns the database's error, also for a name that is taken.
+pub(crate) async fn insert(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    actor: i64,
+    settings: &Settings,
+) -> laravel::Result<Ulid> {
     let id = str::ulid();
     let (aliases, statuses) = (json!(settings.aliases), json!(settings.issue_statuses));
     let days = json!(settings.remind_days);
-    tenancy::within(company, async |tx| {
-        refuse_clashes(tx, None, settings).await?;
-        db::query!(
-            tx,
-            "INSERT INTO document_types (company_id, id, name, aliases, default_file_as, default_sensitivity,
-                                         issue_statuses, usually_on_paper, usually_expires, remind_days, created_by)
-             VALUES ({company}, {id}, {settings.name},
-                     ARRAY(SELECT jsonb_array_elements_text({aliases}::jsonb)),
-                     {settings.default_file_as}, {settings.default_sensitivity},
-                     ARRAY(SELECT jsonb_array_elements_text({statuses}::jsonb)),
-                     {settings.usually_on_paper}, {settings.usually_expires},
-                     ARRAY(SELECT days::int FROM jsonb_array_elements_text({days}::jsonb) days), {actor})"
-        )
-        .insert()
-        .await?;
-        let event = Event::DocumentTypeCreated {
-            document_type: id,
-            settings,
-        };
-        activity::record(tx, company, Some(actor), &event).await
-    })
-    .await
-    .map_err(translate)?;
+    db::query!(
+        tx,
+        "INSERT INTO document_types (company_id, id, name, aliases, default_file_as, default_sensitivity,
+                                     issue_statuses, usually_on_paper, usually_expires, remind_days, created_by)
+         VALUES ({company}, {id}, {settings.name},
+                 ARRAY(SELECT jsonb_array_elements_text({aliases}::jsonb)),
+                 {settings.default_file_as}, {settings.default_sensitivity},
+                 ARRAY(SELECT jsonb_array_elements_text({statuses}::jsonb)),
+                 {settings.usually_on_paper}, {settings.usually_expires},
+                 ARRAY(SELECT days::int FROM jsonb_array_elements_text({days}::jsonb) days), {actor})"
+    )
+    .insert()
+    .await?;
+    let event = Event::DocumentTypeCreated {
+        document_type: id,
+        settings,
+    };
+    activity::record(tx, company, Some(actor), &event).await?;
     Ok(id)
 }
 
@@ -912,18 +928,33 @@ pub async fn delete(company: Ulid, actor: i64, id: Ulid) -> laravel::Result<()> 
         if document_type.preset_key.is_some() {
             invalid!(document_type => PRESET_KEPT);
         }
-        let event = Event::DocumentTypeDeleted {
-            document_type: id,
-            name: &document_type.name,
-        };
-        activity::record(tx, company, Some(actor), &event).await?;
-        db::query!(tx, "DELETE FROM document_types WHERE id = {id}")
-            .delete()
-            .await?;
-        Ok(())
+        remove(tx, company, actor, id, &document_type.name).await
     })
     .await
     .map_err(translate)
+}
+
+/// Delete a type, in a transaction of whoever calls this.
+///
+/// # Errors
+///
+/// Returns the database's error, also for a type in use.
+pub(crate) async fn remove(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    actor: i64,
+    id: Ulid,
+    name: &str,
+) -> laravel::Result<()> {
+    let event = Event::DocumentTypeDeleted {
+        document_type: id,
+        name,
+    };
+    activity::record(tx, company, Some(actor), &event).await?;
+    db::query!(tx, "DELETE FROM document_types WHERE id = {id}")
+        .delete()
+        .await?;
+    Ok(())
 }
 
 /// Add a field to a type, after its other fields.
@@ -940,31 +971,47 @@ pub async fn add_field(
     kind: Kind,
     settings: &FieldSettings,
 ) -> laravel::Result<Ulid> {
+    tenancy::within(company, async |tx| {
+        one(tx, document_type).await?;
+        insert_field(tx, company, actor, document_type, kind, settings).await
+    })
+    .await
+    .map_err(translate)
+}
+
+/// Add a field, in a transaction of whoever calls this and has the type.
+///
+/// # Errors
+///
+/// Returns the database's error, also for a label that is taken.
+pub(crate) async fn insert_field(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    actor: i64,
+    document_type: Ulid,
+    kind: Kind,
+    settings: &FieldSettings,
+) -> laravel::Result<Ulid> {
     let id = str::ulid();
     let FieldSettings { label, options } = settings;
     let (kind_name, options) = (kind.name(), json!(options));
-    tenancy::within(company, async |tx| {
-        one(tx, document_type).await?;
-        db::query!(
-            tx,
-            "INSERT INTO document_type_fields (company_id, id, type_id, label, kind, options, position)
-             VALUES ({company}, {id}, {document_type}, {label}, {kind_name},
-                     ARRAY(SELECT jsonb_array_elements_text({options}::jsonb)),
-                     (SELECT coalesce(max(position) + 1, 0) FROM document_type_fields
-                      WHERE type_id = {document_type}))"
-        )
-        .insert()
-        .await?;
-        let event = Event::TypeFieldAdded {
-            document_type,
-            field: id,
-            kind,
-            settings,
-        };
-        activity::record(tx, company, Some(actor), &event).await
-    })
-    .await
-    .map_err(translate)?;
+    db::query!(
+        tx,
+        "INSERT INTO document_type_fields (company_id, id, type_id, label, kind, options, position)
+         VALUES ({company}, {id}, {document_type}, {label}, {kind_name},
+                 ARRAY(SELECT jsonb_array_elements_text({options}::jsonb)),
+                 (SELECT coalesce(max(position) + 1, 0) FROM document_type_fields
+                  WHERE type_id = {document_type}))"
+    )
+    .insert()
+    .await?;
+    let event = Event::TypeFieldAdded {
+        document_type,
+        field: id,
+        kind,
+        settings,
+    };
+    activity::record(tx, company, Some(actor), &event).await?;
     Ok(id)
 }
 

@@ -108,6 +108,11 @@ CRITICAL = {
     "src/http/handlers/retention.rs": 95.0,
     "src/disposals.rs": 95.0,
     "src/http/handlers/disposals.rs": 95.0,
+    # Industry packs, and how our staff build them (W13.1).
+    "src/packs.rs": 95.0,
+    "src/packs/builder.rs": 95.0,
+    "src/http/handlers/packs.rs": 95.0,
+    "src/http/handlers/console_packs.rs": 95.0,
     # Who approves a Version before it is Official (W10.1).
     "src/approvals.rs": 95.0,
     "src/http/handlers/approvals.rs": 95.0,

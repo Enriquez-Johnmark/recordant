@@ -623,6 +623,10 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     // Its number is nowhere else; which files storage has locked is ours (W11.2).
     ("hold_items", &["id"]),
     ("held_files", &["*"]),
+    // What a pack added is in the lists of types and Folders; which pack it
+    // came from is ours to know (W13.1).
+    ("company_packs", &["*"]),
+    ("pack_parts", &["*"]),
     // How much we read for it, which is on its settings page (D-097).
     ("pages_read", &["*"]),
     // Ours: how often people searched, never for what (D-205).

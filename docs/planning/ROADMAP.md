@@ -376,7 +376,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
-| [W13.1](#w131--pack-framework-and-pack-builder) | Pack framework and pack builder | F13.16 | W2.3, W10.2, W11.1 | In progress, before its stage (D-238) |
+| [W13.1](#w131--pack-framework-and-pack-builder) | Pack framework and pack builder | F13.16 | W2.3, W10.2, W11.1 | Done (2026-12-29), before its stage (D-238) |
 | [W13.2](#w132w1316--the-fifteen-industry-packs) | Accounting, bookkeeping and audit pack | F13.1 | W13.1, CT-03, CT-04 | Pending |
 | [W13.3](#w132w1316--the-fifteen-industry-packs) | Law firm pack | F13.2 | W13.1, RS-03 | Pending |
 | [W13.4](#w132w1316--the-fifteen-industry-packs) | Construction, engineering and architecture pack | F13.3 | W13.1, RS-04 | Pending |
@@ -2238,7 +2238,7 @@ Goal: one pack per paper-heavy segment (D-117). A pack ships only after its rese
 
 #### W13.1 — Pack framework and pack builder
 
-**Status:** In progress (cloud-1), before its stage (D-238) · **Features:** F13.16 · **Decisions:** D-117, D-238 · **Depends on:** W2.3, W10.2, W11.1
+**Status:** Done (2026-12-29, cloud-1), before its stage (D-238) · **Features:** F13.16 · **Decisions:** D-117, D-238 · **Depends on:** W2.3, W10.2, W11.1
 
 **Objective:** Packs are setup data, not code, so we (and later partners) can add them without a release.
 
@@ -2248,11 +2248,15 @@ Goal: one pack per paper-heavy segment (D-117). A pack ships only after its rese
 - A pack builder for our staff; packs are versioned; updates never overwrite a company's own changes.
 
 **Acceptance criteria**
-- [ ] Switching a pack on adds its types and Folders to that company only.
-- [ ] A pack update leaves a company's renamed types as they are.
-- [ ] A pack can be built and published without a code change.
+- [x] Switching a pack on adds its types and Folders to that company only (`switching_a_pack_on_adds_what_was_ticked_to_that_company_only`).
+- [x] A pack update leaves a company's renamed types as they are (`an_update_leaves_what_the_company_changed_as_it_is`).
+- [x] A pack can be built and published without a code change (`a_pack_is_built_and_published_on_the_console`).
 
-**Tests:** feature tests; isolation tests.
+**Built:** `src/packs.rs` and `src/packs/builder.rs`, the pages "Industry packs" beside the Document types and in the staff console; migration `0098`. A pack is a draft until one of our staff publishes it with the password, and a published version never changes. An admin sees every part before it is added and ticks what they want; a retention period is shown as a suggestion and never ticked for them. What a company renamed, changed, retired or deleted stays so through every update.
+
+**Left for later:** what is in the packs (W13.2–W13.16); which Facts a type usually says (W14.13) and checklists in a pack; packs written by partners.
+
+**Tests:** `tests/packs.rs`, `tests/pack_builder.rs`, `tests/isolation.rs`, `tests/console.rs`, `tests/schema.rs`, `tests/leaving.rs`, `resources/js/lib/packs.test.ts`, `tests/browser/packs-flow.cjs`, a race and two pages in `scripts/large-database.sh`.
 
 #### W13.2–W13.16 — The fifteen industry packs
 

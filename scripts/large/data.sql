@@ -333,6 +333,18 @@ FROM generate_series(1, 200) d, generate_series(1, 100) n;
 INSERT INTO disposal_items (company_id, disposal_id, document_id, folder_id)
 SELECT d.company_id, pg_temp.made('DP', 201), d.id, d.folder_id FROM documents d WHERE d.company_id = pg_temp.made('CM', 1) AND d.status = 'filed' ORDER BY d.id LIMIT 100;
 UPDATE disposals SET state = 'done', decided_by = 1, alone = true WHERE id < pg_temp.made('DP', 201);
+-- 12 industry packs of 40 types with 20 fields and 30 Folders, in 5 versions. The company has all but one (W13.1).
+INSERT INTO packs (id, name, draft, created_by)
+SELECT pg_temp.made('PK', n), 'Pack ' || n, jsonb_build_object('name', 'Pack ' || n, 'about', 'For firms.', 'word', NULL,
+    'types', (SELECT jsonb_agg(jsonb_build_object('key', 'type_' || t, 'name', 'Pack ' || n || ' type ' || t, 'aliases', '[]'::jsonb, 'default_file_as', 'official',
+                  'default_sensitivity', NULL, 'issue_statuses', '[]'::jsonb, 'usually_on_paper', false, 'usually_expires', false, 'remind_days', '[]'::jsonb, 'keep', NULL,
+                  'fields', (SELECT jsonb_agg(jsonb_build_object('key', 'field_' || f, 'kind', 'text', 'label', 'Field ' || f, 'options', '[]'::jsonb)) FROM generate_series(1, 20) f)))
+              FROM generate_series(1, 40) t),
+    'folders', (SELECT jsonb_agg(jsonb_build_object('key', 'folder_' || f, 'name', 'Pack ' || n || ' Folder ' || f, 'inside', '[]'::jsonb)) FROM generate_series(1, 30) f)), 1
+FROM generate_series(1, 12) n;
+INSERT INTO pack_versions (pack_id, number, content, published_by)
+SELECT id, v, draft, 1 FROM packs, generate_series(1, 5) v ORDER BY id, v;
+INSERT INTO company_packs (company_id, pack_id, number) SELECT pg_temp.made('CM', 1), id, 4 FROM packs WHERE id < pg_temp.made('PK', 12);
 INSERT INTO security_log (id, occurred_at, event, actor_id, company_id, ip, device)
 SELECT pg_temp.made('SG', n), now() - n * interval '5 minutes', 'login.succeeded', 1 + mod(n, 20), pg_temp.made('CM', 1), '203.0.113.7', 'Chrome on Windows'
 FROM generate_series(1, :documents) n;

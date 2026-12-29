@@ -181,7 +181,7 @@ Set `TRUSTED_PROXIES` to the load balancer's addresses: the sign-in limits and b
 REQUIRE_STORAGE=1 REQUIRE_TOOLS=1 REQUIRE_ANTIVIRUS=1 cargo test --locked
 ```
 
-1,155 Rust tests, 222 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
+1,173 Rust tests, 230 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -381,6 +381,12 @@ The disposal check (W11.3) has one admin choose what is past its retention and t
 scripts/browser-flows.sh disposals
 ```
 
+The industry pack check (W13.1) has our staff build a pack and publish it with the password; an admin sees all it adds, leaves one type out and switches it on, renames a type, takes what a second version adds, and switches it off:
+
+```bash
+scripts/browser-flows.sh packs
+```
+
 The support access check (W9.1) has our staff ask to be let in, and an admin let them into one Folder. Our staff find that Folder, the search, the Contacts and the Projects, and nothing to change; the Activity log says what they opened; and an admin ends it while they are in. Then an emergency, which a second one of our staff approves:
 
 ```bash
@@ -574,6 +580,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/reports.rs`, `src/http/handlers/reports.rs` | Documents by type, what expires, what waits in the Inbox and what a checklist misses, counted for whoever looks, and each as a CSV (W10.7, D-232) |
 | `src/holds.rs`, `src/http/handlers/holds.rs`, `src/jobs/hold_files.rs`, `src/console/holds.rs` | Legal hold (W11.2, D-235): what an admin puts on hold is deleted by nobody until it is released, in the database and in storage; `holds:lock [company] [--again]` has the worker lock the files, every 15 minutes |
 | `src/disposals.rs`, `src/disposals/certificate.txt`, `src/http/handlers/disposals.rs` | Disposal (W11.3, D-237): what is past its retention, prepared by one admin and approved by another, deleted for good together, and its certificate |
+| `src/packs.rs`, `src/packs/builder.rs`, `src/http/handlers/packs.rs`, `src/http/handlers/console_packs.rs` | Industry packs (W13.1, D-238): Document types, Folders and a word for a Project that a company adds in one go, and the console’s builder that our staff write them in |
 | `src/retention.rs`, `src/http/handlers/retention.rs` | Retention (W11.1, D-236): how long the Documents of a type have to be kept, what is past it, and what is kept longer; it deletes nothing |
 | `src/support.rs`, `src/http/middleware/support.rs`, `src/http/handlers/support_access.rs` | Support access: our staff let in by an admin, or in an emergency by a second one of us, to look and never to change (W9.1, D-234); off until `SUPPORT_ACCESS` is on |
 | `src/evidence.rs`, `src/evidence/` | The evidence pack of one Version (W11.5, D-214): the Original file with its SHA-256, its checks, the Document's Activity log and a draft affidavit, as a ZIP file made while it is downloaded. Its words are in the folder, for a lawyer to read |

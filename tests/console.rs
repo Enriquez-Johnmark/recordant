@@ -9,6 +9,7 @@ use laravel::db;
 use laravel::str::Ulid;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use serde_json::json;
 
 async fn staff() -> laravel::Result<User> {
     fixtures::staff("Sam Cruz", "sam@recordant.test").await
@@ -268,6 +269,13 @@ async fn no_console_route_shows_document_content(app: Application) -> laravel::R
     .insert()
     .await?;
 
+    let pack = fixtures::pack(
+        &serde_json::from_value(json!({
+            "name": "Accounting firms", "about": "", "word": null, "types": [], "folders": []
+        }))?,
+        sam.id,
+    )
+    .await?;
     let routes: Vec<(String, String)> = app
         .routes()
         .iter()
@@ -282,7 +290,7 @@ async fn no_console_route_shows_document_content(app: Application) -> laravel::R
             (methods.join("|"), route.uri.clone())
         })
         .collect();
-    assert_eq!(routes.len(), 16, "console routes changed: {routes:?}");
+    assert_eq!(routes.len(), 24, "console routes changed: {routes:?}");
 
     for (method, uri) in &routes {
         let response = match (method.as_str(), uri.as_str()) {
@@ -396,6 +404,25 @@ async fn no_console_route_shows_document_content(app: Application) -> laravel::R
                     .await;
                 cancelled.assert_redirect_to("/console");
                 cancelled
+            }
+            // The pack builder holds what our staff wrote, and nothing of a
+            // company (W13.1; what it does is in tests/pack_builder.rs).
+            (method, uri) if uri.starts_with("/console/packs") => {
+                let uri = uri.replace("{pack}", &pack.to_string());
+                let form = json!({ "edits": 0, "name": "Firms", "about": "For firms." });
+                let request = match method {
+                    "GET" => app.get(uri),
+                    "POST" => app.post(uri),
+                    _ => app.delete(uri),
+                };
+                let request = request.with_cookies_from(&signed_in);
+                if method == "GET" {
+                    let page = request.await;
+                    page.assert_ok().assert_see("Accounting firms");
+                    page
+                } else {
+                    request.json(form).await
+                }
             }
             _ => panic!("add {method} {uri} to the console walk"),
         };

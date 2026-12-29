@@ -65,6 +65,10 @@ const STAY: &[&str] = &[
     "member.reactivated",
     "member.role_changed",
     "member.two_step_reset",
+    // An industry pack is named by us (W13.1).
+    "pack.switched_off",
+    "pack.switched_on",
+    "pack.updated",
     "personal_data.exported",
     "projects.renamed",
     "report.exported",

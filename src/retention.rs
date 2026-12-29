@@ -85,7 +85,7 @@ impl CountFrom {
 }
 
 /// How long the Documents of a type are kept.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rule {
     pub years: i32,
     pub from: CountFrom,
@@ -108,7 +108,7 @@ pub struct TypedRule {
 }
 
 impl TypedRule {
-    fn read(&self) -> Result<Rule, InvalidInput> {
+    pub(crate) fn read(&self) -> Result<Rule, InvalidInput> {
         let mut errors = InvalidInput::new();
         let years = filled(self.years.as_deref())
             .and_then(|years| years.parse::<i32>().ok())
@@ -207,29 +207,45 @@ async fn change_rule(
 ) -> laravel::Result<()> {
     tenancy::within(company, async |tx| {
         document_types::one(tx, document_type).await?;
-        let old = rules(tx, Some(document_type)).await?.remove(&document_type);
-        if old == new {
-            return Ok(());
-        }
-        let years = new.as_ref().map(|rule| rule.years);
-        let from = new.as_ref().map(|rule| rule.from.name());
-        let source = new.as_ref().map(|rule| rule.source.as_str());
-        db::query!(
-            tx,
-            "UPDATE document_types
-             SET keep_years = {years}, keep_from = {from}, keep_source = {source}, updated_at = now()
-             WHERE id = {document_type}"
-        )
-        .update()
-        .await?;
-        let event = Event::TypeRetentionChanged {
-            document_type,
-            old: old.as_ref(),
-            new: new.as_ref(),
-        };
-        activity::record(tx, company, Some(actor), &event).await
+        put_rule(tx, company, actor, document_type, new.as_ref()).await
     })
     .await
+}
+
+/// Give a type this rule or none, in a transaction of whoever calls this and
+/// has the type.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn put_rule(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    actor: i64,
+    document_type: Ulid,
+    new: Option<&Rule>,
+) -> laravel::Result<()> {
+    let old = rules(tx, Some(document_type)).await?.remove(&document_type);
+    if old.as_ref() == new {
+        return Ok(());
+    }
+    let years = new.map(|rule| rule.years);
+    let from = new.map(|rule| rule.from.name());
+    let source = new.map(|rule| rule.source.as_str());
+    db::query!(
+        tx,
+        "UPDATE document_types
+         SET keep_years = {years}, keep_from = {from}, keep_source = {source}, updated_at = now()
+         WHERE id = {document_type}"
+    )
+    .update()
+    .await?;
+    let event = Event::TypeRetentionChanged {
+        document_type,
+        old: old.as_ref(),
+        new,
+    };
+    activity::record(tx, company, Some(actor), &event).await
 }
 
 /// A Document kept longer than its type says, as typed.

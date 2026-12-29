@@ -549,6 +549,21 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             reason: REASON,
         },
         Event::DocumentKeptAsUsual { document, old: day },
+        // An industry pack is named by us, not by the company (W13.1).
+        Event::PackSwitchedOn {
+            pack: document,
+            name: "Firms",
+            number: 1,
+        },
+        Event::PackUpdated {
+            pack: document,
+            name: "Firms",
+            number: 2,
+        },
+        Event::PackSwitchedOff {
+            pack: document,
+            name: "Firms",
+        },
         // Which Documents one is of is with each of them (W11.3).
         Event::DisposalPrepared { disposal: document },
         Event::DisposalCancelled { disposal: document },

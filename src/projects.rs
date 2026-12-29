@@ -762,7 +762,7 @@ pub async fn deleted(tx: &mut Transaction<'_>) -> laravel::Result<Vec<Deleted>> 
 }
 
 /// What a company calls its Projects, one of them and many.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Word {
     pub one: String,
     pub many: String,
@@ -816,45 +816,66 @@ pub async fn rename(
     one: Option<&str>,
     many: Option<&str>,
 ) -> laravel::Result<Word> {
-    let mut errors = InvalidInput::new();
-    let mut word = |field: &str, typed: Option<&str>, example: &str| {
-        let mut wrong = |field: &str, message: &str| {
-            errors.add(field.to_owned(), message.to_owned());
-        };
-        let word = line(field, typed, 30, &mut wrong);
-        if blank(typed) {
-            wrong(field, &format!("Enter the word, such as {example}."));
-        }
-        let word = word.unwrap_or_default();
-        let mut letters = word.chars();
-        letters.next().map_or_else(String::new, |first| {
-            first.to_uppercase().chain(letters).collect()
-        })
-    };
-    let new = Word {
-        one: word("one", one, "Matter"),
-        many: word("many", many, "Matters"),
-    };
-    if !errors.is_empty() {
-        return Err(errors.into());
-    }
-    tenancy::within(company, async |tx| {
-        let old = self::word(tx).await?;
-        if old == new {
-            return Ok(());
-        }
-        db::query!(
-            tx,
-            "UPDATE companies SET project_word = {new.one}, project_words = {new.many} WHERE id = {company}"
-        )
-        .update()
-        .await?;
-        let event = Event::ProjectWordChanged {
-            old: &old,
-            new: &new,
-        };
-        activity::record(tx, company, Some(actor), &event).await
-    })
-    .await?;
+    let new = Word::typed(one, many)?;
+    tenancy::within(company, async |tx| put_word(tx, company, actor, &new).await).await?;
     Ok(new)
+}
+
+impl Word {
+    /// The word as typed, both starting with a capital.
+    ///
+    /// # Errors
+    ///
+    /// Messages under `one` and `many` for what does not fit.
+    pub(crate) fn typed(one: Option<&str>, many: Option<&str>) -> Result<Self, InvalidInput> {
+        let mut errors = InvalidInput::new();
+        let mut word = |field: &str, typed: Option<&str>, example: &str| {
+            let mut wrong = |field: &str, message: &str| {
+                errors.add(field.to_owned(), message.to_owned());
+            };
+            let word = line(field, typed, 30, &mut wrong);
+            if blank(typed) {
+                wrong(field, &format!("Enter the word, such as {example}."));
+            }
+            let word = word.unwrap_or_default();
+            let mut letters = word.chars();
+            letters.next().map_or_else(String::new, |first| {
+                first.to_uppercase().chain(letters).collect()
+            })
+        };
+        let new = Self {
+            one: word("one", one, "Matter"),
+            many: word("many", many, "Matters"),
+        };
+        if errors.is_empty() {
+            Ok(new)
+        } else {
+            Err(errors)
+        }
+    }
+}
+
+/// Take `new` as the word, in a transaction of whoever calls this.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn put_word(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    actor: i64,
+    new: &Word,
+) -> laravel::Result<()> {
+    let old = word(tx).await?;
+    if old == *new {
+        return Ok(());
+    }
+    db::query!(
+        tx,
+        "UPDATE companies SET project_word = {new.one}, project_words = {new.many} WHERE id = {company}"
+    )
+    .update()
+    .await?;
+    let event = Event::ProjectWordChanged { old: &old, new };
+    activity::record(tx, company, Some(actor), &event).await
 }

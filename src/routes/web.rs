@@ -4,11 +4,12 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     account, activity, approvals, auth, authenticator, checklists, comments, company_export,
-    company_settings, console, contacts, disposals, document_types, documents, facts, folders,
-    holds, home, imports, inbox, invitations, line_items, link_types, links, merges, notifications,
-    passkeys, passwords, people, personal_data, projects, reentry, relations, reports, requests,
-    retention, roles, saved_filters, scanning, search, single_sign_on, support_access, switching,
-    templates, trash, uploads, usage, verification, versions,
+    company_settings, console, console_packs, contacts, disposals, document_types, documents,
+    facts, folders, holds, home, imports, inbox, invitations, line_items, link_types, links,
+    merges, notifications, packs, passkeys, passwords, people, personal_data, projects, reentry,
+    relations, reports, requests, retention, roles, saved_filters, scanning, search,
+    single_sign_on, support_access, switching, templates, trash, uploads, usage, verification,
+    versions,
 };
 use crate::http::middleware::{
     as_support, end_long_sessions, read_only_while_leaving, refuse_other_companies_tabs,
@@ -458,6 +459,11 @@ pub fn routes(route: &mut Router) {
                     );
                     // Disposing of it (W11.3, D-237): one admin prepares,
                     // another approves with a password re-entry.
+                    // Industry packs (W13.1, D-238).
+                    route.get("/packs", packs::index);
+                    route.get("/packs/{pack}", packs::show);
+                    route.post("/packs/{pack}", packs::store);
+                    route.delete("/packs/{pack}", packs::destroy);
                     route.get("/disposals", disposals::index);
                     route.post("/disposals", disposals::store);
                     route.get("/disposals/{disposal}", disposals::show);
@@ -537,6 +543,15 @@ pub fn routes(route: &mut Router) {
             route.middleware(require_staff).group(|route| {
                 route.get("/console", console::companies);
                 route.get("/console/search", console::search);
+                // The pack builder (W13.1, D-238).
+                route.get("/console/packs", console_packs::index);
+                route.post("/console/packs", console_packs::store);
+                route.get("/console/packs/{pack}", console_packs::show);
+                route.post("/console/packs/{pack}", console_packs::update);
+                route.delete("/console/packs/{pack}", console_packs::destroy);
+                route.post("/console/packs/{pack}/publish", console_packs::publish);
+                route.post("/console/packs/{pack}/withdraw", console_packs::withdraw);
+                route.post("/console/packs/{pack}/offer", console_packs::offer);
                 // Support access (W9.1, D-234).
                 route.get("/console/support", support_access::console);
                 route.post("/console/companies/{company}/support", support_access::ask);

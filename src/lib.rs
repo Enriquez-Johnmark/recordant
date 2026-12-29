@@ -48,6 +48,7 @@ pub mod merges;
 pub mod mfa;
 pub mod models;
 pub mod notifications;
+pub mod packs;
 pub mod passkeys;
 pub mod passwords;
 pub mod pdfa;

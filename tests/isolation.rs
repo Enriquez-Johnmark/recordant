@@ -23,6 +23,7 @@ use app::abilities::Ability;
 use app::access::Level;
 use app::activity::{self, Access, Origin};
 use app::models::User;
+use app::packs::Content;
 use app::testing::fixtures;
 use app::testing::look_alike::{self, Pair, Side};
 use laravel::db;
@@ -1392,6 +1393,49 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::ForeignIds,
         Some(Ability::Admin),
     ),
+    ("GET", "/packs", Sweep::OnlyOwn, Some(Ability::Admin)),
+    // A pack is ours, and its id no company's: another's records are none.
+    (
+        "GET",
+        "/packs/{pack}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/packs/{pack}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "DELETE",
+        "/packs/{pack}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    ("GET", "/console/packs", Sweep::StaffOnly, None),
+    ("POST", "/console/packs", Sweep::StaffOnly, None),
+    ("GET", "/console/packs/{pack}", Sweep::StaffOnly, None),
+    ("POST", "/console/packs/{pack}", Sweep::StaffOnly, None),
+    ("DELETE", "/console/packs/{pack}", Sweep::StaffOnly, None),
+    (
+        "POST",
+        "/console/packs/{pack}/publish",
+        Sweep::StaffOnly,
+        None,
+    ),
+    (
+        "POST",
+        "/console/packs/{pack}/withdraw",
+        Sweep::StaffOnly,
+        None,
+    ),
+    (
+        "POST",
+        "/console/packs/{pack}/offer",
+        Sweep::StaffOnly,
+        None,
+    ),
     ("GET", "/disposals", Sweep::OnlyOwn, Some(Ability::Admin)),
     (
         "POST",
@@ -1616,6 +1660,11 @@ async fn call_on_a_record(
             json!({ "hours": 1, "ticket": "T-1", "reason": "Taken over" })
         }
         "/disposals" | "/disposals/{disposal}/approve" => json!({ "documents": [company] }),
+        "/packs/{pack}" => json!({ "number": 1, "word": true }),
+        "/console/packs/{pack}" => {
+            json!({ "edits": 0, "name": "Taken over", "about": "Taken over" })
+        }
+        "/console/packs/{pack}/publish" => json!({ "edits": 0 }),
         "/legal-holds" | "/legal-holds/{hold}/items" | "/legal-holds/{hold}/release" => {
             json!({ "name": "Taken over", "reason": "Taken over", "what": "contact", "id": company })
         }
@@ -1915,6 +1964,10 @@ async fn call_as(
             | "/legal-holds"
             | "/legal-holds/{hold}/items"
             | "/legal-holds/{hold}/release"
+            | "/packs/{pack}"
+            | "/console/packs"
+            | "/console/packs/{pack}"
+            | "/console/packs/{pack}/publish"
             | "/disposals"
             | "/disposals/{disposal}/approve"
             | "/support-access/{access}/approve"
@@ -2186,6 +2239,8 @@ async fn call_as(
             | "/companies/{company}/switch/passkey/options"
             | "/support-access/{access}/refuse"
             | "/support-access/{access}/end"
+            | "/console/packs/{pack}/withdraw"
+            | "/console/packs/{pack}/offer"
             | "/console/support/leave"
             | "/console/support/{access}/enter"
             | "/console/companies/{company}/support/{access}/approve",
@@ -2267,8 +2322,21 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
     let mut ids = Vec::new();
     let trashed = trash_in_both(pair).await?;
     let staff = fixtures::staff("Sam Cruz", "sam@recordant.test").await?;
+    // Both took the first version of an industry pack (W13.1).
+    let content: Content = serde_json::from_value(json!({
+        "name": "Firms", "about": "", "word": { "one": "Case", "many": "Cases" }, "types": [], "folders": []
+    }))?;
+    let pack = fixtures::pack(&content, staff.id).await?;
+    fixtures::publish(pack, &content, staff.id).await?;
+    fixtures::publish(pack, &content, staff.id).await?;
     for (side, trashed) in [&pair.a, &pair.b].into_iter().zip(trashed) {
         let company = side.company;
+        fixtures::has_pack(
+            company,
+            pack,
+            ("letter", fixtures::preset_type(company, "contract").await?),
+        )
+        .await?;
         let pages = i64::try_from(many_pages(side))?;
         db::query!(
             "INSERT INTO pages_read (company_id, month, pages)
@@ -2417,6 +2485,8 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         "/support-access" => a_ids[4].to_string(),
         "/legal-holds" => a_ids[5].to_string(),
         "/disposals" => a_ids[6].to_string(),
+        // It has an older version of the pack.
+        "/packs" => "\"news\":true".to_owned(),
         "/retention" => pair.a.documents.last().expect("the Lease").to_string(),
         // The type of A's filed Documents, which has no id in the pair.
         "/reports" => "\"name\":\"Supporting Document\",\"retired\":false".to_owned(),
@@ -2493,7 +2563,9 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
                 (SELECT json_agg(i ORDER BY i.id) FROM hold_items i WHERE i.company_id = {company}),
                 (SELECT json_agg(d ORDER BY d.document_id, d.hold_id) FROM held_documents d WHERE d.company_id = {company}),
                 (SELECT json_agg(s ORDER BY s.id) FROM disposals s WHERE s.company_id = {company}),
-                (SELECT json_agg(i ORDER BY i.disposal_id, i.document_id) FROM disposal_items i WHERE i.company_id = {company})),
+                (SELECT json_agg(i ORDER BY i.disposal_id, i.document_id) FROM disposal_items i WHERE i.company_id = {company}),
+                (SELECT json_agg(p ORDER BY p.pack_id) FROM company_packs p WHERE p.company_id = {company}),
+                (SELECT json_agg(p ORDER BY p.pack_id, p.kind, p.key) FROM pack_parts p WHERE p.company_id = {company})),
             'support', (SELECT json_agg(a ORDER BY a.id) FROM support_accesses a WHERE a.company_id = {company}),
             'support_folders', (SELECT json_agg(f ORDER BY f.access_id, f.folder_id) FROM support_access_folders f WHERE f.company_id = {company}),
             'filters', (SELECT json_agg(f ORDER BY f.id) FROM saved_filters f WHERE f.company_id = {company}),

@@ -354,6 +354,18 @@ pub enum Event {
         staff: i64,
         company: Ulid,
     },
+    /// One of us published a version of an industry pack (W13.1, D-238):
+    /// which one is in `pack_versions`, with the same person and moment.
+    PackPublished {
+        staff: i64,
+    },
+    /// A pack is no longer offered to companies, or is again.
+    PackWithdrawn {
+        staff: i64,
+    },
+    PackOffered {
+        staff: i64,
+    },
     /// `staff:create` made a staff account.
     StaffCreated {
         staff: i64,
@@ -550,6 +562,9 @@ impl Event {
                 Row::new("console.first_admin_invitation_cancelled", Some(staff))
                     .company(Some(company))
             }
+            Self::PackPublished { staff } => Row::new("console.pack_published", Some(staff)),
+            Self::PackWithdrawn { staff } => Row::new("console.pack_withdrawn", Some(staff)),
+            Self::PackOffered { staff } => Row::new("console.pack_offered", Some(staff)),
             Self::StaffCreated { staff } => Row {
                 subject_user: Some(staff),
                 ..Row::new("console.staff_created", None)

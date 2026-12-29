@@ -200,10 +200,15 @@ pub enum Event<'a> {
     /// Another Document, or a new Version of one, was filed with a file this
     /// one holds too (W3.8, D-056). It is for those who manage this one's
     /// Folder: the person who filed the other may not know of this one.
-    SameFileFiled { document: Ulid, other: Ulid },
+    SameFileFiled {
+        document: Ulid,
+        other: Ulid,
+    },
     /// It was taken out of the Inbox without being filed, because the same
     /// file was in Recordant already (W3.8, D-194).
-    InboxItemPutAside { document: Ulid },
+    InboxItemPutAside {
+        document: Ulid,
+    },
     /// `asked_of` is asked for a Document of a type for a Contact or a
     /// Project (W10.3, D-231). What is needed in words is with the request,
     /// and not here.
@@ -242,7 +247,10 @@ pub enum Event<'a> {
     },
     /// Someone commented on `document` (W10.6, D-230). What they wrote is
     /// with the Document, and not here.
-    Commented { document: Ulid, comment: Ulid },
+    Commented {
+        document: Ulid,
+        comment: Ulid,
+    },
     /// The comment was deleted, by who wrote it when it was their `own`.
     CommentDeleted {
         document: Ulid,
@@ -282,7 +290,10 @@ pub enum Event<'a> {
         unapproved: Option<&'a str>,
     },
     /// Someone asked for the approval of a Version (W10.1, D-233).
-    ApprovalAsked { version: Ulid, number: i32 },
+    ApprovalAsked {
+        version: Ulid,
+        number: i32,
+    },
     /// It was approved for one of its steps, of so many.
     VersionApproved {
         version: Ulid,
@@ -297,10 +308,17 @@ pub enum Event<'a> {
         reason: &'a str,
     },
     /// It waits for approval no more.
-    ApprovalCancelled { version: Ulid, number: i32 },
+    ApprovalCancelled {
+        version: Ulid,
+        number: i32,
+    },
     /// The Official Version became Superseded when Version `by` was marked
     /// Official.
-    VersionSuperseded { version: Ulid, number: i32, by: i32 },
+    VersionSuperseded {
+        version: Ulid,
+        number: i32,
+        by: i32,
+    },
     /// The Official Version was withdrawn, with a reason and an optional
     /// note; the Document has no Official until one is marked.
     VersionWithdrawn {
@@ -324,7 +342,10 @@ pub enum Event<'a> {
         new: &'a Labels,
     },
     /// A Document was moved to Trash, or back (W2.10, D-155).
-    DocumentTrashed { document: Ulid, trashed: bool },
+    DocumentTrashed {
+        document: Ulid,
+        trashed: bool,
+    },
     /// One Version was moved to Trash, or back.
     VersionTrashed {
         version: Ulid,
@@ -332,7 +353,10 @@ pub enum Event<'a> {
         trashed: bool,
     },
     /// An admin had the text of a Version read again (W4.3, D-203).
-    VersionReadAgain { version: Ulid, number: i32 },
+    VersionReadAgain {
+        version: Ulid,
+        number: i32,
+    },
     /// Someone confirmed the line items found in it, or refused them (W14.5,
     /// D-218). What they say is not here: it is in the file.
     VersionLinesAnswered {
@@ -353,12 +377,21 @@ pub enum Event<'a> {
         page: Option<i32>,
     },
     /// Someone looked at the Facts of a Contact or a Project (D-222).
-    FactsViewed { to: To, record: Ulid },
+    FactsViewed {
+        to: To,
+        record: Ulid,
+    },
     /// Someone gave the password of its file, and there is a copy that opens
     /// without it (W14.7, D-219).
-    VersionUnlocked { version: Ulid, number: i32 },
+    VersionUnlocked {
+        version: Ulid,
+        number: i32,
+    },
     /// That copy was taken away again, with its text.
-    VersionLockedAgain { version: Ulid, number: i32 },
+    VersionLockedAgain {
+        version: Ulid,
+        number: i32,
+    },
     /// A virus was found in its file when it was unlocked.
     VersionInfected {
         version: Ulid,
@@ -405,7 +438,10 @@ pub enum Event<'a> {
         retired: bool,
     },
     /// A Document type no Document had was deleted.
-    DocumentTypeDeleted { document_type: Ulid, name: &'a str },
+    DocumentTypeDeleted {
+        document_type: Ulid,
+        name: &'a str,
+    },
     /// The Folder a Document type starts with when a file is attached to a
     /// Contact or Project changed (W6.4, D-180); none for no Folder.
     DefaultFolderChanged {
@@ -490,7 +526,9 @@ pub enum Event<'a> {
     /// A person saved a filter (W2.12, D-160), private at first. What it
     /// looks for is never recorded, because it may be a search term (D-060),
     /// nor the name of one that is private.
-    FilterSaved { filter: Ulid },
+    FilterSaved {
+        filter: Ulid,
+    },
     /// A saved filter's name, or what it looks for, changed: with both names
     /// when it is shared.
     FilterChanged {
@@ -498,9 +536,15 @@ pub enum Event<'a> {
         shared: Option<(&'a str, &'a str)>,
     },
     /// A saved filter was shared with everyone in the company.
-    FilterShared { filter: Ulid, name: &'a str },
+    FilterShared {
+        filter: Ulid,
+        name: &'a str,
+    },
     /// A shared filter was made private again.
-    FilterUnshared { filter: Ulid, name: &'a str },
+    FilterUnshared {
+        filter: Ulid,
+        name: &'a str,
+    },
     /// A saved filter was deleted; with its name when it was shared.
     FilterDeleted {
         filter: Ulid,
@@ -532,9 +576,13 @@ pub enum Event<'a> {
     },
     /// A Contact was erased for good, on a person's request (W11.4, D-215).
     /// It says nothing of who it was.
-    ContactErased { contact: Ulid },
+    ContactErased {
+        contact: Ulid,
+    },
     /// The details of so many entries were blanked, on a person's request.
-    DetailsErased { entries: usize },
+    DetailsErased {
+        entries: usize,
+    },
     /// Contacts came in from a CSV file: how many, and how many rows were
     /// skipped because they were already there. Each of them names `batch`.
     ContactsImported {
@@ -567,7 +615,10 @@ pub enum Event<'a> {
         change: &'a forms::Change,
     },
     /// A Project was deleted.
-    ProjectDeleted { project: Ulid, name: &'a str },
+    ProjectDeleted {
+        project: Ulid,
+        name: &'a str,
+    },
     /// A Project was restored; `change` holds its code when it got another.
     ProjectRestored {
         project: Ulid,
@@ -580,7 +631,10 @@ pub enum Event<'a> {
         new: &'a projects::Word,
     },
     /// An admin added a Link type (W6.3, D-179).
-    LinkTypeAdded { link_type: Ulid, name: &'a str },
+    LinkTypeAdded {
+        link_type: Ulid,
+        name: &'a str,
+    },
     LinkTypeRenamed {
         link_type: Ulid,
         old: &'a str,
@@ -611,9 +665,15 @@ pub enum Event<'a> {
         new_parent: Option<Ulid>,
     },
     /// A Folder was marked Restricted, or no longer is.
-    FolderRestricted { folder: Ulid, restricted: bool },
+    FolderRestricted {
+        folder: Ulid,
+        restricted: bool,
+    },
     /// A Folder was marked Confidential, or no longer is (W2.8, D-152).
-    FolderConfidential { folder: Ulid, confidential: bool },
+    FolderConfidential {
+        folder: Ulid,
+        confidential: bool,
+    },
     /// An empty Folder was deleted. `confidential` says whether it was
     /// Confidential then, so its entries stay hidden from admins (D-152).
     FolderDeleted {
@@ -668,14 +728,25 @@ pub enum Event<'a> {
         abilities: Vec<String>,
     },
     /// An admin ended a member's access (W7.1).
-    MemberDeactivated { member: i64, role: &'a str },
+    MemberDeactivated {
+        member: i64,
+        role: &'a str,
+    },
     /// An admin gave a deactivated person their access back (W7.1).
-    MemberReactivated { member: i64, role: &'a str },
+    MemberReactivated {
+        member: i64,
+        role: &'a str,
+    },
     /// The company chose another idle time, in minutes (W7.1).
-    IdleTimeChanged { old: i16, new: i16 },
+    IdleTimeChanged {
+        old: i16,
+        new: i16,
+    },
     /// The company's admins get this log's fingerprint by email every week, or
     /// no longer (W11.6).
-    FingerprintEmailsChanged { on: bool },
+    FingerprintEmailsChanged {
+        on: bool,
+    },
     /// What the company requires people to sign in with (W15.8, D-221); none
     /// when a password will do.
     SignInChanged {
@@ -684,7 +755,10 @@ pub enum Event<'a> {
     },
     /// Our staff exported every record of the company, because this admin of
     /// theirs asked (W7.3, D-181).
-    CompanyExported { asked_by: i64, reason: &'a str },
+    CompanyExported {
+        asked_by: i64,
+        reason: &'a str,
+    },
     /// We let the company's people sign in with a password again, at an
     /// admin's request: its accounts elsewhere no longer worked (W15.8).
     PasswordsAllowed {
@@ -712,9 +786,14 @@ pub enum Event<'a> {
         folders: &'a [Ulid],
     },
     /// An admin did not let that one in.
-    SupportRefused { access: Ulid, staff: i64 },
+    SupportRefused {
+        access: Ulid,
+        staff: i64,
+    },
     /// That one no longer asks.
-    SupportWithdrawn { access: Ulid },
+    SupportWithdrawn {
+        access: Ulid,
+    },
     /// A second one of our staff let the first in, with no admin.
     SupportEmergency {
         access: Ulid,
@@ -723,7 +802,10 @@ pub enum Event<'a> {
         reason: &'a str,
     },
     /// Someone ended it before its time.
-    SupportEnded { access: Ulid, staff: i64 },
+    SupportEnded {
+        access: Ulid,
+        staff: i64,
+    },
     /// Someone of ours opened a page: which one, and what it is about.
     SupportOpened {
         page: &'static str,
@@ -738,12 +820,36 @@ pub enum Event<'a> {
         reason: &'a str,
     },
     /// They no longer do.
-    DocumentKeptAsUsual { document: Ulid, old: Date },
+    DocumentKeptAsUsual {
+        document: Ulid,
+        old: Date,
+    },
+    /// An admin switched an industry pack on, took what a newer version adds,
+    /// or switched it off (W13.1, D-238). Each type and Folder has an entry
+    /// of its own.
+    PackSwitchedOn {
+        pack: Ulid,
+        name: &'a str,
+        number: i32,
+    },
+    PackUpdated {
+        pack: Ulid,
+        name: &'a str,
+        number: i32,
+    },
+    PackSwitchedOff {
+        pack: Ulid,
+        name: &'a str,
+    },
     /// An admin prepared a disposal (W11.3, D-237). Who may know of it is the
     /// database's `disposals_seen_by`, of these three entries too.
-    DisposalPrepared { disposal: Ulid },
+    DisposalPrepared {
+        disposal: Ulid,
+    },
     /// One was cancelled.
-    DisposalCancelled { disposal: Ulid },
+    DisposalCancelled {
+        disposal: Ulid,
+    },
     /// One was approved, and its Documents deleted for good; `alone` when
     /// nobody but who prepared it could.
     DisposalDone {
@@ -780,9 +886,13 @@ pub enum Event<'a> {
         lost: i64,
     },
     /// A company admin reset a member's two-step sign-in (W1.6).
-    TwoStepReset { removed: TwoStepRemoved },
+    TwoStepReset {
+        removed: TwoStepRemoved,
+    },
     /// Our operator reset someone's two-step sign-in (`mfa:reset`, W1.6).
-    TwoStepResetByOperator { removed: TwoStepRemoved },
+    TwoStepResetByOperator {
+        removed: TwoStepRemoved,
+    },
     /// An invitation was sent (W1.4).
     InvitationSent {
         invitation: Ulid,
@@ -1915,6 +2025,24 @@ impl Event<'_> {
                 "document",
                 Some(*document),
                 json!({ "old": old }),
+            ),
+            Self::PackSwitchedOn { pack, name, number } => (
+                "pack.switched_on",
+                "pack",
+                Some(*pack),
+                json!({ "name": name, "number": number }),
+            ),
+            Self::PackUpdated { pack, name, number } => (
+                "pack.updated",
+                "pack",
+                Some(*pack),
+                json!({ "name": name, "number": number }),
+            ),
+            Self::PackSwitchedOff { pack, name } => (
+                "pack.switched_off",
+                "pack",
+                Some(*pack),
+                json!({ "name": name }),
             ),
             Self::DisposalPrepared { disposal } => {
                 ("disposal.prepared", "disposal", Some(*disposal), json!({}))

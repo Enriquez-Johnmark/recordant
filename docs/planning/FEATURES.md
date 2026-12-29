@@ -295,7 +295,7 @@ Each pack adds Document types and fields, a Folder template, the right word for 
 | F13.13 | Pharmacies and drug distributors | Branch / Batch | FDA licences, product registrations, dangerous-drugs records | Research: FDA and dangerous-drugs rules |
 | F13.14 | NGOs, foundations, associations, HOAs, condominium corporations | Grant / Program | SEC registration, board resolutions, minutes, donor agreements, grant reports, membership records | — |
 | F13.15 | Travel and immigration agencies | Client trip / Application | Passport and visa copies, bookings, application forms | Research: retention of identity documents |
-| F13.16 | Pack builder | — | Lets us (and later partners) create packs as setup data, without code | **New** |
+| F13.16 | Pack builder | D-117, D-238 | Lets us (and later partners) create packs as setup data, without code; a company sees all that a pack adds before it switches it on. **Built**, for our staff | **New** |
 
 ## Stage 14 — Intelligence and signing
 

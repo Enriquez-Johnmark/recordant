@@ -164,6 +164,9 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("project.request_cancelled", Kind::Projects),
     ("project.checklist_changed", Kind::Projects),
     ("projects.renamed", Kind::Projects),
+    ("pack.switched_on", Kind::Setup),
+    ("pack.updated", Kind::Setup),
+    ("pack.switched_off", Kind::Setup),
     ("document_type.created", Kind::Setup),
     ("document_type.changed", Kind::Setup),
     ("document_type.retired", Kind::Setup),
@@ -376,6 +379,7 @@ pub fn tell(entry: &Telling<'_>, names: &Names) -> Told {
         "support" => support(entry.action, values, names),
         "hold" => hold(entry, names),
         "disposal" => disposal(entry.action, values),
+        "pack" => pack(entry.action, values),
         "activity" if entry.action == "activity.details_erased" => {
             let many = entry.values["entries"].as_u64().unwrap_or_default();
             Said::did(format!(
@@ -1444,6 +1448,19 @@ pub(crate) fn thousands(digits: &str) -> String {
         grouped.push(digit);
     }
     grouped
+}
+
+/// An industry pack (W13.1, D-238).
+fn pack(action: &str, values: &Value) -> Said {
+    let name = text(&values["name"]).map_or_else(
+        || "an industry pack".to_owned(),
+        |name| format!("the industry pack “{name}”"),
+    );
+    Said::did(match action {
+        "pack.switched_on" => format!("switched on {name}"),
+        "pack.updated" => format!("looked at what is new in {name}, and took what they chose"),
+        _ => format!("switched off {name}"),
+    })
 }
 
 /// A disposal (W11.3, D-237), which only an admin who may know of all that

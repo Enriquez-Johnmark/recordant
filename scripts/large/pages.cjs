@@ -134,6 +134,9 @@ const readers = {
     ['/retention', '"until":"20'],
     ['/retention?page=20', '"until":"20'],
     ['/retention?which=no_day', '"until":null'],
+    // Industry packs of 40 types each, and one that was never switched on (W13.1).
+    ['/packs', '"news":true'],
+    [`/packs/${id('PK', 12, 0)}`, '"standing":"new"'],
     // 200 disposals of 100 each, the one that waits and one that is done (W11.3).
     ['/disposals', '"documents":100'],
     [`/disposals/${id('DP', 201, 0)}`, '"title":'],

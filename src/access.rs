@@ -2441,3 +2441,34 @@ fn path(names: &HashMap<Ulid, (Option<Ulid>, String)>, folder: Ulid) -> String {
     parts.reverse();
     parts.join(" › ")
 }
+
+/// Which of these Document types a Document, an open request or a checklist
+/// uses: those stay when a pack is switched off (W13.1). Say how many at
+/// most, and only once it is done: more would tell of Documents the reader
+/// cannot open.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn types_in_use(
+    tx: &mut Transaction<'_>,
+    types: &[Ulid],
+) -> laravel::Result<BTreeSet<Ulid>> {
+    let types = crate::activity::listed(types);
+    let used = db::query!(
+        tx,
+        "SELECT t.id FROM document_types t
+         WHERE t.id = ANY (string_to_array({types}, ','))
+           AND (EXISTS (SELECT 1 FROM documents d WHERE d.company_id = t.company_id AND d.document_type_id = t.id)
+                OR EXISTS (SELECT 1 FROM document_requests q
+                           WHERE q.company_id = t.company_id AND q.document_type_id = t.id AND q.state = 'open')
+                OR EXISTS (SELECT 1 FROM checklist_types c
+                           WHERE c.company_id = t.company_id AND c.document_type_id = t.id))"
+    )
+    .select()
+    .await?
+    .iter()
+    .map(|one| one.try_get("id"))
+    .collect::<Result<_, _>>()?;
+    Ok(used)
+}

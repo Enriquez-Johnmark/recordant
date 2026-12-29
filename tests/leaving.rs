@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use app::leaving::Confirmed;
 use app::ledger::{self, Item};
 use app::mail::Alert;
+use app::packs::Content;
 use app::storage::{Folder, Kept, Marks, Storage};
 use app::testing::fixtures;
 use app::testing::look_alike;
@@ -878,6 +879,14 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
     )
     .insert()
     .await?;
+    // An industry pack it took (W13.1).
+    let content: Content = serde_json::from_value(json!({
+        "name": "Firms", "about": "", "word": null, "types": [], "folders": []
+    }))?;
+    let pack = fixtures::pack(&content, maria).await?;
+    fixtures::publish(pack, &content, maria).await?;
+    let taken = fixtures::preset_type(a, "contract").await?;
+    fixtures::has_pack(a, pack, ("contract", taken)).await?;
     // A disposal nobody approved (W11.3).
     fixtures::disposal(a, lease, maria).await?;
     db::query!("INSERT INTO held_files (company_id, storage_key) VALUES ({a}, 'one')")

@@ -298,6 +298,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("companies", "SELECT"),
         // Who asked for an export and when stay as they were (W9.6).
         ("company_exports", "INSERT,SELECT"),
+        // Which packs it has, and what came from each part (W13.1, D-238).
+        ("company_packs", "SELECT"),
         // Contacts are marked deleted, never removed (W6.1, D-163).
         ("contact_people", "DELETE,INSERT,SELECT"),
         ("contacts", "INSERT,SELECT"),
@@ -363,6 +365,11 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // Write-once: the file as received and its Version (W2.1, D-149).
         ("original_files", "INSERT,SELECT"),
         // How much was read is the worker's to count (W4.3, D-203).
+        // What was published never changes, and a draft goes through the
+        // columns below (W13.1).
+        ("pack_parts", "SELECT"),
+        ("pack_versions", "SELECT"),
+        ("packs", "DELETE,SELECT"),
         ("pages_read", "SELECT"),
         ("passkeys", rw),
         // Projects are marked deleted, as Contacts are (W6.2, D-164).
@@ -446,6 +453,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge comment_mentions: DELETE,SELECT".to_owned(),
         "recordant_purge comments: DELETE,SELECT".to_owned(),
         "recordant_purge company_exports: DELETE,SELECT".to_owned(),
+        "recordant_purge company_packs: DELETE,SELECT".to_owned(),
         "recordant_purge contact_people: DELETE,SELECT".to_owned(),
         "recordant_purge contacts: DELETE,SELECT".to_owned(),
         "recordant_purge deletions_due: SELECT".to_owned(),
@@ -482,6 +490,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge memberships: DELETE,SELECT".to_owned(),
         "recordant_purge notifications: DELETE,SELECT".to_owned(),
         "recordant_purge original_files: DELETE,SELECT".to_owned(),
+        "recordant_purge pack_parts: DELETE,SELECT".to_owned(),
         "recordant_purge page_places: SELECT".to_owned(),
         "recordant_purge page_texts: SELECT".to_owned(),
         "recordant_purge pages_read: DELETE,SELECT".to_owned(),
@@ -733,6 +742,16 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "storage_key",
             "until"
         ]
+    );
+    // Which pack and which part of it stay as they were (W13.1).
+    assert_eq!(
+        columns("company_packs").await?,
+        ["number", "off_at", "updated_at"]
+    );
+    assert_eq!(columns("pack_parts").await?, ["number"]);
+    assert_eq!(
+        columns("packs").await?,
+        ["draft", "edits", "name", "updated_at", "withdrawn_at"]
     );
     // What a Link type is for stays as it was: its Links would not fit.
     assert_eq!(

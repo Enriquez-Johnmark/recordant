@@ -555,6 +555,20 @@ async function session(browser, email) {
       }
       return [answers, { 'one has the name, and a deleted one is nowhere': whole }];
     },
+    async 'an industry pack switched on and off at once'() {
+      const answers = [];
+      const pack = id('PK', 12, 0);
+      let once = true;
+      for (let round = 0; round < 3; round++) {
+        const body = { number: 5, types: ['type_1', 'type_2'], folders: round === 0 ? ['folder_1'] : [] };
+        answers.push(...await nine((send) => send('POST', `/packs/${pack}`, body)));
+        once &&= count(`document_types WHERE company_id = '${company}' AND name LIKE 'Pack 12 type %'`) === 2
+          && count(`pack_parts WHERE company_id = '${company}' AND pack_id = '${pack}' AND kind = 'type'`) === 2;
+        answers.push(...await nine((send) => send('DELETE', `/packs/${pack}`)));
+        once &&= count(`document_types WHERE company_id = '${company}' AND name LIKE 'Pack 12 type %'`) === 0;
+      }
+      return [answers, { 'each part is added once': once && count(`folders WHERE company_id = '${company}' AND name = 'Pack 12 Folder 1'`) === 1 }];
+    },
     async 'someone who opens their notifications while they are sent'() {
       const answers = [];
       for (let round = 0; round < 3; round++) {
