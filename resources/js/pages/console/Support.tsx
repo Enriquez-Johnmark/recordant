@@ -33,6 +33,8 @@ export default function Support({ requests, companies, on, inside, hours, most_h
         router.visit(url, {
             method,
             preserveScroll: true,
+            // What was refused is said, and the password asked for, on this page as it is.
+            preserveState: true,
             onStart: () => { setBusy(true); setRefusal(null); },
             onFinish: () => setBusy(false),
             onError: (errors) => {

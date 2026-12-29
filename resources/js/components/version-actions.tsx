@@ -266,6 +266,8 @@ function Confirm({ url, removes = false, problemKey, label, busyLabel, cancelLab
         router.visit(url, {
             method: removes ? 'delete' : 'post',
             preserveScroll: true,
+            // A refusal is said here, so this stays open.
+            preserveState: true,
             onStart: () => setBusy(true),
             onSuccess: onClose,
             onError: (errors) => setProblem(errors[problemKey] ?? failed),

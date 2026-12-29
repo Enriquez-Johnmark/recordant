@@ -111,9 +111,15 @@ const version = n => `01KC0000000000000000VRAP0${n}`;
   await jose.goto(page);
   await press(jose, /^Ask for approval/);
   await shot(jose, '04-ask');
+  // The same page open twice: the second is refused, and says why.
+  const late = await jose.context().newPage();
+  await late.goto(page); await press(late, /^Ask for approval/);
   await jose.getByRole('button', { name: 'Ask for approval', exact: true }).last().click();
   await jose.getByText('Pia Lim: their turn').waitFor();
   check(await jose.getByText('Admin: after that').isVisible(), 'the page says whose turn it is, and who comes after');
+  await late.getByRole('button', { name: 'Ask for approval', exact: true }).last().click();
+  await late.getByText('This Version is waiting for approval already.').waitFor();
+  await late.close();
   await shot(jose, '05-asked');
 
   // 3. Pia finds it among her requests, and approves it.
