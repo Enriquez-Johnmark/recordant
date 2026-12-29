@@ -3,9 +3,11 @@
 //! addresses and no bookmark, and nothing is flashed to the session (D-067).
 //! Reloading the page empties it.
 
+use std::collections::BTreeSet;
 use std::time::Instant;
 
 use laravel::auth::Authenticated;
+use laravel::config::Section;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::str::Ulid;
@@ -13,9 +15,13 @@ use serde::Serialize;
 
 use crate::abilities::{self, Ability};
 use crate::access::{self, Level};
+use crate::fact_search::{self, Within};
+use crate::facts::{self, Fact};
+use crate::links::To;
+use crate::meaning::Meaning;
 use crate::models::User;
 use crate::search::{self, Asked, PER_PAGE, Postgres, watch};
-use crate::{contacts, document_types, projects, tenancy};
+use crate::{contacts, details, document_types, projects, tenancy};
 
 /// The form. Everything is read as text, so that a value of the wrong kind
 /// is passed over like any other that does not fit, and never refused.
@@ -38,6 +44,7 @@ pub struct Sent {
     status: Option<String>,
     sort: Option<String>,
     page: Option<String>,
+    true_on: Option<String>,
 }
 
 impl From<Sent> for Asked {
@@ -57,6 +64,7 @@ impl From<Sent> for Asked {
             status: sent.status.as_deref().and_then(search::Status::from_name),
             sort: sent.sort.as_deref().and_then(search::Sort::from_name),
             page: read(sent.page),
+            true_on: read(sent.true_on),
             text: sent.text,
             currency: sent.currency,
             amount_from: sent.amount_from,
@@ -73,18 +81,23 @@ struct Offered {
 }
 
 /// The page with nothing searched for yet.
-pub async fn index(user: Authenticated<User>, session: Session) -> laravel::Result<Page> {
-    page(&session, user.id, Asked::default()).await
+pub async fn index(
+    user: Authenticated<User>,
+    session: Session,
+    meaning: Section<Meaning>,
+) -> laravel::Result<Page> {
+    page(&session, user.id, &meaning, Asked::default()).await
 }
 
 /// The page with what was found.
 pub async fn store(
     user: Authenticated<User>,
     session: Session,
+    meaning: Section<Meaning>,
     Valid(sent): Valid<Sent>,
 ) -> laravel::Result<Page> {
     let began = Instant::now();
-    let page = page(&session, user.id, sent.into()).await;
+    let page = page(&session, user.id, &meaning, sent.into()).await;
     tokio::time::sleep(search::rest_of_the_step(began.elapsed())).await;
     page
 }
@@ -114,10 +127,20 @@ pub async fn suggest(
     found.map(Json)
 }
 
-async fn page(session: &Session, user: i64, mut asked: Asked) -> laravel::Result<Page> {
+async fn page(
+    session: &Session,
+    user: i64,
+    meaning: &Meaning,
+    mut asked: Asked,
+) -> laravel::Result<Page> {
     let access = abilities::require(session, user, Ability::Use).await?;
-    let (answer, types, folders, contact, project, history) =
-        tenancy::within(access.company, async |tx| {
+    // Before the database is asked, so that no connection waits for it.
+    let question = match asked.of_facts() {
+        Some(text) => Some(fact_search::understood(meaning, text).await),
+        None => None,
+    };
+    let (answer, facts, types, folders, contact, project, history) =
+        access::within(access.company, user, async |tx, gate| {
             let contact = match asked.contact {
                 Some(id) => contacts::name_of(tx, id).await?,
                 None => None,
@@ -132,10 +155,26 @@ async fn page(session: &Session, user: i64, mut asked: Asked) -> laravel::Result
             let types = document_types::all(tx).await?;
             let folders = access::folders(tx, user, Level::View).await?;
             let began = Instant::now();
+            let about = asked.contact.map(|id| (To::Contact, id));
+            let about = about.or(asked.project.map(|id| (To::Project, id)));
+            let on = asked.day_of_facts().map_or_else(details::today, Ok)?;
             let answer = search::find(tx, &Postgres, user, asked, &types, &folders).await?;
             if let Some(answer) = &answer {
                 watch::count(tx, answer, began.elapsed()).await?;
             }
+            let facts = match question {
+                Some(question) => {
+                    let within = Within { on, about };
+                    let found = fact_search::find(tx, gate, &question, within).await?;
+                    // What a Fact says is read here as on its own page (F14.23).
+                    let shown: BTreeSet<_> = found.facts.iter().map(Fact::is_about).collect();
+                    for about in shown {
+                        facts::looked(tx, access.company, user, about).await?;
+                    }
+                    Some(found)
+                }
+                None => None,
+            };
             let types: Vec<Offered> = types
                 .into_iter()
                 .map(|one| Offered {
@@ -153,12 +192,12 @@ async fn page(session: &Session, user: i64, mut asked: Asked) -> laravel::Result
                     name: one.path,
                 })
                 .collect();
-            Ok((answer, types, folders, contact, project, history))
+            Ok((answer, facts, types, folders, contact, project, history))
         })
         .await?;
     let per_page = PER_PAGE;
     Ok(inertia::render(
         "Search",
-        props! { answer, types, folders, contact, project, history, per_page },
+        props! { answer, facts, types, folders, contact, project, history, per_page },
     ))
 }

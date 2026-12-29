@@ -2,6 +2,7 @@
 // with, and what the page says about both. The form is posted, so what
 // someone types is in no address (D-067).
 import { CURRENCIES } from './document-types.ts';
+import type { Fact } from './facts.ts';
 import { formatAmount, formatCount, formatDay } from './format.ts';
 
 export type Asked = {
@@ -21,6 +22,8 @@ export type Asked = {
     status: string | null;
     sort: string | null;
     page: number | null;
+    /** The day the Facts were true on (W14.18); today when null. */
+    true_on: string | null;
 };
 
 export type VersionState = 'draft' | 'official' | 'superseded' | 'withdrawn';
@@ -66,6 +69,15 @@ export type Answer = {
     folders: Choice[];
 };
 
+/** The Facts a search found, the best first (W14.18, D-246). */
+export type FoundFacts = { on: string; /** They stand above the Documents, and below them otherwise. */ sure: boolean; facts: Fact[] };
+
+/** Of which day they are, or null when nothing is to be said: none was found, and nobody asked for a day. */
+export function factsTitle(found: FoundFacts | null, asked: Asked | undefined): string | null {
+    if (!found || (found.facts.length === 0 && !asked?.true_on)) return null;
+    return asked?.true_on ? `Facts true on ${formatDay(found.on)}` : 'Facts true today';
+}
+
 export const STATUSES = [
     { value: 'official', label: 'Has an Official Version' },
     { value: 'no_official', label: 'No Official Version' },
@@ -97,10 +109,11 @@ export type SearchForm = {
     status: string;
     sort: string;
     page: string;
+    true_on: string;
 };
 
 export const NOTHING: SearchForm = {
-    text: '', as_typed: '', history: '', type: '', folder: '', contact: '', project: '', dated_from: '', dated_to: '', currency: '', amount_from: '', amount_to: '', status: '', sort: '', page: '',
+    text: '', as_typed: '', history: '', type: '', folder: '', contact: '', project: '', dated_from: '', dated_to: '', currency: '', amount_from: '', amount_to: '', status: '', sort: '', page: '', true_on: '',
 };
 
 /** The form as `asked` was: what the server applied, not what was typed wrong. */
@@ -124,11 +137,12 @@ export function formOf(asked: Asked | null): SearchForm {
         status: asked.status ?? '',
         sort: asked.sort ?? '',
         page: '',
+        true_on: asked.true_on ?? '',
     };
 }
 
 /** The filters under "More filters". */
-const FURTHER = ['contact', 'project', 'amount_from', 'amount_to', 'currency'] as const satisfies readonly (keyof SearchForm)[];
+const FURTHER = ['contact', 'project', 'amount_from', 'amount_to', 'currency', 'true_on'] as const satisfies readonly (keyof SearchForm)[];
 const FILTERS = ['type', 'folder', 'status', 'dated_from', 'dated_to', ...FURTHER] as const satisfies readonly (keyof SearchForm)[];
 
 /** How many filters `form` has in use, and how many of them are under "More filters". */

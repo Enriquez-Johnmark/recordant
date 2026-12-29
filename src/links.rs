@@ -47,7 +47,7 @@ pub const TOO_MANY_TYPES: &str = "A company has at most 50 Link types. Rename on
 pub const FOR_WHAT: &str = "Choose what it is for.";
 
 /// The two kinds of thing a Document is linked to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum To {
     Contact,

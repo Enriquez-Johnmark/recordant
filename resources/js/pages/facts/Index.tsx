@@ -5,14 +5,14 @@
 // whoever may export can also ask what was recorded by the end of a past day.
 import { Head, Link, router } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
-import { type FormEvent, type ReactNode, useState } from 'react';
-import { StatusLabel } from '@/components/status-label';
+import { type FormEvent, useState } from 'react';
+import { FactSaid } from '@/components/fact-said';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import CompanyLayout from '@/layouts/CompanyLayout';
-import { closedLine, type Fact, factsUrl, type NamedFacts, pageLine, periodLine, valueLine } from '@/lib/facts';
-import { formatDate, formatDay } from '@/lib/format';
+import { factsUrl, type NamedFacts } from '@/lib/facts';
+import { formatDay } from '@/lib/format';
 import type { LinkTo } from '@/lib/links';
 
 type Props = {
@@ -93,38 +93,16 @@ function Named({ named, day }: { named: NamedFacts; day: string }) {
             <h3 className="text-sm break-words text-muted-foreground">{name}</h3>
             <div className="grid min-w-0 gap-4">
                 {then.length === 0 && <p className="text-sm text-muted-foreground">Nothing is recorded as true {day}.</p>}
-                {then.map((fact) => <One key={fact.id} fact={fact} main />)}
+                {then.map((fact) => <FactSaid key={fact.id} fact={fact} main />)}
                 {others.length > 0 && (
                     <details className="text-sm" open={then.length === 0}>
                         <summary className="w-fit cursor-pointer rounded-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                             {others.every((fact) => fact.closed_as === null) ? 'Other days' : 'Other days and changes'}
                         </summary>
-                        <div className="mt-3 grid gap-4">{others.map((fact) => <One key={fact.id} fact={fact} />)}</div>
+                        <div className="mt-3 grid gap-4">{others.map((fact) => <FactSaid key={fact.id} fact={fact} />)}</div>
                     </details>
                 )}
             </div>
         </li>
-    );
-}
-
-function One({ fact, main = false }: { fact: Fact; main?: boolean }): ReactNode {
-    const closed = closedLine(fact);
-    const period = periodLine(fact);
-    return (
-        <div className="min-w-0">
-            <p className={main ? 'text-base font-medium break-words tabular-nums' : 'text-sm break-words tabular-nums'}>{valueLine(fact)}</p>
-            <p className="mt-0.5 text-sm text-muted-foreground tabular-nums">{period ?? 'No days recorded'}</p>
-            {closed && <p className="mt-0.5 text-sm text-muted-foreground">{closed}</p>}
-            {!fact.stands && !closed && <div className="mt-1.5"><StatusLabel tone="warn">Check again: its Version is no longer Official</StatusLabel></div>}
-            <ul className="mt-1.5 grid gap-0.5 text-sm">
-                {fact.sources.map((source) => (
-                    <li key={`${source.document} ${source.number} ${source.page}`} className="break-words">
-                        <Link href={`/documents/${source.document}`} className="rounded-sm text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{source.title}</Link>
-                        <span className="text-muted-foreground"> · {pageLine(source)}</span>
-                    </li>
-                ))}
-            </ul>
-            <p className="mt-1 text-xs text-muted-foreground">Recorded by {fact.recorded_by}, {formatDate(fact.recorded_at)}</p>
-        </div>
     );
 }

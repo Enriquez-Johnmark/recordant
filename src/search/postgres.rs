@@ -89,7 +89,7 @@ pub(super) async fn naming(tx: &mut Transaction<'_>, texts: &[String]) -> larave
 }
 
 /// The words as the database reads them, each with those that will do for it.
-fn typed(terms: &[Term]) -> serde_json::Value {
+pub(super) fn typed(terms: &[Term]) -> serde_json::Value {
     terms
         .iter()
         .map(|term| {

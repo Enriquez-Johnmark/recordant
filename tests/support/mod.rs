@@ -11,6 +11,7 @@ pub mod cases;
 pub mod findings;
 pub mod folders;
 pub mod logs;
+pub mod meaning;
 pub mod passkey;
 pub mod pdfs;
 pub mod reading;

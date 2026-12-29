@@ -98,6 +98,9 @@ const everyone = (folder, document, rare) => [
   ['/search', '"documents":[{', EVERYWHERE],
   ['/search', '"documents":[{', { ...EVERYWHERE, page: '40', status: 'official' }],
   ['/search', '"documents":[{', { type, sort: 'title' }],
+  // A question about a Contact, asked of a day when all 20,000 Facts of the
+  // company are true (W14.18): each is compared with what it means.
+  ['/search', '"name":"Rent of lot ', { text: 'magkano ang renta ng lot', true_on: '2026-01-15' }],
   // While someone types (W14.8): one title in six has it.
   ['/search/suggestions', '"title":', { text: 'permit' }],
 ];

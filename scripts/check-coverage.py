@@ -88,6 +88,10 @@ CRITICAL = {
     "src/facts.rs": 95.0,
     "src/http/handlers/facts.rs": 95.0,
     "src/usual_facts.rs": 95.0,
+    # Finding Facts (W14.18).
+    "src/fact_search.rs": 95.0,
+    "src/meaning.rs": 95.0,
+    "src/console/facts.rs": 95.0,
     "src/merges.rs": 95.0,
     # Who is told of what others did (W10.5).
     "src/notifications.rs": 95.0,

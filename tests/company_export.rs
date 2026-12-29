@@ -576,6 +576,9 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ("page_texts", &["*"]),
     ("page_places", &["*"]),
     ("searchable_copies", &["*"]),
+    // Made from the Facts, which are in their list, and read again when
+    // needed (W14.18, D-246).
+    ("fact_meanings", &["*"]),
     // A view: which of the files above is read (W14.7).
     ("readable_files", &["*"]),
     // The copy without a password is made again by who knows it (W14.7), and

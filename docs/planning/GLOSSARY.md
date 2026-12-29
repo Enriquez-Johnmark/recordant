@@ -301,6 +301,10 @@ _Avoid_: Upload date, system time
 Say that a Fact should never have been recorded. It is held no more and nothing replaces it; admins and people with `export` still see that it was there.
 _Avoid_: Delete, remove, retract (on screens)
 
+**Search by meaning**:
+Finding a Fact that means what someone asks, though it has none of their words: "magkano ang upa" finds a monthly rent. A model on our own servers turns both into numbers that can be compared (W14.18, D-246).
+_Avoid_: AI search, smart search, semantic search, vectors, embeddings (on screens)
+
 **Usual Fact**:
 A Fact that Documents of one type usually say, on a list a company admin keeps: a lease says a monthly rent, an owner and a tenant. It helps people record Facts under the same names, and requires nothing (D-224).
 _Avoid_: Fact template, required Fact

@@ -33,6 +33,7 @@ use serde::{Deserialize, Serialize};
 
 pub use self::postgres::Postgres;
 pub use self::snippets::{Part, Snippet};
+pub(crate) use self::words::terms_of;
 pub use self::words::{Term, terms};
 use crate::access::{self, Seen};
 use crate::details::YEARS;
@@ -161,11 +162,40 @@ pub struct Asked {
     pub status: Option<Status>,
     pub sort: Option<Sort>,
     pub page: Option<i64>,
+    /// The day the Facts found were true on (W14.18, D-246); today when none.
+    pub true_on: Option<Date>,
 }
 
 impl Asked {
+    /// What to look for among the Facts as well, which stand above the first
+    /// page. A filter that only a Document has leaves none of them.
+    #[must_use]
+    pub fn of_facts(&self) -> Option<&str> {
+        let of_a_document = self.document_type.is_some()
+            || self.folder.is_some()
+            || self.dated_from.is_some()
+            || self.dated_to.is_some()
+            || self.currency.is_some()
+            || self.amount_from.is_some()
+            || self.amount_to.is_some()
+            || self.status.is_some()
+            // A Fact is about one of them.
+            || (self.contact.is_some() && self.project.is_some());
+        let first = self.page.is_none_or(|page| page <= 1);
+        self.text
+            .as_deref()
+            .filter(|text| first && !of_a_document && !text.trim().is_empty())
+    }
+
+    /// The day the Facts were true on, when it is one of ours.
+    #[must_use]
+    pub fn day_of_facts(&self) -> Option<Date> {
+        self.true_on.filter(|day| YEARS.contains(&day.year()))
+    }
+
     /// These without what does not fit, as `document_list::Asked` does.
     fn fitting(self) -> Self {
+        let true_on = self.day_of_facts();
         let date = |date: Option<Date>| date.filter(|date| YEARS.contains(&date.year()));
         let number =
             |text: Option<String>| text.and_then(|text| document_types::decimal(text.trim(), 2));
@@ -186,6 +216,7 @@ impl Asked {
             amount_from,
             amount_to,
             page: self.page.map(|page| page.max(1)),
+            true_on,
             ..self
         }
     }
@@ -647,6 +678,12 @@ pub async fn every(
 /// Returns the database's error.
 pub async fn naming(tx: &mut Transaction<'_>, texts: &[String]) -> laravel::Result<String> {
     postgres::naming(tx, texts).await
+}
+
+/// `terms` as the database's `search_for_any` reads each, for the search of
+/// Facts (W14.18), whose query is elsewhere.
+pub(crate) fn as_the_database_reads(terms: &[Term]) -> serde_json::Value {
+    postgres::typed(terms)
 }
 
 /// What in Trash matches `text`, for someone who manages Folders, all of

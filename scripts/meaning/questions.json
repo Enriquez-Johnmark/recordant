@@ -1,5 +1,5 @@
 {
-  "about": "Made-up Facts of made-up companies, and what people ask about them (RS-07). Each question has the one record and the Fact it is after.",
+  "about": "Made-up Facts of made-up companies, and what people ask about them (RS-07). Each question has the one record and the Fact it is after. What is under elsewhere asks for no Fact at all.",
   "records": {
     "Santos Bakery": {
       "Monthly rent": "₱45,000.00",
@@ -222,5 +222,37 @@
     ["mix", "kailan renewal ng accounting system", "Accounting system licence", "Renewal date"],
     ["mix", "ilan pwede gumamit ng accounting system", "Accounting system licence", "Users covered"],
     ["mix", "kailan deadline ng report ng Bagong Araw", "Bagong Araw Foundation", "Report due on"]
-  ]
+  ],
+    "elsewhere": [
+        "meralco march",
+        "OR 4521",
+        "invoice",
+        "board resolution 2024",
+        "resibo ng grab",
+        "minutes of the meeting",
+        "delivery receipt unsigned",
+        "how do I reset my password",
+        "weather in cebu tomorrow",
+        "payroll august",
+        "BIR form 2307",
+        "purchase order 118",
+        "birthday party photos",
+        "ISO audit checklist",
+        "kopya ng ID",
+        "memo tungkol sa uniform",
+        "draft contract with comments",
+        "quarterly report to the SEC",
+        "SOA-2026-0331",
+        "water bill",
+        "maynilad",
+        "secretary's certificate",
+        "leave form",
+        "sino ang presidente ng pilipinas",
+        "travel order bohol",
+        "list of fire extinguishers",
+        "blank template",
+        "christmas raffle",
+        "accident report truck",
+        "warranty of the aircon"
+    ]
 }

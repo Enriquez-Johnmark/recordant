@@ -41,7 +41,7 @@ use crate::quarantine::Held;
 use crate::reminders::Due;
 use crate::security::{self, Event, Reason};
 use crate::sensitivity::Sensitivity;
-use crate::{comments, disposals, merges, reports, retention, tenancy};
+use crate::{comments, disposals, fact_search, merges, reports, retention, tenancy};
 
 /// What a person may do in a Folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -426,7 +426,7 @@ impl Gate {
     ) -> laravel::Result<Vec<FactRow>> {
         let user = self.user;
         let contributes = Level::Contribute.rank();
-        let (mut contact, mut project, mut document, mut one) = (None, None, None, None);
+        let (mut contact, mut project, mut document, mut these) = (None, None, None, None);
         let (mut naming, mut contacts) = ("[]", "");
         match whose {
             Whose::Record(to, record) => {
@@ -434,7 +434,7 @@ impl Gate {
             }
             Whose::Document(id) => document = Some(id),
             Whose::Naming(words, about) => (naming, contacts) = (words, about),
-            Whose::One(id) => one = Some(id),
+            Whose::These(ids) => these = Some(ids),
         }
         db::query!(
             tx,
@@ -444,7 +444,7 @@ impl Gate {
                  SELECT word::tsquery AS word FROM jsonb_array_elements_text({naming}::jsonb) AS a (word)
              ),
              w AS (
-                 SELECT f.id FROM facts f WHERE f.id = {one}
+                 SELECT f.id FROM facts f WHERE f.id = ANY (string_to_array({these}, ','))
                  -- Reads every Fact, so only when somebody is named.
                  UNION SELECT f.id FROM facts f
                        WHERE {naming}::text <> '[]' AND EXISTS (SELECT 1 FROM asked k WHERE f.words @@ k.word)
@@ -503,6 +503,64 @@ impl Gate {
              LIMIT {most}"
         )
         .select_as::<FactRow>()
+        .await
+    }
+
+    /// Every Fact that was true on a day and that the person can read, for a
+    /// search (W14.18, D-246): which of `words` it has, in what it says or in
+    /// the name of what it is about, and what it means to `model`. The rule of
+    /// who reads one is that of [`Self::facts`]; change both.
+    pub(crate) async fn facts_to_search(
+        &self,
+        tx: &mut Transaction<'_>,
+        words: &serde_json::Value,
+        model: Option<&str>,
+        within: fact_search::Within,
+    ) -> laravel::Result<Vec<Sought>> {
+        let user = self.user;
+        let contributes = Level::Contribute.rank();
+        let on = within.on;
+        let (mut contact, mut project) = (None, None);
+        if let Some((to, record)) = within.about {
+            (contact, project) = to.either(merges::one_subject(tx, (to, record)).await?);
+        }
+        db::query!(
+            tx,
+            "WITH a AS MATERIALIZED (SELECT folder_id, level_rank FROM folder_access({user})),
+             asked AS MATERIALIZED (
+                 SELECT search_for_any(t.value) AS word, t.place::integer - 1 AS bit
+                 FROM jsonb_array_elements({words}::jsonb) WITH ORDINALITY AS t (value, place)
+             ),
+             seen AS MATERIALIZED (
+                 SELECT DISTINCT s.fact_id
+                 FROM fact_sources s
+                 JOIN versions v ON v.company_id = s.company_id AND v.id = s.version_id
+                 JOIN version_states st ON st.company_id = v.company_id AND st.version_id = v.id
+                 JOIN documents d ON d.company_id = v.company_id AND d.id = v.document_id
+                 JOIN a ON a.folder_id = d.folder_id
+                 WHERE d.trashed_at IS NULL AND st.trashed_at IS NULL
+                   AND (st.state = 'official' OR a.level_rank >= {contributes})
+             )
+             SELECT f.id,
+                    coalesce((SELECT bit_or(1 << k.bit) FROM asked k
+                              WHERE f.words @@ k.word OR m.record_words @@ k.word), 0) AS has,
+                    CASE WHEN m.model = {model} THEN m.numbers END AS numbers
+             FROM seen
+             JOIN facts f ON f.id = seen.fact_id
+             JOIN fact_meanings m ON m.company_id = f.company_id AND m.fact_id = f.id
+             LEFT JOIN contacts c ON c.company_id = f.company_id AND c.id = f.contact_id
+             LEFT JOIN projects p ON p.company_id = f.company_id AND p.id = f.project_id
+             -- One merged into another goes on as that one (D-225).
+             LEFT JOIN contacts ck ON ck.company_id = c.company_id AND ck.id = coalesce(c.merged_into, c.id)
+             LEFT JOIN projects pk ON pk.company_id = p.company_id AND pk.id = coalesce(p.merged_into, p.id)
+             WHERE f.held_until IS NULL AND f.emptied_at IS NULL
+               AND (f.valid_from IS NULL OR f.valid_from <= {on}) AND (f.valid_to IS NULL OR f.valid_to > {on})
+               -- A deleted Contact or Project is found nowhere either.
+               AND coalesce(ck.deleted_at, pk.deleted_at) IS NULL
+               AND ({contact}::text IS NULL OR f.contact_id = ANY (string_to_array({contact}, ',')))
+               AND ({project}::text IS NULL OR f.project_id = ANY (string_to_array({project}, ',')))"
+        )
+        .select_as::<Sought>()
         .await
     }
 
@@ -708,7 +766,25 @@ pub(crate) enum Whose<'a> {
     Document(Ulid),
     /// Those with these words, or about one of these Contacts (W11.4).
     Naming(&'a str, &'a str),
-    One(Ulid),
+    /// Those with these keys, with commas between.
+    These(&'a str),
+}
+
+/// A Fact that a search of Facts looks at ([`Gate::facts_to_search`]).
+#[derive(Clone, Debug, db::FromRow)]
+pub(crate) struct Sought {
+    pub id: Ulid,
+    /// A bit for each word of the question it has.
+    pub has: i32,
+    /// What it means to the model that was asked, once it was read by that.
+    pub numbers: Option<Vec<u8>>,
+}
+
+impl Sought {
+    /// Whether it has the word of the question at this place.
+    pub(crate) const fn has(&self, word: usize) -> bool {
+        self.has >> word & 1 == 1
+    }
 }
 
 /// A Fact as the database gives it ([`Gate::facts`]).

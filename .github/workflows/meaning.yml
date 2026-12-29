@@ -1,0 +1,79 @@
+# Search by meaning with the real model (W14.18, D-246): that it is made from
+# its publisher's files as we have it, reaches nothing, and finds the Fact our
+# questions ask for as often as was agreed. CI runs everything else about it
+# with a stand-in (tests/fact_search.rs).
+name: Search by meaning
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - containers/meaning/**
+      - scripts/meaning.sh
+      - scripts/meaning/**
+      - src/meaning.rs
+      - src/fact_search.rs
+      - tests/meaning.rs
+      - .github/workflows/meaning.yml
+  schedule:
+    # Weekly, away from the others.
+    - cron: "52 5 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: meaning-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  questions:
+    name: Our questions, asked of the real model
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: recordant
+          POSTGRES_PASSWORD: recordant
+          POSTGRES_DB: recordant
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U recordant"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://recordant:recordant@127.0.0.1/recordant
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_TERM_COLOR: always
+      # The model must be asked, never passed over.
+      REQUIRE_MEANING: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+
+      # The model too: its publisher is asked for 2.3 GB once, not every week.
+      # Its SHA-256 is compared at every start.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-directories: ~/.cache/recordant-meaning
+
+      - name: Make the model, where it is not there yet
+        run: scripts/meaning.sh model
+
+      - name: Start it
+        run: scripts/meaning.sh start
+
+      - name: Environment file
+        run: cp .env.example .env
+
+      - name: What it answers, what it reaches, and what our questions find
+        run: cargo test --locked --test meaning -- --nocapture

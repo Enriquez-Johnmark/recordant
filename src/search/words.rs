@@ -52,6 +52,11 @@ fn is_everyday(word: &str) -> bool {
 /// is.
 #[must_use]
 pub fn terms(text: &str) -> Vec<Term> {
+    terms_of(text, MOST_WORDS)
+}
+
+/// The same, up to `most` of them.
+pub(crate) fn terms_of(text: &str, most: usize) -> Vec<Term> {
     let mut all = Vec::new();
     // Every second piece was between quotes; phones type curly ones.
     for (piece, part) in text.split(['"', '“', '”']).enumerate() {
@@ -76,7 +81,7 @@ pub fn terms(text: &str) -> Vec<Term> {
             once.push(term);
         }
     }
-    once.truncate(MOST_WORDS);
+    once.truncate(most);
     once
 }
 

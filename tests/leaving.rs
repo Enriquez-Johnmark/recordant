@@ -395,6 +395,8 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
         // They can still export their records (W9.6).
         "company_exports",
         "deletions_due",
+        // What a Fact means changes nothing of it (W14.18).
+        "fact_meanings",
         "fixity_checks",
         "fixity_notices",
         // Storage still learns which files to keep (W11.2).

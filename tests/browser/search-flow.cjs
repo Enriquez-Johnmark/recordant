@@ -7,7 +7,8 @@ const crypto = require('crypto');
 // a Document type and searches for the word instead; and finds nothing of a
 // Folder closed to her. With older Versions included she finds what a
 // withdrawn one says (W9.3). "Renta" finds "rent", and "meralko" is asked about
-// (W9.4). What she types is never in the address, and Back
+// (W9.4). A question about a Contact is answered with the Fact of today, or of
+// another day she asks for (W14.18). What she types is never in the address, and Back
 // from a Document shows her results again. axe runs on every state, and a
 // phone shows them without scrolling sideways. Needs the web server on a
 // fresh database with the demo seed; the check adds the rest with `psql`.
@@ -89,6 +90,14 @@ function document(n, { title, folder, type, dated = null, reference = null, page
   sql(`UPDATE version_states SET state = 'withdrawn', reason = 'The branch has closed' WHERE version_id = '${id('VR', 5)}'`);
   sql(`UPDATE page_texts SET read_from = 'picture', sure = 71 WHERE version_id = '${id('VR', 3)}'`);
   for (let n = 10; n < 35; n += 1) document(n, { title: `Water bill ${n}`, folder: id('FD', 1), type: 'Invoice (purchase)', dated: '2025-01-15', pages: ['Maynilad'] });
+
+  // What the bill says of a Contact, on some days, and what only the board may know.
+  sql(`INSERT INTO contacts (company_id, id, name, kind, supplier, created_by) SELECT '${company}', '${id('CN', 1)}', 'Santos Bakery', 'organisation', true, id FROM users WHERE email = 'demo@acme.test'`);
+  for (const [n, from, amount, days] of [[1, 1, 30000, ["'2020-01-01'", "'2021-01-01'"]], [2, 1, 45000, ["'2021-01-01'", 'NULL']], [3, 4, 99000, ["'2021-01-01'", 'NULL']]]) {
+    sql(`BEGIN; INSERT INTO facts (company_id, id, contact_id, name, kind, amount_value, currency, valid_from, valid_to, beside_others, recorded_by, source_version_id, source_page)
+         SELECT '${company}', '${id('FC', n)}', '${id('CN', 1)}', 'Monthly rent', 'amount', ${amount}, 'PHP', ${days.join()}, ${n === 3}, id, '${id('VR', from)}', 1 FROM users WHERE email = 'demo@acme.test';
+         INSERT INTO fact_sources (company_id, fact_id, version_id, page, added_by) SELECT '${company}', '${id('FC', n)}', '${id('VR', from)}', 1, id FROM users WHERE email = 'demo@acme.test'; COMMIT`);
+  }
 
   const browser = await launch();
   const problems = [];
@@ -225,6 +234,27 @@ function document(n, { title, folder, type, dated = null, reference = null, page
   await pia.getByRole('heading', { name: 'No Document matches' }).waitFor();
   check(await pia.getByText('Did you mean').count() === 0, 'a closed word is not offered');
 
+  // A question about a Contact, answered from the Facts she can open (W14.18).
+  await box.fill('magkano ang renta ng Santos Bakery'); await pia.keyboard.press('Enter');
+  const facts = pia.getByRole('region', { name: 'Facts true today' });
+  await facts.waitFor();
+  check((await facts.getByRole('listitem').getByText(/^PHP/).allTextContents()).join() === 'PHP 45,000.00', 'the rent of today is found, and nothing of the board');
+  check(await facts.getByRole('link', { name: 'Meralco bill, March 2026' }).count() === 1 && await facts.getByText('Page 1 of v1').count() === 1, 'with the page that says it');
+  await accessible(pia, 'a Fact that was found');
+  await shot(pia, '5g-fact');
+  await pia.getByRole('button', { name: 'More filters' }).click();
+  await pia.getByRole('textbox', { name: 'Facts true on' }).fill('2020-05-01'); await pia.getByRole('button', { name: 'Apply filters' }).click();
+  const then = pia.getByRole('region', { name: 'Facts true on May 1, 2020' });
+  await then.getByText('PHP 30,000.00').waitFor();
+  check(await then.getByText('PHP 45,000.00').count() === 0, 'and that of another day');
+  await accessible(pia, 'the Facts of another day');
+  await shot(pia, '5h-fact-then');
+  await pia.getByRole('textbox', { name: 'Facts true on' }).fill('2019-05-01'); await pia.getByRole('button', { name: 'Apply filters' }).click();
+  await pia.getByText('No Fact of that day answers this.').waitFor();
+  await pia.getByRole('button', { name: 'Clear filters' }).click();
+  await facts.waitFor();
+  await pia.getByRole('button', { name: 'Fewer filters' }).click();
+
   // An amount that cannot be read is put right before anything is asked.
   await pia.getByRole('button', { name: 'More filters' }).click();
   await pia.getByLabel('Amount from').fill('much'); await pia.getByLabel('Amount from').press('Enter');
@@ -265,6 +295,10 @@ function document(n, { title, folder, type, dated = null, reference = null, page
   await accessible(pia, 'the filters on a phone');
   await shot(pia, '8-phone-filters');
 
+  await box.fill('renta ng Santos Bakery'); await pia.keyboard.press('Enter');
+  await facts.waitFor();
+  await noScroll(pia, 'a Fact, on a phone');
+  await shot(pia, '8b-phone-fact');
   await box.fill('meralko march'); await pia.keyboard.press('Enter');
   await pia.getByRole('button', { name: 'meralco march' }).waitFor();
   await noScroll(pia, 'a typing mistake, on a phone');

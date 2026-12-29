@@ -6,6 +6,7 @@ pub mod activity_chain;
 pub mod company_export;
 pub mod database_login;
 pub mod exit;
+pub mod facts;
 pub mod fixity;
 pub mod holds;
 pub mod notifications;
@@ -118,6 +119,12 @@ fn schedule(schedule: &mut Schedule) {
     // W15.2, D-241.
     schedule
         .command("webhooks:send")
+        .every_minute()
+        .without_overlapping()
+        .on_one_runner();
+    // What a new Fact means (W14.18, D-246).
+    schedule
+        .command("facts:read")
         .every_minute()
         .without_overlapping()
         .on_one_runner();

@@ -2863,6 +2863,7 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
                 (SELECT json_agg(w ORDER BY w.connection_id) FROM webhooks w WHERE w.company_id = {company}),
                 (SELECT json_agg(w ORDER BY w.id) FROM webhook_events w WHERE w.company_id = {company}),
                 (SELECT json_agg(p ORDER BY p.pack_id) FROM company_packs p WHERE p.company_id = {company}),
+                (SELECT json_agg(m ORDER BY m.fact_id) FROM fact_meanings m WHERE m.company_id = {company}),
                 (SELECT json_agg(p ORDER BY p.pack_id, p.kind, p.key) FROM pack_parts p WHERE p.company_id = {company})),
             'support', (SELECT json_agg(a ORDER BY a.id) FROM support_accesses a WHERE a.company_id = {company}),
             'support_folders', (SELECT json_agg(f ORDER BY f.access_id, f.folder_id) FROM support_access_folders f WHERE f.company_id = {company}),

@@ -2532,13 +2532,15 @@ Goal: AI help that stays opt-in and reviewed, Recordant Memory, and signing. All
 
 **Status:** In progress (cloud-1, D-246), before its stage · **Features:** F14.22 · **Decisions:** D-130, D-246 · **Depends on:** W14.19, RS-07
 
-**Scope:** PostgreSQL full-text search plus search by meaning (pgvector with a local embedding model chosen by RS-07, so no text leaves our servers), merged by rank, with the date filter inside each query.
+**Scope:** PostgreSQL full-text search plus search by meaning (a local model chosen by RS-07, so no text leaves our servers; no pgvector, D-246), in one list, with the day and the reader’s Folders inside the query; on the Search page, beside the Documents.
 
 **Acceptance criteria**
-- [ ] A Taglish question finds the right Fact in the evaluation set at the agreed rate.
-- [ ] Embedding runs on our servers (network test).
+- [x] A Taglish question finds the right Fact in the evaluation set at the agreed rate: of 105 questions in English, Filipino and both, 85 % bring it first and 98 % among the five shown; 80 % and 95 % were agreed (`our_questions_find_the_right_fact_at_the_agreed_rate`, with the real model).
+- [x] Embedding runs on our servers (network test): the container has no network at all (`it_reaches_nothing` in `tests/meaning.rs`).
 
-**Tests:** evaluation set; network test.
+**Tests:** evaluation set; network test (`tests/meaning.rs`, in a GitHub workflow of its own); `tests/fact_search.rs` for who finds what; `tests/browser/search-flow.cjs`.
+
+**Not done:** the server for it. On AWS the web server would need 4 GB of memory in place of 2, which is the owner’s to decide; until then search goes by words alone.
 
 #### W14.19 — Facts follow Folder access
 

@@ -43,7 +43,9 @@ as_server() { if [[ $EUID -eq 0 ]]; then runuser -u postgres -- "$@"; else "$@";
 server="$(mktemp -d)"
 if [[ $EUID -eq 0 ]]; then chown postgres "$server"; fi
 web=""
+meaning=""
 end() {
+  if [[ -n "$meaning" ]]; then kill "$meaning" 2>/dev/null || true; fi
   if [[ -n "$web" ]]; then kill "$web" 2>/dev/null || true; fi
   if [[ -n "${KEEP:-}" ]]; then echo "still running: postgres://admin@127.0.0.1:$port/large, in $server"; return; fi
   as_server "$bin/pg_ctl" -D "$server/data" -m immediate stop > /dev/null 2>&1 || true
@@ -101,6 +103,15 @@ ask large -c "VACUUM ANALYZE"
 ask large -c "CHECKPOINT"
 sync
 took "ok: $documents Documents are in, with their Versions, files, uploads and log"
+
+# What every Fact means, in numbers of the right size that say nothing (W14.18).
+export MEANING_SOCKET="$out/meaning.sock"
+python3 scripts/meaning-stand-in.py "$MEANING_SOCKET" > "$out/meaning.log" 2>&1 & meaning=$!
+for _ in $(seq 40); do [[ -S "$MEANING_SOCKET" ]] && break; sleep 0.25; done
+as_app large facts:read > "$out/facts.log" 2>&1 || { tail -5 "$out/facts.log" >&2; stop "the Facts were not read"; }
+[[ "$(ask large -c "SELECT count(*) FROM fact_meanings WHERE numbers IS NULL")" == 0 ]] || stop "some Facts were not read"
+ask large -c "VACUUM ANALYZE fact_meanings"
+took "ok: $(ask large -c "SELECT count(*) FROM fact_meanings") Facts are read for Search"
 
 # Before the plans are written: a real server never does that (W4.7).
 as_app large db:check-login > /dev/null || stop "the app is not using its own login, or the database's log keeps what people type"

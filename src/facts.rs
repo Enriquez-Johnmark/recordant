@@ -302,6 +302,12 @@ pub struct Fact {
 }
 
 impl Fact {
+    /// What it is about, as whoever merged two has it.
+    #[must_use]
+    pub const fn is_about(&self) -> (To, Ulid) {
+        (self.about.to, self.about.id)
+    }
+
     fn of(row: &FactRow) -> laravel::Result<Self> {
         let to = if row.to == "contact" {
             To::Contact
@@ -1207,6 +1213,19 @@ pub async fn retract(company: Ulid, actor: i64, document: Ulid, id: Ulid) -> lar
     .await
 }
 
+/// Those of `whose` that the person of `gate` can read, held now.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn these(
+    tx: &mut Transaction<'_>,
+    gate: &Gate,
+    whose: Whose<'_>,
+) -> laravel::Result<Vec<Fact>> {
+    facts(&gate.facts(tx, whose, None, false, ONE_MORE).await?)
+}
+
 /// The Facts whose words name a person, or that are about one of
 /// `contacts`, as far as an admin can read them, held or not (W11.4), up to
 /// `most`, and whether there are more.
@@ -1242,7 +1261,8 @@ pub async fn erase(
     id: Ulid,
 ) -> laravel::Result<()> {
     access::within(company, reader.user, async |tx, gate| {
-        let found = gate.facts(tx, Whose::One(id), None, true, 1).await?;
+        let one = id.to_string();
+        let found = gate.facts(tx, Whose::These(&one), None, true, 1).await?;
         if found.is_empty() {
             laravel::abort!(404)
         }

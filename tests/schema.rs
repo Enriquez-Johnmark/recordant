@@ -335,6 +335,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("documents", "INSERT,SELECT,UPDATE"),
         // A Fact is written through the columns below and closed once; its
         // words go with its sources (W14.12, D-222).
+        // Made from the Facts for Search, and made again (W14.18, D-246).
+        ("fact_meanings", "DELETE,SELECT"),
         ("fact_sources", "SELECT"),
         ("facts", "SELECT"),
         ("failed_jobs", rw),
@@ -485,6 +487,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // Permanent delete from Trash (W2.10, D-155).
         "recordant_purge documents: DELETE,SELECT".to_owned(),
         // The words of a Fact go with its last source (W14.12).
+        "recordant_purge fact_meanings: DELETE,SELECT".to_owned(),
         "recordant_purge fact_sources: DELETE,SELECT".to_owned(),
         "recordant_purge facts: DELETE,SELECT".to_owned(),
         // A company that left (W7.3, D-200).
@@ -707,6 +710,26 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             // Emptied, never rewritten.
             "UPDATE facts: amount_value,currency,date_value,emptied_at,name,number_value,source_page,source_version_id,text_value,unit",
             "UPDATE facts: closed_as,closed_by,held_until,replaced_by",
+        ]
+    );
+
+    // What the model made of a Fact is put beside it, never which Fact it is
+    // of; our staff's count reads whose it is, and none of it (W14.18, D-246).
+    let meaning_columns = strings(
+        "SELECT grantee || ' ' || privilege_type || ': ' || string_agg(column_name, ',' ORDER BY column_name) AS v
+         FROM information_schema.column_privileges
+         WHERE table_name = 'fact_meanings' AND grantee LIKE 'recordant\\_%'
+           AND (privilege_type IN ('INSERT', 'UPDATE') OR grantee NOT IN ('recordant_app', 'recordant_purge'))
+         GROUP BY grantee, privilege_type ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(
+        meaning_columns,
+        [
+            "recordant_app INSERT: company_id,fact_id,record_words",
+            "recordant_app UPDATE: model,numbers,record_words,since",
+            "recordant_console SELECT: company_id,model",
+            "recordant_purge UPDATE: model,numbers,record_words,since",
         ]
     );
 
@@ -1127,6 +1150,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "document_types.preset_key: INSERT",
             "document_types.usually_expires: INSERT",
             "document_types.usually_on_paper: INSERT",
+            // Whether a company has Facts to read, and nothing of them (W14.18).
+            "fact_meanings.company_id: SELECT",
+            "fact_meanings.model: SELECT",
             "folder_grants.company_id: INSERT",
             "folder_grants.folder_id: INSERT",
             "folder_grants.id: INSERT",
@@ -1257,6 +1283,8 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "chain_new_entries()",
             // Ids of companies alone (W10.5).
             "companies_to_notify(text)",
+            // And where Facts wait to be read for Search (W14.18).
+            "companies_with_facts_to_read(text)",
             // And where something waits to be told to software (W15.2).
             "companies_with_webhooks_due()",
             // Whose a key is, and nothing for one that does not work (W15.1).
@@ -1303,6 +1331,9 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "erase_details(character varying[])",
             "erase_fact(character varying)",
             "erasure_is_held(text,character varying[])",
+            // How a Fact reads as one line, which is what Search looks in
+            // (W14.18, D-246).
+            "fact_in_words(facts,text)",
             "file_is_sound(character varying,character varying)",
             "folder_access(bigint)",
             // Why someone can open a Folder, and who can (W2.9, D-154).

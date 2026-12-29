@@ -7,6 +7,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { SlidersHorizontal } from 'lucide-react';
 import { type FormEvent, type RefObject, useId, useRef, useState } from 'react';
 import { ContactPicker } from '@/components/contact-picker';
+import { FactSaid } from '@/components/fact-said';
 import { Field, wrong } from '@/components/form-field';
 import { useProjectWord } from '@/components/project-parts';
 import { ListPages } from '@/components/record-list';
@@ -19,9 +20,10 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { CURRENCIES } from '@/lib/document-types';
+import { type Fact, factsUrl } from '@/lib/facts';
 import { standing } from '@/lib/folder-list';
 import { type FoundProject, projectChoices } from '@/lib/links';
-import { alsoLine, type Answer, type Choice, choiceLabel, detailsLine, formOf, inUse, placeOf, problemsOf, type Result, resultLine, type SearchForm, type Snippet, SORTS, STATUSES, toSend, withoutFilters } from '@/lib/search';
+import { alsoLine, type Answer, type Choice, choiceLabel, detailsLine, factsTitle, type FoundFacts, formOf, inUse, placeOf, problemsOf, type Result, resultLine, type SearchForm, type Snippet, SORTS, STATUSES, toSend, withoutFilters } from '@/lib/search';
 
 /** A Select cannot hold an empty value, so "any" stands for none. */
 const ANY = 'any';
@@ -29,6 +31,8 @@ const ANY = 'any';
 type Props = {
     /** None until something was searched for. */
     answer: Answer | null;
+    /** The Facts that were found with it; null when none were looked for. */
+    facts: FoundFacts | null;
     /** What the filters offer until then. */
     types: Choice[];
     folders: Choice[];
@@ -42,6 +46,7 @@ type Props = {
 
 export default function Search(props: Props) {
     const { answer } = props;
+    const { one } = useProjectWord();
     const [form, setForm] = useState<SearchForm>(() => formOf(answer?.asked ?? null));
     const [applied, setApplied] = useState(answer);
     /** Counts the answers, so that the boxes that keep what is typed start again. */
@@ -76,6 +81,10 @@ export default function Search(props: Props) {
         search(form);
     }
 
+    const found = <FoundFactsList title={factsTitle(props.facts, answer?.asked)} facts={props.facts?.facts ?? []} />;
+    // One that may be what was asked for comes first; a day that was asked for has its answer there too.
+    const above = props.facts?.sure || answer?.total === 0 || Boolean(answer?.asked.true_on);
+
     const toResults = () => {
         summary.current?.focus();
         summary.current?.scrollIntoView({ block: 'center' });
@@ -86,7 +95,7 @@ export default function Search(props: Props) {
             <Head title="Search" />
             <header>
                 <h1 className="text-2xl font-semibold tracking-tight">Search</h1>
-                <p className="mt-1 max-w-prose text-sm text-muted-foreground">Find Documents by their details, or by the words in their files.</p>
+                <p className="mt-1 max-w-prose text-sm text-muted-foreground">Find Documents by their details or the words in their files, and what they say of a Contact or a {one}.</p>
             </header>
 
             <search className="mt-8 block"><form onSubmit={submit} noValidate aria-busy={busy} className="grid items-start gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
@@ -97,7 +106,7 @@ export default function Search(props: Props) {
                         <Button type="submit" className="h-11 px-5">Search</Button>
                     </div>
                     <p id="search-tip" className="mt-2 text-xs text-muted-foreground">
-                        Every word must be there. A TIN or invoice number is found with or without its dashes, and “words in quotes” only side by side.
+                        A Document must have every word. A TIN or invoice number is found with or without its dashes, and “words in quotes” only side by side.
                     </p>
                     {props.history && (
                         <div className="mt-4 flex items-start gap-2.5">
@@ -117,11 +126,15 @@ export default function Search(props: Props) {
 
                 <Filters {...props} round={answers} form={form} problems={problems} onChange={setForm} onChoose={search} onClear={() => search(withoutFilters(form), toResults)} />
                 {answer ? (
-                    <Results answer={answer} perPage={props.per_page} summary={summary} leftOut={props.history && !answer.asked.history}
-                        onSort={(sort) => search({ ...formOf(answer.asked), sort })}
-                        onPage={(page) => search({ ...formOf(answer.asked), page: String(page) }, toResults)}
-                        onMeant={(text) => search({ ...formOf(answer.asked), text }, toResults)}
-                        onAsTyped={() => search({ ...formOf(answer.asked), type: '' }, toResults)} />
+                    <div className="grid min-w-0 gap-6">
+                        {above && found}
+                        <Results answer={answer} perPage={props.per_page} summary={summary} leftOut={props.history && !answer.asked.history}
+                            onSort={(sort) => search({ ...formOf(answer.asked), sort })}
+                            onPage={(page) => search({ ...formOf(answer.asked), page: String(page) }, toResults)}
+                            onMeant={(text) => search({ ...formOf(answer.asked), text }, toResults)}
+                            onAsTyped={() => search({ ...formOf(answer.asked), type: '' }, toResults)} />
+                        {!above && found}
+                    </div>
                 ) : <Start />}
             </form></search>
         </CompanyLayout>
@@ -129,6 +142,7 @@ export default function Search(props: Props) {
 }
 
 function Start() {
+    const { one } = useProjectWord();
     return (
         <section aria-labelledby="start-title" className="min-w-0 rounded-lg border bg-card p-5 sm:p-6">
             <h2 id="start-title" className="text-base font-semibold">What you can search for</h2>
@@ -136,6 +150,7 @@ function Start() {
                 <li>A word from the title, or any other detail: a reference, an amount, who keeps the paper.</li>
                 <li>Words in the file itself, also in a scan or a photo once it was read, a few minutes after it arrives.</li>
                 <li>A Document type by a short name for it, such as OR or 2307.</li>
+                <li>A question about a Contact or a {one}, such as “when does the lease of Santos Bakery end”, in English or Filipino. It is answered from the Facts recorded of it.</li>
             </ul>
             <p className="mt-4 max-w-prose text-sm text-muted-foreground">Results show only what you can open.</p>
         </section>
@@ -213,12 +228,40 @@ function Filters({ answer, types, folders, contact, project, round, form, proble
                         {amount('amount_to', 'Amount to')}
                     </div>
                     <Choose id={`${id}-currency`} label="Currency" any="Default (PHP)" value={form.currency} options={CURRENCIES.map((each) => ({ value: each, label: each }))} onChange={(currency) => onChange({ ...form, currency })} />
+                    <Field id={`${id}-true-on`} label="Facts true on" error={undefined} hint="Today, unless you choose a day.">
+                        <Input id={`${id}-true-on`} type="date" min="1900-01-01" max="2100-12-31" className="bg-card" value={form.true_on} {...wrong(`${id}-true-on`, undefined, true)} onChange={(event) => onChange({ ...form, true_on: event.target.value })} />
+                    </Field>
                 </div>
                 <div className="flex flex-wrap gap-2">
                     <Button type="submit" variant="outline">Apply filters</Button>
                     {used.all > 0 && <Button type="button" variant="ghost" onClick={onClear}>Clear filters</Button>}
                 </div>
             </div>
+        </section>
+    );
+}
+
+/** Facts that may answer it. Nothing says that one could not be shown. */
+function FoundFactsList({ title, facts }: { title: string | null; facts: Fact[] }) {
+    if (!title) return null;
+    return (
+        <section aria-labelledby="facts-title" className="min-w-0 rounded-lg border bg-card">
+            <h2 id="facts-title" className="px-5 py-3 text-base font-semibold sm:px-6">{title}</h2>
+            {facts.length === 0
+                ? <p className="border-t px-5 py-4 text-sm text-muted-foreground sm:px-6">No Fact of that day answers this. Try another day, or fewer words.</p>
+                : (
+                    <ul className="divide-y border-t">
+                        {facts.map((fact) => (
+                            <li key={fact.id} className="grid gap-x-6 gap-y-2 px-5 py-4 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:px-6">
+                                <div className="min-w-0 text-sm">
+                                    <h3 className="break-words">{fact.name}</h3>
+                                    <Link href={factsUrl(fact.about)} className="rounded-sm break-words text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{fact.about.name}</Link>
+                                </div>
+                                <FactSaid fact={fact} main />
+                            </li>
+                        ))}
+                    </ul>
+                )}
         </section>
     );
 }

@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { alsoLine, type Answer, type Asked, choiceLabel, detailsLine, formOf, inUse, NOTHING, placeOf, problemsOf, resultLine, toSend, withoutFilters, stepped, suggestedLine } from './search.ts';
+import type { Fact } from './facts.ts';
+import { alsoLine, type Answer, type Asked, choiceLabel, detailsLine, factsTitle, formOf, inUse, NOTHING, placeOf, problemsOf, resultLine, toSend, withoutFilters, stepped, suggestedLine } from './search.ts';
 
 const asked: Asked = {
     text: 'OR Meralco', as_typed: false, history: false, type: 'receipts', folder: null, contact: null, project: null, dated_from: null, dated_to: null,
-    currency: null, amount_from: null, amount_to: null, status: null, sort: null, page: 2,
+    currency: null, amount_from: null, amount_to: null, status: null, sort: null, page: 2, true_on: null,
 };
 const answer: Answer = { asked, read_as: { text: 'OR', type_name: 'Payment Receipt' }, also: [], meant: null, documents: [], total: 0, types: [], folders: [] };
 const form = formOf(asked);
@@ -34,6 +35,19 @@ test('a type that a word was read as goes with the word', () => {
     assert.equal(toSend({ ...formOf(typed.asked), folder: 'one' }, typed).as_typed, 'yes');
     assert.equal(toSend({ ...formOf(typed.asked), text: 'SI' }, typed).as_typed, '');
     assert.deepEqual(toSend(form, null), form);
+});
+
+test('Facts are shown with their day, and none only where a day was asked for', () => {
+    const found = { on: '2026-12-29', sure: true, facts: [{} as Fact] };
+    const none = { ...found, facts: [] };
+    const onADay = { ...asked, true_on: '2026-12-29' };
+    assert.equal(factsTitle(found, asked), 'Facts true today');
+    assert.equal(factsTitle(found, onADay), 'Facts true on Dec 29, 2026');
+    assert.equal(factsTitle(none, onADay), 'Facts true on Dec 29, 2026');
+    assert.equal(factsTitle(none, asked), null);
+    assert.equal(factsTitle(null, onADay), null);
+    assert.equal(formOf(onADay).true_on, '2026-12-29');
+    assert.deepEqual(inUse({ ...NOTHING, true_on: '2026-12-29' }), { all: 1, further: 1 });
 });
 
 test('filters are counted and cleared, the words and the order kept', () => {
