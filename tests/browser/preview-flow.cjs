@@ -168,8 +168,14 @@ boto3.client("s3", endpoint_url="http://127.0.0.1:9000", region_name="us-east-1"
   await text.waitFor({ timeout: 60000 });
   check((await text.inputValue()).includes('Month 60,"35,000.00",Peñaflor Trading'), 'a CSV shows as its text');
   await pictured(jose, `${dir}/3-text.png`);
-  await reach(jose, text, 'the text'); await jose.keyboard.press('PageDown');
-  await jose.waitForFunction(() => document.activeElement.scrollTop > 0); check(true, 'and scrolls by keyboard');
+  await reach(jose, text, 'the text');
+  // Not every browser scrolls such a box with the same key.
+  let with_key = null;
+  for (const key of ['PageDown', 'Space', 'End', 'Control+End', ...Array(40).fill('ArrowDown')]) {
+    await jose.keyboard.press(key); await jose.waitForTimeout(100);
+    if (await jose.evaluate(() => document.activeElement.scrollTop > 0)) { with_key = key; break; }
+  }
+  check(with_key !== null, `and scrolls by keyboard, with ${with_key}`);
   await upload(file('plan.pdf', pdf('plan')));
   made(3, [], '', 'unreadable');
   await jose.getByRole('button', { name: 'Preview v3' }).click();
