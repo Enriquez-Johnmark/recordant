@@ -723,6 +723,61 @@ async fn switching_a_pack_off_deletes_only_what_nothing_uses(
     Ok(())
 }
 
+/// The admin is told how many went and how many stayed, and nothing of why.
+#[laravel::test]
+async fn switching_off_says_how_many_went(app: Application) -> laravel::Result<()> {
+    let firm = firm().await?;
+    let a = firm.company();
+    let said = async |types: &[&str], folders: &[&str], used: bool| -> laravel::Result<String> {
+        take(
+            &app,
+            &firm,
+            json!({ "number": 1, "types": types, "folders": folders }),
+        )
+        .await
+        .assert_redirect();
+        if used {
+            let paper = type_called(a, "Working Paper").await?;
+            fixtures::checklist(a, "Client", To::Contact, &[paper], firm.maria().id).await?;
+        }
+        let off = app
+            .delete(format!("/packs/{}", firm.pack))
+            .acting_as(firm.maria())
+            .with_session(in_a(&firm.office))
+            .await;
+        off.assert_redirect_to("/packs");
+        let page = app
+            .get("/packs")
+            .acting_as(firm.maria())
+            .with_cookies_from(&off)
+            .await;
+        let text = page.text();
+        let from = text.find("is switched off. ").expect("said") + 17;
+        let to = text[from..]
+            .find("&quot;")
+            .or_else(|| text[from..].find('"'));
+        Ok(text[from..from + to.expect("its end")].to_owned())
+    };
+    assert_eq!(
+        said(&["engagement_letter", "working_paper"], &["clients"], false).await?,
+        "2 Document types were deleted."
+    );
+    assert_eq!(
+        said(&["working_paper"], &[], false).await?,
+        "1 Document type was deleted."
+    );
+    // Folders stay, and one that is there cannot be added again.
+    assert_eq!(
+        said(&[], &["letters"], false).await?,
+        "No Document type was deleted."
+    );
+    assert_eq!(
+        said(&["working_paper"], &[], true).await?,
+        "No Document type was deleted. 1 is in use and stays."
+    );
+    Ok(())
+}
+
 #[laravel::test]
 async fn a_withdrawn_pack_stays_with_whoever_has_it(app: Application) -> laravel::Result<()> {
     let firm = firm().await?;
