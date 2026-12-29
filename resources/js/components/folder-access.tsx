@@ -13,7 +13,9 @@ import { FolderKey, FolderPlus, UserRound, Users } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { FieldError } from '@/components/field-error';
 import { InPlace } from '@/components/in-place';
+import { OutsideList } from '@/components/outside-access';
 import { useReentry } from '@/components/reentry-dialog';
+import type { OutsideAccess } from '@/lib/portal';
 import { type Everyone, EveryoneList, WhyCanIOpen } from '@/components/who-can-open';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -34,7 +36,7 @@ import {
 type Grant = { id: string; grantee: string; kind: 'role' | 'person'; name: string; email: string | null; deactivated: boolean; level: Level };
 type Role = { id: string; name: string };
 type Person = { id: number; name: string; email: string };
-export type AccessPanel = { list_id: string; list_name: string; grants: Grant[]; roles: Role[]; people: Person[]; everyone: Everyone };
+export type AccessPanel = { list_id: string; list_name: string; grants: Grant[]; roles: Role[]; people: Person[]; everyone: Everyone; /** Those outside, once the company has any (W12.2). */ outside: OutsideAccess | null };
 /** A Confidential folder a company admin cannot open: its name and list only. */
 export type ClosedFolder = { id: string; name: string; grants: Grant[] };
 
@@ -248,6 +250,7 @@ function WhoCanOpen({ folder, folders, access }: { folder: TreeRow; folders: See
                 <h4 id="everyone-title" className="text-sm font-semibold">Everyone who can open it</h4>
                 <EveryoneList everyone={access.everyone} />
             </section>
+            {access.outside && <OutsideList folder={folder.id} access={access.outside} editable={ownList && !folder.confidential} />}
             <RestrictedSwitch folder={folder} folders={folders} access={access} />
             <ConfidentialSwitch folder={folder} />
         </section>

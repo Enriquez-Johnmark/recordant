@@ -1036,7 +1036,11 @@ async fn seen(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<Vec<S
                  FROM fixity_checks f
                  WHERE f.company_id = v.company_id AND f.version_id = v.id) AS checked_at,
                 file_is_sound(v.company_id, v.id) AS sound,
-                s.unapproved AND s.state = 'official' AS unapproved, v.channel, v.sent_from,
+                s.unapproved AND s.state = 'official' AS unapproved, v.channel,
+                CASE WHEN v.channel = 'portal'
+                         THEN (SELECT w.name || ' (' || w.email || ')' FROM outside_people w
+                               WHERE w.company_id = v.company_id AND w.id = v.sent_from)
+                         ELSE v.sent_from END AS sent_from,
                 (SELECT p.pages FROM uploads pu
                  JOIN scan_parts p ON p.company_id = pu.company_id AND p.upload_id = pu.id
                  WHERE pu.company_id = v.company_id AND pu.document_id = v.document_id

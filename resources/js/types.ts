@@ -36,7 +36,7 @@ export type SharedProps = {
     /** Whether pages can be read in Filipino (W15.9). */
     filipino: boolean;
     name: string;
-    auth: { user: User | null; can: Abilities; company: Working | null };
+    auth: { user: User | null; can: Abilities; company: Working | null; /** They have the client portal of a company they don't work in (W12.2). */ portal: boolean };
 };
 
 export type InboxItem = {
@@ -57,6 +57,8 @@ export type InboxItem = {
     signature: Signature;
     /** The Contact or Project whose page it was sent from, while a Link to it can be made. */
     sent_to: string | null;
+    /** What someone outside the company sent it for (W12.2, D-250). */
+    answers: { from: string; type_id: string | null; to: 'contact' | 'project'; record: string | null; name: string | null } | null;
     /** The same file elsewhere, as far as the person may know of it. */
     same: SameFile[];
     /** Search will miss words of it (W9.4). */

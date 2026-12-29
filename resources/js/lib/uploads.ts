@@ -67,7 +67,7 @@ function change(key: string, changes: Partial<Upload>): void {
 export function startUpload(file: File, home: string, to: Destination | null = null): string {
     const headers = companyHeaders();
     const company = headers[COMPANY_HEADER] ?? null;
-    const key = [company, home, file.name, file.size, file.lastModified, ...Object.values(to?.more ?? {})].join(':');
+    const key = [company, home, to?.url, file.name, file.size, file.lastModified, ...Object.values(to?.more ?? {})].join(':');
     const before = uploads.find((upload) => upload.key === key);
     if (before && isActive(before)) return key;
     jobs.set(key, { file, to, company: headers, stop: new AbortController() });

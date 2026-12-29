@@ -223,6 +223,9 @@ function Records({ found }: { found: Found }) {
             <Group title="Members" show={found.members.length > 0}>
                 {found.members.map((one) => <Item key={one.id} href={`/activity?person=${one.id}`} name={one.name} details={[one.email, 'Their own activity is on the Activity page']} />)}
             </Group>
+            <Group title="Outside the company" show={found.outside.length > 0}>
+                {found.outside.map((one) => <Item key={one.id} href="/people/outside" name={one.name} details={[one.email, 'In your client portal, now or before']} />)}
+            </Group>
         </>
     );
 }

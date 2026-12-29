@@ -15,7 +15,8 @@ import { formatTime } from '@/lib/format';
 type Invitation = {
     company: string;
     inviter: string | null;
-    role: string;
+    /** None for a client portal, which is no part of the company (W12.2). */
+    role: string | null;
     email: string;
     name: string;
     expires_at: string;
@@ -32,7 +33,7 @@ type Props = {
 
 function invitedBy(invitation: Invitation) {
     const who = invitation.inviter ?? 'An admin';
-    return `${who} invited you to join as ${invitation.role}.`;
+    return invitation.role ? `${who} invited you to join as ${invitation.role}.` : `${who} invited you to the client portal.`;
 }
 
 export default function Show({ invitation, offer, signed_in_as, gone }: Props) {
@@ -53,9 +54,10 @@ export default function Show({ invitation, offer, signed_in_as, gone }: Props) {
         );
     }
 
+    const title = invitation.role ? `Join ${invitation.company}` : `Client portal of ${invitation.company}`;
     return (
-        <AuthLayout title={`Join ${invitation.company}`} description={invitedBy(invitation)}>
-            <Head title={`Join ${invitation.company}`} />
+        <AuthLayout title={title} description={invitedBy(invitation)}>
+            <Head title={title} />
             {offer === 'new' && <NewPerson link={link} invitation={invitation} />}
             {offer === 'sign_in' && (
                 <div className="grid gap-4 text-sm">

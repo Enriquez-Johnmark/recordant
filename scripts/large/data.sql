@@ -383,6 +383,22 @@ FROM (SELECT s.company_id, s.version_id, row_number() OVER (ORDER BY s.document_
         AND (s.document_id = pg_temp.made('DC', 1000000020) OR s.document_id IN (SELECT pg_temp.made('DC', 1000000000 + n * 5) FROM generate_series(1, :documents / 5) n))) made;
 INSERT INTO share_link_openings (company_id, link_id, visitor, bucket, opened_at)
 SELECT company_id, id, pg_temp.made('SV', n), to_timestamp(1798000200 + n * 600), to_timestamp(1798000200 + n * 600 + 90) FROM share_links, generate_series(1, 5) n;
+-- 200 people outside, the most there may be, each with 20 Folders opened to them and three things asked. The first
+-- signs in, has a Folder of thousands of Documents, and sent 2,000 files (W12.2).
+INSERT INTO users (name, email, password, email_verified_at, created_at, updated_at)
+SELECT 'Outside ' || n, 'outside' || n || '@client.test', :'password_hash', now(), now(), now() FROM generate_series(1, 200) n ORDER BY n;
+INSERT INTO outside_people (company_id, id, email, name, invited_by, sent_at, expires_at, accepted_at, user_id)
+SELECT pg_temp.made('CM', 1), pg_temp.made('XP', n), u.email, u.name, 1, now() - interval '2 days', now() + interval '5 days', now() - interval '1 day', u.id
+FROM generate_series(1, 200) n JOIN users u ON u.email = 'outside' || n || '@client.test';
+INSERT INTO outside_folders (company_id, folder_id, person_id, downloads, opened_by)
+SELECT p.company_id, f.id, p.id, true, 1 FROM outside_people p
+JOIN LATERAL (SELECT id FROM folders WHERE company_id = p.company_id AND acl_folder_id = id AND NOT confidential
+              ORDER BY id <> pg_temp.made('FD', 1000000001), hashtext(id || p.id) LIMIT 20) f ON true;
+INSERT INTO document_requests (company_id, id, contact_id, document_type_id, needed, asked_outside, asked_by, asked_at)
+SELECT p.company_id, new_ulid(), pg_temp.made('CN', 1000000000 + n), (SELECT min(id) FROM document_types t WHERE t.company_id = p.company_id), 'The permit, page ' || n, p.id, 2, now()
+FROM outside_people p, generate_series(1, 3) n;
+UPDATE uploads SET channel = 'portal', sent_from = pg_temp.made('XP', 1)
+WHERE company_id = pg_temp.made('CM', 1) AND id IN (SELECT pg_temp.made('VP', 1000000000 + n * 7) FROM generate_series(1, 2000) n);
 INSERT INTO security_log (id, occurred_at, event, actor_id, company_id, ip, device)
 SELECT pg_temp.made('SG', n), now() - n * interval '5 minutes', 'login.succeeded', 1 + mod(n, 20), pg_temp.made('CM', 1), '203.0.113.7', 'Chrome on Windows'
 FROM generate_series(1, :documents) n;

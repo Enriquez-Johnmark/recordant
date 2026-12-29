@@ -58,6 +58,7 @@ pub mod passkeys;
 pub mod passwords;
 pub mod pdfa;
 pub mod personal_data;
+pub mod portal;
 pub mod previews;
 pub mod production;
 pub mod projects;

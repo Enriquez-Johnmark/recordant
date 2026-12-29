@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { erasable, type Found, foundLine, type FoundEntry, moreLine, reportRefusal } from './personal-data.ts';
 
-const nothing: Found = { documents: [], trash: [], contacts: [], projects: [], folders: [], members: [], facts: [], comments: [], requests: [], holds: [], kept_longer: [], share_links: [], entries: [], more_documents: false, more_facts: false, more_comments: false, more_entries: false };
+const nothing: Found = { documents: [], trash: [], contacts: [], projects: [], folders: [], members: [], facts: [], comments: [], requests: [], holds: [], kept_longer: [], share_links: [], outside: [], entries: [], more_documents: false, more_facts: false, more_comments: false, more_entries: false };
 const some = (length: number) => Array.from({ length }, () => ({}));
 const matters = { one: 'Matter', many: 'Matters' };
 const entry = (id: string, can: boolean) => ({ id, erasable: can }) as FoundEntry;
@@ -12,6 +12,7 @@ test('what was found is said in one line, in the company’s own words', () => {
     assert.equal(foundLine({ ...nothing, entries: [entry('a', true)] }, matters), 'Found 1 log entry.');
     const found = { ...nothing, contacts: some(2), projects: some(1), facts: some(1), entries: some(1200) } as unknown as Found;
     assert.equal(foundLine(found, matters), 'Found 2 Contacts, 1 Matter, 1 Fact and 1,200 log entries.');
+    assert.equal(foundLine({ ...nothing, outside: [{ id: 'P', name: 'Nina', email: 'nina@client.test' }] }, matters), 'Found 1 person outside the company.');
 });
 
 test('a list that was cut off says so', () => {

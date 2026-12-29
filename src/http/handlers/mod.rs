@@ -35,6 +35,7 @@ pub mod passkeys;
 pub mod passwords;
 pub mod people;
 pub mod personal_data;
+pub mod portal;
 pub mod projects;
 pub mod reentry;
 pub mod relations;

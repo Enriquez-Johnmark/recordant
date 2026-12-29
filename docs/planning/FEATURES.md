@@ -270,8 +270,8 @@ Everything Recordant will do, from the first line of code to the final product, 
 | ID | Feature | Details | From |
 |---|---|---|---|
 | F12.1 | Share links | One Official Version for someone without an account: until a day, 90 at most, with a password if wanted, to look at or also to download, ended at any time, every opening in the Activity log. Off until an admin says who may share | D-014, D-248 |
-| F12.2 | Client portal | External users see the Folders shared with them | D-014, D-022 |
-| F12.3 | Requests through the portal | External users answer document requests (F10.3) by uploading; uploads go through the full pipeline | D-022 |
+| F12.2 | Client portal | People outside a company, invited by its admin, sign in to a portal with the Official Versions in the Folders opened to them, to look at or also to download | D-014, D-022, D-250 |
+| F12.3 | Requests through the portal | External users answer document requests (F10.3) by uploading; uploads go through the full pipeline and wait in the Inbox of whoever asked | D-022, D-250 |
 | F12.4 | Guest upload links | A one-time upload link for someone without an account | **New** |
 
 ## Stage 13 — Industry packs

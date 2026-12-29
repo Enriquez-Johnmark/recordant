@@ -76,8 +76,10 @@ export function asker(company: Record<string, string>, signal: AbortSignal | nul
     };
 }
 
-/** Where a file goes: the address that starts the upload, and what it is told besides the file. */
-export type Destination = { url: string; more?: Record<string, string> };
+/** Where a file goes: the address that starts the upload, what it is told besides the file, and where the upload is then found, when not at /uploads (W12.2). */
+export type Destination = { url: string; more?: Record<string, string>; base?: string };
+
+const baseOf = (to: Destination | null) => to?.base ?? '/uploads';
 
 /** The same file sent to the Inbox and to a Document are two uploads, and so are two choices for a Contact. */
 function fingerprint(file: File, to: Destination | null) {
@@ -125,7 +127,7 @@ export async function cancelUpload(file: File, to: Destination | null, company: 
     const id = localStorage.getItem(key);
     localStorage.removeItem(key);
     // Without an answer it goes by itself, after 7 days (D-188).
-    if (id) await asker(company, null)('DELETE', `/uploads/${id}`).catch(() => {});
+    if (id) await asker(company, null)('DELETE', `${baseOf(to)}/${id}`).catch(() => {});
 }
 
 /**
@@ -142,7 +144,7 @@ export async function uploadFile(file: File, onProgress: (progress: UploadProgre
     const saved = localStorage.getItem(key);
     if (saved) {
         try {
-            state = await api<UploadState>('GET', `/uploads/${saved}`);
+            state = await api<UploadState>('GET', `${baseOf(to)}/${saved}`);
             resumed = state.status === 'uploading';
             if (!resumed) {
                 localStorage.removeItem(key);
@@ -185,7 +187,7 @@ export async function uploadFile(file: File, onProgress: (progress: UploadProgre
     // oxlint-disable-next-line no-unmodified-loop-condition -- `failure` is set by the workers awaited inside the loop.
     for (let i = 0; i < todo.length && !failure; i += SIGN_BATCH) {
         const batch = todo.slice(i, i + SIGN_BATCH);
-        const { parts } = await api<{ parts: { part: number; url: string }[] }>('POST', `/uploads/${id}/parts`, { parts: batch });
+        const { parts } = await api<{ parts: { part: number; url: string }[] }>('POST', `${baseOf(to)}/${id}/parts`, { parts: batch });
         const queue = [...parts];
         const worker = async () => {
             for (let next = queue.shift(); next && !failure; next = queue.shift()) {
@@ -209,7 +211,7 @@ export async function uploadFile(file: File, onProgress: (progress: UploadProgre
     }
     if (failure) throw failure;
 
-    await api('POST', `/uploads/${id}/complete`, {});
+    await api('POST', `${baseOf(to)}/${id}/complete`, {});
     localStorage.removeItem(key);
     return id;
 }

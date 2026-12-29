@@ -1,0 +1,10 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>{{ company }} opened documents to you</h1>
+    <p>Hello {{ name }},</p>
+    <p>The client portal of {{ company }} has a new folder for you. This email doesn't say which.</p>
+
+    {{ mail.button("Open the client portal", url) }}
+{% endblock %}

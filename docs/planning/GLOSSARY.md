@@ -321,6 +321,18 @@ _Avoid_: Public link, guest link, access link, token (on screens)
 Stop it for good, at once. It then opens nothing, like one that expired or never was.
 _Avoid_: Revoke, delete, disable
 
+**Someone outside** (the company):
+A client or other person a company admin invited to its client portal. They are no member: they have no role, open only the Folders opened to them, and send only what they are asked for (W12.2, D-250).
+_Avoid_: External user, guest, client user, portal user (on screens)
+
+**Client portal**:
+The pages someone outside a company sees after signing in: the Folders opened to them, with Official Versions alone, and what the company asks them for (W12.2, D-250).
+_Avoid_: Extranet, guest area, customer portal
+
+**Open to someone outside** (a Folder):
+Let someone outside see the Official Versions in a Folder and in the Folders inside that follow its list, to look at or also to download. Never a Confidential folder.
+_Avoid_: Share a Folder, publish
+
 **Usual Fact**:
 A Fact that Documents of one type usually say, on a list a company admin keeps: a lease says a monthly rent, an owner and a tenant. It helps people record Facts under the same names, and requires nothing (D-224).
 _Avoid_: Fact template, required Fact

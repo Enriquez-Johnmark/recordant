@@ -833,6 +833,9 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
     let connection = fixtures::connection(a, maria, "read").await?;
     fixtures::webhook(a, connection).await?;
     let shared = fixtures::share_link(a, version, "Atty. Reyes", maria).await?;
+    let client = fixtures::user("Nina Uy", "nina@client.test").await?;
+    let client = fixtures::outside(a, &client, maria).await?;
+    fixtures::open_outside(a, office.contracts, client, (true, maria)).await?;
     db::query!(
         "INSERT INTO share_link_openings (company_id, link_id, visitor, bucket, opened_at)
          VALUES ({a}, {shared}, {shared}, '2026-12-29T02:10:00Z', '2026-12-29T02:12:30Z')"

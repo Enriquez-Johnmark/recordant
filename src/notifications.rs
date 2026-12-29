@@ -195,7 +195,11 @@ pub(crate) async fn tell(
         Event::DocumentRequested {
             request, asked_of, ..
         } => {
-            return tell_of_request(tx, company, actor, Kind::Requested, *request, *asked_of).await;
+            // Someone outside is told by email, by whoever asks.
+            let Some(member) = asked_of.member() else {
+                return Ok(());
+            };
+            return tell_of_request(tx, company, actor, Kind::Requested, *request, member).await;
         }
         Event::RequestFilled {
             request, asked_by, ..

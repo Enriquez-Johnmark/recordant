@@ -2571,6 +2571,106 @@ pub async fn folders(
     Ok(seen)
 }
 
+/// A Document in the client portal (W12.2, D-250): its Official Version, and
+/// of the Document its title, type and date alone.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, db::FromRow)]
+pub struct Outside {
+    pub id: Ulid,
+    pub title: String,
+    pub type_name: Option<String>,
+    pub document_date: Option<Date>,
+}
+
+/// The Documents of `folder` that have an Official Version, `most` from the
+/// `from`th on, for someone outside who can open the Folder: none of another,
+/// and how many there are. One without is not spoken of.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn outside_documents(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    folder: Ulid,
+    (from, most): (i64, i64),
+) -> laravel::Result<(Vec<Outside>, i64)> {
+    // Looked for one Document at a time: PostgreSQL would otherwise go through
+    // every Official Version of the company.
+    let total: Option<i64> = db::query!(
+        tx,
+        "SELECT count(*) FROM documents d
+         JOIN folder_access({user}) a ON a.folder_id = d.folder_id
+         CROSS JOIN LATERAL (SELECT 1 FROM version_states s
+                             WHERE s.company_id = d.company_id AND s.document_id = d.id
+                               AND s.state = 'official' AND s.trashed_at IS NULL LIMIT 1) official
+         WHERE d.folder_id = {folder} AND d.trashed_at IS NULL"
+    )
+    .scalar()
+    .await?;
+    let documents = db::query!(
+        tx,
+        "SELECT d.id, d.title, t.name AS type_name, d.document_date FROM documents d
+         JOIN folder_access({user}) a ON a.folder_id = d.folder_id
+         LEFT JOIN document_types t ON t.company_id = d.company_id AND t.id = d.document_type_id
+         CROSS JOIN LATERAL (SELECT 1 FROM version_states s
+                             WHERE s.company_id = d.company_id AND s.document_id = d.id
+                               AND s.state = 'official' AND s.trashed_at IS NULL LIMIT 1) official
+         WHERE d.folder_id = {folder} AND d.trashed_at IS NULL
+         ORDER BY d.document_date DESC NULLS LAST, lower(d.title), d.id
+         LIMIT {most} OFFSET {from}"
+    )
+    .select_as::<Outside>()
+    .await?;
+    Ok((documents, total.unwrap_or_default()))
+}
+
+/// One of them, with its file.
+#[derive(Clone, Debug, db::FromRow)]
+pub(crate) struct OutsideFile {
+    pub title: String,
+    pub type_name: Option<String>,
+    pub document_date: Option<Date>,
+    pub folder_id: Ulid,
+    pub version_id: Ulid,
+    pub number: i32,
+    pub filename: String,
+    pub media_type: String,
+    pub size_bytes: i64,
+    pub unchecked: Option<String>,
+    /// They may download from the Folder.
+    pub downloads: bool,
+}
+
+/// `document` for someone outside who can open its Folder; none without an
+/// Official Version, as for one that is not there.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn outside_document(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    document: Ulid,
+) -> laravel::Result<Option<OutsideFile>> {
+    db::query!(
+        tx,
+        "SELECT d.title, t.name AS type_name, d.document_date, d.folder_id, v.id AS version_id, v.number,
+                o.filename, o.media_type, o.size_bytes, o.unchecked, w.downloads
+         FROM documents d
+         JOIN folder_access({user}) a ON a.folder_id = d.folder_id
+         JOIN folders f ON f.company_id = d.company_id AND f.id = d.folder_id
+         JOIN outside_now({user}) n ON n.company_id = d.company_id
+         JOIN outside_folders w ON w.company_id = d.company_id AND w.folder_id = f.acl_folder_id AND w.person_id = n.person_id
+         JOIN version_states s ON s.company_id = d.company_id AND s.document_id = d.id AND s.state = 'official' AND s.trashed_at IS NULL
+         JOIN versions v ON v.company_id = s.company_id AND v.id = s.version_id
+         JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
+         LEFT JOIN document_types t ON t.company_id = d.company_id AND t.id = d.document_type_id
+         WHERE d.id = {document} AND d.trashed_at IS NULL"
+    )
+    .select_one_as::<OutsideFile>()
+    .await
+}
+
 /// How someone gets into a Folder (W2.9, D-154).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -2584,6 +2684,8 @@ pub enum Via {
     Admin,
     /// Someone of our staff, let in by an admin for some hours (W9.1).
     Support,
+    /// Someone outside the company, whom it was opened to (W12.2).
+    Outside,
 }
 
 impl Via {
@@ -2594,6 +2696,7 @@ impl Via {
             "role" => Ok(Self::Role),
             "admin" => Ok(Self::Admin),
             "support" => Ok(Self::Support),
+            "outside" => Ok(Self::Outside),
             _ => Err(laravel::Error::msg(format!("unknown way in {name:?}"))),
         }
     }

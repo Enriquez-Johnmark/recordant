@@ -242,7 +242,11 @@ async fn facts(
         tx,
         "SELECT c.name AS company, s.state,
                 o.storage_key, o.sha256, o.filename, o.media_type, o.size_bytes, o.digitally_signed, o.signature_state, o.unchecked,
-                v.created_by AS added_by, v.channel, v.sent_from, sp.pages AS of_scan, sp.scan_sha256,
+                v.created_by AS added_by, v.channel,
+                CASE WHEN v.channel = 'portal'
+                         THEN (SELECT w.name || ' (' || w.email || ')' FROM outside_people w
+                               WHERE w.company_id = v.company_id AND w.id = v.sent_from)
+                         ELSE v.sent_from END AS sent_from, sp.pages AS of_scan, sp.scan_sha256,
                 to_char(v.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS added_at,
                 file_is_sound(v.company_id, v.id) AS sound,
                 EXISTS (SELECT 1 FROM derived_files d

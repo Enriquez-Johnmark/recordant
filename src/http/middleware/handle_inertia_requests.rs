@@ -9,6 +9,7 @@ use crate::leaving;
 use crate::mail::manila;
 use crate::models::User;
 use crate::notifications;
+use crate::portal;
 use crate::projects::{self, Word};
 use crate::support;
 use crate::tenancy::{self, Named};
@@ -98,6 +99,12 @@ impl inertia::Middleware for HandleInertiaRequests {
             }
             None => Ok::<_, laravel::Error>(None),
         });
+        // Whether they have the client portal of a company they do not work
+        // in (W12.2, D-250), for the way there.
+        let portal = inertia::lazy(async move || match user_id {
+            Some(user_id) => Ok(!portal::companies_of(user_id).await?.is_empty()),
+            None => Ok::<_, laravel::Error>(false),
+        });
         let user = user.map(|user| SharedUser {
             id: user.id,
             name: user.name,
@@ -108,7 +115,7 @@ impl inertia::Middleware for HandleInertiaRequests {
         Ok(props! {
             name => laravel::config().app.name.clone(),
             filipino => filipino_is_offered(),
-            auth => props! { user => user, can => can, company => company },
+            auth => props! { user => user, can => can, company => company, portal => portal },
         })
     }
 

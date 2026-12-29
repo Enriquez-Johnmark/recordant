@@ -118,7 +118,7 @@ export default function Inbox({ items, held, waiting, ready, aside, selected, ch
                                             <Badge variant={state.variant}>{state.label}</Badge>
                                         </div>
                                         <p className="text-xs text-muted-foreground">
-                                            Upload · {item.uploader} · {formatTime(item.created_at)} · {formatSize(item.size_bytes)}
+                                            {item.answers ? `Client portal · ${item.answers.from}` : `Upload · ${item.uploader}`} · {formatTime(item.created_at)} · {formatSize(item.size_bytes)}
                                             {item.status === 'quarantined' && (item.slow ? ' · takes longer than usual' : ' · usually under a minute')}
                                         </p>
                                         {item.signature && <p className={cn('text-xs', signatureSaid(item.signature).careful ? 'text-warn' : 'text-muted-foreground')}>{signatureSaid(item.signature).line}</p>}

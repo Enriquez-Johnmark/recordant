@@ -1737,3 +1737,89 @@ fn a_link_says_its_type_and_what_it_points_to() {
         "renamed a Link type"
     );
 }
+
+/// Those outside the company are named as that (W12.2, D-250), and by nothing
+/// when nobody knows them any more.
+#[test]
+fn someone_outside_is_named_as_such() {
+    let nina = str::ulid();
+    let names = Names {
+        outside: [(nina, "Nina".to_owned())].into(),
+        ..Names::default()
+    };
+    let who = json!({ "outside_id": nina });
+    let opened = |old: Value, new: Value| {
+        (
+            "folder.outside_changed",
+            json!({ "outside_id": nina, "old": old, "new": new }),
+        )
+    };
+    for ((action, values), expected) in [
+        (
+            ("portal.invited", who.clone()),
+            "Maria invited Nina (outside the company) to the client portal",
+        ),
+        (
+            ("portal.invited_again", who.clone()),
+            "Maria sent Nina (outside the company) a new link to the client portal",
+        ),
+        (
+            ("portal.joined", who.clone()),
+            "Maria accepted the invitation to the client portal",
+        ),
+        (
+            ("portal.ended", who.clone()),
+            "Maria ended the portal access of Nina (outside the company)",
+        ),
+        (
+            ("portal.ended", json!({ "outside_id": str::ulid() })),
+            "Maria ended the portal access of someone outside the company",
+        ),
+        (
+            ("portal.all_ended", json!({ "people": 1 })),
+            "Maria ended the portal access of one person, because the records were restored from a backup",
+        ),
+        (
+            ("portal.all_ended", json!({ "people": 4 })),
+            "Maria ended the portal access of all 4 people outside the company, because the records were restored from a backup",
+        ),
+        (
+            opened(Value::Null, json!(true)),
+            "Maria opened it to Nina (outside the company), to look at and to download",
+        ),
+        (
+            opened(Value::Null, json!(false)),
+            "Maria opened it to Nina (outside the company), to look at only",
+        ),
+        (
+            opened(json!(false), json!(true)),
+            "Maria let Nina (outside the company) download from it",
+        ),
+        (
+            opened(json!(true), json!(false)),
+            "Maria stopped Nina (outside the company) downloading from it",
+        ),
+        (
+            opened(json!(true), Value::Null),
+            "Maria closed it to Nina (outside the company)",
+        ),
+        (
+            (
+                "contact.document_requested",
+                json!({ "outside_id": nina, "type": "Permit", "due_on": "2027-01-31" }),
+            ),
+            "Maria asked Nina (outside the company) for its “Permit”, needed by Jan 31, 2027",
+        ),
+        (
+            (
+                "contact.request_cancelled",
+                json!({ "outside_id": nina, "type": "Permit" }),
+            ),
+            "Maria cancelled the request to Nina (outside the company) for its “Permit”",
+        ),
+    ] {
+        let told = told(action, &values, &names);
+        let who = told.who.as_deref().unwrap_or_default();
+        assert_eq!(format!("{who} {}", told.did), expected, "{action}");
+    }
+}

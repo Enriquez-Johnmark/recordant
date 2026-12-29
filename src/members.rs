@@ -29,6 +29,7 @@ use crate::abilities::{self, Ability};
 use crate::activity::{self, Event};
 use crate::confidential::{self, Cause};
 use crate::connections;
+use crate::portal;
 use crate::reentry::Reentered;
 use crate::roles;
 
@@ -145,6 +146,7 @@ pub async fn reactivate(
         )
         .update()
         .await?;
+        portal::works_here_now(tx, company, actor, member).await?;
         let event = Event::MemberReactivated {
             member,
             role: &found.role,

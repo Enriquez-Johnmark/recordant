@@ -5,7 +5,7 @@ import { beforeEach, test } from 'node:test';
 
 import { drawnForPage } from './company.ts';
 import { file, newWorld, PART, saved, TEXT, until, world } from './testing/upload-world.ts';
-import { Dropped, uploadFile, type UploadProgress } from './uploader.ts';
+import { cancelUpload, Dropped, uploadFile, type UploadProgress } from './uploader.ts';
 
 const send = (of: File, document: string | null = null, signal = new AbortController().signal) => {
     const seen: UploadProgress[] = [];
@@ -97,6 +97,20 @@ test('the same file for a Document is another upload', async () => {
     assert.equal(world.uploads.get(id)?.document, 'doc1');
     assert.equal(world.stored(id), TEXT);
     assert.equal(saved.size, 1, 'the one for the Inbox can still go on');
+});
+
+test('a file sent in the client portal is found there and nowhere else', async () => {
+    const to = { url: '/portal/acme/requests/r1/files', base: '/portal/acme/uploads' };
+    const sent = () => uploadFile(file(), () => {}, new AbortController().signal, to);
+    world.drops.set(1, 1);
+    await assert.rejects(sent());
+    assert.equal(world.stored(await sent()), TEXT);
+    assert.equal(world.uploads.size, 1, 'it went on');
+    world.drops.set(1, 1);
+    await assert.rejects(sent());
+    await cancelUpload(file(), to, {});
+    assert.equal(world.calls.at(-1), 'DELETE /portal/acme/uploads/up2');
+    assert.ok(world.calls.every((call) => call.includes(' /portal/acme/')), world.calls.join(', '));
 });
 
 test('stopping it stops what is being sent, and it can go on later', async () => {

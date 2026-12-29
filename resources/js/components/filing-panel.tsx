@@ -45,9 +45,11 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 export function FilingPanel({ item, types, linkTypes, folders, suggested, onSplit }: { item: InboxItem; types: DocumentType[]; linkTypes: LinkType[]; folders: FolderChoice[]; suggested: SuggestedFolders; onSplit: () => void }) {
     const { many } = useProjectWord();
     const titleFromName = item.filename.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+    // What someone outside was asked for starts the form (W12.2, D-250).
+    const asked = types.find(({ id }) => id === item.answers?.type_id) ?? null;
     const form = useForm({
-        document_type: '',
-        file_as: 'official' as 'official' | 'draft',
+        document_type: asked?.id ?? '',
+        file_as: asked?.default_file_as ?? 'official' as 'official' | 'draft',
         title: titleFromName,
         reference: item.found.reference?.number ?? '',
         document_date: '',
@@ -64,7 +66,7 @@ export function FilingPanel({ item, types, linkTypes, folders, suggested, onSpli
         paper_keeper: '',
         details: {} as Record<string, string>,
         currencies: {} as Record<string, string>,
-        links: [] as ChosenLink[],
+        links: (item.answers?.record ? [{ to: item.answers.to, id: item.answers.record, link_type: '' }] : []) as ChosenLink[],
     });
     // What the person chose themselves, which nothing changes for them (D-157).
     const [byHand, setByHand] = useState({ sensitivity: false, folder: false });
@@ -122,6 +124,7 @@ export function FilingPanel({ item, types, linkTypes, folders, suggested, onSpli
                     <Badge variant="secondary" title={item.sha256 ?? ''}><Fingerprint /> Fingerprint recorded</Badge>
                     {signature && <Badge variant="secondary" className={signature.careful ? 'text-warn' : ''}><Signature /> {signature.line}</Badge>}
                 </div>
+                {item.answers && <p className="pt-1 text-sm break-words">{item.answers.from}, who is outside the company, sent it in the client portal{item.answers.name && `, for ${item.answers.name}`}.</p>}
                 {signature?.meaning && <p className="pt-1 text-sm text-muted-foreground">{signature.meaning}</p>}
             </div>
 
@@ -263,7 +266,7 @@ export function FilingPanel({ item, types, linkTypes, folders, suggested, onSpli
                 <Separator />
                 <Step n={4} title={`Contacts and ${many}`}>
                     {form.data.links.length === 0 && <p className="text-xs text-muted-foreground">Optional: who and what this Document is for.</p>}
-                    <FilingLinks links={form.data.links} types={linkTypes} errors={errors} onChange={(links) => form.setData('links', links)} />
+                    <FilingLinks name={item.answers?.name ?? ''} links={form.data.links} types={linkTypes} errors={errors} onChange={(links) => form.setData('links', links)} />
                 </Step>
                 <Separator />
                 <Step n={5} title="Paper original">

@@ -27,7 +27,7 @@ Point the app at the restored database, with the web server's own settings, and 
    ./target/release/recordant restore:finish 2026-12-27T10:00:00+08:00 "A disk failed on December 27"
    ```
 
-   For each company it checks the Activity log against its digests, says in that log that there was a restore and what it lost, ends the share links from before the backup, and deletes again what was deleted since the backup. If a fault of ours deleted something, leave that out with `--leave=` and its id. Running the command again does no harm.
+   For each company it checks the Activity log against its digests, says in that log that there was a restore and what it lost, ends the share links and the access of people outside from before the backup, and deletes again what was deleted since the backup. If a fault of ours deleted something, leave that out with `--leave=` and its id. Running the command again does no harm.
 
    It ends with an error when something needs a person:
    - **"was deleted and is there again"**: it cannot be deleted as it is at that moment, such as a Version that was the Official one then. Decide with the company, by hand, before they sign in.
@@ -48,6 +48,7 @@ Point the app at the restored database, with the web server's own settings, and 
 - **Ask about the last minutes.** A permanent delete reaches the ledger within a minute. One made in the minute before the database was lost may be missing, so ask an admin who deleted something then to look.
 - **Legal holds** (W11.2). Run `holds:lock --again` with the web app's database login, so that storage holds what the database now says. Ask each company's admins whether they placed or released a hold after the backup: one placed since then has to be placed again. What was deleted before is deleted again, whatever a hold says.
 - **Share links** (W12.1). The command ends every link made before the backup, because one that was ended since would open its Document again. Tell each company that shares: its people make new ones, and the Activity log says for whom each was.
+- **People outside the company** (W12.2). The command ends the access of everyone who had the client portal at the time of the backup, because one who was shut out since would be let in again. Each company's admins invite them again, and open the Folders to them again.
 - **Connections** (W15.1). One that was ended after the backup works again. Ask each company's admins to look at their Connections page before anything else and to end what they do not know.
 - **Files without a row** are uploads that were lost with the restore. The nightly sweep removes files older than 7 days, so look at `storage:sweep --report-only` within that time if a company asks for one.
 - Write down what happened, and how long each step took.

@@ -43,6 +43,7 @@ use crate::fixity::Outcome;
 use crate::links::To;
 use crate::put_aside::PutAsideFor;
 use crate::relations::Relation;
+use crate::requests::Of;
 use crate::retention::Rule;
 use crate::sensitivity::Sensitivity;
 use crate::single_sign_on::Required;
@@ -254,7 +255,7 @@ pub enum Event<'a> {
         to: To,
         record: Ulid,
         type_name: &'a str,
-        asked_of: i64,
+        asked_of: Of,
         due_on: Option<Date>,
     },
     RequestCancelled {
@@ -262,7 +263,7 @@ pub enum Event<'a> {
         to: To,
         record: Ulid,
         type_name: &'a str,
-        asked_of: i64,
+        asked_of: Of,
     },
     /// `document` is what `asked_by` had asked for.
     RequestFilled {
@@ -887,6 +888,32 @@ pub enum Event<'a> {
         number: i32,
         for_whom: &'a str,
     },
+    /// An admin invited `person`, who is outside the company, to its portal
+    /// (W12.2, D-250), or sent them a new link. Their name is with them, in
+    /// `outside_people`, and never here.
+    OutsideInvited {
+        person: Ulid,
+        again: bool,
+    },
+    /// They used the link.
+    OutsideJoined {
+        person: Ulid,
+    },
+    OutsideEnded {
+        person: Ulid,
+    },
+    /// The access of everyone outside ended, after a restore from backup.
+    OutsideAllEnded {
+        people: u64,
+    },
+    /// What `person` may do in a Folder: none is nothing, true is to
+    /// download as well.
+    FolderOutsideChanged {
+        folder: Ulid,
+        person: Ulid,
+        old: Option<bool>,
+        new: Option<bool>,
+    },
     /// Every link of the company, after a restore from backup.
     ShareLinksEnded {
         links: u64,
@@ -1236,7 +1263,13 @@ impl Event<'_> {
                 },
                 to.name(),
                 Some(*record),
-                json!({ "request_id": request, "type": type_name, "user_id": asked_of, "due_on": due_on }),
+                {
+                    let mut details =
+                        json!({ "request_id": request, "type": type_name, "due_on": due_on });
+                    let (name, id) = asked_of.logged();
+                    details[name] = id;
+                    details
+                },
             ),
             Self::RequestCancelled {
                 request,
@@ -1251,7 +1284,12 @@ impl Event<'_> {
                 },
                 to.name(),
                 Some(*record),
-                json!({ "request_id": request, "type": type_name, "user_id": asked_of }),
+                {
+                    let mut details = json!({ "request_id": request, "type": type_name });
+                    let (name, id) = asked_of.logged();
+                    details[name] = id;
+                    details
+                },
             ),
             Self::RequestFilled {
                 request,
@@ -2193,6 +2231,45 @@ impl Event<'_> {
                 "document",
                 Some(*document),
                 json!({ "number": number, "for": for_whom }),
+            ),
+            Self::OutsideInvited { person, again } => (
+                if *again {
+                    "portal.invited_again"
+                } else {
+                    "portal.invited"
+                },
+                "outside_person",
+                Some(*person),
+                json!({ "outside_id": person }),
+            ),
+            Self::OutsideJoined { person } => (
+                "portal.joined",
+                "outside_person",
+                Some(*person),
+                json!({ "outside_id": person }),
+            ),
+            Self::OutsideEnded { person } => (
+                "portal.ended",
+                "outside_person",
+                Some(*person),
+                json!({ "outside_id": person }),
+            ),
+            Self::OutsideAllEnded { people } => (
+                "portal.all_ended",
+                "company",
+                None,
+                json!({ "people": people }),
+            ),
+            Self::FolderOutsideChanged {
+                folder,
+                person,
+                old,
+                new,
+            } => (
+                "folder.outside_changed",
+                "folder",
+                Some(*folder),
+                json!({ "outside_id": person, "old": old, "new": new }),
             ),
             Self::ShareLinksEnded { links } => (
                 "company.share_links_ended",
@@ -3564,7 +3641,10 @@ pub async fn of_document(
                 l.actor_id,
                 -- Ours are named where they were let in (W9.1, D-234).
                 coalesce(a.name, (SELECT 'Recordant Support – ' || s.staff_name FROM support_accesses s
-                                  WHERE s.staff_id = l.actor_id LIMIT 1)) AS actor,
+                                  WHERE s.staff_id = l.actor_id LIMIT 1),
+                         -- And so is someone outside the company (W12.2, D-250).
+                         (SELECT o.name || ' (outside the company)' FROM outside_people o
+                          WHERE o.user_id = l.actor_id ORDER BY o.id DESC LIMIT 1)) AS actor,
                 l.action, coalesce(sv.number, l.version) AS number,
                 host(l.ip) AS ip, l.device, l.payload::text AS payload,
                 CASE WHEN seen_related.level_rank IS NOT NULL THEN ro.title ELSE coalesce(lc.name, lp.name) END AS related

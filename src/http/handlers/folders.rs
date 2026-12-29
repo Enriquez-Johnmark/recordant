@@ -36,6 +36,7 @@ use crate::document_list::{self, Asked, Filter, Order, PER_PAGE};
 use crate::document_types::{self, Field};
 use crate::folders::{self, GranteeId};
 use crate::models::User;
+use crate::portal;
 use crate::reentry;
 use crate::saved_filters::{self, Quick};
 
@@ -56,7 +57,7 @@ pub struct Selection {
 }
 
 /// A Folder's Access and settings tab, where every change to it is made.
-fn settings_of(folder: Ulid) -> Redirect {
+pub(super) fn settings_of(folder: Ulid) -> Redirect {
     Redirect::to(format!("/folders?folder={folder}&tab=access"))
 }
 
@@ -107,6 +108,8 @@ pub struct AccessPanel {
     people: Vec<PersonChoice>,
     /// Everyone who can open it, and how (W2.9, D-154).
     everyone: Everyone,
+    /// Those outside the company (W12.2, D-250); none when there is nobody.
+    outside: Option<portal::OnFolder>,
 }
 
 /// A Document type to filter by. A retired one stays: Documents may have it.
@@ -273,6 +276,7 @@ async fn access_panel(
         roles,
         people,
         everyone: access::everyone(tx, folder).await?,
+        outside: portal::on_folder(tx, list_id).await?,
     })
 }
 

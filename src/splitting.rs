@@ -22,7 +22,7 @@ use crate::jobs::ScanUpload;
 use crate::put_aside::{PutAsideFor, put_aside};
 use crate::storage::{Folder, Storage};
 use crate::tools::{self, Ending, Task, Tools};
-use crate::{access, previews, reading, tenancy};
+use crate::{access, previews, reading, requests, tenancy};
 
 /// The most pages of a scan that are looked at, shown and split.
 pub const MOST_PAGES: u32 = previews::MOST_PAGES;
@@ -261,6 +261,7 @@ pub async fn split(
             )
             .insert()
             .await?;
+            requests::keep_with_part(tx, item, upload).await?;
             // Sent once this is committed.
             ScanUpload {
                 company_id: company,

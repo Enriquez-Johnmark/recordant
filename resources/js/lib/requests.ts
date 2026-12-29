@@ -1,6 +1,7 @@
 // Document requests and checklists (W10.3, D-231): what the server sends, and
 // what the screens say of it.
 import type { Person } from './comments.ts';
+import type { Choice } from './portal.ts';
 import { type Who, whoName } from './document-page.ts';
 import { formatDate, formatDay, formatTime } from './format.ts';
 
@@ -17,7 +18,8 @@ export type OpenRequest = {
     can_cancel: boolean;
 };
 
-export type Requests = { open: OpenRequest[]; people: Person[] };
+/** `outside`: those with the client portal, who can be asked too (W12.2). */
+export type Requests = { open: OpenRequest[]; people: Person[]; outside: Choice[] };
 
 export type Required = {
     id: string;

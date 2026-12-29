@@ -20,7 +20,7 @@ use crate::ledger::Item;
 use crate::security::{self, Event};
 use crate::storage::Storage;
 use crate::trash::{self, Again};
-use crate::{activity, digests, leaving, ledger, personal_data, sharing};
+use crate::{activity, digests, leaving, ledger, personal_data, portal, sharing};
 
 /// Keep new permanent deletes in the ledger outside the database.
 #[command("ledger:copy")]
@@ -48,6 +48,8 @@ pub async fn copy(
 struct Finished {
     /// How many entries of the log are known to be gone.
     lost: i64,
+    /// People outside whose access was ended.
+    outside: u64,
     /// Share links that were ended.
     links: u64,
     deleted: usize,
@@ -101,10 +103,11 @@ pub async fn finish(
         match one(&storage, company, backup, reason, &leave).await {
             Ok(done) => {
                 console.line(format!(
-                    "{name} ({id}): {} deleted again; {} of its Activity log known to be lost; {} ended.",
+                    "{name} ({id}): {} deleted again; {} of its Activity log known to be lost; {} ended; {} outside the company shut out.",
                     many(done.deleted, "item", "items"),
                     many(done.lost, "entry", "entries"),
                     many(done.links, "share link", "share links"),
+                    many(done.outside, "person", "people"),
                 ));
                 left += usize::from(!done.stays.is_empty());
                 for item in done.stays {
@@ -152,6 +155,7 @@ async fn one(
         return Ok(Finished {
             lost: 0,
             links: 0,
+            outside: 0,
             deleted: usize::from(deleted),
             stays: Vec::new(),
         });
@@ -184,10 +188,13 @@ async fn one(
 
     // A link that was ended since the backup would open its Document again.
     let links = sharing::end_all(id, backup).await?;
+    // And someone outside whose access was ended would be let in again.
+    let outside = portal::end_all(id, backup).await?;
 
     let mut done = Finished {
         lost,
         links,
+        outside,
         deleted: 0,
         stays: Vec::new(),
     };

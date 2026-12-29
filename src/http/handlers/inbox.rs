@@ -34,7 +34,7 @@ use crate::sensitivity::{self, Sensitivity};
 use crate::splitting;
 use crate::storage::Storage;
 use crate::versions::{self, Labels};
-use crate::{document_types, merges, put_aside, reading, requests, serving, tenancy};
+use crate::{document_types, merges, portal, put_aside, reading, requests, serving, tenancy};
 
 /// What a Folder the person cannot file into is told: the same whether it
 /// exists or not.
@@ -83,6 +83,22 @@ pub struct InboxItem {
     /// and its type of Link are there (W6.4): what is used instead is linked
     /// to it.
     sent_to: Option<String>,
+    /// What someone outside the company was asked for and sent it for
+    /// (W12.2, D-250): the filing form starts with it.
+    #[db(json)]
+    answers: Option<Answers>,
+}
+
+/// A request that someone outside the company answered.
+#[derive(Serialize, serde::Deserialize)]
+pub struct Answers {
+    /// Who sent it.
+    from: String,
+    type_id: Option<Ulid>,
+    /// `contact` or `project`, and which, while it is there.
+    to: String,
+    record: Option<Ulid>,
+    name: Option<String>,
 }
 
 /// An item with what the person may know of the same file elsewhere (W3.8).
@@ -212,7 +228,11 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
                     CASE WHEN o.digitally_signed THEN coalesce(o.signature_state, 'signed')
                          WHEN o.media_type = 'application/pdf' AND o.digitally_signed IS NULL THEN 'not_checked'
                     END AS signature,
-                    CASE WHEN lt.id IS NOT NULL THEN coalesce(c.name, p.name) END AS sent_to
+                    CASE WHEN lt.id IS NOT NULL THEN coalesce(c.name, p.name) END AS sent_to,
+                    CASE WHEN op.id IS NOT NULL THEN json_build_object(
+                        'from', op.name, 'type_id', q.document_type_id,
+                        'to', CASE WHEN q.contact_id IS NULL THEN 'project' ELSE 'contact' END,
+                        'record', coalesce(qc.id, qp.id), 'name', coalesce(qc.name, qp.name))::text END AS answers
              FROM waiting w
              JOIN uploads u ON u.id = w.id
              JOIN users usr ON usr.id = u.user_id
@@ -226,6 +246,12 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
              LEFT JOIN contacts c ON c.company_id = ac.company_id AND c.id = coalesce(ac.merged_into, ac.id) AND c.deleted_at IS NULL
              LEFT JOIN projects ap ON ap.company_id = a.company_id AND ap.id = a.project_id
              LEFT JOIN projects p ON p.company_id = ap.company_id AND p.id = coalesce(ap.merged_into, ap.id) AND p.deleted_at IS NULL
+             LEFT JOIN outside_people op ON u.channel = 'portal' AND op.company_id = u.company_id AND op.id = u.sent_from
+             LEFT JOIN document_requests q ON q.company_id = a.company_id AND q.id = a.request_id
+             LEFT JOIN contacts qa ON qa.company_id = q.company_id AND qa.id = q.contact_id
+             LEFT JOIN contacts qc ON qc.company_id = qa.company_id AND qc.id = coalesce(qa.merged_into, qa.id) AND qc.deleted_at IS NULL
+             LEFT JOIN projects qb ON qb.company_id = q.company_id AND qb.id = q.project_id
+             LEFT JOIN projects qp ON qp.company_id = qb.company_id AND qp.id = coalesce(qb.merged_into, qb.id) AND qp.deleted_at IS NULL
              ORDER BY u.created_at, u.id"
         )
         .select_as::<InboxItem>()
@@ -288,6 +314,12 @@ pub async fn show(
     // Home for our staff is the console; they belong to no company (W1.1).
     if user.is_staff {
         return Ok(Redirect::to("/console").into_response());
+    }
+    // And for someone who is only outside a company, its portal (W12.2).
+    if tenancy::companies_of(user.id).await?.is_empty()
+        && !portal::companies_of(user.id).await?.is_empty()
+    {
+        return Ok(Redirect::to("/portal").into_response());
     }
     let access = abilities::require(&session, user.id, Ability::Use).await?;
     let company = access.company;

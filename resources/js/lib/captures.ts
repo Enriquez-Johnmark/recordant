@@ -1,5 +1,5 @@
 /** The capture record (W3.7, D-247; src/captures.rs): by which way a file arrived, and from what browser or connection. */
-export type Capture = { channel: 'person' | 'template' | 'import' | 'connection'; sent_from: string };
+export type Capture = { channel: 'person' | 'template' | 'import' | 'connection' | 'portal'; sent_from: string };
 
 /** "Sent from Chrome on Windows". */
 export function captureSaid({ channel, sent_from }: Capture): string {
@@ -7,6 +7,7 @@ export function captureSaid({ channel, sent_from }: Capture): string {
         case 'person': return `Sent from ${sent_from}`;
         case 'template': return `Made from a template, in ${sent_from}`;
         case 'import': return `Sent in an import, from ${sent_from}`;
+        case 'portal': return `Sent in the client portal by ${sent_from}, who is outside the company`;
         case 'connection': return `Sent by the connection “${sent_from}”`;
     }
 }

@@ -39,14 +39,14 @@ export class World {
         this.companies.push(headers['X-Recordant-Company']);
         if (this.refusal) return Response.json(this.refusal.body, { status: this.refusal.status });
         const body = init.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
-        const starts = /^(?:\/documents\/(\w+)\/versions|\/uploads|\/contacts\/\w+\/files|\/imports\/\w+\/files\/\d+)$/.exec(url);
+        const starts = /^(?:\/documents\/(\w+)\/versions|\/uploads|\/contacts\/\w+\/files|\/imports\/\w+\/files\/\d+|\/portal\/\w+\/requests\/\w+\/files)$/.exec(url);
         if (method === 'POST' && starts) {
             const id = `up${this.uploads.size + 1}`;
             const size = Number(body['size']);
             this.uploads.set(id, { name: String(body['filename']), size, parts: new Map(), status: 'uploading', document: starts[1] ?? null, more: body['folder'] });
             return Response.json({ id, part_size: PART, part_count: Math.ceil(size / PART) });
         }
-        const [, id = '', step] = /^\/uploads\/(\w+)(?:\/(\w+))?$/.exec(url) ?? [];
+        const [, id = '', step] = /^(?:\/portal\/\w+)?\/uploads\/(\w+)(?:\/(\w+))?$/.exec(url) ?? [];
         const upload = this.uploads.get(id);
         if (!upload) return Response.json({ message: 'Not found.' }, { status: 404 });
         if (method === 'DELETE') {

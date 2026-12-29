@@ -369,7 +369,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
 | [W12.1](#w121--share-links) | Share links | F12.1 | W3.6, W5.4 | Done, before its stage (D-248) |
-| [W12.2](#w122--client-portal-and-requests-through-it) | Client portal and requests through it | F12.2, F12.3 | W12.1, W10.3 | In progress |
+| [W12.2](#w122--client-portal-and-requests-through-it) | Client portal and requests through it | F12.2, F12.3 | W12.1, W10.3 | Done, before its stage (D-250) |
 | [W12.3](#w123--guest-upload-links) | Guest upload links | F12.4 | W12.2 | Pending |
 
 ### Stage 13 — Industry packs
@@ -2212,15 +2212,15 @@ Goal: share with people outside the company safely.
 
 #### W12.2 — Client portal and requests through it
 
-**Status:** In progress (cloud-1), before its stage (D-250) · **Features:** F12.2, F12.3 · **Decisions:** D-014, D-022, D-250 · **Depends on:** W12.1, W10.3
+**Status:** Done (2026-12-30), before its stage (D-250) · **Features:** F12.2, F12.3 · **Decisions:** D-014, D-022, D-250 · **Depends on:** W12.1, W10.3
 
 **Scope:** external users who see only Folders shared with them; they answer document requests by uploading, and uploads go through the full pipeline.
 
 **Acceptance criteria**
-- [ ] An external user can't reach any route outside the portal (route sweep extended).
-- [ ] A portal upload is scanned before anyone sees it.
+- [x] An external user can't reach any route outside the portal: signed in as one, with a Folder opened to them, every route of the app is called with that company's own ids, and only the portal answers (`someone_outside_reaches_only_the_portal`).
+- [x] A portal upload is scanned before anyone sees it: until the checks are done it is in nobody's Inbox and is no Document, and one that fails them never becomes one (`what_they_send_is_checked_and_waits_for_whoever_asked`).
 
-**Tests:** isolation tests; feature tests.
+**Tests:** `tests/portal.rs`; `tests/isolation.rs` for its routes and the sweep above; `tests/requests.rs`, `tests/activity_words.rs`, `tests/restore.rs`, `tests/personal_data.rs` and `tests/company_export.rs` for what they do with someone outside; `tests/browser/portal-flow.cjs`; two races in `scripts/large/at-once.cjs`.
 
 #### W12.3 — Guest upload links
 

@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Activity, Bell, BookUser, BriefcaseBusiness, CalendarClock, ChartNoAxesColumn, CircleUserRound, ClipboardList, FileStack, FolderTree, Gauge, Inbox, LifeBuoy, Plug, Search, Settings, Trash2, Users } from 'lucide-react';
+import { Activity, Bell, BookUser, BriefcaseBusiness, CalendarClock, ChartNoAxesColumn, CircleUserRound, ClipboardList, FileStack, FolderTree, Gauge, Globe, Inbox, LifeBuoy, Plug, Search, Settings, Trash2, Users } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import { toast } from 'sonner';
 import { useProjectWord } from '@/components/project-parts';
@@ -42,6 +42,7 @@ const activity = { label: 'Activity', href: '/activity', icon: Activity };
 const usage = { label: 'Usage', href: '/usage', icon: Gauge };
 const settings = { label: 'Company settings', href: '/company-settings', icon: Settings, also: ['/company-export', '/personal-data', '/legal-holds', '/connections', '/support-access'] };
 const connections = { label: 'Connections', href: '/connections', icon: Plug };
+const portals = { label: 'Client portals', href: '/portal', icon: Globe };
 const account = { label: 'Account', href: '/account', icon: CircleUserRound };
 
 /** On every page of a company whose contract has ended (W7.3, D-200). */
@@ -81,11 +82,13 @@ export default function CompanyLayout({ bleed = false, children }: { bleed?: boo
     const notifications = { label: 'Notifications', href: '/notifications', icon: Bell, count: unread, counted: 'new' };
     const toFile = { ...inbox, count: auth.company?.to_file, counted: 'to file' };
     const visit = auth.company?.support_until;
+    // What another company opened to them from outside (W12.2, D-250).
+    const portal = auth.portal ? [portals] : [];
     const sections = visit
         ? [folders, search, contacts, projects]
         : auth.can.admin
-        ? [toFile, folders, search, notifications, requests, contacts, projects, reports, trash, people, documentTypes, activity, usage, settings, account]
-        : [toFile, folders, search, notifications, requests, contacts, projects, reports, trash, ...(auth.can.connect ? [connections] : []), account];
+        ? [toFile, folders, search, notifications, requests, contacts, projects, reports, trash, people, documentTypes, activity, usage, settings, ...portal, account]
+        : [toFile, folders, search, notifications, requests, contacts, projects, reports, trash, ...(auth.can.connect ? [connections] : []), ...portal, account];
     return (
         <ShellLayout company={auth.company} label="Recordant" sections={sections} bleed={bleed}
             strip={unread > 0 && (

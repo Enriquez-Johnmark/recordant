@@ -106,11 +106,12 @@ packs/builder | pack_builder
 connections   | connections api
 webhooks      | webhooks
 sharing       | sharing activity_words
+portal        | portal requests
 session_store | session_store
 approvals     | approvals versions requests
 reminders     | reminders
 zip           | zip company_export_page
-activity      | activity activity_page activity_words document_page access_log roles factors invitations sign_in_log contacts same_file restore fixity personal_data notifications disposals sharing
+activity      | activity activity_page activity_words document_page access_log roles factors invitations sign_in_log contacts same_file restore fixity personal_data notifications disposals sharing portal
 versions      | versions version_states version_marking version_labels new_versions trash permanent_delete document_page inbox same_file restore reading approvals searchable_copies
 storage       | storage uploads versions signatures headers permanent_delete company_export duplicates company_export_page quarantine leaving digests restore
 jobs/sweep_storage | storage

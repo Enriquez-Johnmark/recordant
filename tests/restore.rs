@@ -260,7 +260,7 @@ async fn what_was_erased_after_the_backup_is_erased_again(app: Application) -> l
     .await
     .assert_successful()
     .assert_output_contains(
-        "3 items deleted again; 0 entries of its Activity log known to be lost; 1 share link ended.",
+        "3 items deleted again; 0 entries of its Activity log known to be lost; 1 share link ended; 0 people outside the company shut out.",
     )
     .assert_error_output_contains("Every company is finished.");
     assert!(!is_there(erased).await?);
@@ -583,7 +583,7 @@ async fn the_log_shows_the_gap(app: Application) -> laravel::Result<()> {
         .await
         .assert_successful()
         .assert_output_contains(
-            "2 entries of its Activity log known to be lost; 0 share links ended.",
+            "2 entries of its Activity log known to be lost; 0 share links ended; 0 people outside the company shut out.",
         );
     let told = restored(a).await?;
     let (action, says) = told.last().expect("an entry");

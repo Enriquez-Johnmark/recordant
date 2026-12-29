@@ -141,6 +141,7 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("folder.deleted", Kind::Folders),
     ("folder.grant_changed", Kind::Folders),
     ("folder.admin_added_themselves", Kind::Folders),
+    ("folder.outside_changed", Kind::Folders),
     ("member.role_changed", Kind::People),
     ("member.two_step_reset", Kind::People),
     ("member.deactivated", Kind::People),
@@ -153,6 +154,11 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("invitation.resent", Kind::People),
     ("invitation.cancelled", Kind::People),
     ("invitation.accepted", Kind::People),
+    ("portal.invited", Kind::People),
+    ("portal.invited_again", Kind::People),
+    ("portal.joined", Kind::People),
+    ("portal.ended", Kind::People),
+    ("portal.all_ended", Kind::People),
     ("contact.added", Kind::Contacts),
     ("contact.changed", Kind::Contacts),
     ("contact.deleted", Kind::Contacts),
@@ -277,6 +283,8 @@ pub enum Who {
     /// Someone of our staff, where an admin let them in (W9.1, D-234): the
     /// one place where a company is told our names.
     Support(String),
+    /// Someone outside the company, in its portal (W12.2, D-250).
+    Outside(String),
     /// Recordant itself: the system, or our staff.
     System,
 }
@@ -298,6 +306,7 @@ impl Who {
             Self::Former(name) => format!("{name} (no longer in the company)"),
             Self::Left => "Someone who has left".to_owned(),
             Self::Support(name) => format!("Recordant Support – {name}"),
+            Self::Outside(name) => format!("{name} (outside the company)"),
             Self::System => "Recordant".to_owned(),
         }
     }
@@ -313,6 +322,8 @@ pub struct Names {
     pub people: HashMap<i64, Who>,
     /// Those of our staff the company let in, or was asked to (W9.1).
     pub support: HashMap<i64, String>,
+    /// Those outside the company who have or had its portal (W12.2).
+    pub outside: HashMap<Ulid, String>,
     /// What the company calls its Projects (W6.2).
     pub projects: Word,
 }
@@ -330,6 +341,18 @@ impl Names {
             .and_then(|id| self.support.get(&id))
             .map_or(Who::System, |name| Who::Support(name.clone()))
             .words()
+    }
+
+    /// Someone outside the company.
+    fn outside(&self, value: &Value) -> String {
+        value
+            .as_str()
+            .and_then(|id| id.parse::<Ulid>().ok())
+            .and_then(|id| self.outside.get(&id))
+            .map_or_else(
+                || "someone outside the company".to_owned(),
+                |name| Who::Outside(name.clone()).words(),
+            )
     }
 
     fn person(&self, value: &Value) -> String {
@@ -395,6 +418,7 @@ pub fn tell(entry: &Telling<'_>, names: &Names) -> Told {
             of_setup(entry, names)
         }
         "support" => support(entry.action, values, names),
+        "portal" => portal(entry.action, values, names),
         "hold" => hold(entry, names),
         "disposal" => disposal(entry.action, values),
         "pack" => pack(entry.action, values),
@@ -897,6 +921,18 @@ fn of_folder(entry: &Telling<'_>, names: &Names) -> Said {
                 (None, None) => format!("changed what {to} has on it"),
             })
         }
+        "folder.outside_changed" => {
+            let person = names.outside(&values["outside_id"]);
+            Said::did(match (values["old"].as_bool(), values["new"].as_bool()) {
+                (None, Some(true)) => {
+                    format!("opened it to {person}, to look at and to download")
+                }
+                (None, Some(false)) => format!("opened it to {person}, to look at only"),
+                (Some(_), Some(true)) => format!("let {person} download from it"),
+                (Some(_), Some(false)) => format!("stopped {person} downloading from it"),
+                (_, None) => format!("closed it to {person}"),
+            })
+        }
         "folder.admin_added_themselves" => {
             Said::did(match text(&values["new"]).and_then(Level::from_name) {
                 Some(level) => format!("added themselves as an admin, with {}", level.label()),
@@ -1215,13 +1251,36 @@ fn of_setup(entry: &Telling<'_>, names: &Names) -> Said {
     }
 }
 
+/// People outside the company (W12.2, D-250).
+fn portal(action: &str, values: &Value, names: &Names) -> Said {
+    let person = names.outside(&values["outside_id"]);
+    Said::did(match action {
+        "portal.invited" => format!("invited {person} to the client portal"),
+        "portal.invited_again" => format!("sent {person} a new link to the client portal"),
+        "portal.joined" => "accepted the invitation to the client portal".to_owned(),
+        "portal.ended" => format!("ended the portal access of {person}"),
+        "portal.all_ended" => match values["people"].as_u64() {
+            Some(1) => "ended the portal access of one person, because the records were restored from a backup".to_owned(),
+            people => format!(
+                "ended the portal access of all {} people outside the company, because the records were restored from a backup",
+                people.unwrap_or_default()
+            ),
+        },
+        _ => NOT_WORDED.to_owned(),
+    })
+}
+
 /// Someone was asked for a Document, or not any more (W10.3, D-231).
 fn requested(entry: &Telling<'_>, names: &Names) -> Said {
     let values = entry.values;
     let what = text(&values["type"])
         .map_or_else(|| "a Document".to_owned(), |name| format!("its “{name}”"));
     // One whose details were erased names nobody.
-    let person = (!values["user_id"].is_null()).then(|| names.person(&values["user_id"]));
+    let person = if values["outside_id"].is_null() {
+        (!values["user_id"].is_null()).then(|| names.person(&values["user_id"]))
+    } else {
+        Some(names.outside(&values["outside_id"]))
+    };
     Said::did(if entry.action.ends_with("request_cancelled") {
         let to = place("to", person.as_deref());
         format!("cancelled the request{to} for {what}")

@@ -72,9 +72,9 @@ export function LinkForm({ document, types, onClose }: { document: string; types
 }
 
 /** The Links of a Document being filed: none at first. `errors` are the form's, by `links.0.id`. */
-export function FilingLinks({ links, types, errors, onChange }: { links: ChosenLink[]; types: LinkType[]; errors: Record<string, string | undefined>; onChange: (links: ChosenLink[]) => void }) {
+export function FilingLinks({ name, links, types, errors, onChange }: { /** What the first one names, when the form began with one. */ name: string; links: ChosenLink[]; types: LinkType[]; errors: Record<string, string | undefined>; onChange: (links: ChosenLink[]) => void }) {
     // A row keeps its own boxes when one before it goes.
-    const [keys, setKeys] = useState<number[]>([]);
+    const [keys, setKeys] = useState(() => links.map((_, i) => -1 - i));
     const next = useRef(0);
     const add = useRef<HTMLButtonElement>(null);
 
@@ -95,7 +95,7 @@ export function FilingLinks({ links, types, errors, onChange }: { links: ChosenL
             {links.map((link, place) => (
                 <fieldset key={keys[place]} className="grid gap-3 rounded-md border p-3">
                     <legend className="px-1 text-xs font-medium text-muted-foreground">Link {place + 1}</legend>
-                    <LinkFields link={link} types={types} first errors={{ id: errors[`links.${place}.id`], link_type: errors[`links.${place}.link_type`] }}
+                    <LinkFields link={link} types={types} name={(keys[place] ?? 0) < 0 && link.id ? name : ''} first={(keys[place] ?? 0) > 0} errors={{ id: errors[`links.${place}.id`], link_type: errors[`links.${place}.link_type`] }}
                         onChange={(changed) => onChange(links.map((one, i) => (i === place ? changed : one)))} />
                     <Button type="button" variant="ghost" size="sm" className="-ml-3 w-fit" onClick={() => removeRow(place)}>Remove link {place + 1}</Button>
                 </fieldset>
@@ -108,7 +108,7 @@ export function FilingLinks({ links, types, errors, onChange }: { links: ChosenL
     );
 }
 
-function LinkFields({ link, types, errors, first = false, onChange }: { link: ChosenLink; types: LinkType[]; errors: Partial<Record<'to' | 'id' | 'link_type', string | undefined>>; /** Focus starts here. */ first?: boolean; onChange: (link: ChosenLink) => void }) {
+function LinkFields({ link, types, name = '', errors, first = false, onChange }: { link: ChosenLink; types: LinkType[]; name?: string; errors: Partial<Record<'to' | 'id' | 'link_type', string | undefined>>; /** Focus starts here. */ first?: boolean; onChange: (link: ChosenLink) => void }) {
     const id = useId();
     const { one, many } = useProjectWord();
     const start = useRef<HTMLButtonElement>(null);
@@ -139,8 +139,8 @@ function LinkFields({ link, types, errors, first = false, onChange }: { link: Ch
             </Field>
             <Field id={`${id}-id`} label={isContact ? 'Contact' : one} error={errors.id} hint={isContact ? 'Type part of the name.' : 'Type part of the name or code.'}>
                 {isContact
-                    ? <ContactPicker key="contact" id={`${id}-id`} contact="" name="" error={errors.id} onChange={(chosen) => onChange({ ...link, id: chosen })} />
-                    : <RecordPicker<FoundProject> key="project" id={`${id}-id`} chosen="" name="" error={errors.id} from="/projects/find" offer={projectChoices} onChange={(chosen) => onChange({ ...link, id: chosen })}
+                    ? <ContactPicker key="contact" id={`${id}-id`} contact={name && link.id} name={name} error={errors.id} onChange={(chosen) => onChange({ ...link, id: chosen })} />
+                    : <RecordPicker<FoundProject> key="project" id={`${id}-id`} chosen={name && link.id} name={name} error={errors.id} from="/projects/find" offer={projectChoices} onChange={(chosen) => onChange({ ...link, id: chosen })}
                         none={`Nothing in ${many} has this in its name or code. Add it there first.`} failed={`${many} could not be looked up. Check your connection and type again.`} />}
             </Field>
         </>

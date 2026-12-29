@@ -123,6 +123,20 @@ async fn place(tx: &mut Transaction<'_>, folder: Ulid) -> laravel::Result<Place>
     }
 }
 
+/// Whether `folder` has a list of its own, and whether it is Confidential,
+/// both held until the transaction ends.
+///
+/// # Errors
+///
+/// 404 when there is no such Folder, or the database's error.
+pub(crate) async fn held_for_list(
+    tx: &mut Transaction<'_>,
+    folder: Ulid,
+) -> laravel::Result<(bool, bool)> {
+    let place = place(tx, folder).await?;
+    Ok((place.acl_folder_id == folder, place.confidential))
+}
+
 /// Wait for this company's other changes to where Folders sit: a new
 /// subfolder, a move, and the Restricted and Confidential marks. Each reads
 /// the Folder above it, so two at once could leave one on the wrong list

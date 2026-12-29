@@ -203,6 +203,32 @@ pub const LISTS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "outside_people",
+        &[
+            "id",
+            "email",
+            "name",
+            "user_id",
+            "invited_by",
+            "sent_at",
+            "expires_at",
+            "accepted_at",
+            "ended_at",
+            "ended_by",
+            "created_at",
+        ],
+    ),
+    (
+        "outside_folders",
+        &[
+            "folder_id",
+            "person_id",
+            "downloads",
+            "opened_by",
+            "opened_at",
+        ],
+    ),
+    (
         "share_links",
         &[
             "id",
@@ -458,6 +484,7 @@ pub const LISTS: &[(&str, &[&str])] = &[
             "document_type_id",
             "needed",
             "asked_of",
+            "asked_outside",
             "asked_by",
             "asked_at",
             "due_on",
@@ -641,6 +668,12 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
          UNION ALL SELECT 'connections', row_to_json(x)::text, NULL FROM (
              SELECT id, user_id, name, scopes, key_end, created_at, expires_at, last_used_at, ended_at, ended_by
              FROM connections ORDER BY id) x
+         UNION ALL SELECT 'outside_people', row_to_json(x)::text, NULL FROM (
+             SELECT id, email, name, user_id, invited_by, sent_at, expires_at, accepted_at, ended_at, ended_by, created_at
+             FROM outside_people ORDER BY id) x
+         UNION ALL SELECT 'outside_folders', row_to_json(x)::text, NULL FROM (
+             SELECT folder_id, person_id, downloads, opened_by, opened_at
+             FROM outside_folders ORDER BY folder_id, person_id) x
          UNION ALL SELECT 'share_links', row_to_json(x)::text, NULL FROM (
              SELECT k.id, k.version_id, k.user_id, k.for_whom, k.may_download, k.password_hash IS NOT NULL AS has_password,
                     k.created_at, k.expires_at, k.ended_at, k.ended_by,
@@ -719,8 +752,8 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
              SELECT checklist_id, contact_id, project_id FROM record_checklists
              ORDER BY coalesce(contact_id, project_id)) x
          UNION ALL SELECT 'document_requests', row_to_json(x)::text, NULL FROM (
-             SELECT id, contact_id, project_id, document_type_id, needed, asked_of, asked_by, asked_at, due_on,
-                    state, ended_at, ended_by, document_id
+             SELECT id, contact_id, project_id, document_type_id, needed, asked_of, asked_outside, asked_by, asked_at,
+                    due_on, state, ended_at, ended_by, document_id
              FROM document_requests ORDER BY id) x
          UNION ALL SELECT 'comments', row_to_json(x)::text, NULL FROM (
              SELECT c.id, c.document_id, c.author_id, c.body,

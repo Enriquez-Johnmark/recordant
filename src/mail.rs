@@ -247,6 +247,41 @@ pub struct Alert {
     pub at: String,
 }
 
+/// Sent to someone outside a company whom its admin invited to the client
+/// portal (W12.2, D-250). See `src/portal.rs`.
+#[derive(Debug, Mailable)]
+#[mail(subject = "{inviter} invited you to the client portal of {company}")]
+pub struct PortalInvitation {
+    pub name: String,
+    pub inviter: String,
+    pub company: String,
+    /// The expiry, as people in the Philippines read it.
+    pub expires: String,
+    pub url: String,
+}
+
+/// Sent to them when a Folder is opened to them: not which, only that
+/// something is there.
+#[derive(Debug, Mailable)]
+#[mail(subject = "{company} opened documents to you")]
+pub struct PortalOpened {
+    pub name: String,
+    pub company: String,
+    pub url: String,
+}
+
+/// Sent to them when they are asked for a Document, and again before its day.
+/// What is asked for is in the portal alone.
+#[derive(Debug, Mailable)]
+#[mail(subject = "{subject}")]
+pub struct PortalAsked {
+    pub subject: String,
+    pub name: String,
+    pub company: String,
+    pub due_on: Option<String>,
+    pub url: String,
+}
+
 /// A moment in seconds as a date and time in Manila (D-063), for an email.
 #[must_use]
 pub fn manila(seconds: i64) -> String {

@@ -373,6 +373,10 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("notifications", "DELETE,SELECT"),
         // Write-once: the file as received and its Version (W2.1, D-149).
         ("original_files", "INSERT,SELECT"),
+        // Who is outside and what is open to them, written through the columns
+        // below (W12.2, D-250).
+        ("outside_folders", "DELETE,SELECT"),
+        ("outside_people", "SELECT"),
         // How much was read is the worker's to count (W4.3, D-203).
         // What was published never changes, and a draft goes through the
         // columns below (W13.1).
@@ -513,6 +517,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge memberships: DELETE,SELECT".to_owned(),
         "recordant_purge notifications: DELETE,SELECT".to_owned(),
         "recordant_purge original_files: DELETE,SELECT".to_owned(),
+        "recordant_purge outside_folders: DELETE,SELECT".to_owned(),
+        "recordant_purge outside_people: DELETE,SELECT".to_owned(),
         "recordant_purge pack_parts: DELETE,SELECT".to_owned(),
         "recordant_purge page_places: SELECT".to_owned(),
         "recordant_purge page_texts: SELECT".to_owned(),
@@ -771,6 +777,26 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "recordant_app INSERT: company_id,created_at,expires_at,for_whom,id,may_download,password_hash,token_hash,user_id,version_id",
             "recordant_app UPDATE: ended_at,ended_by,for_whom",
             "recordant_lookup SELECT: company_id,ended_at,expires_at,id,token_hash",
+        ]
+    );
+
+    // Of someone outside, their address never changes, and what is open to
+    // them is a Folder at a time (W12.2, D-250).
+    let outside_columns = strings(
+        "SELECT table_name || ' ' || privilege_type || ': ' || string_agg(column_name, ',' ORDER BY column_name) AS v
+         FROM information_schema.column_privileges
+         WHERE table_name IN ('outside_people', 'outside_folders') AND grantee = 'recordant_app'
+           AND privilege_type IN ('INSERT', 'UPDATE')
+         GROUP BY table_name, privilege_type ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(
+        outside_columns,
+        [
+            "outside_folders INSERT: company_id,downloads,folder_id,opened_by,person_id",
+            "outside_folders UPDATE: downloads,opened_at,opened_by",
+            "outside_people INSERT: company_id,email,expires_at,id,invited_by,name,sent_at,token_hash",
+            "outside_people UPDATE: accepted_at,ended_at,ended_by,expires_at,name,sent_at,token_hash,user_id",
         ]
     );
 
@@ -1076,6 +1102,12 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "memberships.deactivated_at: SELECT",
             "memberships.last_used_at: SELECT",
             "memberships.user_id: SELECT",
+            // Whose client portal someone has, and which company an invitation
+            // is of; never their name or address (W12.2).
+            "outside_people.company_id: SELECT",
+            "outside_people.ended_at: SELECT",
+            "outside_people.token_hash: SELECT",
+            "outside_people.user_id: SELECT",
             // Whether one of our staff may be in a company now, and nothing
             // of why (W9.1, D-234).
             // Which company a share link is of (W12.1).
@@ -1403,12 +1435,18 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "names_are_tidy(text[],integer)",
             // The name of one of our staff, and of nobody else (W9.1).
             "our_staff(bigint)",
+            // Who someone is to the company from outside (W12.2, D-250).
+            "outside_now(bigint)",
             "page_with_most(character varying[],tsquery[])",
             "people_of_this_company_alone()",
             // What stands between the brackets, never the rest of the text
             // (W14.10); src/reading.rs alone may.
             "places_written()",
             "plain_words(text)",
+            // Whose client portal someone has, and which company an
+            // invitation to one is of (W12.2, D-250).
+            "portal_companies(bigint)",
+            "portal_invitation_company(text)",
             // Permanent delete of what is in Trash (W2.10, D-155), and not
             // `blank_payloads`, which they call.
             "purge_trashed_document(character varying,boolean)",
@@ -1503,6 +1541,10 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "link_types UPDATE: company_id",
             "memberships SELECT: company_id,deactivated_at,role_id,user_id",
             "notifications INSERT: actor_id,company_id,document_id,id,kind,request_id,user_id,version_id",
+            // Who can open a Folder, to tell them of it: never their name or
+            // address (W12.2).
+            "outside_folders SELECT: company_id,folder_id,person_id",
+            "outside_people SELECT: company_id,ended_at,id,user_id",
             // Text read again takes the place of the old; it reads none (W4.3).
             "page_texts SELECT: company_id,page,read_from,version_id",
             "page_texts UPDATE: body,read_from,sure",
@@ -1554,6 +1596,7 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "joined_numbers(text)",
             // Pure checks of what a row holds, called as whoever writes it.
             "names_are_tidy(text[],integer)",
+            "outside_now(bigint)",
             "plain_words(text)",
             "support_now(bigint)",
             "text_is_tidy(text,integer)",

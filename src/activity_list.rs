@@ -13,6 +13,8 @@
 //! another admin's export says neither how many entries it held nor that it
 //! was about one record.
 
+use std::collections::HashMap;
+
 use laravel::db::Transaction;
 use laravel::str::Ulid;
 use laravel::time::Timestamp;
@@ -25,7 +27,7 @@ use crate::activity_words::{self, Changed, Kind, Names, Telling, Told, Who};
 use crate::csv;
 use crate::details::YEARS;
 use crate::reentry::Reentered;
-use crate::{projects, support, tenancy};
+use crate::{portal, projects, support, tenancy};
 
 /// How many entries a page holds.
 pub const PER_PAGE: i64 = 50;
@@ -177,7 +179,11 @@ pub async fn page(tx: &mut Transaction<'_>, reader: Reader, asked: Asked) -> lar
             .filter(|person| !person.staff)
             .map(|person| Choice {
                 id: person.user_id,
-                name: person.who().words(),
+                name: names
+                    .people
+                    .get(&person.user_id)
+                    .unwrap_or(&Who::Left)
+                    .words(),
             })
             .chain(support.into_iter().map(|(id, name)| Choice {
                 id,
@@ -240,16 +246,27 @@ pub(crate) async fn names(
     reader: Reader,
 ) -> laravel::Result<(Names, Vec<Person>)> {
     let people = activity::people(tx).await?;
+    let outside = portal::names(tx).await?;
+    let mut known: HashMap<i64, Who> = people
+        .iter()
+        .map(|person| (person.user_id, person.who()))
+        .collect();
+    for one in &outside {
+        // Whoever works here is a colleague, wherever they came from.
+        if let Some(user) = one.user_id
+            && !matches!(known.get(&user), Some(Who::Member(_)))
+        {
+            known.insert(user, Who::Outside(one.name.clone()));
+        }
+    }
     let names = Names {
         folders: access::folders(tx, reader.user, Level::View)
             .await?
             .into_iter()
             .map(|folder| (folder.id, folder.path))
             .collect(),
-        people: people
-            .iter()
-            .map(|person| (person.user_id, person.who()))
-            .collect(),
+        people: known,
+        outside: outside.into_iter().map(|one| (one.id, one.name)).collect(),
         support: support::names(tx).await?.into_iter().collect(),
         projects: projects::word(tx).await?,
     };

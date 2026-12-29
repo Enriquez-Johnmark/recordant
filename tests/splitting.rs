@@ -858,3 +858,62 @@ async fn nobody_with_view_is_told_it_was_part_of_a_scan(app: Application) -> lar
     assert!(!said.contains("of_scan") && !said.contains("1-2,4"));
     Ok(())
 }
+
+/// What someone outside sent for a request (W12.2): each paper of it still
+/// answers that, and they are told of the one file they sent.
+#[laravel::test]
+async fn the_papers_of_a_scan_from_outside_answer_what_was_asked(
+    app: Application,
+) -> laravel::Result<()> {
+    let _queue = queue::fake();
+    let office = office().await?;
+    let (a, jose) = (office.pair.a.company, &office.jose);
+    let nina = fixtures::user("Nina Uy", "nina@client.test").await?;
+    let person = fixtures::outside(a, &nina, office.pair.both.id).await?;
+    let contact = fixtures::contact(a, "Ang Realty", None, jose.id).await?;
+    let permit = fixtures::preset_type(a, "permit_licence").await?;
+    let request = laravel::str::ulid();
+    db::query!(
+        "INSERT INTO document_requests (company_id, id, contact_id, document_type_id, asked_outside, asked_by)
+         VALUES ({a}, {request}, {contact}, {permit}, {person}, {jose.id})"
+    )
+    .insert()
+    .await?;
+    let scan = waiting(&office, jose, "Papers.pdf", 4).await?;
+    by_hand(format!(
+        "UPDATE uploads SET channel = 'portal', sent_from = '{person}' WHERE document_id = '{scan}';
+         UPDATE versions SET channel = 'portal', sent_from = '{person}' WHERE document_id = '{scan}';
+         INSERT INTO upload_attachments (company_id, upload_id, document_type_id, request_id)
+         SELECT company_id, id, '{permit}', '{request}' FROM uploads WHERE document_id = '{scan}'"
+    ))
+    .await?;
+    split(&app, &office, jose, scan, &["1-2", "3-4"])
+        .await
+        .assert_redirect();
+    let papers = made(&office, scan).await?;
+    for paper in &papers {
+        let answers = &item(&app, &office, jose, *paper).await["answers"];
+        assert_eq!(answers["from"], "Nina Uy");
+        assert_eq!(answers["record"], json!(contact));
+    }
+
+    // They sent one file, and the papers of it take none of what they may send.
+    let home = app.get(format!("/portal/{a}")).acting_as(&nina).await;
+    home.assert_inertia()
+        .has_count("sent", 1)
+        .equals("sent.0.filename", "Papers.pdf")
+        .has_count("requests", 1);
+
+    app.post(format!("/inbox/{}/file", papers[0]))
+        .acting_as(jose)
+        .with_session(in_a(&office))
+        .json(json!({ "document_type": permit, "file_as": "draft", "title": "Permit 2027", "folder": office.contracts }))
+        .await
+        .assert_redirect();
+    let filled =
+        db::query!("SELECT state, document_id FROM document_requests WHERE id = {request}")
+            .select_as::<(String, Option<Ulid>)>()
+            .await?;
+    assert_eq!(filled, [("filled".to_owned(), Some(papers[0]))]);
+    Ok(())
+}

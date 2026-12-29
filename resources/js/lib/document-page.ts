@@ -35,7 +35,7 @@ export type DocumentDetails = {
 };
 
 /** Who did something; someone who has left is not named. */
-export type Who = { kind: 'member'; name: string } | { kind: 'left' } | { kind: 'system' };
+export type Who = { kind: 'member' | 'outside'; name: string } | { kind: 'left' } | { kind: 'system' };
 
 export type VersionLabels = { revision_label: string | null; issue_status: string | null };
 
@@ -153,6 +153,7 @@ export type InFolder = { id: string; path: string; level: Level };
 
 export function whoName(who: Who): string {
     if (who.kind === 'member') return who.name;
+    if (who.kind === 'outside') return `${who.name} (outside the company)`;
     return who.kind === 'left' ? 'Someone who has left' : 'Recordant';
 }
 

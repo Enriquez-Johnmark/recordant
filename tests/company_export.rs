@@ -660,6 +660,7 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ("connections", &["key_hash"]),
     // What opens a share link; how often each was is in its list, and the
     // Activity log has when and from where (W12.1).
+    ("outside_people", &["token_hash"]),
     ("share_links", &["token_hash", "password_hash", "words"]),
     ("share_link_openings", &["*"]),
     // Where a connection's software listens, the secret both have, and what

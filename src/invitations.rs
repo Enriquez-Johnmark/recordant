@@ -41,7 +41,7 @@ use crate::activity::{self, By, Event};
 use crate::confidential::{self, Cause, Notices};
 use crate::models::User;
 use crate::reentry::Reentered;
-use crate::{mfa, tenancy};
+use crate::{mfa, portal, tenancy};
 
 /// How long a link works.
 pub const DAYS: u64 = 7;
@@ -67,13 +67,13 @@ pub const GONE: &str =
 const RECORDANT: &str = "Recordant";
 
 /// A new link: the token for the email, and its stored form.
-struct Token {
-    plain: String,
-    hash: String,
+pub(crate) struct Token {
+    pub(crate) plain: String,
+    pub(crate) hash: String,
 }
 
 impl Token {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let plain = str::random(40);
         let hash = hash(&plain);
         Self { plain, hash }
@@ -95,13 +95,13 @@ pub fn link(token: &str) -> String {
 
 /// Now and the expiry of a link sent now, in seconds, from the app's clock
 /// so tests can travel in time.
-fn sent_and_expiry() -> (i64, i64) {
+pub(crate) fn sent_and_expiry() -> (i64, i64) {
     let now = i64::try_from(mfa::now()).unwrap_or(i64::MAX);
     let days = i64::try_from(DAYS * 24 * 60 * 60).unwrap_or(i64::MAX);
     (now, now.saturating_add(days))
 }
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     i64::try_from(mfa::now()).unwrap_or(i64::MAX)
 }
 
@@ -110,7 +110,7 @@ fn sends_key(sender: i64) -> String {
 }
 
 /// Refuse when `sender` has sent their hour's invitations.
-async fn check_sends(sender: i64) -> laravel::Result<()> {
+pub(crate) async fn check_sends(sender: i64) -> laravel::Result<()> {
     if rate_limit::check(&sends_key(sender), Limit::per_hour(SENDS_PER_HOUR))
         .await?
         .is_err()
@@ -120,7 +120,7 @@ async fn check_sends(sender: i64) -> laravel::Result<()> {
     Ok(())
 }
 
-async fn count_send(sender: i64) -> laravel::Result<()> {
+pub(crate) async fn count_send(sender: i64) -> laravel::Result<()> {
     rate_limit::hit(&sends_key(sender), Limit::per_hour(SENDS_PER_HOUR)).await?;
     Ok(())
 }
@@ -189,7 +189,10 @@ async fn send_email(email: &str, invitation: InvitationEmail) -> laravel::Result
 }
 
 /// The company's name, in an open company transaction.
-async fn company_name(tx: &mut Transaction<'_>, company: Ulid) -> laravel::Result<String> {
+pub(crate) async fn company_name(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+) -> laravel::Result<String> {
     db::query!(tx, "SELECT name FROM companies WHERE id = {company}")
         .scalar::<String>()
         .await?
@@ -622,6 +625,8 @@ async fn take(
     )
     .insert()
     .await?;
+    // Nobody from outside it any more, if they were (W12.2, D-250).
+    portal::works_here_now(tx, company, user, user).await?;
     let accepted = Event::InvitationAccepted {
         invitation: id,
         email: &email,

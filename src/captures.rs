@@ -3,6 +3,7 @@
 //! software. An upload carries it, and its Version keeps it for good.
 
 use laravel::db;
+use laravel::str::Ulid;
 use serde::Serialize;
 
 use crate::{connections, security};
@@ -18,6 +19,8 @@ pub enum Channel {
     Import,
     /// A company's own software sent it (W15.1).
     Connection,
+    /// Someone outside the company sent it in its portal (W12.2).
+    Portal,
 }
 
 impl Channel {
@@ -29,6 +32,7 @@ impl Channel {
             Self::Template => "template",
             Self::Import => "import",
             Self::Connection => "connection",
+            Self::Portal => "portal",
         }
     }
 }
@@ -39,7 +43,8 @@ pub struct Capture {
     /// [`Channel::name`].
     pub channel: String,
     /// The browser and its system, such as "Chrome on Windows", or the name
-    /// of the connection.
+    /// of the connection; for the portal, who sent it, kept by their id in
+    /// `outside_people` and read with their name.
     pub sent_from: String,
 }
 
@@ -58,6 +63,15 @@ impl Capture {
         }
     }
 
+    /// Of a file that `person`, outside the company, sends in its portal.
+    #[must_use]
+    pub fn outside(person: Ulid) -> Self {
+        Self {
+            channel: Channel::Portal.name().to_owned(),
+            sent_from: person.to_string(),
+        }
+    }
+
     /// In words, as resources/js/lib/captures.ts says it on the screens.
     #[must_use]
     pub fn said(&self) -> String {
@@ -66,6 +80,7 @@ impl Capture {
             "template" => format!("made from a template, in {from}"),
             "import" => format!("sent in an import, from {from}"),
             "connection" => format!("sent by the connection “{from}”"),
+            "portal" => format!("sent in the client portal by {from}, who is outside the company"),
             _ => format!("sent from {from}"),
         }
     }

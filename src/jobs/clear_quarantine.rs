@@ -17,7 +17,7 @@ use laravel::str::Ulid;
 use crate::activity::{self, Event};
 use crate::quarantine::{DAYS_KEPT, NOBODY_DECIDED};
 use crate::storage::Storage;
-use crate::{imports, tenancy, unlocking};
+use crate::{imports, portal, tenancy, unlocking};
 
 const DAY: i64 = 24 * 60 * 60;
 
@@ -109,7 +109,8 @@ impl ClearQuarantine {
                         filename: &upload.filename,
                         reason: NOBODY_DECIDED,
                     };
-                    activity::record(tx, company, Some(upload.user_id), &event).await?;
+                    let by = portal::sender(tx, upload.id, upload.user_id).await?;
+                    activity::record(tx, company, Some(by), &event).await?;
                 }
                 // Its row stays, as what the log's entries are about (D-092).
                 if upload.status != "uploading" {

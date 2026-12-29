@@ -26,9 +26,9 @@ use crate::tenancy;
 #[validate(anyone)]
 pub struct Acceptance {
     #[validate(required, max_length(255))]
-    name: String,
+    pub(super) name: String,
     #[validate(bail, required, password, confirmed, GoodPassword)]
-    password: Password,
+    pub(super) password: Password,
 }
 
 /// What the page offers, by the visitor and the address.

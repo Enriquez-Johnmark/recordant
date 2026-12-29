@@ -7,7 +7,7 @@ use crate::http::handlers::{
     company_settings, connections, console, console_packs, contacts, disposals, document_types,
     documents, facts, folders, holds, home, imports, inbox, invitations, language, line_items,
     link_types, links, merges, notifications, packs, passkeys, passwords, people, personal_data,
-    projects, reentry, relations, reports, requests, retention, roles, saved_filters, scan,
+    portal, projects, reentry, relations, reports, requests, retention, roles, saved_filters, scan,
     scanning, search, shared, single_sign_on, support_access, switching, templates, trash, uploads,
     usage, verification, versions,
 };
@@ -38,6 +38,14 @@ pub fn routes(route: &mut Router) {
         .middleware(Throttle::per_minute(30).bucket("invitation-link"));
     route
         .post("/invitations/{token}", invitations::accept)
+        .middleware(Throttle::per_minute(10).bucket("invitation-accept"));
+
+    // The same for someone outside a company, to its portal (W12.2, D-250).
+    route
+        .get("/portal/invitations/{token}", portal::show_invitation)
+        .middleware(Throttle::per_minute(30).bucket("invitation-link"));
+    route
+        .post("/portal/invitations/{token}", portal::accept)
         .middleware(Throttle::per_minute(10).bucket("invitation-accept"));
 
     // A share link (W12.1, D-248), for whoever has it. Its token is as long
@@ -110,6 +118,13 @@ pub fn routes(route: &mut Router) {
                 .post("/invitations/{token}/join", invitations::join)
                 .middleware(Throttle::per_minute(10).bucket("invitation-accept"));
 
+            route
+                .get("/portal/invitations/{token}/join", portal::sign_in_to_join)
+                .middleware(Throttle::per_minute(30).bucket("invitation-link"));
+            route
+                .post("/portal/invitations/{token}/join", portal::join)
+                .middleware(Throttle::per_minute(10).bucket("invitation-accept"));
+
             // The Account page (W1.7, D-141), for company users and staff
             // alike. Wrong passwords also count toward the sign-in lockout.
             route.get("/account", account::show);
@@ -163,6 +178,38 @@ pub fn routes(route: &mut Router) {
             route
                 .get("/verify-email/{id}/{hash}", verification::verify)
                 .middleware(Throttle::per_minute(6).bucket("verification-verify"));
+
+            // The portals of companies that let someone in from outside
+            // (W12.2, D-250). They are no member there, so no page below
+            // opens for them, and `portal::require` names the company.
+            route.middleware(RequireVerifiedEmail).group(|route| {
+                route.get("/portal", portal::index);
+                route.get("/portal/{company}", portal::show);
+                route.get("/portal/{company}/folders/{folder}", portal::show_folder);
+                route.get(
+                    "/portal/{company}/documents/{document}",
+                    portal::show_document,
+                );
+                route.get(
+                    "/portal/{company}/documents/{document}/versions/{number}/pages/{page}",
+                    portal::show_page,
+                );
+                route.get(
+                    "/portal/{company}/documents/{document}/versions/{number}/file",
+                    portal::download,
+                );
+                route.post("/portal/{company}/requests/{request}/files", portal::send);
+                route.get("/portal/{company}/uploads/{upload}", portal::upload_status);
+                route.post(
+                    "/portal/{company}/uploads/{upload}/parts",
+                    portal::sign_parts,
+                );
+                route.post(
+                    "/portal/{company}/uploads/{upload}/complete",
+                    portal::complete,
+                );
+                route.delete("/portal/{company}/uploads/{upload}", portal::abort);
+            });
 
             // Company pages only for a verified address (W1.3), and nothing
             // to change there for a company that is leaving (W7.3). Our staff
@@ -328,6 +375,9 @@ pub fn routes(route: &mut Router) {
                     route.delete("/folders/{folder}", folders::destroy);
                     route.post("/folders/{folder}/grants", folders::grant);
                     route.delete("/folders/{folder}/grants/{grant}", folders::revoke);
+                    // To someone outside the company (W12.2, D-250).
+                    route.post("/folders/{folder}/outside", portal::open_folder);
+                    route.delete("/folders/{folder}/outside/{person}", portal::close_folder);
 
                     // A filed Document (W2.13, D-158): its page, for View on its
                     // Folder, which shows what the person's level allows.
@@ -479,6 +529,11 @@ pub fn routes(route: &mut Router) {
                     route.post("/people/invitations", people::invite);
                     route.post("/people/invitations/{invitation}/resend", people::resend);
                     route.delete("/people/invitations/{invitation}", people::cancel);
+                    // Those outside the company, for its portal (W12.2, D-250).
+                    route.get("/people/outside", portal::people);
+                    route.post("/people/outside", portal::invite);
+                    route.post("/people/outside/{person}/invite", portal::invite_again);
+                    route.post("/people/outside/{person}/end", portal::end);
                     // The members, their roles and the company's settings (W7.1,
                     // D-165): admins, with a password re-entry for each change.
                     route.post("/people/{member}/role", people::change_role);

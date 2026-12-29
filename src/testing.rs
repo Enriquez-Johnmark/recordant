@@ -893,6 +893,44 @@ pub mod fixtures {
         Ok(id)
     }
 
+    /// `user` as someone outside `company` with its client portal (W12.2),
+    /// as if its admin `by` had invited them and they had accepted.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn outside(company: Ulid, user: &User, by: i64) -> laravel::Result<Ulid> {
+        let id = str::ulid();
+        db::query!(
+            "INSERT INTO outside_people (company_id, id, email, name, invited_by, sent_at, expires_at, accepted_at, user_id, created_at)
+             VALUES ({company}, {id}, {user.email}, {user.name}, {by}, now() - interval '2 days', now() + interval '5 days',
+                     now() - interval '1 day', {user.id}, now() - interval '2 days')"
+        )
+        .insert()
+        .await?;
+        Ok(id)
+    }
+
+    /// Open a Folder to someone outside (W12.2).
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn open_outside(
+        company: Ulid,
+        folder: Ulid,
+        person: Ulid,
+        (downloads, by): (bool, i64),
+    ) -> laravel::Result<()> {
+        db::query!(
+            "INSERT INTO outside_folders (company_id, folder_id, person_id, downloads, opened_by)
+             VALUES ({company}, {folder}, {person}, {downloads}, {by})"
+        )
+        .insert()
+        .await?;
+        Ok(())
+    }
+
     /// Say who may share a company's Documents outside (W12.1): `nobody`,
     /// `manage` or `contribute`.
     ///

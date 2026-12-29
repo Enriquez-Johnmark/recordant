@@ -59,10 +59,146 @@ enum Sweep {
 /// The lines `support::findings::found` puts there, as an answer names them.
 const LINES_FOUND: &str = "1796083200000000";
 
+/// Why the routes of the client portal name no ability (W12.2).
+const PORTAL: &str = "for someone outside the company, who has no role: \
+    a 404 to everyone else (someone_outside_reaches_only_the_portal, tests/portal.rs)";
+
 /// Every route, as `route:list` shows it (methods without HEAD), how it is
 /// swept, and the ability it needs in the signed-in company (`None` for
 /// routes outside any company: sign-in, the welcome page).
 const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
+    (
+        "GET",
+        "/people/outside",
+        Sweep::OnlyOwn,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/people/outside",
+        Sweep::NoCompanyData(
+            "invites someone outside the signed-in company; takes no id (tests/portal.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/people/outside/{person}/invite",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/people/outside/{person}/end",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/folders/{folder}/outside",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "DELETE",
+        "/folders/{folder}/outside/{person}",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "GET",
+        "/portal/invitations/{token}",
+        Sweep::NoCompanyData(
+            "a link to the client portal: the token names one company's invitation (tests/portal.rs)",
+        ),
+        None,
+    ),
+    (
+        "POST",
+        "/portal/invitations/{token}",
+        Sweep::NoCompanyData(
+            "a new person accepts it; only its own company's portal opens (tests/portal.rs)",
+        ),
+        None,
+    ),
+    (
+        "GET",
+        "/portal/invitations/{token}/join",
+        Sweep::NoCompanyData("sends whoever signed in back to their link (tests/portal.rs)"),
+        None,
+    ),
+    (
+        "POST",
+        "/portal/invitations/{token}/join",
+        Sweep::NoCompanyData("takes a link for one's own address alone (tests/portal.rs)"),
+        None,
+    ),
+    (
+        "GET",
+        "/portal",
+        Sweep::NoCompanyData("names the companies whose portal the person has (tests/portal.rs)"),
+        None,
+    ),
+    (
+        "GET",
+        "/portal/{company}",
+        Sweep::OwnCompanies(PORTAL),
+        None,
+    ),
+    (
+        "GET",
+        "/portal/{company}/folders/{folder}",
+        Sweep::OwnCompanies(PORTAL),
+        None,
+    ),
+    (
+        "GET",
+        "/portal/{company}/documents/{document}",
+        Sweep::OwnCompanies(PORTAL),
+        None,
+    ),
+    (
+        "GET",
+        "/portal/{company}/documents/{document}/versions/{number}/pages/{page}",
+        Sweep::OwnCompanies(PORTAL),
+        None,
+    ),
+    (
+        "GET",
+        "/portal/{company}/documents/{document}/versions/{number}/file",
+        Sweep::OwnCompanies(PORTAL),
+        None,
+    ),
+    (
+        "POST",
+        "/portal/{company}/requests/{request}/files",
+        Sweep::OwnCompanies(PORTAL),
+        None,
+    ),
+    (
+        "GET",
+        "/portal/{company}/uploads/{upload}",
+        Sweep::OwnCompanies(PORTAL),
+        None,
+    ),
+    (
+        "POST",
+        "/portal/{company}/uploads/{upload}/parts",
+        Sweep::OwnCompanies(PORTAL),
+        None,
+    ),
+    (
+        "POST",
+        "/portal/{company}/uploads/{upload}/complete",
+        Sweep::OwnCompanies(PORTAL),
+        None,
+    ),
+    (
+        "DELETE",
+        "/portal/{company}/uploads/{upload}",
+        Sweep::OwnCompanies(PORTAL),
+        None,
+    ),
     (
         "GET",
         "/invitations/{token}",
@@ -2610,6 +2746,20 @@ async fn call_as(
             )
             .await
         }
+        ("POST", "/people/outside") => {
+            let form = [("name", "Ana Reyes"), ("email", "ana.reyes@example.test")];
+            post_form(app, person, session, uri, &form).await
+        }
+        ("POST", "/folders/{folder}/outside") => {
+            post_form(app, person, session, uri, &[("may", "look")]).await
+        }
+        ("POST", "/portal/{company}/requests/{request}/files") => {
+            let file = json!({ "filename": "a.pdf", "mime_type": "application/pdf", "size": 9 });
+            post_json(app, person, session, uri, file).await
+        }
+        ("POST", "/portal/{company}/uploads/{upload}/parts") => {
+            post_json(app, person, session, uri, json!({ "parts": [1] })).await
+        }
         (
             "POST",
             "/console/companies/{company}/suspend"
@@ -2640,6 +2790,10 @@ async fn call_as(
             | "/console/packs/{pack}/withdraw"
             | "/console/packs/{pack}/offer"
             | "/console/support/leave"
+            | "/people/outside/{person}/invite"
+            | "/people/outside/{person}/end"
+            | "/portal/invitations/{token}/join"
+            | "/portal/{company}/uploads/{upload}/complete"
             | "/console/support/{access}/enter"
             | "/console/companies/{company}/support/{access}/approve",
         ) => boxed(app.post(uri), person, session).await,
@@ -2712,11 +2866,15 @@ const fn many_pages(side: &Side) -> usize {
     side.name.len() * 1111
 }
 
+/// Where the person outside is among the ids of `invite_in_both`.
+const OUTSIDE: usize = 9;
+
 /// One open invitation in each company (W1.4), to the same address, so only
 /// the company filter tells them apart, something in each Trash, and a role
 /// of each company's own (W7.1), and pages read. Returns each company's ids with these: the
 /// role first, the invitation last.
 async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> {
+    let client = fixtures::user("Nestor Ang", "nestor@ang.test").await?;
     let mut ids = Vec::new();
     let trashed = trash_in_both(pair).await?;
     let staff = fixtures::staff("Sam Cruz", "sam@recordant.test").await?;
@@ -2817,6 +2975,10 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
             8,
             fixtures::share_link(company, shared, "Atty. Reyes", admin).await?,
         );
+        // Someone outside both, to whom each opened Contracts (W12.2).
+        let nestor = fixtures::outside(company, &client, admin).await?;
+        fixtures::open_outside(company, side.folders[1], nestor, (true, admin)).await?;
+        side_ids.insert(OUTSIDE, nestor);
         ids.push(side_ids);
     }
     let b = ids.pop().expect("B's ids");
@@ -2892,6 +3054,7 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         "/connections" => a_ids[7].to_string(),
         "/inbox" => pair.a.ready_upload.to_string(),
         // The People page lists A's open invitation (the last id).
+        "/people/outside" => a_ids[OUTSIDE].to_string(),
         "/people" => a_ids.last().expect("A's invitation").to_string(),
         "/roles" => a_ids[0].to_string(),
         "/usage" => pages_read(&pair.a),
@@ -2983,6 +3146,8 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
                 (SELECT json_agg(p ORDER BY p.pack_id) FROM company_packs p WHERE p.company_id = {company}),
                 (SELECT json_agg(k ORDER BY k.id) FROM share_links k WHERE k.company_id = {company}),
                 (SELECT json_agg(o ORDER BY o.link_id, o.visitor, o.bucket) FROM share_link_openings o WHERE o.company_id = {company}),
+                (SELECT json_agg(o ORDER BY o.id) FROM outside_people o WHERE o.company_id = {company}),
+                (SELECT json_agg(o ORDER BY o.folder_id, o.person_id) FROM outside_folders o WHERE o.company_id = {company}),
                 (SELECT json_agg(m ORDER BY m.fact_id) FROM fact_meanings m WHERE m.company_id = {company}),
                 (SELECT json_agg(p ORDER BY p.pack_id, p.kind, p.key) FROM pack_parts p WHERE p.company_id = {company})),
             'support', (SELECT json_agg(a ORDER BY a.id) FROM support_accesses a WHERE a.company_id = {company}),
@@ -3277,6 +3442,87 @@ async fn our_staff_reach_nothing_of_a_company(app: Application) -> laravel::Resu
     Ok(())
 }
 
+/// W12.2, the roadmap's first criterion: someone outside both companies, to
+/// whom each opened a Folder, reaches no route but the portal's, whatever
+/// their session says and whatever ids they send; and in the portal of A
+/// nothing of B.
+#[laravel::test(app = with_support)]
+async fn someone_outside_reaches_only_the_portal(app: Application) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    with_a_page_each().await?;
+    let (a_ids, foreign) = invite_in_both(&pair).await?;
+    let a = pair.a.company;
+    let client = User::with_email("nestor@ang.test").await?.expect("Nestor");
+    let client = &client;
+    let before = [snapshot(a).await?, snapshot(pair.b.company).await?];
+    let mut asked = 0;
+    for (method, route, sweep, needs) in ROUTES {
+        if route.starts_with("/portal/{company}") {
+            // In the portal they have, with an id of B's, and in one that is
+            // named by any id but a company's.
+            for id in &foreign {
+                let there = route.replace("{company}", &a.to_string());
+                let mut uris = vec![with_id(route, *id)];
+                if there.contains('{') {
+                    uris.push(with_id(&there, *id));
+                }
+                for uri in uris {
+                    let answer = Box::pin(call_as(&app, client, a, method, route, &uri)).await;
+                    assert_eq!(answer.status(), 404, "{method} {uri} with an id of B's");
+                    asked += 1;
+                }
+            }
+            continue;
+        }
+        // The API knows a key and no session, and they can make none.
+        let company_route = needs.is_some() && !route.starts_with("/api/v1/");
+        if !company_route && !matches!(sweep, Sweep::OwnCompanies(_) | Sweep::StaffOnly) {
+            continue;
+        }
+        let uris = if route.contains('{') {
+            filled(route, &a_ids, &pair.a).await?
+        } else {
+            vec![(*route).to_owned()]
+        };
+        for uri in uris {
+            let_a_minute_pass(&app, method, route);
+            let answer = Box::pin(call_as(&app, client, a, method, route, &uri)).await;
+            asked += 1;
+            if *route == "/inbox" {
+                answer.assert_redirect_to("/portal");
+                continue;
+            }
+            let expected = if needs.is_some() { 403 } else { 404 };
+            assert_eq!(
+                answer.status().as_u16(),
+                expected,
+                "{method} {uri} answered {} to someone outside the company",
+                answer.status()
+            );
+        }
+    }
+    assert!(asked > 500, "only {asked} requests were made");
+    assert_eq!(
+        [snapshot(a).await?, snapshot(pair.b.company).await?],
+        before,
+        "someone outside changed something"
+    );
+
+    // What was opened to them is there, so the 404s above mean something.
+    let lease = *pair.a.documents.last().expect("the Lease contract");
+    for page in [
+        String::new(),
+        format!("/folders/{}", pair.a.folders[1]),
+        format!("/documents/{lease}"),
+    ] {
+        let uri = format!("/portal/{a}{page}");
+        let answer = app.get(&uri).acting_as(client).await;
+        answer.assert_ok();
+        shows_nothing_of_b(&answer, &pair, &foreign, &uri);
+    }
+    Ok(())
+}
+
 /// What the ability check says when `ability` is missing
 /// (`app::abilities`), as it appears in a page or JSON body.
 fn refusal(ability: Ability) -> &'static str {
@@ -3435,6 +3681,9 @@ const LEVELS: &[(&str, &str, Level)] = &[
     // What it sends is in a Confidential folder, where only whoever manages it
     // shares (tests/sharing.rs has the others).
     ("POST", "/documents/{document}/share-links", Level::Manage),
+    // To someone outside, who can open nothing in it: it is Confidential
+    // (tests/portal.rs has the others).
+    ("POST", "/folders/{folder}/outside", Level::Manage),
     ("POST", "/documents/{document}/facts", Level::Contribute),
     (
         "POST",
@@ -3557,6 +3806,23 @@ const LEVELS: &[(&str, &str, Level)] = &[
 
 /// Routes with such an id that go by something else, and what.
 const NO_LEVEL: &[(&str, &str, &str)] = &[
+    (
+        "DELETE",
+        "/folders/{folder}/outside/{person}",
+        "a Confidential folder, which is what is sent here, is open to nobody outside (tests/portal.rs)",
+    ),
+    ("GET", "/portal/{company}/folders/{folder}", PORTAL),
+    ("GET", "/portal/{company}/documents/{document}", PORTAL),
+    (
+        "GET",
+        "/portal/{company}/documents/{document}/versions/{number}/pages/{page}",
+        PORTAL,
+    ),
+    (
+        "GET",
+        "/portal/{company}/documents/{document}/versions/{number}/file",
+        PORTAL,
+    ),
     (
         "DELETE",
         "/disposals/{disposal}/documents/{document}",

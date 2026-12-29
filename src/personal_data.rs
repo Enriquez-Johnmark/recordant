@@ -36,7 +36,8 @@ use crate::reentry::Reentered;
 use crate::search::{self, Postgres};
 use crate::trash::{self, Again, Category};
 use crate::{
-    comments, contacts, csv, exports, facts, projects, requests, retention, sharing, tenancy,
+    comments, contacts, csv, exports, facts, portal, projects, requests, retention, sharing,
+    tenancy,
 };
 
 /// The most ways to write one person that a report looks for.
@@ -123,6 +124,8 @@ pub struct Found {
     pub projects: Vec<projects::Naming>,
     pub folders: Vec<Folder>,
     pub members: Vec<Member>,
+    /// Who has or had the client portal (W12.2, D-250).
+    pub outside: Vec<portal::Naming>,
     /// What the Documents say of them, held or not (W14.12, D-222).
     pub facts: Vec<facts::Fact>,
     /// What people said of Documents (W10.6, D-230).
@@ -205,6 +208,7 @@ async fn found(
         projects: projects::naming(tx, &naming).await?,
         folders: folders(tx, &naming, seen).await?,
         members: members(tx, &naming).await?,
+        outside: portal::naming(tx, &naming).await?,
         facts,
         more_facts,
         comments,
@@ -408,6 +412,9 @@ fn written(found: Found, project: &str) -> String {
     }
     for one in found.members {
         add("Member", one.name, String::new(), one.email);
+    }
+    for one in found.outside {
+        add("Outside the company", one.name, String::new(), one.email);
     }
     for one in found.facts {
         let source = one.sources.first();

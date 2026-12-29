@@ -406,7 +406,7 @@ pub async fn idle_minutes(
 }
 
 /// One of a person's companies, as the switcher names it (W1.5, D-146).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, db::FromRow)]
 pub struct Named {
     pub id: Ulid,
     pub name: String,

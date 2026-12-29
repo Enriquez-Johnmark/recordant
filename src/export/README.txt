@@ -39,6 +39,9 @@ sensitivity_folders   The Folder suggested for each sensitivity label.
 connections           The other software that worked here, in whose name and
                       with what it could do. Only the last characters of a
                       key are kept.
+outside_people        People outside the company who were invited to its client
+                      portal. user_id is who they are in the Activity log.
+outside_folders       The Folders open to them, and whether they may download.
 share_links           Links that gave a Version to someone outside the company,
                       in whose name, for whom while they worked, and how
                       often they were opened. The links themselves are not
@@ -69,10 +72,11 @@ versions              Every Version: its state, labels, file name, SHA-256,
                       when that could not be told. Who signed was not checked.
                       channel and sent_from say how it arrived: from a
                       "person", and with which browser; made from a
-                      "template"; in an "import"; or by a "connection", and
-                      its name. A file that was split off a scan is a copy of
-                      the pages of it in scan_pages; scan_sha256 is of the
-                      scan, and scan_id its Document while it is kept.
+                      "template"; in an "import"; by a "connection", and its
+                      name; or in the client "portal", and by whom in
+                      outside_people. A file that was split off a scan is a
+                      copy of the pages of it in scan_pages; scan_sha256 is of
+                      the scan, and scan_id its Document while it is kept.
 approvals, approval_steps
                       Each time a Version was asked to be approved, with the
                       steps as they were then, and who approved which. In
@@ -100,7 +104,8 @@ link_types, document_links
 checklists            The Document types a Contact or a Project should have.
 record_checklists     Which Contact or Project has which of them.
 document_requests     Who was asked for which Document, by when, and what
-                      filled it. What was needed in words is kept only while
+                      filled it: a member in asked_of, or someone of
+                      outside_people in asked_outside. What was needed in words is kept only while
                       a request is open.
 comments              What people said of each Document, and in mentions the
                       people it names. One with a time in deleted_at was

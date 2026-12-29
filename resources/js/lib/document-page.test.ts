@@ -6,8 +6,8 @@ import { type Approval, approvalLine, approvalSteps, type Arriving, arrived, bas
 
 test('who did it is a member, someone who left, or Recordant itself', () => {
     assert.deepEqual(
-        [whoName({ kind: 'member', name: 'Ana' }), whoName({ kind: 'left' }), whoName({ kind: 'system' })],
-        ['Ana', 'Someone who has left', 'Recordant'],
+        [whoName({ kind: 'member', name: 'Ana' }), whoName({ kind: 'outside', name: 'Nina' }), whoName({ kind: 'left' }), whoName({ kind: 'system' })],
+        ['Ana', 'Nina (outside the company)', 'Someone who has left', 'Recordant'],
     );
 });
 

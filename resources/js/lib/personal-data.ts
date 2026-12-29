@@ -30,6 +30,8 @@ export type Found = {
     /** Legal holds, by their name and reasons (W11.2). */
     holds: { id: string; name: string; reason: string }[];
     kept_longer: { document: string; title: string; reason: string }[];
+    /** Who has or had the client portal (W12.2). */
+    outside: { id: string; name: string; email: string }[];
     share_links: { document: string; title: string; for_whom: string }[];
     entries: FoundEntry[];
     more_documents: boolean;
@@ -51,6 +53,7 @@ export function foundLine(found: Found, projects: { one: string; many: string })
         { count: found.members.length, one: 'member', many: 'members' },
         { count: found.facts.length, one: 'Fact', many: 'Facts' },
         { count: found.comments.length, one: 'comment', many: 'comments' },
+        { count: found.outside.length, one: 'person outside the company', many: 'people outside the company' },
         { count: found.requests.length, one: 'request', many: 'requests' },
         { count: found.holds.length, one: 'legal hold', many: 'legal holds' },
         { count: found.kept_longer.length, one: 'Document kept longer', many: 'Documents kept longer' },

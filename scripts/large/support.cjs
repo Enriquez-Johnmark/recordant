@@ -32,7 +32,7 @@ async function signIn(browser, email) {
   await page.waitForURL('**/mfa/recovery-codes');
   await page.check('#saved');
   await page.click('button[type=submit]');
-  await page.waitForURL('**/inbox');
+  await page.waitForURL((url) => ['/inbox', '/portal'].some((start) => url.pathname.startsWith(start)));
   return page.context();
 }
 

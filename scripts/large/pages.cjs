@@ -42,12 +42,14 @@ const large = new Set(ask(`SELECT relname FROM pg_class WHERE relkind = 'r' AND 
 const type = ask(`SELECT document_type_id FROM documents WHERE id = '${id('DC', 20)}'`);
 const long = id('FD', 1);
 const ranged = ask(`SELECT d.document_type_id || '&field=' || k FROM documents d, jsonb_object_keys(d.type_details) k WHERE d.folder_id = '${long}' ORDER BY d.id LIMIT 1`);
-const shared = ask(`SELECT a.folder_id FROM users u, LATERAL folder_access(u.id) a JOIN documents d ON d.folder_id = a.folder_id AND d.trashed_at IS NULL
+/** Who can open what is asked of one company (D-250). */
+const asCompany = (query) => ask(`SET app.company_id = '${id('CM', 1, 0)}'; ${query}`);
+const shared = asCompany(`SELECT a.folder_id FROM users u, LATERAL folder_access(u.id) a JOIN documents d ON d.folder_id = a.folder_id AND d.trashed_at IS NULL
                     WHERE u.email = 'person4@large.test' AND a.level_rank > 1 GROUP BY 1 ORDER BY count(*) DESC LIMIT 1`);
 const sharedDocument = ask(`SELECT id FROM documents WHERE folder_id = '${shared}' AND trashed_at IS NULL ORDER BY id LIMIT 1`);
 
 /** One that both of them can open: an admin opens nearly every Folder. */
-const template = ask(`SELECT d.id FROM users u, LATERAL folder_access(u.id) a JOIN documents d ON d.folder_id = a.folder_id AND d.trashed_at IS NULL
+const template = asCompany(`SELECT d.id FROM users u, LATERAL folder_access(u.id) a JOIN documents d ON d.folder_id = a.folder_id AND d.trashed_at IS NULL
   JOIN versions v ON v.document_id = d.id JOIN version_states s ON s.version_id = v.id AND s.state = 'official'
   JOIN original_files o ON o.version_id = v.id AND o.media_type LIKE '%wordprocessingml%' WHERE u.email = 'person4@large.test' ORDER BY d.id LIMIT 1`);
 
@@ -147,6 +149,8 @@ const readers = {
     ['/connections', '"key_end":"0500"'],
     // What someone outside opens, among 20,000 links (W12.1).
     [`/shared/${link}`, '"state":"open"'],
+    // 200 people outside, and the Access tab of a Folder opened to all (W12.2).
+    ['/people/outside', '"name":"Outside 200"'],
     // 200 disposals of 100 each, the one that waits and one that is done (W11.3).
     ['/disposals', '"documents":100'],
     [`/disposals/${id('DP', 201, 0)}`, '"title":'],
@@ -158,6 +162,15 @@ const readers = {
   ],
   'person4@large.test': everyone(shared, sharedDocument, Number(sharedDocument.slice(-9))).filter(([address]) => !['/inbox', '/reports?report=inbox'].includes(address) && !address.includes('page=3')),
 };
+
+/** Someone outside, in the portal (W12.2). */
+const portal = `/portal/${id('CM', 1, 0)}`;
+readers['outside1@client.test'] = [
+  [portal, '"filename":'],
+  [`${portal}/folders/${long}`, '"title":'],
+  [`${portal}/folders/${long}?page=3`, '"title":'],
+  [`${portal}/documents/${id('DC', 20)}`, '"title":'],
+];
 
 /** What other software asks, with the key of someone's connection (W15.1). */
 readers['The API'] = [
@@ -221,7 +234,7 @@ function readings(node, found = []) {
     const context = api ? await browser.newContext({ extraHTTPHeaders: { authorization: `Bearer ${key}` } }) : await signIn(browser, email);
     const { request } = context;
     const token = async () => decodeURIComponent((await context.cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN').value);
-    const who = api ? 'API' : email === 'person1@large.test' ? 'Admin' : 'Team';
+    const who = api ? 'API' : { 'person1@large.test': 'Admin', 'outside1@client.test': 'Outside' }[email] ?? 'Team';
     for (const [address, wanted, form] of pages) {
       await plans();
       const times = [];

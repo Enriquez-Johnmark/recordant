@@ -11,13 +11,15 @@ import { useOneOpen } from '@/components/in-place';
 import { StatusLabel } from '@/components/status-label';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { FormButtons } from '@/components/version-actions';
 import { whoName } from '@/lib/document-page';
 import type { Attach } from '@/lib/record-documents';
 import { askedLine, type OpenRequest, progress, type RecordChecklist, type Requests, STANDINGS, wanted } from '@/lib/requests';
 
 const NONE = 'none';
+/** Before the id of someone outside, in the list of whom to ask. */
+const OUTSIDE = 'outside:';
 
 export function RecordNeeds({ path, checklist, requests, attach, answering, onAnswer }: {
     /** The address of the page. */
@@ -84,14 +86,14 @@ export function RecordNeeds({ path, checklist, requests, attach, answering, onAn
                     <div className="flex flex-wrap items-start justify-between gap-3 p-5">
                         <div className="min-w-0">
                             <h2 ref={title} tabIndex={-1} id="requests-title" className="text-base font-semibold outline-none">Requests</h2>
-                            <p className="mt-1 max-w-prose text-sm text-muted-foreground">{requests.open.length > 0 ? 'Documents someone is asked for. One is done when a file attached for it is filed.' : 'Nobody is asked for a Document.'}</p>
+                            <p className="mt-1 max-w-prose text-sm text-muted-foreground">{requests.open.length > 0 ? 'Documents someone is asked for. One is done when a file sent for it is filed.' : 'Nobody is asked for a Document.'}</p>
                         </div>
                         <Button variant="outline" size="sm" aria-expanded={open === 'ask'} onClick={() => {
                             setType('');
                             toggle('ask');
                         }}><Send aria-hidden /> Ask for a Document</Button>
                     </div>
-                    {open === 'ask' && <Ask key={type} path={path} type={type} types={attach?.document_types ?? []} people={requests.people} onClose={close} />}
+                    {open === 'ask' && <Ask key={type} path={path} type={type} types={attach?.document_types ?? []} people={requests.people} outside={requests.outside} onClose={close} />}
                     {requests.open.length > 0 && (
                         <ul aria-labelledby="requests-title" className="divide-y border-t">
                             {requests.open.map((request) => (
@@ -136,7 +138,7 @@ export function CancelRequest({ id, what, onCancelled }: { id: string; what: str
     );
 }
 
-function Ask({ path, type, types, people, onClose }: { path: string; type: string; types: { id: string; name: string }[]; people: Requests['people']; onClose: () => void }) {
+function Ask({ path, type, types, people, outside, onClose }: { path: string; type: string; types: { id: string; name: string }[]; people: Requests['people']; outside: Requests['outside']; onClose: () => void }) {
     const form = useForm({ document_type: type, needed: '', person: '', due_on: '' });
     const { data, setData, errors } = form;
     const element = useRef<HTMLFormElement>(null);
@@ -145,7 +147,7 @@ function Ask({ path, type, types, people, onClose }: { path: string; type: strin
 
     function submit(event: FormEvent) {
         event.preventDefault();
-        form.transform((sent) => ({ ...sent, person: sent.person ? Number(sent.person) : null }));
+        form.transform(({ person, ...sent }) => ({ ...sent, ...(person.startsWith(OUTSIDE) ? { person: null, outside: person.slice(OUTSIDE.length) } : { person: person ? Number(person) : null, outside: null }) }) as never);
         form.post(`${path}/requests`, { preserveScroll: true, onSuccess: onClose, onError: toFirstWrong });
     }
 
@@ -158,10 +160,21 @@ function Ask({ path, type, types, people, onClose }: { path: string; type: strin
                         <SelectContent>{types.map(({ id, name }) => <SelectItem key={id} value={id}>{name}</SelectItem>)}</SelectContent>
                     </Select>
                 </Field>
-                <Field id="ask-person" label="Who to ask" error={errors.person} hint="People who can file Documents. It gives them no access.">
+                <Field id="ask-person" label="Who to ask" error={errors.person} hint={outside.length > 0 ? 'People who can file Documents, and those with your client portal, who are told by email and send it there. It gives nobody access.' : 'People who can file Documents. It gives them no access.'}>
                     <Select value={data.person} onValueChange={(id) => setData('person', id)}>
                         <SelectTrigger ref={type ? first : undefined} id="ask-person" className="w-full min-w-0" {...wrong('ask-person', errors.person, true)}><SelectValue placeholder="Choose one" /></SelectTrigger>
-                        <SelectContent>{people.map(({ id, name, email }) => <SelectItem key={id} value={String(id)}>{email ? `${name} (${email})` : name}</SelectItem>)}</SelectContent>
+                        <SelectContent>
+                            <SelectGroup>
+                                {outside.length > 0 && <SelectLabel>In the company</SelectLabel>}
+                                {people.map(({ id, name, email }) => <SelectItem key={id} value={String(id)}>{email ? `${name} (${email})` : name}</SelectItem>)}
+                            </SelectGroup>
+                            {outside.length > 0 && (
+                                <SelectGroup>
+                                    <SelectLabel>Outside the company</SelectLabel>
+                                    {outside.map(({ id, name, email }) => <SelectItem key={id} value={`${OUTSIDE}${id}`}>{name} ({email})</SelectItem>)}
+                                </SelectGroup>
+                            )}
+                        </SelectContent>
                     </Select>
                 </Field>
                 <Field id="ask-needed" label="What is needed (optional)" error={errors.needed} hint="Such as “The 2027 one, stamped”. It goes away once the request is done.">

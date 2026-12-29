@@ -62,6 +62,7 @@ const STAY: &[&str] = &[
     "folder.confidential_changed",
     "folder.grant_changed",
     "folder.moved",
+    "folder.outside_changed",
     "folder.restricted_changed",
     // How many files and Folders, and no name of one.
     // Why nothing may be deleted is kept with who said so (W11.2).
@@ -79,6 +80,12 @@ const STAY: &[&str] = &[
     "pack.switched_on",
     "pack.updated",
     "personal_data.exported",
+    // Who is let in from outside is about rights, and an entry holds an id.
+    "portal.all_ended",
+    "portal.ended",
+    "portal.invited",
+    "portal.invited_again",
+    "portal.joined",
     "projects.renamed",
     "report.exported",
     "role.abilities_changed",
@@ -214,7 +221,13 @@ async fn every_section_is_in_the_file(
         .assert_redirect();
     let shared = fixtures::version(a, annex, maria.id).await?;
     let _link = fixtures::share_link(a, shared, "Juan dela Cruz", maria.id).await?;
+    let client = fixtures::user(PERSON, "juan@client.test").await?;
+    let client = fixtures::outside(a, &client, maria.id).await?;
     let theirs = found(app, by, PERSON).await;
+    assert_eq!(
+        theirs["outside"],
+        json!([{ "id": client, "name": PERSON, "email": "juan@client.test" }])
+    );
     assert_eq!(
         theirs["share_links"],
         json!([{ "document": annex, "title": "Annex 1, Juan dela Cruz", "for_whom": PERSON }])
@@ -234,6 +247,7 @@ async fn every_section_is_in_the_file(
         r#""Project","Juan dela Cruz, leave (HR-7)","","","","""#,
         r#""Folder","201 file, Juan dela Cruz","","","","""#,
         r#""Member","Juan dela Cruz","","jdc@delacruz.test","","""#,
+        r#""Outside the company","Juan dela Cruz","","juan@client.test","","""#,
         r#""In Trash","Juan dela Cruz, old CV","Contracts","","","""#,
         r#""In Trash","Annex 1, Juan dela Cruz","Contracts","v2","","""#,
         r#""Share link","Annex 1, Juan dela Cruz","","For Juan dela Cruz","","""#,

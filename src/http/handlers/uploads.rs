@@ -34,9 +34,10 @@ use crate::captures::{Capture, Channel};
 use crate::jobs::ScanUpload;
 use crate::links::{Chosen, To};
 use crate::models::User;
+use crate::portal::Visit;
 use crate::quarantine::{self, Decision};
 use crate::storage::{Folder, PART_URL_LIFETIME, Storage, s3_error};
-use crate::{contacts, imports, projects, reentry, tenancy};
+use crate::{contacts, imports, projects, reentry, requests, tenancy};
 
 /// How many uploads one person may have begun and not finished (D-191), so
 /// that nobody fills storage with parts.
@@ -179,6 +180,12 @@ impl Upload {
         )
         .select_one_as::<Upload>()
         .await
+    }
+
+    /// Whether `person`, outside the company, sent it in its portal (W12.2).
+    pub(super) fn is_from_outside(&self, person: Ulid) -> bool {
+        self.channel.as_deref() == Some(Channel::Portal.name())
+            && self.sent_from.as_deref() == Some(person.to_string().as_str())
     }
 
     /// How it arrived (W3.7).
@@ -440,6 +447,22 @@ pub async fn start_for_import(
     open(company, user.id, &storage, &file, For::Import(of)).await
 }
 
+/// Begin an upload that answers `request`, which someone outside the company
+/// was asked for (W12.2, D-250).
+pub(super) async fn begin_answer(
+    visit: &Visit,
+    storage: &Storage,
+    request: Ulid,
+    form: &StartUpload,
+) -> laravel::Result<Json<Value>> {
+    let asked_by = tenancy::within(visit.company, async |tx| {
+        requests::may_answer(tx, visit.person, request).await
+    })
+    .await?;
+    let goes = For::Request(request, visit.person);
+    open(visit.company, asked_by, storage, form, goes).await
+}
+
 /// What an upload is for.
 enum For<'a> {
     Inbox,
@@ -449,6 +472,9 @@ enum For<'a> {
     Place(&'a Place),
     /// A file of an import, by its number.
     Import((Ulid, i64)),
+    /// What someone outside the company was asked for, and who they are
+    /// (W12.2): it is sent in the name of whoever asked.
+    Request(Ulid, Ulid),
 }
 
 async fn open(
@@ -470,6 +496,7 @@ async fn open(
             tx,
             "SELECT count(*) FROM uploads
              WHERE user_id = {user} AND status = 'uploading' AND document_id IS NULL
+               AND channel IS DISTINCT FROM 'portal'
                AND created_at > now() - interval '7 days'"
         )
         .scalar()
@@ -495,13 +522,14 @@ async fn open(
         .ok_or_else(|| laravel::Error::msg("storage returned no upload id"))?
         .to_owned();
 
-    let capture = Capture::now(match goes {
-        For::Import(_) => Channel::Import,
-        For::Inbox | For::Document(_) | For::Place(_) => Channel::Person,
-    });
+    let capture = match goes {
+        For::Import(_) => Capture::now(Channel::Import),
+        For::Request(_, person) => Capture::outside(person),
+        For::Inbox | For::Document(_) | For::Place(_) => Capture::now(Channel::Person),
+    };
     let document = match goes {
         For::Document(document) => Some(document),
-        For::Inbox | For::Place(_) | For::Import(_) => None,
+        For::Inbox | For::Place(_) | For::Import(_) | For::Request(..) => None,
     };
     tenancy::within(company, async |tx| {
         db::query!(
@@ -514,6 +542,9 @@ async fn open(
         match goes {
             For::Place(place) => attaching::keep(tx, company, user, id, place).await,
             For::Import(file) => imports::keep(tx, company, file, id).await,
+            For::Request(request, person) => {
+                requests::keep_from_outside(tx, person, request, id).await
+            }
             For::Inbox | For::Document(_) => Ok(()),
         }
     })

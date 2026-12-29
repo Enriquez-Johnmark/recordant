@@ -639,6 +639,29 @@ async function session(browser, email) {
       answers.push(...made, ...ended);
       return [answers, { 'never more than there may be, and each ended once': kept }];
     },
+    async 'someone outside shut out while a Folder is opened to them'() {
+      const answers = [];
+      let once = true, nothing = true;
+      const chosen = ask(`SELECT id FROM document_types WHERE company_id = '${company}' AND preset_key = 'contract'`);
+      const folder = ask(`SELECT id FROM folders WHERE company_id = '${company}' AND acl_folder_id = id AND NOT confidential ORDER BY id LIMIT 1`);
+      for (let n = 101; n <= 106; n++) {
+        const person = id('XP', n, 0);
+        const open = () => at[0]('POST', `/folders/${folder}/outside`, { person, may: n % 2 ? 'look' : 'download' });
+        answers.push(...await Promise.all([
+          open(), at[1]('POST', `/people/outside/${person}/end`), at[2]('POST', `/people/outside/${person}/end`), open(),
+          at[0]('POST', `/contacts/${id('CN', 14)}/requests`, { document_type: chosen, outside: person, needed: some() }),
+        ]));
+        once &&= logged('portal.ended', person) === 1;
+        nothing &&= count(`outside_folders WHERE person_id = '${person}'`) + count(`document_requests WHERE asked_outside = '${person}' AND state = 'open'`) === 0;
+      }
+      return [answers, { 'their access ends once': once, 'nothing is open to them or asked of them afterwards': nothing }];
+    },
+    async 'one person outside invited by three at once'() {
+      ask(`SET app.company_id = '${company}'; UPDATE outside_people SET ended_at = now(), ended_by = ${people[0]} WHERE company_id = '${company}' AND id > '${id('XP', 190, 0)}' AND ended_at IS NULL`);
+      const email = `${some()}@client.test`;
+      const answers = await nine((send) => send('POST', '/people/outside', { name: 'Race', email }));
+      return [answers, { 'they are in the list once': count(`outside_people WHERE email = '${email}'`) === 1 }];
+    },
     async 'someone who opens their notifications while they are sent'() {
       const answers = [];
       for (let round = 0; round < 3; round++) {

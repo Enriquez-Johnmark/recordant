@@ -1,0 +1,13 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>{{ subject }}</h1>
+    <p>Hello {{ name }},</p>
+    <p>
+        The client portal of {{ company }} says what it is, and you can send it there.
+        {% if due_on %}{{ company }} needs it by {{ due_on }}.{% endif %}
+    </p>
+
+    {{ mail.button("Open the client portal", url) }}
+{% endblock %}
