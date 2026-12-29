@@ -34,6 +34,10 @@ fn form(edits: i32) -> Value {
             "fields": [
                 { "label": "Period", "kind": "choice", "options": ["Monthly", "Yearly"] },
                 { "label": "2316 filed?", "kind": "yes_no" }
+            ],
+            "facts": [
+                { "name": " Monthly  fee ", "kind": "amount", "unit": "pesos" },
+                { "name": "Work", "kind": "number", "unit": "hours", "several": true }
             ]
         }],
         "folders": [{ "name": "Clients", "inside": [{ "name": "Letters" }, { "name": "Clients" }] }]
@@ -81,6 +85,9 @@ fn with_keys(mut form: Value, draft: &Content) -> Value {
         for (at, field) in one.fields.iter().enumerate() {
             form["types"][index]["fields"][at]["key"] = json!(field.key);
         }
+        for (at, fact) in one.facts.iter().enumerate() {
+            form["types"][index]["facts"][at]["key"] = json!(fact.key);
+        }
     }
     for (index, top) in draft.folders.iter().enumerate() {
         form["folders"][index]["key"] = json!(top.key);
@@ -119,6 +126,10 @@ async fn a_pack_is_built_and_published_on_the_console(app: Application) -> larav
                 "fields": [
                     { "key": "period", "kind": "choice", "label": "Period", "options": ["Monthly", "Yearly"] },
                     { "key": "n_2316_filed", "kind": "yes_no", "label": "2316 filed?", "options": [] }
+                ],
+                "facts": [
+                    { "key": "monthly_fee", "name": "Monthly fee", "kind": "amount", "unit": null, "several": false },
+                    { "key": "work", "name": "Work", "kind": "number", "unit": "hours", "several": true }
                 ]
             }],
             "folders": [{ "key": "clients", "name": "Clients", "inside": [
@@ -199,8 +210,26 @@ async fn what_was_renamed_keeps_its_key_and_no_key_is_used_again(
         .as_array_mut()
         .expect("Folders")
         .remove(0);
+    next["types"][1]["facts"][0]["name"] = json!("Fee");
+    let again = json!({ "name": "Monthly fee", "kind": "amount" });
+    next["types"][1]["facts"]
+        .as_array_mut()
+        .expect("Facts")
+        .push(again);
     save(&app, &sam, pack, &next).await.assert_redirect();
     let kept = draft(pack).await?;
+    let facts = kept.types[1].facts.iter();
+    let facts: Vec<(&str, &str)> = facts
+        .map(|one| (one.key.as_str(), one.usual.name.as_str()))
+        .collect();
+    assert_eq!(
+        facts,
+        [
+            ("monthly_fee", "Fee"),
+            ("work", "Work"),
+            ("monthly_fee_2", "Monthly fee")
+        ]
+    );
     let keys = |content: &Content| -> Vec<(String, String)> {
         let types = content.types.iter();
         types
@@ -287,7 +316,9 @@ async fn what_does_not_fit_is_said_where_it_is(app: Application) -> laravel::Res
                 { "label": "Period", "kind": "choice" }, { "label": "period", "kind": "text" }, { "label": "", "kind": "text" }
             ] },
             { "name": "letter", "issue_statuses": ["For Approval", "for approval"] },
-            { "name": "Paper", "aliases": ["el"] }
+            { "name": "Paper", "aliases": ["el"], "facts": [
+                { "name": "Fee", "kind": "text" }, { "name": "fee", "kind": "date" }, { "name": "", "kind": "text" }
+            ] }
         ],
         "folders": [{ "name": "Clients", "inside": [{ "name": "A" }, { "name": "a" }] }, { "name": "CLIENTS" }, { "name": "" }]
     });
@@ -304,12 +335,14 @@ async fn what_does_not_fit_is_said_where_it_is(app: Application) -> laravel::Res
         "types.1.fields.0.options",
         "types.1.fields.2.label",
         "types.2.issue_statuses",
+        "types.3.facts.2.name",
         "folders.2.name",
     ]);
     answer.assert_invalid_messages(&[
         ("types.1.fields.1.label", TWICE),
         ("types.2.name", TWICE),
         ("types.3.aliases", TWICE),
+        ("types.3.facts.1.name", TWICE),
         ("folders.0.inside.1.name", TWICE),
         ("folders.1.name", TWICE),
     ]);

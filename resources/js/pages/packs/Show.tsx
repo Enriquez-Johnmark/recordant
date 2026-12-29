@@ -11,7 +11,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import CompanyLayout from '@/layouts/CompanyLayout';
-import { atFirst, canAdd, type Chosen, listed, type Offer, type OfferedFolder, type OfferedType, some, standingLine, tick, tickFolder, tickType } from '@/lib/packs';
+import { atFirst, canAdd, type Chosen, hasNew, listed, newInType, type Offer, type OfferedFolder, type OfferedType, some, standingLine, tick, tickFolder, tickType } from '@/lib/packs';
 import { ruleLine } from '@/lib/retention';
 
 export default function Show({ pack }: { pack: Offer }) {
@@ -38,7 +38,7 @@ function Choosing({ pack }: { pack: Offer }) {
     const refused = errors.pack ?? errors.folders;
     const { one } = useProjectWord();
     const canChoose = !pack.withdrawn;
-    const anything = canChoose && (pack.word !== null || pack.types.some((type) => canAdd(type.standing) || type.new_fields.length > 0 || type.keep !== null) || pack.folders.some((folder) => canAdd(folder.standing)));
+    const anything = canChoose && (pack.word !== null || pack.types.some((type) => canAdd(type.standing) || hasNew(type) || type.keep !== null) || pack.folders.some((folder) => canAdd(folder.standing)));
 
     function submit(event: FormEvent) {
         event.preventDefault();
@@ -117,6 +117,7 @@ function TypePart({ type, chosen, canChoose, project, onChange }: { type: Offere
         <>
             {type.aliases.length > 0 && <p>Also: {type.aliases.join(', ')}</p>}
             <p>{type.fields.length > 0 ? `Asks for: ${listed(type.fields)}` : 'Asks only for the standard details.'}</p>
+            {type.facts.length > 0 && <p>Usual Facts: {type.facts.join(', ')}</p>}
         </>
     );
     return (
@@ -124,10 +125,10 @@ function TypePart({ type, chosen, canChoose, project, onChange }: { type: Offere
             {canAdd(type.standing) && canChoose
                 ? <Tick id={`type-${type.key}`} checked={adding} onChange={(on) => onChange(tickType(chosen, type.key, on))} label={type.name}>{about}</Tick>
                 : <Without label={type.name} line={line}>{type.standing === 'name_taken' && about}</Without>}
-            {canChoose && (type.new_fields.length > 0 || (type.keep && (adding || type.standing === 'there'))) && (
+            {canChoose && (hasNew(type) || (type.keep && (adding || type.standing === 'there'))) && (
                 <div className="mt-3 grid gap-3 pl-6.5">
-                    {type.new_fields.length > 0 && (
-                        <Tick id={`fields-${type.key}`} checked={chosen.fields.includes(type.key)} onChange={(on) => onChange(tick(chosen, 'fields', type.key, on))} label={type.new_fields.length === 1 ? 'Add its new field' : 'Add its new fields'}>{listed(type.new_fields)}</Tick>
+                    {hasNew(type) && (
+                        <Tick id={`fields-${type.key}`} checked={chosen.fields.includes(type.key)} onChange={(on) => onChange(tick(chosen, 'fields', type.key, on))} label={newInType(type).label}>{newInType(type).note}</Tick>
                     )}
                     {type.keep && (
                         <Tick id={`keep-${type.key}`} checked={chosen.keep.includes(type.key)} onChange={(on) => onChange(tick(chosen, 'keep', type.key, on))} label={`Keep for ${ruleLine(type.keep, project)}`}>

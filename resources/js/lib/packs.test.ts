@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { atFirst, type Chosen, type Draft, type Offer, type OfferedFolder, type OfferedType, changed, packState, sent, some, standingLine, tick, tickFolder, tickType, typed, typeLine } from './packs.ts';
+import { atFirst, type Chosen, type Draft, type Offer, type OfferedFolder, type OfferedType, changed, newInType, packState, sent, some, standingLine, tick, tickFolder, tickType, typed, typeLine } from './packs.ts';
 
-const type = (key: string, more: Partial<OfferedType> = {}): OfferedType => ({ key, name: key, aliases: [], standing: 'new', called: null, fields: [], new_fields: [], keep: null, ...more });
+const type = (key: string, more: Partial<OfferedType> = {}): OfferedType => ({ key, name: key, aliases: [], standing: 'new', called: null, fields: [], new_fields: [], facts: [], new_facts: [], keep: null, ...more });
 const folder = (key: string, parent: string | null = null, standing: OfferedFolder['standing'] = 'new'): OfferedFolder => ({ key, name: key, parent, standing });
 const offer = (more: Partial<Offer> = {}): Offer => ({ id: '1', name: 'Firms', about: 'For firms', on: false, news: false, number: 2, withdrawn: false, word: null, types: [], folders: [], ...more });
 const rule = { years: 10, from: 'document_date', source: 'R.A. 1' } as const;
@@ -42,6 +42,15 @@ test('leaving a type out leaves its suggestion out', () => {
     assert.equal(some({ ...none, word: true }), true);
 });
 
+test('what a type that is there would get is said', () => {
+    const year = { label: 'Year', kind: 'number' };
+    assert.deepEqual(newInType(type('letter', { new_fields: [year] })), { label: 'Add its new field', note: 'Year' });
+    assert.deepEqual(newInType(type('letter', { new_facts: ['Fee', 'Partner'] })), { label: 'Add its new usual Facts', note: 'Fee, Partner' });
+    assert.deepEqual(newInType(type('letter', { new_fields: [year], new_facts: ['Fee'] })), { label: 'Add its new fields and usual Facts', note: 'Year, Fee' });
+    const news = atFirst(offer({ on: true, news: true, types: [type('letter', { standing: 'there', new_facts: ['Fee'] })] }));
+    assert.deepEqual(news.fields, ['letter']);
+});
+
 test('why something cannot be ticked', () => {
     assert.equal(standingLine(type('Letter', { standing: 'there', called: 'Engagement' }), 'Document type'), 'You have it, as “Engagement”.');
     assert.equal(standingLine(type('Letter', { standing: 'there', called: 'Letter' }), 'Document type'), 'You have it.');
@@ -57,6 +66,7 @@ const draft: Draft = {
     types: [{
         key: 'letter', name: 'Letter', aliases: ['EL', 'Engagement'], default_file_as: 'draft', default_sensitivity: null, issue_statuses: [], usually_on_paper: true, usually_expires: false, remind_days: [60, 30], keep: rule,
         fields: [{ key: 'period', kind: 'choice', label: 'Period', options: ['Monthly', 'Yearly'] }],
+        facts: [{ key: 'fee', name: 'Fee', kind: 'number', unit: 'pesos', several: true }],
     }],
     folders: [{ key: 'clients', name: 'Clients', inside: [{ key: 'letters', name: 'Letters' }] }],
 };
@@ -67,6 +77,7 @@ test('a draft goes to the form and back without a change', () => {
     assert.deepEqual(types, [{
         key: 'letter', name: 'Letter', aliases: ['EL', 'Engagement'], draft: true, sensitivity: null, issue_statuses: [], on_paper: true, expires: false, remind_days: ['60', '30'], keep_years: '10', keep_from: 'document_date', keep_source: 'R.A. 1',
         fields: [{ key: 'period', kind: 'choice', label: 'Period', options: ['Monthly', 'Yearly'] }],
+        facts: draft.types[0]?.facts,
     }]);
 });
 
@@ -74,8 +85,8 @@ test('a row is changed or removed by the id the page gave it', () => {
     const form = typed(draft);
     const [first] = form.types;
     assert.ok(first);
-    assert.equal(typeLine(first), '1 field, retention suggested');
-    assert.equal(typeLine({ ...first, keep_years: ' ', fields: [] }), '0 fields');
+    assert.equal(typeLine(first), '1 field, 1 usual Fact, retention suggested');
+    assert.equal(typeLine({ ...first, keep_years: ' ', fields: [], facts: [] }), '0 fields');
     assert.equal(changed(form.types, first.id, { name: 'Other' })[0]?.name, 'Other');
     assert.deepEqual(changed(form.types, first.id, null), []);
     assert.equal(changed(form.types, -1, { name: 'Other' })[0]?.name, 'Letter');

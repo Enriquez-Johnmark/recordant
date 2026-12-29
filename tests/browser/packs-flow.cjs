@@ -78,6 +78,9 @@ const company = '01KC0000000000000000DEM001';
   await maria.getByRole('button', { name: 'Add a field' }).click();
   await field(maria, 'types.0.fields.0.label').fill('Service');
   await field(maria, 'types.0.fields.0.kind').click(); await maria.getByRole('option', { name: 'Choice' }).click();
+  await maria.getByRole('button', { name: 'Add a usual Fact' }).click();
+  await field(maria, 'types.0.facts.0.name').fill('Monthly fee');
+  await field(maria, 'types.0.facts.0.kind').click(); await maria.getByRole('option', { name: 'Amount' }).click();
   await field(maria, 'types.0.keep_years').fill('10');
   // A choice without choices, and years counted from no day.
   await maria.getByRole('button', { name: 'Save draft' }).click();
@@ -123,6 +126,7 @@ const company = '01KC0000000000000000DEM001';
   const tick = label => demo.getByRole('checkbox', { name: label, exact: true });
   check(await tick('Engagement Letter').isChecked() && await tick('Clients of the firm').isChecked(), 'what is new is ticked');
   check(!(await demo.getByRole('checkbox', { name: /^Keep for 10 years/ }).isChecked()), 'a retention period is a suggestion, and not ticked');
+  await demo.getByText('Usual Facts: Monthly fee').waitFor();
   await shot(demo, '07-offer');
   await phone(demo); await shot(demo, '08-offer-phone'); await noScroll(demo, 'the pack'); await wide(demo);
   await tick('Working Paper').uncheck();
@@ -138,12 +142,20 @@ const company = '01KC0000000000000000DEM001';
   check(sql(`SELECT count(*) FROM document_types WHERE keep_source LIKE 'An example%'`) === '0', 'no period is set');
   await shot(demo, '09-switched-on');
 
-  // 3. A type is renamed, and a second version adds a field and a type.
+  const facts = () => sql(`SELECT string_agg(name || ':' || kind || coalesce(':' || unit, ''), ',' ORDER BY name) FROM document_type_facts WHERE company_id = '${company}'`);
+  check(facts() === 'Monthly fee:amount', 'the type has its usual Fact');
+
+  // 3. A type is renamed, and a second version adds a field, a usual Fact and a type.
   sql(`UPDATE document_types SET name = 'Client Agreement' WHERE company_id = '${company}' AND name = 'Engagement Letter'`);
   await maria.getByRole('link', { name: 'Accounting and bookkeeping firms' }).click(); await maria.waitForURL('**/console/packs/*');
   await maria.getByRole('button', { name: 'Edit Engagement Letter' }).click();
   await maria.getByRole('button', { name: 'Add a field' }).click();
   await field(maria, 'types.0.fields.1.label').fill('Partner in charge');
+  await maria.getByRole('button', { name: 'Add a usual Fact' }).click();
+  await field(maria, 'types.0.facts.1.name').fill('Work a month');
+  await field(maria, 'types.0.facts.1.kind').click(); await maria.getByRole('option', { name: 'Number' }).click();
+  await field(maria, 'types.0.facts.1.unit').fill('hours');
+  await settle(maria); await shot(maria, '14-usual-facts');
   await maria.getByRole('button', { name: 'Add a type' }).click();
   await field(maria, 'types.2.name').fill('Management Letter');
   await maria.getByRole('button', { name: 'Save draft' }).click();
@@ -153,7 +165,7 @@ const company = '01KC0000000000000000DEM001';
   await shot(demo, '10-something-new');
   await demo.getByRole('link', { name: 'Accounting and bookkeeping firms' }).click(); await demo.waitForURL('**/packs/*');
   await demo.getByText('You have it, as “Client Agreement”.').waitFor();
-  check(await tick('Management Letter').isChecked() && await tick('Add its new field').isChecked(), 'what is new is ticked');
+  check(await tick('Management Letter').isChecked() && await tick('Add its new fields and usual Facts').isChecked(), 'what is new is ticked');
   check(!(await tick('Working Paper').isChecked()), 'what was left out before is not');
   await shot(demo, '11-update');
   await phone(demo); await shot(demo, '12-update-phone'); await noScroll(demo, 'the update'); await wide(demo);
@@ -161,6 +173,7 @@ const company = '01KC0000000000000000DEM001';
   await demo.getByText('A newer version came out.').waitFor({ state: 'hidden' });
   check(types() === 'Client Agreement,Management Letter', 'the renamed type keeps its name, and one is added');
   check(sql(`SELECT count(*) FROM document_type_fields f JOIN document_types t ON t.id = f.type_id WHERE t.name = 'Client Agreement' AND f.label = 'Partner in charge'`) === '1', 'and has the new field');
+  check(facts() === 'Monthly fee:amount,Work a month:number:hours', 'and the new usual Fact');
 
   // 4. It is switched off.
   await demo.getByRole('button', { name: 'Switch off' }).click();

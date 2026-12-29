@@ -1,5 +1,6 @@
 // What the pages of industry packs hold and say (W13.1, D-238).
 import { splitAliases, splitOptions } from './document-types.ts';
+import type { FactKind, UsualFact } from './facts.ts';
 import type { CountFrom, Rule } from './retention.ts';
 
 type Standing = 'new' | 'left_out' | 'there' | 'name_taken' | 'closed';
@@ -13,6 +14,9 @@ export type OfferedType = {
     called: string | null;
     fields: OfferedField[];
     new_fields: OfferedField[];
+    /** The names of the Facts it usually says. */
+    facts: string[];
+    new_facts: string[];
     keep: Rule | null;
 };
 export type OfferedFolder = { key: string; name: string; parent: string | null; standing: Standing };
@@ -28,6 +32,9 @@ export type Offer = Listed & {
 
 /** What the admin ticked, by the keys of the pack. */
 export type Chosen = { number: number; word: boolean; types: string[]; fields: string[]; keep: string[]; folders: string[] };
+
+/** Whether a type that is there can get something more. */
+export const hasNew = (type: OfferedType) => type.new_fields.length + type.new_facts.length > 0;
 
 export const canAdd = (standing: Standing) => standing === 'new' || standing === 'left_out';
 
@@ -46,7 +53,7 @@ export function atFirst(pack: Offer): Chosen {
         number: pack.number,
         word: pack.word?.suggested ?? false,
         types: added(pack.types),
-        fields: pack.news ? pack.types.filter((type) => type.new_fields.length > 0).map(({ key }) => key) : [],
+        fields: pack.news ? pack.types.filter(hasNew).map(({ key }) => key) : [],
         keep: [],
         folders: folders.filter((key) => !orphan(key)),
     };
@@ -79,6 +86,17 @@ export const some = (chosen: Chosen) => chosen.word || [chosen.types, chosen.fie
 
 export const listed = (fields: OfferedField[]) => fields.map(({ label }) => label).join(', ');
 
+/** What a type that is there would get, and how its box is labelled. */
+export function newInType(type: OfferedType): { label: string; note: string } {
+    const fields = type.new_fields.map(({ label }) => label);
+    const all = [...fields, ...type.new_facts];
+    const what = type.new_facts.length === 0 ? 'field' : fields.length === 0 ? 'usual Fact' : null;
+    return {
+        label: what === null ? 'Add its new fields and usual Facts' : `Add its new ${what}${all.length === 1 ? '' : 's'}`,
+        note: all.join(', '),
+    };
+}
+
 /** Why a type or a Folder can't be ticked; none when it can. */
 export function standingLine(part: { standing: Standing; name: string; called?: string | null }, what: 'Document type' | 'Folder'): string | null {
     if (part.standing === 'there') return part.called && part.called !== part.name ? `You have it, as “${part.called}”.` : 'You have it.';
@@ -103,7 +121,7 @@ export type Draft = {
     name: string;
     about: string;
     word: Word | null;
-    types: (Settings & { key: string; keep: Rule | null; fields: { key: string; kind: string; label: string; options: string[] }[] })[];
+    types: (Settings & { key: string; keep: Rule | null; fields: { key: string; kind: string; label: string; options: string[] }[]; facts: ({ key: string } & UsualFact)[] })[];
     folders: { key: string; name: string; inside: { key: string; name: string }[] }[];
 };
 export type PackRow = { id: string; name: string; number: number | null; published_at: string | null; withdrawn: boolean; changed: boolean };
@@ -111,6 +129,7 @@ export type Pack = PackRow & { edits: number; draft: Draft };
 
 /** A row as typed. `id` is the page's own, so that a row keeps its place in React; `key` is none until it is saved. */
 export type FieldRow = { id: number; key: string | null; label: string; kind: string; options: string };
+export type FactRow = { id: number; key: string | null; name: string; kind: FactKind; unit: string; several: boolean };
 export type TypeRow = {
     id: number;
     key: string | null;
@@ -126,6 +145,7 @@ export type TypeRow = {
     keep_from: CountFrom | '';
     keep_source: string;
     fields: FieldRow[];
+    facts: FactRow[];
 };
 type SubfolderRow = { id: number; key: string | null; name: string };
 export type FolderRow = SubfolderRow & { inside: SubfolderRow[] };
@@ -139,9 +159,10 @@ export const nextId = () => {
 };
 
 export const newField = (): FieldRow => ({ id: nextId(), key: null, label: '', kind: 'text', options: '' });
+export const newFact = (): FactRow => ({ id: nextId(), key: null, name: '', kind: 'text', unit: '', several: false });
 export const newFolder = (): FolderRow => ({ id: nextId(), key: null, name: '', inside: [] });
 export const newType = (): TypeRow => ({
-    id: nextId(), key: null, name: '', aliases: '', draft: false, sensitivity: '', issue_statuses: '', on_paper: false, expires: false, remind_days: '30', keep_years: '', keep_from: '', keep_source: '', fields: [],
+    id: nextId(), key: null, name: '', aliases: '', draft: false, sensitivity: '', issue_statuses: '', on_paper: false, expires: false, remind_days: '30', keep_years: '', keep_from: '', keep_source: '', fields: [], facts: [],
 });
 
 /** The saved draft as the form has it. */
@@ -166,6 +187,7 @@ export function typed({ name, about, word, types, folders }: Draft): Typed {
             keep_from: type.keep?.from ?? '',
             keep_source: type.keep?.source ?? '',
             fields: type.fields.map((field) => ({ id: nextId(), key: field.key, label: field.label, kind: field.kind, options: field.options.join('\n') })),
+            facts: type.facts.map((fact) => ({ id: nextId(), key: fact.key, name: fact.name, kind: fact.kind, unit: fact.unit ?? '', several: fact.several })),
         })),
         folders: folders.map((top) => ({ id: nextId(), key: top.key, name: top.name, inside: top.inside.map((sub) => ({ id: nextId(), ...sub })) })),
     };
@@ -175,7 +197,7 @@ export function typed({ name, about, word, types, folders }: Draft): Typed {
 export function sent({ types, folders, ...pack }: Typed) {
     return {
         ...pack,
-        types: types.map(({ id: _, fields, ...type }) => ({
+        types: types.map(({ id: _, fields, facts, ...type }) => ({
             ...type,
             aliases: splitAliases(type.aliases),
             sensitivity: type.sensitivity || null,
@@ -183,6 +205,7 @@ export function sent({ types, folders, ...pack }: Typed) {
             remind_days: splitAliases(type.remind_days),
             keep_from: type.keep_from || null,
             fields: fields.map(({ id: __, ...field }) => ({ ...field, options: field.kind === 'choice' ? splitOptions(field.options) : [] })),
+            facts: facts.map(({ id: __, ...fact }) => fact),
         })),
         folders: folders.map(({ key, name, inside }) => ({ key, name, inside: inside.map((sub) => ({ key: sub.key, name: sub.name })) })),
     };
@@ -193,10 +216,11 @@ export function changed<Row extends { id: number }>(list: Row[], id: number, cha
     return change === null ? list.filter((row) => row.id !== id) : list.map((row) => (row.id === id ? { ...row, ...change } : row));
 }
 
+const count = (list: unknown[], one: string) => (list.length === 1 ? `1 ${one}` : `${list.length} ${one}s`);
+
 /** What a type has, on one line of the builder. */
-export function typeLine({ fields, keep_years: years }: TypeRow): string {
-    const count = fields.length === 1 ? '1 field' : `${fields.length} fields`;
-    return years.trim() === '' ? count : `${count}, retention suggested`;
+export function typeLine({ fields, facts, keep_years: years }: TypeRow): string {
+    return [count(fields, 'field'), facts.length > 0 && count(facts, 'usual Fact'), years.trim() !== '' && 'retention suggested'].filter(Boolean).join(', ');
 }
 
 /** How a pack stands, in the console. */

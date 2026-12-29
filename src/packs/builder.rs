@@ -14,7 +14,7 @@ use laravel::time::Timestamp;
 use laravel::validation::{InvalidInput, invalid};
 use serde::Serialize;
 
-use super::{Content, PackField, PackFolder, PackSubfolder, PackType};
+use super::{Content, PackFact, PackField, PackFolder, PackSubfolder, PackType};
 use crate::document_types::{self, Kind, Settings};
 use crate::forms::{blank, line, lines};
 use crate::projects::Word;
@@ -22,6 +22,7 @@ use crate::reentry::Reentered;
 use crate::retention::{CountFrom, TypedRule};
 use crate::security::{self, Event};
 use crate::sensitivity::Sensitivity;
+use crate::usual_facts;
 
 const NAME_NEEDED: &str = "Enter a name.";
 const ABOUT_NEEDED: &str = "Say whom it is for and what it adds.";
@@ -46,6 +47,22 @@ pub struct TypedField {
     #[serde(default)]
     #[validate(max_items(60), each(max_length(500)))]
     options: Vec<String>,
+}
+
+#[laravel::input]
+pub struct TypedFact {
+    #[serde(default)]
+    #[validate(max_length(60))]
+    key: Option<String>,
+    #[serde(default)]
+    #[validate(max_length(300))]
+    name: Option<String>,
+    kind: crate::facts::Kind,
+    #[serde(default)]
+    #[validate(max_length(100))]
+    unit: Option<String>,
+    #[serde(default)]
+    several: bool,
 }
 
 #[laravel::input]
@@ -85,6 +102,9 @@ pub struct TypedType {
     #[serde(default)]
     #[validate(max_items(40))]
     fields: Vec<TypedField>,
+    #[serde(default)]
+    #[validate(max_items(40))]
+    facts: Vec<TypedFact>,
 }
 
 #[laravel::input]
@@ -211,6 +231,15 @@ impl Before {
             content
                 .document_type(document_type)
                 .map(|one| one.fields.iter().map(|field| field.key.as_str()).collect())
+                .unwrap_or_default()
+        })
+    }
+
+    fn fact_keys(&self, document_type: &str) -> Keys {
+        self.keys(|content| {
+            content
+                .document_type(document_type)
+                .map(|one| one.facts.iter().map(|fact| fact.key.as_str()).collect())
                 .unwrap_or_default()
         })
     }
@@ -364,12 +393,41 @@ impl Reading {
                 }
             })
             .collect();
+        let facts = self.facts(at, &typed.facts, &mut before.fact_keys(&key));
         PackType {
             key,
             settings,
             keep,
             fields,
+            facts,
         }
+    }
+
+    fn facts(&mut self, at: &str, typed: &[TypedFact], keys: &mut Keys) -> Vec<PackFact> {
+        let mut names = Names::default();
+        let mut facts = Vec::new();
+        for (index, one) in typed.iter().enumerate() {
+            let at = format!("{at}.facts.{index}");
+            let typed = usual_facts::Typed {
+                name: one.name.clone(),
+                kind: one.kind,
+                unit: one.unit.clone(),
+                several: one.several,
+            };
+            match typed.read() {
+                Ok(usual) => {
+                    if !names.is_new(&usual.name) {
+                        self.wrong(format!("{at}.name"), TWICE);
+                    }
+                    facts.push(PackFact {
+                        key: keys.of(one.key.as_deref(), &usual.name),
+                        usual,
+                    });
+                }
+                Err(errors) => self.all_wrong(&errors, |field| format!("{at}.{field}")),
+            }
+        }
+        facts
     }
 
     fn folders(&mut self, typed: &[TypedFolder], before: &Before) -> Vec<PackFolder> {

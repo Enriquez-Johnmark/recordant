@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use laravel::db::{self, Transaction};
 use laravel::str::{self, Ulid};
 use laravel::validation::InvalidInput;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 
 use crate::access::Gate;
@@ -27,7 +27,7 @@ pub const NAME_TAKEN: &str = "This type has a Fact of that name already.";
 pub const LIMIT: &str = "A Document type can have at most 40 usual Facts.";
 
 /// A Fact as a type's list has it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Usual {
     pub name: String,
     pub kind: Kind,
@@ -97,7 +97,7 @@ pub struct Typed {
 }
 
 impl Typed {
-    fn read(&self) -> Result<Usual, InvalidInput> {
+    pub(crate) fn read(&self) -> Result<Usual, InvalidInput> {
         let mut errors = InvalidInput::new();
         let mut wrong = |field: &str, message: &str| {
             errors.add(field.to_owned(), message.to_owned());
@@ -180,33 +180,49 @@ pub async fn add(
     document_type: Ulid,
     typed: &Typed,
 ) -> laravel::Result<()> {
-    let id = str::ulid();
     let new = typed.read()?;
     tenancy::within(company, async |tx| {
         document_types::one(tx, document_type).await?;
-        let Usual {
-            name,
-            kind,
-            unit,
-            several,
-        } = &new;
-        let kind = kind.name();
-        db::query!(
-            tx,
-            "INSERT INTO document_type_facts (company_id, id, type_id, name, kind, unit, several)
-             VALUES ({company}, {id}, {document_type}, {name}, {kind}, {unit}, {several})"
-        )
-        .insert()
-        .await?;
-        let event = Event::TypeFactAdded {
-            document_type,
-            fact: id,
-            new: new.logged(),
-        };
-        activity::record(tx, company, Some(actor), &event).await
+        insert(tx, company, actor, document_type, &new).await
     })
     .await
     .map_err(translate)
+}
+
+/// Put `new` at the end of the list, in a transaction of whoever calls this:
+/// what [`translate`] makes of the database's refusals is theirs to say.
+///
+/// # Errors
+///
+/// Returns the database's error, also for a name the list has already.
+pub(crate) async fn insert(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    actor: i64,
+    document_type: Ulid,
+    new: &Usual,
+) -> laravel::Result<()> {
+    let id = str::ulid();
+    let Usual {
+        name,
+        kind,
+        unit,
+        several,
+    } = new;
+    let kind = kind.name();
+    db::query!(
+        tx,
+        "INSERT INTO document_type_facts (company_id, id, type_id, name, kind, unit, several)
+         VALUES ({company}, {id}, {document_type}, {name}, {kind}, {unit}, {several})"
+    )
+    .insert()
+    .await?;
+    let event = Event::TypeFactAdded {
+        document_type,
+        fact: id,
+        new: new.logged(),
+    };
+    activity::record(tx, company, Some(actor), &event).await
 }
 
 /// Change the one with this `id`. Facts recorded before stay as they are.
@@ -302,7 +318,7 @@ async fn one(tx: &mut Transaction<'_>, document_type: Ulid, id: Ulid) -> laravel
 }
 
 /// The database's refusals that a person can act on, as form errors.
-fn translate(error: laravel::Error) -> laravel::Error {
+pub(crate) fn translate(error: laravel::Error) -> laravel::Error {
     let text = format!("{error:#}");
     let message = if text.contains("document_type_facts_one_name") {
         NAME_TAKEN

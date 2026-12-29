@@ -16,7 +16,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import ConsoleLayout from '@/layouts/ConsoleLayout';
 import { KINDS, moved } from '@/lib/document-types';
-import { changed, type FieldRow, type FolderRow, newField, newFolder, newType, nextId, type Pack as Shown, packState, sent, typed, type TypeRow, typeLine } from '@/lib/packs';
+import { type FactKind, KINDS as FACT_KINDS } from '@/lib/facts';
+import { changed, type FactRow, type FieldRow, type FolderRow, newFact, newField, newFolder, newType, nextId, type Pack as Shown, packState, sent, typed, type TypeRow, typeLine } from '@/lib/packs';
 import { type CountFrom, countFrom } from '@/lib/retention';
 import { SENSITIVITIES } from '@/lib/sensitivity';
 
@@ -187,6 +188,7 @@ function TypePart({ type, at, errors, onChange }: { type: TypeRow; at: string; e
                         </Field>
                     </div>
                     <Fields fields={type.fields} at={at} errors={errors} onChange={(fields) => onChange({ fields })} />
+                    <Facts facts={type.facts} at={at} errors={errors} onChange={(facts) => onChange({ facts })} />
                     <fieldset className="grid max-w-xl gap-4">
                         <legend className="mb-3 text-sm font-semibold">Retention suggestion</legend>
                         <p className="-mt-3 text-sm text-muted-foreground">Leave it empty unless our lawyer or tax adviser confirmed the period. Each company decides for itself.</p>
@@ -245,6 +247,42 @@ function Fields({ fields, at, errors, onChange }: { fields: FieldRow[]; at: stri
                 })}
             </ul>
             <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => onChange([...fields, newField()])}><Plus aria-hidden /> Add a field</Button>
+        </fieldset>
+    );
+}
+
+function Facts({ facts, at, errors, onChange }: { facts: FactRow[]; at: string; errors: Errors; onChange: (facts: FactRow[]) => void }) {
+    return (
+        <fieldset>
+            <legend className="text-sm font-semibold">Usual Facts</legend>
+            <p className="mt-1 max-w-prose text-sm text-muted-foreground">What it says of a Contact or a Project, and from when: a lease says the rent and the tenant.</p>
+            <ul className="mt-3 grid gap-4">
+                {facts.map((fact, index) => {
+                    const id = (name: string) => `${at}.facts.${index}.${name}`;
+                    const change = (now: Partial<FactRow> | null) => onChange(changed(facts, fact.id, now));
+                    return (
+                        <li key={fact.id} className="grid gap-3 rounded-md border p-3 sm:grid-cols-[1fr_11rem_auto] sm:items-start">
+                            <Field id={id('name')} label="What it is" error={errors[id('name')]}>
+                                <Input id={id('name')} autoComplete="off" maxLength={100} value={fact.name} {...wrong(id('name'), errors[id('name')])} onChange={(e) => change({ name: e.target.value })} />
+                            </Field>
+                            <Field id={id('kind')} label="Kind of value" error={errors[id('kind')]}>
+                                <Select value={fact.kind} onValueChange={(kind) => change({ kind: kind as FactKind })}>
+                                    <SelectTrigger id={id('kind')} className="w-full"><SelectValue /></SelectTrigger>
+                                    <SelectContent>{FACT_KINDS.map((kind) => <SelectItem key={kind.value} value={kind.value}>{kind.label}</SelectItem>)}</SelectContent>
+                                </Select>
+                            </Field>
+                            <Button type="button" variant="ghost" className="justify-self-start sm:mt-5.5" onClick={() => change(null)}>Remove<span className="sr-only"> {fact.name.trim() || 'new usual Fact'}</span></Button>
+                            {fact.kind === 'number' && (
+                                <Field id={id('unit')} label="Unit (optional)" hint="Such as sq m." error={errors[id('unit')]}>
+                                    <Input id={id('unit')} autoComplete="off" maxLength={30} value={fact.unit} {...wrong(id('unit'), errors[id('unit')], true)} onChange={(e) => change({ unit: e.target.value })} />
+                                </Field>
+                            )}
+                            <div className="sm:col-span-3"><Check id={id('several')} checked={fact.several} onChange={(several) => change({ several })}>Several can be true at once, such as two tenants</Check></div>
+                        </li>
+                    );
+                })}
+            </ul>
+            <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => onChange([...facts, newFact()])}><Plus aria-hidden /> Add a usual Fact</Button>
         </fieldset>
     );
 }

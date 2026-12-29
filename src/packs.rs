@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use laravel::db::{self, Transaction};
 use laravel::str::Ulid;
-use laravel::validation::invalid;
+use laravel::validation::{InvalidInput, invalid};
 use serde::{Deserialize, Serialize};
 
 use crate::access::{self, Level};
@@ -24,6 +24,7 @@ use crate::activity::{self, Event};
 use crate::document_types::{self, DocumentType, FieldSettings, Kind, Settings};
 use crate::projects::{self, Word};
 use crate::retention::{self, Rule};
+use crate::usual_facts::{self, Usual};
 use crate::{folders, tenancy};
 
 pub mod builder;
@@ -55,6 +56,16 @@ pub struct PackType {
     /// a period is the company's own decision (D-236).
     pub keep: Option<Rule>,
     pub fields: Vec<PackField>,
+    /// Which Facts it usually says (W14.13, D-224).
+    #[serde(default)]
+    pub facts: Vec<PackFact>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackFact {
+    pub key: String,
+    #[serde(flatten)]
+    pub usual: Usual,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -136,6 +147,9 @@ pub struct OfferedType {
     pub fields: Vec<OfferedField>,
     /// Those the company's has not been offered yet, when it is there.
     pub new_fields: Vec<OfferedField>,
+    /// The names of the Facts it usually says, and the new ones likewise.
+    pub facts: Vec<String>,
+    pub new_facts: Vec<String>,
     /// The suggestion, unless the company's has a rule already.
     pub keep: Option<Rule>,
 }
@@ -193,7 +207,7 @@ pub struct Chosen {
     #[serde(default)]
     #[validate(max_items(200), each(max_length(60)))]
     pub types: Vec<String>,
-    /// Types that are there, for their new fields.
+    /// Types that are there, for their new fields and usual Facts.
     #[serde(default)]
     #[validate(max_items(200), each(max_length(60)))]
     pub fields: Vec<String>,
@@ -279,6 +293,7 @@ struct Found {
     parts: Vec<PartRow>,
     word: Word,
     rules: BTreeMap<Ulid, Rule>,
+    facts: BTreeMap<Ulid, Vec<usual_facts::Listed>>,
     /// Folders this admin manages.
     managed: BTreeSet<Ulid>,
     folders: Vec<FolderRow>,
@@ -342,6 +357,7 @@ async fn find(tx: &mut Transaction<'_>, admin: i64, pack: Ulid) -> laravel::Resu
         parts,
         word: projects::word(tx).await?,
         rules: retention::rules(tx, None).await?,
+        facts: usual_facts::all(tx).await?,
         managed,
         folders,
         row,
@@ -401,6 +417,38 @@ impl Found {
         settings
     }
 
+    /// The type as every version up to `number` had it.
+    fn up_to<'a>(&'a self, key: &'a str, number: i32) -> impl Iterator<Item = &'a PackType> {
+        self.versions
+            .range(..=number)
+            .filter_map(move |(_, content)| content.document_type(key))
+    }
+
+    /// The usual Facts the company's type was not offered yet, as
+    /// [`Self::new_fields`].
+    fn new_facts<'a>(
+        &self,
+        one: &'a PackType,
+        there: &DocumentType,
+        number: i32,
+    ) -> Vec<&'a PackFact> {
+        let known: BTreeSet<&str> = self
+            .up_to(&one.key, number)
+            .flat_map(|then| then.facts.iter().map(|fact| fact.key.as_str()))
+            .collect();
+        let on_the_list = self.facts.get(&there.id).map_or(&[][..], Vec::as_slice);
+        one.facts
+            .iter()
+            .filter(|fact| !known.contains(fact.key.as_str()))
+            .filter(|fact| {
+                let name = fact.usual.name.to_lowercase();
+                on_the_list
+                    .iter()
+                    .all(|taken| taken.usual.name.to_lowercase() != name)
+            })
+            .collect()
+    }
+
     /// The fields the company's type was not offered yet. One whose label is
     /// there already is left out.
     fn new_fields<'a>(
@@ -410,9 +458,7 @@ impl Found {
         number: i32,
     ) -> Vec<&'a PackField> {
         let known: BTreeSet<&str> = self
-            .versions
-            .range(..=number)
-            .filter_map(|(_, content)| content.document_type(&one.key))
+            .up_to(&one.key, number)
             .flat_map(|then| then.fields.iter().map(|field| field.key.as_str()))
             .collect();
         one.fields
@@ -460,6 +506,13 @@ impl Found {
                 .unwrap_or_default()
                 .into_iter()
                 .map(PackField::offered)
+                .collect(),
+            facts: one.facts.iter().map(PackFact::name).collect(),
+            new_facts: there
+                .map(|(there, number)| self.new_facts(one, there, number))
+                .unwrap_or_default()
+                .into_iter()
+                .map(PackFact::name)
                 .collect(),
             keep,
         }
@@ -539,6 +592,12 @@ impl Found {
                 })
                 .collect(),
         }
+    }
+}
+
+impl PackFact {
+    fn name(&self) -> String {
+        self.usual.name.clone()
     }
 }
 
@@ -645,7 +704,27 @@ pub async fn take(
         })
     })
     .await
-    .map_err(document_types::translate)
+    .map_err(|error| under_pack(usual_facts::translate(document_types::translate(error))))
+}
+
+/// What a form for one type or field says under that field, such as that the
+/// company has as many types as it can, said for the pack as a whole.
+fn under_pack(error: laravel::Error) -> laravel::Error {
+    let Some(form) = error.downcast_ref::<InvalidInput>() else {
+        return error;
+    };
+    let known = ["pack", "folders"];
+    let Some(message) = form
+        .errors()
+        .iter()
+        .filter(|(field, _)| !known.contains(&field.as_str()))
+        .find_map(|(_, messages)| messages.first())
+    else {
+        return error;
+    };
+    let mut errors = InvalidInput::new();
+    errors.add("pack", message.clone());
+    errors.into()
 }
 
 /// One at a time in a company, so that nothing is added twice.
@@ -700,10 +779,12 @@ impl Adding {
                 Some((there, number)) => {
                     if has(&chosen.fields) {
                         let new = self.found.new_fields(one, there, number);
-                        if new.is_empty() {
+                        let facts = self.found.new_facts(one, there, number);
+                        if new.is_empty() && facts.is_empty() {
                             invalid!(pack => STALE);
                         }
                         self.add_fields(tx, there.id, new).await?;
+                        self.add_facts(tx, there.id, facts).await?;
                         self.fields_taken(tx, one).await?;
                     }
                     there.id
@@ -723,6 +804,7 @@ impl Adding {
         let settings = self.found.settings(one);
         let id = document_types::insert(tx, self.company, self.admin, &settings).await?;
         self.add_fields(tx, id, one.fields.iter().collect()).await?;
+        self.add_facts(tx, id, one.facts.iter().collect()).await?;
         self.keep_part(tx, "type", &one.key, Some(id), None).await?;
         Ok(id)
     }
@@ -743,6 +825,18 @@ impl Adding {
                 &field.settings,
             )
             .await?;
+        }
+        Ok(())
+    }
+
+    async fn add_facts(
+        &self,
+        tx: &mut Transaction<'_>,
+        document_type: Ulid,
+        facts: Vec<&PackFact>,
+    ) -> laravel::Result<()> {
+        for fact in facts {
+            usual_facts::insert(tx, self.company, self.admin, document_type, &fact.usual).await?;
         }
         Ok(())
     }

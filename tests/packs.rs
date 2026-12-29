@@ -6,6 +6,7 @@
 
 mod support;
 
+use app::document_types::TYPE_LIMIT;
 use app::links::To;
 use app::models::User;
 use app::packs::{Content, NOTHING_CHOSEN, PARENT_NEEDED, STALE};
@@ -528,6 +529,117 @@ async fn a_new_field_is_left_out_where_the_type_has_its_label(
     .await
     .assert_invalid_messages(&[("pack", STALE)]);
     Ok(())
+}
+
+/// `content` with these usual Facts of its first type.
+fn with_facts(content: &Content, facts: &Value) -> Content {
+    let mut content = json!(content);
+    content["types"][0]["facts"] = facts.clone();
+    serde_json::from_value(content).expect("a pack")
+}
+
+/// W14.13, D-239: a pack says which Facts its types usually say.
+#[laravel::test]
+async fn a_type_brings_its_usual_facts(app: Application) -> laravel::Result<()> {
+    let firm = firm().await?;
+    let (a, b) = (firm.company(), firm.office.pair.b.company);
+    let fee = json!({ "key": "fee", "name": "Monthly fee", "kind": "amount", "unit": null, "several": false });
+    let partner = json!({ "key": "partner", "name": "Partner", "kind": "text", "unit": null, "several": true });
+    let hours = json!({ "key": "hours", "name": "Work", "kind": "number", "unit": "hours", "several": false });
+    let ends =
+        json!({ "key": "ends", "name": "Ends on", "kind": "date", "unit": null, "several": false });
+    let one = with_facts(&first(), &json!([fee, partner]));
+    fixtures::publish(firm.pack, &one, firm.sam.id).await?;
+    let facts = async |company: Ulid| {
+        lines(
+            db::query!(
+                "SELECT concat_ws('|', t.name, f.name, f.kind, f.unit, f.several) AS line FROM document_type_facts f
+                 JOIN document_types t ON t.company_id = f.company_id AND t.id = f.type_id
+                 WHERE f.company_id = {company} AND t.name <> 'Waybill' ORDER BY f.id"
+            )
+            .select()
+            .await?,
+        )
+    };
+    assert_eq!(
+        page(&app, &firm).await?["types"][0]["facts"],
+        json!(["Monthly fee", "Partner"])
+    );
+    take(
+        &app,
+        &firm,
+        json!({ "number": 2, "types": ["engagement_letter"] }),
+    )
+    .await
+    .assert_redirect();
+    assert_eq!(
+        facts(a).await?,
+        [
+            "Engagement Letter|Monthly fee|amount|f",
+            "Engagement Letter|Partner|text|t"
+        ]
+    );
+    assert_eq!(facts(b).await?, [""; 0]);
+    assert_eq!(times(a, "document_type.fact_added").await?, 2);
+
+    // The company renames one, takes one off, and has one of its own.
+    db::query!(
+        "UPDATE document_type_facts SET name = 'WORK' WHERE company_id = {a} AND name = 'Monthly fee'"
+    )
+    .update()
+    .await?;
+    db::query!("DELETE FROM document_type_facts WHERE company_id = {a} AND name = 'Partner'")
+        .delete()
+        .await?;
+    let two = with_facts(&first(), &json!([fee, partner, hours, ends]));
+    fixtures::publish(firm.pack, &two, firm.sam.id).await?;
+    let pack = page(&app, &firm).await?;
+    assert_eq!(pack["types"][0]["new_fields"], json!([]));
+    assert_eq!(pack["types"][0]["new_facts"], json!(["Ends on"]));
+    take(
+        &app,
+        &firm,
+        json!({ "number": 3, "fields": ["engagement_letter"] }),
+    )
+    .await
+    .assert_redirect();
+    assert_eq!(
+        facts(a).await?,
+        [
+            "Engagement Letter|WORK|amount|f",
+            "Engagement Letter|Ends on|date|f"
+        ]
+    );
+    let pack = page(&app, &firm).await?;
+    assert_eq!(pack["types"][0]["new_facts"], json!([]));
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_company_with_all_the_types_it_can_have_is_told(app: Application) -> laravel::Result<()> {
+    let firm = firm().await?;
+    let a = firm.company();
+    for n in types_count(a).await?..200 {
+        fixtures::custom_type(a, &format!("Kind {n}"), "Note").await?;
+    }
+    take(
+        &app,
+        &firm,
+        json!({ "number": 1, "types": ["working_paper"] }),
+    )
+    .await
+    .assert_invalid_messages(&[("pack", TYPE_LIMIT)]);
+    assert_eq!(types_count(a).await?, 200);
+    assert_eq!(page(&app, &firm).await?["on"], false);
+    Ok(())
+}
+
+async fn types_count(company: Ulid) -> laravel::Result<i64> {
+    let count: Option<i64> =
+        db::query!("SELECT count(*) FROM document_types WHERE company_id = {company}")
+            .scalar()
+            .await?;
+    Ok(count.unwrap_or_default())
 }
 
 #[laravel::test]
