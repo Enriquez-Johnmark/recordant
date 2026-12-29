@@ -217,6 +217,12 @@ scripts/browser-flows.sh
 
 Names after it run only those (`scripts/browser-flows.sh inbox contacts`), `FLOWS_DIR` says where screenshots and logs go, and `BROWSER` is `firefox` or `webkit` for another browser (Q7, D-172). GitHub runs them all on every push to `main`: [`.github/workflows/browser.yml`](.github/workflows/browser.yml) (Q7, D-171). What each one does, and how to run it by hand, follows.
 
+One of them, `whole-way`, is the check of Stage 3 (W3.10): a scan, a phone photo and an Office file go from the upload to the Folder with the real virus scanner and the real file tools, each is shown on the way, and the photo is found by what the paper says. The others have stand-ins for those tools, so this one runs only when asked for, once the images are made (`scripts/tools-image.sh`) and the scanner runs with signatures of this week (`scripts/clamav.sh start`, `scripts/clamav.sh update`). It takes 2 minutes:
+
+```bash
+REAL_TOOLS=1 scripts/browser-flows.sh whole-way
+```
+
 The Inbox check runs the whole flow (sign in, enrol MFA, upload with a dropped connection and a resume, scan on the worker, file, next item). It needs the web server, the worker, storage and the demo data:
 
 ```bash

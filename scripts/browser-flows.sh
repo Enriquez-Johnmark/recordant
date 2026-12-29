@@ -12,6 +12,9 @@
 #        FLOWS_DIR=/tmp/x                    where screenshots and logs go
 #        BROWSER=firefox                     or webkit; Chromium when not given
 #        AFTER_FLOW=command                  run after each flow, before its app stops
+#        REAL_TOOLS=1                        with the real virus scanner and file tools (scripts/clamav.sh
+#                                            start, scripts/tools-image.sh) and the workers that draw and
+#                                            read pages, which the flow whole-way needs (W3.10)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -47,22 +50,25 @@ export GOOGLE_CLIENT_ID=flows GOOGLE_CLIENT_SECRET=flows MICROSOFT_CLIENT_ID=flo
 # Our staff can ask to be let in, as in no client's contract yet (W9.1).
 export SUPPORT_ACCESS=true
 export WEB_PID_FILE="$out/web.pid" WORKER_PID_FILE="$out/worker.pid"
-rm -f "$WEB_PID_FILE" "$WORKER_PID_FILE"
+rm -f "$WEB_PID_FILE" "$WORKER_PID_FILE" "$out/read.pid" "$out/pictures.pid"
 
 # The virus scanner of the flows (W3.3): the real one needs Docker and
 # minutes to start, and has its own tests. In a folder of its own, for the
 # name of a socket must be short.
 sockets="$(mktemp -d)"
-export SCANNER_STAND_IN="$sockets/clamd.sock"
-python3 scripts/scanner-stand-in.py "$SCANNER_STAND_IN" > "$out/scanner.log" 2>&1 & scanner=$!
-# And the engine of the file tools, which says of a signed PDF whether it is
-# intact (W14.9). GitHub has none of our containers here, so neither have we.
-export TOOLS_STAND_IN="$PWD/scripts/tools-stand-in.py"
+scanner=
+if [[ -z "${REAL_TOOLS:-}" ]]; then
+  export SCANNER_STAND_IN="$sockets/clamd.sock"
+  python3 scripts/scanner-stand-in.py "$SCANNER_STAND_IN" > "$out/scanner.log" 2>&1 & scanner=$!
+  # And the engine of the file tools, which says of a signed PDF whether it is
+  # intact (W14.9): the images of the real ones take minutes to make.
+  export TOOLS_STAND_IN="$PWD/scripts/tools-stand-in.py"
+fi
 # The software of the webhooks flow listens on this machine (W15.2).
 export WEBHOOKS_ANYWHERE=true
 end() {
   local file program
-  for file in "$WEB_PID_FILE" "$WORKER_PID_FILE"; do
+  for file in "$WEB_PID_FILE" "$WORKER_PID_FILE" "$out/read.pid" "$out/pictures.pid"; do
     [[ -f "$file" ]] || continue
     program="$(<"$file")"
     kill "$program" 2>/dev/null || true
@@ -71,9 +77,11 @@ end() {
     rm "$file"
   done
 }
-trap 'end; kill "$scanner" 2>/dev/null || true; rm -rf "$sockets"' EXIT
-for _ in $(seq 40); do [[ ! -S "$SCANNER_STAND_IN" ]] || break; sleep 0.25; done
-[[ -S "$SCANNER_STAND_IN" ]] || stop "the stand-in scanner did not start: $(tail -n 3 "$out/scanner.log")"
+trap 'end; [[ -z "$scanner" ]] || kill "$scanner" 2>/dev/null || true; rm -rf "$sockets"' EXIT
+if [[ -n "$scanner" ]]; then
+  for _ in $(seq 40); do [[ ! -S "$SCANNER_STAND_IN" ]] || break; sleep 0.25; done
+  [[ -S "$SCANNER_STAND_IN" ]] || stop "the stand-in scanner did not start: $(tail -n 3 "$out/scanner.log")"
+fi
 
 # The accounts a flow starts from: our staff account, and the demo company
 # except where the flow is about a console with no company yet.
@@ -89,6 +97,12 @@ start() {
   export WEB_LOG="$out/$1-web.log" WORKER_LOG="$out/$1-worker.log"
   "$app" serve > "$WEB_LOG" 2>&1 & echo $! > "$WEB_PID_FILE"
   scripts/worker.sh > "$WORKER_LOG" 2>&1 & echo $! > "$WORKER_PID_FILE"
+  if [[ -n "${REAL_TOOLS:-}" ]]; then
+    local queue
+    for queue in read pictures; do
+      scripts/worker.sh queue:work --queue="$queue,$queue-later" >> "$WORKER_LOG" 2>&1 & echo $! > "$out/$queue.pid"
+    done
+  fi
   for _ in $(seq 120); do
     if curl -sfo /dev/null http://127.0.0.1:8000/login; then return; fi
     sleep 0.25
@@ -113,6 +127,8 @@ fi
 # Flows that need what only Chromium has: its made-up passkey device.
 chromium_only=(passkey)
 browser="${BROWSER:-chromium}"
+# And one that is about the real tools (W3.10).
+real_only=(whole-way)
 
 # Whether every check of a flow passed. One that ends without closing its
 # browser was never asked for its errors (tests/browser/support/browser.cjs),
@@ -128,6 +144,10 @@ for flow in "${flows[@]}"; do
   [[ -f "tests/browser/$flow-flow.cjs" ]] || stop "no flow called $flow"
   if [[ "$browser" != chromium && " ${chromium_only[*]} " == *" $flow "* ]]; then
     echo "left out in $browser: $flow"
+    continue
+  fi
+  if [[ -z "${REAL_TOOLS:-}" && " ${real_only[*]} " == *" $flow "* ]]; then
+    echo "left out without REAL_TOOLS=1: $flow"
     continue
   fi
   SECONDS=0

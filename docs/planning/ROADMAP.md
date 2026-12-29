@@ -267,7 +267,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W3.7](#w37--inbox-filing-and-capture-record) | Inbox, filing and capture record | F3.11, F3.12, F3.13, F3.15 | W3.3, W2.2, W2.7 | Done |
 | [W3.8](#w38--duplicates) | Duplicates | F3.14 | W3.3 | Done |
 | [W3.9](#w39--scanner-guide) | Scanner guide | F3.18 | W3.2 | Partly done |
-| [W3.10](#w310--stage-3-end-to-end-check) | Stage 3 end-to-end check | All of Stage 3 | W3.1–W3.9 | Pending |
+| [W3.10](#w310--stage-3-end-to-end-check) | Stage 3 end-to-end check | All of Stage 3 | W3.1–W3.9 | Partly done |
 
 ### Stage 4 — OCR and search
 
@@ -1294,14 +1294,15 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 
 #### W3.10 — Stage 3 end-to-end check
 
-**Status:** Pending · **Features:** all of Stage 3 · **Depends on:** W3.1–W3.9
+**Status:** Partly done (2026-12-30): everything but the run on staging, which waits for a server (D-187) · **Features:** all of Stage 3 · **Depends on:** W3.1–W3.9
 
 **Objective:** Prove the whole capture path on staging, on real storage and a separate processing server.
 
 **Acceptance criteria**
-- [ ] A browser test uploads a PDF, a phone photo and an Office file; each passes the scan, reaches the Inbox, is filed, and shows a preview.
-- [ ] The EICAR file is blocked in the same run.
-- [ ] The run's log entries match the steps taken.
+- [x] A browser test uploads a PDF, a phone photo and an Office file; each passes the scan, reaches the Inbox, is filed, and shows a preview. (`tests/browser/whole-way-flow.cjs`, with the real virus scanner and file tools, on every push to `main`.)
+- [x] The EICAR file is blocked in the same run. (`tests/browser/whole-way-flow.cjs`)
+- [x] The run's log entries match the steps taken. (`tests/browser/whole-way-flow.cjs`: those steps and no others)
+- [ ] The same passes on staging, on real storage and a separate processing server, and a written record says so.
 
 **Tests:** browser test on staging; written record.
 

@@ -55,14 +55,21 @@ jobs:
           retention-days: 1
 
   flows:
-    name: Every flow in ${{ matrix.browser }}
+    name: ${{ matrix.real && 'The whole way with the real tools' || format('Every flow in {0}', matrix.browser) }}
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        include:
+          - browser: chromium
+          - browser: firefox
+          - browser: webkit
+          # The Stage 3 check (W3.10), with the virus scanner and the file
+          # tools of the worker, which take minutes to make.
+          - browser: chromium
+            real: whole-way
     services:
       postgres:
         image: postgres:16
@@ -79,6 +86,7 @@ jobs:
           --health-retries 10
     env:
       BROWSER: ${{ matrix.browser }}
+      REAL_TOOLS: ${{ matrix.real }}
       FLOWS_DIR: ${{ github.workspace }}/browser-results
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -122,14 +130,22 @@ jobs:
           cp .env.worker.example .env.worker
           ./target/debug/recordant key:generate
 
+      - name: The images of the file tools, and the virus scanner with new signatures
+        if: matrix.real
+        run: |
+          scripts/tools-image.sh
+          scripts/clamav.sh start
+          scripts/clamav.sh update
+          scripts/clamav.sh start
+
       - name: Every flow, each on a fresh database
-        run: scripts/browser-flows.sh
+        run: scripts/browser-flows.sh ${{ matrix.real }}
 
       # Made-up data only (scripts/demo-seed.sql).
       - name: Keep the pictures and logs of a failed run
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: results-${{ matrix.browser }}
+          name: results-${{ matrix.browser }}${{ matrix.real && '-real' }}
           path: browser-results
           retention-days: 7
