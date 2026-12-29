@@ -827,14 +827,18 @@ async fn one_that_says_it_is_gone_is_told_no_more(app: Application) -> laravel::
     let (id, _) = told(&app, &office, maria).await?;
     let mail = mail::fake();
     let http = client::fake().with("books.example.com/*", 410);
-    let event = Event::ContactErased {
-        contact: str::ulid(),
-    };
-    happens(a, maria.id, event).await?;
+    for _ in 0..2 {
+        let event = Event::ContactErased {
+            contact: str::ulid(),
+        };
+        happens(a, maria.id, event).await?;
+    }
     app.command("webhooks:send").await.assert_successful();
     http.assert_sent_count(1);
     assert_eq!(logged_by_us(a).await?, [id]);
     mail.assert_queued_times::<WebhookStopped>(1);
+    // Nor is what still waited.
+    assert_eq!(waiting().await?, 0);
     Ok(())
 }
 

@@ -940,6 +940,8 @@ pub async fn test(company: Ulid, user: i64, id: Ulid) -> laravel::Result<Answer>
 
 #[cfg(test)]
 mod tests {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
     use super::*;
 
     #[test]
@@ -1038,6 +1040,52 @@ mod tests {
     async fn a_name_that_leads_inside_leads_nowhere() {
         let name = "localhost".parse::<Name>().expect("a name");
         assert!(PublicOnly.resolve(name).await.is_err());
+    }
+
+    /// What one of our clients gets from a server on this computer that sends
+    /// everyone on to another page of its own, and what the server was asked.
+    async fn sent_on(client: &Client, host: &str) -> (Option<u16>, Vec<String>) {
+        let server = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("a port");
+        let port = server.local_addr().expect("its address").port();
+        let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let heard = Arc::clone(&asked);
+        let serving = tokio::spawn(async move {
+            while let Ok((mut one, _)) = server.accept().await {
+                let mut said = vec![0; 4096];
+                let length = one.read(&mut said).await.unwrap_or_default();
+                heard
+                    .lock()
+                    .expect("the list")
+                    .push(String::from_utf8_lossy(&said[..length]).into_owned());
+                let on = "HTTP/1.1 302 Found\r\nlocation: /elsewhere\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+                one.write_all(on.as_bytes()).await.expect("an answer");
+            }
+        });
+        let answer = client.post(format!("http://{host}:{port}/hook")).await;
+        serving.abort();
+        let asked = asked.lock().expect("the list").clone();
+        (answer.ok().map(|answer| answer.status().as_u16()), asked)
+    }
+
+    /// Whoever is told could send us on to an address of ours, or give its own
+    /// name such an address: neither is followed.
+    #[laravel::test]
+    async fn nobody_sends_us_inside() {
+        // The client is the framework’s, and works in the application alone.
+        crate::testing::create()
+            .scope(async || {
+                let (answer, asked) = sent_on(&OPEN, "localhost").await;
+                assert_eq!(answer, Some(302));
+                assert_eq!(asked.len(), 1, "{asked:?}");
+                assert!(asked[0].starts_with("POST /hook HTTP/1.1"), "{asked:?}");
+                assert!(asked[0].contains("user-agent: Recordant-Webhooks/1"));
+
+                let (answer, asked) = sent_on(&GUARDED, "localhost").await;
+                assert_eq!((answer, asked.len()), (None, 0));
+            })
+            .await;
     }
 
     /// Against the example that the libraries of Standard Webhooks are
