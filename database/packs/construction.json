@@ -1,0 +1,593 @@
+{
+  "name": "Construction, engineering and architecture",
+  "about": "For contractors, engineers and architects: drawings with their revisions, site records, change orders and billings, and what a Certificate of Occupancy asks for.\n\nEach drawing is one Document: a new revision is a new Version of it, with its revision label and issue status, and only one is Official.",
+  "types": [
+    {
+      "name": "Drawing",
+      "aliases": [
+        "Plan",
+        "Blueprint"
+      ],
+      "draft": true,
+      "issue_statuses": [
+        "For Information",
+        "For Approval",
+        "For Construction",
+        "As Built"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Sheet title",
+          "kind": "text"
+        },
+        {
+          "label": "Discipline",
+          "kind": "choice",
+          "options": [
+            "Architectural",
+            "Structural",
+            "Electrical",
+            "Mechanical",
+            "Plumbing and sanitary",
+            "Electronics",
+            "Fire protection",
+            "Survey",
+            "Other"
+          ]
+        },
+        {
+          "label": "Signed and sealed",
+          "kind": "yes_no"
+        }
+      ]
+    },
+    {
+      "name": "Technical Specification",
+      "aliases": [
+        "Specifications"
+      ],
+      "draft": true,
+      "issue_statuses": [
+        "For Approval",
+        "For Construction"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Section",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Bill of Quantities",
+      "aliases": [
+        "BOQ",
+        "Cost Estimate"
+      ],
+      "draft": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Total",
+          "kind": "amount"
+        }
+      ]
+    },
+    {
+      "name": "Bid Document",
+      "aliases": [
+        "Tender Document",
+        "Invitation to Bid"
+      ],
+      "draft": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "PhilGEPS reference",
+          "kind": "text"
+        },
+        {
+          "label": "Closes on",
+          "kind": "date"
+        },
+        {
+          "label": "Submitted on",
+          "kind": "date"
+        },
+        {
+          "label": "Result",
+          "kind": "choice",
+          "options": [
+            "Waiting",
+            "Won",
+            "Lost",
+            "Withdrawn"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Notice of Award or to Proceed",
+      "aliases": [
+        "Notice of Award",
+        "NOA",
+        "Notice to Proceed",
+        "NTP"
+      ],
+      "on_paper": true,
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Notice of Award",
+            "Notice to Proceed"
+          ]
+        },
+        {
+          "label": "Received on",
+          "kind": "date"
+        },
+        {
+          "label": "Days to finish",
+          "kind": "number"
+        }
+      ]
+    },
+    {
+      "name": "Request for Information",
+      "aliases": [
+        "RFI"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Asked of",
+          "kind": "text"
+        },
+        {
+          "label": "Answer due on",
+          "kind": "date"
+        },
+        {
+          "label": "Answered on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Submittal",
+      "aliases": [
+        "Shop Drawing",
+        "Material Sample"
+      ],
+      "draft": true,
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Specification section",
+          "kind": "text"
+        },
+        {
+          "label": "Answer",
+          "kind": "choice",
+          "options": [
+            "Waiting",
+            "Approved",
+            "Approved as noted",
+            "Revise and send again",
+            "Rejected"
+          ]
+        },
+        {
+          "label": "Answered on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Site Instruction",
+      "aliases": [
+        "Field Memo"
+      ],
+      "on_paper": true,
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Given by",
+          "kind": "text"
+        },
+        {
+          "label": "Changes the cost",
+          "kind": "yes_no"
+        }
+      ]
+    },
+    {
+      "name": "Change Order",
+      "aliases": [
+        "Variation Order"
+      ],
+      "on_paper": true,
+      "draft": true,
+      "issue_statuses": [
+        "For Approval",
+        "Approved"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Days added",
+          "kind": "number"
+        },
+        {
+          "label": "Approved by",
+          "kind": "text"
+        },
+        {
+          "label": "Approved on",
+          "kind": "date"
+        },
+        {
+          "label": "Signed by the owner",
+          "kind": "yes_no"
+        }
+      ]
+    },
+    {
+      "name": "Progress Billing",
+      "aliases": [
+        "Statement of Work Accomplished",
+        "SWA"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Billing no.",
+          "kind": "text"
+        },
+        {
+          "label": "Percent done",
+          "kind": "number"
+        },
+        {
+          "label": "Retention held back",
+          "kind": "amount"
+        },
+        {
+          "label": "Period from",
+          "kind": "date"
+        },
+        {
+          "label": "Period to",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Construction Logbook",
+      "aliases": [
+        "Daily Log",
+        "Daily Site Report"
+      ],
+      "on_paper": true,
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "From",
+          "kind": "date"
+        },
+        {
+          "label": "To",
+          "kind": "date"
+        },
+        {
+          "label": "Kept by",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Site Photo",
+      "aliases": [
+        "Progress Photo"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Place",
+          "kind": "text"
+        },
+        {
+          "label": "Stage",
+          "kind": "choice",
+          "options": [
+            "Before",
+            "During",
+            "After"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Test or Inspection Result",
+      "aliases": [
+        "Concrete Test",
+        "Soil Test"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "What was tested",
+          "kind": "text"
+        },
+        {
+          "label": "Place",
+          "kind": "text"
+        },
+        {
+          "label": "Laboratory",
+          "kind": "text"
+        },
+        {
+          "label": "Result",
+          "kind": "choice",
+          "options": [
+            "Passed",
+            "Failed"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Safety Record",
+      "aliases": [
+        "CSHP",
+        "Construction Safety and Health Program",
+        "Toolbox Meeting"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Safety and health program",
+            "Toolbox meeting",
+            "Accident report",
+            "Safety training",
+            "Other"
+          ]
+        },
+        {
+          "label": "Happened on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Punch List",
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Inspected on",
+          "kind": "date"
+        },
+        {
+          "label": "Items open",
+          "kind": "number"
+        },
+        {
+          "label": "Closed on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Certificate of Completion",
+      "aliases": [
+        "Final Acceptance"
+      ],
+      "on_paper": true,
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Completed on",
+          "kind": "date"
+        },
+        {
+          "label": "Signed by",
+          "kind": "text"
+        },
+        {
+          "label": "Notarized",
+          "kind": "yes_no"
+        }
+      ],
+      "facts": [
+        {
+          "name": "Warranty ends",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Occupancy Permit",
+      "aliases": [
+        "Certificate of Occupancy"
+      ],
+      "on_paper": true,
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Issued by",
+          "kind": "text"
+        },
+        {
+          "label": "Building",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Building Permit",
+      "aliases": [
+        "Ancillary Permit"
+      ],
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "60",
+        "30"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Building",
+            "Electrical",
+            "Sanitary or plumbing",
+            "Mechanical",
+            "Fencing",
+            "Demolition",
+            "Other"
+          ]
+        },
+        {
+          "label": "Issued by",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Warranty",
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "90",
+        "30"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Covers",
+          "kind": "text"
+        },
+        {
+          "label": "Given by",
+          "kind": "text"
+        },
+        {
+          "label": "Starts on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Transmittal",
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "To",
+          "kind": "text"
+        },
+        {
+          "label": "For",
+          "kind": "choice",
+          "options": [
+            "Approval",
+            "Construction",
+            "Information",
+            "Signature"
+          ]
+        },
+        {
+          "label": "Received on",
+          "kind": "date"
+        },
+        {
+          "label": "Received by",
+          "kind": "text"
+        }
+      ]
+    }
+  ],
+  "folders": [
+    {
+      "name": "Bids and contracts",
+      "inside": [
+        {
+          "name": "Bids"
+        },
+        {
+          "name": "Contracts and notices"
+        },
+        {
+          "name": "Bonds and insurance"
+        }
+      ]
+    },
+    {
+      "name": "Design",
+      "inside": [
+        {
+          "name": "Drawings"
+        },
+        {
+          "name": "Specifications"
+        },
+        {
+          "name": "Submittals and RFIs"
+        }
+      ]
+    },
+    {
+      "name": "Site",
+      "inside": [
+        {
+          "name": "Logbooks"
+        },
+        {
+          "name": "Photos"
+        },
+        {
+          "name": "Tests and inspections"
+        },
+        {
+          "name": "Safety"
+        }
+      ]
+    },
+    {
+      "name": "Changes and billing",
+      "inside": [
+        {
+          "name": "Change orders"
+        },
+        {
+          "name": "Billings"
+        }
+      ]
+    },
+    {
+      "name": "Permits and closeout",
+      "inside": [
+        {
+          "name": "Permits"
+        },
+        {
+          "name": "Completion and warranty"
+        },
+        {
+          "name": "As-built drawings"
+        }
+      ]
+    }
+  ]
+}

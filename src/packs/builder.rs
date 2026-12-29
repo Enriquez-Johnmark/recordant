@@ -170,12 +170,15 @@ pub struct NewPack {
     from: Option<Written>,
 }
 
-/// The packs we wrote (W13.13, W13.15, D-242), each from its research in
-/// `docs/planning/research/R24-industry-packs.md`. One is where a draft
+/// The packs we wrote (W13.2 to W13.4, W13.13, W13.15; D-242, D-243), each
+/// from its research in `docs/planning/research/R24-industry-packs.md`. One is where a draft
 /// starts and nothing more: our staff read it, change it and publish it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum Written {
+    Accounting,
+    Law,
+    Construction,
     Quality,
     NonProfits,
 }
@@ -188,12 +191,21 @@ pub struct Offered {
 }
 
 impl Written {
-    pub const ALL: [Self; 2] = [Self::Quality, Self::NonProfits];
+    pub const ALL: [Self; 5] = [
+        Self::Accounting,
+        Self::Law,
+        Self::Construction,
+        Self::Quality,
+        Self::NonProfits,
+    ];
 
     /// What it is written in: the builder's own form, so that the same rules
     /// hold for it.
     fn source(self) -> &'static str {
         match self {
+            Self::Accounting => include_str!("../../database/packs/accounting.json"),
+            Self::Law => include_str!("../../database/packs/law.json"),
+            Self::Construction => include_str!("../../database/packs/construction.json"),
             Self::Quality => include_str!("../../database/packs/quality.json"),
             Self::NonProfits => include_str!("../../database/packs/non_profits.json"),
         }
@@ -215,7 +227,7 @@ impl Written {
         )?)
     }
 
-    /// Every one of them, by name.
+    /// Every one of them, with its name.
     ///
     /// # Errors
     ///

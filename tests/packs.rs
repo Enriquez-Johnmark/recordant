@@ -321,8 +321,9 @@ async fn switching_a_pack_on_adds_what_was_ticked_to_that_company_only(
     Ok(())
 }
 
-/// A company takes the whole of each pack we wrote (W13.13, W13.15, D-242):
-/// nothing in one clashes with what every company begins with.
+/// A company takes the whole of each pack we wrote (D-242, D-243), one after
+/// another: nothing in one clashes with what every company begins with, nor
+/// with another pack.
 #[laravel::test]
 async fn all_of_one_we_wrote_fits_beside_the_presets(app: Application) -> laravel::Result<()> {
     let office = office().await?;
@@ -333,6 +334,7 @@ async fn all_of_one_we_wrote_fits_beside_the_presets(app: Application) -> larave
         sam,
         pack: laravel::str::ulid(),
     };
+    let mut called = None;
     for written in Written::ALL {
         let content = written.content()?;
         firm.pack = fixtures::pack(&content, firm.sam.id).await?;
@@ -353,15 +355,16 @@ async fn all_of_one_we_wrote_fits_beside_the_presets(app: Application) -> larave
                 json!(one.settings.aliases)
             );
         }
-        let all =
-            json!({ "number": 1, "word": true, "types": types, "keep": [], "folders": folders });
+        let all = json!({ "number": 1, "word": content.word.is_some(), "types": types, "keep": [], "folders": folders });
         take(&app, &firm, all).await.assert_redirect();
         let now = (types_of(a).await?.len(), folders_of(a).await?.len());
         assert_eq!(now, (before.0 + types.len(), before.1 + folders.len()));
         let word: Option<String> = db::query!("SELECT project_words FROM companies WHERE id = {a}")
             .scalar()
             .await?;
-        assert_eq!(word, content.word.map(|word| word.many));
+        // One pack, for builders, leaves the company's own word.
+        called = content.word.map(|word| word.many).or(called);
+        assert_eq!(word, called);
     }
     Ok(())
 }

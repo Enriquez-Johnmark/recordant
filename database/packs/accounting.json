@@ -1,0 +1,355 @@
+{
+  "name": "Accounting, bookkeeping and audit firms",
+  "about": "For firms that keep the books of others, file their taxes or audit them: engagement letters, what clients send in, working papers, and the firm’s own accreditations.\n\nWorking papers and client files are confidential. Let into each Folder only the people who work for that client.",
+  "one": "Engagement",
+  "many": "Engagements",
+  "types": [
+    {
+      "name": "Engagement Letter",
+      "draft": true,
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "60",
+        "30"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Client TIN",
+          "kind": "text"
+        },
+        {
+          "label": "Service",
+          "kind": "choice",
+          "options": [
+            "Audit",
+            "Bookkeeping",
+            "Tax compliance",
+            "Payroll",
+            "Advisory",
+            "Other"
+          ]
+        },
+        {
+          "label": "Period from",
+          "kind": "date"
+        },
+        {
+          "label": "Period to",
+          "kind": "date"
+        },
+        {
+          "label": "Signed on",
+          "kind": "date"
+        }
+      ],
+      "facts": [
+        {
+          "name": "Monthly fee",
+          "kind": "amount"
+        },
+        {
+          "name": "Yearly fee",
+          "kind": "amount"
+        }
+      ]
+    },
+    {
+      "name": "Client Submission",
+      "aliases": [
+        "Client Documents Received"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Period",
+          "kind": "text"
+        },
+        {
+          "label": "What it is",
+          "kind": "choice",
+          "options": [
+            "Sales",
+            "Purchases",
+            "BIR 2307",
+            "Payroll",
+            "Bank",
+            "Other"
+          ]
+        },
+        {
+          "label": "Received on",
+          "kind": "date"
+        },
+        {
+          "label": "Complete",
+          "kind": "choice",
+          "options": [
+            "Complete",
+            "Something is missing"
+          ]
+        },
+        {
+          "label": "Paper returned to the client",
+          "kind": "yes_no"
+        }
+      ]
+    },
+    {
+      "name": "Audit Working Paper",
+      "aliases": [
+        "Working Paper"
+      ],
+      "draft": true,
+      "issue_statuses": [
+        "For Review",
+        "Reviewed"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Fiscal year",
+          "kind": "text"
+        },
+        {
+          "label": "Prepared by",
+          "kind": "text"
+        },
+        {
+          "label": "Reviewed by",
+          "kind": "text"
+        },
+        {
+          "label": "Date of the auditor’s report",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Management Representation Letter",
+      "aliases": [
+        "Representation Letter"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Fiscal year",
+          "kind": "text"
+        },
+        {
+          "label": "Signed by",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Auditor’s Report",
+      "aliases": [
+        "Independent Auditor’s Report"
+      ],
+      "draft": true,
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Fiscal year",
+          "kind": "text"
+        },
+        {
+          "label": "Opinion",
+          "kind": "choice",
+          "options": [
+            "Unmodified",
+            "Qualified",
+            "Adverse",
+            "Disclaimer"
+          ]
+        },
+        {
+          "label": "Signing partner",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Filing Confirmation",
+      "aliases": [
+        "eFPS Confirmation",
+        "eBIRForms Confirmation"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "System",
+          "kind": "choice",
+          "options": [
+            "eFPS",
+            "eBIRForms",
+            "eAFS",
+            "SEC eFAST",
+            "Other"
+          ]
+        },
+        {
+          "label": "Form",
+          "kind": "text"
+        },
+        {
+          "label": "Period",
+          "kind": "text"
+        },
+        {
+          "label": "Filed on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Client Authorization",
+      "aliases": [
+        "Authorization to File"
+      ],
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "30"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "What it allows",
+          "kind": "text"
+        },
+        {
+          "label": "Who may act",
+          "kind": "text"
+        },
+        {
+          "label": "Notarized",
+          "kind": "yes_no"
+        }
+      ]
+    },
+    {
+      "name": "Client Identification",
+      "aliases": [
+        "Client KYC"
+      ],
+      "sensitivity": "sensitive_personal",
+      "expires": true,
+      "fields": [
+        {
+          "label": "Name on it",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Government ID",
+            "Registration document",
+            "Beneficial owners",
+            "Other"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Professional Accreditation",
+      "aliases": [
+        "BOA Accreditation",
+        "Tax Agent Accreditation"
+      ],
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "180",
+        "90",
+        "30"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Given by",
+          "kind": "choice",
+          "options": [
+            "BOA or PRC",
+            "BIR",
+            "SEC",
+            "Other"
+          ]
+        },
+        {
+          "label": "Holder",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Tax Calendar or Checklist",
+      "aliases": [
+        "Closing Checklist"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Period",
+          "kind": "text"
+        },
+        {
+          "label": "Prepared by",
+          "kind": "text"
+        }
+      ]
+    }
+  ],
+  "folders": [
+    {
+      "name": "Client files",
+      "inside": [
+        {
+          "name": "Permanent file"
+        },
+        {
+          "name": "Submissions"
+        },
+        {
+          "name": "Tax filings"
+        },
+        {
+          "name": "Books and reports"
+        }
+      ]
+    },
+    {
+      "name": "Audit",
+      "inside": [
+        {
+          "name": "Planning"
+        },
+        {
+          "name": "Working papers"
+        },
+        {
+          "name": "Reports and letters"
+        }
+      ]
+    },
+    {
+      "name": "Firm",
+      "inside": [
+        {
+          "name": "Engagement letters"
+        },
+        {
+          "name": "Accreditations"
+        },
+        {
+          "name": "Templates and checklists"
+        }
+      ]
+    }
+  ]
+}

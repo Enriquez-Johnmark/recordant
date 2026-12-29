@@ -175,7 +175,7 @@ async fn a_pack_is_built_and_published_on_the_console(app: Application) -> larav
 async fn a_pack_starts_as_one_we_wrote(app: Application) -> laravel::Result<()> {
     let sam = sam().await?;
     let page = app.get("/console/packs").acting_as(&sam).await;
-    page.assert_inertia().has_count("written", 2);
+    page.assert_inertia().has_count("written", 5);
 
     for (index, written) in Written::ALL.into_iter().enumerate() {
         let content = written.content()?;
@@ -184,7 +184,7 @@ async fn a_pack_starts_as_one_we_wrote(app: Application) -> laravel::Result<()> 
             json!({ "from": written, "name": content.name }),
         );
         assert!(content.types.iter().all(|one| one.keep.is_none()));
-        assert!(content.word.is_some() && !content.folders.is_empty());
+        assert!(!content.types.is_empty() && !content.folders.is_empty());
 
         // Under its own name, or under another.
         for (name, called) in [
@@ -222,7 +222,7 @@ async fn a_pack_starts_as_one_we_wrote(app: Application) -> laravel::Result<()> 
         .assert_invalid_messages(&[("name", NAME_TAKEN)]);
     app.post("/console/packs")
         .acting_as(&sam)
-        .json(json!({ "name": "Firms", "from": "law" }))
+        .json(json!({ "name": "Firms", "from": "banks" }))
         .await
         .assert_invalid(&["from"]);
     Ok(())

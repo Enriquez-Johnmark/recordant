@@ -1,6 +1,6 @@
 # R24: What goes in the first industry packs
 
-**Question:** Which Document types, fields and Folders does each industry pack need, and what says so? This file covers the two packs that wait for no answer from a lawyer, a tax adviser or a regulator: **manufacturing, distribution and quality (W13.13)** and **NGOs, foundations and associations (W13.15)**.
+**Question:** Which Document types, fields and Folders does each industry pack need, and what says so? Sections 1 and 2 cover **manufacturing, distribution and quality (W13.13)** and **NGOs, foundations and associations (W13.15)**, looked up for this file. Section 3 covers **accounting (W13.2)**, **law (W13.3)** and **construction (W13.4)**, whose types were found in October ([R07](R07-doc-types-general-sme-and-accounting.md), [R08](R08-doc-types-law-and-construction.md)).
 **Researched:** 2026-12-29. **Every source was accessed on that day.** Claims cite `[S#]`; URLs are at the end.
 
 **Labels:** **VF** = Verified fact (read in the text of the law or an official page). **SEC** = Secondary (law firm, news, consultancy). **EST** = Practice, not a rule. **OQ** = Open question.
@@ -9,7 +9,7 @@
 
 - iso.org, customs.gov.ph, FAO's law database and PwC refused to be read by a program, and the Supreme Court E-Library's page of EO 117 and DSWD's list of licensing requirements could not be opened. What rests on them is marked.
 - ISO standards are sold, not published. We read no copy of ISO 9001; the list of records below comes from search summaries of ISO's own guidance and must be checked against a bought copy before we tell anyone that the pack covers the standard. We never say that Recordant or a pack makes a company compliant.
-- Neither pack was shown to a company of its kind yet. Both are drafts for our staff to read (D-242).
+- No pack was shown to a company of its kind yet. All are drafts for our staff to read (D-242, D-243).
 
 ---
 
@@ -70,7 +70,21 @@
 
 ---
 
-## 3. For the advisers (CT-03, CT-04)
+## 3. Accounting, law and construction (W13.2, W13.3, W13.4)
+
+Nothing new was looked up: the types, their fields and who says so are in R07 (section D and the optional pack) and R08 (sections 1 and 2), each with its sources and its open questions.
+
+| Pack | What is in it | What is left out |
+|---|---|---|
+| **Accounting firms**, a Project is an Engagement | The 8 types agreed in D-024: Engagement Letter, Client Submission, Audit Working Paper, Management Representation Letter, Auditor's Report, Filing Confirmation, Client Authorization, Professional Accreditation. Added: Client Identification (R07: whether the money-laundering law reaches such a firm is open) and a Tax Calendar or Checklist (practice) | Returns, financial statements, books and BIR 2307, which every company has |
+| **Law firms**, a Project is a Matter | Retainer Agreement, Pleading or Motion, Court Order or Decision, Evidence or Exhibit, Affidavit, Special Power of Attorney, Demand Letter, Legal Opinion or Research, Notarial Register, Notarial Report, Notarial Commission, Inventory of Client Property, Turnover Receipt, Conflict Check. From R08: the lawyers' code asks for the inventory (s. 49) and the turnover (s. 56); the notarial rules for the register, the monthly report and the commission | Working out deadlines from the day an order arrives, filing with the courts, and an electronic register: these are features, not types (D-025) |
+| **Construction**, the word stays | Drawing, Technical Specification, Bill of Quantities, Bid Document, Notice of Award or to Proceed, Request for Information, Submittal, Site Instruction, Change Order, Progress Billing, Construction Logbook, Site Photo, Test or Inspection Result, Safety Record, Punch List, Certificate of Completion, Occupancy Permit, Building Permit, Warranty, Transmittal. From R08: an owner's change of price has to be in writing (Civil Code art. 1724); a Certificate of Occupancy asks for the logbook, the as-built plans, photos and three certificates of completion | A drawing register, logs of who has to answer, and a closeout list as features (D-025). A drawing's revisions are its Versions, with a revision label and an issue status (D-157) |
+
+A court case can say that someone is accused or was sentenced, which is sensitive personal information (RA 10173 s. 3(l)). The pack labels only the notarial register so, and calls the rest confidential: the lawyer says whether pleadings and orders should be as well (CT-04).
+
+---
+
+## 4. For the advisers (CT-03, CT-04)
 
 The packs suggest **no period** for keeping anything, because a period of ours waits for the advisers (D-236). These are the sources we would cite, and ask about:
 
@@ -78,8 +92,9 @@ The packs suggest **no period** for keeping anything, because a period of ours w
 2. Homeowners' associations and condominium corporations: nothing was found (N5, N6). Which period do you advise for minutes, elections and dues?
 3. Quality and batch records: neither ISO 9001 nor the Food Safety Act gave a period (Q1, Q4). Is there one for food makers in FDA's own rules?
 4. Members' lists and records of beneficiaries hold sensitive personal information. Is the note in the pack, to let in only who works with them, enough?
+5. Accounting, law and construction: the questions in R07 (section 4) and R08 (section 5) stand. The periods we would cite are 5 years for working papers (RR 7-2024), and for construction 15 years from completion (Civil Code art. 1723); for a law firm's files no period was found.
 
-## 4. Sources
+## 5. Sources of sections 1 and 2
 
 | ID | Source | URL | Type |
 |---|---|---|---|

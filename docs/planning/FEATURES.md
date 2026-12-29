@@ -280,9 +280,9 @@ Each pack adds Document types and fields, a Folder template, the right word for 
 
 | ID | Pack | Project is called | Example Document types | Before it ships |
 |---|---|---|---|---|
-| F13.1 | Accounting, bookkeeping and audit | Engagement / Client | BIR 2307, 2316, returns, books of accounts, audited financial statements, SEC GIS, engagement letters | 8 types already catalogued (D-024); tax adviser answers |
-| F13.2 | Law firms | Matter | Pleadings, court orders and decisions, notarised documents, retainers, special powers of attorney, affidavits, exhibits | Lawyer answers (A13, OQ-010, OQ-022); D-025 |
-| F13.3 | Construction, engineering, architecture | Project / Job | Drawings with revisions and Issue status, building permits, PCAB licence, contracts, change orders, progress billings, inspection reports, as-builts, warranties | OQ-023 research; D-025 |
+| F13.1 | Accounting, bookkeeping and audit | Engagement / Client | BIR 2307, 2316, returns, books of accounts, audited financial statements, SEC GIS, engagement letters | 8 types already catalogued (D-024); tax adviser answers. Written, not published (D-243) |
+| F13.2 | Law firms | Matter | Pleadings, court orders and decisions, notarised documents, retainers, special powers of attorney, affidavits, exhibits | Lawyer answers (A13, OQ-010, OQ-022); D-025. Written, not published (D-243) |
+| F13.3 | Construction, engineering, architecture | Project / Job | Drawings with revisions and Issue status, building permits, PCAB licence, contracts, change orders, progress billings, inspection reports, as-builts, warranties | OQ-023 research; D-025. Written, not published (D-243) |
 | F13.4 | Government offices and LGUs | Case / Transaction | Incoming and outgoing letters with tracking numbers, resolutions, ordinances, disbursement vouchers, purchase requests and orders, permits issued | Research: records law (RA 9470), procurement, audit and hosting rules (RK-91) |
 | F13.5 | Clinics, hospitals and laboratories | Patient file / Case | Consent forms, lab results, referrals, PhilHealth claim documents, DOH licences, equipment calibration | Research: sensitive personal information and health-records rules (RK-92) |
 | F13.6 | Schools and universities | Student file | Enrollment forms, report cards, transcripts, diplomas, faculty files, DepEd or CHED permits | Research: education records retention |

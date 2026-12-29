@@ -1,0 +1,474 @@
+{
+  "name": "Law firms",
+  "about": "For law firms and solo practitioners: pleadings and orders for each Matter, evidence, notarial work, and what is held for a client.\n\nWhat a client tells a lawyer is privileged. Mark the Folders of a Matter as Restricted or Confidential, and let in only who works on it.",
+  "one": "Matter",
+  "many": "Matters",
+  "types": [
+    {
+      "name": "Retainer Agreement",
+      "aliases": [
+        "Legal Services Agreement"
+      ],
+      "draft": true,
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "60",
+        "30"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Fee",
+          "kind": "choice",
+          "options": [
+            "Retainer",
+            "By the hour",
+            "Fixed",
+            "Contingent",
+            "Acceptance and appearance",
+            "Other"
+          ]
+        },
+        {
+          "label": "What it covers",
+          "kind": "text"
+        },
+        {
+          "label": "Signed on",
+          "kind": "date"
+        }
+      ],
+      "facts": [
+        {
+          "name": "Monthly retainer",
+          "kind": "amount"
+        },
+        {
+          "name": "Rate for an hour",
+          "kind": "amount"
+        },
+        {
+          "name": "Acceptance fee",
+          "kind": "amount"
+        }
+      ]
+    },
+    {
+      "name": "Pleading or Motion",
+      "aliases": [
+        "Pleading",
+        "Motion"
+      ],
+      "draft": true,
+      "issue_statuses": [
+        "For Review",
+        "For Signature",
+        "Filed"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Case no.",
+          "kind": "text"
+        },
+        {
+          "label": "Court and branch",
+          "kind": "text"
+        },
+        {
+          "label": "Filed by",
+          "kind": "text"
+        },
+        {
+          "label": "Filed on",
+          "kind": "date"
+        },
+        {
+          "label": "Filed through",
+          "kind": "choice",
+          "options": [
+            "Personal filing",
+            "Registered mail",
+            "Courier",
+            "Email",
+            "eCourt",
+            "Other"
+          ]
+        },
+        {
+          "label": "Received by the other side",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Court Order or Decision",
+      "aliases": [
+        "Order",
+        "Decision",
+        "Resolution of the Court",
+        "Notice of Hearing"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Case no.",
+          "kind": "text"
+        },
+        {
+          "label": "Court and branch",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Order",
+            "Decision",
+            "Resolution",
+            "Notice",
+            "Summons",
+            "Writ",
+            "Other"
+          ]
+        },
+        {
+          "label": "Received on",
+          "kind": "date"
+        },
+        {
+          "label": "Answer due on",
+          "kind": "date"
+        }
+      ],
+      "facts": [
+        {
+          "name": "Hearing on",
+          "kind": "date",
+          "several": true
+        }
+      ]
+    },
+    {
+      "name": "Evidence or Exhibit",
+      "aliases": [
+        "Exhibit",
+        "Annex"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Exhibit mark",
+          "kind": "text"
+        },
+        {
+          "label": "Offered by",
+          "kind": "text"
+        },
+        {
+          "label": "Who has the original",
+          "kind": "text"
+        },
+        {
+          "label": "The original is",
+          "kind": "choice",
+          "options": [
+            "A paper document",
+            "An electronic document",
+            "An object",
+            "Not with us"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Affidavit",
+      "aliases": [
+        "Judicial Affidavit",
+        "Complaint-Affidavit"
+      ],
+      "draft": true,
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Who swears to it",
+          "kind": "text"
+        },
+        {
+          "label": "Doc no.",
+          "kind": "text"
+        },
+        {
+          "label": "Page no.",
+          "kind": "text"
+        },
+        {
+          "label": "Book no.",
+          "kind": "text"
+        },
+        {
+          "label": "Series of",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Special Power of Attorney",
+      "aliases": [
+        "SPA"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Principal",
+          "kind": "text"
+        },
+        {
+          "label": "Attorney-in-fact",
+          "kind": "text"
+        },
+        {
+          "label": "What it allows",
+          "kind": "text"
+        },
+        {
+          "label": "Notarized",
+          "kind": "yes_no"
+        }
+      ]
+    },
+    {
+      "name": "Demand Letter",
+      "draft": true,
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "To",
+          "kind": "text"
+        },
+        {
+          "label": "Sent on",
+          "kind": "date"
+        },
+        {
+          "label": "Received on",
+          "kind": "date"
+        },
+        {
+          "label": "Answer asked by",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Legal Opinion or Research",
+      "aliases": [
+        "Legal Opinion",
+        "Legal Memorandum"
+      ],
+      "draft": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Question",
+          "kind": "text"
+        },
+        {
+          "label": "Written by",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Notarial Register",
+      "aliases": [
+        "Notarial Book"
+      ],
+      "sensitivity": "sensitive_personal",
+      "on_paper": true,
+      "fields": [
+        {
+          "label": "Notary",
+          "kind": "text"
+        },
+        {
+          "label": "Commission no.",
+          "kind": "text"
+        },
+        {
+          "label": "Book no.",
+          "kind": "text"
+        },
+        {
+          "label": "Pages",
+          "kind": "text"
+        },
+        {
+          "label": "Handed over on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Notarial Report",
+      "aliases": [
+        "Monthly Notarial Report"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Notary",
+          "kind": "text"
+        },
+        {
+          "label": "Month",
+          "kind": "text"
+        },
+        {
+          "label": "Sent to the Clerk of Court on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Notarial Commission",
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "90",
+        "30"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Notary",
+          "kind": "text"
+        },
+        {
+          "label": "Issued by",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Inventory of Client Property",
+      "aliases": [
+        "Client Funds Record"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "What was received",
+          "kind": "text"
+        },
+        {
+          "label": "Received on",
+          "kind": "date"
+        },
+        {
+          "label": "Returned on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Turnover Receipt",
+      "aliases": [
+        "File Release Receipt"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Given to",
+          "kind": "text"
+        },
+        {
+          "label": "What was turned over",
+          "kind": "text"
+        },
+        {
+          "label": "Fees still owed",
+          "kind": "yes_no"
+        }
+      ]
+    },
+    {
+      "name": "Conflict Check",
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Names searched",
+          "kind": "text"
+        },
+        {
+          "label": "Result",
+          "kind": "choice",
+          "options": [
+            "No conflict",
+            "Conflict",
+            "Cleared with consent"
+          ]
+        }
+      ]
+    }
+  ],
+  "folders": [
+    {
+      "name": "Matters",
+      "inside": [
+        {
+          "name": "Pleadings"
+        },
+        {
+          "name": "Orders and notices"
+        },
+        {
+          "name": "Evidence"
+        },
+        {
+          "name": "Letters"
+        },
+        {
+          "name": "Research and drafts"
+        }
+      ]
+    },
+    {
+      "name": "Clients",
+      "inside": [
+        {
+          "name": "Retainers"
+        },
+        {
+          "name": "Funds and property"
+        },
+        {
+          "name": "Turnover"
+        }
+      ]
+    },
+    {
+      "name": "Notarial",
+      "inside": [
+        {
+          "name": "Registers"
+        },
+        {
+          "name": "Monthly reports"
+        },
+        {
+          "name": "Commissions"
+        }
+      ]
+    }
+  ]
+}
