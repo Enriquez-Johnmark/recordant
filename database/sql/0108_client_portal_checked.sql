@@ -1,4 +1,4 @@
--- The checks of 0106, of the rows that were there already.
+-- The checks of 0107, of the rows that were there already.
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '5min';
 
