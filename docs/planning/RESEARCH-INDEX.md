@@ -31,6 +31,7 @@ Raw research notes live in [`research/`](research/). Each note cites its own sou
 | R23 | [E-signatures and eNotarization](research/R23-e-signatures-and-enotarization.md) | What W14.9 must know of e-signature law, and what changed since R09 | Partly done 2026-12-28 | W14.9 |
 | R24 | [What goes in the first industry packs](research/R24-industry-packs.md) | Document types, fields and Folders for quality (ISO), non-profits, accounting, law, construction, HR and real estate, with what says so, and questions for the advisers | Partly done 2026-12-29 | W13.2–W13.4, W13.8, W13.11, W13.13, W13.15 |
 | R25 | [What goes in the packs for government and licensed trades](research/R25-industry-packs-licensed-trades.md) | Document types for government, clinics, schools, finance, insurance, logistics, pharmacies and travel, from the laws themselves; the implementing rules and later amendments were not read | Partly done 2026-12-29 | W13.5–W13.7, W13.9, W13.10, W13.12, W13.14, W13.16; RS-01, RS-02, RS-05, RS-06 |
+| R26 | [Which model finds a Fact by what a question means](research/R26-search-by-meaning.md) | Eight open models against 105 made-up questions in English, Filipino and both, on our own machine | Done 2026-12-29 | W14.18; RS-07, OQ-041 |
 
 ## Not yet researched (planned)
 

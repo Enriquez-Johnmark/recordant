@@ -414,7 +414,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W14.15](#w1415--fact-proposals-and-approval) | Fact proposals and approval | F14.18 | W14.14 | Pending |
 | [W14.16](#w1416--one-value-at-a-time-and-amendments) | One value at a time, and amendments | F14.19 | W14.15, W9.2 | Partly done |
 | [W14.17](#w1417--fact-timeline-and-what-did-our-records-say-on) | Fact timeline and "What did our records say on…" | F14.20, F14.21 | W14.16, W14.19, PD-03 | Done (2026-12-28), before its stage (D-222) |
-| [W14.18](#w1418--search-facts-by-words-and-meaning) | Search Facts by words and meaning | F14.22 | W14.19, RS-07 | Pending |
+| [W14.18](#w1418--search-facts-by-words-and-meaning) | Search Facts by words and meaning | F14.22 | W14.19, RS-07 | In progress, before its stage (D-246) |
 | [W14.19](#w1419--facts-follow-folder-access) | Facts follow Folder access | F14.23 | W14.12 | Done (2026-12-28), before its stage (D-222) |
 | [W14.20](#w1420--self-correction-when-versions-change) | Self-correction when Versions change | F14.25 | W14.15 | Done (2026-12-28), before its stage (D-222) |
 | [W14.21](#w1421--facts-leave-with-their-documents) | Facts leave with their Documents | F14.26 | W14.12, W11.3, W11.4 | Done (2026-12-28), before its stage (D-222) |
@@ -2530,7 +2530,7 @@ Goal: AI help that stays opt-in and reviewed, Recordant Memory, and signing. All
 
 #### W14.18 — Search Facts by words and meaning
 
-**Status:** Pending · **Features:** F14.22 · **Decisions:** D-130; OQ-041 · **Depends on:** W14.19, RS-07
+**Status:** In progress (cloud-1, D-246), before its stage · **Features:** F14.22 · **Decisions:** D-130, D-246 · **Depends on:** W14.19, RS-07
 
 **Scope:** PostgreSQL full-text search plus search by meaning (pgvector with a local embedding model chosen by RS-07, so no text leaves our servers), merged by rank, with the date filter inside each query.
 
@@ -2838,7 +2838,7 @@ These are not developer work, but work items depend on them. Owners and timing f
 | RS-04 | Construction: drawing control, permits and retention | W13.4 | OQ-023 | Pending |
 | RS-05 | Finance: BSP, CDA, SEC and AMLA record rules | W13.9 | Section 21 | Partly done 2026-12-29 ([R25](research/R25-industry-packs-licensed-trades.md)): the laws were read as first enacted; BSP and SEC circulars and later amendments were not |
 | RS-06 | Other segments: education records, Insurance Commission, customs, FDA and dangerous drugs, identity documents | W13.7, W13.10, W13.12, W13.14, W13.16 | Section 21 | Partly done 2026-12-29 ([R25](research/R25-industry-packs-licensed-trades.md)): the laws for customs, insurance, pharmacies, schools and passports were read; their implementing rules were not |
-| RS-07 | Embedding model for Filipino and Taglish (for example multilingual-e5-small or BGE-M3), benchmarked on our own question set | W14.18 | OQ-041 | Pending |
+| RS-07 | Embedding model for Filipino and Taglish (for example multilingual-e5-small or BGE-M3), benchmarked on our own question set | W14.18 | OQ-041 | Done 2026-12-29 ([R26](research/R26-search-by-meaning.md)): bge-m3 in 8 bits |
 | RS-08 | E-signatures: Philippine law and the Supreme Court's e-notarisation rules | W14.9 | Section 10 | Partly done 2026-12-28 ([R23](research/R23-e-signatures-and-enotarization.md)): the Court's own pages could not be read, and signing in the app waits for the lawyer |
 | RS-09 | Trusted time-stamping and whether DICT's PNPKI service is live | W11.6 | OQ-027 | Partly done 2026-12-28 (D-226): FreeTSA's terms allow our use; PNPKI's pages could not be read |
 
