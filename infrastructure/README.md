@@ -95,6 +95,10 @@ scripts/infrastructure.py sign-in staging google
 
 `deploy staging` afterwards. A new secret goes in the same way.
 
+## Search by meaning, later
+
+Search finds Facts by their words on these servers, and by their meaning (W14.18, D-246) once each web server also runs the model, which needs 1 GB of memory beside the app: `web_type` with 4 GB in place of 2, the two files that `scripts/meaning.sh model` makes, its container started from `start.sh`, `MEANING_SOCKET` in the settings, and an alarm when it stops. None of that is here yet, because the bigger server costs more each month and that is the owner's to decide. Nothing fails without it.
+
 ## A release
 
 Build it on Ubuntu 24.04, as the servers are, from a commit that is on `main` with every check green:

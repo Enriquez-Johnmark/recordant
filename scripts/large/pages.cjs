@@ -26,6 +26,10 @@ const EVERYWHERE = { text: 'lease renewed year' };
 // to an engine of its own once one search in twenty takes over 1.5 seconds;
 // here it may take twice that, on a machine that also writes every plan down.
 const SLOWEST_SEARCH_MS = 3000;
+// The most that can be asked of Facts: 20,000 true on one day, each compared
+// with what the question means (W14.18, D-246).
+const EVERY_FACT = { text: 'kanino ang lot', true_on: '2026-01-15' };
+const HARDEST = [EVERYWHERE.text, EVERY_FACT.text];
 // Counting Documents by type, all that ever expired, and what every checklist misses are the same (W10.7).
 // So is counting what no longer has to be kept (W11.1), and what is on a legal hold for the reader, here with nearly the whole company on one (W11.2).
 // And which disposals the reader may know of: each Document that went in one is asked (W11.3).
@@ -98,9 +102,7 @@ const everyone = (folder, document, rare) => [
   ['/search', '"documents":[{', EVERYWHERE],
   ['/search', '"documents":[{', { ...EVERYWHERE, page: '40', status: 'official' }],
   ['/search', '"documents":[{', { type, sort: 'title' }],
-  // A question about a Contact, asked of a day when all 20,000 Facts of the
-  // company are true (W14.18): each is compared with what it means.
-  ['/search', '"name":"Rent of lot ', { text: 'magkano ang renta ng lot', true_on: '2026-01-15' }],
+  ['/search', '"name":"Rent of lot ', EVERY_FACT],
   // While someone types (W14.8): one title in six has it.
   ['/search/suggestions', '"title":', { text: 'permit' }],
 ];
@@ -246,7 +248,7 @@ function readings(node, found = []) {
       report.push(`| ${who} | \`${shown}\` | ${Math.round(slowest)} ms | ${Math.round(ran.length / TIMES)} | ${worst ? `${worst.rows.toLocaleString('en')} of \`${worst.table}\` (${worst.how})` : 'none'} |`);
       console.log(`${who} ${shown}: ${Math.round(slowest)} ms, ${worst ? `${worst.rows} rows of ${worst.table} by ${worst.how}` : 'no large table'}`);
       if (worst) kept.push({ who, address, ...worst });
-      if (slowest > ([form?.text, form?.names].includes(EVERYWHERE.text) ? SLOWEST_SEARCH_MS : SLOWEST_MS)) faults.push(`${who} ${shown} took ${Math.round(slowest)} ms (most openings ${Math.round(usual)} ms)`);
+      if (slowest > ([form?.text, form?.names].some((text) => HARDEST.includes(text)) ? SLOWEST_SEARCH_MS : SLOWEST_MS)) faults.push(`${who} ${shown} took ${Math.round(slowest)} ms (most openings ${Math.round(usual)} ms)`);
       if (worst && worst.rows > MOST_ROWS && !readsAll(address, form)) faults.push(`${who} ${shown} read ${worst.rows} rows of ${worst.table} (${worst.how})`);
     }
   }

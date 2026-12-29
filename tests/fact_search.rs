@@ -524,6 +524,8 @@ async fn what_changed_while_the_model_read_is_read_again(app: Application) -> la
     let (read, renamed) = tokio::join!(async { app.command("facts:read").await }, renamed);
     read.assert_successful();
     renamed?;
+    assert_eq!(kept(a).await?, (1, 0));
+    app.command("facts:read").await.assert_successful();
     assert_eq!(kept(a).await?, (1, 1));
     assert_eq!(
         heard(),
@@ -532,6 +534,39 @@ async fn what_changed_while_the_model_read_is_read_again(app: Application) -> la
             "Cruz Cafe: Monthly rent: ₱45,000.00"
         ]
     );
+    Ok(())
+}
+
+/// More than the model reads at once, each read one time.
+#[laravel::test(app = app_with_a_model)]
+async fn all_that_wait_are_read_once(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, jose) = (office.pair.a.company, office.jose.id);
+    let santos = fixtures::contact(a, "Santos Bakery", None, jose).await?;
+    let document = official(a, office.contracts, "Lease", jose).await?;
+    let version: Option<Ulid> =
+        db::query!("SELECT id FROM versions WHERE document_id = {document}")
+            .scalar()
+            .await?;
+    db::query!(
+        "WITH said AS (
+             INSERT INTO facts (company_id, id, contact_id, name, kind, text_value, recorded_by, source_version_id, source_page)
+             SELECT {a}, new_ulid(), {santos}, 'Unit ' || n, 'text', 'Taken', {jose}, {version}, 1
+             FROM generate_series(1, 70) n RETURNING id)
+         INSERT INTO fact_sources (company_id, fact_id, version_id, page, added_by)
+         SELECT {a}, id, {version}, 1, {jose} FROM said"
+    )
+    .insert()
+    .await?;
+    app.command("facts:read").await.assert_successful();
+    assert_eq!(kept(a).await?, (70, 70));
+    let mut read = heard();
+    assert_eq!(read.len(), 70);
+    read.sort();
+    read.dedup();
+    assert_eq!(read.len(), 70);
+    app.command("facts:read").await.assert_successful();
+    assert_eq!(heard().len(), 70);
     Ok(())
 }
 

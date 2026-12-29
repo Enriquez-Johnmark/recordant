@@ -531,34 +531,43 @@ impl Gate {
                  SELECT search_for_any(t.value) AS word, t.place::integer - 1 AS bit
                  FROM jsonb_array_elements({words}::jsonb) WITH ORDINALITY AS t (value, place)
              ),
+             -- Those of the day first: most days have few of them all.
+             held AS MATERIALIZED (
+                 SELECT f.id
+                 FROM facts f
+                 WHERE f.held_until IS NULL AND f.emptied_at IS NULL
+                   AND (f.valid_from IS NULL OR f.valid_from <= {on}) AND (f.valid_to IS NULL OR f.valid_to > {on})
+                   AND ({contact}::text IS NULL OR f.contact_id = ANY (string_to_array({contact}, ',')))
+                   AND ({project}::text IS NULL OR f.project_id = ANY (string_to_array({project}, ',')))
+             ),
+             -- Each by its own sources: OFFSET keeps PostgreSQL from reading
+             -- every Document there is for it.
              seen AS MATERIALIZED (
-                 SELECT DISTINCT s.fact_id
-                 FROM fact_sources s
-                 JOIN versions v ON v.company_id = s.company_id AND v.id = s.version_id
-                 JOIN version_states st ON st.company_id = v.company_id AND st.version_id = v.id
-                 JOIN documents d ON d.company_id = v.company_id AND d.id = v.document_id
-                 JOIN a ON a.folder_id = d.folder_id
-                 WHERE d.trashed_at IS NULL AND st.trashed_at IS NULL
-                   AND (st.state = 'official' OR a.level_rank >= {contributes})
+                 SELECT f.id FROM held f
+                 WHERE EXISTS (
+                     SELECT FROM fact_sources s
+                     JOIN versions v ON v.company_id = s.company_id AND v.id = s.version_id
+                     JOIN version_states st ON st.company_id = v.company_id AND st.version_id = v.id
+                     JOIN documents d ON d.company_id = v.company_id AND d.id = v.document_id
+                     WHERE s.fact_id = f.id AND d.trashed_at IS NULL AND st.trashed_at IS NULL
+                       AND (d.folder_id IN (SELECT folder_id FROM a WHERE level_rank >= {contributes})
+                            OR st.state = 'official' AND d.folder_id IN (SELECT folder_id FROM a))
+                     OFFSET 0)
              )
              SELECT f.id,
                     coalesce((SELECT bit_or(1 << k.bit) FROM asked k
                               WHERE f.words @@ k.word OR m.record_words @@ k.word), 0) AS has,
                     CASE WHEN m.model = {model} THEN m.numbers END AS numbers
              FROM seen
-             JOIN facts f ON f.id = seen.fact_id
+             JOIN facts f ON f.id = seen.id
              JOIN fact_meanings m ON m.company_id = f.company_id AND m.fact_id = f.id
              LEFT JOIN contacts c ON c.company_id = f.company_id AND c.id = f.contact_id
              LEFT JOIN projects p ON p.company_id = f.company_id AND p.id = f.project_id
              -- One merged into another goes on as that one (D-225).
              LEFT JOIN contacts ck ON ck.company_id = c.company_id AND ck.id = coalesce(c.merged_into, c.id)
              LEFT JOIN projects pk ON pk.company_id = p.company_id AND pk.id = coalesce(p.merged_into, p.id)
-             WHERE f.held_until IS NULL AND f.emptied_at IS NULL
-               AND (f.valid_from IS NULL OR f.valid_from <= {on}) AND (f.valid_to IS NULL OR f.valid_to > {on})
-               -- A deleted Contact or Project is found nowhere either.
-               AND coalesce(ck.deleted_at, pk.deleted_at) IS NULL
-               AND ({contact}::text IS NULL OR f.contact_id = ANY (string_to_array({contact}, ',')))
-               AND ({project}::text IS NULL OR f.project_id = ANY (string_to_array({project}, ',')))"
+             -- A deleted Contact or Project is found nowhere either.
+             WHERE coalesce(ck.deleted_at, pk.deleted_at) IS NULL"
         )
         .select_as::<Sought>()
         .await

@@ -269,11 +269,15 @@ pub async fn read_waiting(meaning: &Meaning) -> laravel::Result<u64> {
         .await?;
     let mut read = 0;
     for (company,) in companies {
+        // Each is looked at once, however many there are. One that changed
+        // while it was read waits for the next run.
+        let mut after = String::new();
         loop {
-            let waiting = waiting(company, &here.model).await?;
-            if waiting.is_empty() {
+            let waiting = waiting(company, &here.model, &after).await?;
+            let Some(last) = waiting.last() else {
                 break;
-            }
+            };
+            after = last.id.to_string();
             let says: Vec<String> = waiting.iter().map(|one| one.says.clone()).collect();
             let Some(means) = meaning::of(meaning, &says, LONG_PATIENCE).await? else {
                 return Ok(read);
@@ -289,7 +293,8 @@ pub async fn read_waiting(meaning: &Meaning) -> laravel::Result<u64> {
     Ok(read)
 }
 
-async fn waiting(company: Ulid, model: &str) -> laravel::Result<Vec<Waiting>> {
+/// The first of them after the one with the key `after`.
+async fn waiting(company: Ulid, model: &str, after: &str) -> laravel::Result<Vec<Waiting>> {
     let most = i64::try_from(meaning::AT_ONCE)?;
     tenancy::within(company, async |tx| {
         db::query!(
@@ -302,7 +307,7 @@ async fn waiting(company: Ulid, model: &str) -> laravel::Result<Vec<Waiting>> {
              LEFT JOIN contacts k ON k.company_id = c.company_id AND k.id = coalesce(c.merged_into, c.id)
              LEFT JOIN projects p ON p.company_id = f.company_id AND p.id = f.project_id
              LEFT JOIN projects o ON o.company_id = p.company_id AND o.id = coalesce(p.merged_into, p.id)
-             WHERE m.model IS DISTINCT FROM {model}
+             WHERE m.model IS DISTINCT FROM {model} AND m.fact_id > {after}
              ORDER BY m.fact_id
              LIMIT {most}"
         )
