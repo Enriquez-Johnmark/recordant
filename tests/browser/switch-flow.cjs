@@ -91,7 +91,9 @@ function sql(query) { return execFileSync('psql', [db, '-At', '-c', query]).toSt
   await shot(p, '02-switcher-open');
   await p.keyboard.press('Escape');
   await menu.waitFor({ state: 'detached' });
-  check(await trigger.evaluate(el => el === document.activeElement), 'Esc closes the switcher and returns focus');
+  // The menu gives the focus back just after it is gone.
+  const back = await p.waitForFunction(el => el === document.activeElement, await trigger.elementHandle(), { timeout: 5000 }).then(() => true, () => false);
+  check(back, 'Esc closes the switcher and returns focus');
 
   // 4. Choosing the other company asks for the second step.
   await trigger.click();

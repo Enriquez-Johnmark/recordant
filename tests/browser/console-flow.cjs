@@ -155,7 +155,9 @@ const companies = [
   check(await p.evaluate(() => Boolean(document.activeElement?.closest('[role=dialog]'))), 'focus moves into the menu');
   await p.waitForTimeout(400); await shot('08-phone-menu');
   await p.keyboard.press('Escape'); await menu.waitFor({ state: 'detached' });
-  check(await p.evaluate(() => document.activeElement?.getAttribute('aria-label')) === 'Menu', 'Esc closes the menu and returns focus to its button');
+  // The menu gives the focus back just after it is gone.
+  const back = await p.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Menu', undefined, { timeout: 5000 }).then(() => true, () => false);
+  check(back, 'Esc closes the menu and returns focus to its button');
 
   // The re-entry dialog on a phone; Cancel sends nothing.
   execFileSync('psql', [db, '-qc',
