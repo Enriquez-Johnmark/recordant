@@ -370,7 +370,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 |---|---|---|---|---|
 | [W12.1](#w121--share-links) | Share links | F12.1 | W3.6, W5.4 | Done, before its stage (D-248) |
 | [W12.2](#w122--client-portal-and-requests-through-it) | Client portal and requests through it | F12.2, F12.3 | W12.1, W10.3 | Done, before its stage (D-250) |
-| [W12.3](#w123--guest-upload-links) | Guest upload links | F12.4 | W12.2 | Pending |
+| [W12.3](#w123--guest-upload-links) | Guest upload links | F12.4 | W12.2 | Done, before its stage (D-254) |
 
 ### Stage 13 — Industry packs
 
@@ -2224,15 +2224,15 @@ Goal: share with people outside the company safely.
 
 #### W12.3 — Guest upload links
 
-**Status:** Pending · **Features:** F12.4 · **Decisions:** New · **Depends on:** W12.2
+**Status:** Done (2026-12-30), before its stage (D-254) · **Features:** F12.4 · **Decisions:** D-254 · **Depends on:** W12.2
 
 **Scope:** a one-time upload link for someone without an account; size and file-count limits; uploads land in the Inbox.
 
 **Acceptance criteria**
-- [ ] The link works once and expires.
-- [ ] The uploader sees nothing from the company.
+- [x] The link works once and expires: the first file takes it for one browser, and in every other it is like one that never was; it stops when that person is done, a day after the first file or on its last day (`what_someone_sends_waits_for_whoever_made_the_link`, `a_link_that_may_not_work_opens_nothing`).
+- [x] The uploader sees nothing from the company: its page says whose company it is, who asks and for what, and how much it takes. What became of a file is not said, not even that one was refused (`what_someone_sends_waits_for_whoever_made_the_link`), and no other page opens (`tests/isolation.rs`).
 
-**Tests:** feature tests.
+**Tests:** `tests/upload_links.rs`; `tests/isolation.rs`, `tests/company_settings.rs`, `tests/activity_words.rs`, `tests/restore.rs`, `tests/leaving.rs`, `tests/personal_data.rs` and `tests/company_export.rs` for what they do with one; `tests/browser/upload-links-flow.cjs`; a race in `scripts/large/at-once.cjs`.
 
 ---
 ### Stage 13 — Industry packs

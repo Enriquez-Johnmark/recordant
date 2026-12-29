@@ -321,6 +321,10 @@ _Avoid_: Public link, guest link, access link, token (on screens)
 Stop it for good, at once. It then opens nothing, like one that expired or never was.
 _Avoid_: Revoke, delete, disable
 
+**Upload link**:
+An address through which one person outside, without an account, sends files to whoever made it. It works once, in one browser, for a number of files and until a day (W12.3, D-254).
+_Avoid_: Guest upload, file request, dropbox, upload token (on screens)
+
 **Someone outside** (the company):
 A client or other person a company admin invited to its client portal. They are no member: they have no role, open only the Folders opened to them, and send only what they are asked for (W12.2, D-250).
 _Avoid_: External user, guest, client user, portal user (on screens)
