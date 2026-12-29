@@ -264,7 +264,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W3.4](#w34--file-tools-in-isolation-and-file-formats) | File tools in isolation and file formats | F3.6, F3.8 | W3.5 | Done |
 | [W3.5](#w35--processing-server) | Processing server | F3.7 | W0.3 | Partly done |
 | [W3.6](#w36--previews-and-downloads) | Previews and downloads | F3.9, F3.10 | W3.4, W2.4 | Partly done |
-| [W3.7](#w37--inbox-filing-and-capture-record) | Inbox, filing and capture record | F3.11, F3.12, F3.13, F3.15 | W3.3, W2.2, W2.7 | Pending |
+| [W3.7](#w37--inbox-filing-and-capture-record) | Inbox, filing and capture record | F3.11, F3.12, F3.13, F3.15 | W3.3, W2.2, W2.7 | Done |
 | [W3.8](#w38--duplicates) | Duplicates | F3.14 | W3.3 | Done |
 | [W3.9](#w39--scanner-guide) | Scanner guide | F3.18 | W3.2 | Partly done |
 | [W3.10](#w310--stage-3-end-to-end-check) | Stage 3 end-to-end check | All of Stage 3 | W3.1–W3.9 | Pending |
@@ -1245,7 +1245,7 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 
 #### W3.7 — Inbox, filing and capture record
 
-**Status:** Pending · **Features:** F3.11, F3.12, F3.13, F3.15 · **Decisions:** D-031, D-036, D-092, D-111, D-112 · **Depends on:** W3.3, W2.2, W2.7
+**Status:** Done 2026-12-29 (D-247) · **Features:** F3.11, F3.12, F3.13, F3.15 · **Decisions:** D-031, D-036, D-092, D-111, D-112, D-247 · **Depends on:** W3.3, W2.2, W2.7
 
 **Objective:** New captures wait in an Inbox until a person files them.
 
@@ -1256,10 +1256,10 @@ Built on free tools first (D-187): development machines, GitHub and a stand-in f
 - Only the capturer and Inbox reviewers see an item; rejected items, and those left for the same file elsewhere (W3.8), are deleted after 30 days (logged).
 
 **Acceptance criteria**
-- [ ] A user who is neither capturer nor reviewer sees no item and no count.
-- [ ] Filing puts the Document in the chosen Folder with the chosen state.
-- [ ] A rejected item is gone after 30 days, with a log entry.
-- [ ] The capture record is shown on the Document page.
+- [x] A user who is neither capturer nor reviewer sees no item and no count. (`tests/inbox.rs`, `the_menu_counts_what_waits_for_the_person` in `tests/inbox_items.rs`, `tests/pictures.rs` for its pages)
+- [x] Filing puts the Document in the chosen Folder with the chosen state. (`filing_as_official_or_draft_sets_version_one` and `filing_needs_contribute_on_the_folder` in `tests/inbox.rs`)
+- [x] A rejected item is gone after 30 days, with a log entry; so is one taken out of the Inbox. (`what_is_left_behind_is_cleared` in `tests/quarantine.rs`, `it_goes_for_good_after_30_days` in `tests/inbox_items.rs`, `tests/trash_rules.rs`)
+- [x] The capture record is shown on the Document page. (`how_a_file_arrived_stays_with_it` in `tests/inbox_items.rs`; `tests/api.rs`, `tests/imports.rs` and `tests/templates.rs` for the other ways)
 
 **Tests:** feature tests; browser test of the filing flow; leak test of the count.
 

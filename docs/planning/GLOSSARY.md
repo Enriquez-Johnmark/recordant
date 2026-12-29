@@ -81,7 +81,7 @@ Something captured by upload, email or phone that nobody has filed yet.
 _Avoid_: Pending upload, unprocessed file
 
 **Capture record**:
-The facts about how an Inbox item arrived: who, when, by which channel, and from which sender.
+The facts about how an Inbox item arrived: who, when, by which channel, and from which browser or connection.
 _Avoid_: Upload log, intake metadata
 
 ### Documents and versions

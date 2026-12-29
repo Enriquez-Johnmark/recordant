@@ -581,9 +581,9 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/formats.rs` | What a file really is, and whether we show, only keep or refuse it (W3.4, D-190) |
 | `src/antivirus.rs` | Asks the virus scanner about a file; only its "OK" is clean (W3.4) |
 | `src/tools.rs` | Runs LibreOffice, Poppler and the others on one file, in a container that can reach nothing (W3.4) |
-| `src/serving.rs` | Gives a file to someone who may have it: looks at their access and writes the log entry on every request (W3.6, D-192) |
 | `src/jobs/scan_upload.rs` | The worker's job: hash, virus scan, check the real file type, move to the originals bucket, record |
 | `src/quarantine.rs`, `src/console/uploads.rs` | What did not pass the checks (W3.3, D-193): held for an admin, refused, or released by us with `upload:release <company> <upload> --reason "…"` |
+| `src/captures.rs`, `src/put_aside.rs` | How each file arrived, and what was taken out of the Inbox without being filed (W3.7, D-247) |
 | `src/duplicates.rs` | The same file twice in a company (W3.8, D-194): stored once, and in the Inbox a choice to use the one that is there |
 | `src/serving.rs`, `src/previews.rs`, `src/jobs/make_pictures.rs`, `src/console/previews.rs` | Gives a file, or a page of it, to whoever may have it; what is shown of each kind of file, and the job that makes it (W3.6, D-192) |
 | `src/reading.rs`, `src/jobs/read_version.rs`, `src/console/text.rs`, `containers/reader/` | Reads the text of every file, page by page, for search (W4.1, D-201): `text:catch-up [company]`, every night, sends what nobody read |
