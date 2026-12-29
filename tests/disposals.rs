@@ -447,8 +447,18 @@ async fn what_may_not_go_any_more_stays(app: Application) -> laravel::Result<()>
             ("Redated", false)
         ]
     );
+    // Every Document of it is locked before it is judged, so that whoever puts
+    // one on hold at that moment waits, or is seen. (A test is one
+    // transaction: nobody waits here.)
+    let last_lock = async || {
+        db::query!("SELECT xmax::text FROM documents WHERE id = {redated}")
+            .scalar::<String>()
+            .await
+    };
+    let before = last_lock().await?;
     let answer = approve(&app, &archive, ana, disposal).await;
     answer.assert_redirect_to(uri.clone());
+    assert_ne!(last_lock().await?, before, "it was locked");
     app.get(&uri)
         .acting_as(ana)
         .with_cookies_from(&answer)
