@@ -430,6 +430,9 @@ async fn found(
 ) -> laravel::Result<(What, Ulid)> {
     let to = match what {
         What::Document => {
+            // One that is being deleted at this moment is waited for, and is
+            // then not there.
+            access::lock_document(tx, id).await?;
             gate.document(tx, id, Level::View).await?;
             return Ok((what, id));
         }
