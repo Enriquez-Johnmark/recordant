@@ -160,7 +160,8 @@ impl RequestGuard for Keys {
 pub struct Connected {
     pub company: Ulid,
     pub user: i64,
-    /// Its maker's, as far as the connection has them.
+    /// To use the app and nothing more: what else a route needs was asked of
+    /// its maker with the scope.
     pub abilities: Abilities,
 }
 
@@ -265,15 +266,11 @@ async fn asked(scope: Option<Scope>) -> laravel::Result<(Connected, Itself)> {
         })
         .await?;
     }
-    let mut kept = Abilities::NONE.with(Ability::Use);
-    if has(Scope::Download) && abilities.has(Ability::Download) {
-        kept = kept.with(Ability::Download);
-    }
     Ok((
         Connected {
             company,
             user,
-            abilities: kept,
+            abilities: Abilities::NONE.with(Ability::Use),
         },
         Itself {
             company: row.company,

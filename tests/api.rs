@@ -788,7 +788,16 @@ async fn a_key_asks_so_often_a_minute(app: Application) -> laravel::Result<()> {
     let office = office().await?;
     all_may_connect(&office).await?;
     let one = key(&office, &office.pair.both, "read").await?;
-    let other = key(&office, &office.pia, "read").await?;
+    // Another of the same person's, whose key the fixture would make the
+    // same, and one of someone else.
+    let another = format!("{one}x");
+    db::query!(
+        "UPDATE connections SET key_hash = encode(sha256(convert_to({another}, 'UTF8')), 'hex')"
+    )
+    .update()
+    .await?;
+    let others = [another, key(&office, &office.pia, "read").await?];
+    key(&office, &office.pair.both, "read").await?;
     // What it has left comes back bit by bit, two a second.
     let mut asked = 0;
     let stopped = loop {
@@ -805,7 +814,9 @@ async fn a_key_asks_so_often_a_minute(app: Application) -> laravel::Result<()> {
     let wait = stopped.header("retry-after").expect("how long");
     let wait: u64 = wait.parse().expect("seconds");
     assert!((1..=60).contains(&wait), "{wait}");
-    get(&app, &other, "/me").await.assert_ok();
+    for other in &others {
+        get(&app, other, "/me").await.assert_ok();
+    }
     app.travel(61.seconds());
     get(&app, &one, "/me").await.assert_ok();
     Ok(())
