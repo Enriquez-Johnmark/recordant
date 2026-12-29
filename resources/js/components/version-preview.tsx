@@ -5,9 +5,8 @@ import { usePage, usePoll } from '@inertiajs/react';
 import { ChevronLeft, ChevronRight, FileQuestion } from 'lucide-react';
 import { type ReactNode, type RefObject, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import type { OriginalFile } from '@/lib/document-page';
 import { formatCount } from '@/lib/format';
-import { comes, never, previewNote } from '@/lib/preview';
+import { comes, never, previewNote, type ShownFile } from '@/lib/preview';
 import type { SharedProps } from '@/types';
 
 /** How often to ask for a preview on its way, and how many times. */
@@ -15,19 +14,21 @@ const EVERY = 3000;
 const TIMES = 40;
 
 type Props = {
-    document: string;
-    number: number;
-    /** What the Version is called, such as "v2 · Rev B". */
-    name: string;
-    file: OriginalFile;
+    /** Where its pages are, without the number at the end. */
+    pages: string;
+    /** The page's prop that says how far they are. */
+    reload: string;
+    /** What the Version is called, such as "v2 · Rev B"; none where it is the only file. */
+    name?: string;
+    file: ShownFile;
     heading?: RefObject<HTMLHeadingElement | null>;
 };
 
-/** Give it the Version's number as its `key`: another Version starts at its first page. */
-export function VersionPreview({ document, number, name, file, heading }: Props) {
+/** Give it the Version's number or the item's id as its `key`: another file starts at its first page. */
+export function VersionPreview({ pages, reload, name, file, heading }: Props) {
     const { auth } = usePage<SharedProps>().props;
     const [page, setPage] = useState(1);
-    const waited = useComing(comes(file));
+    const waited = useComing(comes(file), reload);
     const note = previewNote(file, waited, auth.can.download);
     const { preview } = file;
     const ready = never(file) ? 0 : (preview?.ready ?? 0);
@@ -36,7 +37,7 @@ export function VersionPreview({ document, number, name, file, heading }: Props)
         <section aria-labelledby="preview-title" className="min-w-0 rounded-lg border bg-card">
             <div className="flex min-h-15 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3">
                 <h2 id="preview-title" ref={heading} tabIndex={-1} className="min-w-0 scroll-mt-4 text-base font-semibold break-words outline-none">
-                    Preview <span className="font-normal text-muted-foreground">of {name}</span>
+                    Preview{name && <span className="font-normal text-muted-foreground"> of {name}</span>}
                 </h2>
                 {ready > 1 && (
                     <div className="flex items-center gap-2">
@@ -47,8 +48,8 @@ export function VersionPreview({ document, number, name, file, heading }: Props)
                 )}
             </div>
             {ready > 0 && (preview?.text
-                ? <TextPage url={`/documents/${document}/versions/${number}/pages/1`} file={file} />
-                : <PicturePage url={`/documents/${document}/versions/${number}/pages/${page}`} page={page} file={file} />)}
+                ? <TextPage url={`${pages}/1`} file={file} />
+                : <PicturePage url={`${pages}/${page}`} page={page} file={file} />)}
             {note && (
                 <output className="flex items-start gap-2 border-t px-5 py-4 text-sm text-muted-foreground">
                     {ready === 0 && !comes(file) && <FileQuestion className="mt-0.5 size-4 shrink-0" aria-hidden />}
@@ -60,8 +61,8 @@ export function VersionPreview({ document, number, name, file, heading }: Props)
 }
 
 /** Ask the server again while something is to come. True once it took too long. */
-function useComing(coming: boolean): boolean {
-    const { start, stop } = usePoll(EVERY, { only: ['versions'] }, { autoStart: false });
+function useComing(coming: boolean, reload: string): boolean {
+    const { start, stop } = usePoll(EVERY, { only: [reload] }, { autoStart: false });
     const [waited, setWaited] = useState(false);
     useEffect(() => {
         if (!coming || waited) return;
@@ -75,7 +76,7 @@ function useComing(coming: boolean): boolean {
     return waited;
 }
 
-function PicturePage({ url, page, file }: { url: string; page: number; file: OriginalFile }) {
+function PicturePage({ url, page, file }: { url: string; page: number; file: ShownFile }) {
     // Which address is loaded or failed, so that a page turned to starts anew.
     const [loaded, setLoaded] = useState<string | null>(null);
     const [failed, setFailed] = useState<string | null>(null);
@@ -105,7 +106,7 @@ function PicturePage({ url, page, file }: { url: string; page: number; file: Ori
     );
 }
 
-function TextPage({ url, file }: { url: string; file: OriginalFile }) {
+function TextPage({ url, file }: { url: string; file: ShownFile }) {
     const [text, setText] = useState<string | null>(null);
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);

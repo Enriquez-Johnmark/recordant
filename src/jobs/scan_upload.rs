@@ -439,6 +439,7 @@ impl ScanUpload {
                 &stored,
                 &upload.filename,
                 Some(upload.user_id),
+                upload.capture().as_ref(),
             )
             .await?;
             storage.still_there(&stored).await?;

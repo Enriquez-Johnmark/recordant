@@ -28,6 +28,7 @@ import { VersionFile } from '@/components/version-file';
 import { VersionPreview } from '@/components/version-preview';
 import { type Everyone, EveryoneList, WhyCanIOpen } from '@/components/who-can-open';
 import CompanyLayout from '@/layouts/CompanyLayout';
+import { captureSaid } from '@/lib/captures';
 import type { Comments } from '@/lib/comments';
 import {
     type ActivityPanel,
@@ -188,7 +189,7 @@ export default function Show({ document, folder, versions, types, activity, rete
 
             <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_auto_auto_1fr]">
                 <div className="grid min-w-0 gap-6">
-                {shown && <VersionPreview key={shown.number} document={document.document} number={shown.number} name={versionName(shown.number, shown.labels)} file={shown.file} heading={previewHeading} />}
+                {shown && <VersionPreview key={shown.number} pages={`/documents/${document.document}/versions/${shown.number}/pages`} reload="versions" name={versionName(shown.number, shown.labels)} file={shown.file} heading={previewHeading} />}
                 {'all' in versions ? <AllVersions document={document.document} versions={versions.all} shown={shown?.number ?? null} onShow={show} official={official?.number ?? null} onTheWay={arriving && <OnTheWay sending={sending} sent={sent} arriving={arriving} />}>{(version) => (
                     <VersionActions document={document.document} version={version} official={official?.number ?? null} issueStatuses={types?.find((type) => type.id === document.type_id)?.issue_statuses ?? []}
                         main={version.id === waiting?.id} open={open} onToggle={toggle} onClose={close} />
@@ -339,7 +340,7 @@ function VersionItem({ document, version, official, shown, onShow, children }: {
             {base && version.out_of_date && (
                 <p className="mt-1 flex items-start gap-1.5 text-sm text-warn"><TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />{base}</p>
             )}
-            <p className="mt-1 text-sm text-muted-foreground">Added by {whoName(version.added_by)}, {formatDate(version.added_at)}</p>
+            <p className="mt-1 text-sm text-muted-foreground">Added by {whoName(version.added_by)}, {formatDate(version.added_at)}{version.capture && `. ${captureSaid(version.capture)}.`}</p>
             {version.same_as !== null && <p className="mt-1 text-sm text-muted-foreground">The same file as v{version.same_as}</p>}
             <SignatureNote signature={version.signature} />
             {marked && (

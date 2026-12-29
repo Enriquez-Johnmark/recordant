@@ -287,10 +287,15 @@ pub async fn page(
     let access = abilities::require(&session, user.id, Ability::Use).await?;
     let origin = Origin::of(&request);
     let version = (document, number);
-    let shown = serving::page(&storage, access.company, user.id, version, page, &origin).await?;
-    Ok(shown
-        .content
-        .with_header("content-type", shown.media_type)
+    Ok(shown(
+        serving::page(&storage, access.company, user.id, version, page, &origin).await?,
+    ))
+}
+
+/// A page as the browser gets it.
+pub(super) fn shown(page: serving::Page) -> Response {
+    page.content
+        .with_header("content-type", page.media_type)
         .with_header("x-content-type-options", "nosniff")
-        .with_header("content-security-policy", "sandbox; default-src 'none'"))
+        .with_header("content-security-policy", "sandbox; default-src 'none'")
 }

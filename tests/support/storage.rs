@@ -131,7 +131,16 @@ pub async fn stored(company: Ulid, folder: Ulid, by: i64, bytes: &[u8]) -> larav
         )
         .await?;
     tenancy::within(company, async |tx| {
-        versions::add(tx, company, document, &stored, "Deed, Peña.pdf", Some(by)).await
+        versions::add(
+            tx,
+            company,
+            document,
+            &stored,
+            "Deed, Peña.pdf",
+            Some(by),
+            None,
+        )
+        .await
     })
     .await?;
     Ok(document)

@@ -49,8 +49,9 @@ contacts, contact_people, projects
                       links and Facts still name it, and count as that one's.
 documents             Every Document and its details. status is "inbox" until
                       it is filed; one in Trash has the time in trashed_at.
-                      One taken out of the Inbox unfiled, because the same
-                      file was there already, has the time in put_aside_at.
+                      One taken out of the Inbox unfiled has the time in
+                      put_aside_at, and why in put_aside_for: "same_file" was
+                      there already, or "not_needed".
                       type_details holds its type's own details, by field id.
 versions              Every Version: its state, labels, file name, SHA-256,
                       and in "file" where it is in this folder. "unchecked"
@@ -61,6 +62,10 @@ versions              Every Version: its state, labels, file name, SHA-256,
                       arrived: "intact" since it was last signed, "added_to"
                       after that, "changed" after it was signed, or "unclear"
                       when that could not be told. Who signed was not checked.
+                      channel and sent_from say how it arrived: from a
+                      "person", and with which browser; made from a
+                      "template"; in an "import"; or by a "connection", and
+                      its name.
 approvals, approval_steps
                       Each time a Version was asked to be approved, with the
                       steps as they were then, and who approved which. In

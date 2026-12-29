@@ -16,6 +16,7 @@ use app::details::{Change, Paper, PaperOriginal, Standard};
 use app::facts::{Did, Said, Value};
 use app::links::To;
 use app::projects::{Card as Project, Status, Word};
+use app::put_aside::PutAsideFor;
 use app::retention::{CountFrom, Rule};
 use app::security;
 use app::sensitivity::Sensitivity;
@@ -428,6 +429,21 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             folder: document,
             parent: None,
             name: NAME,
+        },
+        Event::InboxItemPutAside {
+            document,
+            why: PutAsideFor::NotNeeded,
+        },
+        Event::InboxItemPutBack { document },
+        Event::InboxItemDeleted {
+            document,
+            title: TITLE,
+            sent_by: Some(rosa.id),
+            files: std::slice::from_ref(&deleted),
+        },
+        Event::UploadCleared {
+            upload: document,
+            filename: FILENAME,
         },
         Event::FolderRenamed {
             folder: document,

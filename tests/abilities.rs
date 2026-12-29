@@ -193,6 +193,7 @@ async fn pages_name_the_company_being_worked_in(app: Application) -> laravel::Re
                     "others": [{ "id": other.to_string(), "name": other_name }],
                     "projects": { "one": "Project", "many": "Projects" },
                     "unread": 0,
+                    "to_file": 0,
                     "readable_until": null,
                     "support_until": null,
                 }),

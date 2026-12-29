@@ -29,6 +29,7 @@ use serde::Serialize;
 
 use crate::access::{self, Gate, Seen};
 use crate::attaching::{self, Place};
+use crate::captures::{Capture, Channel};
 use crate::contacts;
 use crate::details;
 use crate::document_types::NOT_OFFERED;
@@ -246,12 +247,13 @@ pub async fn start(
     let upload = str::ulid();
     let key = Folder::of(tx, company).await?.new_upload();
     let filename = format!("{name}.docx");
+    let capture = Capture::now(Channel::Template);
     // The size is known once it is made. Nothing is in quarantine under this
     // name: the worker makes the file where it checks it.
     db::query!(
         tx,
-        "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status)
-         VALUES ({company}, {upload}, {user}, {filename}, {WORD}, 0, {key}, '', 'quarantined')"
+        "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, channel, sent_from)
+         VALUES ({company}, {upload}, {user}, {filename}, {WORD}, 0, {key}, '', 'quarantined', {capture.channel}, {capture.sent_from})"
     )
     .insert()
     .await?;

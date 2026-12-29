@@ -14,6 +14,7 @@ import { Separator } from '@/components/ui/separator';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useProjectWord } from '@/components/project-parts';
 import { SameFileNotice } from '@/components/same-file-notice';
+import { TakeOut } from '@/components/take-out';
 import { TypeFields } from '@/components/type-fields';
 import { TypePicker } from '@/components/type-picker';
 import { codeOn } from '@/lib/findings';
@@ -111,7 +112,7 @@ export function FilingPanel({ item, types, linkTypes, folders, suggested }: { it
     const signature = item.signature && signatureSaid(item.signature);
 
     return (
-        <form onSubmit={submit} className="flex h-full flex-col" aria-label={`File ${item.filename}`}>
+        <form onSubmit={submit} className="flex h-full min-w-0 flex-col" aria-label={`File ${item.filename}`}>
             <div className="space-y-1 border-b p-5">
                 <h2 className="truncate font-semibold" title={item.filename}>{item.filename}</h2>
                 <p className="text-xs text-muted-foreground">{formatSize(item.size_bytes)} · {item.mime_type}</p>
@@ -297,9 +298,9 @@ export function FilingPanel({ item, types, linkTypes, folders, suggested }: { it
             </div>
             </div>
 
-            <div className="flex justify-end gap-2 border-t p-4">
+            <TakeOut item={item}>
                 <Button type="submit" disabled={form.processing}>File document</Button>
-            </div>
+            </TakeOut>
         </form>
     );
 }

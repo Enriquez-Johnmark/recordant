@@ -52,7 +52,7 @@ async fn stored(office: &Office, document: Ulid, name: &str) -> laravel::Result<
         .await?;
     let version = tenancy::within(company, async |tx| {
         let by = Some(office.jose.id);
-        versions::add(tx, company, document, &stored, name, by).await
+        versions::add(tx, company, document, &stored, name, by, None).await
     })
     .await?;
     Ok(Of {

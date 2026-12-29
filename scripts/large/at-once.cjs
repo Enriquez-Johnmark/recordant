@@ -487,6 +487,20 @@ async function session(browser, email) {
       }
       return [answers, { 'one of them deleted it': once && answers.filter(({ status }) => status === 302).length === 6 }];
     },
+    async 'an Inbox item filed and taken out at once'() {
+      const answers = [];
+      let once = true;
+      const chosen = ask(`SELECT id FROM document_types WHERE company_id = '${company}' AND preset_key = 'contract'`);
+      for (const item of ask(`SELECT id FROM documents WHERE company_id = '${company}' AND status = 'inbox' AND put_aside_at IS NULL LIMIT 6`).split('\n')) {
+        answers.push(...await Promise.all([
+          at[0]('POST', `/inbox/${item}/take-out`), at[1]('POST', `/inbox/${item}/take-out`),
+          at[2]('POST', `/inbox/${item}/file`, { document_type: chosen, file_as: 'official', title: some(), folder: general }),
+        ]));
+        const filed = logged('document.filed', item), out = logged('document.put_aside', item);
+        once &&= filed + out === 1 && count(`documents WHERE id = '${item}' AND (status = 'filed') = ${filed === 1} AND (put_aside_at IS NOT NULL) = ${out === 1}`) === 1;
+      }
+      return [answers, { 'one of them, and logged once': once }];
+    },
     async 'a request filled and cancelled at once'() {
       const answers = [];
       let once = true;

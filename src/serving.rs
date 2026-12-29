@@ -17,6 +17,7 @@ use crate::activity::{self, Access, Origin};
 use crate::previews;
 use crate::searchable::{self, Copy};
 use crate::storage::Storage;
+use crate::tenancy;
 use crate::unlocking::{self, INFECTED};
 use crate::versions::State;
 
@@ -268,12 +269,65 @@ pub async fn page(
     page: i32,
     origin: &Origin,
 ) -> laravel::Result<Page> {
-    let (sound, page) = access::within(company, user, async |tx, gate| {
+    let found = access::within(company, user, async |tx, gate| {
         let version = found(tx, gate, version).await?;
         let page = previews::page(tx, version.id, page).await?;
         Ok((version.sound, page))
     })
     .await?;
+    drawn(storage, (company, user), version, found, origin).await
+}
+
+/// The same for the Inbox item `item`, which waits there for `user`, or for
+/// anyone when they are a `reviewer` (W3.7, D-092). It is in no Folder yet.
+///
+/// # Errors
+///
+/// As [`page`]; 404 for an item that is not in their Inbox.
+pub async fn inbox_page(
+    storage: &Storage,
+    company: Ulid,
+    (user, reviewer): (i64, bool),
+    item: Ulid,
+    page: i32,
+    origin: &Origin,
+) -> laravel::Result<Page> {
+    let found = tenancy::within(company, async |tx| {
+        if !access::waits_in_inbox(tx, item, user, reviewer).await? {
+            laravel::abort!(404)
+        }
+        let version = db::query!(
+            tx,
+            "SELECT v.id, file_is_sound(v.company_id, v.id) AS sound FROM versions v
+             WHERE v.document_id = {item} AND v.number = 1"
+        )
+        .select_one_as::<Waiting>()
+        .await?;
+        let Some(version) = version else {
+            laravel::abort!(404)
+        };
+        let page = previews::page(tx, version.id, page).await?;
+        Ok((version.sound, page))
+    })
+    .await?;
+    drawn(storage, (company, user), (item, 1), found, origin).await
+}
+
+#[derive(db::FromRow)]
+struct Waiting {
+    id: Ulid,
+    sound: bool,
+}
+
+/// A page of `version` that the person was found to be allowed, and whether
+/// its file is still what was stored.
+async fn drawn(
+    storage: &Storage,
+    (company, user): (Ulid, i64),
+    version: (Ulid, i32),
+    (sound, page): (bool, Option<previews::Page>),
+    origin: &Origin,
+) -> laravel::Result<Page> {
     let Some(page) = page else {
         laravel::abort!(404)
     };

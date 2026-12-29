@@ -179,6 +179,10 @@ CRITICAL = {
     # for a Version the database gave no number or no known state, which its
     # triggers and checks never allow.
     "src/versions.rs": 98.0,
+    # How each file arrived, and what left the Inbox unfiled (W3.7), measured
+    # 2026-12-29.
+    "src/captures.rs": 100.0,
+    "src/put_aside.rs": 100.0,
     # Giving files to people (W3.6), measured 2026-12-23.
     "src/serving.rs": 100.0,
     "src/previews.rs": 98.0,

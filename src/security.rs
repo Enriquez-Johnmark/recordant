@@ -29,6 +29,7 @@ use crate::abilities::Ability;
 use crate::access::Level;
 use crate::activity::Origin;
 use crate::chain::Break;
+use crate::sessions;
 use crate::single_sign_on::Provider;
 use crate::storage::{Storage, s3_error};
 
@@ -580,6 +581,14 @@ impl Event {
 /// it runs. Called by the `remember_origin` middleware, and by tests.
 pub fn remember(origin: &Origin) {
     context::add_hidden(ORIGIN, origin);
+}
+
+/// The device the current request came from, as [`Origin`] describes it.
+pub(crate) fn device() -> String {
+    context::get_hidden::<Origin>(ORIGIN).map_or_else(
+        || sessions::describe_device(""),
+        |origin| origin.device().to_owned(),
+    )
 }
 
 /// Add `event` to the Security log. Call it outside any transaction: a

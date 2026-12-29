@@ -1562,6 +1562,39 @@ fn a_related_document_reads_from_its_own_side() {
         did("document.put_aside", &json!({ "why": "same_file" }), None),
         "took it out of the Inbox, as the same file was in Recordant already"
     );
+    // One nobody needs (W3.7).
+    assert_eq!(
+        did("document.put_aside", &json!({ "why": "not_needed" }), None),
+        "took it out of the Inbox, as it is not needed"
+    );
+    assert_eq!(
+        did("document.put_back", &Value::Null, None),
+        "put it back in the Inbox"
+    );
+    for (action, values, said) in [
+        (
+            "document.inbox_deleted",
+            json!({ "title": "Blurred scan.pdf" }),
+            "Blurred scan.pdf was deleted for good, 30 days after it was taken out of the Inbox",
+        ),
+        (
+            "document.inbox_deleted",
+            Value::Null,
+            "A file was deleted for good, 30 days after it was taken out of the Inbox",
+        ),
+        (
+            "upload.cleared",
+            json!({ "filename": "Invoice.pdf" }),
+            "Invoice.pdf was deleted, 30 days after it was refused",
+        ),
+        (
+            "upload.cleared",
+            Value::Null,
+            "A file was deleted, 30 days after it was refused",
+        ),
+    ] {
+        assert_eq!(did(action, &values, None), said);
+    }
     // A template (W14.10), too.
     let values = json!({ "filename": "Offer.docx", "other_id": "01" });
     let made = |related| did("document.uploaded", &values, related);

@@ -561,7 +561,16 @@ async fn a_versions_erasure_blanks_only_its_own_entries(app: Application) -> lar
             activity::record(tx, a, Some(maria.id), &event).await?;
         }
         let file = app::testing::stored(tx, a, &"c".repeat(64), 10).await?;
-        app::versions::add(tx, a, document, &file, "juan-dela-cruz.pdf", Some(maria.id)).await
+        app::versions::add(
+            tx,
+            a,
+            document,
+            &file,
+            "juan-dela-cruz.pdf",
+            Some(maria.id),
+            None,
+        )
+        .await
     })
     .await?;
     // Revision labels are typed too, and go with their Version (W2.6).
@@ -700,6 +709,7 @@ async fn the_job_removes_the_files_no_version_names(app: Application) -> laravel
             &shared_file,
             "copy.pdf",
             Some(office.pair.both.id),
+            None,
         )
         .await
     })

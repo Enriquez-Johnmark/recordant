@@ -24,6 +24,7 @@ use crate::access::{self, Gate, Level};
 use crate::activity::{self, Access, DocumentEntry, Origin, Reader};
 use crate::activity_list::{self, changed, in_manila};
 use crate::activity_words::Who;
+use crate::captures::Capture;
 use crate::csv;
 use crate::details::{self, Details, Paper, PaperOriginal};
 use crate::export::safe_name;
@@ -60,6 +61,8 @@ struct Facts {
     signature_state: Option<String>,
     unchecked: Option<String>,
     added_by: Option<i64>,
+    channel: Option<String>,
+    sent_from: Option<String>,
     /// In UTC (`2026-12-22T09:00:00Z`).
     added_at: String,
     sound: bool,
@@ -236,7 +239,7 @@ async fn facts(
         tx,
         "SELECT c.name AS company, s.state,
                 o.storage_key, o.sha256, o.filename, o.media_type, o.size_bytes, o.digitally_signed, o.signature_state, o.unchecked,
-                v.created_by AS added_by,
+                v.created_by AS added_by, v.channel, v.sent_from,
                 to_char(v.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS added_at,
                 file_is_sound(v.company_id, v.id) AS sound,
                 EXISTS (SELECT 1 FROM derived_files d
@@ -317,6 +320,8 @@ async fn texts(
         sha256 = sha256,
         added = added,
         by = by,
+        arrived = Capture::from_stored(facts.channel.clone(), facts.sent_from.clone())
+            .map_or_else(|| "not recorded".to_owned(), |capture| capture.said()),
         signature = match facts.digitally_signed {
             Some(true) => match facts.signature_state.as_deref() {
                 Some("intact") => {

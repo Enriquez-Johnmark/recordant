@@ -470,16 +470,7 @@ async fn purge_document(
         reason,
     } = why;
     let title = title_of(tx, document).await?;
-    let versions = db::query!(
-        tx,
-        "SELECT v.number, o.sha256, o.size_bytes AS size
-         FROM versions v
-         JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
-         WHERE v.document_id = {document}
-         ORDER BY v.number"
-    )
-    .select_as::<DeletedVersion>()
-    .await?;
+    let versions = versions_of(tx, document).await?;
     let erase = category == Category::Erasure;
     ledger::note(tx, company, Item::Document(document), category).await?;
     if category != Category::CleanUp {
@@ -502,6 +493,106 @@ async fn purge_document(
     };
     activity::record(tx, company, by, &event).await?;
     Ok((keys, versions))
+}
+
+#[derive(db::FromRow)]
+struct Aside {
+    title: String,
+    created_by: Option<i64>,
+}
+
+/// Delete for good what is out of the Inbox of `company` for 30 days (W3.7,
+/// D-092, D-247), and say how many there were. The database refuses anything
+/// sooner. What is on hold stays, and so does everything of a company that is
+/// leaving.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn clear_put_aside(company: Ulid) -> laravel::Result<usize> {
+    let due: Vec<Ulid> = tenancy::within(company, async |tx| {
+        db::query!(
+            tx,
+            "SELECT id FROM documents
+             WHERE status = 'inbox' AND put_aside_at < now() - interval '30 days'
+               AND NOT is_held(company_id, ARRAY[id])
+               AND NOT EXISTS (SELECT FROM companies WHERE id = {company} AND leaving_at IS NOT NULL)
+             ORDER BY id"
+        )
+        .select()
+        .await?
+        .iter()
+        .map(|row| row.try_get("id"))
+        .collect()
+    })
+    .await?;
+    let mut gone = 0;
+    for document in due {
+        let keys = tenancy::within(company, async |tx| {
+            // As it still is: someone may be putting it back.
+            let aside = db::query!(
+                tx,
+                "SELECT title, created_by FROM documents
+                 WHERE id = {document} AND put_aside_at < now() - interval '30 days' FOR UPDATE"
+            )
+            .select_one_as::<Aside>()
+            .await?;
+            match aside {
+                Some(aside) => purge_put_aside(tx, company, document, &aside)
+                    .await
+                    .map(Some),
+                None => Ok(None),
+            }
+        })
+        .await?;
+        if let Some(keys) = keys {
+            remove_document_files(company, document, keys, Category::CleanUp).await;
+            gone += 1;
+        }
+    }
+    Ok(gone)
+}
+
+/// The same as [`purge_document`], for an Inbox item, which is in no Folder.
+async fn purge_put_aside(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    document: Ulid,
+    aside: &Aside,
+) -> laravel::Result<Vec<FileKey>> {
+    let files = versions_of(tx, document).await?;
+    ledger::note(tx, company, Item::Document(document), Category::CleanUp).await?;
+    let keys = db::query!(
+        tx,
+        "SELECT storage_key FROM purge_trashed_document({document}, false)"
+    )
+    .select_as::<FileKey>()
+    .await?;
+    let event = Event::InboxItemDeleted {
+        document,
+        title: &aside.title,
+        sent_by: aside.created_by,
+        files: &files,
+    };
+    activity::record(tx, company, None, &event).await?;
+    Ok(keys)
+}
+
+/// The files of `document`, for the entry that says it was deleted.
+async fn versions_of(
+    tx: &mut Transaction<'_>,
+    document: Ulid,
+) -> laravel::Result<Vec<DeletedVersion>> {
+    db::query!(
+        tx,
+        "SELECT v.number, o.sha256, o.size_bytes AS size
+         FROM versions v
+         JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
+         WHERE v.document_id = {document}
+         ORDER BY v.number"
+    )
+    .select_as::<DeletedVersion>()
+    .await
 }
 
 /// Delete `document` for good in a disposal that was approved (W11.3), from
@@ -670,7 +761,8 @@ pub async fn delete_again(company: Ulid, item: Item, category: Category) -> lara
         Item::Document(document) => {
             let Some(there) = db::query!(
                 tx,
-                "SELECT folder_id AS folder, status = 'filed' AS may_go
+                "SELECT folder_id AS folder, status = 'filed' AS may_go,
+                        status = 'inbox' AS in_inbox, title, created_by
                  FROM documents WHERE id = {document} FOR UPDATE"
             )
             .select_as::<There>()
@@ -679,6 +771,25 @@ pub async fn delete_again(company: Ulid, item: Item, category: Category) -> lara
             .next() else {
                 return Ok(Err(Again::Gone));
             };
+            // Only what was out of the Inbox for 30 days goes from there.
+            if there.in_inbox && category == Category::CleanUp {
+                db::query!(
+                    tx,
+                    "UPDATE documents
+                     SET put_aside_at = least(put_aside_at, now() - interval '31 days'),
+                         put_aside_for = coalesce(put_aside_for, 'not_needed'),
+                         put_aside_by = coalesce(put_aside_by, created_by, (SELECT min(user_id) FROM memberships
+                                                                            /* deactivated_at: either */))
+                     WHERE id = {document}"
+                )
+                .update()
+                .await?;
+                let aside = Aside {
+                    title: there.title,
+                    created_by: there.created_by,
+                };
+                return Ok(Ok(purge_put_aside(tx, company, document, &aside).await?));
+            }
             let (Some(folder), true) = (there.folder, there.may_go) else {
                 return Ok(Err(Again::Stays));
             };
@@ -744,6 +855,9 @@ pub async fn delete_again(company: Ulid, item: Item, category: Category) -> lara
 struct There {
     folder: Option<Ulid>,
     may_go: bool,
+    in_inbox: bool,
+    title: String,
+    created_by: Option<i64>,
 }
 
 #[derive(db::FromRow)]

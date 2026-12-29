@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use support::antivirus::{TOO_DEEP, TOO_MUCH, stand_in_with, test_virus};
 use support::arriving::{key_of, originals, replace, scan, sent};
-use support::folders::{Office, in_a, logged, office, refused};
+use support::folders::{Office, by_itself, in_a, logged, office, refused};
 use support::storage::{ENDPOINT, app_with_storage, app_without_scanner, pdf, storage_running};
 use support::tools::tools_ready;
 use support::trash::lease;
@@ -709,6 +709,17 @@ async fn what_is_left_behind_is_cleared(app: Application) -> laravel::Result<()>
     let entries = logged(a, "upload.rejected").await?;
     assert_eq!(entries.iter().filter(|entry| entry.0 == nobody).count(), 1);
     assert_eq!(entries.iter().filter(|entry| entry.0 == refused).count(), 0);
+    // That each of the two files is gone is in the log, once (D-092). The
+    // unfinished one never was anything.
+    let mut cleared = by_itself(a, "upload.cleared").await?;
+    let mut expected = [nobody, refused];
+    cleared.sort_by_key(|entry| entry.0);
+    expected.sort();
+    assert_eq!(
+        cleared.iter().map(|entry| entry.0).collect::<Vec<_>>(),
+        expected
+    );
+    assert_eq!(cleared[0].1["filename"], "Plans.pdf");
     for (upload, is) in [
         (recent, "uploading"),
         (undecided, "held"),

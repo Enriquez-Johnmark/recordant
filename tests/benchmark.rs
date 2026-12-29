@@ -46,7 +46,7 @@ async fn filed(
         )
         .await?;
     let version = tenancy::within(company, async |tx| {
-        versions::add(tx, company, id, &stored, "file", Some(by)).await
+        versions::add(tx, company, id, &stored, "file", Some(by), None).await
     })
     .await?
     .id;

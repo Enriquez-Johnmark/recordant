@@ -1,3 +1,4 @@
+import type { Preview } from '@/lib/preview';
 import type { FoundReference } from '@/lib/findings';
 import type { SameFile } from '@/lib/same-file';
 
@@ -23,6 +24,8 @@ export type Working = Company & {
     projects: { one: string; many: string };
     /** Notifications the person has not read (W10.5), up to 100. */
     unread: number;
+    /** Files in the Inbox for them to file (D-111), up to 100. */
+    to_file: number;
     /** Its contract has ended: until when its records can be read, and nothing can be changed (W7.3). */
     readable_until: string | null;
     /** For someone of our staff who was let in: until when (W9.1, D-234). */
@@ -60,7 +63,12 @@ export type InboxItem = {
     same_more: number;
     /** The number in a code on it (W14.5), and whether it is still to be looked for. */
     found: { reference: FoundReference | null; coming: boolean };
+    /** What is shown of it (W3.7); none before its turn. */
+    preview: Preview | null;
 };
+
+/** One taken out of the Inbox, which can be put back until the day it is deleted (W3.7). */
+export type AsideItem = { id: string; filename: string; why: 'same_file' | 'not_needed'; by: string; until: string };
 
 /** Why a file could not be checked completely (W3.3, D-193); null for one that was. */
 export type Unchecked = 'password' | 'unfinished' | null;

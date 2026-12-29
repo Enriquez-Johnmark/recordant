@@ -60,7 +60,7 @@ async fn two_companies() -> laravel::Result<Two> {
 async fn add(company: Ulid, document: Ulid, user: i64) -> laravel::Result<Version> {
     tenancy::within(company, async |tx| {
         let file = stored(tx, company, &"a".repeat(64), 10).await?;
-        versions::add(tx, company, document, &file, "lease.pdf", Some(user)).await
+        versions::add(tx, company, document, &file, "lease.pdf", Some(user), None).await
     })
     .await
 }

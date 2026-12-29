@@ -6,7 +6,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { pictured } = require('./support/accessible.cjs');
+const { execFileSync } = require('child_process');
+const { noScroll, pictured, reach } = require('./support/accessible.cjs');
 const dir = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'recordant-shots-'));
 const files = fs.mkdtempSync(path.join(os.tmpdir(), 'recordant-files-'));
 const scale = Number(process.env.SCALE || 1);
@@ -25,6 +26,23 @@ function totp(secret, t = Date.now()) {
   const h = crypto.createHmac('sha1', base32Decode(secret)).update(counter).digest();
   const o = h[h.length - 1] & 0xf;
   return String(((h.readUInt32BE(o) & 0x7fffffff) % 1e6)).padStart(6, '0');
+}
+
+const db = process.env.DATABASE_URL || 'postgres://recordant:recordant@127.0.0.1/recordant';
+function sql(query) { return execFileSync('psql', [db, '-At', '-c', query]).toString().trim(); }
+function check(ok, what) { if (!ok) throw new Error(`failed: ${what}`); console.log(`ok: ${what}`); }
+
+/** As the worker does when it has made the one page of the item `name`: its containers are not here (tests/pictures.rs). */
+function drawn(name, picture) {
+  const [company, version, folder] = sql(`SELECT v.company_id, v.id, c.storage_folder FROM documents d JOIN versions v ON v.document_id = d.id JOIN companies c ON c.id = d.company_id WHERE d.title = '${name}'`).split('|');
+  const key = `${folder}/page-of-${version}`;
+  execFileSync('python3', ['-c', `
+import boto3, sys
+boto3.client("s3", endpoint_url="http://127.0.0.1:9000", region_name="us-east-1", aws_access_key_id="dev-worker-derived", aws_secret_access_key="dev-worker-derived").put_object(
+    Bucket="recordant-derived", Key=sys.argv[1], Body=sys.stdin.buffer.read())`, key], { input: picture });
+  sql(`INSERT INTO derived_files (company_id, id, version_id, kind, page, storage_key, sha256, size_bytes, media_type)
+       VALUES ('${company}', new_ulid(), '${version}', 'preview', 1, '${key}', repeat('a', 64), ${picture.length}, 'image/jpeg')`);
+  sql(`INSERT INTO previews (company_id, version_id, pages, ready) VALUES ('${company}', '${version}', 1, 1)`);
 }
 
 (async () => {
@@ -142,6 +160,61 @@ function totp(secret, t = Date.now()) {
   await p.click('button:has-text("File document")');
   await p.locator('[role=alert]').first().waitFor();
   console.log('validation message:', await p.locator('[role=alert]').first().textContent());
+
+  // W3.7: the file beside its form, as soon as it is drawn; one nobody needs is taken out, and back.
+  const paper = await (await b.newContext({ viewport: { width: 1000, height: 1414 } })).newPage();
+  await paper.setContent('<body style="font: 22px serif; margin: 100px"><h1>ABC Trading, invoice 1043</h1><p>12 boxes of bond paper, 14,112.50 pesos, due 15 April 2026.</p>');
+  const picture = await paper.screenshot({ type: 'jpeg', quality: 80 });
+  await paper.context().close();
+  const menu = p.getByRole('navigation').getByRole('link', { name: /^Inbox/ }).first();
+  const count = async () => Number((await menu.textContent()).match(/\d+/)?.[0] ?? 0);
+  const invoice = p.locator('ul[aria-label="Inbox items"] li', { hasText: 'ABC_Invoice_1043.pdf' });
+  await p.goto('http://127.0.0.1:8000/inbox'); await p.waitForLoadState('networkidle');
+  if (await invoice.count() === 0) throw new Error('the invoice was filed already');
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await invoice.getByRole('link').click();
+  await p.getByText('The preview is being made. It is usually here within a minute.').waitFor();
+  drawn('ABC_Invoice_1043.pdf', picture);
+  const shown = p.getByAltText('Page 1 of ABC_Invoice_1043.pdf');
+  await shown.waitFor({ timeout: 60000 });
+  check(await shown.evaluate(image => image.complete && image.naturalWidth > 500), 'the file is shown beside its form');
+  const before = await count();
+  check(before > 0, `the menu says how many are to file: ${before}`);
+  await shot('inbox-preview');
+  await p.setViewportSize({ width: 1100, height: 800 });
+  check(await shown.count() === 0, 'with less room it is asked for');
+  await p.getByRole('button', { name: 'Show the file' }).click(); await shown.waitFor();
+  await p.waitForTimeout(300); await shot('inbox-preview-narrow');
+  await p.setViewportSize({ width: 1440, height: 900 });
+
+  await reach(p, p.getByRole('button', { name: 'Not needed' }), 'Not needed'); await p.keyboard.press('Enter');
+  const out = p.getByRole('button', { name: 'Take it out' });
+  check(await out.evaluate(button => button === document.activeElement), 'the keyboard goes with the question');
+  await shot('inbox-not-needed');
+  await p.getByRole('button', { name: 'Keep it' }).click();
+  check(await p.getByRole('button', { name: 'Not needed' }).evaluate(button => button === document.activeElement), 'and back');
+  await p.getByRole('button', { name: 'Not needed' }).click(); await out.click();
+  await p.getByText('Taken out of the Inbox.').waitFor(); await invoice.waitFor({ state: 'detached' });
+  check(await count() === before - 1, 'the menu counts one less');
+  await p.getByText('Taken out (1)').click();
+  await p.getByText(/^Not needed · .* · deleted on /).waitFor(); await shot('inbox-taken-out');
+  await p.getByRole('button', { name: 'Put back: ABC_Invoice_1043.pdf' }).click();
+  await p.getByText('Back in the Inbox.').waitFor(); await invoice.waitFor();
+  check(await count() === before, 'and one more when it is back');
+
+  // On a phone the list and an item are each a page of their own.
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.goto('http://127.0.0.1:8000/inbox'); await p.waitForLoadState('networkidle');
+  check(!(await p.locator('form[aria-label^="File "]').isVisible()), 'a phone starts with the list');
+  await noScroll(p, 'the list on a phone'); await shot('inbox-phone');
+  await invoice.getByRole('link').click();
+  await p.locator('form[aria-label="File ABC_Invoice_1043.pdf"]').waitFor();
+  check(!(await invoice.isVisible()), 'and an item takes its place');
+  await noScroll(p, 'an item on a phone'); await shot('inbox-item-phone');
+  await p.getByRole('button', { name: 'Show the file' }).click(); await shown.waitFor(); await p.waitForTimeout(300);
+  await noScroll(p, 'the file on a phone'); await shot('inbox-file-phone');
+  await p.locator('main, body').first().getByRole('link', { name: 'Inbox', exact: true }).last().click();
+  await invoice.waitFor(); check(true, 'with a way back to the list');
 
   await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

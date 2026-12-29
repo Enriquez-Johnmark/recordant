@@ -21,6 +21,7 @@ use crate::access::{self, Level, SameFile};
 use crate::activity::{self, Event};
 use crate::jobs::RemoveFiles;
 use crate::links;
+use crate::put_aside::{PutAsideFor, put_aside};
 use crate::requests;
 use crate::storage::{Marks, Storage, Stored};
 
@@ -148,16 +149,7 @@ pub async fn use_existing(
             // What was sent for a request is here already (W10.3).
             requests::filled(tx, company, actor, item, (existing, None)).await?;
         }
-        db::query!(
-            tx,
-            "UPDATE documents
-             SET put_aside_at = now(), put_aside_by = {actor}, put_aside_for = 'same_file', updated_at = now()
-             WHERE id = {item}"
-        )
-        .update()
-        .await?;
-        let event = Event::InboxItemPutAside { document: item };
-        activity::record(tx, company, Some(actor), &event).await?;
+        put_aside(tx, company, actor, item, PutAsideFor::SameFile).await?;
         Ok(filed)
     })
     .await

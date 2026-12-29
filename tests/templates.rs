@@ -402,6 +402,7 @@ async fn what_is_made_has_the_right_data_and_is_a_draft(app: Application) -> lar
         "SELECT json_build_object('id', d.id, 'title', d.title, 'status', d.status, 'folder', d.folder_id,
                 'by', d.created_by, 'state', s.state, 'key', o.storage_key, 'filename', o.filename,
                 'size', u.size_bytes = o.size_bytes AND o.size_bytes > 0, 'upload', u.status,
+                'arrived', (SELECT v.channel FROM versions v WHERE v.id = s.version_id),
                 'links', (SELECT json_agg(coalesce(l.contact_id, l.project_id) ORDER BY l.contact_id) FROM document_links l WHERE l.document_id = d.id),
                 'left', (SELECT count(*) FROM upload_templates))
          FROM documents d JOIN uploads u ON u.document_id = d.id
@@ -419,6 +420,7 @@ async fn what_is_made_has_the_right_data_and_is_a_draft(app: Application) -> lar
             "id": made["id"], "title": "Demand letter, Reyes", "status": "filed",
             "folder": office.contracts, "by": jose.id, "state": "draft", "key": key,
             "filename": "Demand letter, Reyes.docx", "size": true, "upload": "clean",
+            "arrived": "template",
             "links": [contact, project], "left": 0,
         })
     );

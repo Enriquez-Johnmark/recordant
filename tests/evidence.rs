@@ -105,6 +105,17 @@ async fn it_holds_the_file_and_what_is_known_of_it(app: Application) -> laravel:
     )
     .update()
     .await?;
+    // How Versions arrive is kept from W3.7 on; this one is as if it had come
+    // since, which only the test's superuser can make of it.
+    db::query!("ALTER TABLE versions DISABLE TRIGGER USER")
+        .statement()
+        .await?;
+    db::query!("UPDATE versions SET channel = 'person', sent_from = 'Chrome on Windows' WHERE document_id = {document}")
+        .update()
+        .await?;
+    db::query!("ALTER TABLE versions ENABLE TRIGGER USER")
+        .statement()
+        .await?;
     checked(document, "2026-12-01 20:00+00", "changed").await?;
     checked(document, "2026-12-02 20:00+00", "sound").await?;
     let origin = Origin::new(IpAddr::V4(Ipv4Addr::new(203, 0, 113, 7)), "curl/8.0");
@@ -174,6 +185,7 @@ print(json.dumps({
         format!("Size:               {} bytes", FILE.len()),
         format!("SHA-256:            {sha256}"),
         format!("By:                 {}", maria.name),
+        "How it arrived:     sent from Chrome on Windows".to_owned(),
         "Digital signature:  none found".to_owned(),
         "Virus check:        nothing found".to_owned(),
         "Paper original:     kept at Cabinet B by Accounting".to_owned(),

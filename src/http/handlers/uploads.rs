@@ -30,6 +30,7 @@ use serde_json::{Value, json};
 use crate::abilities::{self, Ability};
 use crate::access::{self, Level};
 use crate::attaching::{self, Place};
+use crate::captures::{Capture, Channel};
 use crate::jobs::ScanUpload;
 use crate::links::{Chosen, To};
 use crate::models::User;
@@ -79,6 +80,8 @@ pub struct Upload {
     pub accepted: bool,
     /// Our staff let it through, though the scanner calls it a virus.
     pub released: bool,
+    channel: Option<String>,
+    sent_from: Option<String>,
 }
 
 /// A new Version its uploader waits for on the Document page, or one refused
@@ -170,11 +173,18 @@ impl Upload {
             tx,
             "SELECT id, user_id, filename, mime_type, size_bytes, part_size,
                     storage_key, s3_upload_id, status, for_document_id, sha256,
-                    accepted_by IS NOT NULL AS accepted, released_at IS NOT NULL AS released
+                    accepted_by IS NOT NULL AS accepted, released_at IS NOT NULL AS released,
+                    channel, sent_from
              FROM uploads WHERE id = {id}"
         )
         .select_one_as::<Upload>()
         .await
+    }
+
+    /// How it arrived (W3.7).
+    #[must_use]
+    pub fn capture(&self) -> Option<Capture> {
+        Capture::from_stored(self.channel.clone(), self.sent_from.clone())
     }
 }
 
@@ -485,6 +495,10 @@ async fn open(
         .ok_or_else(|| laravel::Error::msg("storage returned no upload id"))?
         .to_owned();
 
+    let capture = Capture::now(match goes {
+        For::Import(_) => Channel::Import,
+        For::Inbox | For::Document(_) | For::Place(_) => Channel::Person,
+    });
     let document = match goes {
         For::Document(document) => Some(document),
         For::Inbox | For::Place(_) | For::Import(_) => None,
@@ -492,8 +506,8 @@ async fn open(
     tenancy::within(company, async |tx| {
         db::query!(
             tx,
-            "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, part_size, storage_key, s3_upload_id, for_document_id)
-             VALUES ({company}, {id}, {user}, {form.filename}, {form.mime_type}, {form.size}, {part_size}, {key}, {s3_upload_id}, {document})"
+            "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, part_size, storage_key, s3_upload_id, for_document_id, channel, sent_from)
+             VALUES ({company}, {id}, {user}, {form.filename}, {form.mime_type}, {form.size}, {part_size}, {key}, {s3_upload_id}, {document}, {capture.channel}, {capture.sent_from})"
         )
         .insert()
         .await?;

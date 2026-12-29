@@ -66,6 +66,8 @@ async fn purge_version(company: Ulid, version: Ulid, erase: bool) -> laravel::Re
 const DOCUMENT_STAYS: &str = "a Document in Trash stays as it was";
 const VERSION_STAYS: &str = "a Version in Trash stays as it was";
 const ONLY_FROM_TRASH: &str = "only what is in Trash can be deleted permanently";
+const NOT_YET: &str =
+    "only what is in Trash, or was out of the Inbox for 30 days, can be deleted permanently";
 
 #[laravel::test]
 async fn what_is_in_trash_stays_as_it_was(_app: Application) -> laravel::Result<()> {
@@ -122,7 +124,7 @@ async fn what_is_in_trash_stays_as_it_was(_app: Application) -> laravel::Result<
     refused(
         tenancy::within(a, async |tx| {
             let file = stored(tx, a, &"b".repeat(64), 1).await?;
-            versions::add(tx, a, document, &file, "new.pdf", Some(maria)).await
+            versions::add(tx, a, document, &file, "new.pdf", Some(maria), None).await
         })
         .await,
         DOCUMENT_STAYS,
@@ -217,7 +219,7 @@ async fn only_what_is_in_this_companys_trash_is_purged(_app: Application) -> lar
     let their_v2 = *office.pair.b.versions.last().expect("B's Draft");
 
     // Not in Trash: refused, and so are the Official and the Draft alone.
-    refused(purge_document(a, document, false).await, ONLY_FROM_TRASH);
+    refused(purge_document(a, document, false).await, NOT_YET);
     refused(purge_version(a, v1, false).await, ONLY_FROM_TRASH);
     refused(purge_version(a, v2, false).await, ONLY_FROM_TRASH);
 
@@ -225,7 +227,7 @@ async fn only_what_is_in_this_companys_trash_is_purged(_app: Application) -> lar
     trash_version(b, their_v2, maria).await?;
     refused(purge_version(a, their_v2, false).await, ONLY_FROM_TRASH);
     trash_document(b, theirs, maria).await?;
-    refused(purge_document(a, theirs, true).await, ONLY_FROM_TRASH);
+    refused(purge_document(a, theirs, true).await, NOT_YET);
 
     // A Version of a trashed Document goes with it, never alone.
     trash_version(a, v2, maria).await?;
@@ -240,7 +242,30 @@ async fn only_what_is_in_this_companys_trash_is_purged(_app: Application) -> lar
     assert_eq!(whole(kept).await?, kept_before);
     assert_eq!(whole(theirs).await?, theirs_before);
     // It is gone, so a second time is refused too.
-    refused(purge_document(a, document, false).await, ONLY_FROM_TRASH);
+    refused(purge_document(a, document, false).await, NOT_YET);
+    Ok(())
+}
+
+/// What was taken out of the Inbox goes the same way, after 30 days and not
+/// before (W3.7): the database holds the period.
+#[laravel::test]
+async fn an_inbox_item_is_purged_after_30_days_alone(_app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    let item = office.pair.a.documents[0];
+    refused(purge_document(a, item, false).await, NOT_YET);
+    for (ago, goes) in [("29 days 23 hours", false), ("30 days 1 minute", true)] {
+        db::query!(
+            "UPDATE documents SET put_aside_at = now() - {ago}::interval, put_aside_by = {maria}, put_aside_for = 'not_needed' WHERE id = {item}"
+        )
+        .update()
+        .await?;
+        if goes {
+            purge_document(a, item, false).await?;
+        } else {
+            refused(purge_document(a, item, false).await, NOT_YET);
+        }
+    }
     Ok(())
 }
 
@@ -322,7 +347,7 @@ async fn a_purged_version_takes_its_upload_with_it(_app: Application) -> laravel
     // Version 3's file is its own: its upload, and its name, go with it.
     let v3 = tenancy::within(a, async |tx| {
         let file = stored(tx, a, &"c".repeat(64), 1).await?;
-        versions::add(tx, a, document, &file, "new.pdf", Some(maria)).await
+        versions::add(tx, a, document, &file, "new.pdf", Some(maria), None).await
     })
     .await?;
     trash_version(a, v3.id, maria).await?;

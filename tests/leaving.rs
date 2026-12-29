@@ -117,7 +117,7 @@ async fn stored(company: Ulid, document: Ulid, by: i64) -> laravel::Result<Strin
         .await?;
     let key = stored.key().to_owned();
     tenancy::within(company, async |tx| {
-        versions::add(tx, company, document, &stored, "lease.pdf", Some(by)).await
+        versions::add(tx, company, document, &stored, "lease.pdf", Some(by), None).await
     })
     .await?;
     Ok(key)

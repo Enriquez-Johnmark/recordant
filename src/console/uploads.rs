@@ -8,7 +8,7 @@ use laravel::str::Ulid;
 
 use crate::alerts::{self, Alerts};
 use crate::jobs::{AskScanner, ClearQuarantine};
-use crate::{quarantine, unlocking};
+use crate::{quarantine, trash, unlocking};
 
 async fn companies() -> laravel::Result<Vec<Ulid>> {
     db::query!("SELECT id FROM console_companies()")
@@ -43,13 +43,21 @@ pub async fn ask_scanner() -> laravel::Result<u8> {
     Ok(0)
 }
 
-/// Have the scan worker remove what does not stay in quarantine.
+/// Remove what does not stay in quarantine, by the scan worker, and what was taken out of an Inbox 30 days ago.
 #[command("uploads:clear")]
 pub async fn clear(console: &mut Console) -> laravel::Result<u8> {
+    let mut gone = 0;
     for company_id in companies().await? {
         ClearQuarantine { company_id }.dispatch().await?;
+        match trash::clear_put_aside(company_id).await {
+            Ok(deleted) => gone += deleted,
+            // One company's failure keeps no other from being cleared.
+            Err(error) => laravel::report(error),
+        }
     }
-    console.success("Asked the worker to clear what does not stay in quarantine.");
+    console.success(format!(
+        "Asked the worker to clear what does not stay in quarantine. Out of the Inbox for 30 days and deleted: {gone}."
+    ));
     Ok(0)
 }
 

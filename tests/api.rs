@@ -897,6 +897,13 @@ async fn a_file_is_sent_checked_filed_and_read_back(app: Application) -> laravel
     let filed = logged(a.company, "document.filed").await?;
     let (.., said) = filed.last().expect("its entry");
     assert_eq!(said["through"], json!("Ledger app"), "{said}");
+    // The Version says it too, for good (W3.7).
+    let arrived: Option<Value> = db::query!(
+        "SELECT json_build_array(channel, sent_from) FROM versions WHERE document_id = {document}"
+    )
+    .scalar()
+    .await?;
+    assert_eq!(arrived, Some(json!(["connection", "Ledger app"])));
 
     let file = get(
         &app,

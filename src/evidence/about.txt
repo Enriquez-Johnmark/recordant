@@ -14,6 +14,7 @@ SHA-256:            {sha256}
 
 Put in Recordant:   {added}
 By:                 {by}
+How it arrived:     {arrived}
 Digital signature:  {signature}
 Virus check:        {viruses}
 Paper original:     {paper}

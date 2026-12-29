@@ -29,7 +29,10 @@ const REASONS: Record<Problem, { all: string; rest: string }> = {
     took_too_long: { all: 'This file took too long to prepare, so it can’t be shown here.', rest: 'The rest took too long to prepare.' },
 };
 
-type Shown = Pick<OriginalFile, 'preview' | 'checked' | 'unchecked' | 'unlock'>;
+type Shown = Pick<OriginalFile, 'preview' | 'unchecked'> & Partial<Pick<OriginalFile, 'checked' | 'unlock'>>;
+
+/** A file whose pages are shown: a Version's, or one in the Inbox (W3.7). */
+export type ShownFile = Shown & Pick<OriginalFile, 'name' | 'media_type'>;
 
 /** Why we make nothing of the file, whatever kind it is (D-193, D-196); null when we do. */
 export function never({ checked, unchecked, unlock }: Shown): string | null {

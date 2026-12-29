@@ -122,8 +122,19 @@ async fn marked(
     content: &[u8],
     marks: Marks,
 ) -> laravel::Result<Of> {
-    let company = office.pair.a.company;
     let (document, _, _) = lease(office);
+    added_to(office, document, name, media_type, content, marks).await
+}
+
+async fn added_to(
+    office: &Office,
+    document: Ulid,
+    name: &str,
+    media_type: &'static str,
+    content: &[u8],
+    marks: Marks,
+) -> laravel::Result<Of> {
+    let company = office.pair.a.company;
     let config = laravel::config();
     let storage = config.section::<Storage>();
     let file = tempfile::NamedTempFile::new()?;
@@ -142,7 +153,7 @@ async fn marked(
         .await?;
     let version = tenancy::within(company, async |tx| {
         let by = Some(office.jose.id);
-        versions::add(tx, company, document, &stored, name, by).await
+        versions::add(tx, company, document, &stored, name, by, None).await
     })
     .await?;
     Ok(Of {
@@ -696,4 +707,85 @@ async fn that_happens_every_night(app: Application) {
         .assert_successful()
         .assert_output_contains("15 20 * * *")
         .assert_output_contains("previews:make");
+}
+
+/// A file in the Inbox is shown before it is filed (W3.7), to whoever sees it
+/// there and to nobody else, each time with its entry (D-060).
+#[laravel::test(app = app_with_storage)]
+async fn a_file_in_the_inbox_is_shown_to_who_can_file_it(app: Application) -> laravel::Result<()> {
+    if !can_run() {
+        return Ok(());
+    }
+    let office = office().await?;
+    let company = office.pair.a.company;
+    let (jose, pia, maria) = (&office.jose, &office.pia, &office.pair.both);
+    let item = fixtures::document(company, "Note.txt", jose.id).await?;
+    let marks = Marks::clean(None);
+    let of = added_to(
+        &office,
+        item,
+        "Note.txt",
+        "text/plain",
+        b"the Lease of 2026",
+        marks,
+    )
+    .await?;
+    fixtures::upload(company, jose.id, "Note.txt", "clean", Some(item)).await?;
+    let page = async |user: &User, item: Ulid, page: i32| {
+        app.get(format!("/inbox/{item}/pages/{page}"))
+            .acting_as(user)
+            .with_session(in_a(&office))
+            .await
+    };
+    // Not drawn yet: the page says so, and asks again.
+    page(jose, item, 1).await.assert_not_found();
+    let inbox = async || {
+        app.get("/inbox")
+            .acting_as(jose)
+            .with_session(in_a(&office))
+            .await
+    };
+    inbox()
+        .await
+        .assert_inertia()
+        .equals("items.1.document_id", item.to_string())
+        .equals("items.1.preview", serde_json::Value::Null);
+    app.job(job(&office, of)).await.assert_succeeded();
+    inbox()
+        .await
+        .assert_inertia()
+        .equals("items.1.preview.ready", 1);
+
+    for user in [jose, maria] {
+        page(user, item, 1)
+            .await
+            .assert_ok()
+            .assert_see("the Lease of 2026");
+    }
+    let views = async || -> laravel::Result<Vec<i64>> {
+        db::query!(
+            "SELECT actor_id FROM activity_log WHERE action = 'document.viewed' AND subject_id = {item} ORDER BY id"
+        )
+        .select()
+        .await?
+        .iter()
+        .map(|row| row.try_get("actor_id"))
+        .collect()
+    };
+    assert_eq!(views().await?, [jose.id, maria.id]);
+
+    // A colleague, the other company's, a page it has not, what is filed.
+    page(pia, item, 1).await.assert_not_found();
+    let theirs = office.pair.b.documents[0];
+    page(maria, theirs, 1).await.assert_not_found();
+    page(jose, item, 2).await.assert_not_found();
+    let filed = lease(&office).0;
+    page(jose, filed, 1).await.assert_not_found();
+    // Out of the Inbox, it is not shown there either.
+    db::query!("UPDATE documents SET put_aside_at = now(), put_aside_by = {jose.id}, put_aside_for = 'not_needed' WHERE id = {item}")
+        .update()
+        .await?;
+    page(jose, item, 1).await.assert_not_found();
+    assert_eq!(views().await?.len(), 2);
+    Ok(())
 }

@@ -34,6 +34,7 @@ use serde::{Deserialize, Serialize};
 use crate::access::{self, Level};
 use crate::activity::{self, Event, Who};
 use crate::approvals::{self, Approval, OnDocument};
+use crate::captures::Capture;
 use crate::document_types;
 use crate::fixity::Checked;
 use crate::previews::{self, Preview};
@@ -51,8 +52,8 @@ pub struct Version {
     pub number: i32,
 }
 
-/// Record the next Version of `document`, with its Original file, inside the
-/// company's transaction.
+/// Record the next Version of `document`, with its Original file and how that
+/// arrived, inside the company's transaction.
 ///
 /// # Errors
 ///
@@ -65,6 +66,7 @@ pub async fn add(
     original: &Stored,
     filename: &str,
     created_by: Option<i64>,
+    capture: Option<&Capture>,
 ) -> laravel::Result<Version> {
     // The Original file first: the Version checks for it as it is written,
     // while the company is set, and the file's reference to its Version is
@@ -87,10 +89,13 @@ pub async fn add(
     )
     .insert()
     .await?;
+    let (channel, sent_from) = capture
+        .map(|capture| (&capture.channel, &capture.sent_from))
+        .unzip();
     let number: Option<i32> = db::query!(
         tx,
-        "INSERT INTO versions (company_id, id, document_id, created_by)
-         VALUES ({company}, {id}, {document}, {created_by})
+        "INSERT INTO versions (company_id, id, document_id, created_by, channel, sent_from)
+         VALUES ({company}, {id}, {document}, {created_by}, {channel}, {sent_from})
          RETURNING number"
     )
     .scalar()
@@ -747,6 +752,10 @@ pub struct Row {
     /// When it was added, in UTC.
     pub added_at: String,
     pub added_by: Who,
+    /// By which way it came and from what device (W3.7, D-247); none for one
+    /// that came before that was kept. Someone with View is told neither
+    /// this nor who added it.
+    pub capture: Option<Capture>,
     /// The number of the Official it was added against (D-150).
     pub based_on: Option<i32>,
     /// A Draft added against another Official than the one there is now, or
@@ -860,6 +869,8 @@ struct SeenRow {
     sound: bool,
     unapproved: bool,
     sha256: String,
+    channel: Option<String>,
+    sent_from: Option<String>,
 }
 
 type About = (HowRead, Option<Copy>, Option<Unlocked>, Option<Preview>);
@@ -989,6 +1000,7 @@ pub(crate) async fn all_of(
                 issue_status: row.issue_status,
             },
             added_at: row.added_at,
+            capture: Capture::from_stored(row.channel, row.sent_from),
             added_by: Who::new(row.created_by, row.added_by),
             based_on: row.based_on,
             signature: row.signature,
@@ -1020,7 +1032,7 @@ async fn seen(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<Vec<S
                  FROM fixity_checks f
                  WHERE f.company_id = v.company_id AND f.version_id = v.id) AS checked_at,
                 file_is_sound(v.company_id, v.id) AS sound,
-                s.unapproved AND s.state = 'official' AS unapproved
+                s.unapproved AND s.state = 'official' AS unapproved, v.channel, v.sent_from
          FROM versions v
          JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
          JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id

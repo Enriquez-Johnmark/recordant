@@ -41,7 +41,7 @@ use crate::quarantine::Held;
 use crate::reminders::Due;
 use crate::security::{self, Event, Reason};
 use crate::sensitivity::Sensitivity;
-use crate::{comments, disposals, fact_search, merges, reports, retention, tenancy};
+use crate::{comments, disposals, fact_search, merges, put_aside, reports, retention, tenancy};
 
 /// What a person may do in a Folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -1650,6 +1650,51 @@ pub(crate) async fn waiting_in_inbox(
          LIMIT {most} OFFSET {skip}"
     )
     .select_as::<reports::Waiting>()
+    .await
+}
+
+/// How many files wait in the Inbox to be filed, for `user` or, when they
+/// review `everyone`'s, for anyone, up to 100: the number in the menu (D-111).
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn to_file(
+    tx: &mut Transaction<'_>,
+    (user, everyone): (i64, bool),
+) -> laravel::Result<i64> {
+    let waiting: Option<i64> = db::query!(
+        tx,
+        "SELECT count(*) FROM (
+             SELECT FROM documents
+             WHERE status = 'inbox' AND put_aside_at IS NULL AND (created_by = {user} OR {everyone})
+             LIMIT 100) w"
+    )
+    .scalar()
+    .await?;
+    Ok(waiting.unwrap_or(0))
+}
+
+/// What was taken out of that Inbox and can still be put back, the latest
+/// first.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn put_aside(
+    tx: &mut Transaction<'_>,
+    (user, everyone): (i64, bool),
+) -> laravel::Result<Vec<put_aside::Aside>> {
+    db::query!(
+        tx,
+        "SELECT d.id, d.title AS filename, d.put_aside_for AS why, u.name AS by,
+                to_char((d.put_aside_at + interval '30 days') AT TIME ZONE 'Asia/Manila', 'YYYY-MM-DD') AS until
+         FROM documents d JOIN users u ON u.id = d.put_aside_by
+         WHERE d.status = 'inbox' AND d.put_aside_at IS NOT NULL AND (d.created_by = {user} OR {everyone})
+         ORDER BY d.put_aside_at DESC, d.id
+         LIMIT 100"
+    )
+    .select_as::<put_aside::Aside>()
     .await
 }
 

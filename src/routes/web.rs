@@ -150,6 +150,9 @@ pub fn routes(route: &mut Router) {
                     route.get("/inbox", inbox::show);
                     route.post("/inbox/{document}/file", inbox::file);
                     route.post("/inbox/{document}/use-existing", inbox::use_existing);
+                    route.post("/inbox/{document}/take-out", inbox::take_out);
+                    route.post("/inbox/{document}/put-back", inbox::put_back);
+                    route.get("/inbox/{document}/pages/{page}", inbox::page);
 
                     route.post("/uploads", uploads::start);
                     route.post("/documents/{document}/versions", uploads::start_version);

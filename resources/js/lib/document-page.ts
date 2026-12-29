@@ -1,5 +1,6 @@
 // The Document page (W2.13, D-158): what the server sends of a Document at
 // each level. Its Activity log entries come from the server in words.
+import type { Capture } from './captures.ts';
 import type { Sensitivity, Signature, TypeField, Unchecked } from '@/types';
 import type { Level } from './folders.ts';
 import { formatAmount, formatCount, formatDate, formatDay } from './format.ts';
@@ -106,6 +107,8 @@ export type VersionRow = {
     labels: VersionLabels;
     added_at: string;
     added_by: Who;
+    /** How it arrived (W3.7); none for one that came before that was kept. */
+    capture: Capture | null;
     based_on: number | null;
     /** A Draft added when another Version, or none, was Official (W9.2). */
     out_of_date: boolean;

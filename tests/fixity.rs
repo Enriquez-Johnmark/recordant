@@ -61,7 +61,7 @@ async fn put(company: Ulid, document: Ulid, content: &[u8]) -> laravel::Result<S
 /// The next Version of `document`, of a file that is stored already.
 async fn of(company: Ulid, document: Ulid, by: i64, stored: &Stored) -> laravel::Result<Ulid> {
     let version = tenancy::within(company, async |tx| {
-        versions::add(tx, company, document, stored, "lease.txt", Some(by)).await
+        versions::add(tx, company, document, stored, "lease.txt", Some(by), None).await
     })
     .await?;
     Ok(version.id)

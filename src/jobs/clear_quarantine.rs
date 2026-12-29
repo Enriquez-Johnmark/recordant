@@ -111,6 +111,14 @@ impl ClearQuarantine {
                     };
                     activity::record(tx, company, Some(upload.user_id), &event).await?;
                 }
+                // Its row stays, as what the log's entries are about (D-092).
+                if upload.status != "uploading" {
+                    let event = Event::UploadCleared {
+                        upload: upload.id,
+                        filename: &upload.filename,
+                    };
+                    activity::record(tx, company, None, &event).await?;
+                }
                 if upload.status == "uploading" {
                     storage
                         .drop_parts(&upload.storage_key, &upload.s3_upload_id)

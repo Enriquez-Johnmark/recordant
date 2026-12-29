@@ -1167,6 +1167,16 @@ async fn what_people_send_goes_before_an_import(app: Application) -> laravel::Re
         .assert_successful();
     assert_eq!(statuses().await?, ["clean"; 4]);
 
+    // Each says which way it came (W3.7).
+    let first = imported[0];
+    let ways: Option<Value> = db::query!(
+        "SELECT json_agg(v.channel ORDER BY u.created_at, u.id) FROM uploads u JOIN versions v ON v.document_id = u.document_id
+         WHERE u.id = {own} OR u.id = {first}"
+    )
+    .scalar()
+    .await?;
+    assert_eq!(ways, Some(json!(["import", "person"])));
+
     // Then their text, in the same order.
     let queues: Option<Value> =
         db::query!("SELECT json_agg(queue ORDER BY id) FROM jobs WHERE queue LIKE 'read%'")

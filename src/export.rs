@@ -330,6 +330,8 @@ pub const LISTS: &[(&str, &[&str])] = &[
             "signature_state",
             "unchecked",
             "virus",
+            "channel",
+            "sent_from",
             "file",
         ],
     ),
@@ -647,7 +649,7 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
              SELECT v.id, v.document_id, v.number, v.based_on, s.state, s.reason, s.unapproved, s.changed_at,
                     s.revision_label, s.issue_status, s.trashed_at, s.trashed_by, v.created_by,
                     v.created_at, o.filename, o.media_type, o.size_bytes, o.sha256, o.digitally_signed,
-                    o.signature_state, o.unchecked, u.virus, o.storage_key
+                    o.signature_state, o.unchecked, u.virus, v.channel, v.sent_from, o.storage_key
              FROM versions v
              JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id
              JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id

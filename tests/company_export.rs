@@ -57,7 +57,7 @@ async fn accept(
         .await?;
     tenancy::within(company, async |tx| {
         Ok(
-            versions::add(tx, company, document, &stored, filename, Some(by))
+            versions::add(tx, company, document, &stored, filename, Some(by), None)
                 .await?
                 .id,
         )

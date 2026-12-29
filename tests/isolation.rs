@@ -469,6 +469,24 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Some(Ability::Use),
     ),
     (
+        "POST",
+        "/inbox/{document}/take-out",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/inbox/{document}/put-back",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "GET",
+        "/inbox/{document}/pages/{page}",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
         "GET",
         "/document-types",
         Sweep::OnlyOwn,
@@ -2148,6 +2166,8 @@ async fn call_as(
             | "/trash"
             | "/company-export"
             | "/company-export/{export}/open"
+            | "/inbox/{document}/take-out"
+            | "/inbox/{document}/put-back"
             | "/documents/{document}/versions/{number}/searchable-copy"
             | "/documents/{document}/versions/{number}/evidence-pack",
         ) => boxed(app.post(uri), person, session).await,
@@ -3452,6 +3472,21 @@ const NO_LEVEL: &[(&str, &str, &str)] = &[
         "POST",
         "/inbox/{document}/file",
         "an Inbox item is in no Folder yet (tests/inbox.rs)",
+    ),
+    (
+        "POST",
+        "/inbox/{document}/take-out",
+        "an Inbox item is in no Folder yet (tests/inbox_items.rs)",
+    ),
+    (
+        "POST",
+        "/inbox/{document}/put-back",
+        "an Inbox item is in no Folder yet (tests/inbox_items.rs)",
+    ),
+    (
+        "GET",
+        "/inbox/{document}/pages/{page}",
+        "an Inbox item is in no Folder yet (tests/pictures.rs)",
     ),
     (
         "POST",

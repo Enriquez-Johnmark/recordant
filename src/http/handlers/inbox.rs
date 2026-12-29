@@ -10,6 +10,7 @@
 //! invalid choice, whether it exists or not.
 
 use laravel::auth::Authenticated;
+use laravel::config::Section;
 use laravel::db::{self, Transaction};
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
@@ -22,15 +23,17 @@ use serde::Serialize;
 use super::uploads::Arriving;
 use crate::abilities::{self, Ability};
 use crate::access::{self, Level};
-use crate::activity::{self, Event};
+use crate::activity::{self, Event, Origin};
 use crate::details::{self, PaperOriginal};
 use crate::duplicates::{self, Copies};
 use crate::findings::{self, ForFiling};
 use crate::links::{self, Chosen, To};
 use crate::models::User;
+use crate::previews::{self, Preview};
 use crate::sensitivity::{self, Sensitivity};
+use crate::storage::Storage;
 use crate::versions::{self, Labels};
-use crate::{document_types, merges, reading, requests, tenancy};
+use crate::{document_types, merges, put_aside, reading, requests, serving, tenancy};
 
 /// What a Folder the person cannot file into is told: the same whether it
 /// exists or not.
@@ -90,6 +93,8 @@ struct Shown {
     copies: Copies,
     /// The number in a code on it, which the filing form starts with (W14.5).
     found: ForFiling,
+    /// What is shown of it, so that nobody files blind (W3.7).
+    preview: Option<Preview>,
 }
 
 #[laravel::query]
@@ -304,23 +309,29 @@ pub async fn show(
         .iter()
         .filter(|item| !matches!(item.status.as_str(), "rejected" | "held"))
         .count();
-    let selected = selection
+    let ready = items.iter().filter(|item| item.status == "clean").count();
+    // On a phone the list and an item are each a page of their own: which one
+    // it is depends on whether an item was asked for.
+    let asked = selection
         .item
-        .filter(|id| items.iter().any(|item| item.id == *id))
-        .or_else(|| {
-            items
-                .iter()
-                .find(|item| item.status == "clean")
-                .map(|item| item.id)
-        });
+        .filter(|id| items.iter().any(|item| item.id == *id));
+    let chosen = asked.is_some();
+    let selected = asked.or_else(|| {
+        items
+            .iter()
+            .find(|item| item.status == "clean")
+            .map(|item| item.id)
+    });
 
     // The same file in Recordant already, where they may know of it (W3.8).
     let documents: Vec<Ulid> = items.iter().filter_map(|item| item.document_id).collect();
     let versions: Vec<Ulid> = items.iter().filter_map(|item| item.version_id).collect();
-    let (mut same, mut found) = tenancy::within(company, async |tx| {
+    let (mut same, mut found, mut shown, aside) = tenancy::within(company, async |tx| {
         Ok((
             duplicates::of_items(tx, user.id, &documents).await?,
             findings::of_items(tx, &versions).await?,
+            previews::of(tx, &versions).await?,
+            access::put_aside(tx, (user.id, reviewer)).await?,
         ))
     })
     .await?;
@@ -335,6 +346,7 @@ pub async fn show(
                 .version_id
                 .and_then(|id| found.remove(&id))
                 .unwrap_or_default(),
+            preview: item.version_id.and_then(|id| shown.remove(&id)),
             item,
         })
         .collect();
@@ -368,7 +380,10 @@ pub async fn show(
             items => items,
             held => held,
             waiting => waiting,
+            ready => ready,
+            aside => aside,
             selected => selected,
+            chosen => chosen,
             document_types => types,
             folders => folders,
             suggested_folders => suggested,
@@ -409,6 +424,60 @@ pub async fn use_existing(
     }
     inertia::flash("status", "This is the same file. Yours left the Inbox.")?;
     Ok(Redirect::to(format!("/documents/{existing}")))
+}
+
+/// Take an item out of the Inbox that nobody needs (W3.7, D-247).
+pub async fn take_out(
+    user: Authenticated<User>,
+    session: Session,
+    Params(item): Params<Ulid>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let reviewer = access.abilities.has(Ability::InboxReview);
+    put_aside::not_needed(access.company, user.id, reviewer, item).await?;
+    inertia::flash("toast", "Taken out of the Inbox.")?;
+    on_to_the_next(access.company, user.id, reviewer).await
+}
+
+/// Put one back that was taken out.
+pub async fn put_back(
+    user: Authenticated<User>,
+    session: Session,
+    Params(item): Params<Ulid>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let reviewer = access.abilities.has(Ability::InboxReview);
+    put_aside::put_back(access.company, user.id, reviewer, item).await?;
+    inertia::flash("toast", "Back in the Inbox.")?;
+    Ok(Redirect::to("/inbox"))
+}
+
+/// What is shown of one page of an item, as `versions::page` does for one
+/// that is filed.
+pub async fn page(
+    user: Authenticated<User>,
+    session: Session,
+    storage: Section<Storage>,
+    Params((item, page)): Params<(Ulid, i32)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let who = (user.id, access.abilities.has(Ability::InboxReview));
+    let origin = Origin::of(&request);
+    let page = serving::inbox_page(&storage, access.company, who, item, page, &origin).await?;
+    Ok(super::versions::shown(page))
+}
+
+/// D-112: carry on with the next ready item.
+async fn on_to_the_next(company: Ulid, user: i64, reviewer: bool) -> laravel::Result<Redirect> {
+    let next = items(company, user, reviewer)
+        .await?
+        .into_iter()
+        .find(|item| item.status == "clean");
+    Ok(match next {
+        Some(item) => Redirect::to(format!("/inbox?item={}", item.id)),
+        None => Redirect::to("/inbox"),
+    })
 }
 
 pub async fn file(
@@ -554,13 +623,5 @@ pub async fn file(
 
     inertia::flash("toast", format!("Filed “{}”.", form.title))?;
 
-    // D-112: carry on with the next ready item.
-    let next = items(company, user.id, reviewer)
-        .await?
-        .into_iter()
-        .find(|item| item.status == "clean");
-    Ok(match next {
-        Some(item) => Redirect::to(format!("/inbox?item={}", item.id)),
-        None => Redirect::to("/inbox"),
-    })
+    on_to_the_next(company, user.id, reviewer).await
 }

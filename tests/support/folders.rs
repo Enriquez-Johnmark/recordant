@@ -87,6 +87,20 @@ pub async fn logged(company: Ulid, action: &str) -> laravel::Result<Vec<(Ulid, i
         .collect()
 }
 
+/// Those entries that say nobody did it: Recordant did by itself.
+pub async fn by_itself(company: Ulid, action: &str) -> laravel::Result<Vec<(Ulid, Value)>> {
+    db::query!(
+        "SELECT l.subject_id, p.payload FROM activity_log l
+         JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
+         WHERE l.company_id = {company} AND l.action = {action} AND l.actor_id IS NULL ORDER BY l.id"
+    )
+    .select()
+    .await?
+    .iter()
+    .map(|row| Ok((row.try_get("subject_id")?, row.try_get("payload")?)))
+    .collect()
+}
+
 /// The Security log's refusals of `reason`, as (person, company).
 pub async fn refused(reason: &str) -> laravel::Result<Vec<(Option<i64>, Option<Ulid>)>> {
     Ok(rows()

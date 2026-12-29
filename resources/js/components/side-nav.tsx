@@ -4,8 +4,8 @@ import { unreadLabel } from '@/lib/notifications';
 import { currentSection } from '@/lib/sections';
 import { cn } from '@/lib/utils';
 
-/** `also`: other addresses whose pages belong to the section. `unread`: how many new things are there. */
-export type Section = { label: string; href: string; icon: LucideIcon; also?: string | string[]; unread?: number | undefined };
+/** `also`: other addresses whose pages belong to the section. `count`: how many things are there for the person, and `counted` what they are, "new" or "to file". */
+export type Section = { label: string; href: string; icon: LucideIcon; also?: string | string[]; count?: number | undefined; counted?: string };
 
 /**
  * The sidebar's sections (D-142). The current one is the signature touch: a
@@ -15,7 +15,7 @@ export function SideNav({ label, sections, current, floating = false }: { label:
     const here = currentSection(sections, current);
     return (
         <nav aria-label={label} className={cn('flex flex-col gap-1 pl-3', floating && 'side-nav-floating')}>
-            {sections.map(({ label: name, href, icon: Icon, unread }) => (
+            {sections.map(({ label: name, href, icon: Icon, count, counted }) => (
                 <Link
                     key={href}
                     href={href}
@@ -24,9 +24,9 @@ export function SideNav({ label, sections, current, floating = false }: { label:
                 >
                     <Icon className="size-4 shrink-0" aria-hidden />
                     {name}
-                    {!!unread && (
+                    {!!count && (
                         <span className="ml-auto min-w-5 rounded-full bg-background px-1.5 text-center text-xs leading-5 font-semibold text-foreground tabular-nums">
-                            {unreadLabel(unread)}<span className="sr-only"> new</span>
+                            {unreadLabel(count)}<span className="sr-only"> {counted}</span>
                         </span>
                     )}
                 </Link>

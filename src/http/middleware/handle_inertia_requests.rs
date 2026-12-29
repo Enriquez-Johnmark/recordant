@@ -2,7 +2,8 @@ use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 use serde::Serialize;
 
-use crate::abilities::{self, Abilities};
+use crate::abilities::{self, Abilities, Ability};
+use crate::access;
 use crate::leaving;
 use crate::mail::manila;
 use crate::models::User;
@@ -34,6 +35,8 @@ struct Working {
     projects: Word,
     /// How many notifications they have not read (W10.5), up to 100.
     unread: usize,
+    /// How many files wait in the Inbox for them to file (D-111), up to 100.
+    to_file: i64,
     /// Until when its records can be read, its contract having ended (W7.3),
     /// in Manila time. Nothing can be changed any more.
     readable_until: Option<String>,
@@ -62,15 +65,24 @@ impl inertia::Middleware for HandleInertiaRequests {
                 let Some((company, others)) = working else {
                     return Ok(None);
                 };
-                let (projects, ended, unread) = tenancy::within(company.id, async |tx| {
+                let reviewer = abilities::for_session(&session_for_company, user_id)
+                    .await?
+                    .has(Ability::InboxReview);
+                let visit = support::visit(&session_for_company, user_id).await?;
+                let (projects, ended, unread, to_file) = tenancy::within(company.id, async |tx| {
+                    // Our staff have no Inbox there (W9.1).
+                    let to_file = match visit {
+                        Some(_) => 0,
+                        None => access::to_file(tx, (user_id, reviewer)).await?,
+                    };
                     Ok((
                         projects::word(tx).await?,
                         leaving::since(tx, company.id).await?,
                         notifications::unread(tx, user_id).await?,
+                        to_file,
                     ))
                 })
                 .await?;
-                let visit = support::visit(&session_for_company, user_id).await?;
                 let until = ended.map(leaving::last_day).transpose()?;
                 Ok(Some(Working {
                     id: company.id,
@@ -78,6 +90,7 @@ impl inertia::Middleware for HandleInertiaRequests {
                     others,
                     projects,
                     unread,
+                    to_file,
                     readable_until: until.map(|until| manila(until.as_second())),
                     support_until: visit.map(|visit| visit.until),
                 }))

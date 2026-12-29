@@ -41,6 +41,7 @@ use crate::checklists::Checklist;
 use crate::facts::{Did as FactDid, Said};
 use crate::fixity::Outcome;
 use crate::links::To;
+use crate::put_aside::PutAsideFor;
 use crate::relations::Relation;
 use crate::retention::Rule;
 use crate::sensitivity::Sensitivity;
@@ -205,10 +206,28 @@ pub enum Event<'a> {
         document: Ulid,
         other: Ulid,
     },
-    /// It was taken out of the Inbox without being filed, because the same
-    /// file was in Recordant already (W3.8, D-194).
+    /// It was taken out of the Inbox without being filed: the same file was
+    /// in Recordant already (W3.8, D-194), or it is not needed (W3.7, D-247).
     InboxItemPutAside {
         document: Ulid,
+        why: PutAsideFor,
+    },
+    /// It was put back in the Inbox.
+    InboxItemPutBack {
+        document: Ulid,
+    },
+    /// It was out of the Inbox for 30 days and is deleted for good.
+    InboxItemDeleted {
+        document: Ulid,
+        title: &'a str,
+        /// Who had sent it, who may still read this.
+        sent_by: Option<i64>,
+        files: &'a [DeletedVersion],
+    },
+    /// The file of an upload that was refused 30 days ago is deleted.
+    UploadCleared {
+        upload: Ulid,
+        filename: &'a str,
     },
     /// `asked_of` is asked for a Document of a type for a Contact or a
     /// Project (W10.3, D-231). What is needed in words is with the request,
@@ -1115,11 +1134,31 @@ impl Event<'_> {
                 Some(*document),
                 json!({ "other_id": other }),
             ),
-            Self::InboxItemPutAside { document } => (
+            Self::InboxItemPutAside { document, why } => (
                 "document.put_aside",
                 "document",
                 Some(*document),
-                json!({ "why": "same_file" }),
+                json!({ "why": why.name() }),
+            ),
+            Self::InboxItemPutBack { document } => {
+                ("document.put_back", "document", Some(*document), json!({}))
+            }
+            Self::InboxItemDeleted {
+                document,
+                title,
+                sent_by,
+                files,
+            } => (
+                "document.inbox_deleted",
+                "document",
+                Some(*document),
+                json!({ "title": title, "sent_by": sent_by, "versions": files }),
+            ),
+            Self::UploadCleared { upload, filename } => (
+                "upload.cleared",
+                "upload",
+                Some(*upload),
+                json!({ "filename": filename }),
             ),
             Self::DocumentRequested {
                 request,
@@ -2932,7 +2971,8 @@ async fn seen_among(
              -- What a payload names is taken out here: row-level security
              -- lets no index be used with a value still inside one.
              SELECT l.*, c.position, p.payload, p.redacted_at, p.payload ->> 'other_id' AS other_id,
-                    p.payload ->> 'folder_id' AS in_folder, p.payload ->> 'document_id' AS of_document
+                    p.payload ->> 'folder_id' AS in_folder, p.payload ->> 'document_id' AS of_document,
+                    p.payload ->> 'sent_by' AS sent_by
              FROM activity_chain c
              JOIN activity_log l ON l.company_id = c.company_id AND l.id = c.entry_id
              LEFT JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
@@ -3009,6 +3049,8 @@ async fn seen_among(
                                  AND dl.action = 'folder.deleted'
                                  AND (dp.payload ->> 'confidential' = 'true' OR dp.redacted_at IS NOT NULL))
                        END
+                   -- It was in no Folder: who could see it in the Inbox (W3.7).
+                   WHEN l.action = 'document.inbox_deleted' THEN {reviewer} OR l.sent_by = {user_id}::text
                    WHEN l.subject_type IN ('document', 'version') THEN d.id IS NOT NULL AND CASE
                        WHEN d.status = 'inbox'
                            THEN (d.created_by = {user_id} OR {reviewer}) AND ({admin} OR l.version IS NULL)

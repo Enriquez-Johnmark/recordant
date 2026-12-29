@@ -62,7 +62,10 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("document.filed", Kind::Documents),
     ("document.details_changed", Kind::Documents),
     ("document.moved", Kind::Documents),
+    ("upload.cleared", Kind::Documents),
     ("document.put_aside", Kind::Documents),
+    ("document.put_back", Kind::Documents),
+    ("document.inbox_deleted", Kind::Documents),
     ("document.same_file_filed", Kind::Documents),
     ("document.related", Kind::Documents),
     ("document.unrelated", Kind::Documents),
@@ -475,6 +478,13 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
             "uploaded {}, which was refused",
             text(&values["filename"]).unwrap_or("a file")
         )),
+        "upload.cleared" => Said {
+            by_someone: false,
+            ..Said::did(format!(
+                "{} was deleted, 30 days after it was refused",
+                text(&values["filename"]).unwrap_or("A file")
+            ))
+        },
         "upload.infected" => Said::did(format!(
             "uploaded {}, which had a virus{} and was refused",
             text(&values["filename"]).unwrap_or("a file"),
@@ -533,9 +543,18 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
             place("from", names.folder(&values["old_folder_id"])),
             place("to", names.folder(&values["new_folder_id"])),
         )),
-        "document.put_aside" => {
-            Said::did("took it out of the Inbox, as the same file was in Recordant already")
-        }
+        "document.put_aside" => Said::did(match text(&values["why"]) {
+            Some("not_needed") => "took it out of the Inbox, as it is not needed",
+            _ => "took it out of the Inbox, as the same file was in Recordant already",
+        }),
+        "document.put_back" => Said::did("put it back in the Inbox"),
+        "document.inbox_deleted" => Said {
+            by_someone: false,
+            ..Said::did(format!(
+                "{} was deleted for good, 30 days after it was taken out of the Inbox",
+                text(&values["title"]).unwrap_or("A file")
+            ))
+        },
         "document.same_file_filed" => Said::did(match entry.related {
             Some(other) => format!("filed the same file again, in “{other}”"),
             None => "filed the same file again".to_owned(),

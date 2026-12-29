@@ -50,7 +50,7 @@ pub async fn version_of(
         )
         .await?;
     let version = tenancy::within(a, async |tx| {
-        versions::add(tx, a, document, &stored, "file", Some(pair.both.id)).await
+        versions::add(tx, a, document, &stored, "file", Some(pair.both.id), None).await
     });
     Ok(version.await?.id)
 }

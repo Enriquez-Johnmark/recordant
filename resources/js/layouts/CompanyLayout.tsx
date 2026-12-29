@@ -78,13 +78,14 @@ export default function CompanyLayout({ bleed = false, children }: { bleed?: boo
     const { many } = useProjectWord();
     const projects = { label: many, href: '/projects', icon: BriefcaseBusiness };
     const unread = auth.company?.unread ?? 0;
-    const notifications = { label: 'Notifications', href: '/notifications', icon: Bell, unread };
+    const notifications = { label: 'Notifications', href: '/notifications', icon: Bell, count: unread, counted: 'new' };
+    const toFile = { ...inbox, count: auth.company?.to_file, counted: 'to file' };
     const visit = auth.company?.support_until;
     const sections = visit
         ? [folders, search, contacts, projects]
         : auth.can.admin
-        ? [inbox, folders, search, notifications, requests, contacts, projects, reports, trash, people, documentTypes, activity, usage, settings, account]
-        : [inbox, folders, search, notifications, requests, contacts, projects, reports, trash, ...(auth.can.connect ? [connections] : []), account];
+        ? [toFile, folders, search, notifications, requests, contacts, projects, reports, trash, people, documentTypes, activity, usage, settings, account]
+        : [toFile, folders, search, notifications, requests, contacts, projects, reports, trash, ...(auth.can.connect ? [connections] : []), account];
     return (
         <ShellLayout company={auth.company} label="Recordant" sections={sections} bleed={bleed}
             strip={unread > 0 && (
