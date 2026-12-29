@@ -35,13 +35,21 @@ async function launch({ expected } = {}) {
       if (opened || name !== 'firefox') return goto(url, options);
       opened = true;
       const dropped = [];
-      const drop = (request) => request.failure()?.errorText === 'NS_BINDING_ABORTED' && dropped.push(request.url());
+      const others = new Set();
+      const drop = (request) => {
+        const why = request.failure()?.errorText;
+        if (why === 'NS_BINDING_ABORTED') dropped.push(request.url());
+        else others.add(why);
+      };
       page.on('requestfailed', drop);
       try {
         return await goto(url, options);
       } catch (error) {
-        const ours = dropped.filter((one) => one.includes('/build/assets/'));
+        // Of some it never says that it dropped them.
+        const silent = [...(unanswered.get(page) ?? [])].map((request) => request.url());
+        const ours = [...dropped, ...silent].filter((one) => one.includes('/build/assets/'));
         if (error.name === 'TimeoutError' && ours.length > 0 && (await fetch(ours[0])).ok) console.log(`browser fault: firefox dropped ${ours.length} files of ${url} by itself`);
+        else console.log(`firefox opened no first page: ${dropped.length} dropped, ${silent.length} without an answer, others failed with: ${[...others].join(', ') || 'nothing'}`);
         throw error;
       } finally {
         page.off('requestfailed', drop);
