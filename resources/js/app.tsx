@@ -29,6 +29,9 @@ createInertiaApp({
         router.on('navigate', (event) => show(event.detail.page));
         window.addEventListener('beforeunload', askBeforeLeaving);
         window.addEventListener('beforeunload', askBeforeStopping);
+        // A page that asks again and again, for a preview on its way for example,
+        // is left without a request under way: WebKit calls that an error.
+        window.addEventListener('beforeunload', () => router.cancelAll({ sync: false, prefetch: false }));
         http.onRequest((config) => ({ ...config, headers: { ...config.headers, ...companyHeaders() } }));
         if (el) createRoot(el).render(<App {...props} />);
     },
