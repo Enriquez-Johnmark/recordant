@@ -217,6 +217,14 @@ async fn read(
         ..Names::default()
     };
     let details = details::read(tx, document, level).await?;
+    // Before the Versions: a file whose checks end in between is then in both,
+    // and the page asks once more. The other way round it would be in neither,
+    // and the page would never ask again.
+    let arriving = if contributes {
+        Some(uploads::arriving(tx, user, document).await?)
+    } else {
+        None
+    };
     let versions = if contributes {
         let mut all = versions::all_of(tx, document, details.type_id, user, level).await?;
         if admin && manages {
@@ -270,11 +278,7 @@ async fn read(
         } else {
             None
         },
-        arriving: if contributes {
-            Some(uploads::arriving(tx, user, document).await?)
-        } else {
-            None
-        },
+        arriving,
         why: access::why(tx, user, folder).await?,
         related: relations::of(tx, gate, document, level).await?,
         links: links::of(tx, document).await?,

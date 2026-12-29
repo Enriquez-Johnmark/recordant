@@ -95,9 +95,11 @@ impl Files {
         let can_change = files_somewhere || abilities.has(Ability::Admin);
         let mut checklist = checklists::on_record(tx, record, can_change).await?;
         let asked = (&seen[..], &checklist.asks()[..]);
+        // What is on its way comes first, or a file that is filed in between
+        // would be in neither list, and the page would never ask again.
+        let arriving = inbox::on_the_way(tx, user, record).await?;
         let documents = links::documents(tx, gate, record, asked, document_type, page).await?;
         checklist.stands(&documents.types);
-        let arriving = inbox::on_the_way(tx, user, record).await?;
         seen.retain(|folder| folder.level >= Level::Contribute);
         let mut attach = Attach::of(tx, seen).await?;
         if let Some(attach) = &mut attach {

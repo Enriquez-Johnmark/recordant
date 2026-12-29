@@ -21,7 +21,7 @@ const crypto = require('crypto');
 // with the demo seed; the check adds the people, Finance and what is in it
 // with `psql`.
 // Usage: node tests/browser/document-flow.cjs <screenshot-dir>
-const { execFileSync } = require('child_process');
+const { execFileSync, spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -316,6 +316,26 @@ async function signIn(p, email) {
   check(/no longer exactly what was stored/.test(await firstOne.innerText()) && await jose.getByRole('link', { name: 'Download, v1' }).count() === 0 && await jose.getByRole('link', { name: 'Download, v2' }).count() === 1, 'and that the file of v1 is not as it was, which nobody can download');
   await has(panel(jose, 'Activity'), 'A check found that the stored file of v1 is gone', 'the log says so too');
   await shot(jose, '14b-verified'); await accessible(jose, 'a file that is not as it was'); await narrow(jose, 'the page with it'); await shot(jose, '14c-verified-phone');
+  // A file whose checks end while the page is being read is still found: the
+  // page is held where it reads its Facts, after the Versions, and the file
+  // becomes one meanwhile.
+  sql(`INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, storage_key, s3_upload_id, status, for_document_id)
+       SELECT c.id, '01KC0000000000000000VPN001', u.id, 'between.pdf', 'application/pdf', 10, storage_folder || '/sent', 'between', 'quarantined', '${permit}' FROM users u, companies c WHERE u.email = 'jose@acme.test' AND c.id = '${company}'`);
+  // No preview is on its way, which the page would ask for too.
+  sql(`INSERT INTO previews (company_id, version_id, pages, ready, problem) SELECT company_id, id, 0, 0, 'unreadable' FROM versions WHERE document_id = '${permit}' ON CONFLICT DO NOTHING`);
+  await jose.setViewportSize({ width: 1440, height: 900 }); await open(jose, permit);
+  const before = await jose.getByRole('button', { name: /^Preview v/ }).count();
+  const between = spawn('psql', [db, '-v', 'ON_ERROR_STOP=1', '-qc', `
+    BEGIN; LOCK TABLE facts IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(3);
+    INSERT INTO original_files (company_id, version_id, storage_key, sha256, size_bytes, media_type, filename)
+      SELECT id, '01KC000000000000000VRB9000', storage_folder || '/between', repeat('b', 64), 10, 'application/pdf', 'between.pdf' FROM companies WHERE id = '${company}';
+    INSERT INTO versions (company_id, id, document_id, created_by) SELECT '${company}', '01KC000000000000000VRB9000', '${permit}', id FROM users WHERE email = 'jose@acme.test';
+    UPDATE uploads SET status = 'clean', document_id = '${permit}' WHERE filename = 'between.pdf'; COMMIT`], { stdio: ['ignore', 'ignore', 'inherit'] });
+  check(await new Promise((resolve) => between.on('exit', resolve)) === 0, 'a file became a Version while the page was read');
+  await jose.getByText('between.pdf was added as a Draft.').waitFor();
+  await jose.waitForFunction((n) => [...document.querySelectorAll('button')].filter((one) => /^Preview v/.test(one.getAttribute('aria-label') ?? '')).length > n, before);
+  check(true, 'and the page has it');
+
   // Sent whole, and stopped just before it is finished.
   let resume; const held = new Promise(resolve => { resume = resolve; });
   let sent; const whole = new Promise(resolve => { sent = resolve; });
