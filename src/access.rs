@@ -1492,10 +1492,13 @@ pub(crate) async fn kept_longer_naming(
 ) -> laravel::Result<Vec<retention::Naming>> {
     db::query!(
         tx,
-        "WITH k AS MATERIALIZED (
-             SELECT k.company_id, k.document_id, k.reason FROM kept_longer k
+        "-- The words once for each reason, and not for each name looked for.
+         WITH w AS MATERIALIZED (
+             SELECT company_id, document_id, reason, words_of(reason) AS words FROM kept_longer
+         ), k AS MATERIALIZED (
+             SELECT w.company_id, w.document_id, w.reason FROM w
              WHERE EXISTS (SELECT 1 FROM jsonb_array_elements_text({naming}::jsonb) AS n (word)
-                           WHERE words_of(k.reason) @@ n.word::tsquery)
+                           WHERE w.words @@ n.word::tsquery)
          )
          SELECT d.id AS document, d.title, k.reason FROM k
          JOIN documents d ON d.company_id = k.company_id AND d.id = k.document_id
@@ -1879,12 +1882,14 @@ pub(crate) async fn comments_naming(
     let (most, needs) = (i64::try_from(most)?, Level::Contribute.rank());
     db::query!(
         tx,
-        "-- Once for each name, and not for each comment.
-         WITH named AS MATERIALIZED (
-             SELECT u.id FROM users u
+        "-- Once for each author, and not for each comment or name looked for.
+         WITH authors AS MATERIALIZED (
+             SELECT u.id, words_of(u.name) AS words FROM users u
              WHERE u.id IN (SELECT author_id FROM comments)
-               AND EXISTS (SELECT 1 FROM jsonb_array_elements_text({naming}::jsonb) AS n (word)
-                           WHERE words_of(u.name) @@ n.word::tsquery)
+         ), named AS MATERIALIZED (
+             SELECT u.id FROM authors u
+             WHERE EXISTS (SELECT 1 FROM jsonb_array_elements_text({naming}::jsonb) AS n (word)
+                           WHERE u.words @@ n.word::tsquery)
          ), looked_for AS MATERIALIZED (
              SELECT n.word::tsquery AS words FROM jsonb_array_elements_text({naming}::jsonb) AS n (word)
          ), found AS MATERIALIZED (

@@ -291,12 +291,16 @@ async fn folders(
 async fn members(tx: &mut Transaction<'_>, naming: &str) -> laravel::Result<Vec<Member>> {
     db::query!(
         tx,
-        "SELECT u.id, u.name, u.email
-         FROM memberships m /* deactivated_at: either */
-         JOIN users u ON u.id = m.user_id
+        "-- The words once for each member, and not for each name looked for.
+         WITH w AS MATERIALIZED (
+             SELECT u.id, u.name, u.email, words_of(concat_ws(' ', u.name, u.email)) AS words
+             FROM memberships m /* deactivated_at: either */
+             JOIN users u ON u.id = m.user_id
+         )
+         SELECT w.id, w.name, w.email FROM w
          WHERE EXISTS (SELECT 1 FROM jsonb_array_elements_text({naming}::jsonb) AS a (word)
-                       WHERE words_of(concat_ws(' ', u.name, u.email)) @@ a.word::tsquery)
-         ORDER BY lower(u.name), u.id"
+                       WHERE w.words @@ a.word::tsquery)
+         ORDER BY lower(w.name), w.id"
     )
     .select_as::<Member>()
     .await

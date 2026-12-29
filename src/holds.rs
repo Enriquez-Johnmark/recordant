@@ -649,9 +649,15 @@ pub struct Naming {
 pub(crate) async fn naming(tx: &mut Transaction<'_>, naming: &str) -> laravel::Result<Vec<Naming>> {
     db::query!(
         tx,
-        "SELECT h.id, h.name, concat_ws(E'\\n', h.reason, h.release_reason) AS reason FROM holds h
+        "-- The words once for each hold, and not for each name looked for.
+         WITH h AS MATERIALIZED (
+             SELECT id, name, concat_ws(E'\\n', reason, release_reason) AS reason,
+                    words_of(concat_ws(' ', name, reason, release_reason)) AS words
+             FROM holds
+         )
+         SELECT h.id, h.name, h.reason FROM h
          WHERE EXISTS (SELECT 1 FROM jsonb_array_elements_text({naming}::jsonb) AS a (word)
-                       WHERE words_of(concat_ws(' ', h.name, h.reason, h.release_reason)) @@ a.word::tsquery)
+                       WHERE h.words @@ a.word::tsquery)
          ORDER BY lower(h.name), h.id"
     )
     .select_as::<Naming>()
