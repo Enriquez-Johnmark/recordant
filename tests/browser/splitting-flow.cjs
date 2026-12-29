@@ -157,5 +157,11 @@ for key, picture in json.load(sys.stdin).items():
   await p.goto(`http://127.0.0.1:8000/documents/${sql("SELECT id FROM documents WHERE status = 'filed' ORDER BY filed_at DESC LIMIT 1")}`);
   await p.getByText('It was split off a scan: pages 6 to 8.').waitFor(); await shot('split-off-document');
 
+  // Whoever deletes it for good is told that the scan goes too.
+  sql("UPDATE documents SET trashed_at = now(), trashed_by = filed_by WHERE status = 'filed' AND title = 'Monday, part 2'");
+  await p.goto('http://127.0.0.1:8000/trash');
+  await p.getByRole('button', { name: 'Delete permanently: Monday, part 2' }).click();
+  await p.getByRole('dialog').getByText('This was split off a scan. The scan has the same pages, so it is deleted too.').waitFor(); await shot('split-off-delete');
+
   await b.close();
 })().catch((e) => { console.error(e); process.exit(1); });
