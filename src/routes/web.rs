@@ -162,10 +162,12 @@ pub fn routes(route: &mut Router) {
                 .middleware((RequireVerifiedEmail, as_support, read_only_while_leaving))
                 .group(|route| {
                     route.get("/scanning", scanning::show);
+                    route.get("/scanning/separator-sheet", scanning::separator_sheet);
                     route.get("/inbox", inbox::show);
                     route.post("/inbox/{document}/file", inbox::file);
                     route.post("/inbox/{document}/use-existing", inbox::use_existing);
                     route.post("/inbox/{document}/take-out", inbox::take_out);
+                    route.post("/inbox/{document}/split", inbox::split);
                     route.post("/inbox/{document}/put-back", inbox::put_back);
                     route.get("/inbox/{document}/pages/{page}", inbox::page);
 

@@ -272,6 +272,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::NoCompanyData("how to scan paper: the same page for everyone (W3.9)"),
         Some(Ability::Use),
     ),
+    (
+        "GET",
+        "/scanning/separator-sheet",
+        Sweep::NoCompanyData("the sheet to put between two papers: the same for everyone (W14.4)"),
+        Some(Ability::Use),
+    ),
     ("GET", "/people", Sweep::OnlyOwn, Some(Ability::Admin)),
     // The members, the roles and the company's settings (W7.1, D-165).
     (
@@ -513,6 +519,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     (
         "POST",
         "/inbox/{document}/put-back",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/inbox/{document}/split",
         Sweep::ForeignIds,
         Some(Ability::Use),
     ),
@@ -2235,6 +2247,16 @@ async fn call_as(
         ("POST", "/inbox/{document}/file") => {
             post_form(app, person, session, uri, &filing(company).await).await
         }
+        ("POST", "/inbox/{document}/split") => {
+            post_form(
+                app,
+                person,
+                session,
+                uri,
+                &[("parts[0]", "1"), ("parts[1]", "2")],
+            )
+            .await
+        }
         ("POST", "/inbox/{document}/use-existing") => {
             post_form(
                 app,
@@ -2961,6 +2983,7 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'contact_people', (SELECT json_agg(p ORDER BY p.id) FROM contact_people p WHERE p.company_id = {company}),
             'projects', (SELECT json_agg(p ORDER BY p.id) FROM projects p WHERE p.company_id = {company}),
             'copies', json_build_array(
+                (SELECT json_agg(p ORDER BY p.id) FROM scan_parts p WHERE p.company_id = {company}),
                 (SELECT json_agg(c ORDER BY c.version_id) FROM searchable_copies c WHERE c.company_id = {company}),
                 (SELECT json_agg(p ORDER BY p.version_id) FROM previews p WHERE p.company_id = {company})),
             'unlocked', (SELECT json_agg(u ORDER BY u.version_id) FROM unlockings u WHERE u.company_id = {company}),
@@ -3554,6 +3577,11 @@ const NO_LEVEL: &[(&str, &str, &str)] = &[
         "POST",
         "/inbox/{document}/put-back",
         "an Inbox item is in no Folder yet (tests/inbox_items.rs)",
+    ),
+    (
+        "POST",
+        "/inbox/{document}/split",
+        "an Inbox item is in no Folder yet (tests/splitting.rs)",
     ),
     (
         "GET",

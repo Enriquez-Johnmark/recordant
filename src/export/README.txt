@@ -55,7 +55,8 @@ documents             Every Document and its details. status is "inbox" until
                       it is filed; one in Trash has the time in trashed_at.
                       One taken out of the Inbox unfiled has the time in
                       put_aside_at, and why in put_aside_for: "same_file" was
-                      there already, or "not_needed".
+                      there already, "not_needed", or "split" for a scan
+                      that was split into other Documents.
                       type_details holds its type's own details, by field id.
 versions              Every Version: its state, labels, file name, SHA-256,
                       and in "file" where it is in this folder. "unchecked"
@@ -69,7 +70,9 @@ versions              Every Version: its state, labels, file name, SHA-256,
                       channel and sent_from say how it arrived: from a
                       "person", and with which browser; made from a
                       "template"; in an "import"; or by a "connection", and
-                      its name.
+                      its name. A file that was split off a scan is a copy of
+                      the pages of it in scan_pages; scan_sha256 is of the
+                      scan, and scan_id its Document while it is kept.
 approvals, approval_steps
                       Each time a Version was asked to be approved, with the
                       steps as they were then, and who approved which. In

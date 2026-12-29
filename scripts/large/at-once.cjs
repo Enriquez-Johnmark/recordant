@@ -501,6 +501,24 @@ async function session(browser, email) {
       }
       return [answers, { 'one of them, and logged once': once }];
     },
+    async 'a scan split, filed and taken out at once'() {
+      const answers = [];
+      let once = true;
+      const chosen = ask(`SELECT id FROM document_types WHERE company_id = '${company}' AND preset_key = 'contract'`);
+      for (const item of ask(`SELECT id FROM documents WHERE company_id = '${company}' AND status = 'inbox' AND put_aside_at IS NULL LIMIT 6`).split('\n')) {
+        ask(`SET session_replication_role = replica; UPDATE original_files SET digitally_signed = false WHERE version_id IN (SELECT id FROM versions WHERE document_id = '${item}')`);
+        ask(`INSERT INTO previews (company_id, version_id, pages, ready, cut) SELECT company_id, id, 3, 3, false FROM versions WHERE document_id = '${item}'
+          ON CONFLICT (company_id, version_id) DO UPDATE SET pages = 3, ready = 3`);
+        const parts = { parts: ['1', '2-3'] };
+        answers.push(...await Promise.all([
+          at[0]('POST', `/inbox/${item}/split`, parts), at[1]('POST', `/inbox/${item}/split`, parts), at[1]('POST', `/inbox/${item}/take-out`),
+          at[2]('POST', `/inbox/${item}/file`, { document_type: chosen, file_as: 'official', title: some(), folder: general }),
+        ]));
+        const filed = logged('document.filed', item), out = logged('document.put_aside', item), split = logged('document.split', item);
+        once &&= filed + out + split === 1 && count(`scan_parts WHERE scan_id = '${item}'`) === 2 * split;
+      }
+      return [answers, { 'one of them, and split once': once }];
+    },
     async 'a request filled and cancelled at once'() {
       const answers = [];
       let once = true;

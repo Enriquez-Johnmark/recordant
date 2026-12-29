@@ -6,6 +6,7 @@ nothing. src/tools.rs says what to run:
     read.py sheets FIRST LAST  pages of a PDF, as they look (see `sheets`)
     read.py codes              the codes on a photo (see `codes`)
     read.py codes FIRST LAST   those on pages of a PDF
+    read.py papers FIRST LAST  where a new paper begins in a scan (see `papers`)
     read.py unlock             an Office file without its password
     read.py email              the words of an email
     read.py diagram            the words of a Visio (.vsdx) or draw.io file
@@ -310,6 +311,69 @@ def found(number, picture, places):
     (OUT / f"{number:06}").write_text(content, encoding="utf-8", errors="replace")
 
 
+# What the code on our separator sheet says (src/splitting.rs,
+# src/splitting/separator-sheet.pdf).
+SEPARATOR = "RECORDANT NEXT DOCUMENT"
+
+
+def papers(first, last):
+    """What each page says of where a new paper begins (W14.4, D-249): one
+    word, "sheet" for our separator sheet, "blank" for the empty side of a
+    paper, or "page"."""
+    import pypdfium2
+    import zxingcpp
+
+    document = pypdfium2.PdfDocument(FILE)
+    for number in range(first, last + 1):
+        sheet = document[number - 1]
+        scale = min(DOTS / 72, LONGEST / max(*sheet.get_size(), 1))
+        picture = sheet.render(scale=scale, grayscale=True).to_numpy().squeeze()
+        said = "page"
+        if any(code.text == SEPARATOR for code in zxingcpp.read_barcodes(picture, formats=[zxingcpp.BarcodeFormat.QRCode])):
+            said = "sheet"
+        elif scanned(sheet) and empty(picture):
+            said = "blank"
+        (OUT / f"{number:06}").write_text(said)
+
+
+def scanned(sheet):
+    """Whether the page is a picture, as from a scanner. An empty page that
+    someone typed parts nothing."""
+    import pypdfium2.raw as raw
+
+    width, height = sheet.get_size()
+    for picture in sheet.get_objects(filter=[raw.FPDF_PAGEOBJ_IMAGE]):
+        left, foot, right, top = picture.get_bounds()
+        if (right - left) * (top - foot) >= 0.8 * width * height:
+            return True
+    return False
+
+
+def empty(picture):
+    """Whether nobody wrote on the page. Its edges are not looked at, where
+    holes and the shadow of the paper are, nor are speckles, a streak of the
+    scanner or what shows through from the other side."""
+    import cv2
+    import numpy
+
+    high, wide = picture.shape
+    # Clear of the holes, which are up to 15 mm from the edge.
+    middle = picture[high * 6 // 100 : high * 94 // 100, wide * 8 // 100 : wide * 92 // 100]
+    middle = cv2.medianBlur(numpy.ascontiguousarray(middle), 3)
+    ink = (middle < float(numpy.median(middle)) - 70).astype(numpy.uint8)
+    _, _, marks, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
+    sizes = marks[1:, [cv2.CC_STAT_WIDTH, cv2.CC_STAT_HEIGHT, cv2.CC_STAT_AREA]]
+    letters = 0
+    for long, tall, area in sizes:
+        if min(long, tall) < 4 or max(long, tall) < 9:
+            continue
+        # A stamp, a line someone drew by hand or a word run together.
+        if max(long, tall) >= 60 and min(long, tall) >= 10:
+            return False
+        letters += 1
+    return letters < 3
+
+
 def plain(markup):
     """The words of a web page or of a label in one."""
     markup = re.sub(r"(?is)<(script|style)\b.*?</\1\s*>", " ", markup)
@@ -378,4 +442,4 @@ def drawio():
 
 if __name__ == "__main__":
     what, *pages = sys.argv[1:]
-    {"picture": picture, "pdf": pdf, "sheets": sheets, "codes": codes, "unlock": unlock, "email": mail, "diagram": diagram}[what](*map(int, pages))
+    {"picture": picture, "pdf": pdf, "sheets": sheets, "codes": codes, "papers": papers, "unlock": unlock, "email": mail, "diagram": diagram}[what](*map(int, pages))

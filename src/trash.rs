@@ -111,6 +111,9 @@ pub struct Trashed {
     /// The same file is elsewhere, so a copy stays when this is deleted
     /// (W3.8, D-070): told to someone who may delete it, before they do.
     pub elsewhere: Option<Elsewhere>,
+    /// It was split off a scan, which goes with it (W14.4, D-249): told to
+    /// someone who may delete it, before they do.
+    pub scan_goes: bool,
 }
 
 /// Where a file stays when what is in Trash is deleted permanently.
@@ -307,6 +310,7 @@ pub(crate) async fn listed(
     } else {
         BTreeMap::new()
     };
+    let of_scans = of_scans(tx, &documents).await?;
     let holds = if admin {
         holds::keeping(tx, &documents).await?
     } else {
@@ -317,8 +321,11 @@ pub(crate) async fn listed(
         .filter_map(|row| {
             let can_delete = deletes(&row);
             let (folder, _) = folders.get(&row.folder_id)?;
+            // Its first Version has the pages of the scan.
+            let from_scan = row.number.is_none_or(|number| number == 1);
             Some(Trashed {
                 can_delete,
+                scan_goes: can_delete && from_scan && of_scans.contains(&row.document_id),
                 retention: can_delete
                     .then(|| not_over.get(&row.document_id).copied())
                     .flatten(),
@@ -476,6 +483,7 @@ async fn purge_document(
     if category != Category::CleanUp {
         exports::withdraw(tx).await?;
     }
+    let scan = scan_of(tx, document).await?;
     let keys = db::query!(
         tx,
         "SELECT storage_key FROM purge_trashed_document({document}, {erase})"
@@ -492,7 +500,94 @@ async fn purge_document(
         versions: &versions,
     };
     activity::record(tx, company, by, &event).await?;
+    purge_scan(tx, company, scan, category).await?;
     Ok((keys, versions))
+}
+
+/// A scan that was split and is kept (W14.4, D-249).
+#[derive(db::FromRow)]
+struct Scan {
+    id: Ulid,
+    title: String,
+    created_by: Option<i64>,
+}
+
+/// The scan that `document` was split off, while that is kept. Ask before
+/// `document` is deleted, and give the answer to [`purge_scan`] after.
+async fn scan_of(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<Option<Scan>> {
+    db::query!(
+        tx,
+        "SELECT d.id, d.title, d.created_by
+         FROM uploads u
+         JOIN scan_parts p ON p.company_id = u.company_id AND p.upload_id = u.id
+         JOIN documents d ON d.company_id = p.company_id AND d.id = p.scan_id
+         WHERE u.document_id = {document} AND u.for_document_id IS NULL AND d.put_aside_for = 'split'
+         FOR UPDATE OF d"
+    )
+    .select_one_as::<Scan>()
+    .await
+}
+
+/// Those of `documents` that [`scan_of`] finds a scan of.
+async fn of_scans(tx: &mut Transaction<'_>, documents: &[Ulid]) -> laravel::Result<HashSet<Ulid>> {
+    if documents.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let rows = db::query!(
+        tx,
+        "SELECT u.document_id
+         FROM uploads u
+         JOIN scan_parts p ON p.company_id = u.company_id AND p.upload_id = u.id
+         JOIN documents d ON d.company_id = p.company_id AND d.id = p.scan_id
+         WHERE u.document_id IN ({...documents}) AND u.for_document_id IS NULL AND d.put_aside_for = 'split'"
+    )
+    .select()
+    .await?;
+    rows.iter().map(|row| row.try_get("document_id")).collect()
+}
+
+/// Delete `scan` for good, as one of its papers is: it shows that one's
+/// pages. Not one on hold, which [`clear_put_aside`] deletes once it is
+/// released, and not while the paper it was asked for is there still. Whether
+/// it went.
+async fn purge_scan(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    scan: Option<Scan>,
+    category: Category,
+) -> laravel::Result<bool> {
+    let Some(scan) = scan else {
+        return Ok(false);
+    };
+    let may: Option<bool> = db::query!(
+        tx,
+        "SELECT NOT is_held({company}, ARRAY[{scan.id}]::varchar[])
+                AND EXISTS (SELECT FROM scan_parts WHERE scan_id = {scan.id} AND deleted)"
+    )
+    .scalar()
+    .await?;
+    if may != Some(true) {
+        return Ok(false);
+    }
+    let erase = category == Category::Erasure;
+    let files = versions_of(tx, scan.id).await?;
+    ledger::note(tx, company, Item::Document(scan.id), category).await?;
+    let keys = db::query!(
+        tx,
+        "SELECT storage_key FROM purge_trashed_document({scan.id}, {erase})"
+    )
+    .select_as::<FileKey>()
+    .await?;
+    let event = Event::SplitScanDeleted {
+        document: scan.id,
+        title: (!erase).then_some(scan.title.as_str()),
+        sent_by: scan.created_by,
+        files: &files,
+    };
+    activity::record(tx, company, None, &event).await?;
+    // Sent once this is committed.
+    remove_document_files(company, scan.id, keys, category).await;
+    Ok(true)
 }
 
 #[derive(db::FromRow)]
@@ -503,7 +598,8 @@ struct Aside {
 
 /// Delete for good what is out of the Inbox of `company` for 30 days (W3.7,
 /// D-092, D-247), and say how many there were. The database refuses anything
-/// sooner. What is on hold stays, and so does everything of a company that is
+/// sooner. A scan that was split is kept (W14.4) until one of its papers is
+/// deleted, and goes here when it was on hold then. What is on hold stays, and so does everything of a company that is
 /// leaving.
 ///
 /// # Errors
@@ -514,7 +610,7 @@ pub async fn clear_put_aside(company: Ulid) -> laravel::Result<usize> {
         db::query!(
             tx,
             "SELECT id FROM documents
-             WHERE status = 'inbox' AND put_aside_at < now() - interval '30 days'
+             WHERE status = 'inbox' AND put_aside_at < now() - interval '30 days' AND put_aside_for <> 'split'
                AND NOT is_held(company_id, ARRAY[id])
                AND NOT EXISTS (SELECT FROM companies WHERE id = {company} AND leaving_at IS NOT NULL)
              ORDER BY id"
@@ -527,18 +623,26 @@ pub async fn clear_put_aside(company: Ulid) -> laravel::Result<usize> {
     })
     .await?;
     let mut gone = 0;
+    for scan in scans_to_go(company).await? {
+        let went = tenancy::within(company, async |tx| {
+            purge_scan(tx, company, Some(scan), Category::CleanUp).await
+        })
+        .await?;
+        gone += usize::from(went);
+    }
     for document in due {
         let keys = tenancy::within(company, async |tx| {
             // As it still is: someone may be putting it back.
             let aside = db::query!(
                 tx,
                 "SELECT title, created_by FROM documents
-                 WHERE id = {document} AND put_aside_at < now() - interval '30 days' FOR UPDATE"
+                 WHERE id = {document} AND put_aside_at < now() - interval '30 days' AND put_aside_for <> 'split'
+                 FOR UPDATE"
             )
             .select_one_as::<Aside>()
             .await?;
             match aside {
-                Some(aside) => purge_put_aside(tx, company, document, &aside)
+                Some(aside) => purge_put_aside(tx, company, document, &aside, Category::CleanUp)
                     .await
                     .map(Some),
                 None => Ok(None),
@@ -553,28 +657,51 @@ pub async fn clear_put_aside(company: Ulid) -> laravel::Result<usize> {
     Ok(gone)
 }
 
+/// The scans of which a paper was deleted while they were on hold, and which
+/// are not any more.
+async fn scans_to_go(company: Ulid) -> laravel::Result<Vec<Scan>> {
+    tenancy::within(company, async |tx| {
+        db::query!(
+            tx,
+            "SELECT id, title, created_by FROM documents d
+             WHERE status = 'inbox' AND put_aside_for = 'split'
+               AND EXISTS (SELECT FROM scan_parts p WHERE p.scan_id = d.id AND p.deleted)
+               AND NOT is_held(company_id, ARRAY[id])
+               AND NOT EXISTS (SELECT FROM companies WHERE id = {company} AND leaving_at IS NOT NULL)
+             ORDER BY id"
+        )
+        .select_as::<Scan>()
+        .await
+    })
+    .await
+}
+
 /// The same as [`purge_document`], for an Inbox item, which is in no Folder.
 async fn purge_put_aside(
     tx: &mut Transaction<'_>,
     company: Ulid,
     document: Ulid,
     aside: &Aside,
+    category: Category,
 ) -> laravel::Result<Vec<FileKey>> {
+    let erase = category == Category::Erasure;
     let files = versions_of(tx, document).await?;
-    ledger::note(tx, company, Item::Document(document), Category::CleanUp).await?;
+    let scan = scan_of(tx, document).await?;
+    ledger::note(tx, company, Item::Document(document), category).await?;
     let keys = db::query!(
         tx,
-        "SELECT storage_key FROM purge_trashed_document({document}, false)"
+        "SELECT storage_key FROM purge_trashed_document({document}, {erase})"
     )
     .select_as::<FileKey>()
     .await?;
     let event = Event::InboxItemDeleted {
         document,
-        title: &aside.title,
+        title: (!erase).then_some(aside.title.as_str()),
         sent_by: aside.created_by,
         files: &files,
     };
     activity::record(tx, company, None, &event).await?;
+    purge_scan(tx, company, scan, category).await?;
     Ok(keys)
 }
 
@@ -704,6 +831,7 @@ async fn purge_version(
     if category != Category::CleanUp {
         exports::withdraw(tx).await?;
     }
+    let scan = scan_of(tx, document).await?;
     let keys = db::query!(
         tx,
         "SELECT storage_key FROM purge_trashed_version({version}, {erase})"
@@ -720,6 +848,7 @@ async fn purge_version(
         deleted: &deleted,
     };
     activity::record(tx, company, by, &event).await?;
+    purge_scan(tx, company, scan, category).await?;
     Ok(keys)
 }
 
@@ -762,7 +891,7 @@ pub async fn delete_again(company: Ulid, item: Item, category: Category) -> lara
             let Some(there) = db::query!(
                 tx,
                 "SELECT folder_id AS folder, status = 'filed' AS may_go,
-                        status = 'inbox' AS in_inbox, title, created_by
+                        status = 'inbox' AS in_inbox, put_aside_for IS NOT DISTINCT FROM 'split' AS split, title, created_by
                  FROM documents WHERE id = {document} FOR UPDATE"
             )
             .select_as::<There>()
@@ -771,13 +900,14 @@ pub async fn delete_again(company: Ulid, item: Item, category: Category) -> lara
             .next() else {
                 return Ok(Err(Again::Gone));
             };
-            // Only what was out of the Inbox for 30 days goes from there.
-            if there.in_inbox && category == Category::CleanUp {
+            // Only what was out of the Inbox for 30 days goes from there, and
+            // a scan with one of its papers (W14.4), for whatever reason.
+            if there.in_inbox && (there.split || category == Category::CleanUp) {
                 db::query!(
                     tx,
                     "UPDATE documents
                      SET put_aside_at = least(put_aside_at, now() - interval '31 days'),
-                         put_aside_for = coalesce(put_aside_for, 'not_needed'),
+                         put_aside_for = CASE WHEN put_aside_for = 'same_file' THEN put_aside_for ELSE 'not_needed' END,
                          put_aside_by = coalesce(put_aside_by, created_by, (SELECT min(user_id) FROM memberships
                                                                             /* deactivated_at: either */))
                      WHERE id = {document}"
@@ -788,7 +918,7 @@ pub async fn delete_again(company: Ulid, item: Item, category: Category) -> lara
                     title: there.title,
                     created_by: there.created_by,
                 };
-                return Ok(Ok(purge_put_aside(tx, company, document, &aside).await?));
+                return Ok(Ok(purge_put_aside(tx, company, document, &aside, category).await?));
             }
             let (Some(folder), true) = (there.folder, there.may_go) else {
                 return Ok(Err(Again::Stays));
@@ -856,6 +986,8 @@ struct There {
     folder: Option<Ulid>,
     may_go: bool,
     in_inbox: bool,
+    /// A scan that was split.
+    split: bool,
     title: String,
     created_by: Option<i64>,
 }

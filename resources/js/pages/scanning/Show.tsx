@@ -20,10 +20,20 @@ export default function Show() {
                 <Part title="Every scan">
                     <ul className="list-disc space-y-1.5 pl-5">
                         <li>Save it as a PDF. A photo or a TIFF works too, but a Bitmap (BMP) is refused.</li>
-                        <li>Make one file for each Document, with all its pages in it.</li>
+                        <li>Make one file for each Document, with all its pages in it, or scan many papers at once as below.</li>
                         <li>On a scanner, choose 300 dpi. Use colour when there are stamps or coloured ink, and grey for the rest.</li>
                         <li>Look at every page before you put the paper away: straight, sharp and none missing.</li>
                     </ul>
+                </Part>
+                <Part title="Many papers at once">
+                    <Steps>
+                        <li><a href="/scanning/separator-sheet" className="text-primary underline underline-offset-4">Download the separator sheet</a> and print one for each gap between two papers. Use them again.</li>
+                        <li>Put a sheet between two papers and scan them all together, into one PDF.</li>
+                        <li>Upload it and choose <b>Check the split</b> in the Inbox. Recordant splits it where the sheets are.</li>
+                    </Steps>
+                    <p className="mt-3 text-muted-foreground">
+                        Without sheets, it looks for empty pages instead. You can also choose the pages yourself.
+                    </p>
                 </Part>
                 <Part title="iPhone or iPad">
                     <Steps>

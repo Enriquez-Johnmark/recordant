@@ -989,6 +989,10 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
              SELECT '{a}', max(id), '{folder}shared' FROM documents WHERE company_id = '{a}'"
         ),
         format!(
+            "INSERT INTO scan_parts (company_id, id, upload_id, scan_sha256, pages, split_by)
+             SELECT '{a}', '{link}', max(id), repeat('d', 64), '1-4', {maria} FROM uploads WHERE company_id = '{a}'"
+        ),
+        format!(
             "INSERT INTO upload_attachments (company_id, upload_id, link_type_id, contact_id)
              SELECT '{a}', (SELECT max(id) FROM uploads WHERE company_id = '{a}'),
                     (SELECT max(id) FROM link_types WHERE company_id = '{a}'),

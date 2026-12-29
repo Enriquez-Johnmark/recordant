@@ -1188,6 +1188,73 @@ pub(crate) async fn waits_in_inbox(
     Ok(waits == Some(true))
 }
 
+/// Whether `version` is a scan in the Inbox that may hold several papers: not
+/// one that was split off already, whose pages someone chose.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn may_hold_several(
+    tx: &mut Transaction<'_>,
+    version: Ulid,
+) -> laravel::Result<bool> {
+    let may: Option<bool> = db::query!(
+        tx,
+        "SELECT EXISTS (
+             SELECT FROM versions v
+             JOIN documents d ON d.company_id = v.company_id AND d.id = v.document_id
+             JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
+             WHERE v.id = {version} AND d.status = 'inbox'
+               AND o.media_type = 'application/pdf' AND o.digitally_signed = false AND o.unchecked IS NULL
+               AND NOT EXISTS (SELECT FROM uploads u
+                               JOIN scan_parts p ON p.company_id = u.company_id AND p.upload_id = u.id
+                               WHERE u.company_id = d.company_id AND u.document_id = d.id))"
+    )
+    .scalar()
+    .await?;
+    Ok(may == Some(true))
+}
+
+/// A scan in the Inbox that someone splits (W14.4, D-249).
+#[derive(db::FromRow)]
+pub(crate) struct ScanToSplit {
+    pub title: String,
+    pub created_by: i64,
+    pub sha256: String,
+    pub channel: Option<String>,
+    pub sent_from: Option<String>,
+    /// How many pages it has, once they are counted.
+    pub pages: Option<i32>,
+    /// It is a PDF that can be split: a signed one would lose its signature,
+    /// and one nobody could check has not shown its pages (D-159, D-193).
+    pub fits: bool,
+}
+
+/// `document`, to split it; none when it does not wait in the Inbox of
+/// `user`, as [`waits_in_inbox`] has it.
+pub(crate) async fn scan_to_split(
+    tx: &mut Transaction<'_>,
+    document: Ulid,
+    (user, reviewer): (i64, bool),
+) -> laravel::Result<Option<ScanToSplit>> {
+    if !waits_in_inbox(tx, document, user, reviewer).await? {
+        return Ok(None);
+    }
+    db::query!(
+        tx,
+        "SELECT d.title, d.created_by, o.sha256, v.channel, v.sent_from, p.pages,
+                o.media_type = 'application/pdf' AND o.digitally_signed IS FALSE AND o.unchecked IS NULL
+                    AND file_is_sound(v.company_id, v.id) AS fits
+         FROM documents d
+         JOIN versions v ON v.company_id = d.company_id AND v.document_id = d.id AND v.number = 1
+         JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
+         LEFT JOIN previews p ON p.company_id = v.company_id AND p.version_id = v.id
+         WHERE d.id = {document}"
+    )
+    .select_one_as::<ScanToSplit>()
+    .await
+}
+
 /// The filed Documents that hold the file of `document`'s newest Version
 /// too, the oldest of each Folder: those whose managers are told (D-056).
 /// Nobody else may be: whoever filed it may not know of them.
@@ -1778,7 +1845,7 @@ pub(crate) async fn to_file(
 }
 
 /// What was taken out of that Inbox and can still be put back, the latest
-/// first.
+/// first: 100 of what is deleted in time, and 100 of the scans that are kept.
 ///
 /// # Errors
 ///
@@ -1790,11 +1857,15 @@ pub(crate) async fn put_aside(
     db::query!(
         tx,
         "SELECT d.id, d.title AS filename, d.put_aside_for AS why, u.name AS by,
-                to_char((d.put_aside_at + interval '30 days') AT TIME ZONE 'Asia/Manila', 'YYYY-MM-DD') AS until
-         FROM documents d JOIN users u ON u.id = d.put_aside_by
-         WHERE d.status = 'inbox' AND d.put_aside_at IS NOT NULL AND (d.created_by = {user} OR {everyone})
-         ORDER BY d.put_aside_at DESC, d.id
-         LIMIT 100"
+                CASE WHEN d.put_aside_for <> 'split'
+                     THEN to_char((d.put_aside_at + interval '30 days') AT TIME ZONE 'Asia/Manila', 'YYYY-MM-DD')
+                END AS until
+         FROM (SELECT *, row_number() OVER (PARTITION BY put_aside_for = 'split' ORDER BY put_aside_at DESC, id) AS nth
+               FROM documents
+               WHERE status = 'inbox' AND put_aside_at IS NOT NULL AND (created_by = {user} OR {everyone})) d
+         JOIN users u ON u.id = d.put_aside_by
+         WHERE d.nth <= 100
+         ORDER BY d.put_aside_at DESC, d.id"
     )
     .select_as::<put_aside::Aside>()
     .await

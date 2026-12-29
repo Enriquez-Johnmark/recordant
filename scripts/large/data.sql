@@ -186,6 +186,10 @@ BEGIN
     SELECT company, version_id, now(), 'SI-' || filename, 1, true,
            '{"page": 1, "columns": ["Qty", "Description", "Amount"], "amounts": 2, "rows": [["1", "Rice", "10.00"], ["2", "Oil", "20.00"], ["3", "Salt", "30.00"]], "off": [], "total": ["Total", "60.00"], "adds_up": true, "more": false}', 'proposed'
     FROM original_files WHERE company_id = company;
+    -- One in fifty was split off a scan that is not there any more (W14.4).
+    INSERT INTO scan_parts (company_id, id, upload_id, scan_sha256, pages, split_by)
+    SELECT u.company_id, u.id, u.id, repeat('c', 64), '1-4,6', u.user_id
+    FROM uploads u WHERE u.company_id = company AND hashtext(u.id) % 50 = 0;
     -- One in twenty was tried with a wrong password (W14.7).
     INSERT INTO unlockings (company_id, version_id, state, reason, asked_by)
     SELECT v.company_id, v.id, 'failed', 'wrong_password', v.created_by

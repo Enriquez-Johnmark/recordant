@@ -19,6 +19,8 @@ export type TrashedItem = {
     retention: StillKept | null;
     /** Where a copy stays, for someone who may delete it. */
     elsewhere: Elsewhere | null;
+    /** The scan it was split off goes with it (W14.4). */
+    scan_goes: boolean;
 };
 
 /** A whole Document by its title, a single Version as "v3 of Lease contract". */

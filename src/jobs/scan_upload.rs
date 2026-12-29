@@ -12,7 +12,8 @@
 //! A file sent as a new Version (W2.13, D-158) goes to its Document instead,
 //! if the person can still add one now that the checks are done. One that we
 //! make of a template (W14.10, D-217) is made here instead of fetched, and is
-//! then checked like any other. One attached
+//! then checked like any other; so is a paper that was split off a scan
+//! (W14.4, D-249). One attached
 //! on a Contact's or a Project's page (W6.4, D-180) is filed at once, if it
 //! still can be, and otherwise waits in the Inbox.
 
@@ -40,6 +41,7 @@ use crate::jobs::{MakePictures, ReadVersion};
 use crate::quarantine::{self, Unchecked};
 use crate::reading;
 use crate::signatures;
+use crate::splitting::{self, Cut};
 use crate::storage::{Folder, Marks, Storage, s3_error};
 use crate::templates;
 use crate::tenancy;
@@ -90,6 +92,17 @@ async fn reject(
             reason,
         },
     )
+    .await
+}
+
+/// The same when there was no file to make it of.
+async fn refuse(company: Ulid, upload: &Upload, why: &str) -> laravel::Result<()> {
+    tenancy::within_for_worker(company, async |tx| {
+        if waits(tx, upload.id).await? {
+            reject(tx, company, upload, None, why).await?;
+        }
+        Ok(())
+    })
     .await
 }
 
@@ -278,21 +291,29 @@ impl ScanUpload {
         let making =
             tenancy::within_for_worker(company, async |tx| templates::making(tx, upload.id).await)
                 .await?;
-        let mut content = if let Some(making) = &making {
+        let cutting =
+            tenancy::within_for_worker(company, async |tx| splitting::cutting(tx, upload.id).await)
+                .await?;
+        let mut content = if let Some(cutting) = &cutting {
+            match splitting::cut(&storage, &tools, cutting, folder.path()).await? {
+                Cut::Made(paper) => {
+                    let size = tokio::fs::metadata(&paper).await?.len();
+                    upload.size_bytes = i64::try_from(size).unwrap_or(i64::MAX);
+                    ByteStream::from_path(paper).await?
+                }
+                Cut::Wait(error) => {
+                    wait(attempt, &error);
+                    return Ok(());
+                }
+                Cut::Refused(why) => return refuse(company, &upload, why).await,
+            }
+        } else if let Some(making) = &making {
             match templates::make(&storage, company, upload.user_id, making, &copy).await? {
                 Ok(made) => {
                     upload.size_bytes = i64::try_from(made.len()).unwrap_or(i64::MAX);
                     ByteStream::from(made)
                 }
-                Err(why) => {
-                    return tenancy::within_for_worker(company, async |tx| {
-                        if waits(tx, upload.id).await? {
-                            reject(tx, company, &upload, None, why).await?;
-                        }
-                        Ok(())
-                    })
-                    .await;
-                }
+                Err(why) => return refuse(company, &upload, why).await,
             }
         } else {
             storage.quarantined(&upload.storage_key).await?
@@ -468,9 +489,16 @@ impl ScanUpload {
                     sha256: &sha256,
                     size,
                     template: making.as_ref().map(|making| making.template_id),
+                    scan: cutting
+                        .as_ref()
+                        .and_then(|paper| Some((paper.scan_id?, paper.pages()))),
                 }
             };
-            activity::record(tx, company, Some(upload.user_id), &event).await?;
+            // A reviewer may have split what someone else sent.
+            let by = cutting
+                .as_ref()
+                .map_or(upload.user_id, |paper| paper.split_by);
+            activity::record(tx, company, Some(by), &event).await?;
             if upload.for_document_id.is_none() {
                 let from = (upload.id, upload.user_id);
                 attaching::file(tx, company, from, document, title, making.as_ref()).await?;

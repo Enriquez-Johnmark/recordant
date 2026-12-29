@@ -20,6 +20,8 @@ use tokio::fs::File;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command};
 
+use crate::splitting::Pages;
+
 #[derive(Clone, Section)]
 pub struct Tools {
     /// What starts the containers: `docker`, or `podman` in production, where
@@ -93,6 +95,9 @@ pub enum Task {
     /// The QR codes and barcodes on pages of a PDF, and the words each page
     /// has of its own with their places: each page a part, as JSON (W14.5).
     PdfCodes { first: u32, last: u32 },
+    /// What each page of a PDF says of where a new paper begins (W14.4), each
+    /// a part: `sheet`, `blank` or `page`.
+    Papers { first: u32, last: u32 },
     /// The QR codes and barcodes on a photo, a JPEG, as one such part.
     PhotoCodes,
     /// A PDF that opens with a password, as one without it (W14.7). Give the
@@ -118,6 +123,7 @@ impl Task {
             | Self::ReadPhoto
             | Self::PdfCodes { .. }
             | Self::PhotoCodes
+            | Self::Papers { .. }
             | Self::UnlockOffice
             | Self::ReadEmail
             | Self::ReadDiagram => &tools.reader_image,
@@ -169,6 +175,7 @@ impl Task {
             Self::Sheets { first, last } => read(&format!("sheets {first} {last}")),
             Self::ReadPhoto => read("picture"),
             Self::PdfCodes { first, last } => read(&format!("codes {first} {last}")),
+            Self::Papers { first, last } => read(&format!("papers {first} {last}")),
             Self::PhotoCodes => read("codes"),
             // It ends with 3 when it made the file and has something to say
             // of the one it was given.
@@ -236,6 +243,27 @@ pub async fn unlock(
 ) -> laravel::Result<Ending> {
     let what = (task.image(tools), task.script());
     run_in((what.0, &what.1), tools, Some(password), file, into).await
+}
+
+/// A PDF of `pages` of the one at `file`, as one part (W14.4). They are copied
+/// as they are, and nothing else of the file comes along. Made again, it is
+/// the same to the last byte.
+///
+/// # Errors
+///
+/// As [`run`].
+pub async fn cut(
+    tools: &Tools,
+    pages: &Pages,
+    file: &Path,
+    into: &Path,
+) -> laravel::Result<Ending> {
+    let script = format!(
+        "qpdf --empty --deterministic-id --pages /in/file {} -- /tmp/out/1; code=$?
+         [ $code = 0 ] || [ $code = 3 ]",
+        pages.written()
+    );
+    run_in((&tools.image, &script), tools, None, file, into).await
 }
 
 /// [`run`] with any script, for the tests of the container itself.

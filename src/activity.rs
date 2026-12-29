@@ -151,6 +151,9 @@ pub enum Event<'a> {
         size: i64,
         /// The template we made the file of (W14.10, D-217).
         template: Option<Ulid>,
+        /// The scan it was split off, and which of its pages it is (W14.4,
+        /// D-249).
+        scan: Option<(Ulid, &'a str)>,
     },
     /// A clean upload became a new Version of a filed Document (W2.13,
     /// D-158).
@@ -212,6 +215,12 @@ pub enum Event<'a> {
         document: Ulid,
         why: PutAsideFor,
     },
+    /// A scan in the Inbox was split into the papers in it, each some of its
+    /// pages, and kept (W14.4, D-249).
+    ScanSplit {
+        document: Ulid,
+        parts: &'a [String],
+    },
     /// It was put back in the Inbox.
     InboxItemPutBack {
         document: Ulid,
@@ -219,8 +228,16 @@ pub enum Event<'a> {
     /// It was out of the Inbox for 30 days and is deleted for good.
     InboxItemDeleted {
         document: Ulid,
-        title: &'a str,
+        title: Option<&'a str>,
         /// Who had sent it, who may still read this.
+        sent_by: Option<i64>,
+        files: &'a [DeletedVersion],
+    },
+    /// A scan that was split is deleted for good, as one of its papers is.
+    /// After an erasure its name is not kept.
+    SplitScanDeleted {
+        document: Ulid,
+        title: Option<&'a str>,
         sent_by: Option<i64>,
         files: &'a [DeletedVersion],
     },
@@ -1075,10 +1092,15 @@ impl Event<'_> {
                 sha256,
                 size,
                 template,
+                scan,
             } => ("document.uploaded", "document", Some(*document), {
                 let mut kept = json!({ "upload": upload, "filename": filename, "sha256": sha256, "size": size });
                 if let Some(template) = template {
                     kept["other_id"] = json!(template);
+                }
+                if let Some((scan, pages)) = scan {
+                    kept["scan_id"] = json!(scan);
+                    kept["pages"] = json!(pages);
                 }
                 kept
             }),
@@ -1162,6 +1184,23 @@ impl Event<'_> {
                 "document",
                 Some(*document),
                 json!({ "why": why.name() }),
+            ),
+            Self::ScanSplit { document, parts } => (
+                "document.split",
+                "document",
+                Some(*document),
+                json!({ "parts": parts }),
+            ),
+            Self::SplitScanDeleted {
+                document,
+                title,
+                sent_by,
+                files,
+            } => (
+                "document.inbox_deleted",
+                "document",
+                Some(*document),
+                json!({ "title": title, "sent_by": sent_by, "versions": files, "why": "split" }),
             ),
             Self::InboxItemPutBack { document } => {
                 ("document.put_back", "document", Some(*document), json!({}))

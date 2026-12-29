@@ -756,6 +756,8 @@ pub struct Row {
     /// that came before that was kept. Someone with View is told neither
     /// this nor who added it.
     pub capture: Option<Capture>,
+    /// Which pages of a scan it is, when it was split off one (W14.4, D-249).
+    pub of_scan: Option<String>,
     /// The number of the Official it was added against (D-150).
     pub based_on: Option<i32>,
     /// A Draft added against another Official than the one there is now, or
@@ -871,6 +873,7 @@ struct SeenRow {
     sha256: String,
     channel: Option<String>,
     sent_from: Option<String>,
+    of_scan: Option<String>,
 }
 
 type About = (HowRead, Option<Copy>, Option<Unlocked>, Option<Preview>);
@@ -1001,6 +1004,7 @@ pub(crate) async fn all_of(
             },
             added_at: row.added_at,
             capture: Capture::from_stored(row.channel, row.sent_from),
+            of_scan: row.of_scan,
             added_by: Who::new(row.created_by, row.added_by),
             based_on: row.based_on,
             signature: row.signature,
@@ -1032,7 +1036,11 @@ async fn seen(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<Vec<S
                  FROM fixity_checks f
                  WHERE f.company_id = v.company_id AND f.version_id = v.id) AS checked_at,
                 file_is_sound(v.company_id, v.id) AS sound,
-                s.unapproved AND s.state = 'official' AS unapproved, v.channel, v.sent_from
+                s.unapproved AND s.state = 'official' AS unapproved, v.channel, v.sent_from,
+                (SELECT p.pages FROM uploads pu
+                 JOIN scan_parts p ON p.company_id = pu.company_id AND p.upload_id = pu.id
+                 WHERE pu.company_id = v.company_id AND pu.document_id = v.document_id
+                   AND pu.for_document_id IS NULL AND v.number = 1) AS of_scan
          FROM versions v
          JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
          JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id

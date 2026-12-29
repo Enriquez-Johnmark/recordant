@@ -314,6 +314,7 @@ async fn each_person_sees_only_what_their_role_and_documents_allow(
                 sha256: "ab",
                 size: 1,
                 template: None,
+                scan: None,
             };
             activity::record(tx, luzon, Some(by), &uploaded).await?;
         }

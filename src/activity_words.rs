@@ -28,6 +28,7 @@ use crate::relations::Relation;
 use crate::retention::CountFrom;
 use crate::sharing::By;
 use crate::single_sign_on::Provider;
+use crate::splitting::Pages;
 use crate::trash::Category;
 use crate::{contacts, projects, tin};
 
@@ -65,6 +66,7 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("document.moved", Kind::Documents),
     ("upload.cleared", Kind::Documents),
     ("document.put_aside", Kind::Documents),
+    ("document.split", Kind::Documents),
     ("document.put_back", Kind::Documents),
     ("document.inbox_deleted", Kind::Documents),
     ("document.same_file_filed", Kind::Documents),
@@ -553,6 +555,9 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
         }
         "document.uploaded" => {
             let file = text(&values["filename"]).unwrap_or("the file");
+            if let Some(pages) = text(&values["pages"]).and_then(Pages::read) {
+                return Said::did(format!("split {file} off a scan: {}", pages.said()));
+            }
             Said::did(match (&values["other_id"], entry.related) {
                 (Value::Null, _) => format!("uploaded {file}"),
                 (_, Some(template)) => format!("made {file} from the template “{template}”"),
@@ -582,13 +587,24 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
             Some("not_needed") => "took it out of the Inbox, as it is not needed",
             _ => "took it out of the Inbox, as the same file was in Recordant already",
         }),
+        "document.split" => Said::did(format!(
+            "split it into {} Documents. The scan is kept",
+            values["parts"].as_array().map_or(0, Vec::len)
+        )),
         "document.put_back" => Said::did("put it back in the Inbox"),
         "document.inbox_deleted" => Said {
             by_someone: false,
-            ..Said::did(format!(
-                "{} was deleted for good, 30 days after it was taken out of the Inbox",
-                text(&values["title"]).unwrap_or("A file")
-            ))
+            ..Said::did(if text(&values["why"]) == Some("split") {
+                format!(
+                    "{}, which had been split, was deleted for good",
+                    text(&values["title"]).unwrap_or("A scan")
+                )
+            } else {
+                format!(
+                    "{} was deleted for good, 30 days after it was taken out of the Inbox",
+                    text(&values["title"]).unwrap_or("A file")
+                )
+            })
         },
         "document.same_file_filed" => Said::did(match entry.related {
             Some(other) => format!("filed the same file again, in “{other}”"),

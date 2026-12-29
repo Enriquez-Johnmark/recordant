@@ -15,6 +15,8 @@ use crate::{access, tenancy};
 pub enum PutAsideFor {
     SameFile,
     NotNeeded,
+    /// It was split into the papers in it, and is kept (W14.4, D-249).
+    Split,
 }
 
 impl PutAsideFor {
@@ -24,6 +26,7 @@ impl PutAsideFor {
         match self {
             Self::SameFile => "same_file",
             Self::NotNeeded => "not_needed",
+            Self::Split => "split",
         }
     }
 }
@@ -37,8 +40,9 @@ pub struct Aside {
     /// [`PutAsideFor::name`].
     pub why: String,
     pub by: String,
-    /// The day it is deleted from, in Manila (`2027-01-28`).
-    pub until: String,
+    /// The day it is deleted from, in Manila (`2027-01-28`); none for a scan
+    /// that was split, which is kept.
+    pub until: Option<String>,
 }
 
 /// Take `item` out of the Inbox, as it is not needed. Someone reads the
@@ -84,6 +88,10 @@ pub(crate) async fn put_aside(
     )
     .update()
     .await?;
+    if why == PutAsideFor::Split {
+        // Its own entry says it.
+        return Ok(());
+    }
     let event = Event::InboxItemPutAside {
         document: item,
         why,
@@ -116,6 +124,14 @@ pub async fn put_back(
         if back == 0 {
             laravel::abort!(404)
         }
+        // The papers of one that was split stay as they are. It is not theirs
+        // any more: it is filed, split again or deleted without them.
+        db::query!(
+            tx,
+            "UPDATE scan_parts SET scan_id = NULL WHERE scan_id = {item}"
+        )
+        .update()
+        .await?;
         let event = Event::InboxItemPutBack { document: item };
         activity::record(tx, company, Some(actor), &event).await
     })

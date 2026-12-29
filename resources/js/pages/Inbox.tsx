@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { FilingPanel } from '@/components/filing-panel';
 import { HeldFiles } from '@/components/held-files';
 import { Badge } from '@/components/ui/badge';
+import { SplitScan } from '@/components/split-scan';
 import { TakenOut } from '@/components/taken-out';
 import { Button } from '@/components/ui/button';
 import { UploadButton } from '@/components/upload-button';
@@ -68,6 +69,9 @@ export default function Inbox({ items, held, waiting, ready, aside, selected, ch
     const wide = useWide();
     const [asked, setAsked] = useState(false);
     const shown = wide || asked;
+    // The scan whose split is being checked, in place of its form (W14.4).
+    const [split, setSplit] = useState<string | null>(null);
+    const splitting = current?.can_split === true && split === current.id;
 
     useEffect(() => {
         if (flash?.toast) toast.success(flash.toast);
@@ -140,7 +144,9 @@ export default function Inbox({ items, held, waiting, ready, aside, selected, ch
                     </div>
                 </section>
                 <section className={cn('min-w-0 flex-1 flex-col bg-background lg:flex', alone ? 'flex' : 'hidden')}>
-                    {current ? (
+                    {current && splitting ? (
+                        <SplitScan key={current.id} item={current} onClose={() => closeSplit(setSplit)} />
+                    ) : current ? (
                         <>
                             <div className="flex items-center justify-between gap-3 border-b px-4 py-2 xl:hidden">
                                 <Link href="/inbox" className="inline-flex min-h-9 items-center gap-1.5 text-sm text-primary underline underline-offset-4 lg:hidden"><ArrowLeft className="size-4" aria-hidden /> Inbox</Link>
@@ -154,7 +160,7 @@ export default function Inbox({ items, held, waiting, ready, aside, selected, ch
                                     </div>
                                 )}
                                 <div className="min-h-0 min-w-0 flex-1 xl:w-100 xl:flex-none 2xl:w-md">
-                                    <FilingPanel key={current.id} item={current} types={document_types} linkTypes={link_types} folders={folders} suggested={suggested_folders} />
+                                    <FilingPanel key={current.id} item={current} types={document_types} linkTypes={link_types} folders={folders} suggested={suggested_folders} onSplit={() => setSplit(current.id)} />
                                 </div>
                             </div>
                         </>
@@ -167,6 +173,12 @@ export default function Inbox({ items, held, waiting, ready, aside, selected, ch
             </div>
         </CompanyLayout>
     );
+}
+
+/** The keyboard goes back to the button that opened it. */
+function closeSplit(setSplit: (to: null) => void): void {
+    setSplit(null);
+    requestAnimationFrame(() => document.getElementById('split-scan')?.focus());
 }
 
 const WIDE = '(min-width: 80rem)';

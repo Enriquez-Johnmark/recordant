@@ -31,6 +31,7 @@ use crate::links::{self, Chosen, To};
 use crate::models::User;
 use crate::previews::{self, Preview};
 use crate::sensitivity::{self, Sensitivity};
+use crate::splitting;
 use crate::storage::Storage;
 use crate::versions::{self, Labels};
 use crate::{document_types, merges, put_aside, reading, requests, serving, tenancy};
@@ -95,6 +96,8 @@ struct Shown {
     found: ForFiling,
     /// What is shown of it, so that nobody files blind (W3.7).
     preview: Option<Preview>,
+    /// It can be split into several Documents (W14.4).
+    can_split: bool,
 }
 
 #[laravel::query]
@@ -338,6 +341,7 @@ pub async fn show(
     let items: Vec<Shown> = items
         .into_iter()
         .map(|item| Shown {
+            can_split: false,
             copies: item
                 .document_id
                 .and_then(|id| same.remove(&id))
@@ -348,6 +352,10 @@ pub async fn show(
                 .unwrap_or_default(),
             preview: item.version_id.and_then(|id| shown.remove(&id)),
             item,
+        })
+        .map(|item| Shown {
+            can_split: can_split(&item),
+            ..item
         })
         .collect();
 
@@ -466,6 +474,42 @@ pub async fn page(
     let origin = Origin::of(&request);
     let page = serving::inbox_page(&storage, access.company, who, item, page, &origin).await?;
     Ok(super::versions::shown(page))
+}
+
+/// Whether [`splitting::split`] takes it, as far as the page can say.
+fn can_split(shown: &Shown) -> bool {
+    let item = &shown.item;
+    let pages = shown.preview.as_ref().map_or(0, |preview| preview.pages);
+    item.mime_type == "application/pdf"
+        && item.signature.is_none()
+        && item.unchecked.is_none()
+        && (2..=splitting::MOST_PAGES.cast_signed()).contains(&pages)
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct SplitScan {
+    /// The pages of each Document, as `1-4,6`.
+    #[validate(required, max_items(100), each(max_length(800)))]
+    parts: Vec<String>,
+}
+
+/// Split a scan that holds several papers (W14.4, D-249).
+pub async fn split(
+    user: Authenticated<User>,
+    session: Session,
+    Params(item): Params<Ulid>,
+    Valid(form): Valid<SplitScan>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let reviewer = access.abilities.has(Ability::InboxReview);
+    splitting::split(access.company, user.id, reviewer, item, &form.parts).await?;
+    let made = form.parts.len();
+    inertia::flash(
+        "toast",
+        format!("Split into {made}. Each one is here once it is checked."),
+    )?;
+    on_to_the_next(access.company, user.id, reviewer).await
 }
 
 /// D-112: carry on with the next ready item.

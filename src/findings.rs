@@ -23,7 +23,7 @@ use crate::csv;
 use crate::reading::{self, How, OnPage};
 use crate::storage::Storage;
 use crate::tools::Tools;
-use crate::{serving, tenancy};
+use crate::{serving, splitting, tenancy};
 use lines::Lines;
 
 /// How many pages of a file are looked at, from the first: a receipt, an
@@ -63,7 +63,16 @@ pub async fn look(
     let of = (company, version);
     let pages = reading::on_pages(tools, of, work.how(), &file, folder.path(), many).await?;
     let more = i64::from(work.pages) > i64::from(many);
-    let found = tokio::task::spawn_blocking(move || found(pages, more)).await?;
+    let mut found = tokio::task::spawn_blocking(move || found(pages, more)).await?;
+    // Whether a scan in the Inbox holds several papers (W14.4).
+    let all = u32::try_from(work.pages)?;
+    let splits = tenancy::within_for_worker(company, async |tx| {
+        access::may_hold_several(tx, version).await
+    })
+    .await?;
+    if splits && (2..=splitting::MOST_PAGES).contains(&all) {
+        found.papers = splitting::look(tools, &file, folder.path(), all).await?;
+    }
     keep(of, work.read_at, &found).await
 }
 
@@ -72,6 +81,8 @@ pub async fn look(
 struct Found {
     reference: Option<Reference>,
     lines: Option<Lines>,
+    /// What `splitting::look` says of its pages.
+    papers: Option<String>,
 }
 
 fn found(pages: Vec<OnPage>, more: bool) -> Found {
@@ -87,6 +98,7 @@ fn found(pages: Vec<OnPage>, more: bool) -> Found {
     Found {
         reference,
         lines: lines::find(&places, more),
+        papers: None,
     }
 }
 
@@ -101,19 +113,21 @@ async fn keep(
     let number = reference.map(|found| found.number.as_str());
     let page = reference.map(|found| found.page);
     let square = reference.map(|found| found.square);
+    let papers = found.papers.as_deref();
     let lines = found.lines.as_ref().map(serde_json::to_string);
     // PostgreSQL has no place for a NUL character.
     let lines = lines.transpose()?.map(|lines| lines.replace("\\u0000", ""));
     tenancy::within_for_worker(company, async |tx| {
         db::query!(
             tx,
-            "INSERT INTO version_findings AS f (company_id, version_id, text_of, reference, reference_page, reference_square, lines, lines_state)
-             SELECT company_id, id, 'epoch'::timestamptz + {read_at} * interval '1 microsecond', {number}, {page}, {square},
+            "INSERT INTO version_findings AS f (company_id, version_id, text_of, reference, reference_page, reference_square, papers, lines, lines_state)
+             SELECT company_id, id, 'epoch'::timestamptz + {read_at} * interval '1 microsecond', {number}, {page}, {square}, {papers},
                     {lines}::text::jsonb, CASE WHEN {lines}::text IS NOT NULL THEN 'proposed' END
              FROM versions WHERE id = {version}
              ON CONFLICT (company_id, version_id) DO UPDATE
              SET text_of = excluded.text_of, reference = excluded.reference,
                  reference_page = excluded.reference_page, reference_square = excluded.reference_square,
+                 papers = excluded.papers,
                  (lines, lines_state, decided_by, decided_at) = (
                      SELECT CASE WHEN stays THEN f.lines ELSE excluded.lines END,
                             CASE WHEN stays THEN f.lines_state ELSE excluded.lines_state END,
@@ -142,6 +156,9 @@ pub(crate) struct ForFiling {
     pub reference: Option<Reference>,
     /// It is still to be looked at, in a moment.
     pub coming: bool,
+    /// The papers it looks like it holds, each as `1-4`; none for one paper
+    /// (W14.4).
+    pub papers: Vec<String>,
 }
 
 #[derive(db::FromRow)]
@@ -151,6 +168,7 @@ struct ForFilingRow {
     reference: Option<String>,
     reference_page: Option<i32>,
     reference_square: Option<bool>,
+    papers: Option<String>,
     waits: bool,
 }
 
@@ -167,7 +185,7 @@ pub(crate) async fn of_items(
     let versions = json!(versions);
     let rows = db::query!(
         tx,
-        "SELECT v.id AS version_id, o.media_type, f.reference, f.reference_page, f.reference_square,
+        "SELECT v.id AS version_id, o.media_type, f.reference, f.reference_page, f.reference_square, f.papers,
                 f.version_id IS NULL AND o.unchecked IS NULL AND v.created_at > now() - interval '10 minutes' AS waits
          FROM versions v
          JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
@@ -181,7 +199,14 @@ pub(crate) async fn of_items(
         .map(|row| {
             let reference = reference(row.reference, row.reference_page, row.reference_square);
             let coming = row.waits && looked_at(&row.media_type).is_some();
-            (row.version_id, ForFiling { reference, coming })
+            let papers = splitting::proposed(row.papers.as_deref().unwrap_or_default());
+            let papers = papers.iter().map(splitting::Pages::written).collect();
+            let found = ForFiling {
+                reference,
+                coming,
+                papers,
+            };
+            (row.version_id, found)
         })
         .collect())
 }

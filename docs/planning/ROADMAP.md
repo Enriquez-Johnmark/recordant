@@ -400,7 +400,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W14.1](#w141--ai-foundation-claude-api-opt-in-metering-and-cost-cap) | AI foundation: Claude API, opt-in, metering and cost cap | D-131 | W7.1, CT-15, PD-06 | Pending |
 | [W14.2](#w142--ai-field-extraction) | AI field extraction | F14.1 | W14.1, W2.5 | Pending |
 | [W14.3](#w143--auto-suggest-filing) | Auto-suggest filing | F14.2 | W14.1, W6.3 | Pending |
-| [W14.4](#w144--auto-split-scans) | Auto-split scans | F14.3 | W3.7 | Pending |
+| [W14.4](#w144--auto-split-scans) | Auto-split scans | F14.3 | W3.7 | Done (2026-12-30) |
 | [W14.5](#w145--barcodes-qr-codes-and-table-extraction) | Barcodes, QR codes and table extraction | F14.4, F14.5 | W4.1 | Done (2026-12-27) |
 | [W14.6](#w146--more-reading-engines) | More reading engines | F14.6 | W4.8 | Pending |
 | [W14.7](#w147--unlock-encrypted-files) | Unlock encrypted files | F14.7 | W3.3 | Done |
@@ -2345,14 +2345,16 @@ Goal: AI help that stays opt-in and reviewed, Recordant Memory, and signing. All
 
 #### W14.4 — Auto-split scans
 
-**Status:** Pending · **Features:** F14.3 · **Decisions:** New · **Depends on:** W3.7
+**Status:** Done 2026-12-30, before its stage (D-249) · **Features:** F14.3 · **Decisions:** D-249 · **Depends on:** W3.7
 
 **Scope:** splits one batch scan into Documents at blank pages or separator sheets; the user checks the split in the Inbox before filing.
 
 **Acceptance criteria**
-- [ ] A 20-page batch with 4 separator sheets becomes 5 Inbox items, with the original batch kept.
+- [x] A 20-page batch with 4 separator sheets becomes 5 Inbox items, with the original batch kept. (`a_batch_of_twenty_pages_becomes_five_items_and_is_kept`, `the_scan_is_kept_until_one_of_its_papers_is_deleted`, `tests/browser/splitting-flow.cjs`)
 
-**Tests:** pipeline tests.
+**Built:** `src/splitting.rs`: what the worker finds of sheets and empty sides, the proposal, and the papers, each made of the scan's own pages and checked as any other file; the separator sheet, to download from the scanner guide; the screen for checking a split; the scan's own way out, with a paper that is deleted for good (migration 0106).
+
+**Tests:** `tests/splitting.rs`, `src/splitting.rs`; `resources/js/lib/splitting.test.ts`; `tests/browser/splitting-flow.cjs`; a scan split, filed and taken out at once in `scripts/large/at-once.cjs`.
 
 #### W14.5 — Barcodes, QR codes and table extraction
 

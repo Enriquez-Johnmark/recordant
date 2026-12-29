@@ -557,6 +557,7 @@ async fn a_versions_erasure_blanks_only_its_own_entries(app: Application) -> lar
                 sha256: &sha,
                 size: 10,
                 template: None,
+                scan: None,
             };
             activity::record(tx, a, Some(maria.id), &event).await?;
         }

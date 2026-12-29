@@ -222,6 +222,14 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             sha256: DETAIL,
             size: 1,
             template: Some(document),
+            scan: Some((document, "1-4")),
+        },
+        // Its name is that of the file someone sent (W14.4).
+        Event::SplitScanDeleted {
+            document,
+            title: Some(FILENAME),
+            sent_by: None,
+            files: &[],
         },
         Event::VersionAdded {
             version: document,
@@ -437,7 +445,7 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
         Event::InboxItemPutBack { document },
         Event::InboxItemDeleted {
             document,
-            title: TITLE,
+            title: Some(TITLE),
             sent_by: Some(rosa.id),
             files: std::slice::from_ref(&deleted),
         },

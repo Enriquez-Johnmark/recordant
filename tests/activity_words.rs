@@ -1641,6 +1641,22 @@ fn a_related_document_reads_from_its_own_side() {
             Value::Null,
             "A file was deleted for good, 30 days after it was taken out of the Inbox",
         ),
+        // A scan with several papers (W14.4).
+        (
+            "document.split",
+            json!({ "parts": ["1-4", "6-8", "10"] }),
+            "split it into 3 Documents. The scan is kept",
+        ),
+        (
+            "document.inbox_deleted",
+            json!({ "title": "Monday.pdf", "why": "split" }),
+            "Monday.pdf, which had been split, was deleted for good",
+        ),
+        (
+            "document.inbox_deleted",
+            json!({ "title": null, "why": "split" }),
+            "A scan, which had been split, was deleted for good",
+        ),
         (
             "upload.cleared",
             json!({ "filename": "Invoice.pdf" }),

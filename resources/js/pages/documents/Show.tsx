@@ -31,6 +31,7 @@ import { VersionPreview } from '@/components/version-preview';
 import { type Everyone, EveryoneList, WhyCanIOpen } from '@/components/who-can-open';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { captureSaid } from '@/lib/captures';
+import { pagesSaid, readPages } from '@/lib/splitting';
 import type { Comments } from '@/lib/comments';
 import {
     type ActivityPanel,
@@ -355,7 +356,7 @@ function VersionItem({ document, version, official, shown, onShow, children }: {
             {base && version.out_of_date && (
                 <p className="mt-1 flex items-start gap-1.5 text-sm text-warn"><TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />{base}</p>
             )}
-            <p className="mt-1 text-sm text-muted-foreground">Added by {whoName(version.added_by)}, {formatDate(version.added_at)}{version.capture && `. ${captureSaid(version.capture)}.`}</p>
+            <p className="mt-1 text-sm text-muted-foreground">Added by {whoName(version.added_by)}, {formatDate(version.added_at)}{version.capture && `. ${captureSaid(version.capture)}.`}{version.of_scan && `${version.capture ? '' : '.'} It was split off a scan: ${pagesSaid(readPages(version.of_scan))}.`}</p>
             {version.same_as !== null && <p className="mt-1 text-sm text-muted-foreground">The same file as v{version.same_as}</p>}
             <SignatureNote signature={version.signature} />
             {marked && (

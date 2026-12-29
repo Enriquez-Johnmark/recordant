@@ -62,13 +62,20 @@ export type InboxItem = {
     /** How many more there are than `same` lists. */
     same_more: number;
     /** The number in a code on it (W14.5), and whether it is still to be looked for. */
-    found: { reference: FoundReference | null; coming: boolean };
+    found: {
+        reference: FoundReference | null;
+        coming: boolean;
+        /** The papers a scan looks like it holds, each as `1-4` (W14.4). */
+        papers: string[];
+    };
     /** What is shown of it (W3.7); none before its turn. */
     preview: Preview | null;
+    /** It can be split into several Documents (W14.4). */
+    can_split: boolean;
 };
 
-/** One taken out of the Inbox, which can be put back until the day it is deleted (W3.7). */
-export type AsideItem = { id: string; filename: string; why: 'same_file' | 'not_needed'; by: string; until: string };
+/** One taken out of the Inbox, which can be put back until the day it is deleted (W3.7); a scan that was split is kept. */
+export type AsideItem = { id: string; filename: string; why: 'same_file' | 'not_needed' | 'split'; by: string; until: string | null };
 
 /** Why a file could not be checked completely (W3.3, D-193); null for one that was. */
 export type Unchecked = 'password' | 'unfinished' | null;

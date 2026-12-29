@@ -7,7 +7,7 @@
 // page says the same whether Trash is empty or holds only what the person
 // may not see (D-056). Items are moved here from the Document page (W2.13).
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { CalendarClock, CircleCheck, Copy, SearchIcon } from 'lucide-react';
+import { CalendarClock, CircleCheck, Copy, Scissors, SearchIcon } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { FieldError } from '@/components/field-error';
 import { useProjectWord } from '@/components/project-parts';
@@ -217,6 +217,9 @@ function DeleteDialog({ item, open, onOpenChange }: { item: TrashedItem; open: b
                         )}
                         {item.elsewhere && (
                             <p className="flex items-start gap-2 rounded-md bg-warn-soft px-3 py-2 text-sm break-words"><Copy className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden /><span className="min-w-0">{elsewhereLine(item.elsewhere)}</span></p>
+                        )}
+                        {item.scan_goes && (
+                            <p className="flex items-start gap-2 rounded-md bg-warn-soft px-3 py-2 text-sm"><Scissors className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />This was split off a scan. The scan has the same pages, so it is deleted too.</p>
                         )}
 
                         <fieldset aria-describedby={form.errors.category ? `${id}-category-error` : undefined}>

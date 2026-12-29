@@ -907,7 +907,10 @@ async fn the_inbox_has_the_number_of_each_item(app: Application) -> laravel::Res
             .expect("the item")["found"]
             .clone()
     };
-    assert_eq!(item().await, json!({ "reference": null, "coming": true }));
+    assert_eq!(
+        item().await,
+        json!({ "reference": null, "coming": true, "papers": [] })
+    );
     // Nobody looks at one that opens only with a password.
     let opens = async |with: &str| {
         by_hand(&format!(
@@ -916,19 +919,25 @@ async fn the_inbox_has_the_number_of_each_item(app: Application) -> laravel::Res
         .await
     };
     opens("'password'").await?;
-    assert_eq!(item().await, json!({ "reference": null, "coming": false }));
+    assert_eq!(
+        item().await,
+        json!({ "reference": null, "coming": false, "papers": [] })
+    );
     opens("NULL").await?;
     // One that nobody looked at in all this time is not waited for.
     by_hand(&format!(
         "UPDATE versions SET created_at = now() - interval '11 minutes' WHERE id = '{version}'"
     ))
     .await?;
-    assert_eq!(item().await, json!({ "reference": null, "coming": false }));
+    assert_eq!(
+        item().await,
+        json!({ "reference": null, "coming": false, "papers": [] })
+    );
     found(a, version, Some("OR-1"), Some(&lines())).await?;
     let number = json!({ "number": "OR-1", "page": 1, "square": true });
     assert_eq!(
         item().await,
-        json!({ "reference": number, "coming": false })
+        json!({ "reference": number, "coming": false, "papers": [] })
     );
     Ok(())
 }

@@ -598,8 +598,15 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
             "reference",
             "reference_page",
             "reference_square",
+            "papers",
             "lines_state",
         ],
+    ),
+    // Who split a scan and when is in the Activity log (W14.4, D-249); a
+    // paper of it is found by its Version.
+    (
+        "scan_parts",
+        &["id", "upload_id", "split_by", "created_at", "deleted"],
     ),
     // The words of what is in the export already, for search (D-204).
     ("documents", &["words"]),
@@ -682,6 +689,7 @@ const NAMED: &[(&str, &str, &str, &str)] = &[
     ("original_files", "version_id", "versions", "id"),
     ("version_states", "version_id", "versions", "id"),
     ("unlockings", "version_id", "versions", "id"),
+    ("scan_parts", "pages", "versions", "scan_pages"),
     ("version_findings", "lines", "line_items", "cell"),
     (
         "version_findings",
@@ -700,7 +708,7 @@ const NAMED: &[(&str, &str, &str, &str)] = &[
 fn list_of(table: &str) -> &str {
     match table {
         "memberships" => "people",
-        "original_files" | "version_states" | "unlockings" => "versions",
+        "original_files" | "version_states" | "unlockings" | "scan_parts" => "versions",
         "version_findings" => "line_items",
         "activity_log" | "activity_chain" | "activity_payloads" => "activity",
         other => other,

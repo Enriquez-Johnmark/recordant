@@ -398,6 +398,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // Whose a saved filter is never changes: it moves through the columns
         // below (W2.12, D-160).
         ("saved_filters", "DELETE,INSERT,SELECT"),
+        // Which pages of a scan each is stays as it was (W14.4, D-249).
+        ("scan_parts", "INSERT,SELECT"),
         // What the worker last heard from the virus scanner (W3.3).
         ("scanner_reports", "SELECT"),
         // Asked for by the app, made by the worker (W9.5, D-213).
@@ -521,6 +523,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge reminders: DELETE,SELECT".to_owned(),
         "recordant_purge roles: DELETE,SELECT".to_owned(),
         "recordant_purge saved_filters: DELETE,SELECT".to_owned(),
+        "recordant_purge scan_parts: DELETE,SELECT".to_owned(),
         "recordant_purge search_counts: DELETE,SELECT".to_owned(),
         "recordant_purge searchable_copies: SELECT".to_owned(),
         "recordant_purge security_copies_due: SELECT".to_owned(),
@@ -572,6 +575,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // The file that is read of a Version (W14.7), under the worker's own
         // rights and rows.
         "recordant_worker readable_files: SELECT".to_owned(),
+        "recordant_worker scan_parts: SELECT".to_owned(),
         "recordant_worker scanner_reports: SELECT".to_owned(),
         "recordant_worker searchable_copies: SELECT".to_owned(),
         "recordant_worker server_reports: INSERT,SELECT".to_owned(),
@@ -696,6 +700,18 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     assert_eq!(
         import_columns,
         ["import_files.upload_id", "imports.ended_at"]
+    );
+
+    // Which pages of which file a paper is stays as it was given; the scan is
+    // let go when it is put back (W14.4, D-249).
+    let part_columns = strings(
+        "SELECT grantee || ' ' || column_name AS v FROM information_schema.column_privileges
+         WHERE grantee IN ('recordant_app', 'recordant_worker', 'recordant_purge') AND table_name = 'scan_parts' AND privilege_type = 'UPDATE' ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(
+        part_columns,
+        ["recordant_app scan_id", "recordant_purge deleted"]
     );
 
     // What a Fact says is given once; only how it was closed comes later
@@ -1502,7 +1518,7 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "support_accesses SELECT: company_id,downloads,ends_at,id,staff_id,state",
             "unlockings UPDATE: reason,sealed,state,told_at,virus",
             "uploads UPDATE: accepted_by,cleared_at,document_id,held_for,reject_reason,released_at,sha256,size_bytes,status,updated_at,virus",
-            "version_findings UPDATE: decided_at,decided_by,lines,lines_state,reference,reference_page,reference_square,text_of",
+            "version_findings UPDATE: decided_at,decided_by,lines,lines_state,papers,reference,reference_page,reference_square,text_of",
             "version_states UPDATE: changed_at,state",
             "version_texts UPDATE: asked_at,pages,pages_done,reason,state,updated_at",
             // It writes down what software is to be told, and never where or

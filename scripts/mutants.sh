@@ -44,7 +44,8 @@ quarantine    | quarantine
 alerts        | servers quarantine fixity digests security_copy restore leaving imports support_access
 duplicates    | duplicates same_file permanent_delete
 captures      | inbox_items templates imports api
-put_aside     | inbox_items same_file
+put_aside     | inbox_items same_file splitting
+splitting     | splitting
 fixity        | fixity
 jobs/check_files | fixity
 reading       | reading reading_queue

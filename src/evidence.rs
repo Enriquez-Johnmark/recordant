@@ -30,6 +30,7 @@ use crate::details::{self, Details, Paper, PaperOriginal};
 use crate::export::safe_name;
 use crate::reentry::Reentered;
 use crate::serving::{self, NOT_AS_STORED, NOT_NOW};
+use crate::splitting::Pages;
 use crate::storage::Storage;
 use crate::unlocking::{self, INFECTED};
 use crate::zip::Zip;
@@ -63,6 +64,8 @@ struct Facts {
     added_by: Option<i64>,
     channel: Option<String>,
     sent_from: Option<String>,
+    of_scan: Option<String>,
+    scan_sha256: Option<String>,
     /// In UTC (`2026-12-22T09:00:00Z`).
     added_at: String,
     sound: bool,
@@ -239,7 +242,7 @@ async fn facts(
         tx,
         "SELECT c.name AS company, s.state,
                 o.storage_key, o.sha256, o.filename, o.media_type, o.size_bytes, o.digitally_signed, o.signature_state, o.unchecked,
-                v.created_by AS added_by, v.channel, v.sent_from,
+                v.created_by AS added_by, v.channel, v.sent_from, sp.pages AS of_scan, sp.scan_sha256,
                 to_char(v.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS added_at,
                 file_is_sound(v.company_id, v.id) AS sound,
                 EXISTS (SELECT 1 FROM derived_files d
@@ -248,6 +251,9 @@ async fn facts(
          JOIN companies c ON c.id = v.company_id
          JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id
          JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
+         LEFT JOIN uploads pu ON pu.company_id = v.company_id AND pu.document_id = v.document_id
+                 AND pu.for_document_id IS NULL AND v.number = 1
+         LEFT JOIN scan_parts sp ON sp.company_id = pu.company_id AND sp.upload_id = pu.id
          WHERE v.document_id = {document} AND v.number = {number} AND s.trashed_at IS NULL"
     )
     .select_one_as::<Facts>()
@@ -321,7 +327,8 @@ async fn texts(
         added = added,
         by = by,
         arrived = Capture::from_stored(facts.channel.clone(), facts.sent_from.clone())
-            .map_or_else(|| "not recorded".to_owned(), |capture| capture.said()),
+            .map_or_else(|| "not recorded".to_owned(), |capture| capture.said())
+            + &of_scan(facts),
         signature = match facts.digitally_signed {
             Some(true) => match facts.signature_state.as_deref() {
                 Some("intact") => {
@@ -518,6 +525,20 @@ fn rtf(text: &str) -> String {
     }
     out.push('}');
     out
+}
+
+/// Which pages of which scan the file is, when it was split off one (W14.4,
+/// D-249).
+fn of_scan(facts: &Facts) -> String {
+    let pages = facts.of_scan.as_deref().and_then(Pages::read);
+    pages
+        .zip(facts.scan_sha256.as_deref())
+        .map_or_else(String::new, |(pages, sha256)| {
+            format!(
+                ",\n                    in a scan that Recordant split: this file is a copy of\n                    {} of it. SHA-256 of the scan:\n                    {sha256}",
+                pages.said()
+            )
+        })
 }
 
 #[cfg(test)]

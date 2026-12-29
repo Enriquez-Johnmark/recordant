@@ -84,6 +84,14 @@ _Avoid_: Pending upload, unprocessed file
 The facts about how an Inbox item arrived: who, when, by which channel, and from which browser or connection.
 _Avoid_: Upload log, intake metadata
 
+**Split**:
+Making several Inbox items of one scan that holds several papers, each of some of its pages. The scan is kept (D-249).
+_Avoid_: Cut, burst, separate
+
+**Separator sheet**:
+The page we give to print and put between two papers, so that a scan of many is split there.
+_Avoid_: Divider, cover page, patch sheet
+
 ### Documents and versions
 
 **Document**:

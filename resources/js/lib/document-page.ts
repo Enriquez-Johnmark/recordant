@@ -109,6 +109,8 @@ export type VersionRow = {
     added_by: Who;
     /** How it arrived (W3.7); none for one that came before that was kept. */
     capture: Capture | null;
+    /** Which pages of a scan it is, as `1-4`, when it was split off one (W14.4). */
+    of_scan: string | null;
     based_on: number | null;
     /** A Draft added when another Version, or none, was Official (W9.2). */
     out_of_date: boolean;

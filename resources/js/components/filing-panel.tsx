@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Separator } from '@/components/ui/separator';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useProjectWord } from '@/components/project-parts';
+import { SplitNotice } from '@/components/split-scan';
 import { SameFileNotice } from '@/components/same-file-notice';
 import { TakeOut } from '@/components/take-out';
 import { TypeFields } from '@/components/type-fields';
@@ -41,7 +42,7 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 }
 
 // Rendered with key={item.id}, so each item starts with a fresh form.
-export function FilingPanel({ item, types, linkTypes, folders, suggested }: { item: InboxItem; types: DocumentType[]; linkTypes: LinkType[]; folders: FolderChoice[]; suggested: SuggestedFolders }) {
+export function FilingPanel({ item, types, linkTypes, folders, suggested, onSplit }: { item: InboxItem; types: DocumentType[]; linkTypes: LinkType[]; folders: FolderChoice[]; suggested: SuggestedFolders; onSplit: () => void }) {
     const { many } = useProjectWord();
     const titleFromName = item.filename.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
     const form = useForm({
@@ -127,6 +128,7 @@ export function FilingPanel({ item, types, linkTypes, folders, suggested }: { it
             {/* Positioned, so the selects' hidden inputs cannot stretch the page. */}
             <div className="relative flex-1 overflow-y-auto">
             <SameFileNotice item={item} />
+            <SplitNotice item={item} onOpen={onSplit} />
             <div className="space-y-6 p-5">
                 <Step n={1} title="What is it?">
                     <div className="space-y-2">

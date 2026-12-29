@@ -116,6 +116,14 @@ async fn it_holds_the_file_and_what_is_known_of_it(app: Application) -> laravel:
     db::query!("ALTER TABLE versions ENABLE TRIGGER USER")
         .statement()
         .await?;
+    // It was split off a scan (W14.4).
+    let upload = fixtures::upload(a, maria.id, "Deed.pdf", "clean", Some(document)).await?;
+    db::query!(
+        "INSERT INTO scan_parts (company_id, id, upload_id, scan_sha256, pages, split_by)
+         VALUES ({a}, {upload}, {upload}, repeat('e', 64), '1-4,6', {maria.id})"
+    )
+    .insert()
+    .await?;
     checked(document, "2026-12-01 20:00+00", "changed").await?;
     checked(document, "2026-12-02 20:00+00", "sound").await?;
     let origin = Origin::new(IpAddr::V4(Ipv4Addr::new(203, 0, 113, 7)), "curl/8.0");
@@ -185,7 +193,7 @@ print(json.dumps({
         format!("Size:               {} bytes", FILE.len()),
         format!("SHA-256:            {sha256}"),
         format!("By:                 {}", maria.name),
-        "How it arrived:     sent from Chrome on Windows".to_owned(),
+        "How it arrived:     sent from Chrome on Windows,".to_owned(),
         "Digital signature:  none found".to_owned(),
         "Virus check:        nothing found".to_owned(),
         "Paper original:     kept at Cabinet B by Accounting".to_owned(),
@@ -195,6 +203,8 @@ print(json.dumps({
     ] {
         assert!(about.lines().any(|said| said == line), "{line} in\n{about}");
     }
+    let from = "in a scan that Recordant split: this file is a copy of\n                    pages 1 to 4 and 6 of it. SHA-256 of the scan:\n                    eeeeeeee";
+    assert!(about.contains(from), "{about}");
     assert!(text("readme").contains(&format!("{title}, Version 1\n{}", office.pair.a.name)));
     assert_eq!(
         said["checks"],
