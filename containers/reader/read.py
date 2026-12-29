@@ -320,7 +320,8 @@ def plain(markup):
 def mail():
     with open(FILE, "rb") as file:
         message = email.message_from_binary_file(file, policy=email.policy.default)
-    said = [f"{name}: {message[name]}" for name in ("Subject", "From", "To", "Cc", "Date") if message[name]]
+    # One line each, so that no subject can pass for another line.
+    said = [f"{name}: {' '.join(str(message[name]).split())}" for name in ("Subject", "From", "To", "Cc", "Date") if message[name]]
     body = message.get_body(("plain", "html"))
     if body is not None:
         text = body.get_content()
