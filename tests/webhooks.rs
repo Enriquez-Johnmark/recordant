@@ -159,7 +159,11 @@ async fn an_address_is_given_and_its_secret_shown_once(app: Application) -> lara
     send(&app, &office, maria, &uri, json!({}))
         .await
         .assert_invalid(&["url", "events"]);
+    // One of 500 letters fits, and one more does not.
+    let long = format!("{ADDRESS}?{}", "a".repeat(500 - ADDRESS.len() - 1));
+    let longer = format!("{long}a");
     for wrong in [
+        longer.as_str(),
         "http://books.example.com",
         "https://books.example.com:8443",
         "https://me:secret@books.example.com",
@@ -190,7 +194,7 @@ async fn an_address_is_given_and_its_secret_shown_once(app: Application) -> lara
     assert!(!kept.expect("a row").contains(&secret), "it is kept sealed");
 
     // Saved again: the secret stays, and is not shown.
-    let mut other = good;
+    let mut other = good.clone();
     other["events"] = json!(["document.filed"]);
     let again = send(&app, &office, maria, &uri, other).await;
     again.assert_redirect_to("/connections");
@@ -218,6 +222,11 @@ async fn an_address_is_given_and_its_secret_shown_once(app: Application) -> lara
         logged(a, "connection.webhook_secret_changed").await?.len(),
         1
     );
+    let mut form = good;
+    form["url"] = json!(long);
+    send(&app, &office, maria, &uri, form)
+        .await
+        .assert_redirect_to("/connections");
     Ok(())
 }
 
