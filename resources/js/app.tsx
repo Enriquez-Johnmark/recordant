@@ -16,6 +16,11 @@ function show(page: Parameters<typeof drawnForPage>[0]): void {
     importBelongsTo(user);
 }
 
+/** Cancel what the page asks for by itself, not what the person asked for. */
+function cancelAsking(): void {
+    router.cancelAll({ sync: false, prefetch: false });
+}
+
 createInertiaApp({
     title: (title) => (title ? `${title} · Recordant` : 'Recordant'),
     resolve: async (name) => {
@@ -31,7 +36,17 @@ createInertiaApp({
         window.addEventListener('beforeunload', askBeforeStopping);
         // A page that asks again and again, for a preview on its way for example,
         // is left without a request under way: WebKit calls that an error.
-        window.addEventListener('beforeunload', () => router.cancelAll({ sync: false, prefetch: false }));
+        // One that starts meanwhile is cancelled too, not refused: a download is
+        // no leaving, though the browser says the same, and the page asks on.
+        let leaving = false;
+        window.addEventListener('beforeunload', () => {
+            leaving = true;
+            setTimeout(() => { leaving = false; }, 1000);
+            cancelAsking();
+        });
+        router.on('start', (event) => {
+            if (leaving && event.detail.visit.async) queueMicrotask(cancelAsking);
+        });
         http.onRequest((config) => ({ ...config, headers: { ...config.headers, ...companyHeaders() } }));
         if (el) createRoot(el).render(<App {...props} />);
     },
