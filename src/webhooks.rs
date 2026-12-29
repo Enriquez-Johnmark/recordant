@@ -1074,7 +1074,9 @@ mod tests {
     #[laravel::test]
     async fn nobody_sends_us_inside() {
         // The client is the framework’s, and works in the application alone.
-        crate::testing::create()
+        crate::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .create()
             .scope(async || {
                 let (answer, asked) = sent_on(&OPEN, "localhost").await;
                 assert_eq!(answer, Some(302));
