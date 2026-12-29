@@ -110,6 +110,17 @@ async fn take(app: &Application, firm: &Firm, body: Value) -> TestResponse {
         .await
 }
 
+/// What the page says after `answer`.
+async fn said(app: &Application, firm: &Firm, answer: &TestResponse, words: &str) {
+    answer.assert_redirect_to(format!("/packs/{}", firm.pack));
+    app.get(format!("/packs/{}", firm.pack))
+        .acting_as(firm.maria())
+        .with_cookies_from(answer)
+        .await
+        .assert_inertia()
+        .flash("status", words);
+}
+
 async fn page(app: &Application, firm: &Firm) -> laravel::Result<Value> {
     let page = app
         .get(format!("/packs/{}", firm.pack))
@@ -437,13 +448,14 @@ async fn an_update_leaves_what_the_company_changed_as_it_is(
 ) -> laravel::Result<()> {
     let firm = firm().await?;
     let a = firm.company();
-    take(
+    let on = take(
         &app,
         &firm,
         json!({ "number": 1, "types": ["engagement_letter", "working_paper"], "folders": ["clients", "letters"] }),
     )
-    .await
-    .assert_redirect();
+    .await;
+    let words = "“Accounting firms” is switched on. What it added is yours to change.";
+    said(&app, &firm, &on, words).await;
     // The company makes them its own.
     let letter = type_called(a, "Engagement Letter").await?;
     let paper = type_called(a, "Working Paper").await?;
@@ -466,6 +478,14 @@ async fn an_update_leaves_what_the_company_changed_as_it_is(
     .update()
     .await?;
     let before = types_of(a).await?;
+    // What it has already is not added a second time.
+    take(
+        &app,
+        &firm,
+        json!({ "number": 1, "types": ["engagement_letter"] }),
+    )
+    .await
+    .assert_invalid_messages(&[("pack", STALE)]);
 
     fixtures::publish(firm.pack, &second(), firm.sam.id).await?;
     let list = app
@@ -488,6 +508,8 @@ async fn an_update_leaves_what_the_company_changed_as_it_is(
         ])
     );
     assert_eq!(pack["types"][0]["called"], "Our Letter");
+    // The word they were shown and left is there to take, and not ticked.
+    assert_eq!(pack["word"]["suggested"], false);
     assert_eq!(
         pack["types"][0]["new_fields"],
         json!([{ "label": "Partner", "kind": "text" }])
@@ -498,9 +520,8 @@ async fn an_update_leaves_what_the_company_changed_as_it_is(
     );
 
     // To take nothing changes nothing, and it is no news any more.
-    take(&app, &firm, json!({ "number": 2 }))
-        .await
-        .assert_redirect();
+    let saved = take(&app, &firm, json!({ "number": 2 })).await;
+    said(&app, &firm, &saved, "Saved. What you had is as it was.").await;
     assert_eq!(types_of(a).await?, before);
     let pack = page(&app, &firm).await?;
     assert_eq!(pack["news"], false);
@@ -533,6 +554,10 @@ async fn an_update_leaves_what_the_company_changed_as_it_is(
         "{folders:?}"
     );
     assert!(!folders.contains(&"Clients".to_owned()), "{folders:?}");
+    // A field it took and then deleted is not offered as a new one.
+    db::query!("DELETE FROM document_type_fields WHERE type_id = {letter} AND label = 'Partner'")
+        .delete()
+        .await?;
     let pack = page(&app, &firm).await?;
     assert_eq!(pack["types"][0]["new_fields"], json!([]));
     // A rule of the company's own is never replaced.

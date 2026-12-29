@@ -271,7 +271,13 @@ async fn an_admin_lets_our_staff_in_to_the_folders_they_choose(
         .json(json!({}))
         .await
         .assert_invalid_messages(&[("reentry", NEEDED)]);
-    let inside = posts(&app, &office, &sam, &enter, json!({})).await;
+    let typed = laravel::now().timestamp().as_second();
+    let inside = app
+        .post(&enter)
+        .acting_as(&sam)
+        .with_session(json!({ "reentry.confirmed_at": typed }))
+        .json(json!({}))
+        .await;
     inside.assert_redirect_to("/folders");
     inside.assert_session_has("company_id", json!(a.to_string()));
     let list = app

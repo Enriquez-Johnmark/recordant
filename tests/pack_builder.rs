@@ -323,6 +323,15 @@ async fn what_was_renamed_keeps_its_key_and_no_key_is_used_again(
         .map(|one| one.key.clone())
         .collect();
     assert_eq!(inside, ["letters_2", "papers"]);
+    // Nor is one that only a draft ever had, while that draft is there.
+    later["edits"] = json!(3);
+    later["folders"][0]["inside"] = json!([{ "name": "Letters" }]);
+    save(&app, &sam, pack, &later).await.assert_redirect();
+    assert_eq!(
+        draft(pack).await?.folders[0].inside[0].key,
+        "letters_3",
+        "the page left out the key it was given"
+    );
     // What was published is as it was.
     assert_eq!(
         keys(&versions(pack).await?[0]),

@@ -8,7 +8,7 @@ mod support;
 
 use app::models::User;
 use app::retention::{
-    DAY_NEEDED, DAY_PASSED, FROM_NEEDED, REASON_NEEDED, SOURCE_NEEDED, YEARS_WRONG,
+    CountFrom, DAY_NEEDED, DAY_PASSED, FROM_NEEDED, REASON_NEEDED, SOURCE_NEEDED, YEARS_WRONG,
 };
 use app::tenancy;
 use app::testing::fixtures;
@@ -522,18 +522,42 @@ async fn a_page_holds_fifty(app: Application) -> laravel::Result<()> {
         .await?
         .0;
     rule(&app, &office, kind, "document_date").await;
-    for number in 0..51 {
-        let title = format!("Letter {number:02}");
+    for number in 0..351 {
+        let title = format!("Letter {number:03}");
         let day = ("document_date", Some(ago(9, number)));
         document(&office, (office.contracts, &title), kind, day).await?;
     }
     let first = page(&app, &office, "").await;
     assert_eq!(first["lines"].as_array().map(Vec::len), Some(50));
-    assert_eq!((&first["total"], &first["page"]), (&json!(51), &json!(1)));
+    assert_eq!((&first["total"], &first["page"]), (&json!(351), &json!(1)));
     let second = page(&app, &office, "?page=2").await;
-    assert_eq!(second["lines"][0]["title"], "Letter 50");
-    assert_eq!((&second["total"], &second["page"]), (&json!(51), &json!(2)));
+    assert_eq!(second["lines"][0]["title"], "Letter 050");
+    assert_eq!(
+        (&second["total"], &second["page"]),
+        (&json!(351), &json!(2))
+    );
+    let last = page(&app, &office, "?page=8").await;
+    assert_eq!(last["lines"].as_array().map(Vec::len), Some(1));
+    assert_eq!(last["lines"][0]["title"], "Letter 350");
+    assert_eq!(last["page"], 8);
     Ok(())
+}
+
+#[test]
+fn each_day_is_read_back_and_said() {
+    for from in CountFrom::ALL {
+        assert_eq!(CountFrom::from_name(from.name()), Some(from));
+    }
+    assert_eq!(CountFrom::from_name("today"), None);
+    assert_eq!(
+        CountFrom::ALL.map(|from| from.said("Matter")),
+        [
+            "the document date",
+            "the event date",
+            "the expiry date",
+            "the day its Matter closed"
+        ]
+    );
 }
 
 #[laravel::test]

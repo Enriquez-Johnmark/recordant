@@ -449,6 +449,15 @@ async fn what_may_not_go_any_more_stays(app: Application) -> laravel::Result<()>
     );
     let answer = approve(&app, &archive, ana, disposal).await;
     answer.assert_redirect_to(uri.clone());
+    app.get(&uri)
+        .acting_as(ana)
+        .with_cookies_from(&answer)
+        .await
+        .assert_inertia()
+        .flash(
+            "status",
+            "1 Document deleted for good. 4 Documents stay: they can’t be disposed of any more.",
+        );
     assert_eq!(
         there(&[goes, held, longer, trashed, redated]).await?,
         [false, true, true, false, true]
@@ -544,8 +553,9 @@ async fn only_what_is_over_goes_in_one(app: Application) -> laravel::Result<()> 
     assert_eq!(made, Some(0));
 
     // The hundred that are over the longest, and one chosen twice is one.
+    let mut old = Vec::new();
     for at in 0..100 {
-        dated(&archive, (office.payroll, &format!("Old {at}")), 10).await?;
+        old.push(dated(&archive, (office.payroll, &format!("Old {at}")), 10).await?);
     }
     send(&app, &archive, maria, "/disposals", &none)
         .await
@@ -559,6 +569,12 @@ async fn only_what_is_over_goes_in_one(app: Application) -> laravel::Result<()> 
     let uri = format!("/disposals/{twice}");
     assert_eq!(titles(&shown(&app, &archive, maria, &uri).await), ["Over"]);
 
+    // A hundred chosen one by one are not too many either.
+    let chosen = prepared(&app, &archive, &old).await?;
+    let uri_of_all = format!("/disposals/{chosen}");
+    let it = shown(&app, &archive, maria, &uri_of_all).await;
+    assert_eq!(titles(&it).len(), 100);
+
     // Taken out, it stays.
     for wrong in [not_yet, theirs] {
         remove(&app, &archive, maria, &format!("{uri}/documents/{wrong}"))
@@ -570,6 +586,35 @@ async fn only_what_is_over_goes_in_one(app: Application) -> laravel::Result<()> 
         .assert_redirect_to(uri.clone());
     assert_eq!(shown(&app, &archive, maria, &uri).await["lines"], json!([]));
     assert_eq!(there(&[over]).await?, [true]);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_page_holds_fifty_that_are_done(app: Application) -> laravel::Result<()> {
+    let archive = archive(&app).await?;
+    let (a, maria, ana) = (archive.company(), archive.maria(), &archive.ana);
+    db::query!(
+        "INSERT INTO disposals (company_id, id, prepared_by)
+         SELECT {a}, '01K' || lpad(n::text, 23, '0'), {maria.id} FROM generate_series(1, 351) AS n"
+    )
+    .insert()
+    .await?;
+    db::query!("UPDATE disposals SET state = 'done', decided_by = {ana.id} WHERE company_id = {a}")
+        .update()
+        .await?;
+    // The latest first, and one past the last page is the first.
+    for (asked, at, first, many) in [
+        ("", 1, 351, 50),
+        ("?page=2", 2, 301, 50),
+        ("?page=8", 8, 1, 1),
+        ("?page=9", 1, 351, 50),
+    ] {
+        let list = shown(&app, &archive, ana, &format!("/disposals{asked}")).await;
+        let done = list["done"].as_array().expect("those that are done");
+        assert_eq!((&list["page"], &list["total"]), (&json!(at), &json!(351)));
+        assert_eq!(done.len(), many, "{asked}");
+        assert_eq!(done[0]["id"], format!("01K{first:023}"), "{asked}");
+    }
     Ok(())
 }
 
