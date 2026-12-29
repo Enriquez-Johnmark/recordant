@@ -179,6 +179,36 @@ fn what_happens_to_a_document_is_one_plain_sentence() {
             "Maria deleted someone’s comment on it",
         ),
         (
+            "document.shared",
+            json!({ "number": 2, "for": "The bank", "days": 30, "download": false, "password": false }),
+            "Maria made a share link for The bank to v2, for 30 days",
+        ),
+        (
+            "document.shared",
+            json!({ "number": 2, "days": 1, "download": true, "password": true }),
+            "Maria made a share link to v2, for 1 day",
+        ),
+        (
+            "document.link_ended",
+            json!({ "number": 2, "for": "The bank" }),
+            "Maria ended the share link for The bank to v2",
+        ),
+        (
+            "document.link_ended",
+            json!({ "number": 2 }),
+            "Maria ended the share link to v2",
+        ),
+        (
+            "document.link_opened",
+            json!({ "for": "The bank" }),
+            "Someone with the share link for The bank opened v2",
+        ),
+        (
+            "document.link_downloaded",
+            Value::Null,
+            "Someone with the share link downloaded v2",
+        ),
+        (
             "version.added",
             json!({ "filename": "rev B.pdf", "size": 10 }),
             "Maria added v2 from rev B.pdf",
@@ -1030,6 +1060,21 @@ fn who_can_open_a_folder_is_said_by_name() {
             "company.sign_in_changed",
             json!({ "old": null, "new": { "provider": "google", "organisation": "a.test" } }),
             "changed how everyone signs in",
+        ),
+        (
+            "company.sharing_changed",
+            json!({ "old": "nobody", "new": "manage" }),
+            "changed who may share Documents outside the company",
+        ),
+        (
+            "company.share_links_ended",
+            json!({ "links": 1 }),
+            "ended the one share link, because the records were restored from a backup",
+        ),
+        (
+            "company.share_links_ended",
+            json!({ "links": 3 }),
+            "ended all 3 share links, because the records were restored from a backup",
         ),
         // Our staff, let in (W9.1, D-234).
         (

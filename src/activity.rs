@@ -50,7 +50,7 @@ use crate::trash::{Category, DeletedVersion};
 use crate::versions::{Labels, State};
 use crate::{
     connections, contacts, details, document_types, forms, mfa, notifications, projects, sessions,
-    tenancy, webhooks,
+    sharing, tenancy, webhooks,
 };
 
 pub use crate::activity_words::Who;
@@ -855,6 +855,29 @@ pub enum Event<'a> {
     ConnectionEnded {
         connection: Ulid,
         name: &'a str,
+    },
+    /// A link to the Official Version for someone outside (W12.1, D-248).
+    DocumentShared {
+        document: Ulid,
+        number: i32,
+        for_whom: &'a str,
+        days: i64,
+        download: bool,
+        password: bool,
+    },
+    ShareLinkEnded {
+        document: Ulid,
+        number: i32,
+        for_whom: &'a str,
+    },
+    /// Every link of the company, after a restore from backup.
+    ShareLinksEnded {
+        links: u64,
+    },
+    /// Who may make them.
+    SharingChanged {
+        old: &'a str,
+        new: &'a str,
     },
     /// What its software is told of, and where (W15.2, D-241).
     WebhookSet {
@@ -2109,6 +2132,41 @@ impl Event<'_> {
                 Some(*connection),
                 json!({ "name": name, "scopes": scopes, "days": days }),
             ),
+            Self::DocumentShared {
+                document,
+                number,
+                for_whom,
+                days,
+                download,
+                password,
+            } => (
+                "document.shared",
+                "document",
+                Some(*document),
+                json!({ "number": number, "for": for_whom, "days": days, "download": download, "password": password }),
+            ),
+            Self::ShareLinkEnded {
+                document,
+                number,
+                for_whom,
+            } => (
+                "document.link_ended",
+                "document",
+                Some(*document),
+                json!({ "number": number, "for": for_whom }),
+            ),
+            Self::ShareLinksEnded { links } => (
+                "company.share_links_ended",
+                "company",
+                None,
+                json!({ "links": links }),
+            ),
+            Self::SharingChanged { old, new } => (
+                "company.sharing_changed",
+                "company",
+                None,
+                json!({ "old": old, "new": new }),
+            ),
             Self::ConnectionEnded { connection, name } => (
                 "connection.ended",
                 "connection",
@@ -2569,6 +2627,74 @@ pub async fn record_access(
         Err(error) => {
             laravel::report(error);
             Err(laravel::abort_with(503, access.refusal()))
+        }
+    }
+}
+
+/// What someone outside did with a share link (W12.1, D-248).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkUse {
+    /// Looked at what is shared. `visitor` is a number made up for their
+    /// browser: one entry for each of them, link and 10-minute bucket.
+    Opened {
+        visitor: Ulid,
+    },
+    Downloaded,
+}
+
+/// Log what someone outside does with share link `link`, which has to work,
+/// and give the receipt that serving it needs. As [`record_access`]; nobody
+/// is named, and the entry says whom the link is for.
+///
+/// # Errors
+///
+/// As [`record_access`].
+pub async fn record_link(
+    link: &sharing::Opened,
+    what: LinkUse,
+    origin: &Origin,
+) -> laravel::Result<Logged> {
+    let (company, document, number) = (link.company, link.document, link.number);
+    let id = str::ulid();
+    let ip = origin.ip.to_string();
+    let device = origin.device.as_str();
+    let payload = json!({ "for": link.for_whom }).to_string();
+    let (action, refusal) = match what {
+        LinkUse::Opened { .. } => ("document.link_opened", VIEW_NOT_LOGGED),
+        LinkUse::Downloaded => ("document.link_downloaded", DOWNLOAD_NOT_LOGGED),
+    };
+    let now = mfa::now();
+    let bucket = i64::try_from(bucket_start(now))?;
+    let now = i64::try_from(now)?;
+    let written = tenancy::within_to_log(company, async |tx| {
+        if let LinkUse::Opened { visitor } = what {
+            let first = db::query!(
+                tx,
+                "INSERT INTO share_link_openings (company_id, link_id, visitor, bucket, opened_at)
+                 VALUES ({company}, {link.id}, {visitor}, to_timestamp({bucket}), to_timestamp({now}))
+                 ON CONFLICT DO NOTHING"
+            )
+            .update()
+            .await?;
+            if first == 0 {
+                return Ok(());
+            }
+        }
+        db::query!(
+            tx,
+            "SELECT activity_add({company}, {id}, NULL, {action}, 'document', {document}, {payload}::jsonb,
+                                 {number}, {ip}::inet, {device}, NULL)"
+        )
+        .statement()
+        .await?;
+        Ok(())
+    })
+    .await;
+    match written {
+        Ok(()) => Ok(Logged { _private: () }),
+        Err(error) => {
+            laravel::report(error);
+            Err(laravel::abort_with(503, refusal))
         }
     }
 }

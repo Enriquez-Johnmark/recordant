@@ -8,6 +8,7 @@ use laravel::prelude::*;
 
 use crate::abilities::{self, Ability};
 use crate::models::User;
+use crate::sharing::{self, By};
 use crate::{company_settings, reentry, single_sign_on};
 
 #[laravel::input]
@@ -27,6 +28,12 @@ pub struct Fingerprints {
 #[validate(authenticated)]
 pub struct SigningIn {
     required: bool,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct Sharing {
+    by: By,
 }
 
 pub async fn show(user: Authenticated<User>, session: Session) -> laravel::Result<Page> {
@@ -70,6 +77,26 @@ pub async fn update_fingerprints(
     company_settings::send_fingerprints(&reentered, access.company, user.id, form.on).await?;
 
     inertia::flash("status", "Saved.")?;
+    Ok(Redirect::to("/company-settings"))
+}
+
+/// Who may share Documents with people outside the company (W12.1, D-248).
+pub async fn update_sharing(
+    user: Authenticated<User>,
+    session: Session,
+    Valid(form): Valid<Sharing>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    let reentered = reentry::require(&session)?;
+    sharing::set(&reentered, access.company, user.id, form.by).await?;
+
+    inertia::flash(
+        "status",
+        match form.by {
+            By::Nobody => "Saved. No share link opens anything any more.",
+            By::Manage | By::Contribute => "Saved. It holds from now on.",
+        },
+    )?;
     Ok(Redirect::to("/company-settings"))
 }
 

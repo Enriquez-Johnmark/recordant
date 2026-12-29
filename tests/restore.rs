@@ -221,7 +221,9 @@ async fn what_was_erased_after_the_backup_is_erased_again(app: Application) -> l
     let tidied = filed(a, office.contracts, "Twice the same", maria).await?;
     let ours = filed(a, office.contracts, "Not to be deleted", maria).await?;
     let stays = filed(a, office.contracts, "Lease 2026", maria).await?;
-    let (lease, _, draft) = lease(&office);
+    let (lease, official, draft) = lease(&office);
+    // A share link that may have been ended since (W12.1).
+    let shared = fixtures::share_link(a, official, "Atty. Reyes", maria).await?;
     let backup = a_moment_ago();
 
     then_restore(async || {
@@ -254,7 +256,7 @@ async fn what_was_erased_after_the_backup_is_erased_again(app: Application) -> l
     .await
     .assert_successful()
     .assert_output_contains(
-        "3 items deleted again; 0 entries of its Activity log known to be lost.",
+        "3 items deleted again; 0 entries of its Activity log known to be lost; 1 share link ended.",
     )
     .assert_error_output_contains("Every company is finished.");
     assert!(!is_there(erased).await?);
@@ -297,6 +299,18 @@ async fn what_was_erased_after_the_backup_is_erased_again(app: Application) -> l
         job.company_id == a && job.every_copy && job.erased_document.is_none()
     });
 
+    // The share link is ended, and the log says so once.
+    let links = async || -> laravel::Result<Option<i64>> {
+        db::query!(
+            "SELECT count(*) FROM share_links k, activity_log l
+             WHERE k.id = {shared} AND k.ended_at IS NOT NULL AND k.ended_by IS NULL
+               AND l.company_id = {a} AND l.action = 'company.share_links_ended'"
+        )
+        .scalar()
+        .await
+    };
+    assert_eq!(links().await?, Some(1));
+
     // Once more finds nothing to do, and says nothing twice.
     app.command(&format!(
         "restore:finish {backup} \"A disk failed\" --leave={ours}"
@@ -305,6 +319,7 @@ async fn what_was_erased_after_the_backup_is_erased_again(app: Application) -> l
     .assert_successful()
     .assert_output_contains(" 0 items deleted again");
     assert_eq!(restored(a).await?.len(), told.len());
+    assert_eq!(links().await?, Some(1));
     let finished = rows().await?;
     let finished = finished.iter().filter(|r| r.event == "restore.finished");
     assert_eq!(finished.filter(|r| r.company == Some(a)).count(), 2);
@@ -450,7 +465,9 @@ async fn the_log_shows_the_gap(app: Application) -> laravel::Result<()> {
     app.command(&format!("restore:finish {backup} \"A disk failed\""))
         .await
         .assert_successful()
-        .assert_output_contains("2 entries of its Activity log known to be lost.");
+        .assert_output_contains(
+            "2 entries of its Activity log known to be lost; 0 share links ended.",
+        );
     let told = restored(a).await?;
     let (action, says) = told.last().expect("an entry");
     assert_eq!(action, "company.restored_from_backup");

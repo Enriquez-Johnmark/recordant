@@ -13,9 +13,10 @@ use laravel::str::Ulid;
 use laravel::stream::{Stream, TryStreamExt};
 
 use crate::access::{self, Gate, Level};
-use crate::activity::{self, Access, Origin};
+use crate::activity::{self, Access, LinkUse, Logged, Origin};
 use crate::previews;
 use crate::searchable::{self, Copy};
+use crate::sharing;
 use crate::storage::Storage;
 use crate::tenancy;
 use crate::unlocking::{self, INFECTED};
@@ -222,7 +223,75 @@ pub async fn original(
     version: (Ulid, i32),
     origin: &Origin,
 ) -> laravel::Result<Given<impl Stream<Item = laravel::Result<Bytes>> + Send + use<>>> {
-    let (found, virus) = access::within(company, user, async |tx, gate| {
+    give(storage, company, &To::Person(user), version, origin).await
+}
+
+/// The Original file that share link `link` gives (W12.1, D-248), as
+/// [`original`] gives it to its maker.
+///
+/// # Errors
+///
+/// As [`original`], and 404 when the link gives no file or works no more.
+pub async fn shared(
+    storage: &Storage,
+    link: &sharing::Opened,
+    origin: &Origin,
+) -> laravel::Result<Given<impl Stream<Item = laravel::Result<Bytes>> + Send + use<>>> {
+    if !link.may_download {
+        laravel::abort!(404);
+    }
+    let to = To::Link(link, LinkUse::Downloaded);
+    let version = (link.document, link.number);
+    give(storage, link.company, &to, version, origin).await
+}
+
+/// Whom something is given to.
+enum To<'a> {
+    Person(i64),
+    /// Whoever has a share link, in its maker's name.
+    Link(&'a sharing::Opened, LinkUse),
+}
+
+impl To<'_> {
+    const fn user(&self) -> i64 {
+        match self {
+            Self::Person(user) => *user,
+            Self::Link(link, _) => link.maker,
+        }
+    }
+
+    async fn check(&self, tx: &mut Transaction<'_>) -> laravel::Result<()> {
+        match self {
+            Self::Person(_) => Ok(()),
+            Self::Link(link, _) => link.still_works(tx).await,
+        }
+    }
+
+    async fn log(
+        &self,
+        company: Ulid,
+        access: Access,
+        (document, number): (Ulid, i32),
+        origin: &Origin,
+    ) -> laravel::Result<Logged> {
+        match self {
+            Self::Person(user) => {
+                activity::record_access(company, *user, access, document, number, origin).await
+            }
+            Self::Link(link, what) => activity::record_link(link, *what, origin).await,
+        }
+    }
+}
+
+async fn give(
+    storage: &Storage,
+    company: Ulid,
+    to: &To<'_>,
+    version: (Ulid, i32),
+    origin: &Origin,
+) -> laravel::Result<Given<impl Stream<Item = laravel::Result<Bytes>> + Send + use<>>> {
+    let (found, virus) = access::within(company, to.user(), async |tx, gate| {
+        to.check(tx).await?;
         let found = found(tx, gate, version).await?;
         let virus = unlocking::virus_in(tx, found.id).await?;
         Ok((found, virus))
@@ -237,15 +306,7 @@ pub async fn original(
     // Opened first, so that a file storage cannot give leaves no entry that
     // says it was downloaded.
     let opened = asked(storage.open_original(&found.storage_key)).await?;
-    let logged = activity::record_access(
-        company,
-        user,
-        Access::Downloaded,
-        version.0,
-        version.1,
-        origin,
-    )
-    .await?;
+    let logged = to.log(company, Access::Downloaded, version, origin).await?;
     Ok(Given {
         name: found.filename,
         media_type: found.media_type,
@@ -269,13 +330,44 @@ pub async fn page(
     page: i32,
     origin: &Origin,
 ) -> laravel::Result<Page> {
-    let found = access::within(company, user, async |tx, gate| {
+    show(storage, company, &To::Person(user), version, page, origin).await
+}
+
+/// What is shown of page `page` of what share link `link` gives (W12.1,
+/// D-248), as [`page`] shows it to its maker. `visitor` is the number made up
+/// for the browser it goes to.
+///
+/// # Errors
+///
+/// As [`page`], and 404 when the link works no more.
+pub async fn shared_page(
+    storage: &Storage,
+    link: &sharing::Opened,
+    visitor: Ulid,
+    page: i32,
+    origin: &Origin,
+) -> laravel::Result<Page> {
+    let to = To::Link(link, LinkUse::Opened { visitor });
+    let version = (link.document, link.number);
+    show(storage, link.company, &to, version, page, origin).await
+}
+
+async fn show(
+    storage: &Storage,
+    company: Ulid,
+    to: &To<'_>,
+    version: (Ulid, i32),
+    page: i32,
+    origin: &Origin,
+) -> laravel::Result<Page> {
+    let found = access::within(company, to.user(), async |tx, gate| {
+        to.check(tx).await?;
         let version = found(tx, gate, version).await?;
         let page = previews::page(tx, version.id, page).await?;
         Ok((version.sound, page))
     })
     .await?;
-    drawn(storage, (company, user), version, found, origin).await
+    drawn(storage, company, to, version, found, origin).await
 }
 
 /// The same for the Inbox item `item`, which waits there for `user`, or for
@@ -310,7 +402,8 @@ pub async fn inbox_page(
         Ok((version.sound, page))
     })
     .await?;
-    drawn(storage, (company, user), (item, 1), found, origin).await
+    let to = To::Person(user);
+    drawn(storage, company, &to, (item, 1), found, origin).await
 }
 
 #[derive(db::FromRow)]
@@ -323,7 +416,8 @@ struct Waiting {
 /// its file is still what was stored.
 async fn drawn(
     storage: &Storage,
-    (company, user): (Ulid, i64),
+    company: Ulid,
+    to: &To<'_>,
     version: (Ulid, i32),
     (sound, page): (bool, Option<previews::Page>),
     origin: &Origin,
@@ -335,9 +429,7 @@ async fn drawn(
         laravel::abort!(503, NOT_AS_STORED);
     }
     let opened = asked(storage.open_derived(&page.storage_key)).await?;
-    let (document, number) = version;
-    let logged =
-        activity::record_access(company, user, Access::Viewed, document, number, origin).await?;
+    let logged = to.log(company, Access::Viewed, version, origin).await?;
     // Small enough to be held (`MOST_OF_A_PAGE`), so one that breaks off half
     // way is no answer at all, not half of one.
     let whole = opened

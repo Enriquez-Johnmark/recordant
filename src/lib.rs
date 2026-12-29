@@ -80,6 +80,7 @@ pub mod sensitivity;
 pub mod servers;
 pub mod serving;
 pub mod sessions;
+pub mod sharing;
 pub mod signatures;
 pub mod single_sign_on;
 pub mod stamps;

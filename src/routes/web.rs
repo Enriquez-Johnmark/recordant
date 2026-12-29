@@ -8,8 +8,8 @@ use crate::http::handlers::{
     documents, facts, folders, holds, home, imports, inbox, invitations, line_items, link_types,
     links, merges, notifications, packs, passkeys, passwords, people, personal_data, projects,
     reentry, relations, reports, requests, retention, roles, saved_filters, scanning, search,
-    single_sign_on, support_access, switching, templates, trash, uploads, usage, verification,
-    versions,
+    shared, single_sign_on, support_access, switching, templates, trash, uploads, usage,
+    verification, versions,
 };
 use crate::http::middleware::{
     as_support, end_long_sessions, read_only_while_leaving, refuse_other_companies_tabs,
@@ -30,6 +30,21 @@ pub fn routes(route: &mut Router) {
     route
         .post("/invitations/{token}", invitations::accept)
         .middleware(Throttle::per_minute(10).bucket("invitation-accept"));
+
+    // A share link (W12.1, D-248), for whoever has it. Its token is as long
+    // as an invitation's. A page of a file is one request each.
+    route
+        .get("/shared/{token}", shared::show)
+        .middleware(Throttle::per_minute(30).bucket("share-link"));
+    route
+        .post("/shared/{token}", shared::unlock)
+        .middleware(Throttle::per_minute(10).bucket("share-link-password"));
+    route
+        .get("/shared/{token}/download", shared::download)
+        .middleware(Throttle::per_minute(10).bucket("share-link-download"));
+    route
+        .get("/shared/{token}/pages/{page}", shared::show_page)
+        .middleware(Throttle::per_minute(120).bucket("share-link-page"));
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", auth::show_login);
@@ -358,6 +373,12 @@ pub fn routes(route: &mut Router) {
                         "/documents/{document}/versions/{number}/download",
                         versions::download,
                     );
+                    // Links to it for people without an account (W12.1).
+                    route.post("/documents/{document}/share-links", shared::store);
+                    route.delete(
+                        "/documents/{document}/share-links/{share_link}",
+                        shared::destroy,
+                    );
                     // What is shown of it, for whoever can open it (W3.6).
                     route.get(
                         "/documents/{document}/versions/{number}/pages/{page}",
@@ -547,6 +568,10 @@ pub fn routes(route: &mut Router) {
                         .middleware(Throttle::per_minute(10).bucket("webhook-test"));
                     route.get("/company-settings", company_settings::show);
                     route.post("/company-settings", company_settings::update);
+                    route.post(
+                        "/company-settings/sharing",
+                        company_settings::update_sharing,
+                    );
                     route.post(
                         "/company-settings/fingerprints",
                         company_settings::update_fingerprints,

@@ -26,6 +26,7 @@ use crate::access::Level;
 use crate::projects::Word;
 use crate::relations::Relation;
 use crate::retention::CountFrom;
+use crate::sharing::By;
 use crate::single_sign_on::Provider;
 use crate::trash::Category;
 use crate::{contacts, projects, tin};
@@ -76,6 +77,10 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("document.comment_deleted", Kind::Documents),
     ("document.kept_longer", Kind::Documents),
     ("document.kept_as_usual", Kind::Documents),
+    ("document.shared", Kind::Access),
+    ("document.link_ended", Kind::Access),
+    ("document.link_opened", Kind::Access),
+    ("document.link_downloaded", Kind::Access),
     ("document.trashed", Kind::Documents),
     ("document.restored", Kind::Documents),
     ("document.permanently_deleted", Kind::Documents),
@@ -201,6 +206,8 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("filter.deleted", Kind::Setup),
     ("company.fingerprint_emails_changed", Kind::Setup),
     ("company.idle_time_changed", Kind::Setup),
+    ("company.sharing_changed", Kind::Setup),
+    ("company.share_links_ended", Kind::Setup),
     ("company.sign_in_changed", Kind::Setup),
     ("company.passwords_allowed", Kind::Setup),
     ("company.restored_from_backup", Kind::Setup),
@@ -460,6 +467,34 @@ impl Said {
     }
 }
 
+/// A share link for someone outside (W12.1, D-248).
+fn shared(values: &Value) -> Said {
+    let days = values["days"].as_i64().unwrap_or(1);
+    let mut said = Said::did(format!(
+        "made a share link {}to v{}, for {days} {}",
+        for_whom(values),
+        values["number"].as_i64().unwrap_or(1),
+        if days == 1 { "day" } else { "days" }
+    ));
+    said.notes.push(
+        match values["download"].as_bool() {
+            Some(true) => "They can download the file",
+            _ => "They can look at it and get no file",
+        }
+        .to_owned(),
+    );
+    if values["password"] == true {
+        said.notes.push("With a password".to_owned());
+    }
+    said
+}
+
+/// "for Santos Law " in a sentence about a share link, or nothing once it was
+/// blanked.
+fn for_whom(values: &Value) -> String {
+    text(&values["for"]).map_or_else(String::new, |name| format!("for {name} "))
+}
+
 /// Why a file could not be checked completely (W3.3).
 fn not_checked(values: &Value) -> &'static str {
     match text(&values["held_for"]) {
@@ -564,6 +599,24 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
         "document.linked" => Said::did(linked("added", entry)),
         "document.unlinked" => Said::did(linked("removed", entry)),
         "document.request_filled" => Said::did("filled a request with it"),
+        "document.shared" => shared(values),
+        "document.link_ended" => Said::did(format!(
+            "ended the share link {}to v{}",
+            for_whom(values),
+            values["number"].as_i64().unwrap_or(1)
+        )),
+        "document.link_opened" | "document.link_downloaded" => Said {
+            by_someone: false,
+            ..Said::did(format!(
+                "Someone with the share link {}{} {version}",
+                for_whom(values),
+                if entry.action == "document.link_opened" {
+                    "opened"
+                } else {
+                    "downloaded"
+                }
+            ))
+        },
         "document.commented" => Said::did("commented on it"),
         "document.comment_deleted" => Said::did(if values["own"] == true {
             "deleted their comment on it"
@@ -975,6 +1028,24 @@ fn of_setup(entry: &Telling<'_>, names: &Names) -> Said {
                 "changed how long people may be idle before they are signed out",
                 between("Idle time", minutes(old), minutes(new)),
             )
+        }
+        "company.sharing_changed" => {
+            let by = |value: &Value| text(value).map(|name| By::words(name).to_owned());
+            Said::changing(
+                "changed who may share Documents outside the company",
+                between("Who may share", by(old), by(new)),
+            )
+        }
+        "company.share_links_ended" => {
+            let links = values["links"].as_u64().unwrap_or_default();
+            Said::did(if links == 1 {
+                "ended the one share link, because the records were restored from a backup"
+                    .to_owned()
+            } else {
+                format!(
+                    "ended all {links} share links, because the records were restored from a backup"
+                )
+            })
         }
         "company.passwords_allowed" => Said::did(format!(
             "let everyone sign in with a password again, as {} asked",

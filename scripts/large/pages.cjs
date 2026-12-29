@@ -106,6 +106,7 @@ const everyone = (folder, document, rare) => [
   // While someone types (W14.8): one title in six has it.
   ['/search/suggestions', '"title":', { text: 'permit' }],
 ];
+const link = ask(`SELECT lpad(count(*)::text, 40, '0') FROM share_links WHERE company_id = '${id('CM', 1, 0)}'`);
 const readers = {
   'person1@large.test': [
     ...everyone(long, id('DC', 20), 20),
@@ -144,6 +145,8 @@ const readers = {
     [`/packs/${id('PK', 12, 0)}`, '"standing":"new"'],
     // 500 connections (W15.1).
     ['/connections', '"key_end":"0500"'],
+    // What someone outside opens, among 20,000 links (W12.1).
+    [`/shared/${link}`, '"state":"open"'],
     // 200 disposals of 100 each, the one that waits and one that is done (W11.3).
     ['/disposals', '"documents":100'],
     [`/disposals/${id('DP', 201, 0)}`, '"title":'],

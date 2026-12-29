@@ -305,6 +305,14 @@ _Avoid_: Delete, remove, retract (on screens)
 Finding a Fact that means what someone asks, though it has none of their words: "magkano ang upa" finds a monthly rent. A model on our own servers turns both into numbers that can be compared (W14.18, D-246).
 _Avoid_: AI search, smart search, semantic search, vectors, embeddings (on screens)
 
+**Share link**:
+An address that lets whoever has it see one Official Version, without an account: to look at or also to download, until a day, with a password if its maker wants one. It works in its maker’s name and stops when they could not share the Document any more (W12.1, D-248).
+_Avoid_: Public link, guest link, access link, token (on screens)
+
+**End** (a share link):
+Stop it for good, at once. It then opens nothing, like one that expired or never was.
+_Avoid_: Revoke, delete, disable
+
 **Usual Fact**:
 A Fact that Documents of one type usually say, on a list a company admin keeps: a lease says a monthly rent, an owner and a tenant. It helps people record Facts under the same names, and requires nothing (D-224).
 _Avoid_: Fact template, required Fact

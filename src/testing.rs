@@ -870,6 +870,42 @@ pub mod fixtures {
         Ok(id)
     }
 
+    /// A share link to a Version (W12.1), as if `by` had made it an hour
+    /// ago, for 7 more days. It opens at `/shared/` and its id twice.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn share_link(
+        company: Ulid,
+        version: Ulid,
+        for_whom: &str,
+        by: i64,
+    ) -> laravel::Result<Ulid> {
+        let id = str::ulid();
+        db::query!(
+            "INSERT INTO share_links (company_id, id, version_id, user_id, for_whom, token_hash, may_download, created_at, expires_at)
+             VALUES ({company}, {id}, {version}, {by}, {for_whom}, encode(sha256(convert_to({id} || {id}, 'UTF8')), 'hex'),
+                     true, now() - interval '1 hour', now() + interval '7 days')"
+        )
+        .insert()
+        .await?;
+        Ok(id)
+    }
+
+    /// Say who may share a company's Documents outside (W12.1): `nobody`,
+    /// `manage` or `contribute`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn sharing(company: Ulid, by: &str) -> laravel::Result<()> {
+        db::query!("UPDATE companies SET share_links = {by} WHERE id = {company}")
+            .update()
+            .await?;
+        Ok(())
+    }
+
     /// A request for a Document of `document_type` (W10.3), for a Contact or
     /// a Project, as if `by` had asked `of` for it.
     ///

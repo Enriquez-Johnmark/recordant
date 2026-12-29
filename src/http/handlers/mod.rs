@@ -44,6 +44,7 @@ pub mod roles;
 pub mod saved_filters;
 pub mod scanning;
 pub mod search;
+pub mod shared;
 pub mod single_sign_on;
 pub mod support_access;
 pub mod switching;

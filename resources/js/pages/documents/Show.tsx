@@ -5,14 +5,16 @@
 // here may hint that there is more. What the person may change opens in
 // place, one form at a time, and comes back here.
 import { Head, Link, usePage } from '@inertiajs/react';
-import { ArrowLeft, ChevronRight, CircleCheck, Signature as SignatureIcon, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, ChevronRight, CircleCheck, Link2, Signature as SignatureIcon, TriangleAlert } from 'lucide-react';
 import { Fragment, type ReactNode, useCallback, useRef, useState } from 'react';
+import { CopyNow } from '@/components/copy-now';
 import { EntryPanel } from '@/components/entry-panel';
 import { Facts } from '@/components/document-facts';
 import { DocumentComments } from '@/components/document-comments';
 import { DetailsForm, MoveForm } from '@/components/document-forms';
 import { DocumentHolds } from '@/components/document-holds';
 import { DocumentRetention } from '@/components/document-retention';
+import { DocumentSharing } from '@/components/document-sharing';
 import { LinkForm, LinkList } from '@/components/document-links';
 import { UseReference } from '@/components/found-reference';
 import { InPlace, useOneOpen } from '@/components/in-place';
@@ -59,7 +61,8 @@ import type { DocumentLink, LinkType } from '@/lib/links';
 import type { RelatedDocument } from '@/lib/related';
 import { sensitivityLabel } from '@/lib/sensitivity';
 import { signatureSaid } from '@/lib/signatures';
-import type { DocumentType, FolderChoice, Signature } from '@/types';
+import type { Sharing } from '@/lib/sharing';
+import type { DocumentType, FolderChoice, SharedProps, Signature } from '@/types';
 
 type Props = {
     document: DocumentDetails;
@@ -72,6 +75,10 @@ type Props = {
     retention: Retention;
     /** The legal holds it is on; for an admin alone (W11.2). */
     holds?: Holds;
+    /** Its links for people outside, for whoever may know of them (W12.1). */
+    sharing?: Sharing;
+    /** The link that was just made: shown this once. */
+    new_link?: string | null;
     /** What people said of it; from Contribute, as `types` (W10.6). */
     comments?: Comments;
     /** Only with Manage: where the Document can go. */
@@ -95,12 +102,13 @@ type Props = {
     arriving?: Arriving[];
 };
 
-export default function Show({ document, folder, versions, types, activity, retention, holds, comments, targets, why, related, links, link_types, facts, template, found, everyone, arriving }: Props) {
+export default function Show({ document, folder, versions, types, activity, retention, holds, sharing, new_link: newLink, comments, targets, why, related, links, link_types, facts, template, found, everyone, arriving }: Props) {
     const { many } = useProjectWord();
     const heading = useRef<HTMLHeadingElement>(null);
     const { open, toggle, close } = useOneOpen<OpenForm>(useCallback(() => heading.current, []));
     const { input, sending, sent, send, choose, busy } = useNewVersion(document.document);
     const waiting = 'all' in versions ? waitingDraft(versions.all) : null;
+    const { auth } = usePage<SharedProps>().props;
     const flash = usePage().flash as { status?: unknown } | undefined;
     const status = typeof flash?.status === 'string' ? flash.status : null;
     const official = 'all' in versions ? versions.all.find((version) => version.state === 'official') : versions.official;
@@ -187,9 +195,11 @@ export default function Show({ document, folder, versions, types, activity, rete
                 )}
             </output>
 
+            {newLink && <CopyNow key={newLink} secret={newLink} icon={Link2} title="Copy the link now" about="It is shown this once. Send it to whom it is for: whoever has it can open this Version. Tell them its password another way, if it has one." />}
+
             <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_auto_auto_1fr]">
                 <div className="grid min-w-0 gap-6">
-                {shown && <VersionPreview key={shown.number} pages={`/documents/${document.document}/versions/${shown.number}/pages`} reload="versions" name={versionName(shown.number, shown.labels)} file={shown.file} heading={previewHeading} />}
+                {shown && <VersionPreview key={shown.number} pages={`/documents/${document.document}/versions/${shown.number}/pages`} reload="versions" canDownload={auth.can.download} name={versionName(shown.number, shown.labels)} file={shown.file} heading={previewHeading} />}
                 {'all' in versions ? <AllVersions document={document.document} versions={versions.all} shown={shown?.number ?? null} onShow={show} official={official?.number ?? null} onTheWay={arriving && <OnTheWay sending={sending} sent={sent} arriving={arriving} />}>{(version) => (
                     <VersionActions document={document.document} version={version} official={official?.number ?? null} issueStatuses={types?.find((type) => type.id === document.type_id)?.issue_statuses ?? []}
                         main={version.id === waiting?.id} open={open} onToggle={toggle} onClose={close} />
@@ -240,6 +250,11 @@ export default function Show({ document, folder, versions, types, activity, rete
                             </details>
                         )}
                     </Panel>
+                    {sharing && (
+                        <Panel id="sharing-title" title="Shared outside">
+                            <DocumentSharing document={document.document} sharing={sharing} official={official?.number ?? null} open={open === 'share'} onToggle={() => toggle('share')} onClose={close} />
+                        </Panel>
+                    )}
                     <Panel id="retention-title" title="Retention">
                         <DocumentRetention document={document.document} retention={retention} canChange={holds !== undefined && folder.level === 'manage'} open={open === 'retention'} onToggle={() => toggle('retention')} onClose={close} />
                     </Panel>

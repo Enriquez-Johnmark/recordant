@@ -1,6 +1,6 @@
 // The Company settings page (W7.1, D-165): how long people may be idle before
-// they are signed out (W1.7), what everyone must sign in with (W15.8), the
-// weekly email with the Activity log's fingerprint (W11.6), and the company's
+// they are signed out (W1.7), what everyone must sign in with (W15.8), who may
+// share Documents with people outside (W12.1), the weekly email with the Activity log's fingerprint (W11.6), and the company's
 // record, which our staff change. Saving asks for the password again when it
 // was not typed in the last 10 minutes (W1.9).
 import { Head, useForm } from '@inertiajs/react';
@@ -15,6 +15,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { formatTin } from '@/lib/format';
+import { type By, SHARED_BY } from '@/lib/sharing';
 import type { Provider, With } from '@/lib/sign-in-accounts';
 
 type Settings = {
@@ -23,6 +24,7 @@ type Settings = {
     tin: string | null;
     idle_minutes: number;
     fingerprint_emails: boolean;
+    share_links: By;
     sign_in_provider: Provider | null;
     sign_in_organisation: string | null;
 };
@@ -76,6 +78,8 @@ export default function Index({ settings, idle_choices, signed_in_with }: { sett
 
             <RequiredSignIn provider={settings.sign_in_provider} organisation={settings.sign_in_organisation} signedInWith={signed_in_with} />
 
+            <SharingOutside by={settings.share_links} />
+
             <Fingerprints on={settings.fingerprint_emails} />
 
             <section aria-labelledby="record-title" className="mt-6 rounded-lg border bg-card p-5 sm:p-6">
@@ -90,6 +94,49 @@ export default function Index({ settings, idle_choices, signed_in_with }: { sett
 
             {reentry.dialog}
         </CompanyLayout>
+    );
+}
+
+/** Who may share a Document with someone outside (W12.1, D-248). */
+function SharingOutside({ by }: { by: By }) {
+    const form = useForm({ by });
+    const reentry = useReentry();
+
+    function send() {
+        form.post('/company-settings/sharing', {
+            preserveScroll: true,
+            onSuccess: () => form.setDefaults(),
+            onError: (errors) => reentry.askIfNeeded(errors, send),
+        });
+    }
+
+    function submit(event: FormEvent) {
+        event.preventDefault();
+        send();
+    }
+
+    return (
+        <section aria-labelledby="sharing-title" className="mt-6 rounded-lg border bg-card p-5 sm:p-6">
+            <h2 id="sharing-title" className="text-base font-semibold">Sharing outside the company</h2>
+            <p className="mt-1 max-w-prose text-sm text-muted-foreground">
+                Whoever you choose can make a link to an Official Version, for someone who has no account here. It works for up to 90 days, and the Activity log says each time it is opened. Out of a Confidential folder only whoever manages it can share, and nobody can whose role doesn’t download.
+            </p>
+            <form onSubmit={submit} className="mt-5 flex flex-wrap items-end gap-3">
+                <div className="grid w-full gap-1.5 sm:w-72">
+                    <Label htmlFor="sharing">Who can share</Label>
+                    <Select value={form.data.by} onValueChange={(chosen) => form.setData('by', chosen as By)}>
+                        <SelectTrigger id="sharing" className="w-full"><SelectValue /></SelectTrigger>
+                        <SelectContent>{SHARED_BY.map((one) => <SelectItem key={one.by} value={one.by}>{one.label}</SelectItem>)}</SelectContent>
+                    </Select>
+                </div>
+                <Button type="submit" disabled={form.processing || !form.isDirty}>{form.processing ? 'Saving…' : 'Save'}</Button>
+            </form>
+            {by !== 'nobody' && form.data.by !== by && (
+                <p className="mt-3 max-w-prose text-sm text-warn">Links made by someone who could not share any more open nothing from then on. They work again if you change this back.</p>
+            )}
+            {form.errors.by && <div className="mt-2"><FieldError message={form.errors.by} /></div>}
+            {reentry.dialog}
+        </section>
     );
 }
 

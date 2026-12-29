@@ -30,6 +30,7 @@ use crate::facts;
 use crate::findings::{self, OnDocument};
 use crate::folders;
 use crate::holds;
+use crate::http::handlers::shared;
 use crate::http::handlers::uploads::{self, Arriving};
 use crate::links::{self, LinkType, Linked};
 use crate::models::User;
@@ -37,6 +38,7 @@ use crate::projects;
 use crate::reading;
 use crate::relations::{self, Related};
 use crate::retention;
+use crate::sharing;
 use crate::templates;
 use crate::versions::{self, Official, Row};
 
@@ -125,6 +127,8 @@ struct Shown {
     found: OnDocument,
     /// What it says of Contacts and Projects (W14.12, D-222).
     facts: facts::OnDocument,
+    /// Its links for people outside, from Contribute (W12.1, D-248).
+    sharing: Option<sharing::OnDocument>,
 }
 
 pub async fn show(
@@ -140,6 +144,7 @@ pub async fn show(
         let mut shown = read(tx, gate, (user.id, admin), document, limit).await?;
         shown.comments =
             comments::of(tx, user.id, document, shown.folder.level, showing.comments).await?;
+        shown.sharing = sharing::of_document(tx, user.id, document, shown.folder.level).await?;
         if admin {
             shown.holds = Some(holds::of_document(tx, document).await?);
         }
@@ -174,6 +179,10 @@ pub async fn show(
             }
             if let Some(holds) = shown.holds {
                 holds => holds,
+            }
+            if let Some(sharing) = shown.sharing {
+                sharing => sharing,
+                new_link => shared::new_link(&session, document),
             }
             if let Some(comments) = shown.comments {
                 comments => comments,
@@ -237,6 +246,7 @@ async fn read(
         template: false,
         holds: None,
         comments: None,
+        sharing: None,
         found: findings::of_document(tx, document, level).await?,
         facts: facts::of_document(tx, gate, document, level).await?,
         retention: retention::of_document(tx, document).await?,

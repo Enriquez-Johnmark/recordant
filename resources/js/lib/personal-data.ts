@@ -30,6 +30,7 @@ export type Found = {
     /** Legal holds, by their name and reasons (W11.2). */
     holds: { id: string; name: string; reason: string }[];
     kept_longer: { document: string; title: string; reason: string }[];
+    share_links: { document: string; title: string; for_whom: string }[];
     entries: FoundEntry[];
     more_documents: boolean;
     more_facts: boolean;
@@ -53,6 +54,7 @@ export function foundLine(found: Found, projects: { one: string; many: string })
         { count: found.requests.length, one: 'request', many: 'requests' },
         { count: found.holds.length, one: 'legal hold', many: 'legal holds' },
         { count: found.kept_longer.length, one: 'Document kept longer', many: 'Documents kept longer' },
+        { count: found.share_links.length, one: 'share link', many: 'share links' },
         { count: found.entries.length, one: 'log entry', many: 'log entries' },
     ].filter(({ count }) => count > 0).map(({ count, one, many }) => plural(count, one, many));
     const last = parts.pop();

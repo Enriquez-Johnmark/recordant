@@ -1,14 +1,12 @@
 // What a Version's file looks like (W3.6, D-192): one page at a time, as a
 // picture made by the server, or its text where it is one. The file itself is
 // never opened in the browser.
-import { usePage } from '@inertiajs/react';
 import { ChevronLeft, ChevronRight, FileQuestion } from 'lucide-react';
 import { type ReactNode, type RefObject, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useAsking } from '@/lib/asking';
 import { formatCount } from '@/lib/format';
 import { comes, never, previewNote, type ShownFile } from '@/lib/preview';
-import type { SharedProps } from '@/types';
 
 /** How often to ask for a preview on its way, and how many times. */
 const EVERY = 3000;
@@ -19,6 +17,8 @@ type Props = {
     pages: string;
     /** The page's prop that says how far they are. */
     reload: string;
+    /** Whether they can save the file, to say so where it isn't shown. */
+    canDownload: boolean;
     /** What the Version is called, such as "v2 · Rev B"; none where it is the only file. */
     name?: string;
     file: ShownFile;
@@ -26,11 +26,10 @@ type Props = {
 };
 
 /** Give it the Version's number or the item's id as its `key`: another file starts at its first page. */
-export function VersionPreview({ pages, reload, name, file, heading }: Props) {
-    const { auth } = usePage<SharedProps>().props;
+export function VersionPreview({ pages, reload, canDownload, name, file, heading }: Props) {
     const [page, setPage] = useState(1);
     const waited = useComing(comes(file), reload);
-    const note = previewNote(file, waited, auth.can.download);
+    const note = previewNote(file, waited, canDownload);
     const { preview } = file;
     const ready = never(file) ? 0 : (preview?.ready ?? 0);
 

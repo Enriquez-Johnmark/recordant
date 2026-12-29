@@ -651,6 +651,10 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ("invitations", &["token_hash"]),
     // What a key is checked against (W15.1).
     ("connections", &["key_hash"]),
+    // What opens a share link; how often each was is in its list, and the
+    // Activity log has when and from where (W12.1).
+    ("share_links", &["token_hash", "password_hash", "words"]),
+    ("share_link_openings", &["*"]),
     // Where a connection's software listens, the secret both have, and what
     // waits to be told (W15.2); the Activity log says who chose what.
     ("webhooks", &["*"]),

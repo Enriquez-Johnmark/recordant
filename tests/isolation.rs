@@ -95,6 +95,34 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     (
         "GET",
+        "/shared/{token}",
+        Sweep::NoCompanyData(
+            "a share link: the token names one Version of one company (tests/sharing.rs)",
+        ),
+        None,
+    ),
+    (
+        "POST",
+        "/shared/{token}",
+        Sweep::NoCompanyData(
+            "the password of a share link; it opens that link alone (tests/sharing.rs)",
+        ),
+        None,
+    ),
+    (
+        "GET",
+        "/shared/{token}/download",
+        Sweep::NoCompanyData("the file of a share link that gives it (tests/sharing.rs)"),
+        None,
+    ),
+    (
+        "GET",
+        "/shared/{token}/pages/{page}",
+        Sweep::NoCompanyData("a page of what a share link is for (tests/sharing.rs)"),
+        None,
+    ),
+    (
+        "GET",
         "/health",
         Sweep::NoCompanyData("a yes or no for the outside monitor (tests/servers.rs)"),
         None,
@@ -304,6 +332,14 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         "/company-settings/fingerprints",
         Sweep::NoCompanyData(
             "whether the signed-in company's admins get its log's fingerprint; takes no id (tests/digests.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/company-settings/sharing",
+        Sweep::NoCompanyData(
+            "who may share the signed-in company's Documents outside; takes no id (tests/sharing.rs)",
         ),
         Some(Ability::Admin),
     ),
@@ -1048,6 +1084,18 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     (
         "DELETE",
         "/documents/{document}/comments/{comment}",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/documents/{document}/share-links",
+        Sweep::ForeignIds,
+        Some(Ability::Download),
+    ),
+    (
+        "DELETE",
+        "/documents/{document}/share-links/{share_link}",
         Sweep::ForeignIds,
         Some(Ability::Use),
     ),
@@ -2499,6 +2547,13 @@ async fn call_as(
         ("POST", "/company-settings") => {
             post_json(app, person, session, uri, json!({ "idle_minutes": 15 })).await
         }
+        ("POST", "/company-settings/sharing") => {
+            post_json(app, person, session, uri, json!({ "by": "nobody" })).await
+        }
+        ("POST", "/documents/{document}/share-links") => {
+            let link = json!({ "version": 1, "for_whom": "Anyone", "days": 7, "download": true });
+            post_json(app, person, session, uri, link).await
+        }
         ("POST", "/company-settings/fingerprints") => {
             post_json(app, person, session, uri, json!({ "on": false })).await
         }
@@ -2720,6 +2775,13 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
         let connection = fixtures::connection(company, admin, "read,download,write,send").await?;
         fixtures::webhook(company, connection).await?;
         side_ids.insert(7, connection);
+        // A share link to one of its Documents (W12.1), as the company allows.
+        fixtures::sharing(company, "contribute").await?;
+        let shared = side.versions[side.versions.len() - 2];
+        side_ids.insert(
+            8,
+            fixtures::share_link(company, shared, "Atty. Reyes", admin).await?,
+        );
         ids.push(side_ids);
     }
     let b = ids.pop().expect("B's ids");
@@ -2883,6 +2945,8 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
                 (SELECT json_agg(w ORDER BY w.connection_id) FROM webhooks w WHERE w.company_id = {company}),
                 (SELECT json_agg(w ORDER BY w.id) FROM webhook_events w WHERE w.company_id = {company}),
                 (SELECT json_agg(p ORDER BY p.pack_id) FROM company_packs p WHERE p.company_id = {company}),
+                (SELECT json_agg(k ORDER BY k.id) FROM share_links k WHERE k.company_id = {company}),
+                (SELECT json_agg(o ORDER BY o.link_id, o.visitor, o.bucket) FROM share_link_openings o WHERE o.company_id = {company}),
                 (SELECT json_agg(m ORDER BY m.fact_id) FROM fact_meanings m WHERE m.company_id = {company}),
                 (SELECT json_agg(p ORDER BY p.pack_id, p.kind, p.key) FROM pack_parts p WHERE p.company_id = {company})),
             'support', (SELECT json_agg(a ORDER BY a.id) FROM support_accesses a WHERE a.company_id = {company}),
@@ -3331,6 +3395,9 @@ const LEVELS: &[(&str, &str, Level)] = &[
         "/documents/{document}/comments/{comment}",
         Level::Manage,
     ),
+    // What it sends is in a Confidential folder, where only whoever manages it
+    // shares (tests/sharing.rs has the others).
+    ("POST", "/documents/{document}/share-links", Level::Manage),
     ("POST", "/documents/{document}/facts", Level::Contribute),
     (
         "POST",
@@ -3469,6 +3536,11 @@ const NO_LEVEL: &[(&str, &str, &str)] = &[
         "one on a type's list, which only admins keep (tests/usual_facts.rs)",
     ),
     (
+        "DELETE",
+        "/documents/{document}/share-links/{share_link}",
+        "one's own, or any for whoever manages the Folder: a 404 to everyone else (tests/sharing.rs)",
+    ),
+    (
         "POST",
         "/inbox/{document}/file",
         "an Inbox item is in no Folder yet (tests/inbox.rs)",
@@ -3516,6 +3588,7 @@ fn is_in_a_folder(route: &str) -> bool {
         "{relation}",
         "{fact}",
         "{comment}",
+        "{share_link}",
     ]
     .iter()
     .any(|id| route.contains(id))
@@ -3632,6 +3705,7 @@ async fn vault(pair: &Pair, name: &str) -> laravel::Result<Vault> {
     let fact = fixtures::fact(company, document, contact, "Clerk", jose).await?;
     // Of someone whose own level is asked, as one's own could be deleted.
     let comment = fixtures::comment(company, document, "Pay in cash?", jose).await?;
+    fixtures::sharing(company, "contribute").await?;
     Ok(Vault {
         folder,
         grant,

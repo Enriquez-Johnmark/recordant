@@ -5,8 +5,9 @@
 // it is made. Making one asks for the password when it was not typed in the
 // last 10 minutes (W1.9).
 import { Head, router, useForm } from '@inertiajs/react';
-import { Check, Copy, KeyRound, Plus } from 'lucide-react';
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { Plus } from 'lucide-react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { CopyNow } from '@/components/copy-now';
 import { FieldError } from '@/components/field-error';
 import { FlashStatus } from '@/components/flash-status';
 import { Field, wrong } from '@/components/form-field';
@@ -34,10 +35,8 @@ type Props = {
     address: string;
 };
 
-/** Where the focus goes when a form closes: its button, unless what was made is there to be copied. */
+/** Where the focus goes when a form closes: its button. */
 function buttonOf(open: string | null): HTMLElement | null {
-    const now = document.activeElement;
-    if (now instanceof HTMLElement && now.hasAttribute('data-copy-now')) return now;
     return document.querySelector<HTMLElement>(open === 'new' ? '[data-new-connection]' : `[data-tell="${open}"]`);
 }
 
@@ -87,43 +86,6 @@ export default function Index({ connections, new_key: newKey, new_secret: newSec
                     : <ul className="divide-y border-t">{connections.map((one) => <Row key={one.id} one={one} telling={open === one.id} onTell={() => toggle(one.id)} onClose={close} />)}</ul>}
             </section>
         </CompanyLayout>
-    );
-}
-
-/** The one time a key or a secret is there to be read. */
-function CopyNow({ secret, title, about, children }: { secret: string; title: string; about: string; children: ReactNode }) {
-    const [copied, setCopied] = useState(false);
-    const heading = useRef<HTMLHeadingElement>(null);
-    const id = useId();
-
-    useEffect(() => heading.current?.focus(), []);
-    useEffect(() => {
-        if (!copied) return undefined;
-        const timer = setTimeout(() => setCopied(false), 2000);
-        return () => clearTimeout(timer);
-    }, [copied]);
-
-    async function copy() {
-        await navigator.clipboard.writeText(secret);
-        setCopied(true);
-    }
-
-    return (
-        <section aria-labelledby={id} className="mt-6 rounded-lg border border-warn/25 bg-warn-soft p-5 sm:p-6">
-            <h2 id={id} ref={heading} data-copy-now tabIndex={-1} className="flex items-center gap-2 text-base font-semibold text-warn outline-none">
-                <KeyRound className="size-4 shrink-0" aria-hidden /> {title}
-            </h2>
-            <p className="mt-1 max-w-prose text-sm text-warn">{about}</p>
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-                <code data-new-key className="min-w-0 rounded-md border bg-card px-3 py-2 font-mono text-sm break-all text-foreground">{secret}</code>
-                <Button type="button" variant="outline" onClick={copy}>
-                    {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
-                    {copied ? 'Copied' : 'Copy'}
-                </Button>
-            </div>
-            <p className="mt-3 text-sm text-warn">{children}</p>
-            <output aria-live="polite" className="sr-only">{copied ? 'Copied' : ''}</output>
-        </section>
     );
 }
 

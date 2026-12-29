@@ -588,6 +588,25 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             documents: 1,
             alone: true,
         },
+        // A share link and whom it is for (W12.1).
+        Event::DocumentShared {
+            document,
+            number: 1,
+            for_whom: NAME,
+            days: 7,
+            download: true,
+            password: false,
+        },
+        Event::ShareLinkEnded {
+            document,
+            number: 1,
+            for_whom: NAME,
+        },
+        Event::ShareLinksEnded { links: 1 },
+        Event::SharingChanged {
+            old: "nobody",
+            new: "manage",
+        },
         // A legal hold and why (W11.2).
         Event::HoldPlaced {
             hold: document,

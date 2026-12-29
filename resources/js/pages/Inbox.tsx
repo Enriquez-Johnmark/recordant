@@ -16,7 +16,7 @@ import type { LinkType } from '@/lib/links';
 import { signatureSaid } from '@/lib/signatures';
 import { uncheckedLine } from '@/lib/unchecked';
 import { cn } from '@/lib/utils';
-import type { AsideItem, DocumentType, FolderChoice, HeldFile, InboxItem, SuggestedFolders } from '@/types';
+import type { AsideItem, DocumentType, FolderChoice, HeldFile, InboxItem, SharedProps, SuggestedFolders } from '@/types';
 
 type Props = {
     company: string;
@@ -49,6 +49,7 @@ function extension(name: string) {
 }
 
 export default function Inbox({ items, held, waiting, ready, aside, selected, chosen, document_types, folders, suggested_folders, link_types }: Props) {
+    const { auth } = usePage<SharedProps>().props;
     const flash = usePage().flash as { toast?: string } | undefined;
     const current = items.find((item) => item.id === selected) ?? null;
     // The reference number in a code on it comes a moment after the check (W14.5).
@@ -149,7 +150,7 @@ export default function Inbox({ items, held, waiting, ready, aside, selected, ch
                             <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
                                 {shown && (
                                     <div className="max-h-[50vh] shrink-0 overflow-y-auto border-b p-4 xl:max-h-none xl:flex-1 xl:border-r xl:border-b-0">
-                                        <VersionPreview key={current.id} pages={`/inbox/${current.document_id}/pages`} reload="items" file={{ ...current, name: current.filename, media_type: current.mime_type }} />
+                                        <VersionPreview key={current.id} pages={`/inbox/${current.document_id}/pages`} reload="items" canDownload={auth.can.download} file={{ ...current, name: current.filename, media_type: current.mime_type }} />
                                     </div>
                                 )}
                                 <div className="min-h-0 min-w-0 flex-1 xl:w-100 xl:flex-none 2xl:w-md">

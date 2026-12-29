@@ -408,6 +408,10 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // How our servers are (W7.6, D-208).
         ("server_reports", "INSERT,SELECT"),
         ("sessions", rw),
+        // Who opened a share link in which 10 minutes. The link itself is made
+        // and ended through the columns below (W12.1, D-248).
+        ("share_link_openings", "INSERT,SELECT"),
+        ("share_links", "SELECT"),
         // Which files a Document used that another was stored for (W3.8).
         ("shared_files", "INSERT,SELECT"),
         // Which account signs a person in never changes, only when it last did
@@ -523,6 +527,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // Only rows past their 2 years, by policy and trigger (W5.5, D-168).
         "recordant_purge security_log: DELETE".to_owned(),
         "recordant_purge sensitivity_folders: DELETE,SELECT".to_owned(),
+        "recordant_purge share_link_openings: DELETE,SELECT".to_owned(),
+        "recordant_purge share_links: DELETE,SELECT".to_owned(),
         "recordant_purge shared_files: DELETE,SELECT".to_owned(),
         "recordant_purge support_access_folders: DELETE,SELECT".to_owned(),
         "recordant_purge support_accesses: DELETE,SELECT".to_owned(),
@@ -733,6 +739,25 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ]
     );
 
+    // A share link never changes but to end; which company one is of can be
+    // looked up before any is known, and nothing else of it (W12.1, D-248).
+    let link_columns = strings(
+        "SELECT grantee || ' ' || privilege_type || ': ' || string_agg(column_name, ',' ORDER BY column_name) AS v
+         FROM information_schema.column_privileges
+         WHERE table_name = 'share_links' AND grantee LIKE 'recordant\\_%'
+           AND (privilege_type IN ('INSERT', 'UPDATE') OR grantee NOT IN ('recordant_app', 'recordant_purge'))
+         GROUP BY grantee, privilege_type ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(
+        link_columns,
+        [
+            "recordant_app INSERT: company_id,created_at,expires_at,for_whom,id,may_download,password_hash,token_hash,user_id,version_id",
+            "recordant_app UPDATE: ended_at,ended_by,for_whom",
+            "recordant_lookup SELECT: company_id,ended_at,expires_at,id,token_hash",
+        ]
+    );
+
     // A saved filter keeps its owner (W2.12, D-160).
     let filter_columns = strings(
         "SELECT column_name AS v FROM information_schema.column_privileges
@@ -833,6 +858,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "idle_minutes",
             "project_word",
             "project_words",
+            "share_links",
             "sign_in_organisation",
             "sign_in_provider",
             "updated_at"
@@ -935,6 +961,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "companies.idle_minutes: UPDATE",
             "companies.project_word: UPDATE",
             "companies.project_words: UPDATE",
+            "companies.share_links: UPDATE",
             "companies.sign_in_organisation: UPDATE",
             "companies.sign_in_provider: UPDATE",
             "companies.updated_at: UPDATE",
@@ -1035,6 +1062,12 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "memberships.user_id: SELECT",
             // Whether one of our staff may be in a company now, and nothing
             // of why (W9.1, D-234).
+            // Which company a share link is of (W12.1).
+            "share_links.company_id: SELECT",
+            "share_links.ended_at: SELECT",
+            "share_links.expires_at: SELECT",
+            "share_links.id: SELECT",
+            "share_links.token_hash: SELECT",
             "support_accesses.company_id: SELECT",
             "support_accesses.ends_at: SELECT",
             "support_accesses.id: SELECT",
@@ -1347,6 +1380,8 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "invitation_company(text)",
             "is_held(character varying,character varying[])",
             "joined_numbers(text)",
+            // Whether someone may give a Document to people outside (W12.1).
+            "may_share_outside(bigint,character varying)",
             "measure_text(date)",
             // Pure checks a CHECK and a trigger call as the app (W2.3).
             "names_are_tidy(text[],integer)",
@@ -1369,6 +1404,10 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "security_copy_waits(timestamp with time zone)",
             "security_rows_copied(text)",
             "security_rows_to_copy()",
+            // Which company a share link is of, and whether it opens anything
+            // (W12.1, D-248).
+            "share_link_of_token(text)",
+            "share_link_state(character varying)",
             // Whether one of our staff may be in a company now (W9.1).
             "support_access_of(bigint,character varying)",
             "support_now(bigint)",

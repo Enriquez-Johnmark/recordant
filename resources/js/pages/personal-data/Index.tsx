@@ -213,6 +213,9 @@ function Records({ found }: { found: Found }) {
             <Group title="Kept longer" show={found.kept_longer.length > 0}>
                 {found.kept_longer.map((one) => <Item key={one.document} href={`/documents/${one.document}`} name={one.title} details={[one.reason]} />)}
             </Group>
+            <Group title="Share links" show={found.share_links.length > 0}>
+                {found.share_links.map((one, index) => <Item key={index} href={`/documents/${one.document}`} name={one.title} details={[`For ${one.for_whom}`]} />)}
+            </Group>
             <Group title="Folder names" show={found.folders.length > 0}>
                 {found.folders.map((one) => <Item key={one.id} href={`/folders?folder=${one.id}`} name={one.path} details={[]} />)}
             </Group>

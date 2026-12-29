@@ -39,6 +39,10 @@ sensitivity_folders   The Folder suggested for each sensitivity label.
 connections           The other software that worked here, in whose name and
                       with what it could do. Only the last characters of a
                       key are kept.
+share_links           Links that gave a Version to someone outside the company,
+                      in whose name, for whom while they worked, and how
+                      often they were opened. The links themselves are not
+                      kept, so none can be used from here.
 saved_filters         Those shared with the company. A person's own are
                       theirs alone and are not here.
 contacts, contact_people, projects

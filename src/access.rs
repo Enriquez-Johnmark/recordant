@@ -41,7 +41,9 @@ use crate::quarantine::Held;
 use crate::reminders::Due;
 use crate::security::{self, Event, Reason};
 use crate::sensitivity::Sensitivity;
-use crate::{comments, disposals, fact_search, merges, put_aside, reports, retention, tenancy};
+use crate::{
+    comments, disposals, fact_search, merges, put_aside, reports, retention, sharing, tenancy,
+};
 
 /// What a person may do in a Folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -1592,6 +1594,106 @@ pub(crate) async fn kept_longer_naming(
          LIMIT {most}"
     )
     .select_as::<retention::Naming>()
+    .await
+}
+
+/// The Version someone is to share (W12.1, D-248).
+#[derive(db::FromRow)]
+pub(crate) struct ToShare {
+    pub version: Ulid,
+    /// Nobody could check it for viruses.
+    pub unchecked: bool,
+}
+
+/// Version `number` of `document` when it is the Official one, which alone
+/// can be shared. Check first that the person may share the Document.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn to_share(
+    tx: &mut Transaction<'_>,
+    document: Ulid,
+    number: i32,
+) -> laravel::Result<Option<ToShare>> {
+    db::query!(
+        tx,
+        "SELECT v.id AS version, o.unchecked IS NOT NULL AS unchecked
+         FROM versions v
+         JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id
+         JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
+         WHERE v.document_id = {document} AND v.number = {number} AND s.state = 'official' AND s.trashed_at IS NULL"
+    )
+    .select_one_as::<ToShare>()
+    .await
+}
+
+/// What whoever opens a share link is told of what it gives.
+#[derive(db::FromRow)]
+pub(crate) struct Shared {
+    pub company: String,
+    pub by: String,
+    pub title: String,
+    pub filename: String,
+    pub size_bytes: i64,
+    pub media_type: String,
+    pub until: String,
+}
+
+/// What share link `link` gives, while it works.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn shared(
+    tx: &mut Transaction<'_>,
+    link: Ulid,
+) -> laravel::Result<Option<Shared>> {
+    db::query!(
+        tx,
+        "SELECT c.name AS company, u.name AS by, d.title, o.filename, o.size_bytes, o.media_type,
+                to_char(k.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS until
+         FROM share_links k
+         JOIN companies c ON c.id = k.company_id
+         JOIN users u ON u.id = k.user_id
+         JOIN versions v ON v.company_id = k.company_id AND v.id = k.version_id
+         JOIN documents d ON d.company_id = v.company_id AND d.id = v.document_id
+         JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
+         WHERE k.id = {link} AND share_link_state(k.id) = 'works'"
+    )
+    .select_one_as::<Shared>()
+    .await
+}
+
+/// The share links for someone with a name by `naming`, of Documents `user`
+/// manages (W12.1, W11.4): anyone else may not know of them.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn share_links_naming(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    naming: &str,
+    most: i64,
+) -> laravel::Result<Vec<sharing::Naming>> {
+    let manage = Level::Manage.rank();
+    db::query!(
+        tx,
+        "WITH w AS MATERIALIZED (
+             SELECT k.company_id, k.version_id, k.for_whom FROM share_links k
+             WHERE k.for_whom IS NOT NULL
+               AND EXISTS (SELECT 1 FROM jsonb_array_elements_text({naming}::jsonb) AS n (word)
+                           WHERE k.words @@ n.word::tsquery)
+         )
+         SELECT d.id AS document, d.title, w.for_whom FROM w
+         JOIN versions v ON v.company_id = w.company_id AND v.id = w.version_id
+         JOIN documents d ON d.company_id = v.company_id AND d.id = v.document_id
+         WHERE d.folder_id IN (SELECT a.folder_id FROM folder_access({user}) a WHERE a.level_rank >= {manage})
+         ORDER BY lower(d.title), d.id, w.for_whom
+         LIMIT {most}"
+    )
+    .select_as::<sharing::Naming>()
     .await
 }
 

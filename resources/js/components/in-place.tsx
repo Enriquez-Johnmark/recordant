@@ -49,7 +49,11 @@ export function useOneOpen<Name extends string>(fallback: (name: Name | null) =>
 
     const close = useCallback(() => {
         setOpen(null);
-        requestAnimationFrame(() => (opener.current?.isConnected ? opener.current : fallback(last.current))?.focus());
+        requestAnimationFrame(() => {
+            // What was made is there to be copied, and has the focus (CopyNow).
+            if (document.activeElement?.hasAttribute('data-copy-now')) return;
+            (opener.current?.isConnected ? opener.current : fallback(last.current))?.focus();
+        });
     }, [fallback]);
 
     return { open, toggle, close };

@@ -601,6 +601,26 @@ async function session(browser, email) {
       }
       return [answers, { 'never more than there may be, and each ended once': kept }];
     },
+    async 'the last share links there may be, made and ended at once'() {
+      const answers = [];
+      const [document] = official(1);
+      const works = `share_links k JOIN versions v ON v.id = k.version_id WHERE v.document_id = '${document}' AND k.ended_at IS NULL`;
+      const number = Number(ask(`SELECT v.number FROM versions v JOIN version_states s ON s.version_id = v.id WHERE v.document_id = '${document}' AND s.state = 'official'`));
+      const make = (send, name) => send('POST', `/documents/${document}/share-links`, { version: number, for_whom: name, days: 1, download: false, password: null });
+      let kept = true;
+      for (let n = count(works); n < 17; n++) {
+        ask(`SET app.company_id = '${company}'; INSERT INTO share_links (company_id, id, version_id, user_id, for_whom, token_hash, may_download, expires_at)
+          SELECT company_id, new_ulid(), version_id, ${people[0]}, 'Filling', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), false, now() + interval '1 day'
+          FROM version_states WHERE document_id = '${document}' AND state = 'official'`);
+      }
+      const made = await nine((send, i) => make(send, `Race ${i}`));
+      kept &&= count(works) === 20;
+      const one = ask(`SELECT k.id FROM ${works} ORDER BY k.id DESC LIMIT 1`);
+      const ended = await nine((send) => send('DELETE', `/documents/${document}/share-links/${one}`));
+      kept &&= logged('document.link_ended', document) === 1;
+      answers.push(...made, ...ended);
+      return [answers, { 'never more than there may be, and each ended once': kept }];
+    },
     async 'someone who opens their notifications while they are sent'() {
       const answers = [];
       for (let round = 0; round < 3; round++) {

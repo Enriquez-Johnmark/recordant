@@ -20,7 +20,7 @@ use crate::ledger::Item;
 use crate::security::{self, Event};
 use crate::storage::Storage;
 use crate::trash::{self, Again};
-use crate::{activity, digests, leaving, ledger, personal_data};
+use crate::{activity, digests, leaving, ledger, personal_data, sharing};
 
 /// Keep new permanent deletes in the ledger outside the database.
 #[command("ledger:copy")]
@@ -48,6 +48,8 @@ pub async fn copy(
 struct Finished {
     /// How many entries of the log are known to be gone.
     lost: i64,
+    /// Share links that were ended.
+    links: u64,
     deleted: usize,
     /// What is there and could not be deleted again.
     stays: Vec<String>,
@@ -99,9 +101,10 @@ pub async fn finish(
         match one(&storage, company, backup, reason, &leave).await {
             Ok(done) => {
                 console.line(format!(
-                    "{name} ({id}): {} deleted again; {} of its Activity log known to be lost.",
+                    "{name} ({id}): {} deleted again; {} of its Activity log known to be lost; {} ended.",
                     many(done.deleted, "item", "items"),
                     many(done.lost, "entry", "entries"),
+                    many(done.links, "share link", "share links"),
                 ));
                 left += usize::from(!done.stays.is_empty());
                 for item in done.stays {
@@ -148,6 +151,7 @@ async fn one(
         security::record(Event::RestoreFinished { company: id }).await?;
         return Ok(Finished {
             lost: 0,
+            links: 0,
             deleted: usize::from(deleted),
             stays: Vec::new(),
         });
@@ -178,8 +182,12 @@ async fn one(
     // The first thing after the gap.
     activity::mark_restored(id, backup, reason, (checked.entries, lost)).await?;
 
+    // A link that was ended since the backup would open its Document again.
+    let links = sharing::end_all(id, backup).await?;
+
     let mut done = Finished {
         lost,
+        links,
         deleted: 0,
         stays: Vec::new(),
     };

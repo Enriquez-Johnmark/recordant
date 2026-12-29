@@ -368,7 +368,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
-| [W12.1](#w121--share-links) | Share links | F12.1 | W3.6, W5.4 | Pending |
+| [W12.1](#w121--share-links) | Share links | F12.1 | W3.6, W5.4 | Done, before its stage (D-248) |
 | [W12.2](#w122--client-portal-and-requests-through-it) | Client portal and requests through it | F12.2, F12.3 | W12.1, W10.3 | Pending |
 | [W12.3](#w123--guest-upload-links) | Guest upload links | F12.4 | W12.2 | Pending |
 
@@ -2199,15 +2199,15 @@ Goal: share with people outside the company safely.
 
 #### W12.1 — Share links
 
-**Status:** Pending · **Features:** F12.1 · **Decisions:** D-014 · **Depends on:** W3.6, W5.4
+**Status:** Done (2026-12-29), before its stage (D-248) · **Features:** F12.1 · **Decisions:** D-014, D-248 · **Depends on:** W3.6, W5.4
 
 **Scope:** expiring links, optional password, view-only or download, revocable; every open logged; only Manage holders (or a company setting) can share.
 
 **Acceptance criteria**
-- [ ] An expired or revoked link shows the same page as a link that never existed.
-- [ ] Each open is in the Activity log with time and IP address.
+- [x] An expired or revoked link shows the same page as a link that never existed: the same status and the same answer to the byte, for one that was ended, expired, or stopped for any other reason (`one_that_does_not_work_is_like_one_that_never_was`).
+- [x] Each open is in the Activity log with time and IP address, written before anything is shown; so is each download (`someone_outside_looks_or_downloads`).
 
-**Tests:** feature tests.
+**Tests:** `tests/sharing.rs`; `tests/isolation.rs` for its routes; `tests/restore.rs`, `tests/personal_data.rs` and `tests/company_export.rs` for what they do with links; `tests/browser/sharing-flow.cjs`.
 
 #### W12.2 — Client portal and requests through it
 

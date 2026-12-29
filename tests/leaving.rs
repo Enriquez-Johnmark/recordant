@@ -416,6 +416,10 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
         // Searching still works, and is counted (W4.7).
         "search_counts",
         "security_log",
+        // None is made and none opens anything, as is asked below and in
+        // tests/sharing.rs; one that is there can be ended (W12.1).
+        "share_link_openings",
+        "share_links",
         "shared_files",
         // Nothing more is made from a template, and what was asked for goes
         // with its upload (W14.10).
@@ -472,11 +476,12 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
     let not_started: Option<i64> = db::query!(
         "SELECT count(*) FROM pg_trigger
          WHERE tgfoid = 'refuse_while_leaving'::regproc AND tgtype = 6 AND tgenabled = 'O'
-           AND tgrelid IN ('imports'::regclass, 'import_files'::regclass, 'connections'::regclass, 'webhooks'::regclass)"
+           AND tgrelid IN ('imports'::regclass, 'import_files'::regclass, 'connections'::regclass, 'webhooks'::regclass,
+                           'share_links'::regclass, 'share_link_openings'::regclass)"
     )
     .scalar()
     .await?;
-    assert_eq!(not_started, Some(4));
+    assert_eq!(not_started, Some(6));
     // Deleting was tried. Adding and changing are refused by the same trigger:
     // 4, 8 and 16 stand for a row added, deleted and changed.
     let whole: Option<String> = db::query!(
@@ -520,6 +525,13 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
     })
     .await;
     read_only(&emails.expect_err("read-only"));
+    let sharing = tenancy::within(a, async |tx| {
+        db::query!(tx, "UPDATE companies SET share_links = 'nobody'")
+            .update()
+            .await
+    })
+    .await;
+    read_only(&sharing.expect_err("read-only"));
     let id = str::ulid();
     let upload = tenancy::within(a, async |tx| {
         db::query!(
@@ -820,6 +832,13 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
     let version = version.expect("a Version");
     let connection = fixtures::connection(a, maria, "read").await?;
     fixtures::webhook(a, connection).await?;
+    let shared = fixtures::share_link(a, version, "Atty. Reyes", maria).await?;
+    db::query!(
+        "INSERT INTO share_link_openings (company_id, link_id, visitor, bucket, opened_at)
+         VALUES ({a}, {shared}, {shared}, '2026-12-29T02:10:00Z', '2026-12-29T02:12:30Z')"
+    )
+    .insert()
+    .await?;
     db::query!(
         "INSERT INTO fixity_checks (company_id, version_id, checked_at, outcome) VALUES ({a}, {version}, now(), 'sound')"
     )

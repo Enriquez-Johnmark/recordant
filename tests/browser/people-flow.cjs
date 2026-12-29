@@ -178,10 +178,11 @@ async function signIn(p, email) {
   await p.getByRole('link', { name: 'Company settings' }).click(); await p.waitForURL('**/company-settings');
   await accessible(p, 'the Company settings page');
   await shot('13-settings');
-  check(await p.getByRole('button', { name: 'Save' }).isDisabled(), 'Save waits for a change');
+  const save = p.getByRole('region', { name: 'Signing out when idle' }).getByRole('button', { name: 'Save' });
+  check(await save.isDisabled(), 'Save waits for a change');
   await p.getByRole('combobox', { name: 'Idle time' }).click();
   await p.getByRole('option', { name: '15 minutes' }).click();
-  await p.getByRole('button', { name: 'Save' }).click();
+  await save.click();
   await status('Saved.');
   check(sql(`SELECT idle_minutes FROM companies WHERE id = '${company}'`) === '15', 'the idle time is 15 minutes');
 

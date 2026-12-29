@@ -42,6 +42,8 @@ const STAY: &[&str] = &[
     "company.idle_time_changed",
     "company.passwords_allowed",
     "company.restored_from_backup",
+    "company.share_links_ended",
+    "company.sharing_changed",
     "company.sign_in_changed",
     // What software may work here, and how it is named (W15.1).
     "connection.ended",
@@ -210,6 +212,13 @@ async fn every_section_is_in_the_file(
         .with_session(session(a, false))
         .await
         .assert_redirect();
+    let shared = fixtures::version(a, annex, maria.id).await?;
+    let _link = fixtures::share_link(a, shared, "Juan dela Cruz", maria.id).await?;
+    let theirs = found(app, by, PERSON).await;
+    assert_eq!(
+        theirs["share_links"],
+        json!([{ "document": annex, "title": "Annex 1, Juan dela Cruz", "for_whom": PERSON }])
+    );
     let file = async || {
         let names = json!({ "names": PERSON });
         let file = send(app, by, "/personal-data/download", &names).await;
@@ -227,6 +236,7 @@ async fn every_section_is_in_the_file(
         r#""Member","Juan dela Cruz","","jdc@delacruz.test","","""#,
         r#""In Trash","Juan dela Cruz, old CV","Contracts","","","""#,
         r#""In Trash","Annex 1, Juan dela Cruz","Contracts","v2","","""#,
+        r#""Share link","Annex 1, Juan dela Cruz","","For Juan dela Cruz","","""#,
     ] {
         assert!(text.lines().any(|one| one == line), "{line} in {text}");
     }

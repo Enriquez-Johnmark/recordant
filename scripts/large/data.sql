@@ -366,6 +366,19 @@ FROM connections WHERE ended_at IS NULL;
 INSERT INTO webhook_events (company_id, id, connection_id, kind, subject_id, sent_at, tries)
 SELECT w.company_id, pg_temp.made('WE', (row_number() OVER ())::int), w.connection_id, 'document.changed', pg_temp.made('DC', n), now(), 1
 FROM webhooks w, generate_series(1, 1000) n;
+-- A share link for one Document in five, and as many as there may be for the
+-- one that is opened, each opened 5 times. The token of the last is known to
+-- scripts/large/pages.cjs (W12.1).
+UPDATE companies SET share_links = 'manage' WHERE id = pg_temp.made('CM', 1);
+INSERT INTO share_links (company_id, id, version_id, user_id, for_whom, token_hash, may_download, created_at, expires_at)
+SELECT company_id, pg_temp.made('SK', n), version_id, 1, 'Santos Supply ' || n,
+       encode(sha256(convert_to(lpad(n::text, 40, '0'), 'UTF8')), 'hex'), true, now() - interval '1 day', now() + interval '80 days'
+FROM (SELECT s.company_id, s.version_id, row_number() OVER (ORDER BY s.document_id = pg_temp.made('DC', 1000000020), s.document_id, again)::int AS n
+      FROM version_states s, generate_series(1, CASE WHEN s.document_id = pg_temp.made('DC', 1000000020) THEN 20 ELSE 1 END) again
+      WHERE s.company_id = pg_temp.made('CM', 1) AND s.state = 'official' AND s.trashed_at IS NULL
+        AND (s.document_id = pg_temp.made('DC', 1000000020) OR s.document_id IN (SELECT pg_temp.made('DC', 1000000000 + n * 5) FROM generate_series(1, :documents / 5) n))) made;
+INSERT INTO share_link_openings (company_id, link_id, visitor, bucket, opened_at)
+SELECT company_id, id, pg_temp.made('SV', n), to_timestamp(1798000200 + n * 600), to_timestamp(1798000200 + n * 600 + 90) FROM share_links, generate_series(1, 5) n;
 INSERT INTO security_log (id, occurred_at, event, actor_id, company_id, ip, device)
 SELECT pg_temp.made('SG', n), now() - n * interval '5 minutes', 'login.succeeded', 1 + mod(n, 20), pg_temp.made('CM', 1), '203.0.113.7', 'Chrome on Windows'
 FROM generate_series(1, :documents) n;
