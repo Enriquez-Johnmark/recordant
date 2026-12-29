@@ -227,8 +227,22 @@ async fn what_does_not_fit_is_refused(app: Application) -> laravel::Result<()> {
         .insert()
         .await
     };
+    // Whoever makes one takes the company's turn first, so that two at once
+    // cannot be one too many. (A test is one transaction: nobody waits here.)
+    let turn_taken = async |company: Ulid| {
+        db::query!(
+            "SELECT EXISTS (
+                 SELECT FROM pg_locks
+                 WHERE locktype = 'advisory' AND pid = pg_backend_pid() AND objsubid = 1
+                   AND (classid::bigint << 32) + objid::bigint
+                       = hashtextextended('recordant.connections:' || {company}::text, 0))"
+        )
+        .scalar::<bool>()
+        .await
+    };
     fill(a, MOST).await?;
     fill(office.pair.b.company, 1).await?;
+    assert_eq!(turn_taken(a).await?, Some(false));
     make(&app, &office, maria, ledger())
         .await
         .assert_invalid(&["name"]);
@@ -238,6 +252,7 @@ async fn what_does_not_fit_is_refused(app: Application) -> laravel::Result<()> {
     make(&app, &office, maria, ledger())
         .await
         .assert_redirect_to("/connections");
+    assert_eq!(turn_taken(a).await?, Some(true));
     make(&app, &office, maria, ledger())
         .await
         .assert_invalid(&["name"]);
