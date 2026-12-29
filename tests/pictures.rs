@@ -779,6 +779,9 @@ async fn a_file_in_the_inbox_is_shown_to_who_can_file_it(app: Application) -> la
     let theirs = office.pair.b.documents[0];
     page(maria, theirs, 1).await.assert_not_found();
     page(jose, item, 2).await.assert_not_found();
+    // Nor one that has no file.
+    let empty = fixtures::document(company, "Empty", jose.id).await?;
+    page(jose, empty, 1).await.assert_not_found();
     let filed = lease(&office).0;
     page(jose, filed, 1).await.assert_not_found();
     // Out of the Inbox, it is not shown there either.

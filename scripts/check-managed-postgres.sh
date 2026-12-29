@@ -415,7 +415,7 @@ if out=$(purge 2>&1); then
   echo "A Document that is not in Trash was deleted permanently." >&2
   exit 1
 fi
-grep -q "only what is in Trash can be deleted permanently" <<<"$out" || { echo "The permanent delete was refused for the wrong reason: $out" >&2; exit 1; }
+grep -q "only what is in Trash, or was out of the Inbox for 30 days, can be deleted permanently" <<<"$out" || { echo "The permanent delete was refused for the wrong reason: $out" >&2; exit 1; }
 in_acme -c "UPDATE documents SET trashed_at = now(), trashed_by = $ALICE WHERE id = '$DOC2'" >/dev/null
 if out=$(purge "" 2>&1) || ! grep -q "a permanent delete is kept outside the database too" <<<"$out"; then
   echo "A permanent delete without its entry for the ledger was not refused: $out" >&2

@@ -469,3 +469,11 @@ fn how_it_arrived_is_said_in_words() {
     }
     assert_eq!(captures::Capture::from_stored(None, None), None);
 }
+
+/// Outside a request there is no browser to name, and none is made up.
+#[laravel::test]
+async fn without_a_request_no_device_is_made_up(_app: Application) {
+    let capture = captures::Capture::now(captures::Channel::Person);
+    assert_eq!(capture.channel, "person");
+    assert_eq!(capture.sent_from, "Unknown browser");
+}
