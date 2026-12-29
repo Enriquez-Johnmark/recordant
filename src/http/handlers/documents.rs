@@ -36,6 +36,7 @@ use crate::models::User;
 use crate::projects;
 use crate::reading;
 use crate::relations::{self, Related};
+use crate::retention;
 use crate::templates;
 use crate::versions::{self, Official, Row};
 
@@ -103,6 +104,8 @@ struct Shown {
     activity: Option<Activity>,
     /// The legal holds it is on or can be put on, for an admin (W11.2, D-235).
     holds: Option<holds::OnDocument>,
+    /// How long it is kept (W11.1, D-236).
+    retention: retention::OnDocument,
     /// What people said of it, from Contribute (W10.6, D-230).
     comments: Option<comments::OnDocument>,
     /// Where it can be moved, with Manage.
@@ -159,6 +162,7 @@ pub async fn show(
             template => shown.template,
             found => shown.found,
             facts => shown.facts,
+            retention => shown.retention,
             if let Some(link_types) = shown.link_types {
                 link_types => link_types,
             }
@@ -235,6 +239,7 @@ async fn read(
         comments: None,
         found: findings::of_document(tx, document, level).await?,
         facts: facts::of_document(tx, gate, document, level).await?,
+        retention: retention::of_document(tx, document).await?,
         types: if contributes {
             Some(document_types::for_document(tx, details.type_id).await?)
         } else {

@@ -5,8 +5,8 @@
 //! nobody's access. The Folder each sensitivity label suggests when filing
 //! is chosen here too (W2.6, D-157), and the one each type starts with when a
 //! file is attached to a Contact or Project (W6.4, D-180), and which Facts it
-//! usually says (W14.13, D-224), and who approves its Versions (W10.1,
-//! D-233).
+//! usually says (W14.13, D-224), who approves its Versions (W10.1, D-233),
+//! and how long its Documents are kept (W11.1, D-236).
 
 use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
@@ -19,6 +19,7 @@ use crate::approvals;
 use crate::attaching;
 use crate::document_types::{self, Kind};
 use crate::models::User;
+use crate::retention::{self, TypedRule};
 use crate::sensitivity::{self, Sensitivity};
 use crate::tenancy;
 use crate::usual_facts;
@@ -35,7 +36,7 @@ pub async fn index(
     Query(selection): Query<Selection>,
 ) -> laravel::Result<Page> {
     let access = abilities::require(&session, user.id, Ability::Admin).await?;
-    let (types, folders, suggestions, defaults, usual, steps, approvers) =
+    let (types, folders, suggestions, defaults, usual, steps, approvers, retention) =
         tenancy::within(access.company, async |tx| {
             let types = document_types::all(tx).await?;
             let folders = sensitivity::choices(tx, user.id).await?;
@@ -44,6 +45,7 @@ pub async fn index(
             let usual = usual_facts::all(tx).await?;
             let steps = approvals::steps(tx, None).await?;
             let approvers = approvals::choices(tx).await?;
+            let retention = retention::rules(tx, None).await?;
             Ok((
                 types,
                 folders,
@@ -52,6 +54,7 @@ pub async fn index(
                 usual,
                 steps,
                 approvers,
+                retention,
             ))
         })
         .await?;
@@ -71,6 +74,7 @@ pub async fn index(
             usual_facts => usual,
             steps => steps,
             approvers => approvers,
+            retention => retention,
         },
     ))
 }
@@ -415,5 +419,28 @@ pub async fn set_steps(
     let access = abilities::require(&session, user.id, Ability::Admin).await?;
     approvals::set_steps(access.company, user.id, id, &form.steps).await?;
     inertia::flash("status", "Approval steps saved.")?;
+    Ok(to_type(id))
+}
+
+pub async fn set_retention(
+    user: Authenticated<User>,
+    session: Session,
+    Params(id): Params<Ulid>,
+    Valid(typed): Valid<TypedRule>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    retention::set_rule(access.company, user.id, id, &typed).await?;
+    inertia::flash("status", "Retention saved. Nothing is deleted by itself.")?;
+    Ok(to_type(id))
+}
+
+pub async fn remove_retention(
+    user: Authenticated<User>,
+    session: Session,
+    Params(id): Params<Ulid>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    retention::remove_rule(access.company, user.id, id).await?;
+    inertia::flash("status", "Retention rule removed.")?;
     Ok(to_type(id))
 }

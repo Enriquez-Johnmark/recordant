@@ -871,6 +871,13 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
     // A legal hold that was never released (W11.2).
     let lease = *office.pair.a.documents.last().expect("the Lease");
     fixtures::hold(a, "Cruz case", "document", lease, maria).await?;
+    // One that is kept longer (W11.1).
+    db::query!(
+        "INSERT INTO kept_longer (company_id, document_id, keep_until, reason, kept_by)
+         VALUES ({a}, {lease}, '2099-01-01', 'An audit', {maria})"
+    )
+    .insert()
+    .await?;
     db::query!("INSERT INTO held_files (company_id, storage_key) VALUES ({a}, 'one')")
         .insert()
         .await?;

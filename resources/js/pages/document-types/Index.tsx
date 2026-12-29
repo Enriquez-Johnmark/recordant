@@ -12,6 +12,7 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'rea
 import { FieldError } from '@/components/field-error';
 import { useProjectWord } from '@/components/project-parts';
 import { ApprovalSteps } from '@/components/approval-steps';
+import { TypeRetention } from '@/components/type-retention';
 import { TypeTabs } from '@/components/type-tabs';
 import { UsualFacts } from '@/components/usual-facts';
 import { Button } from '@/components/ui/button';
@@ -23,6 +24,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { type ApprovalStep, type Approvers, KINDS, kindLabel, moved, reminderLine, splitAliases, splitOptions } from '@/lib/document-types';
 import type { ListedFact } from '@/lib/facts';
+import type { Rule } from '@/lib/retention';
 import { COMMON_STATUSES, SENSITIVITIES, sensitivityLabel } from '@/lib/sensitivity';
 import type { DocumentType, Sensitivity, Suggestion, SuggestionChoice, TypeField } from '@/types';
 
@@ -35,6 +37,8 @@ type Props = {
     default_folders: Record<string, string | null>;
     /** By type, only for one that has any (W14.13). */
     usual_facts: Record<string, ListedFact[]>;
+    /** How long the Documents of each are kept; not there for one without a rule (W11.1). */
+    retention: Record<string, Rule>;
     /** Who approves the Versions of each type that needs it. */
     steps: Record<string, ApprovalStep[]>;
     approvers: Approvers;
@@ -49,7 +53,7 @@ function fieldsLine(type: DocumentType) {
     return count === 1 ? 'Filing asks for 1 field of its own, all optional.' : `Filing asks for ${count} fields of its own, all optional.`;
 }
 
-export default function Index({ document_types, selected, folders, suggestions, default_folders: defaults, usual_facts: usual, steps, approvers }: Props) {
+export default function Index({ document_types, selected, folders, suggestions, default_folders: defaults, usual_facts: usual, steps, approvers, retention }: Props) {
     const flash = usePage().flash as { status?: unknown } | undefined;
     const status = typeof flash?.status === 'string' ? flash.status : null;
     const offered = document_types.filter((type) => !type.retired);
@@ -103,7 +107,7 @@ export default function Index({ document_types, selected, folders, suggestions, 
                         </details>
                     )}
                 </div>
-                {current && <TypeDetail key={current.id} type={current} folders={folders} folder={defaults[current.id]} usual={usual[current.id] ?? []} steps={steps[current.id] ?? []} approvers={approvers} />}
+                {current && <TypeDetail key={current.id} type={current} folders={folders} folder={defaults[current.id]} usual={usual[current.id] ?? []} steps={steps[current.id] ?? []} approvers={approvers} retention={retention[current.id] ?? null} />}
             </div>
 
             <SuggestedFolders folders={folders} suggestions={suggestions} />
@@ -220,7 +224,7 @@ function Pill({ tone = 'neutral', children }: { tone?: 'neutral' | 'warn'; child
 
 type TypeMode = 'edit' | 'retire' | 'delete' | 'field' | null;
 
-function TypeDetail({ type, folders, folder, usual, steps, approvers }: { type: DocumentType; folders: SuggestionChoice[]; /** Its default Folder: not there for none, null for a hidden one. */ folder: string | null | undefined; usual: ListedFact[]; steps: ApprovalStep[]; approvers: Approvers }) {
+function TypeDetail({ type, folders, folder, usual, steps, approvers, retention }: { type: DocumentType; folders: SuggestionChoice[]; /** Its default Folder: not there for none, null for a hidden one. */ folder: string | null | undefined; usual: ListedFact[]; steps: ApprovalStep[]; approvers: Approvers; retention: Rule | null }) {
     const { one } = useProjectWord();
     const [mode, setMode] = useState<TypeMode>(null);
     const toggle = (next: TypeMode) => setMode((now) => (now === next ? null : next));
@@ -331,6 +335,7 @@ function TypeDetail({ type, folders, folder, usual, steps, approvers }: { type: 
             </section>
 
             <ApprovalSteps type={type} steps={steps} approvers={approvers} />
+            <TypeRetention type={type} rule={retention} />
             <UsualFacts type={type} facts={usual} />
         </section>
     );

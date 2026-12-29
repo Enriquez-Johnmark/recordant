@@ -143,6 +143,9 @@ pub const LISTS: &[(&str, &[&str])] = &[
             "usually_on_paper",
             "usually_expires",
             "remind_days",
+            "keep_years",
+            "keep_from",
+            "keep_source",
             "default_folder_id",
             "retired_at",
             "created_by",
@@ -463,6 +466,10 @@ pub const LISTS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "kept_longer",
+        &["document_id", "keep_until", "reason", "kept_by", "kept_at"],
+    ),
+    (
         "holds",
         &[
             "id",
@@ -551,6 +558,7 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
          UNION ALL SELECT 'document_types', row_to_json(x)::text, NULL FROM (
              SELECT t.id, t.preset_key, t.name, t.aliases, t.default_file_as, t.default_sensitivity,
                     t.issue_statuses, t.usually_on_paper, t.usually_expires, t.remind_days,
+                    t.keep_years, t.keep_from, t.keep_source,
                     f.folder_id AS default_folder_id,
                     t.retired_at, t.created_by, t.created_at, t.updated_at
              FROM document_types t
@@ -651,6 +659,8 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
                      WHERE f.company_id = a.company_id AND f.access_id = a.id) AS folders,
                     a.ended_by, a.ended_at
              FROM support_accesses a ORDER BY a.asked_at, a.id) x
+         UNION ALL SELECT 'kept_longer', row_to_json(x)::text, NULL FROM (
+             SELECT document_id, keep_until, reason, kept_by, kept_at FROM kept_longer ORDER BY document_id) x
          UNION ALL SELECT 'holds', row_to_json(x)::text, NULL FROM (
              SELECT id, name, reason, placed_by, placed_at, released_by, released_at, release_reason FROM holds ORDER BY placed_at, id) x
          UNION ALL SELECT 'hold_items', row_to_json(x)::text, NULL FROM (

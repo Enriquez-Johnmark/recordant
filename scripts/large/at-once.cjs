@@ -275,6 +275,13 @@ async function session(browser, email) {
       }
       return [answers, { 'all that is linked is on hold': missed.every((n) => n === 0) }];
     },
+    async 'one Document kept longer nine times'() {
+      const [document] = documents(1);
+      const answers = await nine((send, i) => send('POST', `/documents/${document}/keep-longer`, { until: `209${i % 10}-01-01`, reason: 'An audit' }));
+      const kept = ask(`SELECT keep_until FROM kept_longer WHERE document_id = '${document}'`);
+      const last = ask(`SELECT p.payload ->> 'new' FROM activity_log l JOIN activity_payloads p ON p.entry_id = l.id JOIN activity_chain c ON c.entry_id = l.id WHERE l.action = 'document.kept_longer' AND l.subject_id = '${document}' ORDER BY c.position DESC LIMIT 1`);
+      return [answers, { 'the day is the one the log says': kept === last && kept !== '' }];
+    },
     async 'one hold released nine times'() {
       const name = `Case ${some()}`;
       const [document] = documents(1);

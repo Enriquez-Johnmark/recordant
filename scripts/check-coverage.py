@@ -103,6 +103,9 @@ CRITICAL = {
     "src/holds.rs": 95.0,
     "src/http/handlers/holds.rs": 95.0,
     "src/jobs/hold_files.rs": 90.0,
+    # How long what is filed has to be kept (W11.1).
+    "src/retention.rs": 95.0,
+    "src/http/handlers/retention.rs": 95.0,
     # Who approves a Version before it is Official (W10.1).
     "src/approvals.rs": 95.0,
     "src/http/handlers/approvals.rs": 95.0,

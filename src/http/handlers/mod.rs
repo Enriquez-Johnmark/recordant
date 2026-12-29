@@ -34,6 +34,7 @@ pub mod reentry;
 pub mod relations;
 pub mod reports;
 pub mod requests;
+pub mod retention;
 pub mod roles;
 pub mod saved_filters;
 pub mod scanning;

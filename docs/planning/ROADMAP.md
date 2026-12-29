@@ -108,7 +108,7 @@ These come from decisions and are not repeated on each item.
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
 | 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | In progress (W9.1 to W9.7 are done, before their stage) |
 | 10 | Workflow | W10.1–W10.7 | Approvals, reminders, requests, scan-to-email | In progress, before its stage (all but W10.4 are done) |
-| 11 | Records management and evidence | W11.1–W11.7 | Retention, legal hold, disposal, evidence pack | In progress (W11.2, W11.4, W11.5 and W11.7 are built, before their stage; the lawyer still has to read W11.5, and W11.7 waits for AWS) |
+| 11 | Records management and evidence | W11.1–W11.7 | Retention, legal hold, disposal, evidence pack | In progress (W11.1, W11.2, W11.4, W11.5 and W11.7 are built, before their stage; the lawyer still has to read W11.5, and W11.7 waits for AWS) |
 | 12 | Sharing and client portal | W12.1–W12.3 | Share links and external users | Pending |
 | 13 | Industry packs | W13.1–W13.16 | One pack per paper-heavy segment | Pending |
 | 14 | Intelligence, Recordant Memory, signing | W14.1–W14.22 | AI extraction, auto-filing, Recordant Memory, e-signatures | In progress, before its stage (W14.5, W14.8, W14.10, W14.12, W14.17 and W14.19 to W14.21 are done; W14.7, W14.13 and W14.16 in part) |
@@ -356,7 +356,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
-| [W11.1](#w111--retention-rules-and-schedules) | Retention rules and schedules | F11.1, F11.8 | W9.8, CT-03, CT-04 | In progress |
+| [W11.1](#w111--retention-rules-and-schedules) | Retention rules and schedules | F11.1, F11.8 | W9.8, CT-03, CT-04 | In progress: built, before its stage; periods of our own wait for the advisers |
 | [W11.2](#w112--legal-hold) | Legal hold | F11.2 | W11.1 | Done, before its stage |
 | [W11.3](#w113--disposal-log-and-certified-deletion) | Disposal log and certified deletion | F11.3 | W11.1, W7.4 | Pending |
 | [W11.4](#w114--data-subject-tools) | Data-subject tools | F11.4 | W4.4, W5.1 | Done (2026-12-27) |
@@ -2087,15 +2087,17 @@ Goal: retention, legal hold, disposal and evidence. Starts only after the lawyer
 
 #### W11.1 — Retention rules and schedules
 
-**Status:** In progress (cloud-1, issue #71), before its stage: the mechanism alone, without periods of ours · **Features:** F11.1, F11.8 · **Decisions:** D-014, D-027, D-117, D-236 · **Depends on:** W9.8, CT-03, CT-04
+**Status:** In progress (cloud-1, issue #71): the mechanism is built, before its stage; periods of our own wait for the tax adviser and the lawyer (CT-03, CT-04) · **Features:** F11.1, F11.8 · **Decisions:** D-014, D-027, D-117, D-236 · **Depends on:** W9.8, CT-03, CT-04
 
 **Scope:** retention per Document type with a trigger (document date, event date, Project close), a review date and disposal approval; schedules per industry pack, including the National Archives' disposition schedules for government.
 
 **Acceptance criteria**
-- [ ] A Document past its retention period appears in a disposal review list; nothing is deleted automatically (D-041).
-- [ ] Each preset retention period cites its source (law, regulation or adviser answer).
+- [x] A Document past its retention period appears in a disposal review list; nothing is deleted automatically (D-041) (`a_document_is_past_its_retention_from_the_day_after`, `a_project_counts_from_the_day_the_last_one_closed`, `the_list_is_of_what_the_admin_manages`).
+- [ ] Each preset retention period cites its source (law, regulation or adviser answer). There is none yet: every type starts without a rule and the page says so. A company's own rule cannot be saved without its source (`an_admin_says_how_long_a_type_is_kept`).
 
-**Tests:** job tests; written source list.
+**Left for later:** our own periods with their sources; schedules per industry pack, the National Archives' included (Stage 13); disposal approved by a second admin (W11.3).
+
+**Tests:** `tests/retention.rs`, `tests/isolation.rs`, `tests/leaving.rs`, `tests/company_export.rs`, `tests/activity_words.rs`, `resources/js/lib/retention.test.ts`, `tests/browser/retention-flow.cjs`, a race and three pages in `scripts/large-database.sh`.
 
 #### W11.2 — Legal hold
 

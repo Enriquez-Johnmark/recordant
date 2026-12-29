@@ -16,6 +16,7 @@ use app::details::{Change, Paper, PaperOriginal, Standard};
 use app::facts::{Did, Said, Value};
 use app::links::To;
 use app::projects::{Card as Project, Status, Word};
+use app::retention::{CountFrom, Rule};
 use app::security;
 use app::sensitivity::Sensitivity;
 use app::single_sign_on::{Provider, Required};
@@ -83,6 +84,12 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             .scalar()
             .await?;
     let role = role.expect("the Staff role");
+    let day: laravel::time::civil::Date = "2031-01-05".parse()?;
+    let rule = Rule {
+        years: 5,
+        from: CountFrom::EventDate,
+        source: DETAIL.to_owned(),
+    };
     let state = |name: &str| RoleState {
         id: role,
         name: name.to_owned(),
@@ -529,6 +536,19 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             ticket: DETAIL,
             reason: REASON,
         },
+        // How long a type is kept, and one kept longer (W11.1).
+        Event::TypeRetentionChanged {
+            document_type: document,
+            old: None,
+            new: Some(&rule),
+        },
+        Event::DocumentKeptLonger {
+            document,
+            old: None,
+            until: day,
+            reason: REASON,
+        },
+        Event::DocumentKeptAsUsual { document, old: day },
         // A legal hold and why (W11.2).
         Event::HoldPlaced {
             hold: document,

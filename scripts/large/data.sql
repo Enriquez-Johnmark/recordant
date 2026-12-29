@@ -316,6 +316,13 @@ SELECT pg_temp.made('CM', 1), pg_temp.made('HT', n), pg_temp.made('HD', n),
 FROM generate_series(1, 40) n;
 SELECT set_config('app.company_id', pg_temp.made('CM', 1), false);
 UPDATE holds SET released_by = 1, release_reason = 'It was settled.' WHERE id > pg_temp.made('HD', 2);
+-- Every type has a retention rule, one by a day few Documents have and one by their Projects; 50 are kept longer (W11.1).
+WITH types AS (SELECT id, row_number() OVER (ORDER BY id) AS n FROM document_types WHERE company_id = pg_temp.made('CM', 1))
+UPDATE document_types t SET keep_years = 1 + mod(y.n, 5), keep_source = 'Our tax adviser',
+       keep_from = CASE y.n WHEN 1 THEN 'event_date' WHEN 2 THEN 'project_closed' WHEN 3 THEN 'expiry_date' ELSE 'document_date' END
+FROM types y WHERE t.company_id = pg_temp.made('CM', 1) AND t.id = y.id;
+INSERT INTO kept_longer (company_id, document_id, keep_until, reason, kept_by)
+SELECT pg_temp.made('CM', 1), pg_temp.made('DC', 1000000000 + n), DATE '2090-01-01', 'An audit of that year is not over.', 1 FROM generate_series(1, 50) n;
 INSERT INTO security_log (id, occurred_at, event, actor_id, company_id, ip, device)
 SELECT pg_temp.made('SG', n), now() - n * interval '5 minutes', 'login.succeeded', 1 + mod(n, 20), pg_temp.made('CM', 1), '203.0.113.7', 'Chrome on Windows'
 FROM generate_series(1, :documents) n;

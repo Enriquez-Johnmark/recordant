@@ -16,7 +16,7 @@
 //! - The files go last (row before object, D-075), by a job on the worker,
 //!   which alone holds the originals bucket's keys.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use laravel::db::{self, Transaction};
 use laravel::str::Ulid;
@@ -29,7 +29,7 @@ use crate::jobs::{ClearExports, RemoveFiles};
 use crate::ledger::{self, Item};
 use crate::reentry::Reentered;
 use crate::search::{self, Postgres};
-use crate::{exports, holds, tenancy, versions};
+use crate::{exports, holds, retention, tenancy, versions};
 
 /// Why something is deleted permanently (D-082, D-155).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,6 +105,9 @@ pub struct Trashed {
     /// The legal holds that keep it from being deleted (W11.2, D-235): told
     /// to an admin alone.
     pub holds: Vec<holds::Named>,
+    /// Its retention is not over (W11.1, D-236): told to someone who may
+    /// delete it, before they do.
+    pub retention: Option<retention::Kept>,
     /// The same file is elsewhere, so a copy stays when this is deleted
     /// (W3.8, D-070): told to someone who may delete it, before they do.
     pub elsewhere: Option<Elsewhere>,
@@ -299,6 +302,11 @@ pub(crate) async fn listed(
         .collect();
     let mut elsewhere = elsewhere(tx, user, &items).await?;
     let documents: Vec<Ulid> = rows.iter().map(|row| row.document_id).collect();
+    let not_over = if admin {
+        retention::not_over(tx, &documents).await?
+    } else {
+        BTreeMap::new()
+    };
     let holds = if admin {
         holds::keeping(tx, &documents).await?
     } else {
@@ -311,6 +319,9 @@ pub(crate) async fn listed(
             let (folder, _) = folders.get(&row.folder_id)?;
             Some(Trashed {
                 can_delete,
+                retention: can_delete
+                    .then(|| not_over.get(&row.document_id).copied())
+                    .flatten(),
                 holds: holds.get(&row.document_id).cloned().unwrap_or_default(),
                 elsewhere: elsewhere.remove(&row.id),
                 kind: row.kind,

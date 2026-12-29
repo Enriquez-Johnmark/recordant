@@ -608,6 +608,8 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ("facts", &["words", "source_version_id", "source_page"]),
     // Whom one mentions is with the comment.
     ("comments", &["words"]),
+    // Worked out from its type, its days and its Projects (W11.1).
+    ("retention", &["*"]),
     // Our own number of who asked; their name is there (W9.1). The Folders
     // are with it.
     ("support_accesses", &["staff_id"]),

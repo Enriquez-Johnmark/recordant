@@ -6,9 +6,9 @@ use crate::http::handlers::{
     account, activity, approvals, auth, authenticator, checklists, comments, company_export,
     company_settings, console, contacts, document_types, documents, facts, folders, holds, home,
     imports, inbox, invitations, line_items, link_types, links, merges, notifications, passkeys,
-    passwords, people, personal_data, projects, reentry, relations, reports, requests, roles,
-    saved_filters, scanning, search, single_sign_on, support_access, switching, templates, trash,
-    uploads, usage, verification, versions,
+    passwords, people, personal_data, projects, reentry, relations, reports, requests, retention,
+    roles, saved_filters, scanning, search, single_sign_on, support_access, switching, templates,
+    trash, uploads, usage, verification, versions,
 };
 use crate::http::middleware::{
     as_support, end_long_sessions, read_only_while_leaving, refuse_other_companies_tabs,
@@ -187,6 +187,15 @@ pub fn routes(route: &mut Router) {
                     );
                     // Who approves its Versions (W10.1, D-233).
                     route.post("/document-types/{type}/steps", document_types::set_steps);
+                    // How long its Documents are kept (W11.1, D-236).
+                    route.post(
+                        "/document-types/{type}/retention",
+                        document_types::set_retention,
+                    );
+                    route.delete(
+                        "/document-types/{type}/retention",
+                        document_types::remove_retention,
+                    );
                     // What each type usually says (W14.13, D-224).
                     route.post("/document-types/{type}/facts", document_types::store_fact);
                     route.post(
@@ -439,6 +448,14 @@ pub fn routes(route: &mut Router) {
 
                     // What nobody may delete for now (W11.2, D-235): admins,
                     // with a password re-entry to release.
+                    // What is past its retention, and keeping one longer
+                    // (W11.1, D-236), for admins.
+                    route.get("/retention", retention::show);
+                    route.post("/documents/{document}/keep-longer", retention::keep_longer);
+                    route.delete(
+                        "/documents/{document}/keep-longer",
+                        retention::keep_as_usual,
+                    );
                     route.get("/legal-holds", holds::show);
                     route.post("/legal-holds", holds::store);
                     route.post("/legal-holds/{hold}/items", holds::extend);

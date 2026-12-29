@@ -25,6 +25,7 @@ use crate::abilities::Ability;
 use crate::access::Level;
 use crate::projects::Word;
 use crate::relations::Relation;
+use crate::retention::CountFrom;
 use crate::single_sign_on::Provider;
 use crate::trash::Category;
 use crate::{contacts, projects, tin};
@@ -70,6 +71,8 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("document.request_filled", Kind::Documents),
     ("document.commented", Kind::Documents),
     ("document.comment_deleted", Kind::Documents),
+    ("document.kept_longer", Kind::Documents),
+    ("document.kept_as_usual", Kind::Documents),
     ("document.trashed", Kind::Documents),
     ("document.restored", Kind::Documents),
     ("document.permanently_deleted", Kind::Documents),
@@ -174,6 +177,7 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("document_type.field_deleted", Kind::Setup),
     ("document_type.fields_reordered", Kind::Setup),
     ("document_type.approval_changed", Kind::Setup),
+    ("document_type.retention_changed", Kind::Setup),
     ("document_type.fact_added", Kind::Setup),
     ("document_type.fact_changed", Kind::Setup),
     ("document_type.fact_removed", Kind::Setup),
@@ -528,6 +532,18 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
         } else {
             "deleted someone’s comment on it"
         }),
+        "document.kept_longer" => Said::changing(
+            "kept it longer than its type says",
+            between(
+                "Kept until",
+                value_text(&values["old"]),
+                value_text(&values["new"]),
+            ),
+        ),
+        "document.kept_as_usual" => Said::changing(
+            "put it back to what its type says",
+            between("Kept until", value_text(&values["old"]), None),
+        ),
         "document.trashed" => Said::did("moved it to Trash"),
         "document.restored" => Said::did("took it out of Trash"),
         "document.permanently_deleted" => deleted("deleted it permanently", values),
@@ -998,6 +1014,22 @@ fn of_setup(entry: &Telling<'_>, names: &Names) -> Said {
             Said::changing(
                 format!("changed who approves Versions of {}", of_type()),
                 between("Approval", steps(old), steps(new)),
+            )
+        }
+        "document_type.retention_changed" => {
+            let kept = |rule: &Value| {
+                let years = rule["years"].as_i64()?;
+                let from = CountFrom::from_name(text(&rule["from"])?)?;
+                Some(format!(
+                    "{years} {} from {} ({})",
+                    if years == 1 { "year" } else { "years" },
+                    from.said(&names.projects.one),
+                    text(&rule["source"])?
+                ))
+            };
+            Said::changing(
+                format!("changed how long Documents of {} are kept", of_type()),
+                between("Kept", kept(old), kept(new)),
             )
         }
         "document_type.fact_added" => {

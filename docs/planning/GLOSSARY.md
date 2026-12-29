@@ -267,6 +267,10 @@ _Avoid_: Impersonation, log in as user, admin override
 What keeps Documents from being deleted for good, for example during a court case, until an admin releases it. It is about Documents, Folders, or everything linked to a Contact or a Project, and only admins learn of it (W11.2, D-235).
 _Avoid_: Lock, freeze, litigation hold
 
+**Retention**:
+How long the Documents of a type have to be kept: so many years from a day of the Document or from the day its Project closed, with what requires it. A company's admins set it. From the day after, a Document is past its retention: it may be deleted, and nothing deletes it by itself (W11.1, D-236).
+_Avoid_: Expiry (that is the Document's own expiry date), archive period
+
 ### Document memory
 
 **Fact**:

@@ -29,7 +29,9 @@ folder_grants         Who can open which Folder: a role or a person, and the
 document_types, document_type_fields
                       The types, and the details each asks for. remind_days:
                       how many days before its expiry date a Document of the
-                      type is reminded of.
+                      type is reminded of. keep_years, keep_from and
+                      keep_source: how long they are kept, from which day,
+                      and what says so.
 document_type_facts   The Facts each type usually says.
 document_type_steps   Who approves a Version of a type before it is Official,
                       in turn: a role or a person.
@@ -91,6 +93,8 @@ comments              What people said of each Document, and in mentions the
 support_accesses      Which of our staff asked to be let in and why, who
                       decided, until when, and the Folders it opened. The
                       Activity log has every page they opened.
+kept_longer           The Documents an admin keeps longer than their type
+                      says, until when and why.
 holds                 The legal holds, why each was placed and by whom, and
                       why it was released. hold_items has what each is
                       about, held_documents every Document it keeps now.

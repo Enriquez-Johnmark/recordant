@@ -41,7 +41,7 @@ use crate::quarantine::Held;
 use crate::reminders::Due;
 use crate::security::{self, Event, Reason};
 use crate::sensitivity::Sensitivity;
-use crate::{comments, merges, reports, tenancy};
+use crate::{comments, merges, reports, retention, tenancy};
 
 /// What a person may do in a Folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -1317,6 +1317,78 @@ pub(crate) async fn expiring(
          LIMIT {most} OFFSET {skip}"
     )
     .select_as::<reports::ExpiringRow>()
+    .await
+}
+
+/// The filed Documents whose retention is over on `today`, or with `no_day`
+/// those that lack the day it counts from, of the Folders `user` manages:
+/// `most` of them after the first `skip`, those over the longest first
+/// (W11.1, D-236). One of a Project that is still open lacks nothing.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn past_retention(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    (today, no_day): (Date, bool),
+    skip: i64,
+    most: i64,
+) -> laravel::Result<Vec<retention::Row>> {
+    let needs = Level::Manage.rank();
+    db::query!(
+        tx,
+        "WITH a AS MATERIALIZED (SELECT folder_id FROM folder_access({user}) WHERE level_rank >= {needs}),
+              r AS MATERIALIZED (
+             SELECT * FROM retention
+             WHERE CASE WHEN {no_day} THEN counted_from IS NULL AND NOT still_open ELSE kept_until < {today} END
+         ), shown AS MATERIALIZED (
+             -- coalesce() has the Folders looked up in a hash, however many
+             -- there are of both; what is shown is read for one page alone.
+             SELECT r.*, count(*) OVER () AS total FROM r
+             WHERE NOT r.trashed AND coalesce(r.folder_id IN (SELECT folder_id FROM a), false)
+             ORDER BY r.kept_until, r.document_id
+             LIMIT {most} OFFSET {skip}
+         )
+         SELECT d.id, d.title, t.name AS type_name, d.folder_id, s.keep_years, s.keep_from, s.keep_source,
+                s.counted_from, s.kept_until,
+                CASE WHEN s.keep_until = s.kept_until THEN s.kept_longer_because END AS kept_longer_because,
+                s.total
+         FROM shown s
+         JOIN documents d ON d.company_id = s.company_id AND d.id = s.document_id
+         JOIN document_types t ON t.company_id = d.company_id AND t.id = d.document_type_id
+         ORDER BY s.kept_until, s.document_id"
+    )
+    .select_as::<retention::Row>()
+    .await
+}
+
+/// The Documents `user` can open that are kept longer for a reason with a
+/// name by `naming` in it, `most` of them (W11.1, W11.4).
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn kept_longer_naming(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    naming: &str,
+    most: i64,
+) -> laravel::Result<Vec<retention::Naming>> {
+    db::query!(
+        tx,
+        "WITH k AS MATERIALIZED (
+             SELECT k.company_id, k.document_id, k.reason FROM kept_longer k
+             WHERE EXISTS (SELECT 1 FROM jsonb_array_elements_text({naming}::jsonb) AS n (word)
+                           WHERE words_of(k.reason) @@ n.word::tsquery)
+         )
+         SELECT d.id AS document, d.title, k.reason FROM k
+         JOIN documents d ON d.company_id = k.company_id AND d.id = k.document_id
+         WHERE d.trashed_at IS NULL AND d.folder_id IN (SELECT a.folder_id FROM folder_access({user}) a)
+         ORDER BY lower(d.title), d.id
+         LIMIT {most}"
+    )
+    .select_as::<retention::Naming>()
     .await
 }
 

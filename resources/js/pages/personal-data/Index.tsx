@@ -210,6 +210,9 @@ function Records({ found }: { found: Found }) {
             <Group title="Legal holds" show={found.holds.length > 0}>
                 {found.holds.map((one) => <Item key={one.id} href="/legal-holds" name={one.name} details={[one.reason]} />)}
             </Group>
+            <Group title="Kept longer" show={found.kept_longer.length > 0}>
+                {found.kept_longer.map((one) => <Item key={one.document} href={`/documents/${one.document}`} name={one.title} details={[one.reason]} />)}
+            </Group>
             <Group title="Folder names" show={found.folders.length > 0}>
                 {found.folders.map((one) => <Item key={one.id} href={`/folders?folder=${one.id}`} name={one.path} details={[]} />)}
             </Group>

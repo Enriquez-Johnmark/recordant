@@ -41,6 +41,7 @@ use crate::facts::{Did as FactDid, Said};
 use crate::fixity::Outcome;
 use crate::links::To;
 use crate::relations::Relation;
+use crate::retention::Rule;
 use crate::sensitivity::Sensitivity;
 use crate::single_sign_on::Required;
 use crate::trash::{Category, DeletedVersion};
@@ -452,6 +453,12 @@ pub enum Event<'a> {
         old: Vec<Value>,
         new: Vec<Value>,
     },
+    /// How long the Documents of a type are kept changed (W11.1, D-236).
+    TypeRetentionChanged {
+        document_type: Ulid,
+        old: Option<&'a Rule>,
+        new: Option<&'a Rule>,
+    },
     /// A Fact was put on the list of what a type usually says (W14.13, D-224).
     TypeFactAdded {
         document_type: Ulid,
@@ -721,6 +728,16 @@ pub enum Event<'a> {
         page: &'static str,
         about: Option<(&'static str, Ulid)>,
     },
+    /// An admin keeps a Document until a day, longer than its type says
+    /// (W11.1, D-236).
+    DocumentKeptLonger {
+        document: Ulid,
+        old: Option<Date>,
+        until: Date,
+        reason: &'a str,
+    },
+    /// They no longer do.
+    DocumentKeptAsUsual { document: Ulid, old: Date },
     /// An admin placed a legal hold (W11.2, D-235), `on` something first.
     HoldPlaced {
         hold: Ulid,
@@ -1575,6 +1592,16 @@ impl Event<'_> {
                 Some(*document_type),
                 json!({ "old": old, "new": new }),
             ),
+            Self::TypeRetentionChanged {
+                document_type,
+                old,
+                new,
+            } => (
+                "document_type.retention_changed",
+                "document_type",
+                Some(*document_type),
+                json!({ "old": old, "new": new }),
+            ),
             Self::TypeFactAdded {
                 document_type,
                 fact,
@@ -1858,6 +1885,23 @@ impl Event<'_> {
                 about.map_or("page", |(subject, _)| subject),
                 about.map(|(_, id)| id),
                 json!({ "page": page }),
+            ),
+            Self::DocumentKeptLonger {
+                document,
+                old,
+                until,
+                reason,
+            } => (
+                "document.kept_longer",
+                "document",
+                Some(*document),
+                json!({ "old": old, "new": until, "reason": reason }),
+            ),
+            Self::DocumentKeptAsUsual { document, old } => (
+                "document.kept_as_usual",
+                "document",
+                Some(*document),
+                json!({ "old": old }),
             ),
             Self::HoldPlaced {
                 hold,

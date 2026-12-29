@@ -551,6 +551,18 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     (
         "POST",
+        "/document-types/{type}/retention",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "DELETE",
+        "/document-types/{type}/retention",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
         "/document-types/{type}/facts",
         Sweep::ForeignIds,
         Some(Ability::Admin),
@@ -1367,6 +1379,19 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::StaffOnly,
         None,
     ),
+    ("GET", "/retention", Sweep::OnlyOwn, Some(Ability::Admin)),
+    (
+        "POST",
+        "/documents/{document}/keep-longer",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "DELETE",
+        "/documents/{document}/keep-longer",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
     ("GET", "/legal-holds", Sweep::OnlyOwn, Some(Ability::Admin)),
     (
         "POST",
@@ -2058,6 +2083,14 @@ async fn call_as(
             )
             .await
         }
+        ("POST", "/document-types/{type}/retention") => {
+            let rule = json!({ "years": "5", "from": "document_date", "source": "Taken over" });
+            post_json(app, person, session, uri, rule).await
+        }
+        ("POST", "/documents/{document}/keep-longer") => {
+            let longer = json!({ "until": "2100-01-01", "reason": "Taken over" });
+            post_json(app, person, session, uri, longer).await
+        }
         ("POST", "/document-types/{type}/steps") => {
             post_json(app, person, session, uri, json!({ "steps": [] })).await
         }
@@ -2214,6 +2247,15 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
         .await?;
         // The Activity page (W5.4) has an entry of each company's.
         let filed = *side.documents.last().expect("a filed Document");
+        // Its time to be kept is over, by the rule of its type (W11.1).
+        db::query!(
+            "WITH dated AS (UPDATE documents SET document_date = '2001-01-01'
+                            WHERE company_id = {company} AND id = {filed} RETURNING document_type_id)
+             UPDATE document_types SET keep_years = 5, keep_from = 'document_date', keep_source = 'Our adviser'
+             WHERE company_id = {company} AND id = (SELECT document_type_id FROM dated)"
+        )
+        .update()
+        .await?;
         // The Notifications page (W10.5) has one about it.
         let news = laravel::str::ulid();
         db::query!(
@@ -2330,6 +2372,7 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         "/usage" => pages_read(&pair.a),
         "/support-access" => a_ids[4].to_string(),
         "/legal-holds" => a_ids[5].to_string(),
+        "/retention" => pair.a.documents.last().expect("the Lease").to_string(),
         // The type of A's filed Documents, which has no id in the pair.
         "/reports" => "\"name\":\"Supporting Document\",\"retired\":false".to_owned(),
         "/company-export" => pair.a.export.to_string(),
@@ -2826,6 +2869,8 @@ const LEVELS: &[(&str, &str, Level)] = &[
         "/documents/{document}/links/{link}",
         Level::Contribute,
     ),
+    ("POST", "/documents/{document}/keep-longer", Level::Manage),
+    ("DELETE", "/documents/{document}/keep-longer", Level::Manage),
     ("POST", "/documents/{document}/comments", Level::Contribute),
     (
         "DELETE",
@@ -3215,6 +3260,16 @@ async fn each_level_reaches_what_it_allows_and_no_more(app: Application) -> lara
             fixtures::grant_person(company, own.folder, person.id, name).await?;
             if route.contains("/unlocked-copy") {
                 support::reading::unlocked(own.document).await?;
+            }
+            // Only what is kept longer can be put back (W11.1).
+            if *method == "DELETE" && route.ends_with("/keep-longer") {
+                let (document, by) = (own.document, person.id);
+                db::query!(
+                    "INSERT INTO kept_longer (company_id, document_id, keep_until, reason, kept_by)
+                     VALUES ({company}, {document}, '2099-01-01', 'An audit', {by})"
+                )
+                .insert()
+                .await?;
             }
             // The worker takes a copy away (tests/unlocking.rs), not this app,
             // which has no storage.

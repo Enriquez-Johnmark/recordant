@@ -35,7 +35,7 @@ use crate::ledger::{self, Item};
 use crate::reentry::Reentered;
 use crate::search::{self, Postgres};
 use crate::trash::{self, Again, Category};
-use crate::{comments, contacts, csv, exports, facts, projects, requests, tenancy};
+use crate::{comments, contacts, csv, exports, facts, projects, requests, retention, tenancy};
 
 /// The most ways to write one person that a report looks for.
 pub const MOST_NAMES: usize = 5;
@@ -129,6 +129,8 @@ pub struct Found {
     pub requests: Vec<requests::Naming>,
     /// The legal holds whose name or reasons do (W11.2, D-235).
     pub holds: Vec<holds::Naming>,
+    /// Why a Document is kept longer (W11.1, D-236).
+    pub kept_longer: Vec<retention::Naming>,
     pub entries: Vec<Told>,
     /// There are more Documents, Facts, comments or entries than a report
     /// holds.
@@ -205,6 +207,7 @@ async fn found(
         more_comments,
         requests: requests::naming(tx, &naming, MOST).await?,
         holds: holds::naming(tx, &naming).await?,
+        kept_longer: access::kept_longer_naming(tx, reader.user, &naming, most).await?,
         entries,
         more_entries,
     })
@@ -423,6 +426,9 @@ fn written(found: Found, project: &str) -> String {
     }
     for one in found.holds {
         add("Legal hold", one.name, String::new(), one.reason);
+    }
+    for one in found.kept_longer {
+        add("Kept longer", one.title, String::new(), one.reason);
     }
     for one in found.trash {
         let details = one

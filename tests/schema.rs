@@ -346,6 +346,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("job_batch_jobs", rw),
         ("job_batches", rw),
         ("jobs", rw),
+        // Which Documents are kept longer than their type says (W11.1, D-236).
+        ("kept_longer", "DELETE,SELECT"),
         // Written through the columns below, and retired, never deleted
         // (W6.3, D-179).
         ("link_types", "SELECT"),
@@ -364,6 +366,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("recovery_codes", rw),
         // What was reminded of; the day alone moves on (W10.2).
         ("reminders", "INSERT,SELECT"),
+        // Until when each Document is kept, worked out (W11.1).
+        ("retention", "SELECT"),
         // Written through the columns below, so the app never says which role
         // is a preset (W7.1, D-165).
         ("roles", "DELETE,SELECT"),
@@ -465,6 +469,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge import_files: DELETE,SELECT".to_owned(),
         "recordant_purge imports: DELETE,SELECT".to_owned(),
         "recordant_purge invitations: DELETE,SELECT".to_owned(),
+        "recordant_purge kept_longer: DELETE,SELECT".to_owned(),
         "recordant_purge link_types: DELETE,SELECT".to_owned(),
         "recordant_purge memberships: DELETE,SELECT".to_owned(),
         "recordant_purge notifications: DELETE,SELECT".to_owned(),
@@ -886,6 +891,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "document_types.default_sensitivity: INSERT,UPDATE",
             "document_types.id: INSERT",
             "document_types.issue_statuses: INSERT,UPDATE",
+            "document_types.keep_from: UPDATE",
+            "document_types.keep_source: UPDATE",
+            "document_types.keep_years: UPDATE",
             "document_types.name: INSERT,UPDATE",
             "document_types.remind_days: INSERT,UPDATE",
             "document_types.retired_at: UPDATE",

@@ -151,6 +151,16 @@ fn what_happens_to_a_document_is_one_plain_sentence() {
             json!({ "type": "Contract", "file_as": "draft" }),
             "Maria filed it as Contract, as a Draft",
         ),
+        (
+            "document.kept_longer",
+            json!({ "old": null, "new": "2031-01-05", "reason": "An audit" }),
+            "Maria kept it longer than its type says",
+        ),
+        (
+            "document.kept_as_usual",
+            json!({ "old": "2031-01-05" }),
+            "Maria put it back to what its type says",
+        ),
         ("document.trashed", json!({}), "Maria moved it to Trash"),
         ("document.restored", json!({}), "Maria took it out of Trash"),
         (
@@ -390,6 +400,11 @@ fn what_happens_to_people_and_settings_is_one_plain_sentence() {
             "Maria changed who approves Versions of the Document type Contract",
         ),
         (
+            "document_type.retention_changed",
+            json!({ "old": null, "new": { "years": 1, "from": "event_date", "source": "R.A. 1" } }),
+            "Maria changed how long Documents of the Document type Contract are kept",
+        ),
+        (
             "document_type.fact_added",
             json!({ "name": "Monthly rent" }),
             "Maria added the usual Fact Monthly rent to the Document type Contract",
@@ -616,6 +631,30 @@ fn who_approves_is_said_in_turn() {
         told("document_type.approval_changed", &values, &names().0).changes,
         [changed("Approval", None, Some("Finance, then Jose"))]
     );
+    // How long they are kept (W11.1), in the company's own word.
+    let rule = |years: i32, from: &str| json!({ "years": years, "from": from, "source": "R.A. 1" });
+    let values = json!({ "old": rule(1, "event_date"), "new": rule(10, "project_closed") });
+    let mut names = names().0;
+    names.projects.one = "Matter".to_owned();
+    assert_eq!(
+        told("document_type.retention_changed", &values, &names).changes,
+        [changed(
+            "Kept",
+            Some("1 year from the event date (R.A. 1)"),
+            Some("10 years from the day its Matter closed (R.A. 1)")
+        )]
+    );
+    for (from, said) in [
+        ("document_date", "the document date"),
+        ("expiry_date", "the expiry date"),
+    ] {
+        let values = json!({ "old": rule(2, from), "new": null });
+        let was = format!("2 years from {said} (R.A. 1)");
+        assert_eq!(
+            told("document_type.retention_changed", &values, &names).changes,
+            [changed("Kept", Some(&was), None)]
+        );
+    }
 }
 
 #[test]
