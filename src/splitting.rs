@@ -167,12 +167,8 @@ pub(crate) async fn look(
     folder: &Path,
     pages: u32,
 ) -> laravel::Result<Option<String>> {
-    // So many at a time that one container can do it in time.
-    const TOGETHER: u32 = 50;
     let mut papers = String::new();
-    let mut first = 1;
-    while first <= pages {
-        let last = pages.min(first + TOGETHER - 1);
+    for (first, last) in stretches(pages) {
         let into = folder.join(format!("papers-{first}"));
         tokio::fs::create_dir(&into).await?;
         let many = usize::try_from(last - first + 1)?;
@@ -190,9 +186,18 @@ pub(crate) async fn look(
                 _ => 'p',
             });
         }
-        first = last + 1;
     }
     Ok(Some(papers))
+}
+
+/// The first and last page of each stretch of `pages`: so many at a time
+/// that one container can look at them in time.
+fn stretches(pages: u32) -> impl Iterator<Item = (u32, u32)> {
+    const TOGETHER: u32 = 50;
+    (0..pages.div_ceil(TOGETHER)).map(move |before| {
+        let done = before * TOGETHER;
+        (done + 1, pages.min(done + TOGETHER))
+    })
 }
 
 /// Split `item`, which waits in the Inbox, into `parts`, each some of its
@@ -374,6 +379,48 @@ mod tests {
 
     fn found(papers: &str) -> Vec<String> {
         proposed(papers).iter().map(Pages::written).collect()
+    }
+
+    #[laravel::test]
+    fn a_long_scan_is_looked_at_in_stretches_of_fifty_pages() {
+        for (pages, expected) in [
+            (0, &[][..]),
+            (1, &[(1, 1)]),
+            (50, &[(1, 50)]),
+            (51, &[(1, 50), (51, 51)]),
+            (120, &[(1, 50), (51, 100), (101, 120)]),
+        ] {
+            assert_eq!(stretches(pages).collect::<Vec<_>>(), expected, "{pages}");
+        }
+    }
+
+    /// A container that speaks of fewer pages than were asked about has told
+    /// us nothing: which page each word is for could be wrong.
+    #[laravel::test]
+    async fn pages_a_container_leaves_out_leave_the_scan_untold() -> laravel::Result<()> {
+        use std::os::unix::fs::PermissionsExt;
+
+        let folder = tempfile::tempdir()?;
+        let engine = folder.path().join("engine");
+        std::fs::write(&engine, "#!/bin/sh\nprintf '5\\nsheet5\\nblank'\n")?;
+        std::fs::set_permissions(&engine, std::fs::Permissions::from_mode(0o755))?;
+        let scan = folder.path().join("scan.pdf");
+        std::fs::write(&scan, "any")?;
+        let tools = Tools {
+            engine: engine.display().to_string(),
+            image: "any".to_owned(),
+            reader_image: "any".to_owned(),
+            seconds: 10,
+            reading_seconds: 10,
+            reading_pages: 10,
+            memory_mib: 64,
+        };
+        for (pages, expected) in [(2, Some("sb")), (3, None), (1, None)] {
+            let into = tempfile::tempdir()?;
+            let papers = look(&tools, &scan, into.path(), pages).await?;
+            assert_eq!(papers.as_deref(), expected, "{pages} pages");
+        }
+        Ok(())
     }
 
     #[laravel::test]
