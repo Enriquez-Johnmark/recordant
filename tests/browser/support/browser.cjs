@@ -25,7 +25,32 @@ async function launch({ expected } = {}) {
     if (!closing) console.log(`browser fault: ${name} ${how} ${page.url()} by itself`);
   };
 
+  // Firefox on GitHub's machines now and then drops all that its very first
+  // page asked for, a millisecond after asking, and waits for it for good.
+  // That page alone, and only when it dropped what is there to be had.
+  let opened = false;
+  const firstPage = (page) => {
+    const goto = page.goto.bind(page);
+    page.goto = async (url, options) => {
+      if (opened || name !== 'firefox') return goto(url, options);
+      opened = true;
+      const dropped = [];
+      const drop = (request) => request.failure()?.errorText === 'NS_BINDING_ABORTED' && dropped.push(request.url());
+      page.on('requestfailed', drop);
+      try {
+        return await goto(url, options);
+      } catch (error) {
+        const ours = dropped.filter((one) => one.includes('/build/assets/'));
+        if (error.name === 'TimeoutError' && ours.length > 0 && (await fetch(ours[0])).ok) console.log(`browser fault: firefox dropped ${ours.length} files of ${url} by itself`);
+        throw error;
+      } finally {
+        page.off('requestfailed', drop);
+      }
+    };
+  };
+
   const watch = (page) => {
+    firstPage(page);
     page.on('crash', () => gone(page, 'crashed on'));
     page.on('close', () => gone(page, 'closed'));
     const closePage = page.close.bind(page);
