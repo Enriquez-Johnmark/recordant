@@ -401,6 +401,17 @@ async fn every_kind_is_told_and_described(app: Application) -> laravel::Result<(
         }
     }
     for event in [
+        Event::DocumentFiled {
+            document,
+            document_type: str::ulid(),
+            type_name: "Lease",
+            file_as: "official",
+            folder: office.general,
+            title: "Lease",
+            standard: &app::details::Standard::default(),
+            details: &json!({}),
+            labels: &app::versions::Labels::default(),
+        },
         Event::DocumentMoved {
             document,
             from: office.general,
@@ -447,6 +458,7 @@ async fn every_kind_is_told_and_described(app: Application) -> laravel::Result<(
         ("contact.deleted", 3),
         ("contact.restored", 2),
         ("document.changed", 1),
+        ("document.filed", 1),
         ("document.moved", 1),
         ("project.changed", 1),
         ("project.deleted", 2),
