@@ -125,6 +125,21 @@ pub async fn arriving(
     .await
 }
 
+/// The Document an upload became, wherever it is now, and why it was held or
+/// refused.
+pub(super) async fn became(
+    tx: &mut Transaction<'_>,
+    upload: Ulid,
+) -> laravel::Result<(Option<Ulid>, Option<String>)> {
+    let row = db::query!(
+        tx,
+        "SELECT document_id, reject_reason FROM uploads WHERE id = {upload}"
+    )
+    .select_one_as::<(Option<Ulid>, Option<String>)>()
+    .await?;
+    Ok(row.unwrap_or_default())
+}
+
 impl Upload {
     /// How many bytes `part` has: the last one has what is left.
     fn part_bytes(&self, part: i32) -> i64 {
@@ -163,14 +178,29 @@ impl Upload {
     }
 }
 
-/// The signed-in user's own upload in their current company, or 404.
-async fn own_upload(user: &User, session: &Session, id: Ulid) -> laravel::Result<(Ulid, Upload)> {
-    let company = abilities::require(session, user.id, Ability::Use)
-        .await?
-        .company;
-    match Upload::find(company, id).await? {
-        Some(upload) if upload.user_id == user.id => Ok((company, upload)),
-        _ => laravel::abort!(404),
+/// Whose uploads a request is about: someone at work in a company, here or
+/// through a connection of theirs (W15.1).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Sender {
+    pub company: Ulid,
+    pub user: i64,
+}
+
+impl Sender {
+    async fn of(user: &User, session: &Session) -> laravel::Result<Self> {
+        let access = abilities::require(session, user.id, Ability::Use).await?;
+        Ok(Self {
+            company: access.company,
+            user: user.id,
+        })
+    }
+
+    /// Their own upload, or 404.
+    pub(super) async fn own(self, id: Ulid) -> laravel::Result<Upload> {
+        match Upload::find(self.company, id).await? {
+            Some(upload) if upload.user_id == self.user => Ok(upload),
+            _ => laravel::abort!(404),
+        }
     }
 }
 
@@ -241,10 +271,16 @@ pub async fn start(
     storage: Section<Storage>,
     Valid(form): Valid<StartUpload>,
 ) -> laravel::Result<Json<Value>> {
-    let company = abilities::require(&session, user.id, Ability::Use)
-        .await?
-        .company;
-    open(company, user.id, &storage, &form, For::Inbox).await
+    begin(Sender::of(&user, &session).await?, &storage, &form).await
+}
+
+/// Begin an upload for the Inbox.
+pub(super) async fn begin(
+    by: Sender,
+    storage: &Storage,
+    form: &StartUpload,
+) -> laravel::Result<Json<Value>> {
+    open(by.company, by.user, storage, form, For::Inbox).await
 }
 
 /// Start sending a new Version of a filed Document (W2.13, D-158).
@@ -255,14 +291,27 @@ pub async fn start_version(
     Params(document): Params<Ulid>,
     Valid(form): Valid<StartUpload>,
 ) -> laravel::Result<Json<Value>> {
-    let company = abilities::require(&session, user.id, Ability::Use)
-        .await?
-        .company;
-    access::within(company, user.id, async |tx, gate| {
+    begin_version(
+        Sender::of(&user, &session).await?,
+        &storage,
+        document,
+        &form,
+    )
+    .await
+}
+
+/// Begin an upload of a new Version of `document`.
+pub(super) async fn begin_version(
+    by: Sender,
+    storage: &Storage,
+    document: Ulid,
+    form: &StartUpload,
+) -> laravel::Result<Json<Value>> {
+    access::within(by.company, by.user, async |tx, gate| {
         gate.document(tx, document, Level::Contribute).await
     })
     .await?;
-    open(company, user.id, &storage, &form, For::Document(document)).await
+    open(by.company, by.user, storage, form, For::Document(document)).await
 }
 
 /// A file to attach, and where it is filed: an id that is none of the
@@ -299,7 +348,13 @@ pub async fn start_for_contact(
     Params(contact): Params<Ulid>,
     Valid(form): Valid<Attached>,
 ) -> laravel::Result<Json<Value>> {
-    attach(&user, &session, &storage, (To::Contact, contact), form).await
+    attach(
+        Sender::of(&user, &session).await?,
+        &storage,
+        (To::Contact, contact),
+        form,
+    )
+    .await
 }
 
 /// Start attaching a file to a Project (W6.4, D-180).
@@ -310,19 +365,22 @@ pub async fn start_for_project(
     Params(project): Params<Ulid>,
     Valid(form): Valid<Attached>,
 ) -> laravel::Result<Json<Value>> {
-    attach(&user, &session, &storage, (To::Project, project), form).await
+    attach(
+        Sender::of(&user, &session).await?,
+        &storage,
+        (To::Project, project),
+        form,
+    )
+    .await
 }
 
-async fn attach(
-    user: &User,
-    session: &Session,
+/// Begin an upload that is filed for `record` once it was checked.
+pub(super) async fn attach(
+    Sender { company, user }: Sender,
     storage: &Storage,
     (to, record): (To, Ulid),
     form: Attached,
 ) -> laravel::Result<Json<Value>> {
-    let company = abilities::require(session, user.id, Ability::Use)
-        .await?
-        .company;
     let id = |typed: Option<String>| typed.and_then(|typed| typed.trim().parse().ok());
     let place = Place {
         document_type: id(form.document_type),
@@ -340,7 +398,7 @@ async fn attach(
             To::Contact => drop(contacts::find(tx, record, false).await?),
             To::Project => drop(projects::find(tx, record).await?),
         }
-        attaching::check(tx, user.id, &place).await
+        attaching::check(tx, user, &place).await
     })
     .await?;
     let file = StartUpload {
@@ -348,7 +406,7 @@ async fn attach(
         mime_type: form.mime_type,
         size: form.size,
     };
-    open(company, user.id, storage, &file, For::Place(&place)).await
+    open(company, user, storage, &file, For::Place(&place)).await
 }
 
 /// Start sending file `number` of an import (W15.4, D-220), which knows its
@@ -459,12 +517,17 @@ pub async fn status(
     storage: Section<Storage>,
     Params(id): Params<Ulid>,
 ) -> laravel::Result<Json<Value>> {
-    let (_, upload) = own_upload(&user, &session, id).await?;
+    let upload = Sender::of(&user, &session).await?.own(id).await?;
+    Ok(Json(standing(&storage, &upload).await?))
+}
+
+/// How far `upload` is.
+pub(super) async fn standing(storage: &Storage, upload: &Upload) -> laravel::Result<Value> {
     let uploaded: Vec<i32> = if upload.status == "uploading" {
-        match stored_parts(&storage, &upload).await? {
+        match stored_parts(storage, upload).await? {
             Some(parts) => parts.into_iter().map(|(n, _, _)| n).collect(),
             // Assembled, but we stopped before saying so: `complete` again.
-            None if assembled(&storage, &upload).await? => (1..=upload.part_count()).collect(),
+            None if assembled(storage, upload).await? => (1..=upload.part_count()).collect(),
             // Nothing to carry on with, so the browser starts afresh.
             None => laravel::abort!(404),
         }
@@ -472,13 +535,13 @@ pub async fn status(
         Vec::new()
     };
 
-    Ok(Json(json!({
+    Ok(json!({
         "id": upload.id,
         "status": upload.status,
         "part_size": upload.part_size,
         "part_count": upload.part_count(),
         "uploaded": uploaded,
-    })))
+    }))
 }
 
 pub async fn sign_parts(
@@ -488,7 +551,16 @@ pub async fn sign_parts(
     Params(id): Params<Ulid>,
     Valid(form): Valid<SignParts>,
 ) -> laravel::Result<Json<Value>> {
-    let (_, upload) = own_upload(&user, &session, id).await?;
+    let upload = Sender::of(&user, &session).await?.own(id).await?;
+    addresses(&storage, &upload, &form).await
+}
+
+/// Where each part of `upload` that was asked for goes.
+pub(super) async fn addresses(
+    storage: &Storage,
+    upload: &Upload,
+    form: &SignParts,
+) -> laravel::Result<Json<Value>> {
     if upload.status != "uploading" {
         invalid!(parts => "This upload is already finished.");
     }
@@ -529,15 +601,24 @@ pub async fn complete(
     storage: Section<Storage>,
     Params(id): Params<Ulid>,
 ) -> laravel::Result<Json<Value>> {
-    let (company, upload) = own_upload(&user, &session, id).await?;
+    finish(Sender::of(&user, &session).await?, &storage, id).await
+}
+
+/// Put the parts of upload `id` together and have the file checked.
+pub(super) async fn finish(
+    by: Sender,
+    storage: &Storage,
+    id: Ulid,
+) -> laravel::Result<Json<Value>> {
+    let (company, upload) = (by.company, by.own(id).await?);
     if upload.status != "uploading" {
         return Ok(Json(json!({ "id": upload.id, "status": upload.status })));
     }
 
-    let whole = match stored_parts(&storage, &upload).await? {
-        Some(parts) => assemble(&storage, &upload, parts).await?,
+    let whole = match stored_parts(storage, &upload).await? {
+        Some(parts) => assemble(storage, &upload, parts).await?,
         // An earlier request got this far and no further, or is right now.
-        None => assembled(&storage, &upload).await?,
+        None => assembled(storage, &upload).await?,
     };
     if !whole {
         // Checked and cleared away already, by an earlier request's check?
@@ -677,7 +758,12 @@ pub async fn abort(
     storage: Section<Storage>,
     Params(id): Params<Ulid>,
 ) -> laravel::Result<Json<Value>> {
-    let (company, upload) = own_upload(&user, &session, id).await?;
+    stop(Sender::of(&user, &session).await?, &storage, id).await
+}
+
+/// Stop upload `id`, unless it is complete.
+pub(super) async fn stop(by: Sender, storage: &Storage, id: Ulid) -> laravel::Result<Json<Value>> {
+    let (company, upload) = (by.company, by.own(id).await?);
     let status = tenancy::within(company, async |tx| {
         // Only while it is being sent: one that is complete, even since it
         // was read above, is being checked and keeps its record (D-176).

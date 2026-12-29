@@ -43,6 +43,9 @@ const STAY: &[&str] = &[
     "company.passwords_allowed",
     "company.restored_from_backup",
     "company.sign_in_changed",
+    // What software may work here, and how it is named (W15.1).
+    "connection.ended",
+    "connection.made",
     "contacts.imported",
     // How many went, and never which (W11.3).
     "disposal.cancelled",

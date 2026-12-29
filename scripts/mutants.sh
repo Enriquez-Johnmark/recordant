@@ -94,6 +94,7 @@ retention     | retention
 disposals     | disposals
 packs         | packs
 packs/builder | pack_builder
+connections   | connections api
 approvals     | approvals versions requests
 reminders     | reminders
 zip           | zip company_export_page

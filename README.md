@@ -181,7 +181,7 @@ Set `TRUSTED_PROXIES` to the load balancer's addresses: the sign-in limits and b
 REQUIRE_STORAGE=1 REQUIRE_TOOLS=1 REQUIRE_ANTIVIRUS=1 cargo test --locked
 ```
 
-1,175 Rust tests, 231 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
+1,192 Rust tests, 238 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -387,6 +387,12 @@ The industry pack check (W13.1) has our staff build a pack and publish it with t
 scripts/browser-flows.sh packs
 ```
 
+The connections check (W15.1) has an admin make a key for the accounting system with the password and see it once; the software adds a Contact with it, and nothing it was not allowed; the Activity log names it, and it stops when the admin ends it. Then someone who is no admin makes their own, and anyone reads what the API has:
+
+```bash
+scripts/browser-flows.sh connections
+```
+
 The support access check (W9.1) has our staff ask to be let in, and an admin let them into one Folder. Our staff find that Folder, the search, the Contacts and the Projects, and nothing to change; the Activity log says what they opened; and an admin ends it while they are in. Then an emergency, which a second one of our staff approves:
 
 ```bash
@@ -581,6 +587,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/holds.rs`, `src/http/handlers/holds.rs`, `src/jobs/hold_files.rs`, `src/console/holds.rs` | Legal hold (W11.2, D-235): what an admin puts on hold is deleted by nobody until it is released, in the database and in storage; `holds:lock [company] [--again]` has the worker lock the files, every 15 minutes |
 | `src/disposals.rs`, `src/disposals/certificate.txt`, `src/http/handlers/disposals.rs` | Disposal (W11.3, D-237): what is past its retention, prepared by one admin and approved by another, deleted for good together, and its certificate |
 | `src/packs.rs`, `src/packs/builder.rs`, `src/http/handlers/packs.rs`, `src/http/handlers/console_packs.rs` | Industry packs (W13.1, D-238): Document types, Folders and a word for a Project that a company adds in one go, and the console’s builder that our staff write them in |
+| `src/connections.rs`, `src/http/handlers/connections.rs`, `src/routes/api.rs`, `src/http/handlers/api/`, `docs/api/openapi.json` | The public API (W15.1, D-240): the keys other software has in a company, in the name of whoever made them, its routes under `/api/v1`, and its description, which is served at `/api/v1/openapi.json` and as a page at `/api-reference` |
 | `src/retention.rs`, `src/http/handlers/retention.rs` | Retention (W11.1, D-236): how long the Documents of a type have to be kept, what is past it, and what is kept longer; it deletes nothing |
 | `src/support.rs`, `src/http/middleware/support.rs`, `src/http/handlers/support_access.rs` | Support access: our staff let in by an admin, or in an emergency by a second one of us, to look and never to change (W9.1, D-234); off until `SUPPORT_ACCESS` is on |
 | `src/evidence.rs`, `src/evidence/` | The evidence pack of one Version (W11.5, D-214): the Original file with its SHA-256, its checks, the Document's Activity log and a draft affidavit, as a ZIP file made while it is downloaded. Its words are in the folder, for a lawyer to read |

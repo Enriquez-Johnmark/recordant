@@ -13,6 +13,7 @@ pub mod checklists;
 pub mod comments;
 pub mod company_settings;
 pub mod confidential;
+pub mod connections;
 pub mod console;
 pub mod contact_import;
 pub mod contacts;

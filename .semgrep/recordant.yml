@@ -275,6 +275,18 @@ rules:
       exclude: ["/src/tenancy.rs", "/src/abilities.rs"]
     pattern-regex: '\b(?:tenancy::)?(?:current_company|chosen_company)\s*\('
 
+  - id: recordant.api-company-only-through-its-connection
+    languages: [rust]
+    severity: ERROR
+    message: >-
+      A route of the API gets its company from connections::require(Scope::...),
+      which looks at the key, its scopes and its maker's role at that moment
+      (W15.1, D-240). A session, or abilities::require, would let a request
+      through that no connection was allowed.
+    paths:
+      include: ["/src/http/handlers/api/"]
+    pattern-regex: '\bSession\b|\babilities::(?:require|within_requiring|of)\b|\btenancy::(?:working|company_ids_for|companies_of)\b'
+
   - id: recordant.jobs-run-as-the-worker
     languages: [rust]
     severity: ERROR

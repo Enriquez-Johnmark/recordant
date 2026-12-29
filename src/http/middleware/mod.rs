@@ -1,4 +1,5 @@
 mod company_tabs;
+mod connection;
 mod handle_inertia_requests;
 mod headers;
 mod leaving;
@@ -9,6 +10,7 @@ mod staff;
 mod support;
 
 pub use company_tabs::refuse_other_companies_tabs;
+pub use connection::{A_MINUTE as REQUESTS_A_MINUTE, throttle_connection};
 pub use handle_inertia_requests::HandleInertiaRequests;
 pub use headers::safe_headers;
 pub use leaving::read_only_while_leaving;

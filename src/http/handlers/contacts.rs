@@ -40,7 +40,12 @@ pub struct Showing {
 }
 
 impl Showing {
-    fn asked(&self) -> Asked {
+    /// The page asked for.
+    pub(super) fn page(&self) -> i64 {
+        page_number(self.page.as_deref())
+    }
+
+    pub(super) fn asked(&self) -> Asked {
         Asked {
             q: searched(self.q.as_deref()),
             kind: self.kind.as_deref().and_then(Kind::from_name),
@@ -85,7 +90,7 @@ pub async fn index(
 ) -> laravel::Result<Page> {
     let access = abilities::require(&session, user.id, Ability::Use).await?;
     let asked = showing.asked();
-    let page = page_number(showing.page.as_deref());
+    let page = showing.page();
     let (panel, can_change) = tenancy::within(access.company, async |tx| {
         let can_change = contacts::may_change(tx, user.id, access.abilities).await?;
         let (mut page, (mut found, mut total)) =
@@ -287,7 +292,7 @@ pub struct PersonForm {
 pub struct ContactForm {
     /// The revision the form was drawn from; none for a new Contact.
     #[serde(default)]
-    revision: Option<i32>,
+    pub(super) revision: Option<i32>,
     #[serde(default)]
     name: Option<String>,
     #[serde(default)]
@@ -308,11 +313,11 @@ pub struct ContactForm {
     people: Vec<PersonForm>,
     /// Save although the name or TIN is already there.
     #[serde(default)]
-    anyway: bool,
+    pub(super) anyway: bool,
 }
 
 impl ContactForm {
-    fn sent(&self) -> Sent<'_> {
+    pub(super) fn sent(&self) -> Sent<'_> {
         Sent {
             name: self.name.as_deref(),
             kind: self.kind.as_deref().and_then(Kind::from_name),

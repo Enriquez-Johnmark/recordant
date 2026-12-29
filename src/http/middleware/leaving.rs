@@ -14,9 +14,11 @@ use crate::models::User;
 use crate::{leaving, tenancy};
 
 /// What may still be sent, by how its address starts.
-const STILL_WORKS: [&str; 6] = [
+const STILL_WORKS: [&str; 7] = [
     "/people/",
     "/companies/",
+    // Ending one; the database refuses a new one.
+    "/connections/",
     "/activity/export",
     "/reports/export",
     "/company-export",

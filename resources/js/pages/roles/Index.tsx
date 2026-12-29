@@ -27,6 +27,7 @@ const MEANS: Record<string, string> = {
     download: 'Save a copy of a Document’s original file.',
     export: 'Take lists out, such as the Activity log as CSV.',
     inbox_review: 'See and file what other people sent to the Inbox.',
+    connect: 'Make a key for other software, which then works in their name.',
     admin: 'People, roles, settings, and every Folder except Confidential ones.',
 };
 

@@ -1352,6 +1352,208 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::ForeignIds,
         Some(Ability::Admin),
     ),
+    (
+        "GET",
+        "/api-reference",
+        Sweep::NoCompanyData("describes the API, and is the same for everyone (tests/api.rs)"),
+        None,
+    ),
+    // Other software (W15.1): the page, and the API it asks.
+    (
+        "GET",
+        "/connections",
+        Sweep::OnlyOwn,
+        Some(Ability::Connect),
+    ),
+    (
+        "POST",
+        "/connections",
+        Sweep::NoCompanyData(
+            "makes a connection to the signed-in company; takes no id (tests/connections.rs)",
+        ),
+        Some(Ability::Connect),
+    ),
+    (
+        "DELETE",
+        "/connections/{connection}",
+        Sweep::ForeignIds,
+        Some(Ability::Connect),
+    ),
+    (
+        "GET",
+        "/api/v1/openapi.json",
+        Sweep::NoCompanyData("describes the API, and is the same for everyone (tests/api.rs)"),
+        None,
+    ),
+    (
+        "GET",
+        "/api/v1/{fallback}",
+        Sweep::NoCompanyData("answers an address the API does not have (tests/api.rs)"),
+        None,
+    ),
+    ("GET", "/api/v1/me", Sweep::OnlyOwn, Some(Ability::Connect)),
+    (
+        "GET",
+        "/api/v1/folders",
+        Sweep::OnlyOwn,
+        Some(Ability::Connect),
+    ),
+    (
+        "GET",
+        "/api/v1/document-types",
+        Sweep::OnlyOwn,
+        Some(Ability::Connect),
+    ),
+    (
+        "GET",
+        "/api/v1/link-types",
+        Sweep::OnlyOwn,
+        Some(Ability::Connect),
+    ),
+    (
+        "GET",
+        "/api/v1/contacts",
+        Sweep::OnlyOwn,
+        Some(Ability::Connect),
+    ),
+    (
+        "GET",
+        "/api/v1/projects",
+        Sweep::OnlyOwn,
+        Some(Ability::Connect),
+    ),
+    (
+        "POST",
+        "/api/v1/contacts",
+        Sweep::NoCompanyData(
+            "adds a Contact to the company of the key; takes no id (tests/api.rs)",
+        ),
+        Some(Ability::Connect),
+    ),
+    (
+        "POST",
+        "/api/v1/projects",
+        Sweep::NoCompanyData(
+            "adds a Project to the company of the key; its Contact is tested in tests/projects.rs",
+        ),
+        Some(Ability::Connect),
+    ),
+    (
+        "POST",
+        "/api/v1/uploads",
+        Sweep::NoCompanyData(
+            "starts a new upload in the company of the key; takes no id (tests/api.rs)",
+        ),
+        Some(Ability::Connect),
+    ),
+    (
+        "GET",
+        "/api/v1/folders/{folder}/documents",
+        Sweep::ForeignIds,
+        Some(Ability::Connect),
+    ),
+    (
+        "GET",
+        "/api/v1/documents/{document}",
+        Sweep::ForeignIds,
+        Some(Ability::Connect),
+    ),
+    (
+        "GET",
+        "/api/v1/documents/{document}/versions/{number}/file",
+        Sweep::ForeignIds,
+        Some(Ability::Connect),
+    ),
+    (
+        "POST",
+        "/api/v1/documents/{document}/links",
+        Sweep::ForeignIds,
+        Some(Ability::Connect),
+    ),
+    (
+        "DELETE",
+        "/api/v1/documents/{document}/links/{link}",
+        Sweep::ForeignIds,
+        Some(Ability::Connect),
+    ),
+    (
+        "POST",
+        "/api/v1/documents/{document}/uploads",
+        Sweep::ForeignIds,
+        Some(Ability::Connect),
+    ),
+    (
+        "GET",
+        "/api/v1/contacts/{contact}",
+        Sweep::ForeignIds,
+        Some(Ability::Connect),
+    ),
+    (
+        "POST",
+        "/api/v1/contacts/{contact}",
+        Sweep::ForeignIds,
+        Some(Ability::Connect),
+    ),
+    (
+        "GET",
+        "/api/v1/contacts/{contact}/documents",
+        Sweep::ForeignIds,
+        Some(Ability::Connect),
+    ),
+    (
+        "POST",
+        "/api/v1/contacts/{contact}/uploads",
+        Sweep::ForeignIds,
+        Some(Ability::Connect),
+    ),
+    (
+        "GET",
+        "/api/v1/projects/{project}",
+        Sweep::ForeignIds,
+        Some(Ability::Connect),
+    ),
+    (
+        "POST",
+        "/api/v1/projects/{project}",
+        Sweep::ForeignIds,
+        Some(Ability::Connect),
+    ),
+    (
+        "GET",
+        "/api/v1/projects/{project}/documents",
+        Sweep::ForeignIds,
+        Some(Ability::Connect),
+    ),
+    (
+        "POST",
+        "/api/v1/projects/{project}/uploads",
+        Sweep::ForeignIds,
+        Some(Ability::Connect),
+    ),
+    (
+        "GET",
+        "/api/v1/uploads/{upload}",
+        Sweep::ForeignIds,
+        Some(Ability::Connect),
+    ),
+    (
+        "DELETE",
+        "/api/v1/uploads/{upload}",
+        Sweep::ForeignIds,
+        Some(Ability::Connect),
+    ),
+    (
+        "POST",
+        "/api/v1/uploads/{upload}/parts",
+        Sweep::ForeignIds,
+        Some(Ability::Connect),
+    ),
+    (
+        "POST",
+        "/api/v1/uploads/{upload}/complete",
+        Sweep::ForeignIds,
+        Some(Ability::Connect),
+    ),
     ("GET", "/console", Sweep::StaffOnly, None),
     ("GET", "/console/search", Sweep::StaffOnly, None),
     ("GET", "/console/support", Sweep::StaffOnly, None),
@@ -1627,6 +1829,44 @@ async fn call(
     call_as(app, &pair.both, pair.a.company, method, route, uri).await
 }
 
+/// The same through the API (W15.1), with the key `person` has in `company`.
+async fn call_the_api(
+    app: &Application,
+    person: &User,
+    company: Ulid,
+    method: &str,
+    route: &str,
+    uri: &str,
+) -> TestResponse {
+    // The sweep asks more often than a connection may.
+    app.travel(1.seconds());
+    let request = match method {
+        "GET" => app.get(uri),
+        "DELETE" => app.delete(uri),
+        _ => {
+            let body = if route.ends_with("/links") {
+                // One of the company's own to link to.
+                let row = db::query!(
+                    "SELECT (SELECT id FROM contacts WHERE company_id = {company} AND deleted_at IS NULL ORDER BY id LIMIT 1),
+                            (SELECT id FROM link_types WHERE company_id = {company} AND for_contacts AND retired_at IS NULL ORDER BY id LIMIT 1)"
+                )
+                .select_one_as::<(Ulid, Ulid)>()
+                .await
+                .expect("the company's own");
+                let (contact, link_type) = row.expect("the company's own");
+                json!({ "to": "contact", "id": contact, "link_type": link_type })
+            } else {
+                json!({
+                    "revision": 1, "name": "Taken over", "kind": "person", "parts": [1],
+                    "filename": "a.pdf", "mime_type": "application/pdf", "size": 9
+                })
+            };
+            app.post(uri).json(body)
+        }
+    };
+    request.token(fixtures::key_of(company, person.id)).await
+}
+
 /// What `call_as` sends to a Contact, a Project or a list about them; apart
 /// for the same reason.
 async fn call_on_a_record(
@@ -1838,6 +2078,9 @@ async fn call_as(
     route: &str,
     uri: &str,
 ) -> TestResponse {
+    if route.starts_with("/api/v1/") {
+        return Box::pin(call_the_api(app, person, company, method, route, uri)).await;
+    }
     // A recent password re-entry (W1.9), so routes that need one reach
     // their company check.
     let mut session = json!({
@@ -1851,6 +2094,10 @@ async fn call_as(
     }
     match (method, route) {
         ("GET", _) => boxed(app.get(uri), person, session).await,
+        ("POST", "/connections") => {
+            let form = json!({ "name": "Taken over", "scopes": ["read"], "days": 90 });
+            post_json(app, person, session, uri, form).await
+        }
         (
             "POST",
             "/activity/export"
@@ -2408,6 +2655,11 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
         );
         // A disposal that waits for another admin (W11.3).
         side_ids.insert(6, fixtures::disposal(company, filed, admin).await?);
+        // The shared person's software (W15.1), with a key in each.
+        side_ids.insert(
+            7,
+            fixtures::connection(company, admin, "read,download,write,send").await?,
+        );
         ids.push(side_ids);
     }
     let b = ids.pop().expect("B's ids");
@@ -2476,7 +2728,10 @@ fn pages_read(side: &Side) -> String {
 
 /// Something only company A's page shows, so "nothing of B" means something.
 fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
-    match route {
+    match route.strip_prefix("/api/v1").unwrap_or(route) {
+        // The name of its company.
+        "/me" => format!("\"company\":\"{}\"", pair.a.name),
+        "/connections" => a_ids[7].to_string(),
         "/inbox" => pair.a.ready_upload.to_string(),
         // The People page lists A's open invitation (the last id).
         "/people" => a_ids.last().expect("A's invitation").to_string(),
@@ -2564,6 +2819,7 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
                 (SELECT json_agg(d ORDER BY d.document_id, d.hold_id) FROM held_documents d WHERE d.company_id = {company}),
                 (SELECT json_agg(s ORDER BY s.id) FROM disposals s WHERE s.company_id = {company}),
                 (SELECT json_agg(i ORDER BY i.disposal_id, i.document_id) FROM disposal_items i WHERE i.company_id = {company}),
+                (SELECT json_agg(to_jsonb(k) - 'last_used_at' ORDER BY k.id) FROM connections k WHERE k.company_id = {company}),
                 (SELECT json_agg(p ORDER BY p.pack_id) FROM company_packs p WHERE p.company_id = {company}),
                 (SELECT json_agg(p ORDER BY p.pack_id, p.kind, p.key) FROM pack_parts p WHERE p.company_id = {company})),
             'support', (SELECT json_agg(a ORDER BY a.id) FROM support_accesses a WHERE a.company_id = {company}),
@@ -2761,7 +3017,12 @@ async fn our_staff_reach_nothing_of_a_company(app: Application) -> laravel::Resu
     let a = pair.a.company;
     let over = fixtures::support(a, sam.id, Some((&pair.a.folders, -1))).await?;
     let before = snapshot(a).await?;
-    let company_routes = || ROUTES.iter().filter(|(.., needs)| needs.is_some());
+    // The API knows a key and no session: theirs is none (tests/api.rs).
+    let company_routes = || {
+        ROUTES
+            .iter()
+            .filter(|(_, route, _, needs)| needs.is_some() && !route.starts_with("/api/v1/"))
+    };
     let mut asked = 0;
     for (method, route, ..) in company_routes() {
         let uris = if route.contains('{') {
@@ -2858,6 +3119,7 @@ fn refusal(ability: Ability) -> &'static str {
         Ability::Export => "does not allow exports",
         Ability::Admin => "Only company admins",
         Ability::InboxReview => "Only Inbox reviewers",
+        Ability::Connect => "does not allow connecting other software",
     }
 }
 
@@ -2871,6 +3133,7 @@ async fn a_role_without_the_ability_reaches_nothing(app: Application) -> laravel
     fixtures::role(pair.a.company, "No abilities", &[]).await?;
     let ana = fixtures::user("Ana Lim", "ana@delacruz.test").await?;
     fixtures::member(pair.a.company, ana.id, "No abilities").await?;
+    fixtures::connection(pair.a.company, ana.id, "read,download,write,send").await?;
     let (a_ids, _) = invite_in_both(&pair).await?;
     let before = snapshot(pair.a.company).await?;
 
@@ -2923,6 +3186,7 @@ async fn an_unverified_person_reaches_no_company_route(app: Application) -> lara
     let pair = look_alike::create().await?;
     let new = fixtures::unverified_user("Nora Cruz", "nora@delacruz.test").await?;
     fixtures::member(pair.a.company, new.id, "Admin").await?;
+    fixtures::connection(pair.a.company, new.id, "read,download,write,send").await?;
     let (a_ids, _) = invite_in_both(&pair).await?;
     let before = snapshot(pair.a.company).await?;
 
@@ -2943,8 +3207,10 @@ async fn an_unverified_person_reaches_no_company_route(app: Application) -> lara
                     .get("location")
                     .and_then(|to| to.to_str().ok())
                     .is_some_and(|to| to.ends_with("/verify-email"));
+            // Their key is as good as none.
+            let no_key = route.starts_with("/api/v1/") && response.status() == 401;
             assert!(
-                to_notice || response.status() == 403,
+                to_notice || no_key || response.status() == 403,
                 "{method} {uri} answered {} to an unverified person, not the notice or 403",
                 response.status()
             );
@@ -3088,6 +3354,28 @@ const LEVELS: &[(&str, &str, Level)] = &[
     ("POST", "/trash/versions/{version}/restore", Level::Manage),
     ("DELETE", "/trash/documents/{document}", Level::Manage),
     ("DELETE", "/trash/versions/{version}", Level::Manage),
+    ("GET", "/api/v1/folders/{folder}/documents", Level::View),
+    ("GET", "/api/v1/documents/{document}", Level::View),
+    (
+        "GET",
+        "/api/v1/documents/{document}/versions/{number}/file",
+        Level::View,
+    ),
+    (
+        "POST",
+        "/api/v1/documents/{document}/links",
+        Level::Contribute,
+    ),
+    (
+        "DELETE",
+        "/api/v1/documents/{document}/links/{link}",
+        Level::Contribute,
+    ),
+    (
+        "POST",
+        "/api/v1/documents/{document}/uploads",
+        Level::Contribute,
+    ),
 ];
 
 /// Routes with such an id that go by something else, and what.
@@ -3337,6 +3625,7 @@ async fn each_level_reaches_what_it_allows_and_no_more(app: Application) -> lara
             let email = format!("{role}-{name}@delacruz.test").to_lowercase();
             let person = fixtures::user("Ana Lim", &email).await?;
             fixtures::member(company, person.id, role).await?;
+            fixtures::connection(company, person.id, "read,download,write,send").await?;
             if level.is_some() {
                 fixtures::grant_person(company, kept.folder, person.id, name).await?;
             }
@@ -3376,7 +3665,8 @@ async fn each_level_reaches_what_it_allows_and_no_more(app: Application) -> lara
                 continue;
             }
             // Starting a Version asks storage for its parts.
-            if *route == "/documents/{document}/versions" && !storage_running() {
+            let starts = route.ends_with("/versions") || route.ends_with("/uploads");
+            if starts && !storage_running() {
                 continue;
             }
             let name = level.map_or("nothing", Level::name);
@@ -3408,7 +3698,8 @@ async fn each_level_reaches_what_it_allows_and_no_more(app: Application) -> lara
                 .is_some_and(|to| to.contains("login") || to.contains("verify-email"));
             // A 503 is storage's: these Versions have no file there. It
             // comes after the check (tests/downloads.rs has the file).
-            let no_file = route.ends_with("/download") && status == 503;
+            let of_a_file = route.ends_with("/download") || route.ends_with("/file");
+            let no_file = of_a_file && status == 503;
             if !((200..400).contains(&status) || no_file) || sent_away {
                 wrong.push(format!(
                     "{method} {route}: {role} with {level:?} was not let through: {status}"

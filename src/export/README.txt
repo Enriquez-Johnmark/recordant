@@ -36,6 +36,9 @@ document_type_facts   The Facts each type usually says.
 document_type_steps   Who approves a Version of a type before it is Official,
                       in turn: a role or a person.
 sensitivity_folders   The Folder suggested for each sensitivity label.
+connections           The other software that worked here, in whose name and
+                      with what it could do. Only the last characters of a
+                      key are kept.
 saved_filters         Those shared with the company. A person's own are
                       theirs alone and are not here.
 contacts, contact_people, projects

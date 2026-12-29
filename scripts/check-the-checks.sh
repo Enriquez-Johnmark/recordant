@@ -92,6 +92,7 @@ seed_words()     { append src/http/handlers/home.rs 'pub const PLANTED_WORDS: &s
 seed_users()     { append src/http/handlers/home.rs $'pub async fn planted_users() -> laravel::Result<()> {\n    laravel::db::query!("SELECT email FROM users").select().await?;\n    Ok(())\n}'; }
 seed_staff()     { append src/http/handlers/home.rs 'pub const PLANTED_STAFF: &str = "UPDATE users SET is_staff = true WHERE id = $1";'; }
 seed_ability()   { append src/http/handlers/home.rs $'pub async fn planted_company(session: laravel::prelude::Session) -> laravel::Result<()> {\n    crate::tenancy::current_company(&session, 1).await?;\n    Ok(())\n}'; }
+seed_apiway()    { append src/http/handlers/api/mod.rs $'pub async fn planted_api_company(session: laravel::prelude::Session) -> laravel::Result<()> {\n    crate::abilities::require(&session, 1, crate::abilities::Ability::Use).await?;\n    Ok(())\n}'; }
 seed_timefmt()   { append resources/js/pages/Inbox.tsx 'export const plantedClock = (d: Date) => d.toLocaleString();'; }
 seed_doctest()   { sed -i 's/^    _private: (),$/    pub _private: (),/' src/reentry.rs; }
 seed_testhelp()  { append src/http/handlers/console.rs $'pub fn planted_proof() -> crate::reentry::Reentered {\n    crate::testing::reentered()\n}'; }
@@ -160,6 +161,7 @@ check "Security log rollback rule" "recordant.security-log-not-inside-a-transact
 check "Security app-log rule"     "recordant.security-events-not-in-the-app-log" seed_seclines semgrep_run
 check "Staff flag rule"           "recordant.staff-flag-only-from-the-staff-command" seed_staff semgrep_run
 check "Ability check rule"         "recordant.company-only-through-abilities" seed_ability semgrep_run
+check "API company rule"           "recordant.api-company-only-through-its-connection" seed_apiway semgrep_run
 check "Fixed SQL rule"             "recordant.no-sql-built-at-runtime"      seed_sql       semgrep_run
 check "Test helpers rule"          "recordant.test-helpers-stay-in-tests"   seed_testhelp  semgrep_run
 check "Manila time rule"           "recordant.times-shown-through-format"   seed_timefmt   semgrep_run

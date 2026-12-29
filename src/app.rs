@@ -1,5 +1,6 @@
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
+use laravel::http::middleware::HandleCors;
 use laravel::inertia;
 use laravel::model;
 use laravel::validation::PasswordRule;
@@ -25,6 +26,9 @@ pub fn configure() -> ApplicationBuilder {
         .with_routing(|routing, _| {
             routing
                 .web(routes::web::routes)
+                // For other software (W15.1).
+                .api(routes::api::routes)
+                .api_prefix(routes::api::PREFIX)
                 .routes(routes::monitoring::routes)
                 // The load balancer asks each server by its address, a name
                 // the app answers for nothing else (W7.7, D-209).
@@ -43,6 +47,12 @@ pub fn configure() -> ApplicationBuilder {
             middleware.prepend(without_nul);
             // Every answer, error pages and files included (Q6, D-170).
             middleware.append(safe_headers);
+            // No page on another site calls us: the API is for software,
+            // which keeps its key where no browser reads it (W15.1, D-240).
+            middleware.remove::<HandleCors>();
+            middleware.api(|api| {
+                api.prepend(remember_origin);
+            });
             middleware.web(|web| {
                 // First, so every Security log row written later in the
                 // request knows where it came from (W1.10, D-148).

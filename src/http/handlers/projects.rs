@@ -28,6 +28,21 @@ pub struct Showing {
     page: Option<String>,
 }
 
+impl Showing {
+    /// The page asked for.
+    pub(super) fn page(&self) -> i64 {
+        page_number(self.page.as_deref())
+    }
+
+    pub(super) fn asked(&self) -> Asked {
+        Asked {
+            q: searched(self.q.as_deref()),
+            status: Shown::from_name(self.status.as_deref()),
+            contact: self.contact.as_deref().and_then(|id| id.parse().ok()),
+        }
+    }
+}
+
 #[derive(Serialize)]
 struct Panel {
     asked: Asked,
@@ -47,12 +62,8 @@ pub async fn index(
     Query(showing): Query<Showing>,
 ) -> laravel::Result<Page> {
     let access = abilities::require(&session, user.id, Ability::Use).await?;
-    let mut asked = Asked {
-        q: searched(showing.q.as_deref()),
-        status: Shown::from_name(showing.status.as_deref()),
-        contact: showing.contact.as_deref().and_then(|id| id.parse().ok()),
-    };
-    let page = page_number(showing.page.as_deref());
+    let mut asked = showing.asked();
+    let page = showing.page();
     let (panel, can_change) = tenancy::within(access.company, async |tx| {
         let can_change = contacts::may_change(tx, user.id, access.abilities).await?;
         let contact = match asked.contact {
@@ -178,7 +189,7 @@ pub async fn show(
 pub struct ProjectForm {
     /// The revision the form was drawn from; none for a new Project.
     #[serde(default)]
-    revision: Option<i32>,
+    pub(super) revision: Option<i32>,
     #[serde(default)]
     name: Option<String>,
     #[serde(default)]
@@ -193,11 +204,11 @@ pub struct ProjectForm {
     ends_on: Option<String>,
     /// Save although one with this name and Contact is already there.
     #[serde(default)]
-    anyway: bool,
+    pub(super) anyway: bool,
 }
 
 impl ProjectForm {
-    fn sent(&self) -> Sent<'_> {
+    pub(super) fn sent(&self) -> Sent<'_> {
         Sent {
             name: self.name.as_deref(),
             code: self.code.as_deref(),

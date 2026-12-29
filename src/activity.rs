@@ -48,7 +48,8 @@ use crate::single_sign_on::Required;
 use crate::trash::{Category, DeletedVersion};
 use crate::versions::{Labels, State};
 use crate::{
-    contacts, details, document_types, forms, mfa, notifications, projects, sessions, tenancy,
+    connections, contacts, details, document_types, forms, mfa, notifications, projects, sessions,
+    tenancy,
 };
 
 pub use crate::activity_words::Who;
@@ -823,6 +824,18 @@ pub enum Event<'a> {
     DocumentKeptAsUsual {
         document: Ulid,
         old: Date,
+    },
+    /// Someone connected other software, which works with their rights, or
+    /// its connection was ended (W15.1, D-240).
+    ConnectionMade {
+        connection: Ulid,
+        name: &'a str,
+        scopes: &'a [connections::Scope],
+        days: i64,
+    },
+    ConnectionEnded {
+        connection: Ulid,
+        name: &'a str,
     },
     /// An admin switched an industry pack on, took what a newer version adds,
     /// or switched it off (W13.1, D-238). Each type and Folder has an entry
@@ -2026,6 +2039,23 @@ impl Event<'_> {
                 Some(*document),
                 json!({ "old": old }),
             ),
+            Self::ConnectionMade {
+                connection,
+                name,
+                scopes,
+                days,
+            } => (
+                "connection.made",
+                "connection",
+                Some(*connection),
+                json!({ "name": name, "scopes": scopes, "days": days }),
+            ),
+            Self::ConnectionEnded { connection, name } => (
+                "connection.ended",
+                "connection",
+                Some(*connection),
+                json!({ "name": name }),
+            ),
             Self::PackSwitchedOn { pack, name, number } => (
                 "pack.switched_on",
                 "pack",
@@ -2263,7 +2293,7 @@ pub(crate) async fn record_untold(
         payload,
     } = event.parts();
     let id = str::ulid();
-    let payload = payload.to_string();
+    let payload = said_through(payload).to_string();
     db::query!(
         tx,
         "SELECT activity_add({company}, {id}, {actor}, {action}, {subject_type}, {subject}, {payload}::jsonb)"
@@ -2271,6 +2301,18 @@ pub(crate) async fn record_untold(
     .statement()
     .await?;
     Ok(())
+}
+
+/// `payload` with the connection this was done through, if it was (W15.1,
+/// D-240). Its name was typed, so it is here, where it can be erased.
+fn said_through(mut payload: Value) -> Value {
+    if let Some(name) = connections::through() {
+        if payload.is_null() {
+            payload = json!({});
+        }
+        payload["through"] = json!(name);
+    }
+    payload
 }
 
 /// How long a group of views lasts: views fall in fixed 10-minute buckets
@@ -2421,10 +2463,13 @@ pub async fn record_access(
         | Access::LinesDownloaded
         | Access::UnlockedDownloaded => None,
     };
+    let payload = Some(said_through(Value::Null))
+        .filter(|payload| !payload.is_null())
+        .map(|payload| payload.to_string());
     let written = tenancy::within_to_log(company, async |tx| {
         db::query!(
             tx,
-            "SELECT activity_add({company}, {id}, {actor}, {action}, 'document', {document}, NULL,
+            "SELECT activity_add({company}, {id}, {actor}, {action}, 'document', {document}, {payload}::jsonb,
                                  {version}, {ip}::inet, {device}, to_timestamp({bucket}))"
         )
         .statement()

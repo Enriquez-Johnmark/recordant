@@ -80,9 +80,11 @@ pub mod fixtures {
     use laravel::str::{self, Ulid};
     use laravel::testing::TestResponse;
     use laravel::testing::prelude::*;
+    use sha2::{Digest, Sha256};
 
     use laravel::model::create;
 
+    use crate::connections;
     use crate::links::To;
     use crate::mfa;
     use crate::models::User;
@@ -677,6 +679,32 @@ pub mod fixtures {
             "INSERT INTO fact_sources (company_id, fact_id, version_id, page, added_by)
              SELECT {company}, {id}, version_id, 1, {by} FROM version_states
              WHERE document_id = {document} AND state = 'official'"
+        )
+        .insert()
+        .await?;
+        Ok(id)
+    }
+
+    /// The key of the connection that [`connection`] makes.
+    #[must_use]
+    pub fn key_of(company: Ulid, user: i64) -> String {
+        format!("{}{company}{user:0>14}", connections::PREFIX)
+    }
+
+    /// A connection (W15.1) that `user` made in `company`, whatever their
+    /// role, with these scopes and commas between; its id.
+    ///
+    /// # Errors
+    ///
+    /// Returns the database's error.
+    pub async fn connection(company: Ulid, user: i64, scopes: &str) -> laravel::Result<Ulid> {
+        let (id, key) = (str::ulid(), key_of(company, user));
+        let hash = hex::encode(Sha256::digest(key.as_bytes()));
+        let end = &key[key.len() - 4..];
+        db::query!(
+            "INSERT INTO connections (company_id, id, user_id, name, scopes, key_hash, key_end, created_at, expires_at)
+             VALUES ({company}, {id}, {user}, 'Ledger app', string_to_array({scopes}, ','), {hash}, {end},
+                     now(), now() + interval '90 days')"
         )
         .insert()
         .await?;

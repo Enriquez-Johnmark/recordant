@@ -569,6 +569,24 @@ async function session(browser, email) {
       }
       return [answers, { 'each part is added once': once && count(`folders WHERE company_id = '${company}' AND name = 'Pack 12 Folder 1'`) === 1 }];
     },
+    async 'the last connections there may be, made and ended at once'() {
+      const answers = [];
+      const works = `connections WHERE company_id = '${company}' AND ended_at IS NULL AND expires_at > now()`;
+      let kept = true;
+      for (let round = 0; round < 3; round++) {
+        // Room for one more.
+        const spare = ask(`SELECT id FROM ${works} ORDER BY id LIMIT 1`);
+        await done(at[0]('DELETE', `/connections/${spare}`));
+        const made = await nine((send, i) => send('POST', '/connections', { name: `Race ${round} ${i}`, scopes: ['read'], days: 90 }));
+        kept &&= count(works) === 50 && made.filter((one) => one.status === 302).length >= 1;
+        const one = ask(`SELECT id FROM ${works} ORDER BY id DESC LIMIT 1`);
+        const ended = logged('connection.ended', one);
+        answers.push(...made, ...await nine((send) => send('DELETE', `/connections/${one}`)));
+        kept &&= logged('connection.ended', one) === ended + 1;
+        await done(at[0]('POST', '/connections', { name: `Filling ${round}`, scopes: ['read'], days: 90 }));
+      }
+      return [answers, { 'never more than there may be, and each ended once': kept }];
+    },
     async 'someone who opens their notifications while they are sent'() {
       const answers = [];
       for (let round = 0; round < 3; round++) {

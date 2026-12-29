@@ -645,6 +645,8 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     // That we told its admins of a file (W5.3).
     ("fixity_notices", &["*"]),
     ("invitations", &["token_hash"]),
+    // What a key is checked against (W15.1).
+    ("connections", &["key_hash"]),
     // Which filters are private: none of those is here (D-160).
     ("saved_filters", &["private_to"]),
     // Where a person works in another tab.

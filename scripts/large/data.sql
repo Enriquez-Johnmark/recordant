@@ -345,6 +345,12 @@ FROM generate_series(1, 12) n;
 INSERT INTO pack_versions (pack_id, number, content, published_by)
 SELECT id, v, draft, 1 FROM packs, generate_series(1, 5) v ORDER BY id, v;
 INSERT INTO company_packs (company_id, pack_id, number) SELECT pg_temp.made('CM', 1), id, 4 FROM packs WHERE id < pg_temp.made('PK', 12);
+-- 50 connections that work and 450 that ended, of two people. The key of the last is known to scripts/large/pages.cjs (W15.1).
+INSERT INTO connections (company_id, id, user_id, name, scopes, key_hash, key_end, created_at, expires_at)
+SELECT pg_temp.made('CM', 1), pg_temp.made('CX', n), CASE WHEN n = 500 THEN 1 ELSE 1 + mod(n, 2) END, 'Software ' || n, ARRAY['read', 'write'],
+       encode(sha256(convert_to('rcd_' || lpad(n::text, 40, '0'), 'UTF8')), 'hex'), right(lpad(n::text, 40, '0'), 4), now() - interval '30 days', now() + interval '300 days'
+FROM generate_series(1, 500) n;
+UPDATE connections SET ended_at = now(), ended_by = 1 WHERE id <= pg_temp.made('CX', 450);
 INSERT INTO security_log (id, occurred_at, event, actor_id, company_id, ip, device)
 SELECT pg_temp.made('SG', n), now() - n * interval '5 minutes', 'login.succeeded', 1 + mod(n, 20), pg_temp.made('CM', 1), '203.0.113.7', 'Chrome on Windows'
 FROM generate_series(1, :documents) n;

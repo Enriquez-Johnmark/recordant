@@ -300,6 +300,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("company_exports", "INSERT,SELECT"),
         // Which packs it has, and what came from each part (W13.1, D-238).
         ("company_packs", "SELECT"),
+        // What a key was given for never changes: it is used, and ended,
+        // through the columns below (W15.1, D-240).
+        ("connections", "SELECT"),
         // Contacts are marked deleted, never removed (W6.1, D-163).
         ("contact_people", "DELETE,INSERT,SELECT"),
         ("contacts", "INSERT,SELECT"),
@@ -454,6 +457,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge comments: DELETE,SELECT".to_owned(),
         "recordant_purge company_exports: DELETE,SELECT".to_owned(),
         "recordant_purge company_packs: DELETE,SELECT".to_owned(),
+        "recordant_purge connections: DELETE,SELECT".to_owned(),
         "recordant_purge contact_people: DELETE,SELECT".to_owned(),
         "recordant_purge contacts: DELETE,SELECT".to_owned(),
         "recordant_purge deletions_due: SELECT".to_owned(),
@@ -749,6 +753,11 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ["number", "off_at", "updated_at"]
     );
     assert_eq!(columns("pack_parts").await?, ["number"]);
+    // What a key can do and until when stay as they were given (W15.1).
+    assert_eq!(
+        columns("connections").await?,
+        ["ended_at", "ended_by", "last_used_at"]
+    );
     assert_eq!(
         columns("packs").await?,
         ["draft", "edits", "name", "updated_at", "withdrawn_at"]
@@ -954,6 +963,13 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "companies.sign_in_organisation: SELECT",
             "companies.sign_in_provider: SELECT",
             "companies.status: SELECT",
+            // Whose a key is, before any company is known (W15.1, D-240).
+            "connections.company_id: SELECT",
+            "connections.ended_at: SELECT",
+            "connections.expires_at: SELECT",
+            "connections.id: SELECT",
+            "connections.key_hash: SELECT",
+            "connections.user_id: SELECT",
             "invitations.company_id: SELECT",
             "invitations.token_hash: SELECT",
             "memberships.company_id: SELECT",
@@ -1201,6 +1217,8 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "chain_new_entries()",
             // Ids of companies alone (W10.5).
             "companies_to_notify(text)",
+            // Whose a key is, and nothing for one that does not work (W15.1).
+            "connection_of_key(text)",
             "console_admin_invitations()",
             "console_cancel_first_admin(character varying,bigint,timestamp with time zone)",
             "console_companies()",

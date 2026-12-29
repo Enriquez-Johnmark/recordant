@@ -22,7 +22,14 @@ async fn preset_roles_have_exactly_their_abilities(_app: Application) -> laravel
     let expected: [(&str, &[&str]); 3] = [
         (
             "Admin",
-            &["use", "download", "export", "admin", "inbox_review"],
+            &[
+                "use",
+                "download",
+                "export",
+                "admin",
+                "inbox_review",
+                "connect",
+            ],
         ),
         ("Staff", &["use", "download"]),
         ("Viewer", &["use"]),
@@ -79,7 +86,7 @@ fn ability_names_round_trip_and_unknown_names_fail(_app: Application) {
     assert_eq!(abilities.names(), ["use", "download"]);
     assert_eq!(
         serde_json::to_value(abilities).expect("serialises"),
-        json!({ "use": true, "download": true, "export": false, "admin": false, "inbox_review": false })
+        json!({ "use": true, "download": true, "export": false, "admin": false, "inbox_review": false, "connect": false })
     );
 }
 
@@ -97,6 +104,7 @@ async fn people_read_what_an_ability_is_and_what_they_lack(
             "Export",
             "Run the company",
             "Review everyone’s Inbox",
+            "Connect other software",
         ]
     );
     let company = fixtures::company("Dela Cruz Trading", "dela-cruz").await?;

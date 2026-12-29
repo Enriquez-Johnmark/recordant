@@ -342,7 +342,7 @@ Recordant remembers **what Documents say and when each thing was true**. The des
 
 | ID | Feature | Details | From |
 |---|---|---|---|
-| F15.1 | Public API | Per-company API tokens with scopes; the same permissions and logs as the app | D-120 |
+| F15.1 | Public API | Connections: a key for each piece of software in a company, with scopes, in the name of whoever made it; the same permissions and logs as the app; its description is public | D-120, D-240 |
 | F15.2 | Webhooks | Document filed, marked official, withdrawn, and others | D-120 |
 | F15.3 | Integrations | Accounting and other business software link their records to Recordant through the API | D-120 |
 | F15.4 | Bulk import | Back-file migration from ZIP files, folder trees or cloud drives (through their folder on the computer or their ZIP download), with CSV details and a report of every file; quoted as projects | D-086, D-220 |

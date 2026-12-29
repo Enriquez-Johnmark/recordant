@@ -1,0 +1,3428 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Recordant API",
+    "version": "1",
+    "description": "What other software can read and do in Recordant.\n\nA connection is made on the Connections page by someone whose role allows it, and has a key. Send the key with every request, as `Authorization: Bearer <key>`. Keep it where only your software reads it: never in a page, an app that people install, or a shared file.\n\nA connection works in the name of whoever made it. It reaches the Folders they can open and no others, and what it may do there is what its scopes say. What it cannot reach answers 404, as if it did not exist.\n\nEverything it changes and every file it downloads is in the company's Activity log, with its name.\n\nNew parts may be added to an answer at any time, so pass over what you do not know. A change that would break what works now gets a new address."
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
+  "security": [
+    {
+      "key": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Connection",
+      "description": "Your key."
+    },
+    {
+      "name": "Documents",
+      "description": "Folders, Documents and their files."
+    },
+    {
+      "name": "Contacts",
+      "description": "Clients, suppliers, agencies and other people."
+    },
+    {
+      "name": "Projects",
+      "description": "Work with an end. The company may call them something else in the app."
+    },
+    {
+      "name": "Files",
+      "description": "Sending a file takes three steps: begin an upload, send its parts to the addresses you are given, and complete it. It is then checked for viruses before anyone sees it."
+    }
+  ],
+  "paths": {
+    "/openapi.json": {
+      "get": {
+        "tags": [
+          "Connection"
+        ],
+        "summary": "This description",
+        "description": "Needs no key.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "An OpenAPI 3.1 document.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/me": {
+      "get": {
+        "tags": [
+          "Connection"
+        ],
+        "summary": "What this key is",
+        "description": "The company it works in and what it may do. Ask it first, to see that your key works.",
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Connection"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/folders": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Folders",
+        "description": "Every Folder the connection can open.",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "description": "The Folders.",
+                      "items": {
+                        "$ref": "#/components/schemas/Folder"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/folders/{folder}/documents": {
+      "parameters": [
+        {
+          "name": "folder",
+          "in": "path",
+          "required": true,
+          "description": "The Folder's id.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Documents in a Folder",
+        "description": "Those filed in this Folder itself, 50 to a page. A filter that does not fit is passed over.",
+        "x-scope": "read",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Which page, from 1.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "description": "Of one Document type.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "reference",
+            "in": "query",
+            "description": "Whose reference holds this.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dated_from",
+            "in": "query",
+            "description": "Dated on this day or later.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "dated_to",
+            "in": "query",
+            "description": "Dated on this day or earlier.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "expires_from",
+            "in": "query",
+            "description": "Expiring on this day or later.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "expires_to",
+            "in": "query",
+            "description": "Expiring on this day or earlier.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "official",
+            "in": "query",
+            "description": "With an Official Version, or without.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "yes",
+                "no"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "In what order.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "title",
+                "reference",
+                "document_date",
+                "expiry_date",
+                "event_date",
+                "amount"
+              ]
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "description": "Which way.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "description": "One page of them.",
+                      "items": {
+                        "$ref": "#/components/schemas/ListedDocument"
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "description": "Which page this is."
+                    },
+                    "per_page": {
+                      "type": "integer",
+                      "description": "How many a page has."
+                    },
+                    "total": {
+                      "type": "integer",
+                      "description": "How many there are for this connection."
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "page",
+                    "per_page",
+                    "total"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/document-types": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Document types",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "description": "The types.",
+                      "items": {
+                        "$ref": "#/components/schemas/DocumentType"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/link-types": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Link types",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "description": "The types.",
+                      "items": {
+                        "$ref": "#/components/schemas/LinkType"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/documents/{document}": {
+      "parameters": [
+        {
+          "name": "document",
+          "in": "path",
+          "required": true,
+          "description": "The Document's id.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "A Document",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Document"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/documents/{document}/versions/{number}/file": {
+      "parameters": [
+        {
+          "name": "document",
+          "in": "path",
+          "required": true,
+          "description": "The Document's id.",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "number",
+          "in": "path",
+          "required": true,
+          "description": "The Version's number.",
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Download a Version",
+        "description": "The Original file, exactly as it was sent. The Activity log keeps each download.",
+        "x-scope": "download",
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/documents/{document}/links": {
+      "parameters": [
+        {
+          "name": "document",
+          "in": "path",
+          "required": true,
+          "description": "The Document's id.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Link a Document",
+        "description": "To a Contact or a Project.",
+        "x-scope": "write",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewLink"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "description": "All its Links now.",
+                      "items": {
+                        "$ref": "#/components/schemas/Link"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/documents/{document}/links/{link}": {
+      "parameters": [
+        {
+          "name": "document",
+          "in": "path",
+          "required": true,
+          "description": "The Document's id.",
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "link",
+          "in": "path",
+          "required": true,
+          "description": "The Link's id.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "delete": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Remove a Link",
+        "x-scope": "write",
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "description": "The Links it still has.",
+                      "items": {
+                        "$ref": "#/components/schemas/Link"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/contacts": {
+      "get": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Contacts",
+        "description": "By name, 50 to a page.",
+        "x-scope": "read",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Which page, from 1.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Part of a name, or a TIN.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Of one kind.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "organisation",
+                "person",
+                "agency"
+              ]
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "description": "Clients or suppliers only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "client",
+                "supplier"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "description": "One page of them.",
+                      "items": {
+                        "$ref": "#/components/schemas/ListedContact"
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "description": "Which page this is."
+                    },
+                    "per_page": {
+                      "type": "integer",
+                      "description": "How many a page has."
+                    },
+                    "total": {
+                      "type": "integer",
+                      "description": "How many there are for this connection."
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "page",
+                    "per_page",
+                    "total"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Add a Contact",
+        "description": "When one with this name or TIN is there, this is refused under `already_there`: send `anyway` to add it all the same.",
+        "x-scope": "write",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SentContact"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Contact"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/contacts/{contact}": {
+      "parameters": [
+        {
+          "name": "contact",
+          "in": "path",
+          "required": true,
+          "description": "The Contact's id.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "A Contact",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Contact"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "Change a Contact",
+        "description": "Send the whole Contact: a part left out is cleared.",
+        "x-scope": "write",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SentContact"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Contact"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/contacts/{contact}/documents": {
+      "parameters": [
+        {
+          "name": "contact",
+          "in": "path",
+          "required": true,
+          "description": "The Contact's id.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Contacts"
+        ],
+        "summary": "A Contact's Documents",
+        "description": "Those linked to it that the connection can open.",
+        "x-scope": "read",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Which page, from 1.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "description": "Of one Document type.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "description": "One page of them.",
+                      "items": {
+                        "$ref": "#/components/schemas/LinkedDocument"
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "description": "Which page this is."
+                    },
+                    "per_page": {
+                      "type": "integer",
+                      "description": "How many a page has."
+                    },
+                    "total": {
+                      "type": "integer",
+                      "description": "How many there are for this connection."
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "page",
+                    "per_page",
+                    "total"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/projects": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Projects",
+        "description": "By name, 50 to a page, the closed ones last.",
+        "x-scope": "read",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Which page, from 1.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Part of a name, a code or the Contact's name.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "By status; those not closed when left out.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "active",
+                "on_hold",
+                "closed",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "contact",
+            "in": "query",
+            "description": "Of one Contact.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "description": "One page of them.",
+                      "items": {
+                        "$ref": "#/components/schemas/ListedProject"
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "description": "Which page this is."
+                    },
+                    "per_page": {
+                      "type": "integer",
+                      "description": "How many a page has."
+                    },
+                    "total": {
+                      "type": "integer",
+                      "description": "How many there are for this connection."
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "page",
+                    "per_page",
+                    "total"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Add a Project",
+        "description": "When one with this name and Contact is there, this is refused under `already_there`: send `anyway` to add it all the same.",
+        "x-scope": "write",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SentProject"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Project"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/projects/{project}": {
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "description": "The Project's id.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "A Project",
+        "x-scope": "read",
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Project"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Change a Project",
+        "description": "Send the whole Project: a part left out is cleared.",
+        "x-scope": "write",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SentProject"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Project"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/projects/{project}/documents": {
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "description": "The Project's id.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "A Project's Documents",
+        "description": "Those linked to it that the connection can open.",
+        "x-scope": "read",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Which page, from 1.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "description": "Of one Document type.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "description": "One page of them.",
+                      "items": {
+                        "$ref": "#/components/schemas/LinkedDocument"
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "description": "Which page this is."
+                    },
+                    "per_page": {
+                      "type": "integer",
+                      "description": "How many a page has."
+                    },
+                    "total": {
+                      "type": "integer",
+                      "description": "How many there are for this connection."
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "page",
+                    "per_page",
+                    "total"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/uploads": {
+      "post": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Send a file to the Inbox",
+        "description": "Begins an upload. A person files it from the Inbox.",
+        "x-scope": "send",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewUpload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/BegunUpload"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/documents/{document}/uploads": {
+      "parameters": [
+        {
+          "name": "document",
+          "in": "path",
+          "required": true,
+          "description": "The Document's id.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Send a new Version",
+        "description": "Begins an upload. The Version starts as a Draft.",
+        "x-scope": "send",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewUpload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/BegunUpload"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/contacts/{contact}/uploads": {
+      "parameters": [
+        {
+          "name": "contact",
+          "in": "path",
+          "required": true,
+          "description": "The Contact's id.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Send a Document for a Contact",
+        "description": "Begins an upload, filed in the Folder and linked to the Contact once it was checked.",
+        "x-scope": "send",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRecordUpload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/BegunUpload"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/projects/{project}/uploads": {
+      "parameters": [
+        {
+          "name": "project",
+          "in": "path",
+          "required": true,
+          "description": "The Project's id.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Send a Document for a Project",
+        "description": "Begins an upload, filed in the Folder and linked to the Project once it was checked.",
+        "x-scope": "send",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRecordUpload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/BegunUpload"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/uploads/{upload}": {
+      "parameters": [
+        {
+          "name": "upload",
+          "in": "path",
+          "required": true,
+          "description": "The upload's id.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "An upload",
+        "description": "How far it is, and the Document it became.",
+        "x-scope": "send",
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Upload"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Stop an upload",
+        "description": "Only while it is `uploading`.",
+        "x-scope": "send",
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/UploadStatus"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/uploads/{upload}/parts": {
+      "parameters": [
+        {
+          "name": "upload",
+          "in": "path",
+          "required": true,
+          "description": "The upload's id.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Where the parts go",
+        "description": "Send each part there with PUT. Ask again when the 15 minutes are over.",
+        "x-scope": "send",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Parts"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "description": "The parts asked for.",
+                      "items": {
+                        "$ref": "#/components/schemas/PartAddress"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    },
+    "/uploads/{upload}/complete": {
+      "parameters": [
+        {
+          "name": "upload",
+          "in": "path",
+          "required": true,
+          "description": "The upload's id.",
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "tags": [
+          "Files"
+        ],
+        "summary": "Complete an upload",
+        "description": "Once every part was sent. The file is then checked; ask for the upload to see how it went.",
+        "x-scope": "send",
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/UploadStatus"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/401"
+          },
+          "403": {
+            "$ref": "#/components/responses/403"
+          },
+          "404": {
+            "$ref": "#/components/responses/404"
+          },
+          "422": {
+            "$ref": "#/components/responses/422"
+          },
+          "429": {
+            "$ref": "#/components/responses/429"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "key": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The key of a connection."
+      }
+    },
+    "responses": {
+      "401": {
+        "description": "There is no key, or it does not work: it ended, it expired, or whoever made it may not connect software now.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Refusal"
+            }
+          }
+        }
+      },
+      "403": {
+        "description": "The connection may not do this.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Refusal"
+            }
+          }
+        }
+      },
+      "404": {
+        "description": "There is none, or the connection cannot reach it.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Refusal"
+            }
+          }
+        }
+      },
+      "422": {
+        "description": "Something in what was sent does not fit.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Invalid"
+            }
+          }
+        }
+      },
+      "429": {
+        "description": "More than 120 requests in a minute. Wait as long as `Retry-After` says.",
+        "headers": {
+          "Retry-After": {
+            "description": "In how many seconds to ask again.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Refusal"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "BegunUpload": {
+        "type": "object",
+        "description": "An upload that was begun.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The upload.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "part_size": {
+            "type": "integer",
+            "description": "How many bytes each part has; the last one has what is left."
+          },
+          "part_count": {
+            "type": "integer",
+            "description": "How many parts the file has."
+          }
+        },
+        "required": [
+          "id",
+          "part_size",
+          "part_count"
+        ],
+        "additionalProperties": false
+      },
+      "Connection": {
+        "type": "object",
+        "description": "The connection a key belongs to.",
+        "properties": {
+          "company": {
+            "type": "string",
+            "description": "The company it works in."
+          },
+          "connection": {
+            "type": "string",
+            "description": "The name it was given."
+          },
+          "scopes": {
+            "type": "array",
+            "description": "What it may do.",
+            "items": {
+              "type": "string",
+              "description": "A scope.",
+              "enum": [
+                "read",
+                "download",
+                "write",
+                "send"
+              ]
+            }
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When its key stops working, in UTC."
+          }
+        },
+        "required": [
+          "company",
+          "connection",
+          "scopes",
+          "expires_at"
+        ],
+        "additionalProperties": false
+      },
+      "Contact": {
+        "type": "object",
+        "description": "A Contact.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The Contact. One that was merged into another answers with the other's.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "description": "Send it with a change, so that nobody's change in between is lost."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "kind": {
+            "type": "string",
+            "description": "What it is.",
+            "enum": [
+              "organisation",
+              "person",
+              "agency"
+            ]
+          },
+          "client": {
+            "type": "boolean",
+            "description": "It is a client."
+          },
+          "supplier": {
+            "type": "boolean",
+            "description": "It is a supplier."
+          },
+          "tin": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its TIN. Null too for a person whose TIN the connection's maker may not see."
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its address."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its email."
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its phone."
+          },
+          "people": {
+            "type": "array",
+            "description": "Who to ask for.",
+            "items": {
+              "$ref": "#/components/schemas/ContactPerson"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "name",
+          "kind",
+          "client",
+          "supplier",
+          "tin",
+          "address",
+          "email",
+          "phone",
+          "people"
+        ],
+        "additionalProperties": false
+      },
+      "ContactPerson": {
+        "type": "object",
+        "description": "Someone to ask for at a Contact.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Their name."
+          },
+          "job": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What they do."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Their email."
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Their phone."
+          }
+        },
+        "required": [
+          "name",
+          "job",
+          "email",
+          "phone"
+        ],
+        "additionalProperties": false
+      },
+      "Document": {
+        "type": "object",
+        "description": "A filed Document.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The Document.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "Its title."
+          },
+          "type_id": {
+            "type": "string",
+            "description": "Its Document type.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "description": "The type's name."
+          },
+          "folder_id": {
+            "type": "string",
+            "description": "The Folder it is in.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The number or code written on it."
+          },
+          "document_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The date on it."
+          },
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The amount with two decimals, as text so that nothing is rounded.",
+            "examples": [
+              "125000.00"
+            ]
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its currency, such as PHP."
+          },
+          "expiry_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "When it expires."
+          },
+          "event_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "When what it is about happened."
+          },
+          "review_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "When someone should look at it again."
+          },
+          "expired": {
+            "type": "boolean",
+            "description": "Whether its expiry date has passed."
+          },
+          "sensitivity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its sensitivity label.",
+            "enum": [
+              "public",
+              "internal",
+              "confidential",
+              "sensitive_personal",
+              null
+            ]
+          },
+          "fields": {
+            "type": "array",
+            "description": "What it says in its type's fields.",
+            "items": {
+              "$ref": "#/components/schemas/FieldValue"
+            }
+          },
+          "versions": {
+            "type": "array",
+            "description": "Its Versions. Where the connection's maker can only view, the Official Version alone, or none when there is no Official Version.",
+            "items": {
+              "$ref": "#/components/schemas/Version"
+            }
+          },
+          "links": {
+            "type": "array",
+            "description": "What it is linked to.",
+            "items": {
+              "$ref": "#/components/schemas/Link"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "type_id",
+          "type",
+          "folder_id",
+          "reference",
+          "document_date",
+          "amount",
+          "currency",
+          "expiry_date",
+          "event_date",
+          "review_date",
+          "expired",
+          "sensitivity",
+          "fields",
+          "versions",
+          "links"
+        ],
+        "additionalProperties": false
+      },
+      "DocumentType": {
+        "type": "object",
+        "description": "A Document type of the company.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The type.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "aliases": {
+            "type": "array",
+            "description": "Other names for it.",
+            "items": {
+              "type": "string",
+              "description": "Another name."
+            }
+          },
+          "retired": {
+            "type": "boolean",
+            "description": "No longer offered for new Documents."
+          },
+          "fields": {
+            "type": "array",
+            "description": "Its fields, in order.",
+            "items": {
+              "$ref": "#/components/schemas/Field"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "aliases",
+          "retired",
+          "fields"
+        ],
+        "additionalProperties": false
+      },
+      "Field": {
+        "type": "object",
+        "description": "A field of a Document type.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The field.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "kind": {
+            "type": "string",
+            "description": "What it holds.",
+            "enum": [
+              "text",
+              "number",
+              "amount",
+              "date",
+              "choice",
+              "yes_no"
+            ]
+          },
+          "options": {
+            "type": "array",
+            "description": "What to choose from, for a choice.",
+            "items": {
+              "type": "string",
+              "description": "An option."
+            }
+          },
+          "retired": {
+            "type": "boolean",
+            "description": "No longer asked for."
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "kind",
+          "options",
+          "retired"
+        ],
+        "additionalProperties": false
+      },
+      "FieldValue": {
+        "type": "object",
+        "description": "What a Document says in one of its type's fields.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The field.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "kind": {
+            "type": "string",
+            "description": "What it holds.",
+            "enum": [
+              "text",
+              "number",
+              "amount",
+              "date",
+              "choice",
+              "yes_no"
+            ]
+          },
+          "value": {
+            "description": "Text for every kind but these: yes or no is true or false, and an amount is an object with `amount` and `currency`. Null when it was left blank."
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "kind",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "File": {
+        "type": "object",
+        "description": "The file of a Version.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "size": {
+            "type": "integer",
+            "description": "Its size in bytes."
+          },
+          "media_type": {
+            "type": "string",
+            "description": "What kind of file it is.",
+            "examples": [
+              "application/pdf"
+            ]
+          },
+          "unchecked": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it was let in without a complete check for viruses; null for every file that passed one.",
+            "enum": [
+              "password",
+              "unfinished",
+              null
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "size",
+          "media_type",
+          "unchecked"
+        ],
+        "additionalProperties": false
+      },
+      "Folder": {
+        "type": "object",
+        "description": "A Folder the connection can open.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The Folder.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Folder above it; null at the top.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "path": {
+            "type": "string",
+            "description": "Its name with those above it.",
+            "examples": [
+              "Finance › Invoices"
+            ]
+          },
+          "level": {
+            "type": "string",
+            "description": "What the connection's maker may do in it.",
+            "enum": [
+              "view",
+              "contribute",
+              "manage"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "parent_id",
+          "name",
+          "path",
+          "level"
+        ],
+        "additionalProperties": false
+      },
+      "Invalid": {
+        "type": "object",
+        "description": "What does not fit in what was sent.",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "The first thing that is wrong."
+          },
+          "errors": {
+            "type": "object",
+            "description": "Everything that is wrong, by the part it is about.",
+            "additionalProperties": {
+              "type": "array",
+              "description": "What is wrong with it.",
+              "items": {
+                "type": "string",
+                "description": "What is wrong."
+              }
+            }
+          }
+        },
+        "required": [
+          "message",
+          "errors"
+        ]
+      },
+      "Link": {
+        "type": "object",
+        "description": "A Document's Link to a Contact or Project.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The Link.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "link_type": {
+            "type": "string",
+            "description": "Its type's name."
+          },
+          "to": {
+            "type": "string",
+            "description": "What it links to.",
+            "enum": [
+              "contact",
+              "project"
+            ]
+          },
+          "record_id": {
+            "type": "string",
+            "description": "The Contact or Project.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A Project's code."
+          },
+          "deleted": {
+            "type": "boolean",
+            "description": "The Contact or Project was deleted since."
+          }
+        },
+        "required": [
+          "id",
+          "link_type",
+          "to",
+          "record_id",
+          "name",
+          "code",
+          "deleted"
+        ],
+        "additionalProperties": false
+      },
+      "LinkType": {
+        "type": "object",
+        "description": "How a Document can belong to a Contact or Project.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The Link type.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "for_contacts": {
+            "type": "boolean",
+            "description": "It can link to a Contact."
+          },
+          "for_projects": {
+            "type": "boolean",
+            "description": "It can link to a Project."
+          },
+          "retired": {
+            "type": "boolean",
+            "description": "No longer offered."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "for_contacts",
+          "for_projects",
+          "retired"
+        ],
+        "additionalProperties": false
+      },
+      "LinkedDocument": {
+        "type": "object",
+        "description": "A Document linked to a Contact or Project.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The Document.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "Its title."
+          },
+          "type": {
+            "type": "string",
+            "description": "The type's name."
+          },
+          "link_types": {
+            "type": "string",
+            "description": "How it belongs, with commas between."
+          },
+          "folder": {
+            "type": "string",
+            "description": "The Folder it is in, with those above it."
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The number or code written on it."
+          },
+          "document_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The date on it."
+          },
+          "expired": {
+            "type": "boolean",
+            "description": "Whether its expiry date has passed."
+          },
+          "official": {
+            "type": "boolean",
+            "description": "Whether it has an Official Version."
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "type",
+          "link_types",
+          "folder",
+          "reference",
+          "document_date",
+          "expired",
+          "official"
+        ],
+        "additionalProperties": false
+      },
+      "ListedContact": {
+        "type": "object",
+        "description": "A Contact in the list.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The Contact.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "kind": {
+            "type": "string",
+            "description": "What it is.",
+            "enum": [
+              "organisation",
+              "person",
+              "agency"
+            ]
+          },
+          "client": {
+            "type": "boolean",
+            "description": "It is a client."
+          },
+          "supplier": {
+            "type": "boolean",
+            "description": "It is a supplier."
+          },
+          "tin": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its TIN. Null too for a person whose TIN the connection's maker may not see."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its email."
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its phone."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "client",
+          "supplier",
+          "tin",
+          "email",
+          "phone"
+        ],
+        "additionalProperties": false
+      },
+      "ListedDocument": {
+        "type": "object",
+        "description": "A Document in a Folder's list.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The Document.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "Its title."
+          },
+          "type_id": {
+            "type": "string",
+            "description": "Its Document type.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "type": {
+            "type": "string",
+            "description": "The type's name."
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The number or code written on it."
+          },
+          "document_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The date on it."
+          },
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The amount with two decimals, as text so that nothing is rounded.",
+            "examples": [
+              "125000.00"
+            ]
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its currency, such as PHP."
+          },
+          "expiry_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "When it expires."
+          },
+          "expired": {
+            "type": "boolean",
+            "description": "Whether its expiry date has passed."
+          },
+          "official": {
+            "type": "boolean",
+            "description": "Whether it has an Official Version."
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "type_id",
+          "type",
+          "reference",
+          "document_date",
+          "amount",
+          "currency",
+          "expiry_date",
+          "expired",
+          "official"
+        ],
+        "additionalProperties": false
+      },
+      "ListedProject": {
+        "type": "object",
+        "description": "A Project in the list.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The Project.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The company's own code for it."
+          },
+          "status": {
+            "type": "string",
+            "description": "Where it stands.",
+            "enum": [
+              "active",
+              "on_hold",
+              "closed"
+            ]
+          },
+          "starts_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "When it starts."
+          },
+          "ends_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "When it ends."
+          },
+          "contact_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its main Contact.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "contact": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "That Contact's name."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "code",
+          "status",
+          "starts_on",
+          "ends_on",
+          "contact_id",
+          "contact"
+        ],
+        "additionalProperties": false
+      },
+      "NewLink": {
+        "type": "object",
+        "description": "A Link to add.",
+        "properties": {
+          "to": {
+            "type": "string",
+            "description": "What to link to.",
+            "enum": [
+              "contact",
+              "project"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "The Contact or Project.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "link_type": {
+            "type": "string",
+            "description": "One of the company's Link types.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          }
+        },
+        "required": [
+          "to",
+          "id",
+          "link_type"
+        ]
+      },
+      "NewRecordUpload": {
+        "type": "object",
+        "description": "A file to send, and where to file it.",
+        "properties": {
+          "filename": {
+            "type": "string",
+            "description": "Its name, with its extension.",
+            "maxLength": 255
+          },
+          "mime_type": {
+            "type": "string",
+            "description": "What kind of file it is. What is in it decides.",
+            "maxLength": 127
+          },
+          "size": {
+            "type": "integer",
+            "description": "Its size in bytes."
+          },
+          "document_type": {
+            "type": "string",
+            "description": "Its Document type.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "folder": {
+            "type": "string",
+            "description": "The Folder to file it in; the connection's maker must be able to add to it.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "link_type": {
+            "type": "string",
+            "description": "How it belongs to the Contact or Project.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "request": {
+            "type": "string",
+            "description": "The document request it answers.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          }
+        },
+        "required": [
+          "filename",
+          "mime_type",
+          "size"
+        ]
+      },
+      "NewUpload": {
+        "type": "object",
+        "description": "A file to send.",
+        "properties": {
+          "filename": {
+            "type": "string",
+            "description": "Its name, with its extension.",
+            "maxLength": 255
+          },
+          "mime_type": {
+            "type": "string",
+            "description": "What kind of file it is. What is in it decides.",
+            "maxLength": 127
+          },
+          "size": {
+            "type": "integer",
+            "description": "Its size in bytes."
+          }
+        },
+        "required": [
+          "filename",
+          "mime_type",
+          "size"
+        ]
+      },
+      "PartAddress": {
+        "type": "object",
+        "description": "Where a part goes.",
+        "properties": {
+          "part": {
+            "type": "integer",
+            "description": "The part, from 1."
+          },
+          "url": {
+            "type": "string",
+            "description": "Send the part's bytes here with PUT, within 15 minutes, without your key."
+          }
+        },
+        "required": [
+          "part",
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "Parts": {
+        "type": "object",
+        "description": "Parts to send.",
+        "properties": {
+          "parts": {
+            "type": "array",
+            "description": "Between 1 and 100 of them.",
+            "items": {
+              "type": "integer",
+              "description": "A part, from 1."
+            }
+          }
+        },
+        "required": [
+          "parts"
+        ]
+      },
+      "Project": {
+        "type": "object",
+        "description": "A Project.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The Project. One that was merged into another answers with the other's.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "description": "Send it with a change, so that nobody's change in between is lost."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The company's own code for it."
+          },
+          "status": {
+            "type": "string",
+            "description": "Where it stands.",
+            "enum": [
+              "active",
+              "on_hold",
+              "closed"
+            ]
+          },
+          "starts_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "When it starts."
+          },
+          "ends_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "When it ends."
+          },
+          "contact_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its main Contact.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "contact": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "That Contact's name."
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "name",
+          "code",
+          "status",
+          "starts_on",
+          "ends_on",
+          "contact_id",
+          "contact"
+        ],
+        "additionalProperties": false
+      },
+      "Refusal": {
+        "type": "object",
+        "description": "Why a request was refused.",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "What is wrong, for a person to read."
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "SentContact": {
+        "type": "object",
+        "description": "A Contact as it should be. A part left out is empty.",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "description": "The revision you read. Needed for a change; left out for a new one."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "kind": {
+            "type": "string",
+            "description": "What it is.",
+            "enum": [
+              "organisation",
+              "person",
+              "agency"
+            ]
+          },
+          "client": {
+            "type": "boolean",
+            "description": "It is a client."
+          },
+          "supplier": {
+            "type": "boolean",
+            "description": "It is a supplier."
+          },
+          "tin": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its TIN, with 9 or up to 14 digits."
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its address."
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its email."
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its phone."
+          },
+          "people": {
+            "type": "array",
+            "description": "Who to ask for.",
+            "items": {
+              "type": "object",
+              "description": "Someone to ask for.",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Their name."
+                },
+                "job": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "What they do."
+                },
+                "email": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Their email."
+                },
+                "phone": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Their phone."
+                }
+              },
+              "required": [
+                "name"
+              ]
+            }
+          },
+          "anyway": {
+            "type": "boolean",
+            "description": "Save it although one with this name or TIN is already there."
+          }
+        },
+        "required": [
+          "name",
+          "kind"
+        ]
+      },
+      "SentProject": {
+        "type": "object",
+        "description": "A Project as it should be. A part left out is empty.",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "description": "The revision you read. Needed for a change; left out for a new one."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name."
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The company's own code for it. No two have the same."
+          },
+          "contact": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its main Contact.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "description": "Where it stands; active when left out of a new one.",
+            "enum": [
+              "active",
+              "on_hold",
+              "closed"
+            ]
+          },
+          "starts_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "When it starts."
+          },
+          "ends_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "When it ends."
+          },
+          "anyway": {
+            "type": "boolean",
+            "description": "Save it although one with this name and Contact is already there."
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "Upload": {
+        "type": "object",
+        "description": "How far an upload is.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The upload.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "description": "`uploading` until it is complete, `quarantined` while it is checked, `held` while an admin decides about it, `clean` once it is in, `rejected` when it was refused.",
+            "enum": [
+              "uploading",
+              "quarantined",
+              "held",
+              "clean",
+              "rejected"
+            ]
+          },
+          "part_size": {
+            "type": "integer",
+            "description": "How many bytes each part has."
+          },
+          "part_count": {
+            "type": "integer",
+            "description": "How many parts the file has."
+          },
+          "uploaded": {
+            "type": "array",
+            "description": "The parts that arrived, while it is `uploading`.",
+            "items": {
+              "type": "integer",
+              "description": "A part."
+            }
+          },
+          "document_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The Document it became, once it is filed where the connection can open it. Null while it waits in the Inbox.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it is held or was refused."
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "part_size",
+          "part_count",
+          "uploaded",
+          "document_id",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "UploadStatus": {
+        "type": "object",
+        "description": "Where an upload stands.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The upload.",
+            "examples": [
+              "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "description": "As in an upload, or `aborted`.",
+            "enum": [
+              "uploading",
+              "quarantined",
+              "held",
+              "clean",
+              "rejected",
+              "aborted"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "Version": {
+        "type": "object",
+        "description": "A Version of a Document.",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "description": "Its number, from 1."
+          },
+          "state": {
+            "type": "string",
+            "description": "Where it stands.",
+            "enum": [
+              "draft",
+              "official",
+              "superseded",
+              "withdrawn"
+            ]
+          },
+          "added_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was added, in UTC."
+          },
+          "file": {
+            "$ref": "#/components/schemas/File"
+          }
+        },
+        "required": [
+          "number",
+          "state",
+          "added_at",
+          "file"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

@@ -62,6 +62,10 @@ _Avoid_: Backup code, scratch code
 Typing one's password again before a dangerous action, such as changing roles, suspending a company, permanent delete or an export. It lasts 10 minutes.
 _Avoid_: Sudo mode, step-up, re-authentication, confirm password
 
+**Connection**:
+Other software at work in one Company through the API, with a key of its own and in the name of whoever made it. It can do less than they can, never more (D-240).
+_Avoid_: Integration, API token, app, bot, service account; "link" (Documents are linked)
+
 **Staff console**:
 Where Recordant staff create, suspend and reactivate Companies and see how much each uses.
 _Avoid_: Admin panel, back office, dashboard
@@ -87,8 +91,8 @@ The kind of Document, such as Invoice (purchase), BIR 2307 or Contract. It decid
 _Avoid_: Category, doc class
 
 **Industry pack**:
-Document types, Folders and a word for a Project that companies of one kind use, written by our staff and added by a company's admin in one go. What it added is the company's own from then on (W13.1, D-238).
-_Avoid_: Template (that makes a Document), bundle, module
+Document types, Folders and a word for a Project that companies of one kind use, written by our staff and added by a company's admin in one go. What it added is the company's own from then on (W13.1, D-117, D-238).
+_Avoid_: Template (that makes a Document), bundle, module, vertical, plug-in
 
 **Preset**:
 One of the 22 general Document types every Company starts with (D-024, D-153). A Company may rename or retire its copy; the preset key behind it never changes, so search aliases and reports still find it.
@@ -113,10 +117,6 @@ _Avoid_: Synonym, tag, keyword
 **Retired**:
 Said of a Document type or Type field that is no longer offered when filing. Documents that already have it keep and show it, and it can be restored (D-153).
 _Avoid_: Deleted, archived, disabled, hidden
-
-**Industry pack**:
-A set of Document types and fields, a Folder template, the industry's word for a Project, reminder rules and retention suggestions for one kind of organisation, such as law firms or construction (D-117, FEATURES Stage 13). The general pack is always on.
-_Avoid_: Module, template, vertical, plug-in
 
 **Template**:
 A Word Document with places in it, such as `{{contact.name}}`, from whose Official Version other Documents are made. It is a Document like any other, in a Folder that says who may use it (D-217).
@@ -198,7 +198,7 @@ _Avoid_: Classification, security level, access level
 The physical document a Document was scanned from: whether the company keeps it, where, and who keeps it (D-026, D-157).
 _Avoid_: Hard copy, source paper
 
-### Connections
+### Contacts, Projects and Links
 
 **Contact**:
 A client, supplier, person or agency a company deals with, kept in Recordant so Documents can be linked to it (D-120).

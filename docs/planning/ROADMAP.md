@@ -112,7 +112,7 @@ These come from decisions and are not repeated on each item.
 | 12 | Sharing and client portal | W12.1–W12.3 | Share links and external users | Pending |
 | 13 | Industry packs | W13.1–W13.16 | One pack per paper-heavy segment | Pending |
 | 14 | Intelligence, Recordant Memory, signing | W14.1–W14.22 | AI extraction, auto-filing, Recordant Memory, e-signatures | In progress, before its stage (W14.5, W14.8, W14.10, W14.12, W14.17 and W14.19 to W14.21 are done; W14.7, W14.13 and W14.16 in part) |
-| 15 | Platform and growth | W15.1–W15.11 | API, integrations, mobile, sign-up, billing, SSO | In progress, before its stage (W15.4 is done; W15.8 is built and waits for the owner's clients at Google and Microsoft) |
+| 15 | Platform and growth | W15.1–W15.11 | API, integrations, mobile, sign-up, billing, SSO | In progress, before its stage (W15.1 and W15.4 are done; W15.8 is built and waits for the owner's clients at Google and Microsoft) |
 | 16 | Scale and enterprise | W16.1–W16.9 | Bigger search, own keys, government hosting | Pending |
 
 **Total: 159 work items** covering all 221 features in [FEATURES.md](FEATURES.md), plus 8 quality and verification items that run across every stage, 15 company and legal tasks, 9 research tasks and 6 owner decisions (§13, §10, §5).
@@ -424,7 +424,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
-| [W15.1](#w151--public-api) | Public API | F15.1 | W9.8 | Pending |
+| [W15.1](#w151--public-api) | Public API | F15.1 | W9.8 | Done (2026-12-29), before its stage (D-240) |
 | [W15.2](#w152--webhooks) | Webhooks | F15.2 | W15.1 | Pending |
 | [W15.3](#w153--integrations) | Integrations | F15.3 | W15.1, W15.2 | Pending |
 | [W15.4](#w154--bulk-import) | Bulk import | F15.4 | W3.3, W4.3 | Done (2026-12-28), before its stage (D-220) |
@@ -2588,13 +2588,15 @@ Goal: Recordant opens up to other software, phones, self-sign-up and paying cust
 
 #### W15.1 — Public API
 
-**Status:** Pending · **Features:** F15.1 · **Decisions:** D-120 · **Depends on:** W9.8
+**Status:** Done (2026-12-29), before its stage (D-240) · **Features:** F15.1 · **Decisions:** D-120, D-240 · **Depends on:** W9.8
 
 **Scope:** per-company API tokens with scopes; the same permissions, company guard and logs as the app; rate limits; published reference documentation.
 
+**What was built:** the Connections page, where a key is made for one piece of software, shown once and ended; `/api/v1`, with Folders, Documents and their files, Contacts, Projects, Links and sending files; and one description of it, for software at `/api/v1/openapi.json` and for people at `/api-reference`.
+
 **Acceptance criteria**
-- [ ] Every API route is in the isolation route sweep.
-- [ ] A token sees no more than the user who created it.
+- [x] Every API route is in the isolation route sweep (`every_route_is_in_the_sweep`, `company_a_never_reaches_company_b`).
+- [x] A token sees no more than the user who created it (`a_key_sees_no_more_than_whoever_made_it`).
 
 **Tests:** contract tests; isolation tests.
 

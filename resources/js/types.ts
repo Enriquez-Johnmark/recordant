@@ -10,6 +10,7 @@ export type Abilities = {
     export: boolean;
     admin: boolean;
     inbox_review: boolean;
+    connect: boolean;
 };
 
 /** A company the person works for (W1.5). */

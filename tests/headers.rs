@@ -199,10 +199,27 @@ async fn no_route_that_changes_something_answers_another_site(
         })
         .collect();
     assert!(ways_in.len() > 80, "{} routes", ways_in.len());
+    let browser = fixtures::sign_in(&app, &rosa, fixtures::PASSWORD).await?;
+    // It is signed in, so that a refusal is not for want of that.
+    app.get("/account")
+        .with_cookies_from(&browser)
+        .await
+        .assert_ok();
 
     for (method, address) in ways_in {
         // Another site, and one that shares our domain.
         for site in ["cross-site", "same-site"] {
+            // The API takes no session, so what a browser sends along opens
+            // nothing there (W15.1). `acting_as` would pass its guard by.
+            if address.starts_with("/api/") {
+                app.request(method.parse()?, &address)
+                    .with_cookies_from(&browser)
+                    .header("sec-fetch-site", site)
+                    .header("accept", "application/json")
+                    .await
+                    .assert_status(401);
+                continue;
+            }
             app.request(method.parse()?, &address)
                 .acting_as(&rosa)
                 .header("sec-fetch-site", site)

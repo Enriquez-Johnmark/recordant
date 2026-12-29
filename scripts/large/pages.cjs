@@ -137,6 +137,8 @@ const readers = {
     // Industry packs of 40 types each, and one that was never switched on (W13.1).
     ['/packs', '"news":true'],
     [`/packs/${id('PK', 12, 0)}`, '"standing":"new"'],
+    // 500 connections (W15.1).
+    ['/connections', '"key_end":"0500"'],
     // 200 disposals of 100 each, the one that waits and one that is done (W11.3).
     ['/disposals', '"documents":100'],
     [`/disposals/${id('DP', 201, 0)}`, '"title":'],
@@ -148,6 +150,20 @@ const readers = {
   ],
   'person4@large.test': everyone(shared, sharedDocument, Number(sharedDocument.slice(-9))).filter(([address]) => !['/inbox', '/reports?report=inbox'].includes(address) && !address.includes('page=3')),
 };
+
+/** What other software asks, with the key of someone's connection (W15.1). */
+readers['The API'] = [
+  [`/api/v1/folders?per_page=100`, '"name":'],
+  [`/api/v1/folders/${long}/documents?per_page=100`, '"title":'],
+  [`/api/v1/folders/${long}/documents?page=3&sort=reference`, '"title":'],
+  [`/api/v1/documents/${id('DC', 20)}`, '"versions":'],
+  ['/api/v1/contacts?per_page=100', '"name":'],
+  [`/api/v1/contacts/${id('CN', 1)}`, '"name":'],
+  [`/api/v1/contacts/${id('CN', 1)}/documents`, '"title":'],
+  ['/api/v1/projects?per_page=100', '"name":'],
+  [`/api/v1/projects/${id('PR', 1)}/documents`, '"title":'],
+];
+const key = `rcd_${'500'.padStart(40, '0')}`;
 
 /** The plans PostgreSQL has written since the last call. */
 let readTo = 0;
@@ -193,10 +209,11 @@ function readings(node, found = []) {
   const report = ['| Who | Page | Slowest | Queries | Most rows read of a large table |', '|---|---|---|---|---|'];
   const kept = [];
   for (const [email, pages] of Object.entries(readers)) {
-    const context = await signIn(browser, email);
+    const api = email === 'The API';
+    const context = api ? await browser.newContext({ extraHTTPHeaders: { authorization: `Bearer ${key}` } }) : await signIn(browser, email);
     const { request } = context;
     const token = async () => decodeURIComponent((await context.cookies()).find((cookie) => cookie.name === 'XSRF-TOKEN').value);
-    const who = email === 'person1@large.test' ? 'Admin' : 'Team';
+    const who = api ? 'API' : email === 'person1@large.test' ? 'Admin' : 'Team';
     for (const [address, wanted, form] of pages) {
       await plans();
       const times = [];

@@ -167,6 +167,8 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("pack.switched_on", Kind::Setup),
     ("pack.updated", Kind::Setup),
     ("pack.switched_off", Kind::Setup),
+    ("connection.made", Kind::Setup),
+    ("connection.ended", Kind::Setup),
     ("document_type.created", Kind::Setup),
     ("document_type.changed", Kind::Setup),
     ("document_type.retired", Kind::Setup),
@@ -380,6 +382,7 @@ pub fn tell(entry: &Telling<'_>, names: &Names) -> Told {
         "hold" => hold(entry, names),
         "disposal" => disposal(entry.action, values),
         "pack" => pack(entry.action, values),
+        "connection" => connection(entry.action, values),
         "activity" if entry.action == "activity.details_erased" => {
             let many = entry.values["entries"].as_u64().unwrap_or_default();
             Said::did(format!(
@@ -402,6 +405,10 @@ pub fn tell(entry: &Telling<'_>, names: &Names) -> Told {
         }
         _ => Said::did(NOT_WORDED),
     };
+    // Other software did it, in their name (W15.1, D-240).
+    if let Some(name) = text(&values["through"]) {
+        said.notes.push(format!("Through the connection “{name}”"));
+    }
     for (label, name) in [("Reason", "reason"), ("Note", "note")] {
         if let Some(text) = text(&values[name]) {
             said.notes.push(format!("{label}: {text}"));
@@ -1451,6 +1458,35 @@ pub(crate) fn thousands(digits: &str) -> String {
 }
 
 /// An industry pack (W13.1, D-238).
+fn connection(action: &str, values: &Value) -> Said {
+    let name = text(&values["name"]).map_or_else(String::new, |name| format!(" “{name}”"));
+    if action == "connection.ended" {
+        return Said::did(format!("ended the connection{name}"));
+    }
+    let mut said = Said::did(format!("connected other software{name}"));
+    let scopes: Vec<&str> = values["scopes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|scope| {
+            Some(match scope.as_str()? {
+                "read" => "read",
+                "download" => "download files",
+                "write" => "change Contacts and Projects, and link Documents",
+                "send" => "send files",
+                _ => return None,
+            })
+        })
+        .collect();
+    if !scopes.is_empty() {
+        said.notes.push(format!("It can: {}", scopes.join("; ")));
+    }
+    if let Some(days) = values["days"].as_i64() {
+        said.notes.push(format!("For {days} days"));
+    }
+    said
+}
+
 fn pack(action: &str, values: &Value) -> Said {
     let name = text(&values["name"]).map_or_else(
         || "an industry pack".to_owned(),

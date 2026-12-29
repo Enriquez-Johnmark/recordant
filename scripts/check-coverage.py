@@ -108,6 +108,13 @@ CRITICAL = {
     "src/http/handlers/retention.rs": 95.0,
     "src/disposals.rs": 95.0,
     "src/http/handlers/disposals.rs": 95.0,
+    # Other software, its keys and what they open (W15.1).
+    "src/connections.rs": 95.0,
+    "src/http/handlers/connections.rs": 95.0,
+    "src/http/handlers/api/mod.rs": 95.0,
+    "src/http/handlers/api/documents.rs": 95.0,
+    "src/http/handlers/api/records.rs": 95.0,
+    "src/http/handlers/api/uploads.rs": 95.0,
     # Industry packs, and how our staff build them (W13.1).
     "src/packs.rs": 95.0,
     "src/packs/builder.rs": 95.0,

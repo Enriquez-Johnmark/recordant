@@ -57,6 +57,17 @@ impl User {
         Self::query().filter(Self::email.eq(email)).first().await
     }
 
+    /// Whoever made the connection whose key a request has (W15.1, D-240).
+    /// Someone whose address is not confirmed works nowhere (W1.3).
+    ///
+    /// # Errors
+    ///
+    /// The database's error.
+    pub async fn behind_a_key(id: i64) -> laravel::Result<Option<Self>> {
+        let maker = Self::find(id).await?;
+        Ok(maker.filter(|user| user.email_verified_at.is_some()))
+    }
+
     /// The person whom this Google or Microsoft account signs in, if any
     /// (W15.8, D-221). `subject` is the provider's own id of the account.
     ///

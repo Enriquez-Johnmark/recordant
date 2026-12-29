@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Activity, Bell, BookUser, BriefcaseBusiness, CalendarClock, ChartNoAxesColumn, CircleUserRound, ClipboardList, FileStack, FolderTree, Gauge, Inbox, LifeBuoy, Search, Settings, Trash2, Users } from 'lucide-react';
+import { Activity, Bell, BookUser, BriefcaseBusiness, CalendarClock, ChartNoAxesColumn, CircleUserRound, ClipboardList, FileStack, FolderTree, Gauge, Inbox, LifeBuoy, Plug, Search, Settings, Trash2, Users } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import { toast } from 'sonner';
 import { useProjectWord } from '@/components/project-parts';
@@ -25,6 +25,8 @@ import type { SharedProps } from '@/types';
 // Document types, Activity, Usage and Company settings are for company
 // admins too (W2.3, D-153, with the Link types of W6.3; W5.4, D-162; W7.2,
 // D-207; W7.1, D-165).
+// Connections is in Company settings for them, and here for someone else
+// whose role may connect other software (W15.1, D-240).
 // The company being worked in is named under the product (D-124), and
 // switches company for someone in several (W1.5, D-146).
 const inbox = { label: 'Inbox', href: '/inbox', icon: Inbox, also: '/scanning' };
@@ -38,7 +40,8 @@ const people = { label: 'People', href: '/people', icon: Users, also: '/roles' }
 const documentTypes = { label: 'Document types', href: '/document-types', icon: FileStack, also: ['/link-types', '/checklists', '/packs'] };
 const activity = { label: 'Activity', href: '/activity', icon: Activity };
 const usage = { label: 'Usage', href: '/usage', icon: Gauge };
-const settings = { label: 'Company settings', href: '/company-settings', icon: Settings, also: ['/company-export', '/personal-data', '/legal-holds', '/support-access'] };
+const settings = { label: 'Company settings', href: '/company-settings', icon: Settings, also: ['/company-export', '/personal-data', '/legal-holds', '/connections', '/support-access'] };
+const connections = { label: 'Connections', href: '/connections', icon: Plug };
 const account = { label: 'Account', href: '/account', icon: CircleUserRound };
 
 /** On every page of a company whose contract has ended (W7.3, D-200). */
@@ -81,7 +84,7 @@ export default function CompanyLayout({ bleed = false, children }: { bleed?: boo
         ? [folders, search, contacts, projects]
         : auth.can.admin
         ? [inbox, folders, search, notifications, requests, contacts, projects, reports, trash, people, documentTypes, activity, usage, settings, account]
-        : [inbox, folders, search, notifications, requests, contacts, projects, reports, trash, account];
+        : [inbox, folders, search, notifications, requests, contacts, projects, reports, trash, ...(auth.can.connect ? [connections] : []), account];
     return (
         <ShellLayout company={auth.company} label="Recordant" sections={sections} bleed={bleed}
             strip={unread > 0 && (

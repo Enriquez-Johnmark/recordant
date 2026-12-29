@@ -88,6 +88,8 @@ pub enum Reason {
     NotLetIn,
     /// Someone of our staff tried to change something of a company's.
     ReadOnly,
+    /// The connection was not made for this (W15.1).
+    NotInScope,
     /// A tab still on another company (W1.5).
     OtherCompanyTab,
     /// The person signed out.
@@ -118,6 +120,7 @@ impl Reason {
             Self::NotStaff => "not_staff".to_owned(),
             Self::NotLetIn => "not_let_in".to_owned(),
             Self::ReadOnly => "read_only".to_owned(),
+            Self::NotInScope => "not_in_scope".to_owned(),
             Self::OtherCompanyTab => "other_company_tab".to_owned(),
             Self::SignedOut => "signed_out".to_owned(),
             Self::Idle => "idle".to_owned(),

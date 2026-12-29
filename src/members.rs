@@ -28,6 +28,7 @@ use laravel::validation::invalid;
 use crate::abilities::{self, Ability};
 use crate::activity::{self, Event};
 use crate::confidential::{self, Cause};
+use crate::connections;
 use crate::reentry::Reentered;
 use crate::roles;
 
@@ -94,6 +95,7 @@ pub async fn deactivate(
             role: &found.role,
         };
         activity::record(tx, company, Some(actor), &event).await?;
+        connections::end_all_of(tx, company, actor, member).await?;
 
         // Which other companies they work in stays unread: this counts
         // them, to know whether any session of theirs may go on.

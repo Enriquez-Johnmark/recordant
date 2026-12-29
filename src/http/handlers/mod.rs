@@ -1,5 +1,6 @@
 pub mod account;
 pub mod activity;
+pub mod api;
 pub mod approvals;
 pub mod auth;
 pub mod authenticator;
@@ -7,6 +8,7 @@ pub mod checklists;
 pub mod comments;
 pub mod company_export;
 pub mod company_settings;
+pub mod connections;
 pub mod console;
 pub mod console_packs;
 pub mod contacts;

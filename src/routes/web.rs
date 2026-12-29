@@ -3,11 +3,11 @@ use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    account, activity, approvals, auth, authenticator, checklists, comments, company_export,
-    company_settings, console, console_packs, contacts, disposals, document_types, documents,
-    facts, folders, holds, home, imports, inbox, invitations, line_items, link_types, links,
-    merges, notifications, packs, passkeys, passwords, people, personal_data, projects, reentry,
-    relations, reports, requests, retention, roles, saved_filters, scanning, search,
+    account, activity, api, approvals, auth, authenticator, checklists, comments, company_export,
+    company_settings, connections, console, console_packs, contacts, disposals, document_types,
+    documents, facts, folders, holds, home, imports, inbox, invitations, line_items, link_types,
+    links, merges, notifications, packs, passkeys, passwords, people, personal_data, projects,
+    reentry, relations, reports, requests, retention, roles, saved_filters, scanning, search,
     single_sign_on, support_access, switching, templates, trash, uploads, usage, verification,
     versions,
 };
@@ -18,6 +18,8 @@ use crate::http::middleware::{
 
 pub fn routes(route: &mut Router) {
     route.get("/", home::show);
+    // What the API has, for whoever builds on it (W15.1, D-240).
+    route.get("/api-reference", api::reference);
 
     // An invitation link (W1.4, D-145), for a guest or someone signed in.
     // The token is long and random; the throttles stop one client trying
@@ -510,6 +512,11 @@ pub fn routes(route: &mut Router) {
                         "/personal-data/facts/{fact}/erase",
                         personal_data::erase_fact,
                     );
+                    // Other software, with a key of its own (W15.1, D-240):
+                    // `connect`; a password re-entry to make one.
+                    route.get("/connections", connections::index);
+                    route.post("/connections", connections::store);
+                    route.delete("/connections/{connection}", connections::end);
                     route.get("/company-settings", company_settings::show);
                     route.post("/company-settings", company_settings::update);
                     route.post(

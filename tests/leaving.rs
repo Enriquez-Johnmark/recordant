@@ -389,6 +389,9 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
         "activity_chain",
         "activity_log",
         "activity_payloads",
+        // None is made, as is asked below; one that is there still reads, and
+        // can be ended (W15.1).
+        "connections",
         // They can still export their records (W9.6).
         "company_exports",
         "deletions_due",
@@ -463,11 +466,11 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
     let not_started: Option<i64> = db::query!(
         "SELECT count(*) FROM pg_trigger
          WHERE tgfoid = 'refuse_while_leaving'::regproc AND tgtype = 6 AND tgenabled = 'O'
-           AND tgrelid IN ('imports'::regclass, 'import_files'::regclass)"
+           AND tgrelid IN ('imports'::regclass, 'import_files'::regclass, 'connections'::regclass)"
     )
     .scalar()
     .await?;
-    assert_eq!(not_started, Some(2));
+    assert_eq!(not_started, Some(3));
     // Deleting was tried. Adding and changing are refused by the same trigger:
     // 4, 8 and 16 stand for a row added, deleted and changed.
     let whole: Option<String> = db::query!(
@@ -809,6 +812,7 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
     .scalar()
     .await?;
     let version = version.expect("a Version");
+    fixtures::connection(a, maria, "read").await?;
     db::query!(
         "INSERT INTO fixity_checks (company_id, version_id, checked_at, outcome) VALUES ({a}, {version}, now(), 'sound')"
     )

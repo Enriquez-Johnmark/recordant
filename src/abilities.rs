@@ -34,16 +34,19 @@ pub enum Ability {
     Admin,
     /// See and file everyone's Inbox items, not only one's own (D-092).
     InboxReview,
+    /// Connect other software, which then works with their rights (W15.1).
+    Connect,
 }
 
 impl Ability {
     /// Every ability, in the order pages show them.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Use,
         Self::Download,
         Self::Export,
         Self::Admin,
         Self::InboxReview,
+        Self::Connect,
     ];
 
     /// The stored name.
@@ -55,6 +58,7 @@ impl Ability {
             Self::Export => "export",
             Self::Admin => "admin",
             Self::InboxReview => "inbox_review",
+            Self::Connect => "connect",
         }
     }
 
@@ -67,6 +71,7 @@ impl Ability {
             Self::Export => "Export",
             Self::Admin => "Run the company",
             Self::InboxReview => "Review everyone’s Inbox",
+            Self::Connect => "Connect other software",
         }
     }
 
@@ -88,6 +93,7 @@ impl Ability {
             Self::Export => "Your role does not allow exports.",
             Self::Admin => "Only company admins can do this.",
             Self::InboxReview => "Only Inbox reviewers can do this.",
+            Self::Connect => "Your role does not allow connecting other software.",
         }
     }
 }

@@ -265,7 +265,9 @@ async fn pack_maker(session: &Session, user: i64) -> laravel::Result<(Ulid, Read
 }
 
 /// `file` as an answer that the browser saves.
-fn saved(file: Given<impl Stream<Item = laravel::Result<Bytes>> + Send + 'static>) -> Download {
+pub(super) fn saved(
+    file: Given<impl Stream<Item = laravel::Result<Bytes>> + Send + 'static>,
+) -> Download {
     Download::try_stream(file.name, file.content)
         .content_type(file.media_type)
         .with_header("content-length", file.size.to_string())

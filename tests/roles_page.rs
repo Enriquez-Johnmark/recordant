@@ -150,7 +150,14 @@ async fn the_page_says_what_each_role_allows_and_who_has_it(
             json!([
                 "Admin",
                 "admin",
-                ["use", "download", "export", "admin", "inbox_review"],
+                [
+                    "use",
+                    "download",
+                    "export",
+                    "admin",
+                    "inbox_review",
+                    "connect"
+                ],
                 1,
                 0,
                 0
