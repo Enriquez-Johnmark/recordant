@@ -31,6 +31,8 @@ export type Api = {
     servers: { url: string }[];
     tags: { name: string; description: string }[];
     paths: Record<string, Path>;
+    /** What we send to a connection's software (W15.2, D-241). */
+    webhooks: Record<string, { post: Operation }>;
     components: { schemas: Record<string, Schema>; responses: Record<string, Answer> };
 };
 

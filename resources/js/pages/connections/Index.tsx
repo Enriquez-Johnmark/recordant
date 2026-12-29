@@ -6,7 +6,7 @@
 // last 10 minutes (W1.9).
 import { Head, router, useForm } from '@inertiajs/react';
 import { Check, Copy, KeyRound, Plus } from 'lucide-react';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { FieldError } from '@/components/field-error';
 import { FlashStatus } from '@/components/flash-status';
 import { Field, wrong } from '@/components/form-field';
@@ -20,10 +20,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { FormButtons } from '@/components/version-actions';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { canDo, canEnd, type Connection, lasting, madeLine, SCOPES, STATES, usedLine } from '@/lib/connections';
+import { answerLine, canBeTold, EVENTS, toldLine, toldNoMore } from '@/lib/webhooks';
 
 type Props = {
     connections: Connection[];
     new_key: string | null;
+    new_secret: string | null;
     /** Whether the list has everyone's. */
     everyones: boolean;
     can_download: boolean;
@@ -32,10 +34,15 @@ type Props = {
     address: string;
 };
 
-const newButton = () => document.querySelector<HTMLElement>('[data-new-connection]');
+/** Where the focus goes when a form closes: its button, unless what was made is there to be copied. */
+function buttonOf(open: string | null): HTMLElement | null {
+    const now = document.activeElement;
+    if (now instanceof HTMLElement && now.hasAttribute('data-copy-now')) return now;
+    return document.querySelector<HTMLElement>(open === 'new' ? '[data-new-connection]' : `[data-tell="${open}"]`);
+}
 
-export default function Index({ connections, new_key: newKey, everyones, can_download: canDownload, days, most, address }: Props) {
-    const { open, toggle, close } = useOneOpen<string>(newButton);
+export default function Index({ connections, new_key: newKey, new_secret: newSecret, everyones, can_download: canDownload, days, most, address }: Props) {
+    const { open, toggle, close } = useOneOpen<string>(buttonOf);
     const full = connections.filter(canEnd).length >= most;
     const about = (
         <>
@@ -51,7 +58,16 @@ export default function Index({ connections, new_key: newKey, everyones, can_dow
             <p className="mt-1 max-w-prose text-sm text-muted-foreground">{about}</p>
             {everyones && <SettingsTabs current="/connections" />}
             <FlashStatus />
-            {newKey && <NewKey key={newKey} secret={newKey} address={address} />}
+            {newKey && (
+                <CopyNow key={newKey} secret={newKey} title="Copy the key now" about="It is shown this once. Put it in the other software’s settings, and nowhere else: whoever has it can do what the connection can.">
+                    The software sends its requests to <span className="break-all">{`${window.location.origin}${address}`}</span>
+                </CopyNow>
+            )}
+            {newSecret && (
+                <CopyNow key={newSecret} secret={newSecret} title="Copy the secret now" about="It is shown this once. The other software checks with it that a message is from Recordant.">
+                    <a href="/api-reference#Messages" className="underline underline-offset-4">How it checks a message</a>
+                </CopyNow>
+            )}
 
             <section aria-labelledby="connections-title" className="mt-6 rounded-lg border bg-card">
                 <div className="flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6">
@@ -68,18 +84,19 @@ export default function Index({ connections, new_key: newKey, everyones, can_dow
                 )}
                 {connections.length === 0
                     ? <p className="border-t p-5 text-sm text-muted-foreground sm:p-6">No software is connected.</p>
-                    : <ul className="divide-y border-t">{connections.map((one) => <Row key={one.id} one={one} />)}</ul>}
+                    : <ul className="divide-y border-t">{connections.map((one) => <Row key={one.id} one={one} telling={open === one.id} onTell={() => toggle(one.id)} onClose={close} />)}</ul>}
             </section>
         </CompanyLayout>
     );
 }
 
-/** The one time the key is there to be read. */
-function NewKey({ secret, address }: { secret: string; address: string }) {
+/** The one time a key or a secret is there to be read. */
+function CopyNow({ secret, title, about, children }: { secret: string; title: string; about: string; children: ReactNode }) {
     const [copied, setCopied] = useState(false);
-    const title = useRef<HTMLHeadingElement>(null);
+    const heading = useRef<HTMLHeadingElement>(null);
+    const id = useId();
 
-    useEffect(() => title.current?.focus(), []);
+    useEffect(() => heading.current?.focus(), []);
     useEffect(() => {
         if (!copied) return undefined;
         const timer = setTimeout(() => setCopied(false), 2000);
@@ -92,13 +109,11 @@ function NewKey({ secret, address }: { secret: string; address: string }) {
     }
 
     return (
-        <section aria-labelledby="new-key-title" className="mt-6 rounded-lg border border-warn/25 bg-warn-soft p-5 sm:p-6">
-            <h2 id="new-key-title" ref={title} tabIndex={-1} className="flex items-center gap-2 text-base font-semibold text-warn outline-none">
-                <KeyRound className="size-4 shrink-0" aria-hidden /> Copy the key now
+        <section aria-labelledby={id} className="mt-6 rounded-lg border border-warn/25 bg-warn-soft p-5 sm:p-6">
+            <h2 id={id} ref={heading} data-copy-now tabIndex={-1} className="flex items-center gap-2 text-base font-semibold text-warn outline-none">
+                <KeyRound className="size-4 shrink-0" aria-hidden /> {title}
             </h2>
-            <p className="mt-1 max-w-prose text-sm text-warn">
-                It is shown this once. Put it in the other software’s settings, and nowhere else: whoever has it can do what the connection can.
-            </p>
+            <p className="mt-1 max-w-prose text-sm text-warn">{about}</p>
             <div className="mt-4 flex flex-wrap items-center gap-2">
                 <code data-new-key className="min-w-0 rounded-md border bg-card px-3 py-2 font-mono text-sm break-all text-foreground">{secret}</code>
                 <Button type="button" variant="outline" onClick={copy}>
@@ -106,18 +121,20 @@ function NewKey({ secret, address }: { secret: string; address: string }) {
                     {copied ? 'Copied' : 'Copy'}
                 </Button>
             </div>
-            <p className="mt-3 text-sm text-warn">The software sends its requests to <span className="break-all">{`${window.location.origin}${address}`}</span></p>
-            <output aria-live="polite" className="sr-only">{copied ? 'Key copied' : ''}</output>
+            <p className="mt-3 text-sm text-warn">{children}</p>
+            <output aria-live="polite" className="sr-only">{copied ? 'Copied' : ''}</output>
         </section>
     );
 }
 
-function Row({ one }: { one: Connection }) {
+function Row({ one, telling, onTell, onClose }: { one: Connection; telling: boolean; onTell: () => void; onClose: () => void }) {
     const [ending, setEnding] = useState(false);
     const [busy, setBusy] = useState(false);
     const confirm = useRef<HTMLButtonElement>(null);
     const button = useRef<HTMLButtonElement>(null);
     const state = STATES[one.state];
+    const told = toldLine(one);
+    const answer = answerLine(one);
 
     useEffect(() => {
         if (ending) confirm.current?.focus();
@@ -142,6 +159,8 @@ function Row({ one }: { one: Connection }) {
                 <p className="mt-1.5">{canDo(one.scopes)}</p>
                 {one.state === 'idle' && <p className="mt-0.5">Whoever made it can’t connect software now. It works again when they can.</p>}
                 <p className="mt-0.5 break-words text-muted-foreground">{madeLine(one)} {usedLine(one)} The key ends in <span className="font-mono">{one.key_end}</span>.</p>
+                {told && <p className="mt-1.5 break-words">{told}</p>}
+                {answer && <p className={`mt-0.5 break-words ${one.failing_since || toldNoMore(one) ? 'text-warn' : 'text-muted-foreground'}`}>{answer}</p>}
             </div>
             {canEnd(one) && (ending ? (
                 <div className="flex flex-wrap items-center gap-2">
@@ -150,9 +169,100 @@ function Row({ one }: { one: Connection }) {
                     <Button variant="ghost" size="sm" disabled={busy} onClick={keep}>Keep</Button>
                 </div>
             ) : (
-                <Button ref={button} variant="outline" size="sm" aria-label={`End ${one.name}`} onClick={() => setEnding(true)}>End</Button>
+                <div className="flex flex-wrap items-center gap-2">
+                    {canBeTold(one) && !telling && <Button data-tell={one.id} variant="outline" size="sm" aria-expanded={false} aria-label={`${told ? 'What it is told' : 'Tell it of changes'}: ${one.name}`} onClick={onTell}>{told ? 'What it is told' : 'Tell it of changes'}</Button>}
+                    {told && !one.own && <Untell one={one} />}
+                    <Button ref={button} variant="outline" size="sm" aria-label={`End ${one.name}`} onClick={() => setEnding(true)}>End</Button>
+                </div>
             ))}
+            {telling && canBeTold(one) && (
+                <div className="basis-full">
+                    <InPlace title={`What ${one.name} is told`} hint="Recordant sends the software a message when something happens that you can see. It says what happened and to which record by its id, never a title or a name." onClose={onClose}>
+                        <Tell one={one} onClose={onClose} />
+                    </InPlace>
+                </div>
+            )}
         </li>
+    );
+}
+
+/** For an admin, who can stop what someone else's software is told. */
+function Untell({ one, onDone }: { one: Connection; onDone?: () => void }) {
+    const [busy, setBusy] = useState(false);
+
+    function remove() {
+        router.delete(`/connections/${one.id}/webhook`, { preserveScroll: true, onStart: () => setBusy(true), onSuccess: () => onDone?.(), onFinish: () => setBusy(false) });
+    }
+
+    return <Button type="button" variant="outline" size="sm" disabled={busy} aria-label={`Stop telling it: ${one.name}`} onClick={remove}>Stop telling it</Button>;
+}
+
+function Tell({ one, onClose }: { one: Connection; onClose: () => void }) {
+    const form = useForm<{ url: string; events: string[] }>({ url: one.told_at ?? '', events: one.told_of?.split(',') ?? [] });
+    const { data, setData, errors } = form;
+    const url = useRef<HTMLInputElement>(null);
+    const reentry = useReentry();
+    const [busy, setBusy] = useState(false);
+
+    useEffect(() => url.current?.focus(), []);
+
+    function send() {
+        form.post(`/connections/${one.id}/webhook`, {
+            preserveScroll: 'errors',
+            onSuccess: onClose,
+            onError: (refused) => reentry.askIfNeeded(refused, send),
+        });
+    }
+
+    function submit(event: FormEvent) {
+        event.preventDefault();
+        send();
+    }
+
+    function ask(what: 'test' | 'secret') {
+        router.post(`/connections/${one.id}/webhook/${what}`, {}, {
+            preserveScroll: what === 'test' ? 'errors' : false,
+            onStart: () => setBusy(true),
+            onSuccess: onClose,
+            onError: (refused) => reentry.askIfNeeded(refused, () => ask(what)),
+            onFinish: () => setBusy(false),
+        });
+    }
+
+    return (
+        <form onSubmit={submit} noValidate className="grid gap-5">
+            <div className="max-w-lg">
+                <Field id="webhook-url" label="Address the software listens on" hint="It starts with https:// and can be reached from the internet." error={errors.url}>
+                    <Input id="webhook-url" ref={url} type="url" inputMode="url" autoComplete="off" value={data.url} maxLength={500} required {...wrong('webhook-url', errors.url, true)} onChange={(e) => setData('url', e.target.value)} />
+                </Field>
+            </div>
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                {EVENTS.map(({ about, events }) => (
+                    <fieldset key={about} aria-describedby={errors.events ? 'webhook-events-error' : undefined}>
+                        <legend className="text-sm font-medium">{about}</legend>
+                        <div className="mt-3 grid gap-2.5">
+                            {events.map((event) => (
+                                <label key={event.name} className="flex items-start gap-2 text-sm">
+                                    <input type="checkbox" checked={data.events.includes(event.name)} className="mt-0.5 size-4 shrink-0 accent-primary"
+                                        onChange={(e) => setData('events', e.target.checked ? [...data.events, event.name] : data.events.filter((other) => other !== event.name))} />
+                                    {event.label}
+                                </label>
+                            ))}
+                        </div>
+                    </fieldset>
+                ))}
+            </div>
+            {errors.events && <div id="webhook-events-error"><FieldError message={errors.events} /></div>}
+            <FormButtons busy={form.processing} submitLabel="Save" busyLabel="Saving…" onClose={onClose} />
+            {one.told_at && (
+                <div className="flex flex-wrap items-center gap-2 border-t pt-4">
+                    <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => ask('test')}>Send a test</Button>
+                    <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => ask('secret')}>Make a new secret</Button>
+                    <Untell one={one} onDone={onClose} />
+                </div>
+            )}
+            {reentry.dialog}
+        </form>
     );
 }
 

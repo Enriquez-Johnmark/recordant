@@ -58,6 +58,8 @@ python3 scripts/scanner-stand-in.py "$SCANNER_STAND_IN" > "$out/scanner.log" 2>&
 # And the engine of the file tools, which says of a signed PDF whether it is
 # intact (W14.9). GitHub has none of our containers here, so neither have we.
 export TOOLS_STAND_IN="$PWD/scripts/tools-stand-in.py"
+# The software of the webhooks flow listens on this machine (W15.2).
+export WEBHOOKS_ANYWHERE=true
 end() {
   local file program
   for file in "$WEB_PID_FILE" "$WORKER_PID_FILE"; do

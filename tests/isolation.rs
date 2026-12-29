@@ -1379,6 +1379,31 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::ForeignIds,
         Some(Ability::Connect),
     ),
+    // What its software is told, and where (W15.2).
+    (
+        "POST",
+        "/connections/{connection}/webhook",
+        Sweep::ForeignIds,
+        Some(Ability::Connect),
+    ),
+    (
+        "DELETE",
+        "/connections/{connection}/webhook",
+        Sweep::ForeignIds,
+        Some(Ability::Connect),
+    ),
+    (
+        "POST",
+        "/connections/{connection}/webhook/secret",
+        Sweep::ForeignIds,
+        Some(Ability::Connect),
+    ),
+    (
+        "POST",
+        "/connections/{connection}/webhook/test",
+        Sweep::ForeignIds,
+        Some(Ability::Connect),
+    ),
     (
         "GET",
         "/api/v1/openapi.json",
@@ -2094,6 +2119,15 @@ async fn call_as(
     }
     match (method, route) {
         ("GET", _) => boxed(app.get(uri), person, session).await,
+        ("POST", "/connections/{connection}/webhook") => {
+            let form = json!({ "url": "https://books.example.com/", "events": ["document.filed"] });
+            post_json(app, person, session, uri, form).await
+        }
+        ("POST", "/connections/{connection}/webhook/test") => {
+            // The sweep asks more often than someone may.
+            app.travel(6.seconds());
+            boxed(app.post(uri), person, session).await
+        }
         ("POST", "/connections") => {
             let form = json!({ "name": "Taken over", "scopes": ["read"], "days": 90 });
             post_json(app, person, session, uri, form).await
@@ -2486,6 +2520,7 @@ async fn call_as(
             | "/companies/{company}/switch/passkey/options"
             | "/support-access/{access}/refuse"
             | "/support-access/{access}/end"
+            | "/connections/{connection}/webhook/secret"
             | "/console/packs/{pack}/withdraw"
             | "/console/packs/{pack}/offer"
             | "/console/support/leave"
@@ -2656,10 +2691,9 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
         // A disposal that waits for another admin (W11.3).
         side_ids.insert(6, fixtures::disposal(company, filed, admin).await?);
         // The shared person's software (W15.1), with a key in each.
-        side_ids.insert(
-            7,
-            fixtures::connection(company, admin, "read,download,write,send").await?,
-        );
+        let connection = fixtures::connection(company, admin, "read,download,write,send").await?;
+        fixtures::webhook(company, connection).await?;
+        side_ids.insert(7, connection);
         ids.push(side_ids);
     }
     let b = ids.pop().expect("B's ids");
@@ -2820,6 +2854,8 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
                 (SELECT json_agg(s ORDER BY s.id) FROM disposals s WHERE s.company_id = {company}),
                 (SELECT json_agg(i ORDER BY i.disposal_id, i.document_id) FROM disposal_items i WHERE i.company_id = {company}),
                 (SELECT json_agg(to_jsonb(k) - 'last_used_at' ORDER BY k.id) FROM connections k WHERE k.company_id = {company}),
+                (SELECT json_agg(w ORDER BY w.connection_id) FROM webhooks w WHERE w.company_id = {company}),
+                (SELECT json_agg(w ORDER BY w.id) FROM webhook_events w WHERE w.company_id = {company}),
                 (SELECT json_agg(p ORDER BY p.pack_id) FROM company_packs p WHERE p.company_id = {company}),
                 (SELECT json_agg(p ORDER BY p.pack_id, p.kind, p.key) FROM pack_parts p WHERE p.company_id = {company})),
             'support', (SELECT json_agg(a ORDER BY a.id) FROM support_accesses a WHERE a.company_id = {company}),

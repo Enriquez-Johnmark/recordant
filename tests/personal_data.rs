@@ -46,6 +46,10 @@ const STAY: &[&str] = &[
     // What software may work here, and how it is named (W15.1).
     "connection.ended",
     "connection.made",
+    "connection.webhook_removed",
+    "connection.webhook_secret_changed",
+    "connection.webhook_set",
+    "connection.webhook_stopped",
     "contacts.imported",
     // How many went, and never which (W11.3).
     "disposal.cancelled",

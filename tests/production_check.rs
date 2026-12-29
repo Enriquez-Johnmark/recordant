@@ -210,6 +210,7 @@ fn each_unsafe_setting_is_named() {
         ("DIGESTS_ACCESS_KEY_ID", "", "DIGESTS_ACCESS_KEY_ID"),
         ("DIGESTS_SECRET_ACCESS_KEY", "", "DIGESTS_ACCESS_KEY_ID"),
         ("TIMESTAMP_URL", "", "TIMESTAMP_URL"),
+        ("WEBHOOKS_ANYWHERE", "true", "WEBHOOKS_ANYWHERE"),
         (
             "TIMESTAMP_URL",
             "http://stamps.recordant.test/tsr",

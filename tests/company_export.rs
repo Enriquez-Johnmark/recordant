@@ -647,6 +647,10 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ("invitations", &["token_hash"]),
     // What a key is checked against (W15.1).
     ("connections", &["key_hash"]),
+    // Where a connection's software listens, the secret both have, and what
+    // waits to be told (W15.2); the Activity log says who chose what.
+    ("webhooks", &["*"]),
+    ("webhook_events", &["*"]),
     // Which filters are private: none of those is here (D-160).
     ("saved_filters", &["private_to"]),
     // Where a person works in another tab.

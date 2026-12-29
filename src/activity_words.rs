@@ -169,6 +169,10 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("pack.switched_off", Kind::Setup),
     ("connection.made", Kind::Setup),
     ("connection.ended", Kind::Setup),
+    ("connection.webhook_set", Kind::Setup),
+    ("connection.webhook_secret_changed", Kind::Setup),
+    ("connection.webhook_removed", Kind::Setup),
+    ("connection.webhook_stopped", Kind::Setup),
     ("document_type.created", Kind::Setup),
     ("document_type.changed", Kind::Setup),
     ("document_type.retired", Kind::Setup),
@@ -1457,11 +1461,29 @@ pub(crate) fn thousands(digits: &str) -> String {
     grouped
 }
 
-/// An industry pack (W13.1, D-238).
+/// Other software and its key (W15.1, D-240), and what it is told (W15.2).
 fn connection(action: &str, values: &Value) -> Said {
     let name = text(&values["name"]).map_or_else(String::new, |name| format!(" “{name}”"));
-    if action == "connection.ended" {
-        return Said::did(format!("ended the connection{name}"));
+    match action {
+        "connection.ended" => return Said::did(format!("ended the connection{name}")),
+        "connection.webhook_set" => return webhook_set(&name, values),
+        "connection.webhook_secret_changed" => {
+            return Said::did(format!(
+                "made a new secret for what the connection{name} is told"
+            ));
+        }
+        "connection.webhook_removed" => {
+            return Said::did(format!("stopped telling the connection{name} of changes"));
+        }
+        "connection.webhook_stopped" => {
+            return Said {
+                by_someone: false,
+                ..Said::did(format!(
+                    "Recordant stopped telling the connection{name} of changes: nothing got through"
+                ))
+            };
+        }
+        _ => {}
     }
     let mut said = Said::did(format!("connected other software{name}"));
     let scopes: Vec<&str> = values["scopes"]
@@ -1483,6 +1505,23 @@ fn connection(action: &str, values: &Value) -> Said {
     }
     if let Some(days) = values["days"].as_i64() {
         said.notes.push(format!("For {days} days"));
+    }
+    said
+}
+
+fn webhook_set(name: &str, values: &Value) -> Said {
+    let mut said = Said::did(format!("chose what the connection{name} is told of"));
+    let events: Vec<&str> = values["events"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    if !events.is_empty() {
+        said.notes.push(format!("Told of: {}", events.join(", ")));
+    }
+    if let Some(url) = text(&values["url"]) {
+        said.notes.push(format!("At {url}"));
     }
     said
 }

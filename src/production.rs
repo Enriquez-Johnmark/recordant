@@ -27,6 +27,7 @@ use crate::stamps::Stamps;
 use crate::storage::Storage;
 use crate::tools::Tools;
 use crate::unlocking::Sealing;
+use crate::webhooks::Webhooks;
 
 /// The load balancer in front of the app. Requests from these addresses
 /// alone say whose request they pass on and that it came over HTTPS; the
@@ -285,6 +286,10 @@ fn web_server(config: &Config, asked: &mut Asked) {
     asked.wrong(
         !has_key(storage.exports_key.as_ref(), storage.exports_secret.as_ref()),
         "EXPORTS_ACCESS_KEY_ID and EXPORTS_SECRET_ACCESS_KEY must be set: without them no company can export its records itself.",
+    );
+    asked.wrong(
+        config.section::<Webhooks>().anywhere,
+        "WEBHOOKS_ANYWHERE must not be set: a client could have this server send to addresses inside our own network.",
     );
     let accounts = config.section::<Accounts>();
     asked.wrong(

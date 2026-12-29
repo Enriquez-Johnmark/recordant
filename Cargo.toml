@@ -27,11 +27,16 @@ encoding_rs = "0.8"
 # Opens the older Office files, Outlook's and locked ones, whose list of
 # contents says what they are (W3.4); already built for infer.
 cfb = "0.7"
+# Signs what other software is told (W15.2, D-241); already built for the
+# framework.
+base64 = "0.23"
 # Reads the answer of a time-stamp authority (W11.6, D-226); already built for
 # the framework.
 der = { version = "0.7", features = ["alloc", "oid"] }
 # Unpacks the list of parts of a Word file of today (W3.4); already built.
 flate2 = "1"
+# Tells several addresses at once (W15.2); already built for the framework.
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 hex = "0.4"
 # Keyed hashes of recovery codes (W1.6, D-144); same digest generation as sha2 0.10.
 hmac = "0.12"
@@ -55,8 +60,6 @@ tracing = "0.1"
 webauthn-rs = { version = "0.6", features = ["danger-allow-state-serialisation"] }
 
 [dev-dependencies]
-# Many searches at once (Q4); already built for the framework.
-futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 async-trait = "0.1"
 hex = "0.4"
 hmac = "0.12"

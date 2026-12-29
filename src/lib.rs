@@ -90,6 +90,7 @@ pub mod unlocking;
 pub mod usage;
 pub mod usual_facts;
 pub mod versions;
+pub mod webhooks;
 pub mod zip;
 
 pub use app::configure;

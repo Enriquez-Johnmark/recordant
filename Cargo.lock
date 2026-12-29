@@ -4226,6 +4226,7 @@ dependencies = [
  "async-trait",
  "aws-sdk-s3",
  "aws-smithy-http-client",
+ "base64 0.23.1",
  "bytes",
  "cfb",
  "der 0.7.10",

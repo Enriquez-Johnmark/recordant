@@ -151,6 +151,17 @@ pub struct NewNotifications {
     pub url: String,
 }
 
+/// Sent to whoever connected other software, when we stop telling it of
+/// changes because nothing got through (W15.2, D-241).
+#[derive(Debug, Mailable)]
+#[mail(subject = "Recordant can't reach your software")]
+pub struct WebhookStopped {
+    pub name: String,
+    pub company: String,
+    pub connection: String,
+    pub url: String,
+}
+
 /// Sent to someone whose two-step sign-in a company admin reset (W7.1,
 /// D-165), so one nobody asked for does not go unnoticed.
 #[derive(Mailable)]

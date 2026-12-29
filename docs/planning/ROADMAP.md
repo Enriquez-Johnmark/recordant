@@ -112,7 +112,7 @@ These come from decisions and are not repeated on each item.
 | 12 | Sharing and client portal | W12.1–W12.3 | Share links and external users | Pending |
 | 13 | Industry packs | W13.1–W13.16 | One pack per paper-heavy segment | Pending |
 | 14 | Intelligence, Recordant Memory, signing | W14.1–W14.22 | AI extraction, auto-filing, Recordant Memory, e-signatures | In progress, before its stage (W14.5, W14.8, W14.10, W14.12, W14.17 and W14.19 to W14.21 are done; W14.7, W14.13 and W14.16 in part) |
-| 15 | Platform and growth | W15.1–W15.11 | API, integrations, mobile, sign-up, billing, SSO | In progress, before its stage (W15.1 and W15.4 are done; W15.8 is built and waits for the owner's clients at Google and Microsoft) |
+| 15 | Platform and growth | W15.1–W15.11 | API, integrations, mobile, sign-up, billing, SSO | In progress, before its stage (W15.1, W15.2 and W15.4 are done; W15.8 is built and waits for the owner's clients at Google and Microsoft) |
 | 16 | Scale and enterprise | W16.1–W16.9 | Bigger search, own keys, government hosting | Pending |
 
 **Total: 159 work items** covering all 221 features in [FEATURES.md](FEATURES.md), plus 8 quality and verification items that run across every stage, 15 company and legal tasks, 9 research tasks and 6 owner decisions (§13, §10, §5).
@@ -425,7 +425,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
 | [W15.1](#w151--public-api) | Public API | F15.1 | W9.8 | Done (2026-12-29), before its stage (D-240) |
-| [W15.2](#w152--webhooks) | Webhooks | F15.2 | W15.1 | Pending |
+| [W15.2](#w152--webhooks) | Webhooks | F15.2 | W15.1 | Done (2026-12-29), before its stage (D-241) |
 | [W15.3](#w153--integrations) | Integrations | F15.3 | W15.1, W15.2 | Pending |
 | [W15.4](#w154--bulk-import) | Bulk import | F15.4 | W3.3, W4.3 | Done (2026-12-28), before its stage (D-220) |
 | [W15.5](#w155--mobile-app) | Mobile app | F15.5 | W15.1 | Pending |
@@ -2602,13 +2602,15 @@ Goal: Recordant opens up to other software, phones, self-sign-up and paying cust
 
 #### W15.2 — Webhooks
 
-**Status:** Pending · **Features:** F15.2 · **Decisions:** D-120 · **Depends on:** W15.1
+**Status:** Done (2026-12-29), before its stage (D-241) · **Features:** F15.2 · **Decisions:** D-120, D-241 · **Depends on:** W15.1
 
 **Scope:** events for Document filed, marked official, withdrawn and others; signed payloads; retries; payloads carry IDs, not content.
 
+**What was built:** each connection's maker gives an address on the Connections page and ticks what its software is told of, sends a test and changes the secret; `webhooks:send`, every minute, sends what waits, signed as Standard Webhooks describes; `/api-reference` says how a message is checked.
+
 **Acceptance criteria**
-- [ ] A receiver can verify each payload's signature.
-- [ ] No payload contains document text or details beyond IDs and event type.
+- [x] A receiver can verify each payload's signature (`a_message_is_signed_and_holds_ids_alone`, `a_signature_is_as_the_standard_has_it`).
+- [x] No payload contains document text or details beyond IDs and event type (`a_message_is_signed_and_holds_ids_alone`).
 
 **Tests:** contract tests.
 

@@ -8,6 +8,7 @@ import { type Api, choicesOf, givenBy, kindOf, type Parameter, type Part, partsO
 
 export default function ApiReference({ api }: { api: Api }) {
     const objects = Object.entries(api.components.schemas).filter(([name]) => name !== 'Refusal' && name !== 'Invalid');
+    const messages = api.tags.find((tag) => tag.name === 'Messages');
     return (
         <div className="min-h-screen bg-background">
             <Head title="API reference" />
@@ -30,7 +31,7 @@ export default function ApiReference({ api }: { api: Api }) {
                             For your tools, the same as <a href="/api/v1/openapi.json" className="underline underline-offset-4">an OpenAPI document</a>.
                         </p>
                     </div>
-                    {api.tags.map((tag) => (
+                    {api.tags.filter((tag) => tag !== messages).map((tag) => (
                         <section key={tag.name} aria-labelledby={tag.name} className="mt-10">
                             <h2 id={tag.name} className="scroll-mt-6 text-lg font-semibold">{tag.name}</h2>
                             <p className="mt-1 max-w-prose text-sm text-muted-foreground">{tag.description}</p>
@@ -39,6 +40,23 @@ export default function ApiReference({ api }: { api: Api }) {
                             </div>
                         </section>
                     ))}
+                    {messages && (
+                        <section aria-labelledby={messages.name} className="mt-10">
+                            <h2 id={messages.name} className="scroll-mt-6 text-lg font-semibold">{messages.name}</h2>
+                            <div className="mt-1 max-w-prose space-y-3 text-sm">
+                                {messages.description.split('\n\n').map((text) => <p key={text}>{marked(text)}</p>)}
+                                <p>Each is a <Kind schema={{ $ref: 'Message' }} />.</p>
+                            </div>
+                            <dl className="mt-4 divide-y rounded-lg border bg-card text-sm">
+                                {Object.entries(api.webhooks).map(([name, { post }]) => (
+                                    <div key={name} className="gap-4 px-5 py-3 sm:flex">
+                                        <dt className="shrink-0 font-mono text-[13px] sm:w-40">{name}</dt>
+                                        <dd className="min-w-0">{post.summary}.{post.description && <span className="text-muted-foreground"> {post.description}</span>}</dd>
+                                    </div>
+                                ))}
+                            </dl>
+                        </section>
+                    )}
                     <section aria-labelledby="Refusals" className="mt-10">
                         <h2 id="Refusals" className="scroll-mt-6 text-lg font-semibold">Refusals</h2>
                         <p className="mt-1 max-w-prose text-sm text-muted-foreground">

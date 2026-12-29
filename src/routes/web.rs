@@ -517,6 +517,26 @@ pub fn routes(route: &mut Router) {
                     route.get("/connections", connections::index);
                     route.post("/connections", connections::store);
                     route.delete("/connections/{connection}", connections::end);
+                    route.post(
+                        "/connections/{connection}/webhook",
+                        connections::set_webhook,
+                    );
+                    route.delete(
+                        "/connections/{connection}/webhook",
+                        connections::remove_webhook,
+                    );
+                    route.post(
+                        "/connections/{connection}/webhook/secret",
+                        connections::another_secret,
+                    );
+                    // Our server asks theirs, so not as often as someone
+                    // can click.
+                    route
+                        .post(
+                            "/connections/{connection}/webhook/test",
+                            connections::test_webhook,
+                        )
+                        .middleware(Throttle::per_minute(10).bucket("webhook-test"));
                     route.get("/company-settings", company_settings::show);
                     route.post("/company-settings", company_settings::update);
                     route.post(

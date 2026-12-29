@@ -66,6 +66,10 @@ _Avoid_: Sudo mode, step-up, re-authentication, confirm password
 Other software at work in one Company through the API, with a key of its own and in the name of whoever made it. It can do less than they can, never more (D-240).
 _Avoid_: Integration, API token, app, bot, service account; "link" (Documents are linked)
 
+**Webhook**:
+The address where a Connection's software is told that something happened, by an id alone (D-241). On screens it is said in words: what the software "is told".
+_Avoid_: Callback, subscription, push; "notification" (those are for people)
+
 **Staff console**:
 Where Recordant staff create, suspend and reactivate Companies and see how much each uses.
 _Avoid_: Admin panel, back office, dashboard

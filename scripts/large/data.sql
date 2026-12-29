@@ -351,6 +351,13 @@ SELECT pg_temp.made('CM', 1), pg_temp.made('CX', n), CASE WHEN n = 500 THEN 1 EL
        encode(sha256(convert_to('rcd_' || lpad(n::text, 40, '0'), 'UTF8')), 'hex'), right(lpad(n::text, 40, '0'), 4), now() - interval '30 days', now() + interval '300 days'
 FROM generate_series(1, 500) n;
 UPDATE connections SET ended_at = now(), ended_by = 1 WHERE id <= pg_temp.made('CX', 450);
+-- Each that works is told of everything, and was told of 1,000 changes (W15.2).
+INSERT INTO webhooks (company_id, connection_id, url, events, secret)
+SELECT company_id, id, 'https://books.example.com/', ARRAY['document.filed', 'document.changed', 'document.moved', 'version.added', 'version.official', 'contact.changed', 'project.changed'], 'none'
+FROM connections WHERE ended_at IS NULL;
+INSERT INTO webhook_events (company_id, id, connection_id, kind, subject_id, sent_at, tries)
+SELECT w.company_id, pg_temp.made('WE', (row_number() OVER ())::int), w.connection_id, 'document.changed', pg_temp.made('DC', n), now(), 1
+FROM webhooks w, generate_series(1, 1000) n;
 INSERT INTO security_log (id, occurred_at, event, actor_id, company_id, ip, device)
 SELECT pg_temp.made('SG', n), now() - n * interval '5 minutes', 'login.succeeded', 1 + mod(n, 20), pg_temp.made('CM', 1), '203.0.113.7', 'Chrome on Windows'
 FROM generate_series(1, :documents) n;

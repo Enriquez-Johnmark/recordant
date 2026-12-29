@@ -18,6 +18,15 @@ export type Connection = {
     state: 'works' | 'idle' | 'expired' | 'ended';
     ended_at: string | null;
     ended_by: string | null;
+    /** Where its software is told of what happens (W15.2), and of what. */
+    told_at: string | null;
+    /** With commas between. */
+    told_of: string | null;
+    /** What came back the last time: a status of HTTP, or 0 for no answer. */
+    answered: number | null;
+    answered_at: string | null;
+    failing_since: string | null;
+    told_no_more_at: string | null;
 };
 
 export const STATES: Record<Connection['state'], { label: string; tone: 'ok' | 'warn' | 'neutral' }> = {

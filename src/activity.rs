@@ -49,7 +49,7 @@ use crate::trash::{Category, DeletedVersion};
 use crate::versions::{Labels, State};
 use crate::{
     connections, contacts, details, document_types, forms, mfa, notifications, projects, sessions,
-    tenancy,
+    tenancy, webhooks,
 };
 
 pub use crate::activity_words::Who;
@@ -834,6 +834,26 @@ pub enum Event<'a> {
         days: i64,
     },
     ConnectionEnded {
+        connection: Ulid,
+        name: &'a str,
+    },
+    /// What its software is told of, and where (W15.2, D-241).
+    WebhookSet {
+        connection: Ulid,
+        name: &'a str,
+        url: &'a str,
+        events: &'a [&'static str],
+    },
+    WebhookSecretChanged {
+        connection: Ulid,
+        name: &'a str,
+    },
+    WebhookRemoved {
+        connection: Ulid,
+        name: &'a str,
+    },
+    /// By us, when nothing got through for too long.
+    WebhookStopped {
         connection: Ulid,
         name: &'a str,
     },
@@ -2056,6 +2076,35 @@ impl Event<'_> {
                 Some(*connection),
                 json!({ "name": name }),
             ),
+            Self::WebhookSet {
+                connection,
+                name,
+                url,
+                events,
+            } => (
+                "connection.webhook_set",
+                "connection",
+                Some(*connection),
+                json!({ "name": name, "url": url, "events": events }),
+            ),
+            Self::WebhookSecretChanged { connection, name } => (
+                "connection.webhook_secret_changed",
+                "connection",
+                Some(*connection),
+                json!({ "name": name }),
+            ),
+            Self::WebhookRemoved { connection, name } => (
+                "connection.webhook_removed",
+                "connection",
+                Some(*connection),
+                json!({ "name": name }),
+            ),
+            Self::WebhookStopped { connection, name } => (
+                "connection.webhook_stopped",
+                "connection",
+                Some(*connection),
+                json!({ "name": name }),
+            ),
             Self::PackSwitchedOn { pack, name, number } => (
                 "pack.switched_on",
                 "pack",
@@ -2300,7 +2349,7 @@ pub(crate) async fn record_untold(
     )
     .statement()
     .await?;
-    Ok(())
+    webhooks::wait(tx, company, event).await
 }
 
 /// `payload` with the connection this was done through, if it was (W15.1,

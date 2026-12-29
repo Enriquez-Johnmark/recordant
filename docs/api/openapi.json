@@ -35,6 +35,10 @@
     {
       "name": "Files",
       "description": "Sending a file takes three steps: begin an upload, send its parts to the addresses you are given, and complete it. It is then checked for viruses before anyone sees it."
+    },
+    {
+      "name": "Messages",
+      "description": "A connection that can read can be told when something happens, so that it need not keep asking. Whoever made it gives an address on the Connections page and chooses what it is told of. Recordant sends a `POST` there, usually within a minute.\n\nA message says what happened, when, and to which record by its id, and nothing more. Ask for the rest with your key. You are told only of what the connection's maker can see, so a change you were not told of may still have been made.\n\nCheck that a message is ours before you believe it. `webhook-signature` is `v1,` and then, in Base64, the HMAC-SHA256 of `webhook-id`, `webhook-timestamp` and the body exactly as it came, with a full stop between each. Its key is what follows `whsec_` in your secret, decoded from Base64. This is what Standard Webhooks describes, and there are libraries for it. Pass over a message whose `webhook-timestamp` is more than five minutes from now.\n\nAnswer with a status from 200 to 299 within ten seconds, and do the work after. Any other answer, or none, and we send it again after 1, 5 and 30 minutes, then 2, 5, 10 and 24 hours. A message can come twice, with the same `webhook-id`, and not always in order. Answer 410 to be told no more."
     }
   ],
   "paths": {
@@ -1830,6 +1834,408 @@
       }
     }
   },
+  "webhooks": {
+    "document.filed": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "A Document was filed",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Message"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Taken."
+          }
+        }
+      }
+    },
+    "document.changed": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "Its details or links changed",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Message"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Taken."
+          }
+        }
+      }
+    },
+    "document.moved": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "It moved to another Folder",
+        "description": "You are told when the connection's maker can open the new one.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Message"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Taken."
+          }
+        }
+      }
+    },
+    "document.trashed": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "It was put in Trash",
+        "description": "It now answers 404. For a maker who can add files to the Folder.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Message"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Taken."
+          }
+        }
+      }
+    },
+    "document.restored": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "It came back from Trash",
+        "description": "For a maker who can add files to the Folder.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Message"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Taken."
+          }
+        }
+      }
+    },
+    "document.deleted": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "It was deleted for good",
+        "description": "For a maker who manages the Folder.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Message"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Taken."
+          }
+        }
+      }
+    },
+    "version.added": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "A Version was added",
+        "description": "It is a Draft at first. For a maker who can add files to the Folder.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Message"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Taken."
+          }
+        }
+      }
+    },
+    "version.official": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "A Version was marked Official",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Message"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Taken."
+          }
+        }
+      }
+    },
+    "version.withdrawn": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "The Official Version was withdrawn",
+        "description": "For a maker who can add files to the Folder.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Message"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Taken."
+          }
+        }
+      }
+    },
+    "contact.added": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "A Contact was added",
+        "description": "Not for each of a file of Contacts that is imported in one go.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Message"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Taken."
+          }
+        }
+      }
+    },
+    "contact.changed": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "It changed",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Message"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Taken."
+          }
+        }
+      }
+    },
+    "contact.deleted": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "It was deleted, or merged into another",
+        "description": "Ask for it: one that was merged answers with the other's id.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Message"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Taken."
+          }
+        }
+      }
+    },
+    "contact.restored": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "It was restored, or is no longer merged",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Message"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Taken."
+          }
+        }
+      }
+    },
+    "project.added": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "A Project was added",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Message"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Taken."
+          }
+        }
+      }
+    },
+    "project.changed": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "It changed",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Message"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Taken."
+          }
+        }
+      }
+    },
+    "project.deleted": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "It was deleted, or merged into another",
+        "description": "Ask for it: one that was merged answers with the other's id.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Message"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Taken."
+          }
+        }
+      }
+    },
+    "project.restored": {
+      "post": {
+        "tags": [
+          "Messages"
+        ],
+        "summary": "It was restored, or is no longer merged",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Message"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Taken."
+          }
+        }
+      }
+    }
+  },
   "components": {
     "securitySchemes": {
       "key": {
@@ -3420,6 +3826,80 @@
           "state",
           "added_at",
           "file"
+        ],
+        "additionalProperties": false
+      },
+      "Message": {
+        "type": "object",
+        "description": "What we send to the address of a connection.",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "What happened.",
+            "enum": [
+              "document.filed",
+              "document.changed",
+              "document.moved",
+              "document.trashed",
+              "document.restored",
+              "document.deleted",
+              "version.added",
+              "version.official",
+              "version.withdrawn",
+              "contact.added",
+              "contact.changed",
+              "contact.deleted",
+              "contact.restored",
+              "project.added",
+              "project.changed",
+              "project.deleted",
+              "project.restored",
+              "webhook.test"
+            ]
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it happened, which can be earlier than when it is sent."
+          },
+          "data": {
+            "type": "object",
+            "description": "To what: empty in a test, and one of these otherwise. A Version comes with its Document.",
+            "properties": {
+              "document": {
+                "type": "string",
+                "description": "The Document.",
+                "examples": [
+                  "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+                ]
+              },
+              "version": {
+                "type": "integer",
+                "description": "The number of the Version."
+              },
+              "contact": {
+                "type": "string",
+                "description": "The Contact.",
+                "examples": [
+                  "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+                ]
+              },
+              "project": {
+                "type": "string",
+                "description": "The Project.",
+                "examples": [
+                  "01JGA3E7Q8T5W2XKZ9N4RVBCDM"
+                ]
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "type",
+          "timestamp",
+          "data"
         ],
         "additionalProperties": false
       }

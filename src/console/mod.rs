@@ -20,6 +20,7 @@ pub mod storage_sweep;
 pub mod text;
 pub mod two_step;
 pub mod uploads;
+pub mod webhooks;
 
 /// The server runs `schedule:run` every minute. Times are UTC: Manila is
 /// always eight hours ahead.
@@ -107,6 +108,17 @@ fn schedule(schedule: &mut Schedule) {
         .command("notifications:send --daily")
         .daily_at("00:00")
         .without_overlapping()
+        .on_one_runner();
+    // W15.2, D-241.
+    schedule
+        .command("webhooks:send")
+        .every_minute()
+        .without_overlapping()
+        .on_one_runner();
+    // 05:10 in Manila.
+    schedule
+        .command("webhooks:clear")
+        .daily_at("21:10")
         .on_one_runner();
     // 08:05 in Manila (W7.3, D-200).
     schedule

@@ -4,7 +4,8 @@ import { canDo, canEnd, type Connection, lasting, madeLine, usedLine } from './c
 
 const connection = (more: Partial<Connection> = {}): Connection => ({
     id: '1', name: 'Ledger app', by: 'Maria Santos', own: false, scopes: 'read', key_end: 'x4Qz', made_at: '2026-12-01T01:00:00Z',
-    expires_at: '2027-03-01T01:00:00Z', last_used_at: null, state: 'works', ended_at: null, ended_by: null, ...more,
+    expires_at: '2027-03-01T01:00:00Z', last_used_at: null, state: 'works', ended_at: null, ended_by: null,
+    told_at: null, told_of: null, answered: null, answered_at: null, failing_since: null, told_no_more_at: null, ...more,
 });
 
 test('what it can do is one sentence, in one order', () => {

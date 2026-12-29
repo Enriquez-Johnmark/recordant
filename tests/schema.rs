@@ -174,7 +174,11 @@ async fn company_references_include_the_company(_app: Application) -> laravel::R
             "support_access_folders.acl_folder_id",
             // A template may be deleted before it is used (W14.10), and is
             // looked for within the company.
-            "upload_templates.template_id"
+            "upload_templates.template_id",
+            // What software is told of may be gone, and that is what it is
+            // told (W15.2).
+            "webhook_events.folder_id",
+            "webhook_events.subject_id"
         ],
         "id columns in company tables without a foreign key"
     );
@@ -425,6 +429,10 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // only through its state and label columns, never deleted (W2.2, D-150).
         ("version_states", "INSERT,SELECT"),
         ("versions", "INSERT,SELECT"),
+        // Where software is told of what happens, and what waits to be told
+        // (W15.2, D-241), written through the columns below.
+        ("webhook_events", "DELETE,SELECT"),
+        ("webhooks", "DELETE,SELECT"),
     ]
     .iter()
     .map(|(table, rights)| format!("recordant_app {table}: {rights}"))
@@ -520,6 +528,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge version_states: DELETE,SELECT".to_owned(),
         "recordant_purge version_texts: SELECT".to_owned(),
         "recordant_purge versions: DELETE,SELECT".to_owned(),
+        "recordant_purge webhook_events: DELETE,SELECT".to_owned(),
+        "recordant_purge webhooks: DELETE,SELECT".to_owned(),
         "recordant_search search_counts: INSERT,SELECT".to_owned(),
         // What the scan worker's jobs use (W3.5, D-189); where it is fewer
         // columns, they are in `the_worker_has_the_columns_its_jobs_use`.
@@ -757,6 +767,25 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     assert_eq!(
         columns("connections").await?,
         ["ended_at", "ended_by", "last_used_at"]
+    );
+    // What happened stays as it was written; only how the telling went is
+    // added to it (W15.2).
+    assert_eq!(
+        columns("webhook_events").await?,
+        ["gave_up_at", "next_at", "sent_at", "tries"]
+    );
+    assert_eq!(
+        columns("webhooks").await?,
+        [
+            "answered",
+            "answered_at",
+            "events",
+            "failing_since",
+            "secret",
+            "stopped_at",
+            "updated_at",
+            "url"
+        ]
     );
     assert_eq!(
         columns("packs").await?,
@@ -1175,7 +1204,13 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "support_accesses.wants_downloads: SELECT",
             "versions.company_id: SELECT",
             "versions.document_id: SELECT",
-            "versions.id: SELECT"
+            "versions.id: SELECT",
+            // In which companies something waits to be told to software, and
+            // nothing of what (W15.2, D-241).
+            "webhook_events.company_id: SELECT",
+            "webhook_events.gave_up_at: SELECT",
+            "webhook_events.next_at: SELECT",
+            "webhook_events.sent_at: SELECT"
         ]
     );
 
@@ -1217,6 +1252,8 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "chain_new_entries()",
             // Ids of companies alone (W10.5).
             "companies_to_notify(text)",
+            // And where something waits to be told to software (W15.2).
+            "companies_with_webhooks_due()",
             // Whose a key is, and nothing for one that does not work (W15.1).
             "connection_of_key(text)",
             "console_admin_invitations()",
@@ -1392,6 +1429,10 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "version_findings UPDATE: decided_at,decided_by,lines,lines_state,reference,reference_page,reference_square,text_of",
             "version_states UPDATE: changed_at,state",
             "version_texts UPDATE: asked_at,pages,pages_done,reason,state,updated_at",
+            // It writes down what software is to be told, and never where or
+            // with which secret (W15.2, D-241).
+            "webhook_events INSERT: company_id,connection_id,folder_id,id,kind,number,subject_id",
+            "webhooks SELECT: company_id,connection_id,events,stopped_at",
         ]
     );
 

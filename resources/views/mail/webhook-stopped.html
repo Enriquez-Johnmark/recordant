@@ -1,0 +1,12 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Recordant can’t reach your software</h1>
+    <p>Hello {{ name }},</p>
+    <p>
+        At {{ company }}, you asked us to tell “{{ connection }}” when something changes. Nothing got through any more, so we stopped. Its key still works, and nothing in Recordant is lost: only the messages are.
+    </p>
+    <p>Once the software listens again, save its address on the Connections page and we start again from then.</p>
+    {{ mail.button("Open Connections", url) }}
+{% endblock %}

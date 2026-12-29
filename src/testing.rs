@@ -88,6 +88,7 @@ pub mod fixtures {
     use crate::mfa;
     use crate::models::User;
     use crate::packs::Content;
+    use crate::webhooks::Kind;
 
     /// The password every fixture user has.
     pub const PASSWORD: &str = "correct horse battery";
@@ -708,6 +709,32 @@ pub mod fixtures {
         .insert()
         .await?;
         Ok(id)
+    }
+
+    /// The software of `connection` is told of everything (W15.2), and
+    /// something waits to be told; its secret is nobody's.
+    ///
+    /// # Errors
+    ///
+    /// Returns the database's error.
+    pub async fn webhook(company: Ulid, connection: Ulid) -> laravel::Result<()> {
+        let events: Vec<&str> = Kind::ALL.into_iter().map(Kind::name).collect();
+        let events = events.join(",");
+        let secret = laravel::crypt::encrypt_string("whsec_bm9ib2R5")?;
+        db::query!(
+            "INSERT INTO webhooks (company_id, connection_id, url, events, secret)
+             VALUES ({company}, {connection}, 'https://books.example.com/', string_to_array({events}, ','), {secret})"
+        )
+        .insert()
+        .await?;
+        let (id, contact) = (str::ulid(), str::ulid());
+        db::query!(
+            "INSERT INTO webhook_events (company_id, id, connection_id, kind, subject_id)
+             VALUES ({company}, {id}, {connection}, 'contact.added', {contact})"
+        )
+        .insert()
+        .await?;
+        Ok(())
     }
 
     /// A legal hold (W11.2) on this, as if the admin `by` had placed it.

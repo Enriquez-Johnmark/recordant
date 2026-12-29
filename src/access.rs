@@ -2046,6 +2046,80 @@ pub(crate) async fn notifications(
         .collect())
 }
 
+/// What waits for a connection's software (W15.2, D-241).
+#[derive(Clone, Debug, PartialEq, Eq, db::FromRow)]
+pub(crate) struct Told {
+    pub id: Ulid,
+    pub kind: String,
+    /// The Document, Contact or Project.
+    pub subject: Ulid,
+    pub number: Option<i32>,
+    pub at: String,
+    /// How often it was tried.
+    pub tries: i32,
+    /// Whether the connection's maker may know of it now.
+    pub may: bool,
+}
+
+/// The oldest `limit` events that wait for `connection`, each with whether
+/// whoever made it may know of it now; none while the connection does not
+/// work. Someone with View is told what their pages show, which is neither a
+/// Draft, nor that one was withdrawn, nor that something is in Trash (D-053,
+/// D-158). That one was deleted for good is for whoever saw it in Trash.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn to_tell_software(
+    tx: &mut Transaction<'_>,
+    connection: Ulid,
+    limit: i64,
+) -> laravel::Result<Vec<Told>> {
+    let maker: Option<i64> = db::query!(
+        tx,
+        "SELECT k.user_id FROM connections k
+         JOIN companies c ON c.id = k.company_id
+         JOIN memberships m ON m.company_id = k.company_id AND m.user_id = k.user_id
+         JOIN roles r ON r.company_id = m.company_id AND r.id = m.role_id
+         WHERE k.id = {connection} AND k.ended_at IS NULL AND k.expires_at > now() AND 'read' = ANY (k.scopes)
+           AND c.status = 'active' AND m.deactivated_at IS NULL AND 'connect' = ANY (r.abilities)"
+    )
+    .scalar()
+    .await?;
+    let Some(maker) = maker else {
+        return Ok(Vec::new());
+    };
+    let (all_from, gone_from) = (Level::Contribute.rank(), Level::Manage.rank());
+    db::query!(
+        tx,
+        "WITH a AS MATERIALIZED (SELECT folder_id, level_rank FROM folder_access({maker})),
+              e AS MATERIALIZED (
+             SELECT id, kind, subject_id, number, folder_id, created_at, tries FROM webhook_events
+             WHERE connection_id = {connection} AND sent_at IS NULL AND gave_up_at IS NULL AND next_at <= now()
+             ORDER BY id LIMIT {limit})
+         SELECT e.id, e.kind, e.subject_id AS subject, e.number, e.tries,
+                to_char(e.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at,
+                CASE
+                    WHEN e.kind LIKE 'contact.%' OR e.kind LIKE 'project.%' THEN true
+                    WHEN e.kind = 'document.deleted' THEN
+                        EXISTS (SELECT 1 FROM a WHERE a.folder_id = e.folder_id AND a.level_rank >= {gone_from})
+                    ELSE EXISTS (
+                        SELECT 1 FROM documents d JOIN a ON a.folder_id = d.folder_id
+                        LEFT JOIN versions v ON v.company_id = d.company_id AND v.document_id = d.id AND v.number = e.number
+                        LEFT JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id
+                        WHERE d.id = e.subject_id AND d.status = 'filed'
+                          AND (d.trashed_at IS NOT NULL) = (e.kind = 'document.trashed')
+                          AND (e.number IS NULL OR s.trashed_at IS NULL)
+                          AND (a.level_rank >= {all_from}
+                               OR e.kind IN ('document.filed', 'document.changed', 'document.moved')
+                               OR (e.kind = 'version.official' AND s.state = 'official')))
+                END AS may
+         FROM e ORDER BY e.id"
+    )
+    .select_as::<Told>()
+    .await
+}
+
 /// A Version that waits for someone to approve it (W10.1, D-233).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ToApprove {

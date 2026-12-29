@@ -14,11 +14,9 @@ use crate::models::User;
 use crate::{leaving, tenancy};
 
 /// What may still be sent, by how its address starts.
-const STILL_WORKS: [&str; 7] = [
+const STILL_WORKS: [&str; 6] = [
     "/people/",
     "/companies/",
-    // Ending one; the database refuses a new one.
-    "/connections/",
     "/activity/export",
     "/reports/export",
     "/company-export",
@@ -35,8 +33,11 @@ pub async fn read_only_while_leaving(
     let path = request.uri().path();
     // The page's own address alone: what comes after it restores and deletes.
     let reads = path == "/trash" && request.method() == Method::POST;
+    // A connection can be ended, and told no more.
+    let ends = path.starts_with("/connections/") && request.method() == Method::DELETE;
     if request.method().is_safe()
         || reads
+        || ends
         || STILL_WORKS.iter().any(|start| path.starts_with(start))
     {
         return Ok(next.run(request).await);

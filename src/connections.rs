@@ -30,7 +30,7 @@ use crate::activity::{self, Event};
 use crate::models::User;
 use crate::reentry::Reentered;
 use crate::security::{self, Reason};
-use crate::{forms, leaving, mfa, tenancy};
+use crate::{forms, leaving, mfa, tenancy, webhooks};
 
 /// How many a company may have that work.
 pub const MOST: i64 = 50;
@@ -413,6 +413,14 @@ pub struct Listed {
     pub state: String,
     pub ended_at: Option<String>,
     pub ended_by: Option<String>,
+    /// Where it is told of what happens (W15.2), and of what, with commas.
+    pub told_at: Option<String>,
+    pub told_of: Option<String>,
+    /// What came back the last time: a status of HTTP, or 0 for no answer.
+    pub answered: Option<i32>,
+    pub answered_at: Option<String>,
+    pub failing_since: Option<String>,
+    pub told_no_more_at: Option<String>,
 }
 
 /// The connections `user` may see, those that work first: their own, and every
@@ -435,8 +443,13 @@ pub async fn all(company: Ulid, user: i64, admin: bool) -> laravel::Result<Vec<L
                          WHEN m.deactivated_at IS NOT NULL OR NOT 'connect' = ANY (r.abilities) THEN 'idle'
                          ELSE 'works' END AS state,
                     to_char(k.ended_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS ended_at,
-                    e.name AS ended_by
+                    e.name AS ended_by,
+                    w.url AS told_at, array_to_string(w.events, ',') AS told_of, w.answered,
+                    to_char(w.answered_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS answered_at,
+                    to_char(w.failing_since AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS failing_since,
+                    to_char(w.stopped_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS told_no_more_at
              FROM connections k
+             LEFT JOIN webhooks w ON w.company_id = k.company_id AND w.connection_id = k.id
              JOIN memberships m ON m.company_id = k.company_id AND m.user_id = k.user_id
              JOIN roles r ON r.company_id = m.company_id AND r.id = m.role_id
              LEFT JOIN users u ON u.id = k.user_id
@@ -512,6 +525,7 @@ async fn end_one(
     )
     .scalar()
     .await?;
+    webhooks::forget(tx, id).await?;
     let event = Event::ConnectionEnded {
         connection: id,
         name: &name.unwrap_or_default(),

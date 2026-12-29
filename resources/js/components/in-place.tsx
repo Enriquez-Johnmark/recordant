@@ -36,18 +36,20 @@ export function InPlace({ id, title, hint, as: Heading = 'h3', onClose, children
  * Which form is open, one at a time. Closing it gives focus back to the
  * button that opened it, or to `fallback` when the change took that away.
  */
-export function useOneOpen<Name extends string>(fallback: () => HTMLElement | null) {
+export function useOneOpen<Name extends string>(fallback: (name: Name | null) => HTMLElement | null) {
     const [open, setOpen] = useState<Name | null>(null);
     const opener = useRef<HTMLElement | null>(null);
+    const last = useRef<Name | null>(null);
 
     const toggle = useCallback((name: Name) => {
         opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        last.current = name;
         setOpen((now) => (now === name ? null : name));
     }, []);
 
     const close = useCallback(() => {
         setOpen(null);
-        requestAnimationFrame(() => (opener.current?.isConnected ? opener.current : fallback())?.focus());
+        requestAnimationFrame(() => (opener.current?.isConnected ? opener.current : fallback(last.current))?.focus());
     }, [fallback]);
 
     return { open, toggle, close };

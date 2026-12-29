@@ -420,6 +420,10 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
         "upload_templates",
         "uploads",
         "version_texts",
+        // No address is given, as is asked below; one that is there is still
+        // told, and can be taken away (W15.2).
+        "webhook_events",
+        "webhooks",
     ]);
     // Asked in one statement: after an error the test's transaction is over.
     let grant = tables().await?.join(", ");
@@ -466,11 +470,11 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
     let not_started: Option<i64> = db::query!(
         "SELECT count(*) FROM pg_trigger
          WHERE tgfoid = 'refuse_while_leaving'::regproc AND tgtype = 6 AND tgenabled = 'O'
-           AND tgrelid IN ('imports'::regclass, 'import_files'::regclass, 'connections'::regclass)"
+           AND tgrelid IN ('imports'::regclass, 'import_files'::regclass, 'connections'::regclass, 'webhooks'::regclass)"
     )
     .scalar()
     .await?;
-    assert_eq!(not_started, Some(3));
+    assert_eq!(not_started, Some(4));
     // Deleting was tried. Adding and changing are refused by the same trigger:
     // 4, 8 and 16 stand for a row added, deleted and changed.
     let whole: Option<String> = db::query!(
@@ -812,7 +816,8 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
     .scalar()
     .await?;
     let version = version.expect("a Version");
-    fixtures::connection(a, maria, "read").await?;
+    let connection = fixtures::connection(a, maria, "read").await?;
+    fixtures::webhook(a, connection).await?;
     db::query!(
         "INSERT INTO fixity_checks (company_id, version_id, checked_at, outcome) VALUES ({a}, {version}, now(), 'sound')"
     )
