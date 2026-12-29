@@ -849,7 +849,10 @@ async fn a_held_file_cannot_be_deleted_in_storage(app: Application) -> laravel::
     }
     delete(&free).await.expect("what no hold is about");
     let held = async || {
-        db::query!("SELECT storage_key FROM held_files WHERE company_id = {a} ORDER BY storage_key")
+        // In the order of the bytes, as Rust sorts them.
+        db::query!(
+            "SELECT storage_key FROM held_files WHERE company_id = {a} ORDER BY storage_key COLLATE \"C\""
+        )
             .select_as::<(String,)>()
             .await
     };

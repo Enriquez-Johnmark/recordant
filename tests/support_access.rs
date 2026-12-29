@@ -273,6 +273,7 @@ async fn an_admin_lets_our_staff_in_to_the_folders_they_choose(
         .assert_invalid_messages(&[("reentry", NEEDED)]);
     let inside = posts(&app, &office, &sam, &enter, json!({})).await;
     inside.assert_redirect_to("/folders");
+    inside.assert_session_has("company_id", json!(a.to_string()));
     let list = app
         .get("/folders")
         .acting_as(&sam)
@@ -298,6 +299,7 @@ async fn an_admin_lets_our_staff_in_to_the_folders_they_choose(
         .with_cookies_from(&inside)
         .await;
     left.assert_redirect_to(CONSOLE);
+    left.assert_session_missing("company_id");
     app.get("/folders")
         .acting_as(&sam)
         .with_cookies_from(&left)

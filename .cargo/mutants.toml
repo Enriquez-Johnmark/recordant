@@ -41,6 +41,8 @@ exclude_re = [
     'src/storage\.rs:.*: replace < with <= in best_part$',
     # What did not go at once goes at the end: this keeps little in memory.
     'src/export\.rs:.*: replace send_full -> laravel::Result<\(\)> with Ok\(\(\)\)$',
+    # A file no hold was ever about is told to be under none: nothing changes.
+    'src/jobs/remove_files\.rs:.*: replace > with >= in unless_named$',
     # Whoever asks takes no more than it asked for.
     'src/activity\.rs:.*: replace - with \+ in naming$',
 ]

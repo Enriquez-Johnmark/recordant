@@ -62,7 +62,7 @@ impl HoldFiles {
                 }
                 self.after = key;
             }
-            if laravel::now().timestamp().as_second() - began > TURN {
+            if is_over(began, laravel::now().timestamp().as_second()) {
                 if let Some(error) = failed {
                     laravel::report(error);
                 }
@@ -71,6 +71,11 @@ impl HoldFiles {
             }
         }
     }
+}
+
+/// Whether the turn that began then is over now, both in seconds.
+const fn is_over(began: i64, now: i64) -> bool {
+    now - began > TURN
 }
 
 /// The next files of the company to tell storage of, by name.
@@ -132,4 +137,16 @@ async fn settle(company: Ulid, storage: &Storage, key: &str) -> laravel::Result<
         Ok(())
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_over;
+
+    #[test]
+    fn a_turn_lasts_five_minutes() {
+        assert!(!is_over(1_000, 1_000));
+        assert!(!is_over(1_000, 1_300));
+        assert!(is_over(1_000, 1_301));
+    }
 }
