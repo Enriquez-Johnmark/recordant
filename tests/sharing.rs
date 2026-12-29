@@ -227,6 +227,13 @@ async fn someone_outside_looks_or_downloads(app: Application) -> laravel::Result
         )]
     );
 
+    // It works for exactly the days it says.
+    let lasts: Option<i64> =
+        db::query!("SELECT extract(epoch FROM expires_at - created_at)::bigint FROM share_links")
+            .scalar()
+            .await?;
+    assert_eq!(lasts, Some(7 * 86_400));
+
     // Opening it is one entry for each browser and 10 minutes, with the
     // pages they turn to in that time.
     let opened = app.get(&look).await;
@@ -360,13 +367,17 @@ async fn who_may_share_is_what_the_company_set(app: Application) -> laravel::Res
             let may = shown.as_ref().is_some_and(|shown| shown["may"] == true);
             assert_eq!(may, wanted[at] == 302, "{who} with {by}");
         }
+        // Where nobody may, what the Folder would let them do is no reason.
+        assert_eq!(
+            refused("folder:manage").await?.is_empty(),
+            by == "nobody",
+            "with {by}"
+        );
     }
     let theirs = office.pair.b.documents[office.pair.b.documents.len() - 1];
     share(&app, &office, maria, theirs, for_santos())
         .await
         .assert_not_found();
-    // The refusals are in our Security log.
-    assert!(!refused("folder:manage").await?.is_empty());
 
     // The password is asked for again.
     app.post(format!("/documents/{document}/share-links"))
@@ -555,6 +566,9 @@ async fn a_password_keeps_it_closed(app: Application) -> laravel::Result<()> {
     let (document, ..) = lease(&office);
     fixtures::sharing(a, "manage").await?;
     let mut typed = for_santos();
+    // The shortest there may be.
+    typed["password"] = json!("8 titik!");
+    made(&app, &office, maria, document, typed.clone()).await;
     typed["password"] = json!("ang aming lihim");
     let path = made(&app, &office, maria, document, typed.clone()).await;
     let other = made(&app, &office, maria, document, typed).await;
@@ -928,6 +942,12 @@ async fn an_admin_says_who_may(app: Application) -> laravel::Result<()> {
             .scalar()
             .await?;
     assert_eq!(theirs.as_deref(), Some("nobody"));
+    // Turned off, on the page too.
+    set(maria, "nobody", confirmed(&office))
+        .await
+        .assert_redirect_to("/company-settings");
+    let entries = logged_about_company(a, "company.sharing_changed").await?;
+    assert_eq!(entries[1].1, json!({ "old": "manage", "new": "nobody" }));
     // The check in the function, past the page's own.
     let not_his = sharing::set(&reentered(), a, office.jose.id, sharing::By::Nobody).await;
     assert!(not_his.is_err(), "an admin alone");
