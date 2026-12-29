@@ -48,4 +48,6 @@ exclude_re = [
     'src/jobs/remove_files\.rs:.*: replace > with >= in unless_named$',
     # Whoever asks takes no more than it asked for.
     'src/activity\.rs:.*: replace - with \+ in naming$',
+    # How long one address may take of a run: a test does not last that long.
+    'src/webhooks\.rs:.*: replace > with (==|>=) in send_to$',
 ]

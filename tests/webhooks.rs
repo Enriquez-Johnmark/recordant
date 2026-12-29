@@ -428,6 +428,18 @@ async fn every_kind_is_told_and_described(app: Application) -> laravel::Result<(
             contact,
             change: &change,
         },
+        Event::ProjectAdded {
+            project,
+            card: &app::projects::Card {
+                name: "Tower".to_owned(),
+                code: None,
+                contact_id: None,
+                contact: None,
+                status: app::projects::Status::Active,
+                starts_on: None,
+                ends_on: None,
+            },
+        },
         Event::ProjectChanged {
             project,
             change: &change,
@@ -460,6 +472,7 @@ async fn every_kind_is_told_and_described(app: Application) -> laravel::Result<(
         ("document.changed", 1),
         ("document.filed", 1),
         ("document.moved", 1),
+        ("project.added", 1),
         ("project.changed", 1),
         ("project.deleted", 2),
         ("project.restored", 2),
