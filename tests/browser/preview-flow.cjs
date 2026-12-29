@@ -141,6 +141,17 @@ boto3.client("s3", endpoint_url="http://127.0.0.1:9000", region_name="us-east-1"
   await upload(file('lease.pdf', pdf('lease')));
   await jose.getByText('The preview is being made. It is usually here within a minute.').waitFor();
   await pictured(jose, `${dir}/0-soon.png`);
+  // The page asks until it is there, but not while it is being left; one that
+  // stays after all, as with a download, asks again.
+  let asked = 0;
+  const asking = request => { if (request.headers()['x-inertia-partial-data']) asked += 1; };
+  jose.on('request', asking);
+  await jose.waitForRequest(request => 'x-inertia-partial-data' in request.headers());
+  await jose.evaluate(() => { window.dispatchEvent(new Event('beforeunload')); });
+  asked = 0; await jose.waitForTimeout(4000);
+  check(asked === 0, 'a page that is being left asks for nothing');
+  await jose.waitForRequest(request => 'x-inertia-partial-data' in request.headers()); check(true, 'and asks again when it stays');
+  jose.off('request', asking);
   check(sql(`SELECT count(*) FROM jobs WHERE queue = 'pictures'`) === '1', 'the worker is told');
   made(1, drawn, 'image/jpeg');
   await seen(jose, 1, 'lease.pdf');

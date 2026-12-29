@@ -1,7 +1,7 @@
 // The Export page (W9.6, D-212): an admin who may export has every record of
 // the company put in one file, and downloads it. Asking and downloading each
 // ask for the password when it was not typed in the last 10 minutes (W1.9).
-import { Head, router, usePoll } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { Download } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { FlashStatus } from '@/components/flash-status';
@@ -9,6 +9,7 @@ import { useReentry } from '@/components/reentry-dialog';
 import { SettingsTabs } from '@/components/settings-tabs';
 import { Button } from '@/components/ui/button';
 import CompanyLayout from '@/layouts/CompanyLayout';
+import { useAsking } from '@/lib/asking';
 import { type CompanyExport, inTheWorks, whatBecame } from '@/lib/company-export';
 import { formatTime, formatSize } from '@/lib/format';
 
@@ -17,7 +18,7 @@ export default function Index({ exports, stored_bytes, days }: { exports: Compan
     const [busy, setBusy] = useState(false);
     const [refusal, setRefusal] = useState<string | null>(null);
     const working = exports.some(inTheWorks);
-    const { start, stop } = usePoll(5000, { only: ['exports'] }, { autoStart: false });
+    const { start, stop } = useAsking(5000, ['exports']);
     useEffect(() => {
         if (working) start();
         return stop;

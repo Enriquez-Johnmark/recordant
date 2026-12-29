@@ -1,10 +1,11 @@
 // What a Version's file looks like (W3.6, D-192): one page at a time, as a
 // picture made by the server, or its text where it is one. The file itself is
 // never opened in the browser.
-import { usePage, usePoll } from '@inertiajs/react';
+import { usePage } from '@inertiajs/react';
 import { ChevronLeft, ChevronRight, FileQuestion } from 'lucide-react';
 import { type ReactNode, type RefObject, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { useAsking } from '@/lib/asking';
 import { formatCount } from '@/lib/format';
 import { comes, never, previewNote, type ShownFile } from '@/lib/preview';
 import type { SharedProps } from '@/types';
@@ -62,7 +63,7 @@ export function VersionPreview({ pages, reload, name, file, heading }: Props) {
 
 /** Ask the server again while something is to come. True once it took too long. */
 function useComing(coming: boolean, reload: string): boolean {
-    const { start, stop } = usePoll(EVERY, { only: [reload] }, { autoStart: false });
+    const { start, stop } = useAsking(EVERY, [reload]);
     const [waited, setWaited] = useState(false);
     useEffect(() => {
         if (!coming || waited) return;

@@ -36,6 +36,18 @@
       }
     ],
     "no-debugger": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "@inertiajs/react",
+            "importNames": ["usePoll"],
+            "message": "Use useAsking (resources/js/lib/asking.ts), which stops when the page is left."
+          }
+        ]
+      }
+    ],
     "eqeqeq": "error",
     "import/no-cycle": "error",
     "promise/no-multiple-resolved": "error",

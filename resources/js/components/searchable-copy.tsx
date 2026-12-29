@@ -1,17 +1,18 @@
 // The searchable copy of a scan on the Document page (W9.5, D-213): made when
 // someone who may download asks for it, then downloaded as often as they like.
 // It stands in the row of the file's own button, with what it says under them.
-import { router, usePoll } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import { Download, FileSearch } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { useAsking } from '@/lib/asking';
 import type { Copy } from '@/lib/document-page';
 
 export function SearchableCopy({ document, number, copy }: { document: string; number: number; copy: Copy }) {
     const address = `/documents/${document}/versions/${number}/searchable-copy`;
     const [busy, setBusy] = useState(false);
     const [refusal, setRefusal] = useState<string | null>(null);
-    const { start, stop } = usePoll(3000, { only: ['versions'] }, { autoStart: false });
+    const { start, stop } = useAsking(3000, ['versions']);
     useEffect(() => {
         if (copy === 'making') start();
         return stop;

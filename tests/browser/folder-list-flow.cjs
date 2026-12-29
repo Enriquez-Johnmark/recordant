@@ -113,7 +113,9 @@ async function signIn(p, email) {
   const open = async (p, query = '') => { await p.goto(`${base}/folders?folder=${finance}${query}`); await p.waitForLoadState('networkidle'); };
   const row = (p, n) => p.getByRole('table').locator('tbody tr').nth(n);
   const total = async (p, text) => { await p.getByRole('paragraph').filter({ hasText: new RegExp(`^${text}$`) }).waitFor(); check(true, `the list says “${text}”`); };
-  const pick = async (p, label, option) => { await p.getByLabel(label, { exact: true }).click(); await p.getByRole('option', { name: option, exact: true }).click(); };
+  const pick = async (p, label, option) => { await p.getByLabel(label, { exact: true }).click(); await p.getByRole('option', { name: option, exact: true }).click();
+    // Closing, it gives the focus back, which would take a key pressed elsewhere.
+    await p.getByRole('listbox').waitFor({ state: 'detached' }); await p.waitForFunction(() => document.activeElement.getAttribute('role') !== 'option'); };
 
   // 1. Newest document date first, 50 a page, with where each stands.
   const jose = await page();

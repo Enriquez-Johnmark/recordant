@@ -1,6 +1,6 @@
 // One import (W15.4, D-220): how far it is, what needs someone, and the
 // report of every file.
-import { Head, Link, router, usePoll } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { ArrowLeft, Download } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { FieldError } from '@/components/field-error';
@@ -8,6 +8,7 @@ import { SendingBar, useSending } from '@/components/import-sending';
 import { ImportSource } from '@/components/import-source';
 import { Button } from '@/components/ui/button';
 import CompanyLayout from '@/layouts/CompanyLayout';
+import { useAsking } from '@/lib/asking';
 import { folderUrl } from '@/lib/folders';
 import { formatCount, formatTime } from '@/lib/format';
 import { type Became, becameLine, filesOf, type Import, type Selection, sendImport, sendingLine, stillToSend, stopSending } from '@/lib/imports';
@@ -19,7 +20,7 @@ export default function Show({ import: one, files, listed }: { import: Import; f
     const sending = now?.id === one.id ? now : null;
     const active = sending !== null && sending.state !== 'done';
     const moving = active || one.checking > 0;
-    const { start, stop } = usePoll(5000, { only: ['import', 'files'] }, { autoStart: false });
+    const { start, stop } = useAsking(5000, ['import', 'files']);
     useEffect(() => {
         if (moving) start();
         return stop;

@@ -2,7 +2,7 @@
 // staff asks to look at records here and why, choose the Folders they may
 // open, and end it at any moment. Letting someone in asks for the password
 // when it was not typed in the last 10 minutes (W1.9).
-import { Head, router, useForm, usePoll } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import { type FormEvent, useState } from 'react';
 import { FlashStatus } from '@/components/flash-status';
 import { Field, wrong } from '@/components/form-field';
@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { FormButtons } from '@/components/version-actions';
 import CompanyLayout from '@/layouts/CompanyLayout';
+import { useAsking } from '@/lib/asking';
 import type { SeenFolder } from '@/lib/folders';
 import { STATES, type SupportRequest, wanted, whatBecame, whatItOpens } from '@/lib/support-access';
 
@@ -24,7 +25,7 @@ export default function Index({ requests, folders, on, hours_to_answer: hoursToA
     const [busy, setBusy] = useState(false);
     const [refusal, setRefusal] = useState<string | null>(null);
     // Access ends by itself, and a request may be withdrawn meanwhile.
-    usePoll(60_000, { only: ['requests'] });
+    useAsking(60_000, ['requests'], { autoStart: true });
 
     const send = (one: SupportRequest, what: 'refuse' | 'end') =>
         router.post(`/support-access/${one.id}/${what}`, {}, {

@@ -1,7 +1,7 @@
 // A file that opens only with a password, on the Document page (W14.7, D-219).
 // Someone who changes the Document gives the password once, after reading what
 // that means; from then on whoever downloads can have a copy without it.
-import { router, useForm, usePoll } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import { Download, LockKeyhole, LockKeyholeOpen } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { FieldError } from '@/components/field-error';
@@ -9,12 +9,13 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useAsking } from '@/lib/asking';
 import { NO_UNLOCKED_COPY, type Unlock, whyNotUnlocked } from '@/lib/unlocking';
 
 export function UnlockedCopy({ document, number, unlock, changes }: { document: string; number: number; unlock: Unlock; changes: boolean }) {
     const address = `/documents/${document}/versions/${number}/unlocked-copy`;
     const [asked, setAsked] = useState<'password' | 'removal' | null>(null);
-    const { start, stop } = usePoll(3000, { only: ['versions'] }, { autoStart: false });
+    const { start, stop } = useAsking(3000, ['versions']);
     const waits = unlock.state === 'waiting' || unlock.state === 'removing';
     useEffect(() => {
         if (waits) start();

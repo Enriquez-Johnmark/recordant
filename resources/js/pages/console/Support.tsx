@@ -2,7 +2,7 @@
 // be let in, go in while it lasts, and leave. An emergency takes a second one
 // of us in place of an admin. Going in and approving ask for the password when
 // it was not typed in the last 10 minutes (W1.9).
-import { Head, router, useForm, usePoll } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { FlashStatus } from '@/components/flash-status';
@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { FormButtons } from '@/components/version-actions';
 import ConsoleLayout from '@/layouts/ConsoleLayout';
+import { useAsking } from '@/lib/asking';
 import { STATES, type SupportRequest, wanted, whatBecame } from '@/lib/support-access';
 import type { Company } from '@/types';
 
@@ -27,7 +28,7 @@ export default function Support({ requests, companies, on, inside, hours, most_h
     const [busy, setBusy] = useState(false);
     const [refusal, setRefusal] = useState<string | null>(null);
     const reentry = useReentry();
-    usePoll(30_000, { only: ['requests', 'inside'] });
+    useAsking(30_000, ['requests', 'inside'], { autoStart: true });
 
     function send(url: string, method: 'post' | 'delete' = 'post') {
         router.visit(url, {

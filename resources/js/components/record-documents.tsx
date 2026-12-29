@@ -1,7 +1,7 @@
 // The Documents on a Contact's or a Project's page (W6.4, D-113, D-180):
 // those linked to it that the reader can open, newest first under each year,
 // and a form to attach a file, which is filed directly once it is checked.
-import { Link, router, usePage, usePoll } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { FileText, Paperclip } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Field, useFirstWrong, wrong } from '@/components/form-field';
@@ -11,6 +11,7 @@ import { UploadRow, useUploadsHere } from '@/components/upload-row';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useAsking } from '@/lib/asking';
 import { type Arriving, arrived } from '@/lib/document-page';
 import { standing, totalLine } from '@/lib/folder-list';
 import { formatDay } from '@/lib/format';
@@ -194,7 +195,7 @@ function AttachForm({ path, attach, request, upload, onClose, onStart }: { path:
 /** The person's own files that are being checked, refused, or wait in the Inbox. */
 function OnTheWay({ sending, arriving, sent }: { sending: Upload[]; arriving: Arriving[]; sent: Arriving | null }) {
     const checking = arriving.some((file) => file.status === 'quarantined');
-    const { start, stop } = usePoll(2000, { only: CHANGED }, { autoStart: false });
+    const { start, stop } = useAsking(2000, CHANGED);
     const before = useRef(arriving);
     const [filed, setFiled] = useState<string[]>([]);
 

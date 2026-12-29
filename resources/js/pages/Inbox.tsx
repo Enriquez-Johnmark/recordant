@@ -1,4 +1,4 @@
-import { Head, Link, usePage, usePoll } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { ArrowLeft, Inbox as InboxIcon } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { UploadButton } from '@/components/upload-button';
 import { VersionPreview } from '@/components/version-preview';
 import CompanyLayout from '@/layouts/CompanyLayout';
+import { useAsking } from '@/lib/asking';
 import { formatCount, formatSize, formatTime } from '@/lib/format';
 import type { LinkType } from '@/lib/links';
 import { signatureSaid } from '@/lib/signatures';
@@ -54,7 +55,7 @@ export default function Inbox({ items, held, waiting, ready, aside, selected, ch
     const checking = items.some((item) => item.status === 'quarantined' || item.found.coming);
 
     // While a file is in its security check, refresh the list every 2 seconds.
-    const { start, stop } = usePoll(2000, { only: ['items', 'held', 'waiting', 'ready', 'selected', 'chosen', 'auth'] }, { autoStart: false });
+    const { start, stop } = useAsking(2000, ['items', 'held', 'waiting', 'ready', 'selected', 'chosen', 'auth']);
     useEffect(() => {
         if (checking) start();
         else stop();

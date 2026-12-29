@@ -1,9 +1,9 @@
 // Uploading a new Version of a Document (W2.13, D-158). It is checked like
 // any upload and arrives as a Draft; until then only the person who sent it
 // sees it here.
-import { usePoll } from '@inertiajs/react';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { UploadRow, useUploadsHere } from '@/components/upload-row';
+import { useAsking } from '@/lib/asking';
 import { type Arriving, arrived } from '@/lib/document-page';
 import { startUpload, type Upload } from '@/lib/uploads';
 
@@ -33,7 +33,7 @@ export function VersionInput({ input, onChoose }: { input: RefObject<HTMLInputEl
 
 export function OnTheWay({ sending, sent, arriving }: { sending: Upload[]; sent: Arriving | null; arriving: Arriving[] }) {
     const checking = arriving.some((upload) => upload.status === 'quarantined');
-    const { start, stop } = usePoll(2000, { only: CHANGED }, { autoStart: false });
+    const { start, stop } = useAsking(2000, CHANGED);
     const before = useRef(arriving);
     const [added, setAdded] = useState<string[]>([]);
 
