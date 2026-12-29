@@ -11,6 +11,8 @@
 //! who can open it at once. Changing its details or type (W2.5) needs
 //! Contribute on its Folder (D-156).
 
+use std::collections::HashMap;
+
 use laravel::auth::Authenticated;
 use laravel::db::Transaction;
 use laravel::inertia::{self, Page, props};
@@ -40,6 +42,7 @@ use crate::relations::{self, Related};
 use crate::retention;
 use crate::sharing;
 use crate::templates;
+use crate::upload_links;
 use crate::versions::{self, Official, Row};
 
 /// How many Activity log entries the page shows first, and how many more
@@ -214,6 +217,12 @@ async fn read(
     let names = Names {
         folders: folders.iter().map(|f| (f.id, f.path.clone())).collect(),
         projects: projects::word(tx).await?,
+        // Whoever sent it, for those who may read that (W12.3).
+        outside: if level >= Level::Contribute {
+            upload_links::names_on(tx, document).await?
+        } else {
+            HashMap::new()
+        },
         ..Names::default()
     };
     let details = details::read(tx, document, level).await?;

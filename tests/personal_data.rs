@@ -45,6 +45,8 @@ const STAY: &[&str] = &[
     "company.share_links_ended",
     "company.sharing_changed",
     "company.sign_in_changed",
+    "company.upload_links_changed",
+    "company.upload_links_ended",
     // What software may work here, and how it is named (W15.1).
     "connection.ended",
     "connection.made",
@@ -221,12 +223,17 @@ async fn every_section_is_in_the_file(
         .assert_redirect();
     let shared = fixtures::version(a, annex, maria.id).await?;
     let _link = fixtures::share_link(a, shared, "Juan dela Cruz", maria.id).await?;
+    let sends = fixtures::upload_link(a, PERSON, maria.id).await?;
     let client = fixtures::user(PERSON, "juan@client.test").await?;
     let client = fixtures::outside(a, &client, maria.id).await?;
     let theirs = found(app, by, PERSON).await;
     assert_eq!(
         theirs["outside"],
         json!([{ "id": client, "name": PERSON, "email": "juan@client.test" }])
+    );
+    assert_eq!(
+        theirs["upload_links"],
+        json!([{ "id": sends, "for_whom": PERSON, "needed": "Bank statements for October" }])
     );
     assert_eq!(
         theirs["share_links"],

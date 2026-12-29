@@ -38,7 +38,7 @@ use crate::formats::{self, Kept, Treatment};
 use crate::http::handlers::uploads::Upload;
 use crate::imports;
 use crate::jobs::{MakePictures, ReadVersion};
-use crate::portal;
+use crate::portal::{self, Sender};
 use crate::quarantine::{self, Unchecked};
 use crate::reading;
 use crate::signatures;
@@ -84,10 +84,10 @@ async fn reject(
     .update()
     .await?;
     let by = portal::sender(tx, upload.id, upload.user_id).await?;
-    activity::record(
+    activity::record_sent(
         tx,
         company,
-        Some(by),
+        by,
         &Event::UploadRejected {
             upload: upload.id,
             filename: &upload.filename,
@@ -134,7 +134,7 @@ async fn infected(
         sha256,
     };
     let by = portal::sender(tx, upload.id, upload.user_id).await?;
-    activity::record(tx, company, Some(by), &event).await
+    activity::record_sent(tx, company, by, &event).await
 }
 
 /// Hold the upload until an admin decides (D-048).
@@ -162,7 +162,7 @@ async fn hold(
         sha256,
     };
     let by = portal::sender(tx, upload.id, upload.user_id).await?;
-    activity::record(tx, company, Some(by), &event).await
+    activity::record_sent(tx, company, by, &event).await
 }
 
 /// The Document an upload to the Inbox becomes.
@@ -500,10 +500,10 @@ impl ScanUpload {
             };
             // A reviewer may have split what someone else sent.
             let by = match &cutting {
-                Some(paper) => paper.split_by,
+                Some(paper) => Sender::Person(paper.split_by),
                 None => portal::sender(tx, upload.id, upload.user_id).await?,
             };
-            activity::record(tx, company, Some(by), &event).await?;
+            activity::record_sent(tx, company, by, &event).await?;
             if upload.for_document_id.is_none() {
                 let from = (upload.id, upload.user_id);
                 attaching::file(tx, company, from, document, title, making.as_ref()).await?;

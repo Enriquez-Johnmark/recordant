@@ -31,6 +31,9 @@ pub struct Settings {
     /// Who may share Documents outside (W12.1): `nobody`, `manage` or
     /// `contribute`.
     pub share_links: String,
+    /// Whether people may make links through which someone outside sends files
+    /// (W12.3).
+    pub upload_links: bool,
     /// What people must sign in with (W15.8): `google` or `microsoft`, and
     /// the organisation there. None when a password will do.
     pub sign_in_provider: Option<String>,
@@ -47,7 +50,7 @@ pub async fn of(company: Ulid) -> laravel::Result<Settings> {
         let settings = db::query!(
             tx,
             "SELECT name, legal_name, tin, coalesce(idle_minutes, {STANDARD_IDLE}) AS idle_minutes,
-                    fingerprint_emails, share_links, sign_in_provider, sign_in_organisation
+                    fingerprint_emails, share_links, upload_links, sign_in_provider, sign_in_organisation
              FROM companies WHERE id = {company}"
         )
         .select_as::<Settings>()

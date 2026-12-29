@@ -27,7 +27,7 @@ use crate::activity_words::{self, Changed, Kind, Names, Telling, Told, Who};
 use crate::csv;
 use crate::details::YEARS;
 use crate::reentry::Reentered;
-use crate::{portal, projects, support, tenancy};
+use crate::{portal, projects, support, tenancy, upload_links};
 
 /// How many entries a page holds.
 pub const PER_PAGE: i64 = 50;
@@ -266,7 +266,12 @@ pub(crate) async fn names(
             .map(|folder| (folder.id, folder.path))
             .collect(),
         people: known,
-        outside: outside.into_iter().map(|one| (one.id, one.name)).collect(),
+        // The ids of both are ours, so none is in two places.
+        outside: outside
+            .into_iter()
+            .map(|one| (one.id, one.name))
+            .chain(upload_links::names(tx).await?)
+            .collect(),
         support: support::names(tx).await?.into_iter().collect(),
         projects: projects::word(tx).await?,
     };

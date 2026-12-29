@@ -41,6 +41,7 @@ use crate::checklists::Checklist;
 use crate::facts::{Did as FactDid, Said};
 use crate::fixity::Outcome;
 use crate::links::To;
+use crate::portal::Sender;
 use crate::put_aside::PutAsideFor;
 use crate::relations::Relation;
 use crate::requests::Of;
@@ -917,6 +918,31 @@ pub enum Event<'a> {
     /// Every link of the company, after a restore from backup.
     ShareLinksEnded {
         links: u64,
+    },
+    /// Someone made a link through which `link`'s person sends files (W12.3,
+    /// D-254). Whom it is for is with the link, in `upload_links`.
+    UploadLinkMade {
+        link: Ulid,
+        needed: &'a str,
+        days: i64,
+        files: i32,
+        megabytes: i64,
+    },
+    /// Whoever has it began to send.
+    UploadLinkUsed {
+        link: Ulid,
+    },
+    /// Someone ended it, or, by nobody, whoever used it was done.
+    UploadLinkEnded {
+        link: Ulid,
+    },
+    /// Every upload link of the company, after a restore from backup.
+    UploadLinksEnded {
+        links: u64,
+    },
+    /// Whether people may make them.
+    UploadLinksChanged {
+        on: bool,
     },
     /// Who may make them.
     SharingChanged {
@@ -2277,6 +2303,42 @@ impl Event<'_> {
                 None,
                 json!({ "links": links }),
             ),
+            Self::UploadLinkMade {
+                link,
+                needed,
+                days,
+                files,
+                megabytes,
+            } => (
+                "upload.link_made",
+                "upload_link",
+                Some(*link),
+                json!({ "link_id": link, "needed": needed, "days": days, "files": files, "megabytes": megabytes }),
+            ),
+            Self::UploadLinkUsed { link } => (
+                "upload.link_used",
+                "upload_link",
+                Some(*link),
+                json!({ "link_id": link }),
+            ),
+            Self::UploadLinkEnded { link } => (
+                "upload.link_ended",
+                "upload_link",
+                Some(*link),
+                json!({ "link_id": link }),
+            ),
+            Self::UploadLinksEnded { links } => (
+                "company.upload_links_ended",
+                "company",
+                None,
+                json!({ "links": links }),
+            ),
+            Self::UploadLinksChanged { on } => (
+                "company.upload_links_changed",
+                "company",
+                None,
+                json!({ "on": on }),
+            ),
             Self::SharingChanged { old, new } => (
                 "company.sharing_changed",
                 "company",
@@ -2536,6 +2598,27 @@ pub async fn record(
     notifications::tell(tx, company, actor, event).await
 }
 
+/// [`record`] for what `by` sent: someone without an account is nobody here,
+/// so the entry says through which upload link it came (W12.3).
+///
+/// # Errors
+///
+/// Returns the database's error, so the caller's change rolls back with it.
+pub(crate) async fn record_sent(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    by: Sender,
+    event: &Event<'_>,
+) -> laravel::Result<()> {
+    match by {
+        Sender::Person(user) => record(tx, company, Some(user), event).await,
+        Sender::Link(link) => {
+            write(tx, company, None, event, Some(link)).await?;
+            notifications::tell(tx, company, None, event).await
+        }
+    }
+}
+
 /// [`record`] for what people are told of in another way: nobody is told of
 /// `event` by a notification.
 ///
@@ -2548,12 +2631,25 @@ pub(crate) async fn record_untold(
     actor: Option<i64>,
     event: &Event<'_>,
 ) -> laravel::Result<()> {
+    write(tx, company, actor, event, None).await
+}
+
+async fn write(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    actor: Option<i64>,
+    event: &Event<'_>,
+    link: Option<Ulid>,
+) -> laravel::Result<()> {
     let Parts {
         action,
         subject_type,
         subject,
-        payload,
+        mut payload,
     } = event.parts();
+    if let Some(link) = link {
+        payload["link_id"] = json!(link);
+    }
     let id = str::ulid();
     let payload = said_through(payload).to_string();
     db::query!(

@@ -56,6 +56,7 @@ pub const LISTS: &[(&str, &[&str])] = &[
             "idle_minutes",
             "fingerprint_emails",
             "share_links",
+            "upload_links",
             "sign_in_provider",
             "sign_in_organisation",
             "project_word",
@@ -226,6 +227,22 @@ pub const LISTS: &[(&str, &[&str])] = &[
             "downloads",
             "opened_by",
             "opened_at",
+        ],
+    ),
+    (
+        "upload_links",
+        &[
+            "id",
+            "user_id",
+            "for_whom",
+            "needed",
+            "most_files",
+            "most_bytes",
+            "created_at",
+            "expires_at",
+            "taken_at",
+            "ended_at",
+            "ended_by",
         ],
     ),
     (
@@ -627,7 +644,7 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
         tx,
         "DECLARE company_records NO SCROLL CURSOR FOR
          SELECT 'company' AS list, row_to_json(x)::text AS record, NULL::text AS storage_key FROM (
-             SELECT id, name, legal_name, tin, created_at, idle_minutes, fingerprint_emails, share_links, sign_in_provider,
+             SELECT id, name, legal_name, tin, created_at, idle_minutes, fingerprint_emails, share_links, upload_links, sign_in_provider,
                     sign_in_organisation, project_word, project_words
              FROM companies WHERE id = app_company_id()) x
          UNION ALL SELECT 'roles', row_to_json(x)::text, NULL FROM (
@@ -679,6 +696,9 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
                     k.created_at, k.expires_at, k.ended_at, k.ended_by,
                     (SELECT count(*) FROM share_link_openings o WHERE o.company_id = k.company_id AND o.link_id = k.id) AS opened
              FROM share_links k ORDER BY k.id) x
+         UNION ALL SELECT 'upload_links', row_to_json(x)::text, NULL FROM (
+             SELECT id, user_id, for_whom, needed, most_files, most_bytes, created_at, expires_at, taken_at, ended_at, ended_by
+             FROM upload_links ORDER BY id) x
          UNION ALL SELECT 'saved_filters', row_to_json(x)::text, NULL FROM (
              SELECT id, name, asked, owner_id, created_at, updated_at
              FROM saved_filters WHERE private_to IS NULL ORDER BY id) x

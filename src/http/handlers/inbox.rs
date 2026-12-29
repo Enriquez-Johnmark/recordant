@@ -34,7 +34,9 @@ use crate::sensitivity::{self, Sensitivity};
 use crate::splitting;
 use crate::storage::Storage;
 use crate::versions::{self, Labels};
-use crate::{document_types, merges, portal, put_aside, reading, requests, serving, tenancy};
+use crate::{
+    document_types, merges, portal, put_aside, reading, requests, serving, tenancy, upload_links,
+};
 
 /// What a Folder the person cannot file into is told: the same whether it
 /// exists or not.
@@ -87,6 +89,8 @@ pub struct InboxItem {
     /// (W12.2, D-250): the filing form starts with it.
     #[db(json)]
     answers: Option<Answers>,
+    /// Whom the upload link is for that it came through (W12.3, D-254).
+    sent_through: Option<String>,
 }
 
 /// A request that someone outside the company answered.
@@ -232,10 +236,12 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
                     CASE WHEN op.id IS NOT NULL THEN json_build_object(
                         'from', op.name, 'type_id', q.document_type_id,
                         'to', CASE WHEN q.contact_id IS NULL THEN 'project' ELSE 'contact' END,
-                        'record', coalesce(qc.id, qp.id), 'name', coalesce(qc.name, qp.name))::text END AS answers
+                        'record', coalesce(qc.id, qp.id), 'name', coalesce(qc.name, qp.name))::text END AS answers,
+                    CASE WHEN u.channel = 'link' THEN coalesce(ul.for_whom, 'someone') END AS sent_through
              FROM waiting w
              JOIN uploads u ON u.id = w.id
              JOIN users usr ON usr.id = u.user_id
+             LEFT JOIN upload_links ul ON u.channel = 'link' AND ul.company_id = u.company_id AND ul.id = u.sent_from
              LEFT JOIN documents d ON d.company_id = u.company_id AND d.id = u.document_id
              LEFT JOIN versions v ON v.company_id = d.company_id AND v.document_id = d.id AND v.number = 1
              LEFT JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
@@ -405,10 +411,11 @@ pub async fn show(
         .collect();
 
     // The types offered for filing, with their fields (W2.3).
-    let (types, link_types) = tenancy::within(company, async |tx| {
+    let (types, link_types, has_links) = tenancy::within(company, async |tx| {
         Ok((
             document_types::offered(tx).await?,
             links::offered(tx).await?,
+            upload_links::has_page(tx, company, user.id).await?,
         ))
     })
     .await?;
@@ -428,6 +435,7 @@ pub async fn show(
             folders => folders,
             suggested_folders => suggested,
             link_types => link_types,
+            upload_links => has_links,
         },
     )
     .into_response())

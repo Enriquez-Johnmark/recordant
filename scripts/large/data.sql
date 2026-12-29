@@ -399,6 +399,15 @@ SELECT p.company_id, new_ulid(), pg_temp.made('CN', 1000000000 + n), (SELECT min
 FROM outside_people p, generate_series(1, 3) n;
 UPDATE uploads SET channel = 'portal', sent_from = pg_temp.made('XP', 1)
 WHERE company_id = pg_temp.made('CM', 1) AND id IN (SELECT pg_temp.made('VP', 1000000000 + n * 7) FROM generate_series(1, 2000) n);
+-- 4,000 upload links, of 20 people, most of them over; what one person sent through theirs waits or was filed (W12.3).
+UPDATE companies SET upload_links = true WHERE id = pg_temp.made('CM', 1);
+INSERT INTO upload_links (company_id, id, user_id, for_whom, needed, token_hash, most_files, most_bytes, created_at, expires_at, taken_at, taken_by, ended_at)
+SELECT pg_temp.made('CM', 1), pg_temp.made('XK', n), 1 + mod(n, 20), 'Client ' || n, CASE WHEN n > 200 THEN NULL ELSE 'The permit, page ' || n END,
+       encode(sha256(lpad(n::text, 40, '0')::bytea), 'hex'), 20, 52428800, now() - interval '8 days', now() + interval '6 days',
+       CASE WHEN n > 200 THEN now() - interval '7 days' END, CASE WHEN n > 200 THEN repeat('a', 64) END, CASE WHEN n > 200 THEN now() - mod(n, 60) * interval '1 day' END
+FROM generate_series(1, 4000) n;
+UPDATE uploads SET channel = 'link', sent_from = pg_temp.made('XK', 201 + mod(right(id, 9)::bigint, 3800))
+WHERE company_id = pg_temp.made('CM', 1) AND id IN (SELECT pg_temp.made('VP', 1000000000 + n * 7 + 1) FROM generate_series(1, 6000) n);
 INSERT INTO security_log (id, occurred_at, event, actor_id, company_id, ip, device)
 SELECT pg_temp.made('SG', n), now() - n * interval '5 minutes', 'login.succeeded', 1 + mod(n, 20), pg_temp.made('CM', 1), '203.0.113.7', 'Chrome on Windows'
 FROM generate_series(1, :documents) n;

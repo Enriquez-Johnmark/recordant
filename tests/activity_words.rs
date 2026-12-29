@@ -1090,6 +1090,27 @@ fn who_can_open_a_folder_is_said_by_name() {
             json!({ "links": 3 }),
             "ended all 3 share links, because the records were restored from a backup",
         ),
+        // Upload links (W12.3, D-254).
+        (
+            "company.upload_links_changed",
+            json!({ "on": true }),
+            "let people make links through which someone outside sends files",
+        ),
+        (
+            "company.upload_links_changed",
+            json!({ "on": false }),
+            "stopped upload links for the whole company",
+        ),
+        (
+            "company.upload_links_ended",
+            json!({ "links": 1 }),
+            "ended the one upload link, because the records were restored from a backup",
+        ),
+        (
+            "company.upload_links_ended",
+            json!({ "links": 3 }),
+            "ended all 3 upload links, because the records were restored from a backup",
+        ),
         // Our staff, let in (W9.1, D-234).
         (
             "support.asked",
@@ -1821,5 +1842,89 @@ fn someone_outside_is_named_as_such() {
         let told = told(action, &values, &names);
         let who = told.who.as_deref().unwrap_or_default();
         assert_eq!(format!("{who} {}", told.did), expected, "{action}");
+    }
+}
+
+/// Whoever sends through an upload link has no account: the entry is by
+/// nobody, and says whom the link was for (W12.3, D-254).
+#[test]
+fn whoever_sends_through_a_link_is_named_as_outside() {
+    let ana = str::ulid();
+    let names = Names {
+        outside: [(ana, "Ana Reyes".to_owned())].into(),
+        ..Names::default()
+    };
+    let telling = |action: &str, values: Value, by: Who| {
+        let told = tell(
+            &Telling {
+                action,
+                by: &by,
+                number: None,
+                ip: None,
+                device: None,
+                subject: None,
+                related: None,
+                values: &values,
+            },
+            &names,
+        );
+        let mut said = vec![format!("{} {}", told.who.unwrap_or_default(), told.did)];
+        said.extend(told.notes);
+        said.join(" | ")
+    };
+    let maria = || Who::Member("Maria".to_owned());
+    let link = json!({ "link_id": ana });
+    for (action, values, by, expected) in [
+        (
+            "upload.link_made",
+            json!({ "link_id": ana, "needed": "Bank statements", "files": 5, "megabytes": 50, "days": 7 }),
+            maria(),
+            "Maria made a link through which Ana Reyes (outside the company) can send files | Asked for: Bank statements | Up to 5 files of 50 MB, for 7 days",
+        ),
+        (
+            "upload.link_made",
+            json!({ "link_id": ana, "files": 1, "megabytes": 10, "days": 1 }),
+            maria(),
+            "Maria made a link through which Ana Reyes (outside the company) can send files | Up to 1 file of 10 MB, for 1 day",
+        ),
+        // Its details were erased.
+        (
+            "upload.link_made",
+            Value::Null,
+            maria(),
+            "Maria made a link through which someone outside the company can send files",
+        ),
+        (
+            "upload.link_used",
+            link.clone(),
+            Who::System,
+            "Ana Reyes (outside the company) began to send files through an upload link",
+        ),
+        (
+            "upload.link_ended",
+            link.clone(),
+            Who::System,
+            "Ana Reyes (outside the company) was done sending files, which ended the upload link",
+        ),
+        (
+            "upload.link_ended",
+            link,
+            maria(),
+            "Maria ended the upload link for Ana Reyes (outside the company)",
+        ),
+        (
+            "document.uploaded",
+            json!({ "link_id": ana, "filename": "a.pdf" }),
+            Who::System,
+            "Ana Reyes (outside the company) uploaded a.pdf",
+        ),
+        (
+            "document.uploaded",
+            json!({ "link_id": str::ulid(), "filename": "a.pdf" }),
+            Who::System,
+            "Someone outside the company uploaded a.pdf",
+        ),
+    ] {
+        assert_eq!(telling(action, values, by), expected, "{action}");
     }
 }

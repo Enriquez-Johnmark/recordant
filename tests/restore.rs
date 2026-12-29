@@ -228,6 +228,8 @@ async fn what_was_erased_after_the_backup_is_erased_again(app: Application) -> l
     let (lease, official, draft) = lease(&office);
     // A share link that may have been ended since (W12.1).
     let shared = fixtures::share_link(a, official, "Atty. Reyes", maria).await?;
+    // And one through which someone sent files since (W12.3).
+    fixtures::upload_link(a, "Ana Reyes", maria).await?;
     let backup = a_moment_ago();
 
     then_restore(async || {
@@ -260,7 +262,7 @@ async fn what_was_erased_after_the_backup_is_erased_again(app: Application) -> l
     .await
     .assert_successful()
     .assert_output_contains(
-        "3 items deleted again; 0 entries of its Activity log known to be lost; 1 share link ended; 0 people outside the company shut out.",
+        "3 items deleted again; 0 entries of its Activity log known to be lost; 1 share link and 1 upload link ended; 0 people outside the company shut out.",
     )
     .assert_error_output_contains("Every company is finished.");
     assert!(!is_there(erased).await?);
@@ -583,7 +585,7 @@ async fn the_log_shows_the_gap(app: Application) -> laravel::Result<()> {
         .await
         .assert_successful()
         .assert_output_contains(
-            "2 entries of its Activity log known to be lost; 0 share links ended; 0 people outside the company shut out.",
+            "2 entries of its Activity log known to be lost; 0 share links and 0 upload links ended; 0 people outside the company shut out.",
         );
     let told = restored(a).await?;
     let (action, says) = told.last().expect("an entry");

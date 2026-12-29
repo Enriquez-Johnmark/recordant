@@ -33,6 +33,8 @@ export type Found = {
     /** Who has or had the client portal (W12.2). */
     outside: { id: string; name: string; email: string }[];
     share_links: { document: string; title: string; for_whom: string }[];
+    /** By whom one is for, or what it asks for (W12.3). */
+    upload_links: { id: string; for_whom: string | null; needed: string | null }[];
     entries: FoundEntry[];
     more_documents: boolean;
     more_facts: boolean;
@@ -58,6 +60,7 @@ export function foundLine(found: Found, projects: { one: string; many: string })
         { count: found.holds.length, one: 'legal hold', many: 'legal holds' },
         { count: found.kept_longer.length, one: 'Document kept longer', many: 'Documents kept longer' },
         { count: found.share_links.length, one: 'share link', many: 'share links' },
+        { count: found.upload_links.length, one: 'upload link', many: 'upload links' },
         { count: found.entries.length, one: 'log entry', many: 'log entries' },
     ].filter(({ count }) => count > 0).map(({ count, one, many }) => plural(count, one, many));
     const last = parts.pop();

@@ -893,6 +893,37 @@ pub mod fixtures {
         Ok(id)
     }
 
+    /// An upload link (W12.3), as if `by` had made it an hour ago for 5 files
+    /// of 50 MB and 7 more days. It opens at `/send/` and its id twice.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn upload_link(company: Ulid, for_whom: &str, by: i64) -> laravel::Result<Ulid> {
+        let id = str::ulid();
+        db::query!(
+            "INSERT INTO upload_links (company_id, id, user_id, for_whom, needed, token_hash, most_files, most_bytes, created_at, expires_at)
+             VALUES ({company}, {id}, {by}, {for_whom}, 'Bank statements for October',
+                     encode(sha256(convert_to({id} || {id}, 'UTF8')), 'hex'), 5, 52428800,
+                     now() - interval '1 hour', now() + interval '7 days')"
+        )
+        .insert()
+        .await?;
+        Ok(id)
+    }
+
+    /// Let a company's people make upload links (W12.3), or stop them.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn receiving(company: Ulid, on: bool) -> laravel::Result<()> {
+        db::query!("UPDATE companies SET upload_links = {on} WHERE id = {company}")
+            .update()
+            .await?;
+        Ok(())
+    }
+
     /// `user` as someone outside `company` with its client portal (W12.2),
     /// as if its admin `by` had invited them and they had accepted.
     ///

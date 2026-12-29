@@ -46,6 +46,10 @@ share_links           Links that gave a Version to someone outside the company,
                       in whose name, for whom while they worked, and how
                       often they were opened. The links themselves are not
                       kept, so none can be used from here.
+upload_links          Links through which someone outside the company sent
+                      files: in whose name, for whom, how much they took, and
+                      when they were used and ended. The links themselves are
+                      not kept.
 saved_filters         Those shared with the company. A person's own are
                       theirs alone and are not here.
 contacts, contact_people, projects
@@ -73,8 +77,9 @@ versions              Every Version: its state, labels, file name, SHA-256,
                       channel and sent_from say how it arrived: from a
                       "person", and with which browser; made from a
                       "template"; in an "import"; by a "connection", and its
-                      name; or in the client "portal", and by whom in
-                      outside_people. A file that was split off a scan is a
+                      name; in the client "portal", and by whom in
+                      outside_people; or through an upload "link", and which
+                      in upload_links. A file that was split off a scan is a
                       copy of the pages of it in scan_pages; scan_sha256 is of
                       the scan, and scan_id its Document while it is kept.
 approvals, approval_steps

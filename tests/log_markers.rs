@@ -611,6 +611,18 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             for_whom: NAME,
         },
         Event::ShareLinksEnded { links: 1 },
+        // What an upload link asks for (W12.3).
+        Event::UploadLinkMade {
+            link: document,
+            needed: DETAIL,
+            days: 7,
+            files: 5,
+            megabytes: 50,
+        },
+        Event::UploadLinkUsed { link: document },
+        Event::UploadLinkEnded { link: document },
+        Event::UploadLinksEnded { links: 1 },
+        Event::UploadLinksChanged { on: true },
         Event::SharingChanged {
             old: "nobody",
             new: "manage",

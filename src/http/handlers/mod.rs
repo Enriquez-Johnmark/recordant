@@ -53,6 +53,7 @@ pub mod support_access;
 pub mod switching;
 pub mod templates;
 pub mod trash;
+pub mod upload_links;
 pub mod uploads;
 pub mod usage;
 pub mod verification;

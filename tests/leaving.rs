@@ -421,6 +421,8 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
         "share_link_openings",
         "share_links",
         "shared_files",
+        // The same of links through which someone sends (W12.3).
+        "upload_links",
         // Nothing more is made from a template, and what was asked for goes
         // with its upload (W14.10).
         "upload_templates",
@@ -477,11 +479,12 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
         "SELECT count(*) FROM pg_trigger
          WHERE tgfoid = 'refuse_while_leaving'::regproc AND tgtype = 6 AND tgenabled = 'O'
            AND tgrelid IN ('imports'::regclass, 'import_files'::regclass, 'connections'::regclass, 'webhooks'::regclass,
-                           'share_links'::regclass, 'share_link_openings'::regclass)"
+                           'share_links'::regclass, 'share_link_openings'::regclass,
+                           'upload_links'::regclass)"
     )
     .scalar()
     .await?;
-    assert_eq!(not_started, Some(6));
+    assert_eq!(not_started, Some(7));
     // Deleting was tried. Adding and changing are refused by the same trigger:
     // 4, 8 and 16 stand for a row added, deleted and changed.
     let whole: Option<String> = db::query!(
@@ -532,6 +535,13 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
     })
     .await;
     read_only(&sharing.expect_err("read-only"));
+    let receiving = tenancy::within(a, async |tx| {
+        db::query!(tx, "UPDATE companies SET upload_links = true")
+            .update()
+            .await
+    })
+    .await;
+    read_only(&receiving.expect_err("read-only"));
     let id = str::ulid();
     let upload = tenancy::within(a, async |tx| {
         db::query!(
@@ -833,6 +843,7 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
     let connection = fixtures::connection(a, maria, "read").await?;
     fixtures::webhook(a, connection).await?;
     let shared = fixtures::share_link(a, version, "Atty. Reyes", maria).await?;
+    fixtures::upload_link(a, "Ana Reyes", maria).await?;
     let client = fixtures::user("Nina Uy", "nina@client.test").await?;
     let client = fixtures::outside(a, &client, maria).await?;
     fixtures::open_outside(a, office.contracts, client, (true, maria)).await?;

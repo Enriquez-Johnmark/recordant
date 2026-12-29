@@ -246,6 +246,9 @@ async fn facts(
                 CASE WHEN v.channel = 'portal'
                          THEN (SELECT w.name || ' (' || w.email || ')' FROM outside_people w
                                WHERE w.company_id = v.company_id AND w.id = v.sent_from)
+                         WHEN v.channel = 'link'
+                         THEN coalesce((SELECT k.for_whom FROM upload_links k
+                                        WHERE k.company_id = v.company_id AND k.id = v.sent_from), 'someone')
                          ELSE v.sent_from END AS sent_from, sp.pages AS of_scan, sp.scan_sha256,
                 to_char(v.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS added_at,
                 file_is_sound(v.company_id, v.id) AS sound,

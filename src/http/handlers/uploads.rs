@@ -37,7 +37,7 @@ use crate::models::User;
 use crate::portal::Visit;
 use crate::quarantine::{self, Decision};
 use crate::storage::{Folder, PART_URL_LIFETIME, Storage, s3_error};
-use crate::{contacts, imports, projects, reentry, requests, tenancy};
+use crate::{contacts, imports, projects, reentry, requests, tenancy, upload_links};
 
 /// How many uploads one person may have begun and not finished (D-191), so
 /// that nobody fills storage with parts.
@@ -186,6 +186,12 @@ impl Upload {
     pub(super) fn is_from_outside(&self, person: Ulid) -> bool {
         self.channel.as_deref() == Some(Channel::Portal.name())
             && self.sent_from.as_deref() == Some(person.to_string().as_str())
+    }
+
+    /// Whether it is sent through the upload link `link` (W12.3).
+    pub(super) fn is_through(&self, link: Ulid) -> bool {
+        self.channel.as_deref() == Some(Channel::Link.name())
+            && self.sent_from.as_deref() == Some(link.to_string().as_str())
     }
 
     /// How it arrived (W3.7).
@@ -463,6 +469,53 @@ pub(super) async fn begin_answer(
     open(visit.company, asked_by, storage, form, goes).await
 }
 
+/// A file as someone without an account sends it (W12.3).
+#[laravel::input]
+#[validate(anyone)]
+pub struct GuestUpload {
+    #[validate(required, max_length(255))]
+    filename: String,
+    #[validate(required, max_length(127))]
+    mime_type: String,
+    #[validate(min_value(1))]
+    size: i64,
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct GuestParts {
+    parts: Vec<i32>,
+}
+
+/// Begin a file that someone sends through `link` with the browser whose
+/// number is `browser`, in the name of whoever made the link (W12.3).
+pub(super) async fn begin_through(
+    link: &upload_links::Opened,
+    browser: &str,
+    storage: &Storage,
+    form: GuestUpload,
+) -> laravel::Result<Json<Value>> {
+    if form.size > link.most_bytes {
+        invalid!(size => format!("This file is too large. A file can be up to {} MB.", link.most_bytes / 1_048_576));
+    }
+    let form = StartUpload {
+        filename: form.filename,
+        mime_type: form.mime_type,
+        size: form.size,
+    };
+    let goes = For::Link(link, browser);
+    open(link.company, link.maker, storage, &form, goes).await
+}
+
+/// Where the parts go that `form` asks for.
+pub(super) async fn addresses_through(
+    storage: &Storage,
+    upload: &Upload,
+    form: GuestParts,
+) -> laravel::Result<Json<Value>> {
+    addresses(storage, upload, &SignParts { parts: form.parts }).await
+}
+
 /// What an upload is for.
 enum For<'a> {
     Inbox,
@@ -475,6 +528,9 @@ enum For<'a> {
     /// What someone outside the company was asked for, and who they are
     /// (W12.2): it is sent in the name of whoever asked.
     Request(Ulid, Ulid),
+    /// The Inbox of whoever made this upload link, from the browser with this
+    /// number (W12.3).
+    Link(&'a upload_links::Opened, &'a str),
 }
 
 async fn open(
@@ -496,7 +552,7 @@ async fn open(
             tx,
             "SELECT count(*) FROM uploads
              WHERE user_id = {user} AND status = 'uploading' AND document_id IS NULL
-               AND channel IS DISTINCT FROM 'portal'
+               AND coalesce(channel, '') NOT IN ('portal', 'link')
                AND created_at > now() - interval '7 days'"
         )
         .scalar()
@@ -525,13 +581,17 @@ async fn open(
     let capture = match goes {
         For::Import(_) => Capture::now(Channel::Import),
         For::Request(_, person) => Capture::outside(person),
+        For::Link(link, _) => Capture::through(link.id),
         For::Inbox | For::Document(_) | For::Place(_) => Capture::now(Channel::Person),
     };
     let document = match goes {
         For::Document(document) => Some(document),
-        For::Inbox | For::Place(_) | For::Import(_) | For::Request(..) => None,
+        For::Inbox | For::Place(_) | For::Import(_) | For::Request(..) | For::Link(..) => None,
     };
     tenancy::within(company, async |tx| {
+        if let For::Link(link, browser) = goes {
+            link.take(tx, browser).await?;
+        }
         db::query!(
             tx,
             "INSERT INTO uploads (company_id, id, user_id, filename, mime_type, size_bytes, part_size, storage_key, s3_upload_id, for_document_id, channel, sent_from)
@@ -545,7 +605,7 @@ async fn open(
             For::Request(request, person) => {
                 requests::keep_from_outside(tx, person, request, id).await
             }
-            For::Inbox | For::Document(_) => Ok(()),
+            For::Inbox | For::Document(_) | For::Link(..) => Ok(()),
         }
     })
     .await?;

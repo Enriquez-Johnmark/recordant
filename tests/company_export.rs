@@ -663,6 +663,8 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ("outside_people", &["token_hash"]),
     ("share_links", &["token_hash", "password_hash", "words"]),
     ("share_link_openings", &["*"]),
+    // What opens an upload link, and the browser that took it (W12.3).
+    ("upload_links", &["token_hash", "taken_by", "words"]),
     // Where a connection's software listens, the secret both have, and what
     // waits to be told (W15.2); the Activity log says who chose what.
     ("webhooks", &["*"]),

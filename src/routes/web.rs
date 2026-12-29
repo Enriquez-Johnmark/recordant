@@ -8,8 +8,8 @@ use crate::http::handlers::{
     documents, facts, folders, holds, home, imports, inbox, invitations, language, line_items,
     link_types, links, merges, notifications, packs, passkeys, passwords, people, personal_data,
     portal, projects, reentry, relations, reports, requests, retention, roles, saved_filters, scan,
-    scanning, search, shared, single_sign_on, support_access, switching, templates, trash, uploads,
-    usage, verification, versions,
+    scanning, search, shared, single_sign_on, support_access, switching, templates, trash,
+    upload_links, uploads, usage, verification, versions,
 };
 use crate::http::middleware::{
     as_support, end_long_sessions, read_only_while_leaving, refuse_other_companies_tabs,
@@ -62,6 +62,39 @@ pub fn routes(route: &mut Router) {
     route
         .get("/shared/{token}/pages/{page}", shared::show_page)
         .middleware(Throttle::per_minute(120).bucket("share-link-page"));
+
+    // An upload link (W12.3, D-254), for whoever has it: a file takes a few
+    // requests, and one for each hundred of its parts.
+    route
+        .get("/send/{token}", upload_links::show)
+        .middleware(Throttle::per_minute(30).bucket("upload-link"));
+    route
+        .post("/send/{token}/files", upload_links::send)
+        .middleware(Throttle::per_minute(30).bucket("upload-link-file"));
+    route
+        .post("/send/{token}/finish", upload_links::finish)
+        .middleware(Throttle::per_minute(10).bucket("upload-link-finish"));
+    route
+        .get(
+            "/send/{token}/uploads/{upload}",
+            upload_links::upload_status,
+        )
+        .middleware(Throttle::per_minute(120).bucket("upload-link-parts"));
+    route
+        .post(
+            "/send/{token}/uploads/{upload}/parts",
+            upload_links::sign_parts,
+        )
+        .middleware(Throttle::per_minute(120).bucket("upload-link-parts"));
+    route
+        .post(
+            "/send/{token}/uploads/{upload}/complete",
+            upload_links::complete,
+        )
+        .middleware(Throttle::per_minute(120).bucket("upload-link-parts"));
+    route
+        .delete("/send/{token}/uploads/{upload}", upload_links::abort)
+        .middleware(Throttle::per_minute(120).bucket("upload-link-parts"));
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", auth::show_login);
@@ -221,6 +254,10 @@ pub fn routes(route: &mut Router) {
                     route.get("/scanning/separator-sheet", scanning::separator_sheet);
                     route.get("/scan/for", scan::whose);
                     route.get("/inbox", inbox::show);
+                    // Links through which someone outside sends files (W12.3).
+                    route.get("/upload-links", upload_links::index);
+                    route.post("/upload-links", upload_links::store);
+                    route.delete("/upload-links/{upload_link}", upload_links::end);
                     route.post("/inbox/{document}/file", inbox::file);
                     route.post("/inbox/{document}/use-existing", inbox::use_existing);
                     route.post("/inbox/{document}/take-out", inbox::take_out);
@@ -638,6 +675,10 @@ pub fn routes(route: &mut Router) {
                     route.post(
                         "/company-settings/sharing",
                         company_settings::update_sharing,
+                    );
+                    route.post(
+                        "/company-settings/upload-links",
+                        company_settings::update_upload_links,
                     );
                     route.post(
                         "/company-settings/fingerprints",

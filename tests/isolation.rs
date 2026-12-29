@@ -259,6 +259,50 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     (
         "GET",
+        "/send/{token}",
+        Sweep::NoCompanyData(
+            "an upload link: the token names one of one company (tests/upload_links.rs)",
+        ),
+        None,
+    ),
+    (
+        "POST",
+        "/send/{token}/files",
+        Sweep::NoCompanyData("begins a file through an upload link (tests/upload_links.rs)"),
+        None,
+    ),
+    (
+        "POST",
+        "/send/{token}/finish",
+        Sweep::NoCompanyData("ends the upload link of its token (tests/upload_links.rs)"),
+        None,
+    ),
+    (
+        "GET",
+        "/send/{token}/uploads/{upload}",
+        Sweep::NoCompanyData("a file that came through that link alone (tests/upload_links.rs)"),
+        None,
+    ),
+    (
+        "POST",
+        "/send/{token}/uploads/{upload}/parts",
+        Sweep::NoCompanyData("a file that came through that link alone (tests/upload_links.rs)"),
+        None,
+    ),
+    (
+        "POST",
+        "/send/{token}/uploads/{upload}/complete",
+        Sweep::NoCompanyData("a file that came through that link alone (tests/upload_links.rs)"),
+        None,
+    ),
+    (
+        "DELETE",
+        "/send/{token}/uploads/{upload}",
+        Sweep::NoCompanyData("a file that came through that link alone (tests/upload_links.rs)"),
+        None,
+    ),
+    (
+        "GET",
         "/health",
         Sweep::NoCompanyData("a yes or no for the outside monitor (tests/servers.rs)"),
         None,
@@ -402,6 +446,21 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         None,
     ),
     ("GET", "/inbox", Sweep::OnlyOwn, Some(Ability::Use)),
+    ("GET", "/upload-links", Sweep::OnlyOwn, Some(Ability::Use)),
+    (
+        "POST",
+        "/upload-links",
+        Sweep::NoCompanyData(
+            "makes a link in the signed-in company; takes no id (tests/upload_links.rs)",
+        ),
+        Some(Ability::Use),
+    ),
+    (
+        "DELETE",
+        "/upload-links/{upload_link}",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
     (
         "GET",
         "/scanning",
@@ -482,6 +541,14 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         "/company-settings/sharing",
         Sweep::NoCompanyData(
             "who may share the signed-in company's Documents outside; takes no id (tests/sharing.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/company-settings/upload-links",
+        Sweep::NoCompanyData(
+            "whether the signed-in company's people make upload links; takes no id (tests/upload_links.rs)",
         ),
         Some(Ability::Admin),
     ),
@@ -2725,7 +2792,11 @@ async fn call_as(
             let link = json!({ "version": 1, "for_whom": "Anyone", "days": 7, "download": true });
             post_json(app, person, session, uri, link).await
         }
-        ("POST", "/company-settings/fingerprints") => {
+        ("POST", "/upload-links") => {
+            let link = json!({ "for_whom": "Anyone", "needed": "Anything", "files": 5, "megabytes": 10, "days": 7 });
+            post_json(app, person, session, uri, link).await
+        }
+        ("POST", "/company-settings/fingerprints" | "/company-settings/upload-links") => {
             post_json(app, person, session, uri, json!({ "on": false })).await
         }
         ("POST", "/company-settings/sign-in") => {
@@ -2868,6 +2939,8 @@ const fn many_pages(side: &Side) -> usize {
 
 /// Where the person outside is among the ids of `invite_in_both`.
 const OUTSIDE: usize = 9;
+/// And the upload link.
+const UPLOAD_LINK: usize = 10;
 
 /// One open invitation in each company (W1.4), to the same address, so only
 /// the company filter tells them apart, something in each Trash, and a role
@@ -2979,6 +3052,12 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
         let nestor = fixtures::outside(company, &client, admin).await?;
         fixtures::open_outside(company, side.folders[1], nestor, (true, admin)).await?;
         side_ids.insert(OUTSIDE, nestor);
+        // A link through which someone sends files (W12.3).
+        fixtures::receiving(company, true).await?;
+        side_ids.insert(
+            UPLOAD_LINK,
+            fixtures::upload_link(company, "Atty. Reyes", admin).await?,
+        );
         ids.push(side_ids);
     }
     let b = ids.pop().expect("B's ids");
@@ -3053,6 +3132,7 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         "/scan/for" => format!("\"company_name\":\"{}\"", pair.a.name),
         "/connections" => a_ids[7].to_string(),
         "/inbox" => pair.a.ready_upload.to_string(),
+        "/upload-links" => a_ids[UPLOAD_LINK].to_string(),
         // The People page lists A's open invitation (the last id).
         "/people/outside" => a_ids[OUTSIDE].to_string(),
         "/people" => a_ids.last().expect("A's invitation").to_string(),
@@ -3146,6 +3226,7 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
                 (SELECT json_agg(p ORDER BY p.pack_id) FROM company_packs p WHERE p.company_id = {company}),
                 (SELECT json_agg(k ORDER BY k.id) FROM share_links k WHERE k.company_id = {company}),
                 (SELECT json_agg(o ORDER BY o.link_id, o.visitor, o.bucket) FROM share_link_openings o WHERE o.company_id = {company}),
+                (SELECT json_agg(k ORDER BY k.id) FROM upload_links k WHERE k.company_id = {company}),
                 (SELECT json_agg(o ORDER BY o.id) FROM outside_people o WHERE o.company_id = {company}),
                 (SELECT json_agg(o ORDER BY o.folder_id, o.person_id) FROM outside_folders o WHERE o.company_id = {company}),
                 (SELECT json_agg(m ORDER BY m.fact_id) FROM fact_meanings m WHERE m.company_id = {company}),

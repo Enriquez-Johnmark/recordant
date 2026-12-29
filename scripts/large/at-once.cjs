@@ -639,6 +639,22 @@ async function session(browser, email) {
       answers.push(...made, ...ended);
       return [answers, { 'never more than there may be, and each ended once': kept }];
     },
+    async 'one upload link begun in three browsers while it is ended'() {
+      const answers = [];
+      let once = true, few = true;
+      for (let round = 0; round < 6; round++) {
+        const [token, link] = [some().repeat(7), id('XZ', round + 1, 0)];
+        ask(`DELETE FROM cache; SET app.company_id = '${company}'; INSERT INTO upload_links (company_id, id, user_id, for_whom, needed, token_hash, most_files, most_bytes, expires_at)
+          VALUES ('${company}', '${link}', ${people[0]}, 'Race', 'Anything', encode(sha256('${token}'), 'hex'), 2, 1048576, now() + interval '1 day')`);
+        await Promise.all([0, 1, 2].map((n) => at[n]('GET', `/send/${token}`)));
+        const begin = (send, n) => send('POST', `/send/${token}/files`, { filename: `race-${n}.pdf`, mime_type: 'application/pdf', size: 9 });
+        answers.push(...await Promise.all([nine(begin), round % 2 ? at[0]('DELETE', `/upload-links/${link}`) : []].flat()).then((all) => all.flat()));
+        once &&= logged('upload.link_used', link) <= 1;
+        const sent = count(`uploads WHERE channel = 'link' AND sent_from = '${link}'`);
+        few &&= sent <= 2 && (round % 2 === 1 || sent === 2);
+      }
+      return [answers, { 'one browser takes it, once': once, 'it takes no more files than it says': few }];
+    },
     async 'someone outside shut out while a Folder is opened to them'() {
       const answers = [];
       let once = true, nothing = true;

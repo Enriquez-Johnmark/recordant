@@ -65,6 +65,9 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("document.details_changed", Kind::Documents),
     ("document.moved", Kind::Documents),
     ("upload.cleared", Kind::Documents),
+    ("upload.link_made", Kind::Documents),
+    ("upload.link_used", Kind::Documents),
+    ("upload.link_ended", Kind::Documents),
     ("document.put_aside", Kind::Documents),
     ("document.split", Kind::Documents),
     ("document.put_back", Kind::Documents),
@@ -216,6 +219,8 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("company.idle_time_changed", Kind::Setup),
     ("company.sharing_changed", Kind::Setup),
     ("company.share_links_ended", Kind::Setup),
+    ("company.upload_links_changed", Kind::Setup),
+    ("company.upload_links_ended", Kind::Setup),
     ("company.sign_in_changed", Kind::Setup),
     ("company.passwords_allowed", Kind::Setup),
     ("company.restored_from_backup", Kind::Setup),
@@ -328,6 +333,9 @@ pub struct Names {
     pub projects: Word,
 }
 
+/// Someone outside the company whose name is not kept any more.
+const NOT_KNOWN: &str = "someone outside the company";
+
 impl Names {
     fn folder(&self, value: &Value) -> Option<&str> {
         let id = value.as_str()?.parse::<Ulid>().ok()?;
@@ -350,7 +358,7 @@ impl Names {
             .and_then(|id| id.parse::<Ulid>().ok())
             .and_then(|id| self.outside.get(&id))
             .map_or_else(
-                || "someone outside the company".to_owned(),
+                || NOT_KNOWN.to_owned(),
                 |name| Who::Outside(name.clone()).words(),
             )
     }
@@ -461,7 +469,16 @@ pub fn tell(entry: &Telling<'_>, names: &Names) -> Told {
         });
     }
     Told {
-        who: said.by_someone.then(|| entry.by.words()),
+        who: said
+            .by_someone
+            .then(|| match (entry.by, &values["link_id"]) {
+                // Whoever has an upload link has no account (W12.3, D-254).
+                (Who::System, link) if !link.is_null() => match names.outside(link).as_str() {
+                    NOT_KNOWN => "Someone outside the company".to_owned(),
+                    name => name.to_owned(),
+                },
+                (by, _) => by.words(),
+            }),
         did: said.did,
         notes: said.notes,
         changes: said.changes,
@@ -556,6 +573,33 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
             text(&values["filename"]).unwrap_or("a file"),
             not_checked(values)
         )),
+        "upload.link_made" => {
+            let count = |value: &Value| value.as_i64().unwrap_or_default();
+            let (files, days) = (count(&values["files"]), count(&values["days"]));
+            let mut said = Said::did(format!(
+                "made a link through which {} can send files",
+                names.outside(&values["link_id"])
+            ));
+            said.notes
+                .extend(text(&values["needed"]).map(|needed| format!("Asked for: {needed}")));
+            if files > 0 {
+                said.notes.push(format!(
+                    "Up to {files} {} of {} MB, for {days} {}",
+                    if files == 1 { "file" } else { "files" },
+                    count(&values["megabytes"]),
+                    if days == 1 { "day" } else { "days" },
+                ));
+            }
+            said
+        }
+        "upload.link_used" => Said::did("began to send files through an upload link"),
+        "upload.link_ended" => Said::did(match entry.by {
+            Who::System => "was done sending files, which ended the upload link".to_owned(),
+            _ => format!(
+                "ended the upload link for {}",
+                names.outside(&values["link_id"])
+            ),
+        }),
         "upload.accepted" => Said::did(format!(
             "accepted {}, though {}",
             text(&values["filename"]).unwrap_or("a file"),
@@ -1087,6 +1131,22 @@ fn of_setup(entry: &Telling<'_>, names: &Names) -> Said {
                 "changed who may share Documents outside the company",
                 between("Who may share", by(old), by(new)),
             )
+        }
+        "company.upload_links_changed" => Said::did(if values["on"] == true {
+            "let people make links through which someone outside sends files"
+        } else {
+            "stopped upload links for the whole company"
+        }),
+        "company.upload_links_ended" => {
+            let links = values["links"].as_u64().unwrap_or_default();
+            Said::did(if links == 1 {
+                "ended the one upload link, because the records were restored from a backup"
+                    .to_owned()
+            } else {
+                format!(
+                    "ended all {links} upload links, because the records were restored from a backup"
+                )
+            })
         }
         "company.share_links_ended" => {
             let links = values["links"].as_u64().unwrap_or_default();

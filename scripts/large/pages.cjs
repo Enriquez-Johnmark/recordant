@@ -151,6 +151,8 @@ const readers = {
     [`/shared/${link}`, '"state":"open"'],
     // 200 people outside, and the Access tab of a Folder opened to all (W12.2).
     ['/people/outside', '"name":"Outside 200"'],
+    ['/upload-links', '"for_whom":"Client 1"'],
+    [`/send/${'1'.padStart(40, '0')}`, '"state":"open"'],
     // 200 disposals of 100 each, the one that waits and one that is done (W11.3).
     ['/disposals', '"documents":100'],
     [`/disposals/${id('DP', 201, 0)}`, '"title":'],

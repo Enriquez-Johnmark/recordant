@@ -429,6 +429,12 @@ The client portal check (W12.2) has an admin invite a client, open the lease Fol
 scripts/browser-flows.sh portal
 ```
 
+The upload links check (W12.3) has an admin turn them on and make one for a client, who opens it without an account and sends three files; one that is too large is refused. In another browser the link opens nothing. The client is done, and it is used up for them too. The files wait in the admin's Inbox with the client's name, and the Activity page says who sent them; a second link is ended:
+
+```bash
+scripts/browser-flows.sh upload-links
+```
+
 The support access check (W9.1) has our staff ask to be let in, and an admin let them into one Folder. Our staff find that Folder, the search, the Contacts and the Projects, and nothing to change; the Activity log says what they opened; and an admin ends it while they are in. Then an emergency, which a second one of our staff approves:
 
 ```bash
@@ -643,6 +649,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/webhooks.rs`, `src/console/webhooks.rs` | What a connection's software is told of (W15.2, D-241): written with each change, sent every minute, signed, to an address of the internet |
 | `src/sharing.rs`, `src/http/handlers/shared.rs` | Share links (W12.1, D-248): one Official Version for someone without an account, to look at or to download, until a day, with a password if the maker wants one; off until a company's admin says who may make them |
 | `src/portal.rs`, `src/http/handlers/portal.rs` | The client portal (W12.2, D-250): people outside a company, whom an admin invites, see the Official Versions in the Folders opened to them and send what they are asked for, which is checked and waits in the Inbox of whoever asked |
+| `src/upload_links.rs`, `src/http/handlers/upload_links.rs` | Guest upload links (W12.3, D-254): someone without an account sends files to whoever made the link, once, up to a number and a size; off until a company's admin turns them on |
 | `src/connections.rs`, `src/http/handlers/connections.rs`, `src/routes/api.rs`, `src/http/handlers/api/`, `docs/api/openapi.json` | The public API (W15.1, D-240): the keys other software has in a company, in the name of whoever made them, its routes under `/api/v1`, and its description, which is served at `/api/v1/openapi.json` and as a page at `/api-reference` |
 | `src/retention.rs`, `src/http/handlers/retention.rs` | Retention (W11.1, D-236): how long the Documents of a type have to be kept, what is past it, and what is kept longer; it deletes nothing |
 | `resources/filipino/`, `resources/js/lib/language.ts`, `resources/js/lib/answers.ts`, `src/language.rs`, `scripts/filipino.mjs` | The pages in Filipino (W15.9, D-253): the lists of texts, what the build does with them, and the choice of the browser; off until `FILIPINO` is on |

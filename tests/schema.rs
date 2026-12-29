@@ -432,6 +432,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("unlockings", "INSERT"),
         // Where a file was sent never changes (W6.4, D-180).
         ("upload_attachments", "INSERT,SELECT"),
+        // Made, taken and ended through the columns below (W12.3, D-254).
+        ("upload_links", "SELECT"),
         // What a file is made of goes once it is made (W14.10, D-217).
         ("upload_templates", "DELETE,INSERT,SELECT"),
         ("uploads", rw),
@@ -543,6 +545,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge support_accesses: DELETE,SELECT".to_owned(),
         "recordant_purge unlockings: SELECT".to_owned(),
         "recordant_purge upload_attachments: DELETE,SELECT".to_owned(),
+        "recordant_purge upload_links: DELETE,SELECT".to_owned(),
         "recordant_purge upload_templates: DELETE,SELECT".to_owned(),
         "recordant_purge uploads: DELETE,SELECT".to_owned(),
         "recordant_purge version_findings: SELECT".to_owned(),
@@ -780,6 +783,25 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ]
     );
 
+    // An upload link is taken by one browser and ends; how much it takes never
+    // changes (W12.3, D-254).
+    let upload_link_columns = strings(
+        "SELECT grantee || ' ' || privilege_type || ': ' || string_agg(column_name, ',' ORDER BY column_name) AS v
+         FROM information_schema.column_privileges
+         WHERE table_name = 'upload_links' AND grantee LIKE 'recordant\\_%'
+           AND (privilege_type IN ('INSERT', 'UPDATE') OR grantee NOT IN ('recordant_app', 'recordant_purge'))
+         GROUP BY grantee, privilege_type ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(
+        upload_link_columns,
+        [
+            "recordant_app INSERT: company_id,created_at,expires_at,for_whom,id,most_bytes,most_files,needed,token_hash,user_id",
+            "recordant_app UPDATE: ended_at,ended_by,for_whom,needed,taken_at,taken_by",
+            "recordant_lookup SELECT: company_id,ended_at,expires_at,id,token_hash",
+        ]
+    );
+
     // Of someone outside, their address never changes, and what is open to
     // them is a Folder at a time (W12.2, D-250).
     let outside_columns = strings(
@@ -903,7 +925,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "share_links",
             "sign_in_organisation",
             "sign_in_provider",
-            "updated_at"
+            "updated_at",
+            "upload_links"
         ]
     );
 
@@ -1007,6 +1030,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "companies.sign_in_organisation: UPDATE",
             "companies.sign_in_provider: UPDATE",
             "companies.updated_at: UPDATE",
+            "companies.upload_links: UPDATE",
             "roles.abilities: INSERT,UPDATE",
             "roles.company_id: INSERT",
             "roles.id: INSERT",
@@ -1121,6 +1145,12 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "support_accesses.id: SELECT",
             "support_accesses.staff_id: SELECT",
             "support_accesses.state: SELECT",
+            // Which company an upload link is of (W12.3).
+            "upload_links.company_id: SELECT",
+            "upload_links.ended_at: SELECT",
+            "upload_links.expires_at: SELECT",
+            "upload_links.id: SELECT",
+            "upload_links.token_hash: SELECT",
             "users.id: SELECT",
             "users.is_staff: SELECT",
             "users.name: SELECT"
@@ -1468,6 +1498,9 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             // The same kind of check for a typed text (W2.6).
             "text_is_tidy(text,integer)",
             "type_detail_fits(text,text[],jsonb)",
+            // The same of an upload link (W12.3, D-254).
+            "upload_link_of_token(text)",
+            "upload_link_state(character varying)",
             "user_companies(bigint)",
             "user_company_ids(bigint)",
             // What each requires of a session (W15.8).

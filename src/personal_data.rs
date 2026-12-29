@@ -37,7 +37,7 @@ use crate::search::{self, Postgres};
 use crate::trash::{self, Again, Category};
 use crate::{
     comments, contacts, csv, exports, facts, portal, projects, requests, retention, sharing,
-    tenancy,
+    tenancy, upload_links,
 };
 
 /// The most ways to write one person that a report looks for.
@@ -138,6 +138,8 @@ pub struct Found {
     pub kept_longer: Vec<retention::Naming>,
     /// Whom a share link is for (W12.1, D-248).
     pub share_links: Vec<sharing::Naming>,
+    /// Whom an upload link is for, or what it asks for (W12.3, D-254).
+    pub upload_links: Vec<upload_links::Naming>,
     pub entries: Vec<Told>,
     /// There are more Documents, Facts, comments or entries than a report
     /// holds.
@@ -217,6 +219,7 @@ async fn found(
         holds: holds::naming(tx, &naming).await?,
         kept_longer: access::kept_longer_naming(tx, reader.user, &naming, most).await?,
         share_links: access::share_links_naming(tx, reader.user, &naming, most).await?,
+        upload_links: upload_links::naming(tx, &naming, most).await?,
         entries,
         more_entries,
     })
@@ -453,6 +456,13 @@ fn written(found: Found, project: &str) -> String {
             String::new(),
             format!("For {}", one.for_whom),
         );
+    }
+    for one in found.upload_links {
+        let name = one.for_whom.unwrap_or_default();
+        let asked = one
+            .needed
+            .map_or(String::new(), |needed| format!("Asked for: {needed}"));
+        add("Upload link", name, String::new(), asked);
     }
     for one in found.trash {
         let details = one

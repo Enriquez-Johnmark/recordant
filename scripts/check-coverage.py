@@ -120,6 +120,8 @@ CRITICAL = {
     "src/sharing.rs": 95.0,
     "src/http/handlers/shared.rs": 95.0,
     "src/portal.rs": 95.0,
+    "src/upload_links.rs": 95.0,
+    "src/http/handlers/upload_links.rs": 95.0,
     "src/session_store.rs": 95.0,
     "src/http/middleware/session_read.rs": 95.0,
     "src/http/handlers/portal.rs": 95.0,

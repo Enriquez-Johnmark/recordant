@@ -138,6 +138,7 @@ async fn admins_see_the_record_our_staff_keep(app: Application) -> laravel::Resu
                 "idle_minutes": 60,
                 "fingerprint_emails": true,
                 "share_links": "nobody",
+                "upload_links": false,
                 "sign_in_provider": null,
                 "sign_in_organisation": null,
             }),

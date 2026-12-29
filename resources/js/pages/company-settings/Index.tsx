@@ -1,6 +1,7 @@
 // The Company settings page (W7.1, D-165): how long people may be idle before
 // they are signed out (W1.7), what everyone must sign in with (W15.8), who may
-// share Documents with people outside (W12.1), the weekly email with the Activity log's fingerprint (W11.6), and the company's
+// share Documents with people outside (W12.1), whether people outside can send
+// files through a link (W12.3), the weekly email with the Activity log's fingerprint (W11.6), and the company's
 // record, which our staff change. Saving asks for the password again when it
 // was not typed in the last 10 minutes (W1.9).
 import { Head, useForm } from '@inertiajs/react';
@@ -25,6 +26,7 @@ type Settings = {
     idle_minutes: number;
     fingerprint_emails: boolean;
     share_links: By;
+    upload_links: boolean;
     sign_in_provider: Provider | null;
     sign_in_organisation: string | null;
 };
@@ -79,6 +81,8 @@ export default function Index({ settings, idle_choices, signed_in_with }: { sett
             <RequiredSignIn provider={settings.sign_in_provider} organisation={settings.sign_in_organisation} signedInWith={signed_in_with} />
 
             <SharingOutside by={settings.share_links} />
+
+            <Receiving on={settings.upload_links} />
 
             <Fingerprints on={settings.fingerprint_emails} />
 
@@ -135,6 +139,33 @@ function SharingOutside({ by }: { by: By }) {
                 <p className="mt-3 max-w-prose text-sm text-warn">Links made by someone who could not share any more open nothing from then on. They work again if you change this back.</p>
             )}
             {form.errors.by && <div className="mt-2"><FieldError message={form.errors.by} /></div>}
+            {reentry.dialog}
+        </section>
+    );
+}
+
+/** Whether people may make links through which someone outside sends files (W12.3, D-254). */
+function Receiving({ on }: { on: boolean }) {
+    const form = useForm({});
+    const reentry = useReentry();
+
+    function send() {
+        form.transform(() => ({ on: !on }));
+        form.post('/company-settings/upload-links', {
+            preserveScroll: true,
+            onError: (errors) => reentry.askIfNeeded(errors, send),
+        });
+    }
+
+    return (
+        <section aria-labelledby="receiving-title" className="mt-6 rounded-lg border bg-card p-5 sm:p-6">
+            <h2 id="receiving-title" className="text-base font-semibold">Files from outside the company</h2>
+            <p className="mt-1 max-w-prose text-sm text-muted-foreground">
+                {on
+                    ? 'Everyone who works here can make a link through which one person outside sends files, once, without an account. The files are checked and wait in the Inbox of whoever made the link. If you turn this off, links that are out take no file any more.'
+                    : 'Nobody can make a link through which someone outside sends files. If you turn this on, everyone who works here can, for one person at a time. The files are checked and wait in their Inbox.'}
+            </p>
+            <Button variant={on ? 'outline' : 'default'} className="mt-5" disabled={form.processing} onClick={send}>{on ? 'Turn upload links off' : 'Turn upload links on'}</Button>
             {reentry.dialog}
         </section>
     );

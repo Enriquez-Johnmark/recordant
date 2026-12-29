@@ -59,6 +59,8 @@ export type InboxItem = {
     sent_to: string | null;
     /** What someone outside the company sent it for (W12.2, D-250). */
     answers: { from: string; type_id: string | null; to: 'contact' | 'project'; record: string | null; name: string | null } | null;
+    /** Whom the upload link is for that it came through (W12.3). */
+    sent_through: string | null;
     /** The same file elsewhere, as far as the person may know of it. */
     same: SameFile[];
     /** Search will miss words of it (W9.4). */

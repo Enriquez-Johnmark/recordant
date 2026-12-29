@@ -35,6 +35,8 @@ type Props = {
     folders: FolderChoice[];
     suggested_folders: SuggestedFolders;
     link_types: LinkType[];
+    /** Whether the page of upload links has something for them (W12.3). */
+    upload_links: boolean;
 };
 
 const STATE: Record<InboxItem['status'], { label: string; variant: 'default' | 'secondary' | 'outline' | 'destructive' }> = {
@@ -45,11 +47,16 @@ const STATE: Record<InboxItem['status'], { label: string; variant: 'default' | '
     rejected: { label: 'Rejected', variant: 'destructive' },
 };
 
+function cameFrom({ answers, sent_through, uploader }: InboxItem) {
+    if (answers) return `Client portal · ${answers.from}`;
+    return sent_through ? `Upload link · ${sent_through}` : `Upload · ${uploader}`;
+}
+
 function extension(name: string) {
     return (name.split('.').pop() ?? '').slice(0, 4).toUpperCase();
 }
 
-export default function Inbox({ items, held, waiting, ready, aside, selected, chosen, document_types, folders, suggested_folders, link_types }: Props) {
+export default function Inbox({ items, held, waiting, ready, aside, selected, chosen, document_types, folders, suggested_folders, link_types, upload_links }: Props) {
     const { auth } = usePage<SharedProps>().props;
     const flash = usePage().flash as { toast?: string } | undefined;
     const current = items.find((item) => item.id === selected) ?? null;
@@ -94,6 +101,7 @@ export default function Inbox({ items, held, waiting, ready, aside, selected, ch
                             <a href="/scan" className="text-primary underline underline-offset-4 lg:hidden">Scan with this phone</a>
                             <Link href="/scanning" className="text-primary underline underline-offset-4">How to scan paper</Link>
                         </p>
+                        {upload_links && <p className="text-sm"><Link href="/upload-links" className="text-primary underline underline-offset-4">Upload links for people outside</Link></p>}
                         <p className="text-sm text-muted-foreground">{formatCount(ready)} to file{waiting > ready && `, ${formatCount(waiting - ready)} being checked`} · oldest first</p>
                     </header>
                     <div className="flex-1 overflow-y-auto">
@@ -118,7 +126,7 @@ export default function Inbox({ items, held, waiting, ready, aside, selected, ch
                                             <Badge variant={state.variant}>{state.label}</Badge>
                                         </div>
                                         <p className="text-xs text-muted-foreground">
-                                            {item.answers ? `Client portal · ${item.answers.from}` : `Upload · ${item.uploader}`} · {formatTime(item.created_at)} · {formatSize(item.size_bytes)}
+                                            {cameFrom(item)} · {formatTime(item.created_at)} · {formatSize(item.size_bytes)}
                                             {item.status === 'quarantined' && (item.slow ? ' · takes longer than usual' : ' · usually under a minute')}
                                         </p>
                                         {item.signature && <p className={cn('text-xs', signatureSaid(item.signature).careful ? 'text-warn' : 'text-muted-foreground')}>{signatureSaid(item.signature).line}</p>}

@@ -9,7 +9,7 @@ use laravel::prelude::*;
 use crate::abilities::{self, Ability};
 use crate::models::User;
 use crate::sharing::{self, By};
-use crate::{company_settings, reentry, single_sign_on};
+use crate::{company_settings, reentry, single_sign_on, upload_links};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -34,6 +34,12 @@ pub struct SigningIn {
 #[validate(authenticated)]
 pub struct Sharing {
     by: By,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct UploadLinks {
+    on: bool,
 }
 
 pub async fn show(user: Authenticated<User>, session: Session) -> laravel::Result<Page> {
@@ -93,6 +99,26 @@ pub async fn update_sharing(
     let said = match form.by {
         By::Nobody => "Saved. No share link opens anything any more.",
         By::Manage | By::Contribute => "Saved. It holds from now on.",
+    };
+    inertia::flash("status", said)?;
+    Ok(Redirect::to("/company-settings"))
+}
+
+/// Whether people may make links through which someone outside sends files
+/// (W12.3, D-254).
+pub async fn update_upload_links(
+    user: Authenticated<User>,
+    session: Session,
+    Valid(form): Valid<UploadLinks>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Admin).await?;
+    let reentered = reentry::require(&session)?;
+    upload_links::set(&reentered, access.company, user.id, form.on).await?;
+
+    let said = if form.on {
+        "Saved. People can make upload links from their Inbox."
+    } else {
+        "Saved. No upload link takes a file any more."
     };
     inertia::flash("status", said)?;
     Ok(Redirect::to("/company-settings"))

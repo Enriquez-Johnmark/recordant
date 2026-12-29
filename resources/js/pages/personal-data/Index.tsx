@@ -217,6 +217,9 @@ function Records({ found }: { found: Found }) {
             <Group title="Share links" show={found.share_links.length > 0}>
                 {found.share_links.map((one, index) => <Item key={index} href={`/documents/${one.document}`} name={one.title} details={[`For ${one.for_whom}`]} />)}
             </Group>
+            <Group title="Upload links" show={found.upload_links.length > 0}>
+                {found.upload_links.map((one) => <Item key={one.id} href="/upload-links" name={one.for_whom ?? 'An upload link'} details={one.needed ? [`Asked for: ${one.needed}`] : []} />)}
+            </Group>
             <Group title="Folder names" show={found.folders.length > 0}>
                 {found.folders.map((one) => <Item key={one.id} href={`/folders?folder=${one.id}`} name={one.path} details={[]} />)}
             </Group>

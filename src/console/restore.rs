@@ -20,7 +20,7 @@ use crate::ledger::Item;
 use crate::security::{self, Event};
 use crate::storage::Storage;
 use crate::trash::{self, Again};
-use crate::{activity, digests, leaving, ledger, personal_data, portal, sharing};
+use crate::{activity, digests, leaving, ledger, personal_data, portal, sharing, upload_links};
 
 /// Keep new permanent deletes in the ledger outside the database.
 #[command("ledger:copy")]
@@ -52,6 +52,8 @@ struct Finished {
     outside: u64,
     /// Share links that were ended.
     links: u64,
+    /// Upload links that were ended (W12.3).
+    upload_links: u64,
     deleted: usize,
     /// What is there and could not be deleted again.
     stays: Vec<String>,
@@ -103,10 +105,11 @@ pub async fn finish(
         match one(&storage, company, backup, reason, &leave).await {
             Ok(done) => {
                 console.line(format!(
-                    "{name} ({id}): {} deleted again; {} of its Activity log known to be lost; {} ended; {} outside the company shut out.",
+                    "{name} ({id}): {} deleted again; {} of its Activity log known to be lost; {} and {} ended; {} outside the company shut out.",
                     many(done.deleted, "item", "items"),
                     many(done.lost, "entry", "entries"),
                     many(done.links, "share link", "share links"),
+                    many(done.upload_links, "upload link", "upload links"),
                     many(done.outside, "person", "people"),
                 ));
                 left += usize::from(!done.stays.is_empty());
@@ -155,6 +158,7 @@ async fn one(
         return Ok(Finished {
             lost: 0,
             links: 0,
+            upload_links: 0,
             outside: 0,
             deleted: usize::from(deleted),
             stays: Vec::new(),
@@ -188,12 +192,15 @@ async fn one(
 
     // A link that was ended since the backup would open its Document again.
     let links = sharing::end_all(id, backup).await?;
+    // One that was used since would take files again (W12.3).
+    let upload_links = upload_links::end_all(id, backup).await?;
     // And someone outside whose access was ended would be let in again.
     let outside = portal::end_all(id, backup).await?;
 
     let mut done = Finished {
         lost,
         links,
+        upload_links,
         outside,
         deleted: 0,
         stays: Vec::new(),

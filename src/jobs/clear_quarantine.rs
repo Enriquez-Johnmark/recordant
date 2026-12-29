@@ -110,7 +110,7 @@ impl ClearQuarantine {
                         reason: NOBODY_DECIDED,
                     };
                     let by = portal::sender(tx, upload.id, upload.user_id).await?;
-                    activity::record(tx, company, Some(by), &event).await?;
+                    activity::record_sent(tx, company, by, &event).await?;
                 }
                 // Its row stays, as what the log's entries are about (D-092).
                 if upload.status != "uploading" {
