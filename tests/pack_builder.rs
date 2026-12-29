@@ -7,12 +7,15 @@
 use app::document_types::Kind;
 use app::models::User;
 use app::packs::Content;
-use app::packs::builder::{CHANGED, EMPTY, KIND_KEPT, NAME_TAKEN, PUBLISHED, SAME, TWICE, Written};
+use app::packs::builder::{
+    self, CHANGED, EMPTY, KIND_KEPT, NAME_TAKEN, PUBLISHED, SAME, TWICE, Written,
+};
 use app::testing::fixtures;
 use laravel::db;
 use laravel::str::Ulid;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use laravel::validation::InvalidInput;
 use serde_json::{Value, json};
 
 async fn sam() -> laravel::Result<User> {
@@ -434,6 +437,11 @@ async fn what_does_not_fit_is_said_where_it_is(app: Application) -> laravel::Res
     save(&app, &sam, pack, &taken)
         .await
         .assert_invalid_messages(&[("name", NAME_TAKEN)]);
+    // What else the database refuses is not said to be the name's fault: here
+    // someone who is not there.
+    let free = serde_json::from_value(json!({ "name": "Bakeries" }))?;
+    let error = builder::start(-1, &free).await.expect_err("nobody has it");
+    assert!(error.downcast_ref::<InvalidInput>().is_none(), "{error:#}");
     Ok(())
 }
 
