@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Scan paper · Recordant</title>
+        {% include "home-screen" %}
+        <meta property="csp-nonce" nonce="{{ csp_nonce() }}">
+        {{ vite_react_refresh() }}
+        {{ vite("resources/js/scan/main.tsx") }}
+    </head>
+    <body class="antialiased">
+        {# The phone keeps this page (W15.5): never write a name in it. #}
+        <div id="scan"></div>
+    </body>
+</html>

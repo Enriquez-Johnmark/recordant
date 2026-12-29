@@ -5,6 +5,8 @@ import { createRoot } from 'react-dom/client';
 import { stopAskingWhenLeft } from '@/lib/asking';
 import { companyHeaders, drawnForPage } from '@/lib/company';
 import { askBeforeStopping, importBelongsTo } from '@/lib/imports';
+import { sendScans } from '@/lib/scan-sending';
+import { scansSeenBy } from '@/lib/scans';
 import { askBeforeLeaving, uploadsBelongTo } from '@/lib/uploads';
 
 const pages = import.meta.glob<{ default: ComponentType }>('./pages/**/*.tsx');
@@ -12,9 +14,13 @@ const pages = import.meta.glob<{ default: ComponentType }>('./pages/**/*.tsx');
 // The uploads of whoever is signed in go on from page to page (W3.2).
 function show(page: Parameters<typeof drawnForPage>[0]): void {
     drawnForPage(page);
-    const user = (page.props as { auth?: { user?: { id: number } | null } } | undefined)?.auth?.user?.id ?? null;
+    const auth = (page.props as { auth?: { user?: { id: number } | null; company?: { id: string; name: string } | null } } | undefined)?.auth;
+    const user = auth?.user?.id ?? null;
     uploadsBelongTo(user);
     importBelongsTo(user);
+    // What was scanned on this phone without a connection goes now (W15.5).
+    scansSeenBy(user);
+    if (user !== null && auth?.company) sendScans({ user, company: auth.company.id, company_name: auth.company.name }, '/inbox').catch(() => {});
 }
 
 createInertiaApp({

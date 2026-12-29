@@ -112,7 +112,7 @@ These come from decisions and are not repeated on each item.
 | 12 | Sharing and client portal | W12.1–W12.3 | Share links and external users | Pending |
 | 13 | Industry packs | W13.1–W13.16 | One pack per paper-heavy segment | In progress, before its stage (W13.1 is done; all fifteen packs are written and wait for the advisers and a trial) |
 | 14 | Intelligence, Recordant Memory, signing | W14.1–W14.22 | AI extraction, auto-filing, Recordant Memory, e-signatures | In progress, before its stage (W14.5, W14.8, W14.10, W14.12 and W14.17 to W14.21 are done; W14.7, W14.13 and W14.16 in part) |
-| 15 | Platform and growth | W15.1–W15.11 | API, integrations, mobile, sign-up, billing, SSO | In progress, before its stage (W15.1, W15.2 and W15.4 are done; W15.8 is built and waits for the owner's clients at Google and Microsoft) |
+| 15 | Platform and growth | W15.1–W15.11 | API, integrations, mobile, sign-up, billing, SSO | In progress, before its stage (W15.1, W15.2 and W15.4 are done; W15.5 is built and waits for real phones; W15.8 is built and waits for the owner's clients at Google and Microsoft) |
 | 16 | Scale and enterprise | W16.1–W16.9 | Bigger search, own keys, government hosting | Pending |
 
 **Total: 159 work items** covering all 221 features in [FEATURES.md](FEATURES.md), plus 8 quality and verification items that run across every stage, 15 company and legal tasks, 9 research tasks and 6 owner decisions (§13, §10, §5).
@@ -428,7 +428,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W15.2](#w152--webhooks) | Webhooks | F15.2 | W15.1 | Done (2026-12-29), before its stage (D-241) |
 | [W15.3](#w153--integrations) | Integrations | F15.3 | W15.1, W15.2 | Pending |
 | [W15.4](#w154--bulk-import) | Bulk import | F15.4 | W3.3, W4.3 | Done (2026-12-28), before its stage (D-220) |
-| [W15.5](#w155--mobile-app) | Mobile app | F15.5 | W15.1 | Pending |
+| [W15.5](#w155--mobile-app) | Mobile app | F15.5 | W15.1 | Partly done (D-252): waits for real phones, and for the owner about notifications |
 | [W15.6](#w156--self-sign-up-and-trial) | Self-sign-up and trial | F15.6 | W15.7, CT-11 | Pending |
 | [W15.7](#w157--plans-quotas-and-billing) | Plans, quotas and billing | F15.7 | W7.2, pricing decision (D-126) | Blocked (pricing) |
 | [W15.8](#w158--single-sign-on) | Single sign-on | F15.8 | W1.6 | In progress, before its stage (D-221) |
@@ -2650,14 +2650,20 @@ Goal: Recordant opens up to other software, phones, self-sign-up and paying cust
 
 #### W15.5 — Mobile app
 
-**Status:** Pending · **Features:** F15.5 · **Decisions:** New · **Depends on:** W15.1
+**Status:** Partly done (2026-12-30), before its stage (D-252): what is open needs real phones and the owner · **Features:** F15.5 · **Decisions:** D-252 · **Depends on:** W15.1
 
-**Scope:** scan, an upload queue that works offline, notifications; uses the public API.
+**Scope:** scan, an upload queue that works offline, notifications. Not an app of a store and not through the public API (D-252): Recordant itself, on the phone's home screen.
 
 **Acceptance criteria**
-- [ ] Scans taken offline upload when the phone reconnects.
+- [x] Scans taken offline upload when the phone reconnects (`tests/browser/scan-flow.cjs`: from the Scan page by itself, and from any other page after it was closed; `it stays while anything is missing, and goes on by itself`).
+- [x] Nothing is lost when the phone closes the page to open its camera, and nothing leaves the phone before all of it has arrived (`tests/browser/scan-flow.cjs`, `resources/js/lib/scans.test.ts`).
+- [x] The phone keeps nothing of the company but what was not sent, and shows it to its own person alone (`the_page_is_the_same_for_a_guest_and_for_someone_signed_in`, `pages and scans are given to their own person in their own company`).
+- [ ] Tried on a real iPhone and a real Android phone, from the home screen, and written down in the [test record](SCANNER-TEST-RECORD.md).
+- [ ] Notifications on the phone's own screen: only if the owner says yes to Google and Apple passing them on.
 
-**Tests:** device tests.
+**Built:** `src/http/handlers/scan.rs`, `resources/views/scan.html`, `resources/js/scan/`, `resources/js/lib/scans.ts`, `scan-sending.ts` and `scan-pdf.ts`; `public/scan-worker.js`, `public/app.webmanifest` and `public/icons/` (a plain letter until there is a logo, D-119).
+
+**Tests:** `tests/scan.rs`, `resources/js/lib/scans.test.ts`, `scan-pdf.test.ts`, `tests/browser/scan-flow.cjs`; on real phones by hand.
 
 #### W15.6 — Self-sign-up and trial
 

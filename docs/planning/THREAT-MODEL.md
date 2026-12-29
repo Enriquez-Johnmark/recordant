@@ -56,6 +56,7 @@ The lines nothing crosses unchecked: browser to app; app to database, as `record
 | Script put in a name, a title or a file name | React and the mail templates write text as text; the content policy runs only our own scripts | `each_script_of_a_page_carries_the_number`, `every_answer_has_them` |
 | Our page shown inside another | No page may be framed | `every_answer_has_them` |
 | The next person at the computer | Pages are never stored on it; an idle session ends | `every_answer_has_them` |
+| The next person at the phone (W15.5) | The one page it keeps names nobody; scans that were not sent are shown to their own person alone. Someone who opens the phone's own storage finds those scans, as they find its photos | `the_page_is_the_same_for_a_guest_and_for_someone_signed_in`, `tests/browser/scan-flow.cjs` |
 | A formula in the exported Activity log or in a company's export, run by a spreadsheet | No cell starts as one | `no_cell_is_a_formula`, `every_list_is_exact_and_holds_nothing_of_another_company` |
 | A tab left on another company | It is refused, and reloads into the current one | `a_tab_still_on_the_old_company_is_refused_and_reloads_into_the_current_one` |
 

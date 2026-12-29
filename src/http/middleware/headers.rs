@@ -83,6 +83,8 @@ fn policy(nonce: &str, storage: &str) -> String {
         "img-src 'self' data:",
         "font-src 'self' data:",
         &format!("connect-src 'self' {storage}"),
+        // The phone's Scan page keeps itself (public/scan-worker.js, W15.5).
+        "worker-src 'self'",
         "object-src 'none'",
         "base-uri 'none'",
         "form-action 'self'",

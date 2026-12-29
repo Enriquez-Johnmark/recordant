@@ -346,7 +346,7 @@ Recordant remembers **what Documents say and when each thing was true**. The des
 | F15.2 | Webhooks | A connection’s software is told of a Document filed, marked official, withdrawn, and others: an id and what happened, signed, and only of what its maker sees | D-120, D-241 |
 | F15.3 | Integrations | Accounting and other business software link their records to Recordant through the API | D-120 |
 | F15.4 | Bulk import | Back-file migration from ZIP files, folder trees or cloud drives (through their folder on the computer or their ZIP download), with CSV details and a report of every file; quoted as projects | D-086, D-220 |
-| F15.5 | Mobile app | Scan, upload queue that works offline, notifications | **New** |
+| F15.5 | Mobile app | Scan, upload queue that works offline, notifications; Recordant on the phone's home screen, not an app of a store | D-252 |
 | F15.6 | Self-sign-up and trial | Public sign-up, a trial company, onboarding | D-124 |
 | F15.7 | Plans, quotas and billing | Storage and OCR allowances, online payment, invoices; prices set by the owner | D-086, D-126 |
 | F15.8 | Single sign-on | Google and Microsoft sign-in in place of the password, which a company can require; then SAML for larger clients | D-221 |

@@ -35,6 +35,18 @@ export default function Show() {
                         Without sheets, it looks for empty pages instead. You can also choose the pages yourself.
                     </p>
                 </Part>
+                <Part title="With your phone, in Recordant">
+                    <Steps>
+                        <li>Open <a href="/scan" className="text-primary underline underline-offset-4">Scan paper</a> on the phone and photograph each page.</li>
+                        <li>Choose <b>Send</b>. The pages become one PDF in your Inbox.</li>
+                    </Steps>
+                    <p className="mt-3 text-muted-foreground">
+                        After you opened it once, it also works without a connection. Your scans stay on the phone and are sent the next time you open Recordant with one.
+                    </p>
+                    <p className="mt-3 text-muted-foreground">
+                        Put Recordant on the home screen, and it opens like an app. On an iPhone, tap <b>Share</b> in Safari, then <b>Add to Home Screen</b>, and leave <b>Open as Web App</b> on. On Android, tap <b>More</b> (three dots) in Chrome, then <b>Install and create shortcut</b>, then <b>Install</b>. Then open Scan paper from there once.
+                    </p>
+                </Part>
                 <Part title="iPhone or iPad">
                     <Steps>
                         <li>Open the <b>Files</b> app, tap the <b>More</b> button (three dots), then <b>Scan Documents</b>.</li>

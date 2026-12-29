@@ -39,6 +39,12 @@ export function formatTime(iso: string) {
     return manila.format(instantOf(iso));
 }
 
+/** A moment on this device as a file name can have it: "2026-12-29 08.15". */
+export function formatStamp(at: Date) {
+    const inManila = new Date(at.getTime() + 8 * 60 * 60 * 1000).toISOString();
+    return `${inManila.slice(0, 10)} ${inManila.slice(11, 16).replace(':', '.')}`;
+}
+
 /** The Manila calendar date of an instant, for "since" columns. */
 export function formatDate(iso: string) {
     return manilaDate.format(instantOf(iso));

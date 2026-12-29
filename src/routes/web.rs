@@ -7,7 +7,7 @@ use crate::http::handlers::{
     company_settings, connections, console, console_packs, contacts, disposals, document_types,
     documents, facts, folders, holds, home, imports, inbox, invitations, line_items, link_types,
     links, merges, notifications, packs, passkeys, passwords, people, personal_data, projects,
-    reentry, relations, reports, requests, retention, roles, saved_filters, scanning, search,
+    reentry, relations, reports, requests, retention, roles, saved_filters, scan, scanning, search,
     shared, single_sign_on, support_access, switching, templates, trash, uploads, usage,
     verification, versions,
 };
@@ -20,6 +20,10 @@ pub fn routes(route: &mut Router) {
     route.get("/", home::show);
     // What the API has, for whoever builds on it (W15.1, D-240).
     route.get("/api-reference", api::reference);
+
+    // Photographing papers with a phone (W15.5, D-252). It opens without a
+    // connection too, so it is the same page for everyone.
+    route.get("/scan", scan::show);
 
     // An invitation link (W1.4, D-145), for a guest or someone signed in.
     // The token is long and random; the throttles stop one client trying
@@ -163,6 +167,7 @@ pub fn routes(route: &mut Router) {
                 .group(|route| {
                     route.get("/scanning", scanning::show);
                     route.get("/scanning/separator-sheet", scanning::separator_sheet);
+                    route.get("/scan/for", scan::whose);
                     route.get("/inbox", inbox::show);
                     route.post("/inbox/{document}/file", inbox::file);
                     route.post("/inbox/{document}/use-existing", inbox::use_existing);

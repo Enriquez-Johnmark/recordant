@@ -89,7 +89,11 @@ export default function Inbox({ items, held, waiting, ready, aside, selected, ch
                             <p className="text-sm text-muted-foreground">Files waiting to be filed. Only you and Inbox reviewers see what you send here.</p>
                         </div>
                         <UploadButton />
-                        <p className="text-sm"><Link href="/scanning" className="text-primary underline underline-offset-4">How to scan paper</Link></p>
+                        <p className="flex flex-wrap gap-x-5 text-sm">
+                            {/* A page of its own, which also opens without a connection (W15.5). */}
+                            <a href="/scan" className="text-primary underline underline-offset-4 lg:hidden">Scan with this phone</a>
+                            <Link href="/scanning" className="text-primary underline underline-offset-4">How to scan paper</Link>
+                        </p>
                         <p className="text-sm text-muted-foreground">{formatCount(ready)} to file{waiting > ready && `, ${formatCount(waiting - ready)} being checked`} · oldest first</p>
                     </header>
                     <div className="flex-1 overflow-y-auto">

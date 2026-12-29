@@ -1442,6 +1442,13 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Sweep::NoCompanyData("describes the API, and is the same for everyone (tests/api.rs)"),
         None,
     ),
+    (
+        "GET",
+        "/scan",
+        Sweep::NoCompanyData("a phone keeps this page: it names nobody (tests/scan.rs)"),
+        None,
+    ),
+    ("GET", "/scan/for", Sweep::OnlyOwn, Some(Ability::Use)),
     // Other software (W15.1): the page, and the API it asks.
     (
         "GET",
@@ -2875,6 +2882,7 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
     match route.strip_prefix("/api/v1").unwrap_or(route) {
         // The name of its company.
         "/me" => format!("\"company\":\"{}\"", pair.a.name),
+        "/scan/for" => format!("\"company_name\":\"{}\"", pair.a.name),
         "/connections" => a_ids[7].to_string(),
         "/inbox" => pair.a.ready_upload.to_string(),
         // The People page lists A's open invitation (the last id).
