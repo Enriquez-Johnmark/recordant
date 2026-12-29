@@ -157,11 +157,11 @@ async function signIn(p, email) {
   await p.getByRole('button', { name: 'Add role' }).click();
   await p.getByText('There is already a role with this name.').waitFor();
   await shot('10-new-role');
-  await p.getByLabel('Name').fill('Records clerk');
+  await p.getByLabel('Name', { exact: true }).fill('Records clerk');
   await p.keyboard.press('Enter');
   await status('Role added');
   await p.getByRole('button', { name: 'Edit Records clerk' }).click();
-  await p.getByLabel('Name').fill('Archivist');
+  await p.getByLabel('Name', { exact: true }).fill('Archivist');
   await shot('11-edit-role');
   sql(`UPDATE sessions SET payload = regexp_replace(payload, 'confirmed_at":[0-9]+', 'confirmed_at":0') WHERE payload LIKE '%confirmed_at":%'`);
   await p.getByRole('button', { name: 'Save role' }).click();

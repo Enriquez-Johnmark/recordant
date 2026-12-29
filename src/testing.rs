@@ -80,7 +80,6 @@ pub mod fixtures {
     use laravel::str::{self, Ulid};
     use laravel::testing::TestResponse;
     use laravel::testing::prelude::*;
-    use sha2::{Digest, Sha256};
 
     use laravel::model::create;
 
@@ -699,11 +698,11 @@ pub mod fixtures {
     /// Returns the database's error.
     pub async fn connection(company: Ulid, user: i64, scopes: &str) -> laravel::Result<Ulid> {
         let (id, key) = (str::ulid(), key_of(company, user));
-        let hash = hex::encode(Sha256::digest(key.as_bytes()));
         let end = &key[key.len() - 4..];
         db::query!(
             "INSERT INTO connections (company_id, id, user_id, name, scopes, key_hash, key_end, created_at, expires_at)
-             VALUES ({company}, {id}, {user}, 'Ledger app', string_to_array({scopes}, ','), {hash}, {end},
+             VALUES ({company}, {id}, {user}, 'Ledger app', string_to_array({scopes}, ','),
+                     encode(sha256(convert_to({key}, 'UTF8')), 'hex'), {end},
                      now(), now() + interval '90 days')"
         )
         .insert()
