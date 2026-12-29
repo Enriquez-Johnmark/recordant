@@ -38,7 +38,8 @@ jobs:
   prove:
     name: Every check fails on a planted break
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # A slow machine of GitHub’s takes twice the usual 40 minutes.
+    timeout-minutes: 90
     services:
       postgres:
         image: postgres:16

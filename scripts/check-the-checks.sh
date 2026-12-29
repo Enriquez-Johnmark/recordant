@@ -130,8 +130,8 @@ check "Ignored-test check"         "without a reason"                       seed
 check "Rust formatting"            "planted_badly_formatted"                seed_format    cargo fmt --all --check
 check "Rust lints"                 "eq_op"                                  seed_lint      cargo clippy --all-targets --locked -- -D warnings
 check "Rust tests"                 "the_welcome_page_renders ... FAILED"               seed_test      cargo test --locked --test home
-check "Isolation sweep: company filter" "to someone working in company A"      seed_isolation cargo test --locked --test isolation
-check "Isolation sweep: every route" "routes not in the isolation sweep"      seed_sweep     cargo test --locked --test isolation
+check "Isolation sweep: company filter" "to someone working in company A"      seed_isolation cargo test --locked --test isolation company_a_never_reaches_company_b
+check "Isolation sweep: every route" "routes not in the isolation sweep"      seed_sweep     cargo test --locked --test isolation every_route_is_in_the_sweep
 check "Schema tests"               "company tables without full row-level security" seed_schema cargo test --locked --test schema
 check "Managed PostgreSQL check"   "not all owned by recordant_console"     seed_managed   scripts/check-managed-postgres.sh
 check "Acceptance criteria"        "names what is not there: a_test_that_was_renamed" seed_criteria python3 scripts/check-criteria.py
