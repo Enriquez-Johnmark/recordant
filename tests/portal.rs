@@ -407,6 +407,18 @@ async fn a_folder_shows_only_its_official_documents(app: Application) -> laravel
             .assert_not_found();
     }
 
+    // What is open to Nina is open to nobody else from outside.
+    let rey = fixtures::user("Rey Go", "rey@client.test").await?;
+    fixtures::outside(a, &rey, maria.id).await?;
+    let page = visit(&app, &rey, &home).await;
+    assert_eq!(shown(&page, "folders"), json!([]));
+    for closed in [
+        format!("{home}/folders/{contracts}"),
+        format!("{home}/documents/{lease}"),
+    ] {
+        visit(&app, &rey, &closed).await.assert_not_found();
+    }
+
     // In Trash it is not there.
     support::trash::trash_document(a, lease, jose.id).await?;
     assert_eq!(listing(contracts).await["total"], 0);
@@ -418,7 +430,7 @@ async fn a_folder_shows_only_its_official_documents(app: Application) -> laravel
     let uri = format!("/folders?folder={contracts}&tab=access");
     let panel = prop(&app, &office, maria, &uri, "access").await;
     assert_eq!(text_of(&panel["outside"]["open_to"], "name"), ["Nina Uy"]);
-    assert_eq!(panel["outside"]["people"], json!([]));
+    assert_eq!(text_of(&panel["outside"]["people"], "name"), ["Rey Go"]);
     let close = format!("{open}/{}", nina.person);
     let remove = async |user: &User| {
         app.delete(&close)
@@ -512,6 +524,27 @@ async fn only_a_folder_with_an_open_list_of_its_own_is_opened(
         assert_eq!(left, Some(open_to), "after {word}");
         visit(&app, &nina.user, &home).await.assert_not_found();
     }
+
+    // The check says so too, whatever the list of who it is open to says.
+    fixtures::open_outside(a, contracts, nina.person, (false, maria.id)).await?;
+    visit(&app, &nina.user, &home).await.assert_ok();
+    db::transaction(async |tx| {
+        tx.query("SET LOCAL session_replication_role = replica")
+            .statement()
+            .await?;
+        db::query!(
+            tx,
+            "UPDATE folders SET confidential = true WHERE id = {contracts}"
+        )
+        .update()
+        .await?;
+        tx.query("SET LOCAL session_replication_role = origin")
+            .statement()
+            .await?;
+        Ok(())
+    })
+    .await?;
+    visit(&app, &nina.user, &home).await.assert_not_found();
     Ok(())
 }
 

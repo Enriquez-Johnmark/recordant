@@ -119,6 +119,37 @@ async fn a_session_that_ended_is_not_begun_again(app: Application) -> laravel::R
     Ok(())
 }
 
+/// Signing out ends the one session, and signing out other devices the rest
+/// of that person's and nobody else's.
+#[laravel::test(app = app_with_database_sessions)]
+async fn it_ends_the_sessions_it_is_told_to(app: Application) -> laravel::Result<()> {
+    let mut all = Vec::new();
+    for (name, devices) in [("ana", 3), ("ben", 1)] {
+        let user = fixtures::user(name, &format!("{name}@acme.test")).await?;
+        for _ in 0..devices {
+            fixtures::sign_in(&app, &user, PASSWORD).await?;
+            all.push((user.id, kept().await?.0));
+        }
+    }
+    let left = async || -> laravel::Result<Vec<String>> {
+        db::query!("SELECT id FROM sessions WHERE user_id IS NOT NULL")
+            .select()
+            .await?
+            .iter()
+            .map(|row| row.try_get("id"))
+            .collect()
+    };
+    assert_eq!(left().await?.len(), 4);
+    Sessions.destroy(&all[0].1).await?;
+    let there = left().await?;
+    assert!(there.len() == 3 && !there.contains(&all[0].1));
+    Sessions.destroy_others(&json!(all[1].0), &all[1].1).await?;
+    let there = left().await?;
+    assert_eq!(there.len(), 2);
+    assert!(there.contains(&all[1].1) && there.contains(&all[3].1));
+    Ok(())
+}
+
 #[laravel::test(app = app_with_database_sessions)]
 async fn a_message_waits_for_the_page_it_is_for(app: Application) -> laravel::Result<()> {
     let ana = fixtures::user("Ana", "ana@acme.test").await?;
