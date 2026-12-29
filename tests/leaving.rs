@@ -836,6 +836,11 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
     )
     .insert()
     .await?;
+    db::query!(
+        "INSERT INTO previews (company_id, version_id, pages, ready) VALUES ({a}, {version}, 1, 1)"
+    )
+    .insert()
+    .await?;
     db::query!("INSERT INTO searchable_copies (company_id, version_id) VALUES ({a}, {version})")
         .insert()
         .await?;

@@ -1,0 +1,20 @@
+# Makes what is shown of files (W3.6), in a process of its own, so that neither their checks nor their text wait for a long one.
+# It opens files that may be made to break what reads them: in containers
+# (src/tools.rs), which this user starts, and it has none of the web server's
+# settings (D-189).
+[Unit]
+Description=Recordant: the pictures of files
+Wants=recordant-scanner.service
+After=recordant-scanner.service
+
+[Service]
+WorkingDirectory=/opt/recordant/current
+EnvironmentFile=/etc/recordant/settings
+ExecStart=/opt/recordant/current/recordant queue:work --queue=pictures,pictures-later
+Restart=always
+RestartSec=2
+TimeoutStopSec=2min
+UMask=0077
+
+[Install]
+WantedBy=default.target

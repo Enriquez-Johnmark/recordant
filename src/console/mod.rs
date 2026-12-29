@@ -9,6 +9,7 @@ pub mod exit;
 pub mod fixity;
 pub mod holds;
 pub mod notifications;
+pub mod previews;
 pub mod production_settings;
 pub mod restore;
 pub mod retention;
@@ -86,6 +87,11 @@ fn schedule(schedule: &mut Schedule) {
     schedule
         .command("queue:flush --hours=168")
         .daily_at("19:30")
+        .on_one_runner();
+    // 04:15 in Manila (W3.6, D-192).
+    schedule
+        .command("previews:make")
+        .daily_at("20:15")
         .on_one_runner();
     // 04:40 in Manila (W4.1, D-201).
     schedule

@@ -274,3 +274,23 @@ pub(super) fn saved(
         .with_header("x-content-type-options", "nosniff")
         .with_header("content-security-policy", "sandbox; default-src 'none'")
 }
+
+/// What is shown of one page of a Version: a picture, or the text of a file
+/// that is one (W3.6). The browser is told not to take it for anything else.
+pub async fn page(
+    user: Authenticated<User>,
+    session: Session,
+    storage: Section<Storage>,
+    Params((document, number, page)): Params<(Ulid, i32, i32)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let origin = Origin::of(&request);
+    let version = (document, number);
+    let shown = serving::page(&storage, access.company, user.id, version, page, &origin).await?;
+    Ok(shown
+        .content
+        .with_header("content-type", shown.media_type)
+        .with_header("x-content-type-options", "nosniff")
+        .with_header("content-security-policy", "sandbox; default-src 'none'"))
+}

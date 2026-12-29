@@ -468,7 +468,7 @@ async fn a_row_names_a_file_of_its_own_company(_app: Application) -> laravel::Re
                 .map(drop)
             })
             .await,
-            tenancy::within(a, async |tx| {
+            tenancy::within_for_worker(a, async |tx| {
                 let id = str::ulid();
                 db::query!(
                     tx,

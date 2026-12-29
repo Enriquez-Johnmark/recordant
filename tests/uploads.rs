@@ -9,7 +9,7 @@ mod support;
 
 use std::sync::LazyLock;
 
-use app::jobs::ScanUpload;
+use app::jobs::{MakePictures, ScanUpload};
 use app::models::User;
 use app::storage::Storage;
 use app::testing::fixtures;
@@ -590,6 +590,47 @@ async fn a_file_refused_by_two_runs_is_refused_once(app: Application) -> laravel
     app.assert_database_has("uploads", json!({ "id": id, "status": "rejected" }))
         .await;
     app.assert_database_count("activity_log", 1).await;
+
+    Ok(())
+}
+
+/// Once a file is accepted, another job makes what is shown of it (W3.6). One
+/// that is refused is never opened for that.
+#[laravel::test(app = app_with_storage)]
+async fn only_an_accepted_file_is_prepared_to_be_shown(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let alice = member().await?;
+    let program = b"MZ\x90\x00\x03 not a document".to_vec();
+    for (file, asked) in [(program, 0), (pdf(4096), 1)] {
+        let id = sent(&app, &alice, file).await?;
+        let company_id: Ulid = db::query!("SELECT company_id FROM uploads WHERE id = {id}")
+            .scalar()
+            .await?
+            .expect("acme");
+        let queue = queue::fake();
+        finish(&app, &alice, &id).await.assert_ok();
+        let upload_id = id.parse().expect("an id");
+        let check = ScanUpload {
+            company_id,
+            upload_id,
+        };
+        app.job(check).await.assert_succeeded();
+        queue.assert_pushed_times::<MakePictures>(asked);
+        let version: Option<Ulid> = db::query!(
+            "SELECT v.id FROM versions v JOIN uploads u ON u.document_id = v.document_id
+             WHERE u.id = {id}"
+        )
+        .scalar()
+        .await?;
+        for job in queue.pushed::<MakePictures>() {
+            assert_eq!(
+                (job.company_id, Some(job.version_id)),
+                (company_id, version)
+            );
+        }
+    }
 
     Ok(())
 }

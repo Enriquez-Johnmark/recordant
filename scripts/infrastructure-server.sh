@@ -83,7 +83,7 @@ else
   theirs() { sudo systemctl --user --machine recordant@ "$@"; }
   # As its programs are: started by that user's systemd, with its limits.
   inside() { sudo systemd-run --quiet --user --machine recordant@ --wait --pipe --collect "$@"; }
-  theirs is-active recordant-scanner recordant-scan recordant-read recordant-signatures.timer
+  theirs is-active recordant-scanner recordant-scan recordant-read recordant-pictures recordant-signatures.timer
   ok "its programs run, and the virus scanner with them"
   inside podman info --format '{{.Host.Security.Rootless}} {{.Host.CgroupsVersion}} {{.Host.CgroupManager}}' | grep -qx "true v2 systemd" || wrong "podman without root, with limits that hold"
   ok "podman runs without root, with limits that hold"

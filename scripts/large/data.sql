@@ -113,6 +113,14 @@ BEGIN
             INSERT INTO versions (company_id, id, document_id, created_by)
             SELECT company, pg_temp.made('V' || turn, base + n), pg_temp.made('DC', base + n), first_user + 1 + pg_temp.one_of(n, people, 8)
             FROM generate_series(lot * step + 1, least((lot + 1) * step, many)) n WHERE turn = 1 OR mod(n, 3) = 0;
+            -- What is shown of each: two pages.
+            INSERT INTO previews (company_id, version_id, pages, ready)
+            SELECT company, pg_temp.made('V' || turn, base + n), 2, 2
+            FROM generate_series(lot * step + 1, least((lot + 1) * step, many)) n WHERE turn = 1 OR mod(n, 3) = 0;
+            INSERT INTO derived_files (company_id, id, version_id, kind, page, storage_key, sha256, size_bytes, media_type)
+            SELECT company, new_ulid(), pg_temp.made('V' || turn, base + n), 'preview', page, folder || '/' || n || '/' || turn || '/made/' || page,
+                   repeat('c', 64), 200000, 'image/jpeg'
+            FROM generate_series(lot * step + 1, least((lot + 1) * step, many)) n, generate_series(1, 2) page WHERE turn = 1 OR mod(n, 3) = 0;
             -- Half of the second ones are still Drafts.
             UPDATE version_states SET state = 'official'
             WHERE company_id = company AND version_id IN (

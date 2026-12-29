@@ -310,8 +310,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // Contacts are marked deleted, never removed (W6.1, D-163).
         ("contact_people", "DELETE,INSERT,SELECT"),
         ("contacts", "INSERT,SELECT"),
-        // Made again when a better one can be made, never changed (D-149).
-        ("derived_files", "DELETE,INSERT,SELECT"),
+        // Made by the scan worker alone, never changed (D-149, D-192).
+        ("derived_files", "SELECT"),
         // A disposal is prepared, decided once and never removed (W11.3).
         ("disposal_items", "DELETE,SELECT"),
         ("disposals", "SELECT"),
@@ -379,6 +379,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("packs", "DELETE,SELECT"),
         ("pages_read", "SELECT"),
         ("passkeys", rw),
+        // How far the pages of a file are (W3.6, D-192).
+        ("previews", "SELECT"),
         // Projects are marked deleted, as Contacts are (W6.2, D-164).
         ("projects", "INSERT,SELECT"),
         // Which checklist a Contact or a Project has (W10.3).
@@ -506,6 +508,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge page_places: SELECT".to_owned(),
         "recordant_purge page_texts: SELECT".to_owned(),
         "recordant_purge pages_read: DELETE,SELECT".to_owned(),
+        "recordant_purge previews: SELECT".to_owned(),
         "recordant_purge projects: DELETE,SELECT".to_owned(),
         "recordant_purge record_checklists: DELETE,SELECT".to_owned(),
         "recordant_purge reminders: DELETE,SELECT".to_owned(),
@@ -535,7 +538,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // columns, they are in `the_worker_has_the_columns_its_jobs_use`.
         "recordant_worker activity_log: INSERT".to_owned(),
         "recordant_worker activity_payloads: INSERT".to_owned(),
-        // The searchable copies it makes (W9.5).
+        // What it makes of a file (W3.6, W9.5, W14.7).
         "recordant_worker derived_files: DELETE,INSERT,SELECT".to_owned(),
         "recordant_worker document_links: INSERT".to_owned(),
         "recordant_worker document_type_fields: SELECT".to_owned(),
@@ -555,6 +558,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // The text of a file (W4.1): it never reads a page back.
         "recordant_worker page_texts: INSERT".to_owned(),
         "recordant_worker pages_read: INSERT,SELECT".to_owned(),
+        // How far the pages of a file are (W3.6).
+        "recordant_worker previews: DELETE,INSERT,SELECT".to_owned(),
         // The file that is read of a Version (W14.7), under the worker's own
         // rights and rows.
         "recordant_worker readable_files: SELECT".to_owned(),
@@ -1416,6 +1421,7 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "page_texts SELECT: company_id,page,read_from,version_id",
             "page_texts UPDATE: body,read_from,sure",
             "pages_read UPDATE: pages",
+            "previews UPDATE: cut,pages,problem,ready,updated_at",
             "projects SELECT: company_id,deleted_at,id,merged_into",
             "projects UPDATE: company_id",
             "roles SELECT: abilities,company_id,id",

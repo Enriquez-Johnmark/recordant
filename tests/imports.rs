@@ -1176,6 +1176,13 @@ async fn what_people_send_goes_before_an_import(app: Application) -> laravel::Re
         queues,
         Some(json!(["read", "read-later", "read-later", "read-later"]))
     );
+    // And what is shown of them (W3.6).
+    let queues: Option<Value> =
+        db::query!("SELECT json_agg(queue ORDER BY id) FROM jobs WHERE queue LIKE 'pictures%'")
+            .scalar()
+            .await?;
+    let behind = "pictures-later";
+    assert_eq!(queues, Some(json!(["pictures", behind, behind, behind])));
     assert_eq!(
         prop(
             &app,

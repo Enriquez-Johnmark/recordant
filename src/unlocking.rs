@@ -33,12 +33,11 @@ use crate::access::{self, Level};
 use crate::activity::{self, Event};
 use crate::antivirus::{self, Antivirus, Verdict};
 use crate::confidential::{self, Recipient};
-use crate::jobs::{ReadVersion, UnlockFile};
+use crate::jobs::{MakePictures, ReadVersion, UnlockFile};
 use crate::mail::{VirusUnlocked, manila};
-use crate::reading;
 use crate::storage::{Folder, Storage};
 use crate::tools::{self, Ending, Task, Tools};
-use crate::{formats, serving, tenancy};
+use crate::{formats, previews, reading, serving, tenancy};
 
 /// The key passwords wait under. The web server and the worker have the same
 /// one, and nothing else has it.
@@ -370,6 +369,14 @@ pub async fn work(
                 later: false,
             }
             .send()
+            .await?;
+            MakePictures {
+                company_id: company,
+                version_id: version,
+                again: false,
+                later: false,
+            }
+            .send()
             .await
         }
         Ok(false) => storage.drop_derived(&key).await,
@@ -446,6 +453,7 @@ async fn keep(
         )
         .insert()
         .await?;
+        previews::forget(tx, version).await?;
         reading::wait(tx, company, version, media_type).await?;
         let event = Event::VersionUnlocked {
             version,
@@ -543,8 +551,8 @@ struct Copied {
     storage_key: String,
 }
 
-/// Remove the copy of `version` and what was read of it. The rows go first:
-/// a file no row names is swept away at night.
+/// Remove the copy of `version`, its pages and what was read of it. The rows
+/// go first: a file no row names is swept away at night.
 async fn clear(storage: &Storage, (company, version): (Ulid, Ulid)) -> laravel::Result<()> {
     let files = tenancy::within_for_worker(company, async |tx| {
         let files = db::query!(
@@ -554,6 +562,7 @@ async fn clear(storage: &Storage, (company, version): (Ulid, Ulid)) -> laravel::
         .select_as::<Copied>()
         .await?;
         reading::forget(tx, version).await?;
+        previews::forget(tx, version).await?;
         db::query!(tx, "DELETE FROM unlockings WHERE version_id = {version}")
             .delete()
             .await?;

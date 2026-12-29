@@ -1,5 +1,5 @@
-//! Giving a person's file to someone (W3.6, D-192). The app gives each one
-//! itself, and here alone: every request looks at what the person may open at
+//! Giving a person's file, or a page of it, to someone (W3.6, D-192). The app
+//! gives each one itself, and here alone: every request looks at what the person may open at
 //! that moment, and writes its Activity log entry before the first byte goes
 //! out ("no log, no access", D-060). So an address is worth nothing to anyone
 //! else, or to someone who lost access.
@@ -10,10 +10,11 @@
 use bytes::Bytes;
 use laravel::db::{self, Transaction};
 use laravel::str::Ulid;
-use laravel::stream::Stream;
+use laravel::stream::{Stream, TryStreamExt};
 
 use crate::access::{self, Gate, Level};
 use crate::activity::{self, Access, Origin};
+use crate::previews;
 use crate::searchable::{self, Copy};
 use crate::storage::Storage;
 use crate::unlocking::{self, INFECTED};
@@ -31,6 +32,12 @@ pub struct Given<S> {
     pub media_type: String,
     pub size: i64,
     pub content: S,
+}
+
+/// What is shown of a page, for someone who may see it.
+pub struct Page {
+    pub media_type: String,
+    pub content: Vec<u8>,
 }
 
 /// What is stored of a Version the person may open.
@@ -187,13 +194,7 @@ async fn derived(
     access: Access,
     origin: &Origin,
 ) -> laravel::Result<Given<impl Stream<Item = laravel::Result<Bytes>> + Send + use<>>> {
-    let opened = match storage.open_derived(&copy.storage_key).await {
-        Ok(opened) => opened,
-        Err(error) => {
-            laravel::report(error);
-            laravel::abort!(503, NOT_NOW);
-        }
-    };
+    let opened = asked(storage.open_derived(&copy.storage_key)).await?;
     let logged =
         activity::record_access(company, user, access, version.0, version.1, origin).await?;
     Ok(Given {
@@ -234,13 +235,7 @@ pub async fn original(
     }
     // Opened first, so that a file storage cannot give leaves no entry that
     // says it was downloaded.
-    let opened = match storage.open_original(&found.storage_key).await {
-        Ok(opened) => opened,
-        Err(error) => {
-            laravel::report(error);
-            laravel::abort!(503, NOT_NOW);
-        }
-    };
+    let opened = asked(storage.open_original(&found.storage_key)).await?;
     let logged = activity::record_access(
         company,
         user,
@@ -256,4 +251,60 @@ pub async fn original(
         size: found.size_bytes,
         content: opened.give(logged),
     })
+}
+
+/// What is shown of page `page` of `version`, for `user`, who holds the `use`
+/// ability. The entry says that they opened the Version; the next pages they
+/// turn to are part of it (D-060).
+///
+/// # Errors
+///
+/// As [`original`], and 404 for a page that is not there.
+pub async fn page(
+    storage: &Storage,
+    company: Ulid,
+    user: i64,
+    version: (Ulid, i32),
+    page: i32,
+    origin: &Origin,
+) -> laravel::Result<Page> {
+    let (sound, page) = access::within(company, user, async |tx, gate| {
+        let version = found(tx, gate, version).await?;
+        let page = previews::page(tx, version.id, page).await?;
+        Ok((version.sound, page))
+    })
+    .await?;
+    let Some(page) = page else {
+        laravel::abort!(404)
+    };
+    if !sound {
+        laravel::abort!(503, NOT_AS_STORED);
+    }
+    let opened = asked(storage.open_derived(&page.storage_key)).await?;
+    let (document, number) = version;
+    let logged =
+        activity::record_access(company, user, Access::Viewed, document, number, origin).await?;
+    // Small enough to be held (`MOST_OF_A_PAGE`), so one that breaks off half
+    // way is no answer at all, not half of one.
+    let whole = opened
+        .give(logged)
+        .try_fold(Vec::new(), async |mut all, piece| {
+            all.extend_from_slice(&piece);
+            Ok(all)
+        });
+    Ok(Page {
+        media_type: page.media_type,
+        content: asked(whole).await?,
+    })
+}
+
+/// What storage answers; where it does not, the person is told to try again.
+async fn asked<T>(storage: impl Future<Output = laravel::Result<T>>) -> laravel::Result<T> {
+    match storage.await {
+        Ok(given) => Ok(given),
+        Err(error) => {
+            laravel::report(error);
+            laravel::abort!(503, NOT_NOW);
+        }
+    }
 }

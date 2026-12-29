@@ -6,7 +6,7 @@
 // place, one form at a time, and comes back here.
 import { Head, Link, usePage } from '@inertiajs/react';
 import { ArrowLeft, ChevronRight, CircleCheck, Signature as SignatureIcon, TriangleAlert } from 'lucide-react';
-import { Fragment, type ReactNode, useCallback, useRef } from 'react';
+import { Fragment, type ReactNode, useCallback, useRef, useState } from 'react';
 import { EntryPanel } from '@/components/entry-panel';
 import { Facts } from '@/components/document-facts';
 import { DocumentComments } from '@/components/document-comments';
@@ -25,6 +25,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ConfirmTrash, type OpenForm, VersionActions } from '@/components/version-actions';
 import { VersionFile } from '@/components/version-file';
+import { VersionPreview } from '@/components/version-preview';
 import { type Everyone, EveryoneList, WhyCanIOpen } from '@/components/who-can-open';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import type { Comments } from '@/lib/comments';
@@ -103,6 +104,18 @@ export default function Show({ document, folder, versions, types, activity, rete
     const status = typeof flash?.status === 'string' ? flash.status : null;
     const official = 'all' in versions ? versions.all.find((version) => version.state === 'official') : versions.official;
     const { standard } = document;
+    // What people rely on is shown first, and the newest where there is none.
+    const [chosen, setChosen] = useState<number | null>(null);
+    const previewHeading = useRef<HTMLHeadingElement>(null);
+    const shown = 'all' in versions ? (versions.all.find((version) => version.number === chosen) ?? official ?? versions.all[0]) : official;
+    const show = (number: number) => {
+        setChosen(number);
+        // After the page has it: the preview may be far above.
+        requestAnimationFrame(() => {
+            previewHeading.current?.focus({ preventScroll: true });
+            previewHeading.current?.scrollIntoView({ block: 'nearest' });
+        });
+    };
 
     return (
         <CompanyLayout>
@@ -174,10 +187,13 @@ export default function Show({ document, folder, versions, types, activity, rete
             </output>
 
             <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_auto_auto_1fr]">
-                {'all' in versions ? <AllVersions document={document.document} versions={versions.all} official={official?.number ?? null} onTheWay={arriving && <OnTheWay sending={sending} sent={sent} arriving={arriving} />}>{(version) => (
+                <div className="grid min-w-0 gap-6">
+                {shown && <VersionPreview key={shown.number} document={document.document} number={shown.number} name={versionName(shown.number, shown.labels)} file={shown.file} heading={previewHeading} />}
+                {'all' in versions ? <AllVersions document={document.document} versions={versions.all} shown={shown?.number ?? null} onShow={show} official={official?.number ?? null} onTheWay={arriving && <OnTheWay sending={sending} sent={sent} arriving={arriving} />}>{(version) => (
                     <VersionActions document={document.document} version={version} official={official?.number ?? null} issueStatuses={types?.find((type) => type.id === document.type_id)?.issue_statuses ?? []}
                         main={version.id === waiting?.id} open={open} onToggle={toggle} onClose={close} />
                 )}</AllVersions> : <OnlyOfficial document={document.document} official={versions.official} />}
+                </div>
                 <div className="grid min-w-0 gap-6 lg:row-span-4">
                     <Details document={document} found={types ? found.reference : null} />
                     {(links.length > 0 || link_types) && (
@@ -293,7 +309,7 @@ function SignatureNote({ signature }: { signature: Signature }) {
     );
 }
 
-function AllVersions({ document, versions, official, onTheWay, children }: { document: string; versions: VersionRow[]; official: number | null; onTheWay: ReactNode; children: (version: VersionRow) => ReactNode }) {
+function AllVersions({ document, versions, shown, onShow, official, onTheWay, children }: { document: string; versions: VersionRow[]; shown: number | null; onShow: (number: number) => void; official: number | null; onTheWay: ReactNode; children: (version: VersionRow) => ReactNode }) {
     return (
         <section aria-labelledby="versions-title" className="min-w-0 rounded-lg border bg-card">
             <div className="p-5 pb-4">
@@ -302,13 +318,13 @@ function AllVersions({ document, versions, official, onTheWay, children }: { doc
             </div>
             {onTheWay}
             <ol className="divide-y border-t">
-                {versions.map((version) => <VersionItem key={version.id} document={document} version={version} official={official}>{children(version)}</VersionItem>)}
+                {versions.map((version) => <VersionItem key={version.id} document={document} version={version} official={official} shown={version.number === shown} onShow={versions.length > 1 ? onShow : undefined}>{children(version)}</VersionItem>)}
             </ol>
         </section>
     );
 }
 
-function VersionItem({ document, version, official, children }: { document: string; version: VersionRow; official: number | null; children: ReactNode }) {
+function VersionItem({ document, version, official, shown, onShow, children }: { document: string; version: VersionRow; official: number | null; shown: boolean; onShow?: ((number: number) => void) | undefined; children: ReactNode }) {
     const { marked, reason } = version;
     const state = STATES[version.state];
     const base = basedOn(version, official);
@@ -333,7 +349,11 @@ function VersionItem({ document, version, official, children }: { document: stri
             )}
             {reason && <p className="mt-1 text-sm break-words whitespace-pre-line">Reason: {reason}</p>}
             {marked?.note && <p className="mt-1 text-sm break-words whitespace-pre-line">Note: {marked.note}</p>}
-            <VersionFile document={document} number={version.number} file={version.file} changes />
+            <VersionFile document={document} number={version.number} file={version.file} changes>
+                {onShow && (shown
+                    ? <p className="text-sm text-muted-foreground">Shown in the preview</p>
+                    : <Button variant="ghost" size="sm" aria-label={`Preview v${version.number}`} onClick={() => onShow(version.number)}>Preview</Button>)}
+            </VersionFile>
             {version.approval && <ApprovalOf approval={version.approval} />}
             {children}
         </li>

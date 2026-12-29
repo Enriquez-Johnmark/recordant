@@ -42,7 +42,7 @@ theirs daemon-reload
 starts start recordant-images
 # The scanner needs signatures before it starts.
 starts start recordant-signatures
-theirs enable --quiet recordant-scanner recordant-signatures.timer recordant-scan recordant-read
-starts restart recordant-scanner recordant-scan recordant-read
+theirs enable --quiet recordant-scanner recordant-signatures.timer recordant-scan recordant-read recordant-pictures
+starts restart recordant-scanner recordant-scan recordant-read recordant-pictures
 theirs restart recordant-signatures.timer
-theirs is-active recordant-scanner recordant-scan recordant-read
+theirs is-active recordant-scanner recordant-scan recordant-read recordant-pictures

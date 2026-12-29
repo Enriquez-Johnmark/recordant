@@ -5,7 +5,7 @@
 
 mod support;
 
-use app::jobs::{ReadVersion, UnlockFile};
+use app::jobs::{MakePictures, ReadVersion, UnlockFile};
 use app::mail::VirusUnlocked;
 use app::models::User;
 use app::quarantine::Unchecked;
@@ -106,6 +106,14 @@ async fn fetch_original(
 ) -> TestResponse {
     let (document, ..) = lease(office);
     app.get(format!("/documents/{document}/versions/{number}/download"))
+        .acting_as(user)
+        .with_session(in_a(office))
+        .await
+}
+
+async fn fetch_page(app: &Application, office: &Office, user: &User, number: i32) -> TestResponse {
+    let (document, ..) = lease(office);
+    app.get(format!("/documents/{document}/versions/{number}/pages/1"))
         .acting_as(user)
         .with_session(in_a(office))
         .await
@@ -938,7 +946,21 @@ async fn the_copy_is_taken_away_with_its_text(app: Application) -> laravel::Resu
             .await
     };
     assert_eq!(findings().await?, Some(1));
-    assert_eq!(copies(a, version).await?.1.len(), 1);
+    // Its page, made of the copy (W3.6).
+    queue.assert_pushed_where::<MakePictures>(|job| job.version_id == version && !job.later);
+    app.job(MakePictures {
+        company_id: a,
+        version_id: version,
+        again: false,
+        later: false,
+    })
+    .await
+    .assert_succeeded();
+    fetch_page(&app, &office, jose, number)
+        .await
+        .assert_ok()
+        .assert_header("content-type", "image/jpeg");
+    assert_eq!(copies(a, version).await?.1.len(), 2);
 
     take_back(&app, &office, jose, number)
         .await
@@ -954,12 +976,20 @@ async fn the_copy_is_taken_away_with_its_text(app: Application) -> laravel::Resu
         said("removing", None)
     );
     fetch(&app, &office, jose, number).await.assert_not_found();
+    fetch_page(&app, &office, jose, number)
+        .await
+        .assert_not_found();
     give(&app, &office, jose, number, PASSWORD)
         .await
         .assert_redirect();
     sent(&queue, 2);
     work(&app, &office, version).await;
     assert_eq!(row(version).await?, None);
+    let shown: Option<i64> =
+        db::query!("SELECT count(*) FROM previews WHERE version_id = {version}")
+            .scalar()
+            .await?;
+    assert_eq!(shown, Some(0));
     assert_eq!(copies(a, version).await?, (Vec::new(), Vec::new()));
     assert_eq!(
         (progress(version).await?, findings().await?),

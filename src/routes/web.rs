@@ -355,6 +355,11 @@ pub fn routes(route: &mut Router) {
                         "/documents/{document}/versions/{number}/download",
                         versions::download,
                     );
+                    // What is shown of it, for whoever can open it (W3.6).
+                    route.get(
+                        "/documents/{document}/versions/{number}/pages/{page}",
+                        versions::page,
+                    );
                     route.post(
                         "/documents/{document}/versions/{number}/searchable-copy",
                         versions::make_copy,

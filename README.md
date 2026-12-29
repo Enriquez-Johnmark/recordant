@@ -85,7 +85,19 @@ A second worker reads the text of each file, for search (W4.1). It is a process 
 scripts/worker.sh queue:work --queue=read,read-later
 ```
 
-The web server's `.env` has a key that starts uploads and one that reads a checked file for a download (W3.6). The worker's `.env.worker` has the keys that write, so only the worker can add checked files. Both have `UNLOCK_KEY`, under which the password of a file waits for the worker (W14.7). The worker's has no `APP_KEY` and nothing else that opens a session or sends an email (D-189).
+A third makes what is shown of each file: pictures of its pages, or its text (W3.6). Without it, or without the images of the file tools, a file is still checked and kept, and has no preview:
+
+```bash
+scripts/worker.sh queue:work --queue=pictures,pictures-later
+```
+
+Files that were there before get theirs with this command, in the web server's environment; it runs every night too, for those where it failed. `--again` tries once more those that could not be shown, as after a change of the file tools:
+
+```bash
+./target/debug/recordant previews:make
+```
+
+The web server's `.env` has a key that starts uploads and some that only read, such as a checked file for a download or a page to show (W3.6). The worker's `.env.worker` has the keys that write, so only the worker can add checked files. Both have `UNLOCK_KEY`, under which the password of a file waits for the worker (W14.7). The worker's has no `APP_KEY` and nothing else that opens a session or sends an email (D-189).
 
 Email (password reset links) goes out from its own queue, with the web server's environment:
 
@@ -573,6 +585,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/jobs/scan_upload.rs` | The worker's job: hash, virus scan, check the real file type, move to the originals bucket, record |
 | `src/quarantine.rs`, `src/console/uploads.rs` | What did not pass the checks (W3.3, D-193): held for an admin, refused, or released by us with `upload:release <company> <upload> --reason "…"` |
 | `src/duplicates.rs` | The same file twice in a company (W3.8, D-194): stored once, and in the Inbox a choice to use the one that is there |
+| `src/serving.rs`, `src/previews.rs`, `src/jobs/make_pictures.rs`, `src/console/previews.rs` | Gives a file, or a page of it, to whoever may have it; what is shown of each kind of file, and the job that makes it (W3.6, D-192) |
 | `src/reading.rs`, `src/jobs/read_version.rs`, `src/console/text.rs`, `containers/reader/` | Reads the text of every file, page by page, for search (W4.1, D-201): `text:catch-up [company]`, every night, sends what nobody read |
 | `src/searchable.rs`, `src/pdfa.rs`, `src/jobs/make_searchable.rs` | The searchable copy of a scan (W9.5, D-213): asked for on the Document page, made on the worker of the page pictures and the words that were read, as PDF/A, and kept as a Derived file; none of a signed PDF |
 | `src/personal_data.rs`, `src/http/handlers/personal_data.rs` | What a company holds about one person who asks, and erasing it (W11.4, D-215): the report on the Personal data page and as a CSV file, a Contact erased for good, and the details of chosen Activity log entries |

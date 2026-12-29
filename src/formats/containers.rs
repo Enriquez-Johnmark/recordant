@@ -20,9 +20,9 @@ pub enum Office {
     Kept(&'static str),
 }
 
-const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-const PPTX: &str = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+pub const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+pub const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+pub const PPTX: &str = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 const VSDX: &str = "application/vnd.ms-visio.drawing";
 const DOCM: &str = "application/vnd.ms-word.document.macroenabled.12";
 const XLSM: &str = "application/vnd.ms-excel.sheet.macroenabled.12";

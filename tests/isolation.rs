@@ -1112,6 +1112,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Some(Ability::Download),
     ),
     (
+        "GET",
+        "/documents/{document}/versions/{number}/pages/{page}",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
         "POST",
         "/documents/{document}/versions/{number}/searchable-copy",
         Sweep::ForeignIds,
@@ -2545,7 +2551,7 @@ fn let_a_minute_pass(app: &Application, method: &str, route: &str) {
 }
 
 fn with_id(route: &str, id: Ulid) -> String {
-    let route = route.replace("{number}", "1");
+    let route = route.replace("{number}", "1").replace("{page}", "1");
     let mut uri = String::new();
     let mut rest = route.as_str();
     while let Some(start) = rest.find('{') {
@@ -2869,7 +2875,9 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'contacts', (SELECT json_agg(c ORDER BY c.id) FROM contacts c WHERE c.company_id = {company}),
             'contact_people', (SELECT json_agg(p ORDER BY p.id) FROM contact_people p WHERE p.company_id = {company}),
             'projects', (SELECT json_agg(p ORDER BY p.id) FROM projects p WHERE p.company_id = {company}),
-            'copies', (SELECT json_agg(c ORDER BY c.version_id) FROM searchable_copies c WHERE c.company_id = {company}),
+            'copies', json_build_array(
+                (SELECT json_agg(c ORDER BY c.version_id) FROM searchable_copies c WHERE c.company_id = {company}),
+                (SELECT json_agg(p ORDER BY p.version_id) FROM previews p WHERE p.company_id = {company})),
             'unlocked', (SELECT json_agg(u ORDER BY u.version_id) FROM unlockings u WHERE u.company_id = {company}),
             'found', (SELECT json_agg(f ORDER BY f.version_id) FROM version_findings f WHERE f.company_id = {company}),
             'exports', (SELECT json_agg(e ORDER BY e.id) FROM company_exports e WHERE e.company_id = {company}),
@@ -2924,6 +2932,7 @@ fn shows_nothing_of_b(response: &TestResponse, pair: &Pair, foreign: &[Ulid], ur
 #[laravel::test(app = with_support)]
 async fn company_a_never_reaches_company_b(app: Application) -> laravel::Result<()> {
     let pair = look_alike::create().await?;
+    with_a_page_each().await?;
     let (a_ids, foreign) = invite_in_both(&pair).await?;
     let before = snapshot(pair.b.company).await?;
 
@@ -3166,6 +3175,7 @@ fn refusal(ability: Ability) -> &'static str {
 #[laravel::test(app = with_support)]
 async fn a_role_without_the_ability_reaches_nothing(app: Application) -> laravel::Result<()> {
     let pair = look_alike::create().await?;
+    with_a_page_each().await?;
     fixtures::role(pair.a.company, "No abilities", &[]).await?;
     let ana = fixtures::user("Ana Lim", "ana@delacruz.test").await?;
     fixtures::member(pair.a.company, ana.id, "No abilities").await?;
@@ -3220,6 +3230,7 @@ async fn a_role_without_the_ability_reaches_nothing(app: Application) -> laravel
 #[laravel::test]
 async fn an_unverified_person_reaches_no_company_route(app: Application) -> laravel::Result<()> {
     let pair = look_alike::create().await?;
+    with_a_page_each().await?;
     let new = fixtures::unverified_user("Nora Cruz", "nora@delacruz.test").await?;
     fixtures::member(pair.a.company, new.id, "Admin").await?;
     fixtures::connection(pair.a.company, new.id, "read,download,write,send").await?;
@@ -3336,6 +3347,11 @@ const LEVELS: &[(&str, &str, Level)] = &[
     (
         "GET",
         "/documents/{document}/versions/{number}/download",
+        Level::View,
+    ),
+    (
+        "GET",
+        "/documents/{document}/versions/{number}/pages/{page}",
         Level::View,
     ),
     (
@@ -3527,7 +3543,22 @@ impl Vault {
             .replace("{version}", &version.to_string())
             // The Official one, which someone with View may have.
             .replace("{number}", "1")
+            .replace("{page}", "1")
     }
+}
+
+/// Every Version so far gets one page to look at, so that a 404 for one says
+/// that it is not theirs, not that there is none.
+async fn with_a_page_each() -> laravel::Result<()> {
+    db::query!(
+        "INSERT INTO derived_files (company_id, id, version_id, kind, page, storage_key, sha256, size_bytes, media_type)
+         SELECT v.company_id, new_ulid(), v.id, 'preview', 1, c.storage_folder || '/page/' || v.id, repeat('b', 64), 10, 'image/jpeg'
+         FROM versions v JOIN companies c ON c.id = v.company_id
+         WHERE NOT EXISTS (SELECT FROM derived_files d WHERE d.version_id = v.id AND d.kind = 'preview')"
+    )
+    .insert()
+    .await?;
+    Ok(())
 }
 
 /// A Confidential folder that Jose manages, where being an admin opens
@@ -3558,6 +3589,7 @@ async fn vault(pair: &Pair, name: &str) -> laravel::Result<Vault> {
     trash_document(company, trashed_document, jose).await?;
     let template = filed(company, folder, "Contract of employment", jose).await?;
     a_template(company, template).await?;
+    with_a_page_each().await?;
     let [_, relation] = related_to(company, folder, document, jose).await?;
     let [link, _] = linked(company, document, jose).await?;
     let contact = fixtures::contact(company, "Ana Cruz", None, jose).await?;
@@ -3645,6 +3677,7 @@ async fn each_level_reaches_what_it_allows_and_no_more(app: Application) -> lara
     // would run inside the request and need more stack than a test has.
     let _jobs = queue::fake();
     let pair = look_alike::create().await?;
+    with_a_page_each().await?;
     let company = pair.a.company;
     fixtures::role(company, "Clerk", &["use"]).await?;
     let kept = Box::pin(vault(&pair, "Vault")).await?;
@@ -3734,7 +3767,9 @@ async fn each_level_reaches_what_it_allows_and_no_more(app: Application) -> lara
                 .is_some_and(|to| to.contains("login") || to.contains("verify-email"));
             // A 503 is storage's: these Versions have no file there. It
             // comes after the check (tests/downloads.rs has the file).
-            let of_a_file = route.ends_with("/download") || route.ends_with("/file");
+            let of_a_file = ["/download", "/file", "/pages/{page}"]
+                .iter()
+                .any(|end| route.ends_with(end));
             let no_file = of_a_file && status == 503;
             if !((200..400).contains(&status) || no_file) || sent_away {
                 wrong.push(format!(

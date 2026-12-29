@@ -36,6 +36,7 @@ use crate::activity::{self, Event, Who};
 use crate::approvals::{self, Approval, OnDocument};
 use crate::document_types;
 use crate::fixity::Checked;
+use crate::previews::{self, Preview};
 use crate::quarantine::Unchecked;
 use crate::reading::{self, HowRead};
 use crate::searchable::{self, Copy};
@@ -711,6 +712,9 @@ pub struct OriginalFile {
     /// How it stands with its searchable copy (W9.5, D-213); none when it
     /// can have none.
     pub copy: Option<Copy>,
+    /// What is shown of it (W3.6, D-192); none before its turn, or when
+    /// nobody could look into it.
+    pub preview: Option<Preview>,
     /// How it stands with the copy that opens without its password (W14.7,
     /// D-219); none for a file that has none, or that we cannot unlock.
     pub unlock: Option<Unlocked>,
@@ -858,12 +862,14 @@ struct SeenRow {
     sha256: String,
 }
 
-type Read = HashMap<Ulid, (HowRead, Option<Copy>, Option<Unlocked>)>;
+type About = (HowRead, Option<Copy>, Option<Unlocked>, Option<Preview>);
+type Read = HashMap<Ulid, About>;
 
 async fn how_read(tx: &mut Transaction<'_>, rows: &[SeenRow]) -> laravel::Result<Read> {
     let versions: Vec<Ulid> = rows.iter().map(|row| row.id).collect();
     let copies = searchable::of(tx, &versions).await?;
     let mut unlocked = unlocking::of(tx, &versions).await?;
+    let mut shown = previews::of(tx, &versions).await?;
     let mut read = reading::how_read(tx, &versions).await?;
     Ok(versions
         .into_iter()
@@ -872,6 +878,7 @@ async fn how_read(tx: &mut Transaction<'_>, rows: &[SeenRow]) -> laravel::Result
                 read.remove(&version).unwrap_or_default(),
                 copies.get(&version).copied(),
                 unlocked.remove(&version),
+                shown.remove(&version),
             );
             (version, about)
         })
@@ -893,7 +900,7 @@ pub(crate) async fn official_of(
     Ok(rows
         .into_iter()
         .map(|row| (read.remove(&row.id).unwrap_or_default(), row))
-        .map(|((read, copy, unlock), row)| Official {
+        .map(|((read, copy, unlock, preview), row)| Official {
             file: OriginalFile {
                 name: row.filename,
                 size: row.size_bytes,
@@ -907,6 +914,7 @@ pub(crate) async fn official_of(
                 hard_pages: read.hard_pages,
                 no_words: read.no_words,
                 copy,
+                preview,
                 unlock: unlock.map(Unlocked::for_a_reader),
             },
             number: row.number,
@@ -950,7 +958,7 @@ pub(crate) async fn all_of(
     Ok(rows
         .into_iter()
         .map(|row| (read.remove(&row.id).unwrap_or_default(), row))
-        .map(|((read, copy, unlock), row)| Row {
+        .map(|((read, copy, unlock, preview), row)| Row {
             same_as: first.get(&row.sha256).copied().filter(|n| *n < row.number),
             can: Can::new(level, &row.state, row.created_by == Some(actor), others)
                 .approving(level, &row, &approving),
@@ -971,6 +979,7 @@ pub(crate) async fn all_of(
                 hard_pages: read.hard_pages,
                 no_words: read.no_words,
                 copy,
+                preview,
                 unlock,
             },
             number: row.number,

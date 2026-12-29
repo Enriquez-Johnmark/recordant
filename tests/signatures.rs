@@ -205,10 +205,10 @@ async fn in_storage(key: &str) -> Vec<u8> {
         .to_vec()
 }
 
-/// Record a file made from `version` as the app's role.
+/// Record a file made from `version` as the worker, which makes them.
 async fn derive(company: Ulid, version: Ulid, kind: &str, media_type: &str) -> laravel::Result<()> {
     let id = str::ulid();
-    tenancy::within(company, async |tx| {
+    tenancy::within_for_worker(company, async |tx| {
         db::query!(
             tx,
             "INSERT INTO derived_files (company_id, id, version_id, kind, storage_key, sha256, size_bytes, media_type)

@@ -36,7 +36,7 @@ use crate::duplicates;
 use crate::formats::{self, Kept, Treatment};
 use crate::http::handlers::uploads::Upload;
 use crate::imports;
-use crate::jobs::ReadVersion;
+use crate::jobs::{MakePictures, ReadVersion};
 use crate::quarantine::{self, Unchecked};
 use crate::reading;
 use crate::signatures;
@@ -480,8 +480,9 @@ impl ScanUpload {
         })
         .await?;
 
-        // Its text, for search (W4.1). One that is lost here is found at night.
-        // That of an import is read after everyone else's (W15.4).
+        // Its text, for search (W4.1), and what is shown of it (W3.6). One
+        // that is lost here is found at night. That of an import waits behind
+        // everyone else's (W15.4).
         if let Some((version_id, later)) = version {
             let read = ReadVersion {
                 company_id: company,
@@ -489,6 +490,15 @@ impl ScanUpload {
                 later,
             };
             if let Err(error) = read.send().await {
+                laravel::report(error);
+            }
+            let pictures = MakePictures {
+                company_id: company,
+                version_id,
+                again: false,
+                later,
+            };
+            if let Err(error) = pictures.send().await {
                 laravel::report(error);
             }
         }

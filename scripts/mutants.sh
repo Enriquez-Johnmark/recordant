@@ -66,6 +66,10 @@ ledger        | restore
 leaving       | leaving
 exports       | company_export_page
 searchable    | searchable_copies
+serving       | downloads pictures searchable_copies unlocking
+previews      | pictures document_page unlocking
+jobs/make_pictures | pictures unlocking
+console/previews | pictures
 signatures    | signatures
 pdfa          | pdfa searchable_copies
 evidence      | evidence

@@ -4,6 +4,7 @@
 // it, when it was last compared with what was stored (W5.3, D-196).
 import { Link, usePage } from '@inertiajs/react';
 import { Download, FileSearch, ScanText, ShieldQuestion, TriangleAlert } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { SearchableCopy } from '@/components/searchable-copy';
 import { UnlockedCopy } from '@/components/unlocked-copy';
 import { Badge } from '@/components/ui/badge';
@@ -15,7 +16,7 @@ import { virusInside } from '@/lib/unlocking';
 import type { SharedProps } from '@/types';
 
 /** `changes`: whether the person may change the Document. */
-export function VersionFile({ document, number, file, changes = false }: { document: string; number: number; file: OriginalFile; changes?: boolean }) {
+export function VersionFile({ document, number, file, changes = false, children }: { document: string; number: number; file: OriginalFile; changes?: boolean; children?: ReactNode }) {
     const { auth } = usePage<SharedProps>().props;
     const hard = hardToRead(file);
     const virus = file.unlock?.virus;
@@ -33,6 +34,7 @@ export function VersionFile({ document, number, file, changes = false }: { docum
                 )}
                 {auth.can.download && file.copy && <SearchableCopy document={document} number={number} copy={file.copy} />}
                 {auth.can.download && file.unlock && <UnlockedCopy document={document} number={number} unlock={file.unlock} changes={changes} />}
+                {children}
             </div>
             {file.checked && (file.checked.sound ? (
                 <p className="mt-1 text-xs text-muted-foreground">Integrity last verified {formatDate(file.checked.at)}</p>

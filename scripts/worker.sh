@@ -7,6 +7,8 @@
 # Usage: scripts/worker.sh                      check files as they come
 #        scripts/worker.sh queue:work --queue=read,read-later   read their text (W4.1), in a
 #        process of its own, so that no file waits for its checks behind a long scan
+#        scripts/worker.sh queue:work --queue=pictures,pictures-later   make what is shown of them
+#        (W3.6), in another
 #        scripts/worker.sh production:check --worker   or another command
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"

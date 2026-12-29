@@ -179,6 +179,8 @@ pub fn opens(method: &Method, path: &str) -> Option<Opened> {
         ["contacts"] => list("contacts"),
         ["projects"] => list("projects"),
         ["documents", id] => one("document", id, "document"),
+        // What is shown of a page is part of the Document's page.
+        ["documents", id, "versions", _, "pages", _] => one("document", id, "document"),
         ["documents", id, "versions", _, "download"] => one("document", id, "download"),
         ["contacts", id] => one("contact", id, "contact"),
         ["contacts", id, "facts"] => one("contact", id, "facts"),

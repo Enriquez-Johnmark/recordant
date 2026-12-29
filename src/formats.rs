@@ -13,7 +13,7 @@ mod containers;
 mod text;
 
 use containers::Office;
-pub use containers::{Entry as ZipEntry, list as zip_list};
+pub use containers::{DOCX, Entry as ZipEntry, PPTX, XLSX, list as zip_list};
 
 /// What we do with a file we accept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,6 +123,13 @@ fn refused(reason: &'static str) -> Result<Format, String> {
 #[must_use]
 pub fn words(content: &[u8]) -> String {
     text::read(content, false).unwrap_or_else(|| String::from_utf8_lossy(content).into_owned())
+}
+
+/// `start` of a file as text; `None` when it is none. `goes_on`: the file has
+/// more than this.
+#[must_use]
+pub fn as_text(start: &[u8], goes_on: bool) -> Option<String> {
+    text::read(start, goes_on)
 }
 
 /// The part of a name after its last dot, in small letters. Windows leaves

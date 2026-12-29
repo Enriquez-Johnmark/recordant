@@ -253,7 +253,7 @@ async fn a_derived_file_names_a_version_of_its_own_company(
     let bravo_version = add(t.bravo, t.bravo_doc, bob).await?.id;
     let company = t.acme;
 
-    let without = tenancy::within(company, async |tx| {
+    let without = tenancy::within_for_worker(company, async |tx| {
         let id = str::ulid();
         db::query!(
             tx,
@@ -266,7 +266,7 @@ async fn a_derived_file_names_a_version_of_its_own_company(
     .await;
     refused(without, "null value in column \"version_id\"");
 
-    let foreign = tenancy::within(company, async |tx| {
+    let foreign = tenancy::within_for_worker(company, async |tx| {
         derived(tx, company, bravo_version, "preview").await
     })
     .await;
@@ -274,30 +274,30 @@ async fn a_derived_file_names_a_version_of_its_own_company(
     Ok(())
 }
 
-/// One of each kind per Version, from a fixed list; removed and made again,
-/// never changed in place.
+/// One for each page of each kind, from a fixed list, made by the scan worker
+/// alone and never changed in place.
 #[laravel::test]
-async fn a_derived_file_is_made_again_never_changed(_app: Application) -> laravel::Result<()> {
+async fn a_derived_file_is_never_changed(_app: Application) -> laravel::Result<()> {
     let t = two_companies().await?;
     let version = add(t.acme, t.acme_doc, t.alice).await?.id;
     let company = t.acme;
+    let made = async |kind: &str| {
+        tenancy::within_for_worker(company, async |tx| {
+            derived(tx, company, version, kind).await
+        })
+        .await
+    };
 
-    let preview = tenancy::within(company, async |tx| {
-        derived(tx, company, version, "preview").await
-    })
-    .await?;
-    let second = tenancy::within(company, async |tx| {
+    let by_the_app = tenancy::within(company, async |tx| {
         derived(tx, company, version, "preview").await
     })
     .await;
-    refused(second, "derived_files_one_of_each_kind");
-    let unknown = tenancy::within(company, async |tx| {
-        derived(tx, company, version, "ocr").await
-    })
-    .await;
-    refused(unknown, "derived_files_kind_check");
+    refused(by_the_app, "permission denied for table derived_files");
+    made("preview").await?;
+    refused(made("preview").await, "derived_files_one_of_each_page");
+    refused(made("ocr").await, "derived_files_kind_check");
 
-    let changed = tenancy::within(company, async |tx| {
+    let changed = tenancy::within_for_worker(company, async |tx| {
         db::query!(tx, "UPDATE derived_files SET size_bytes = 6")
             .update()
             .await
@@ -314,16 +314,6 @@ async fn a_derived_file_is_made_again_never_changed(_app: Application) -> larave
         owner_changed,
         "derived_files is write-once: UPDATE is not allowed",
     );
-
-    // Made again: the old one goes, a new one takes its place.
-    let remade = tenancy::within(company, async |tx| {
-        db::query!(tx, "DELETE FROM derived_files WHERE id = {preview}")
-            .delete()
-            .await?;
-        derived(tx, company, version, "preview").await
-    })
-    .await?;
-    assert_ne!(remade, preview);
     Ok(())
 }
 
@@ -339,7 +329,7 @@ async fn each_company_sees_only_its_own_versions_and_files(
         .expect("Bob made Bravo's document");
     for (company, document, user) in [(t.acme, t.acme_doc, t.alice), (t.bravo, t.bravo_doc, bob)] {
         let version = add(company, document, user).await?.id;
-        tenancy::within(company, async |tx| {
+        tenancy::within_for_worker(company, async |tx| {
             derived(tx, company, version, "text").await
         })
         .await?;

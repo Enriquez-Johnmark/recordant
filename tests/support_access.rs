@@ -589,6 +589,23 @@ async fn only_what_was_chosen_opens(app: Application) -> laravel::Result<()> {
     // Version 2 is a Draft, which is for who works on it.
     let page = looks(&app, &office, &sam, access, &format!("/documents/{lease}")).await;
     page.assert_dont_see("\"state\":\"draft\"");
+    // What is shown of its file is part of the page (W3.6): of the Official
+    // Version it is there, and here only storage has none of it.
+    db::query!(
+        "INSERT INTO derived_files (company_id, id, version_id, kind, storage_key, sha256, size_bytes, media_type)
+         SELECT v.company_id, new_ulid(), v.id, 'preview', c.storage_folder || '/page/' || v.id, repeat('b', 64), 10, 'image/jpeg'
+         FROM versions v JOIN companies c ON c.id = v.company_id WHERE v.document_id = {lease}"
+    )
+    .insert()
+    .await?;
+    let pages = async |version: i32| {
+        may(
+            access,
+            format!("/documents/{lease}/versions/{version}/pages/1"),
+        )
+        .await
+    };
+    assert_eq!((pages(1).await, pages(2).await), (503, 404));
     // Payroll is inside Contracts with a list of its own: not chosen, not open.
     let slip = filed_in(office.payroll, &office).await?;
     assert_eq!(may(access, format!("/documents/{slip}")).await, 404);

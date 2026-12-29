@@ -474,7 +474,7 @@ async fn a_file_with_a_password_waits_for_an_admin(app: Application) -> laravel:
         .assert_not_found();
 
     let id = laravel::str::ulid();
-    let made = tenancy::within(a, async |tx| {
+    let made = tenancy::within_for_worker(a, async |tx| {
         db::query!(
             tx,
             "INSERT INTO derived_files (company_id, id, version_id, kind, storage_key, media_type, size_bytes)

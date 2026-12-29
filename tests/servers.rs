@@ -97,6 +97,8 @@ async fn we_are_told_of_servers_and_queues_in_trouble(app: Application) -> larav
     job("scan", 6 * 3600, None).await?;
     job("read", 48 * 3600, Some(30)).await?;
     job("read-later", 90 * 3600, None).await?;
+    job("pictures-later", 90 * 3600, None).await?;
+    job("pictures", 6 * 3600, None).await?;
     alerts::look_at_the_servers(&us).await?;
     assert_eq!(mail.queued::<Alert>().len() + mail.sent::<Alert>().len(), 0);
     assert_eq!(alerts::lasting().await?, []);

@@ -571,6 +571,7 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ("upload_templates", &["*"]),
     // Made from the files, and made again when needed (D-149).
     ("derived_files", &["*"]),
+    ("previews", &["*"]),
     ("version_texts", &["*"]),
     ("page_texts", &["*"]),
     ("page_places", &["*"]),
