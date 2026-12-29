@@ -1,0 +1,527 @@
+{
+  "name": "Lending, cooperatives and microfinance",
+  "about": "For lending and financing companies, cooperatives, microfinance and rural banks: what a borrower or member gives, the papers of each Loan, security, and reports to the regulator.\n\nName a Loan by its number and not by the borrower: everyone in the company sees the names of Loans. Keep reports to the AMLC in a Confidential Folder.",
+  "one": "Loan",
+  "many": "Loans",
+  "types": [
+    {
+      "name": "Loan Application",
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Borrower",
+          "kind": "text"
+        },
+        {
+          "label": "Amount asked for",
+          "kind": "amount"
+        },
+        {
+          "label": "Purpose",
+          "kind": "text"
+        },
+        {
+          "label": "Received on",
+          "kind": "date"
+        },
+        {
+          "label": "Decision",
+          "kind": "choice",
+          "options": [
+            "Waiting",
+            "Approved",
+            "Refused",
+            "Withdrawn"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Identification of a Borrower or Member",
+      "aliases": [
+        "KYC Document",
+        "Know Your Customer Form"
+      ],
+      "expires": true,
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Name on it",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Information sheet",
+            "Government ID",
+            "Proof of address",
+            "Proof of income",
+            "Beneficial owners",
+            "Other"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Credit Report or Investigation",
+      "aliases": [
+        "Credit Investigation Report"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Borrower",
+          "kind": "text"
+        },
+        {
+          "label": "Made on",
+          "kind": "date"
+        },
+        {
+          "label": "Made by",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Credit Approval",
+      "aliases": [
+        "Credit Committee Decision"
+      ],
+      "draft": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Amount approved",
+          "kind": "amount"
+        },
+        {
+          "label": "Approved on",
+          "kind": "date"
+        },
+        {
+          "label": "Approved by",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Loan Agreement",
+      "aliases": [
+        "Credit Agreement"
+      ],
+      "draft": true,
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "60",
+        "30"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Borrower",
+          "kind": "text"
+        },
+        {
+          "label": "Signed on",
+          "kind": "date"
+        },
+        {
+          "label": "Notarized",
+          "kind": "yes_no"
+        }
+      ],
+      "facts": [
+        {
+          "name": "Principal",
+          "kind": "amount"
+        },
+        {
+          "name": "Interest in percent a year",
+          "kind": "number"
+        },
+        {
+          "name": "Monthly payment",
+          "kind": "amount"
+        }
+      ]
+    },
+    {
+      "name": "Disclosure Statement",
+      "aliases": [
+        "Truth in Lending Statement"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Borrower",
+          "kind": "text"
+        },
+        {
+          "label": "Amount financed",
+          "kind": "amount"
+        },
+        {
+          "label": "Finance charge",
+          "kind": "amount"
+        },
+        {
+          "label": "Simple annual rate in percent",
+          "kind": "number"
+        },
+        {
+          "label": "Given on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Promissory Note",
+      "aliases": [
+        "PN"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Note no.",
+          "kind": "text"
+        },
+        {
+          "label": "Borrower",
+          "kind": "text"
+        },
+        {
+          "label": "Amount",
+          "kind": "amount"
+        },
+        {
+          "label": "Signed on",
+          "kind": "date"
+        },
+        {
+          "label": "Due on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Mortgage or Pledge",
+      "aliases": [
+        "Chattel Mortgage",
+        "Real Estate Mortgage Contract"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Real estate",
+            "Chattel",
+            "Pledge",
+            "Deposit",
+            "Other"
+          ]
+        },
+        {
+          "label": "Given by",
+          "kind": "text"
+        },
+        {
+          "label": "Registered on",
+          "kind": "date"
+        },
+        {
+          "label": "Released on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Collateral Document",
+      "aliases": [
+        "Collateral Appraisal"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "What it is of",
+          "kind": "text"
+        },
+        {
+          "label": "Owner",
+          "kind": "text"
+        },
+        {
+          "label": "Where the original is",
+          "kind": "text"
+        },
+        {
+          "label": "Received on",
+          "kind": "date"
+        },
+        {
+          "label": "Given back on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Guaranty or Surety Agreement",
+      "aliases": [
+        "Co-maker Agreement"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Given by",
+          "kind": "text"
+        },
+        {
+          "label": "Signed on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Loan Release",
+      "aliases": [
+        "Loan Voucher"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Amount released",
+          "kind": "amount"
+        },
+        {
+          "label": "Released on",
+          "kind": "date"
+        },
+        {
+          "label": "Received by",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Payment Record of a Loan",
+      "aliases": [
+        "Loan Ledger"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "From",
+          "kind": "date"
+        },
+        {
+          "label": "To",
+          "kind": "date"
+        },
+        {
+          "label": "Balance",
+          "kind": "amount"
+        }
+      ]
+    },
+    {
+      "name": "Demand to a Borrower",
+      "aliases": [
+        "Collection Letter"
+      ],
+      "draft": true,
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Sent to",
+          "kind": "text"
+        },
+        {
+          "label": "Amount due",
+          "kind": "amount"
+        },
+        {
+          "label": "Received on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Loan Restructuring",
+      "draft": true,
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Agreed on",
+          "kind": "date"
+        },
+        {
+          "label": "What changed",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Membership Application of a Cooperative",
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Member",
+          "kind": "text"
+        },
+        {
+          "label": "Accepted on",
+          "kind": "date"
+        },
+        {
+          "label": "Share capital",
+          "kind": "amount"
+        }
+      ]
+    },
+    {
+      "name": "Register of Members",
+      "aliases": [
+        "Share and Transfer Book of a Cooperative"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "As of",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Report to the AMLC",
+      "aliases": [
+        "Covered Transaction Report"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Reference",
+          "kind": "text"
+        },
+        {
+          "label": "Happened on",
+          "kind": "date"
+        },
+        {
+          "label": "Filed on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Report to the CDA, SEC or BSP",
+      "aliases": [
+        "Cooperative Annual Progress Report"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Report",
+          "kind": "text"
+        },
+        {
+          "label": "Period",
+          "kind": "text"
+        },
+        {
+          "label": "Due on",
+          "kind": "date"
+        },
+        {
+          "label": "Filed on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Authority to Operate",
+      "aliases": [
+        "Certificate of Authority",
+        "Certificate of Compliance"
+      ],
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "90",
+        "30"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Given by",
+          "kind": "choice",
+          "options": [
+            "SEC",
+            "CDA",
+            "BSP",
+            "Other"
+          ]
+        }
+      ]
+    }
+  ],
+  "folders": [
+    {
+      "name": "Loans",
+      "inside": [
+        {
+          "name": "Applications"
+        },
+        {
+          "name": "Approved and released"
+        },
+        {
+          "name": "Security"
+        },
+        {
+          "name": "Collection"
+        },
+        {
+          "name": "Closed"
+        }
+      ]
+    },
+    {
+      "name": "Members and borrowers",
+      "inside": [
+        {
+          "name": "Identification"
+        },
+        {
+          "name": "Membership"
+        }
+      ]
+    },
+    {
+      "name": "Regulators",
+      "inside": [
+        {
+          "name": "Authority to operate"
+        },
+        {
+          "name": "Reports"
+        },
+        {
+          "name": "AMLC"
+        }
+      ]
+    }
+  ]
+}

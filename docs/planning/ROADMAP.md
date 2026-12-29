@@ -380,18 +380,18 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W13.2](#w132w1316--the-fifteen-industry-packs) | Accounting, bookkeeping and audit pack | F13.1 | W13.1, CT-03, CT-04 | In progress: written (D-243); waits for the advisers and a trial |
 | [W13.3](#w132w1316--the-fifteen-industry-packs) | Law firm pack | F13.2 | W13.1, RS-03 | In progress: written (D-243); waits for the lawyer and a trial |
 | [W13.4](#w132w1316--the-fifteen-industry-packs) | Construction, engineering and architecture pack | F13.3 | W13.1, RS-04 | In progress: written (D-243); waits for RS-04, the lawyer and a trial |
-| [W13.5](#w132w1316--the-fifteen-industry-packs) | Government offices and LGUs pack | F13.4 | W13.1, RS-01 | Pending |
-| [W13.6](#w132w1316--the-fifteen-industry-packs) | Clinics, hospitals and laboratories pack | F13.5 | W13.1, RS-02 | Pending |
-| [W13.7](#w132w1316--the-fifteen-industry-packs) | Schools and universities pack | F13.6 | W13.1, RS-06 | Pending |
+| [W13.5](#w132w1316--the-fifteen-industry-packs) | Government offices and LGUs pack | F13.4 | W13.1, RS-01 | In progress: written (D-245); waits for the lawyer and a trial |
+| [W13.6](#w132w1316--the-fifteen-industry-packs) | Clinics, hospitals and laboratories pack | F13.5 | W13.1, RS-02 | In progress: written (D-245); waits for the lawyer and a trial |
+| [W13.7](#w132w1316--the-fifteen-industry-packs) | Schools and universities pack | F13.6 | W13.1, RS-06 | In progress: written (D-245); waits for the lawyer and a trial |
 | [W13.8](#w132w1316--the-fifteen-industry-packs) | Real estate and property management pack | F13.7 | W13.1, CT-04 | In progress: written (D-244); waits for the lawyer and a trial |
-| [W13.9](#w132w1316--the-fifteen-industry-packs) | Banks, lending, cooperatives and microfinance pack | F13.8 | W13.1, RS-05 | Pending |
-| [W13.10](#w132w1316--the-fifteen-industry-packs) | Insurance agencies and brokers pack | F13.9 | W13.1, RS-06 | Pending |
+| [W13.9](#w132w1316--the-fifteen-industry-packs) | Banks, lending, cooperatives and microfinance pack | F13.8 | W13.1, RS-05 | In progress: written (D-245); waits for the lawyer and a trial |
+| [W13.10](#w132w1316--the-fifteen-industry-packs) | Insurance agencies and brokers pack | F13.9 | W13.1, RS-06 | In progress: written (D-245); waits for the lawyer and a trial |
 | [W13.11](#w132w1316--the-fifteen-industry-packs) | HR, manpower and BPO pack | F13.10 | W13.1, CT-04 | In progress: written (D-244); waits for the lawyer and a trial |
-| [W13.12](#w132w1316--the-fifteen-industry-packs) | Logistics, freight and customs brokers pack | F13.11 | W13.1, RS-06 | Pending |
+| [W13.12](#w132w1316--the-fifteen-industry-packs) | Logistics, freight and customs brokers pack | F13.11 | W13.1, RS-06 | In progress: written (D-245); waits for the lawyer and a trial |
 | [W13.13](#w132w1316--the-fifteen-industry-packs) | Manufacturing, distribution and quality (ISO) pack | F13.12 | W13.1, W10.1 | In progress: written (D-242); not yet shown to such a company, nor published |
-| [W13.14](#w132w1316--the-fifteen-industry-packs) | Pharmacies and drug distributors pack | F13.13 | W13.1, RS-06 | Pending |
+| [W13.14](#w132w1316--the-fifteen-industry-packs) | Pharmacies and drug distributors pack | F13.13 | W13.1, RS-06 | In progress: written (D-245); waits for the lawyer and a trial |
 | [W13.15](#w132w1316--the-fifteen-industry-packs) | NGOs, foundations, associations, HOAs and condominiums pack | F13.14 | W13.1 | In progress: written (D-242); waits for the advisers and a trial |
-| [W13.16](#w132w1316--the-fifteen-industry-packs) | Travel and immigration agencies pack | F13.15 | W13.1, RS-06 | Pending |
+| [W13.16](#w132w1316--the-fifteen-industry-packs) | Travel and immigration agencies pack | F13.15 | W13.1, RS-06 | In progress: written (D-245); waits for the lawyer and a trial |
 
 ### Stage 14 — Intelligence, Recordant Memory and signing
 
@@ -2286,7 +2286,7 @@ Every pack item uses the same acceptance criteria:
 | W13.15 | NGOs, foundations, associations, HOAs, condominium corporations | F13.14 | Grant / Program | SEC registration, board resolutions, minutes, donor agreements, grant reports, membership records | — |
 | W13.16 | Travel and immigration agencies | F13.15 | Client trip / Application | Passport and visa copies, bookings, application forms | RS-06 (identity documents) |
 
-**Where W13.2, W13.3, W13.4, W13.8, W13.11, W13.13 and W13.15 stand (2026-12-29, D-242 to D-244):** they are written, from [R24](research/R24-industry-packs.md), in `database/packs/`; our staff start a draft from one on the console. Tests hold each to the builder's rules and have a made-up company take all of it (`tests/packs.rs`, `tests/pack_builder.rs`, `tests/browser/packs-flow.cjs`). Open for each: someone in such a company sees it, and the owner says to publish it. For all but W13.13 also: the lawyer and tax adviser on how long to keep what it adds (CT-03, CT-04). No box above is ticked for all fifteen, because they are shared.
+**Where W13.2 to W13.16 stand (2026-12-29, D-242 to D-245):** all fifteen are written, from [R24](research/R24-industry-packs.md) and [R25](research/R25-industry-packs-licensed-trades.md), in `database/packs/`; our staff start a draft from one on the console. Tests hold each to the builder's rules and have a made-up company take all of it (`tests/packs.rs`, `tests/pack_builder.rs`, `tests/browser/packs-flow.cjs`). Open for each: someone in such a company sees it, and the owner says to publish it. For all but W13.13 also: the lawyer and tax adviser on how long to keep what it adds (CT-03, CT-04). No box above is ticked for all fifteen, because they are shared.
 
 **Suggested order:** accounting (W13.2) first, because its types are already catalogued and it matches our own company; then construction (W13.4), HR (W13.11) and real estate (W13.8), which need lawyer and tax answers but no regulator research; then the regulated packs as their research completes.
 
@@ -2830,12 +2830,12 @@ These are not developer work, but work items depend on them. Owners and timing f
 
 | ID | Research | Needed for | Source | Status |
 |---|---|---|---|---|
-| RS-01 | Government: procurement rules, records law (RA 9470, National Archives disposition schedules), audit, hosting and data-residency expectations | W13.5, W11.1 (F11.8), W16.4 | RK-91, OQ-037 | Pending |
-| RS-02 | Health: sensitive personal information and health-records rules | W13.6 | RK-92 | Pending |
+| RS-01 | Government: procurement rules, records law (RA 9470, National Archives disposition schedules), audit, hosting and data-residency expectations | W13.5, W11.1 (F11.8), W16.4 | RK-91, OQ-037 | Partly done 2026-12-29 ([R25](research/R25-industry-packs-licensed-trades.md)): the archives, services and procurement laws were read; the National Archives’ schedules, audit rules and hosting were not |
+| RS-02 | Health: sensitive personal information and health-records rules | W13.6 | RK-92 | Partly done 2026-12-29 ([R25](research/R25-industry-packs-licensed-trades.md)): the laws have no period for health records; the DOH circular said to have one was not read |
 | RS-03 | Law firms: client confidences and cloud hosting (CPRA s.27–28), client-file retention | W13.3 | A13, OQ-010, OQ-022, RK-26 | Partly done: [R08](research/R08-doc-types-law-and-construction.md) read the lawyers' code (L1, L2) and found no period for keeping files. Cloud hosting and copies after turnover are for the lawyer |
 | RS-04 | Construction: drawing control, permits and retention | W13.4 | OQ-023 | Pending |
-| RS-05 | Finance: BSP, CDA, SEC and AMLA record rules | W13.9 | Section 21 | Pending |
-| RS-06 | Other segments: education records, Insurance Commission, customs, FDA and dangerous drugs, identity documents | W13.7, W13.10, W13.12, W13.14, W13.16 | Section 21 | Pending |
+| RS-05 | Finance: BSP, CDA, SEC and AMLA record rules | W13.9 | Section 21 | Partly done 2026-12-29 ([R25](research/R25-industry-packs-licensed-trades.md)): the laws were read as first enacted; BSP and SEC circulars and later amendments were not |
+| RS-06 | Other segments: education records, Insurance Commission, customs, FDA and dangerous drugs, identity documents | W13.7, W13.10, W13.12, W13.14, W13.16 | Section 21 | Partly done 2026-12-29 ([R25](research/R25-industry-packs-licensed-trades.md)): the laws for customs, insurance, pharmacies, schools and passports were read; their implementing rules were not |
 | RS-07 | Embedding model for Filipino and Taglish (for example multilingual-e5-small or BGE-M3), benchmarked on our own question set | W14.18 | OQ-041 | Pending |
 | RS-08 | E-signatures: Philippine law and the Supreme Court's e-notarisation rules | W14.9 | Section 10 | Partly done 2026-12-28 ([R23](research/R23-e-signatures-and-enotarization.md)): the Court's own pages could not be read, and signing in the app waits for the lawyer |
 | RS-09 | Trusted time-stamping and whether DICT's PNPKI service is live | W11.6 | OQ-027 | Partly done 2026-12-28 (D-226): FreeTSA's terms allow our use; PNPKI's pages could not be read |

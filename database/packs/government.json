@@ -1,0 +1,625 @@
+{
+  "name": "Government offices and local governments",
+  "about": "For offices of the national government, LGUs and government corporations: letters with their tracking numbers, resolutions and ordinances, purchasing and payments, and permits given.\n\nPublic records are never destroyed without the written authority of the National Archives. Ask your records officer before you dispose of anything.",
+  "one": "Transaction",
+  "many": "Transactions",
+  "types": [
+    {
+      "name": "Incoming Letter",
+      "aliases": [
+        "Letter Received"
+      ],
+      "on_paper": true,
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Tracking no.",
+          "kind": "text"
+        },
+        {
+          "label": "From",
+          "kind": "text"
+        },
+        {
+          "label": "Received on",
+          "kind": "date"
+        },
+        {
+          "label": "Kind of request",
+          "kind": "choice",
+          "options": [
+            "Simple",
+            "Complex",
+            "Highly technical",
+            "Not a request"
+          ]
+        },
+        {
+          "label": "Answer due on",
+          "kind": "date"
+        },
+        {
+          "label": "Answered on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Outgoing Letter",
+      "aliases": [
+        "Letter Sent"
+      ],
+      "draft": true,
+      "on_paper": true,
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Tracking no.",
+          "kind": "text"
+        },
+        {
+          "label": "To",
+          "kind": "text"
+        },
+        {
+          "label": "Sent on",
+          "kind": "date"
+        },
+        {
+          "label": "Signed by",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Memorandum or Office Order",
+      "aliases": [
+        "Office Order",
+        "Memorandum Circular"
+      ],
+      "draft": true,
+      "on_paper": true,
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Number",
+          "kind": "text"
+        },
+        {
+          "label": "Issued by",
+          "kind": "text"
+        },
+        {
+          "label": "Effective on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Resolution",
+      "aliases": [
+        "Sanggunian Resolution"
+      ],
+      "draft": true,
+      "on_paper": true,
+      "sensitivity": "public",
+      "fields": [
+        {
+          "label": "Resolution no.",
+          "kind": "text"
+        },
+        {
+          "label": "Adopted on",
+          "kind": "date"
+        },
+        {
+          "label": "Sponsor",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Ordinance",
+      "draft": true,
+      "on_paper": true,
+      "sensitivity": "public",
+      "fields": [
+        {
+          "label": "Ordinance no.",
+          "kind": "text"
+        },
+        {
+          "label": "Enacted on",
+          "kind": "date"
+        },
+        {
+          "label": "Approved on",
+          "kind": "date"
+        },
+        {
+          "label": "Effective on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Executive Order",
+      "draft": true,
+      "on_paper": true,
+      "sensitivity": "public",
+      "fields": [
+        {
+          "label": "Number",
+          "kind": "text"
+        },
+        {
+          "label": "Issued on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Minutes of a Session",
+      "aliases": [
+        "Session Minutes"
+      ],
+      "draft": true,
+      "on_paper": true,
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Body",
+          "kind": "text"
+        },
+        {
+          "label": "Held on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Purchase Request",
+      "on_paper": true,
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "PR no.",
+          "kind": "text"
+        },
+        {
+          "label": "Requested by",
+          "kind": "text"
+        },
+        {
+          "label": "Amount",
+          "kind": "amount"
+        },
+        {
+          "label": "Fund",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Bidding Document",
+      "aliases": [
+        "Invitation to Bid",
+        "Abstract of Bids",
+        "BAC Resolution"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "PhilGEPS reference",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Invitation",
+            "Bid of a supplier",
+            "Abstract of bids",
+            "Minutes",
+            "BAC resolution",
+            "Other"
+          ]
+        },
+        {
+          "label": "Bids opened on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Notice of Award",
+      "aliases": [
+        "Notice to Proceed"
+      ],
+      "on_paper": true,
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Supplier",
+          "kind": "text"
+        },
+        {
+          "label": "Amount",
+          "kind": "amount"
+        },
+        {
+          "label": "Received by the supplier on",
+          "kind": "date"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Notice of award",
+            "Notice to proceed"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Purchase Order to a Supplier",
+      "aliases": [
+        "Government Purchase Order"
+      ],
+      "on_paper": true,
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "PO no.",
+          "kind": "text"
+        },
+        {
+          "label": "Supplier",
+          "kind": "text"
+        },
+        {
+          "label": "Amount",
+          "kind": "amount"
+        },
+        {
+          "label": "Deliver by",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Inspection and Acceptance Report",
+      "aliases": [
+        "IAR"
+      ],
+      "on_paper": true,
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "IAR no.",
+          "kind": "text"
+        },
+        {
+          "label": "Supplier",
+          "kind": "text"
+        },
+        {
+          "label": "Accepted on",
+          "kind": "date"
+        },
+        {
+          "label": "Delivery",
+          "kind": "choice",
+          "options": [
+            "Complete",
+            "Partial"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Disbursement Voucher",
+      "aliases": [
+        "DV"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "DV no.",
+          "kind": "text"
+        },
+        {
+          "label": "Payee",
+          "kind": "text"
+        },
+        {
+          "label": "Amount",
+          "kind": "amount"
+        },
+        {
+          "label": "Check or LDDAP no.",
+          "kind": "text"
+        },
+        {
+          "label": "Paid on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Obligation Request",
+      "aliases": [
+        "ORS",
+        "BURS"
+      ],
+      "on_paper": true,
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Number",
+          "kind": "text"
+        },
+        {
+          "label": "Amount",
+          "kind": "amount"
+        },
+        {
+          "label": "Fund",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Application of a Citizen",
+      "aliases": [
+        "Permit Application"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Tracking no.",
+          "kind": "text"
+        },
+        {
+          "label": "Applicant",
+          "kind": "text"
+        },
+        {
+          "label": "What is asked for",
+          "kind": "text"
+        },
+        {
+          "label": "Kind of request",
+          "kind": "choice",
+          "options": [
+            "Simple",
+            "Complex",
+            "Highly technical"
+          ]
+        },
+        {
+          "label": "Received on",
+          "kind": "date"
+        },
+        {
+          "label": "Answer due on",
+          "kind": "date"
+        },
+        {
+          "label": "Decided on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Permit or Clearance Issued",
+      "on_paper": true,
+      "expires": true,
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Number",
+          "kind": "text"
+        },
+        {
+          "label": "Given to",
+          "kind": "text"
+        },
+        {
+          "label": "What it allows",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Complaint or Case",
+      "aliases": [
+        "Citizen’s Complaint"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Case no.",
+          "kind": "text"
+        },
+        {
+          "label": "Who complains",
+          "kind": "text"
+        },
+        {
+          "label": "Against",
+          "kind": "text"
+        },
+        {
+          "label": "Received on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Audit Observation",
+      "aliases": [
+        "AOM",
+        "Notice of Disallowance"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Number",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Observation",
+            "Suspension",
+            "Disallowance",
+            "Charge",
+            "Reply"
+          ]
+        },
+        {
+          "label": "Amount",
+          "kind": "amount"
+        },
+        {
+          "label": "Answer due on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Freedom of Information Request",
+      "aliases": [
+        "FOI Request"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Tracking no.",
+          "kind": "text"
+        },
+        {
+          "label": "Asked by",
+          "kind": "text"
+        },
+        {
+          "label": "Received on",
+          "kind": "date"
+        },
+        {
+          "label": "Answer",
+          "kind": "choice",
+          "options": [
+            "Waiting",
+            "Given",
+            "Given in part",
+            "Refused"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Records Schedule or Authority to Dispose",
+      "aliases": [
+        "Records Disposition Schedule",
+        "Records Inventory"
+      ],
+      "on_paper": true,
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Inventory",
+            "Disposition schedule",
+            "Request to dispose",
+            "Authority of the National Archives",
+            "Certificate of disposal"
+          ]
+        },
+        {
+          "label": "Approved on",
+          "kind": "date"
+        }
+      ]
+    }
+  ],
+  "folders": [
+    {
+      "name": "Letters",
+      "inside": [
+        {
+          "name": "Incoming"
+        },
+        {
+          "name": "Outgoing"
+        },
+        {
+          "name": "Memoranda and orders"
+        }
+      ]
+    },
+    {
+      "name": "Legislation",
+      "inside": [
+        {
+          "name": "Ordinances"
+        },
+        {
+          "name": "Resolutions"
+        },
+        {
+          "name": "Sessions"
+        }
+      ]
+    },
+    {
+      "name": "Purchasing and payments",
+      "inside": [
+        {
+          "name": "Purchase requests"
+        },
+        {
+          "name": "Biddings"
+        },
+        {
+          "name": "Orders and deliveries"
+        },
+        {
+          "name": "Vouchers"
+        }
+      ]
+    },
+    {
+      "name": "Services to citizens",
+      "inside": [
+        {
+          "name": "Applications"
+        },
+        {
+          "name": "Permits issued"
+        },
+        {
+          "name": "Complaints"
+        }
+      ]
+    },
+    {
+      "name": "Audit and records",
+      "inside": [
+        {
+          "name": "Audit"
+        },
+        {
+          "name": "Records management"
+        }
+      ]
+    }
+  ]
+}

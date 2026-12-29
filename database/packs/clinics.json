@@ -1,0 +1,521 @@
+{
+  "name": "Clinics, hospitals and laboratories",
+  "about": "For clinics, hospitals, diagnostic centres and laboratories: patient records, results and consents, PhilHealth claims, and the licenses of the place and its people.\n\nA patient’s health is sensitive personal information. Make these Folders Confidential, let in only who treats or serves the patient, and never make a patient a Project: everyone in the company sees the names of Projects.",
+  "types": [
+    {
+      "name": "Patient Record",
+      "aliases": [
+        "Medical Chart",
+        "Patient Chart"
+      ],
+      "on_paper": true,
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Patient",
+          "kind": "text"
+        },
+        {
+          "label": "Patient no.",
+          "kind": "text"
+        },
+        {
+          "label": "Doctor",
+          "kind": "text"
+        },
+        {
+          "label": "Admitted or seen on",
+          "kind": "date"
+        },
+        {
+          "label": "Discharged on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Consultation Record",
+      "aliases": [
+        "Consultation Notes"
+      ],
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Patient",
+          "kind": "text"
+        },
+        {
+          "label": "Doctor",
+          "kind": "text"
+        },
+        {
+          "label": "Seen on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Consent of a Patient",
+      "aliases": [
+        "Informed Consent"
+      ],
+      "on_paper": true,
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Patient",
+          "kind": "text"
+        },
+        {
+          "label": "For",
+          "kind": "text"
+        },
+        {
+          "label": "Signed by",
+          "kind": "text"
+        },
+        {
+          "label": "Signed on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Laboratory Result",
+      "aliases": [
+        "Lab Result"
+      ],
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Patient",
+          "kind": "text"
+        },
+        {
+          "label": "Test",
+          "kind": "text"
+        },
+        {
+          "label": "Specimen no.",
+          "kind": "text"
+        },
+        {
+          "label": "Released on",
+          "kind": "date"
+        },
+        {
+          "label": "Signed by",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Imaging Result",
+      "aliases": [
+        "X-ray Result",
+        "Ultrasound Result"
+      ],
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Patient",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "X-ray",
+            "Ultrasound",
+            "CT scan",
+            "MRI",
+            "ECG",
+            "Other"
+          ]
+        },
+        {
+          "label": "Done on",
+          "kind": "date"
+        },
+        {
+          "label": "Read by",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Prescription Issued",
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Patient",
+          "kind": "text"
+        },
+        {
+          "label": "Doctor",
+          "kind": "text"
+        },
+        {
+          "label": "Written on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Referral of a Patient",
+      "aliases": [
+        "Referral Letter"
+      ],
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Patient",
+          "kind": "text"
+        },
+        {
+          "label": "Referred to",
+          "kind": "text"
+        },
+        {
+          "label": "Referred on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Discharge Summary",
+      "aliases": [
+        "Clinical Abstract"
+      ],
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Patient",
+          "kind": "text"
+        },
+        {
+          "label": "Doctor",
+          "kind": "text"
+        },
+        {
+          "label": "Discharged on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Medical Certificate",
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Patient",
+          "kind": "text"
+        },
+        {
+          "label": "Doctor",
+          "kind": "text"
+        },
+        {
+          "label": "Given on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "PhilHealth Claim",
+      "aliases": [
+        "CF1",
+        "CF2",
+        "CF4",
+        "Claim Signature Form"
+      ],
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Patient",
+          "kind": "text"
+        },
+        {
+          "label": "Claim no.",
+          "kind": "text"
+        },
+        {
+          "label": "Discharged on",
+          "kind": "date"
+        },
+        {
+          "label": "Filed on",
+          "kind": "date"
+        },
+        {
+          "label": "Returned on",
+          "kind": "date"
+        },
+        {
+          "label": "State",
+          "kind": "choice",
+          "options": [
+            "To be filed",
+            "Filed",
+            "Returned",
+            "Paid",
+            "Denied"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Request for Patient Records",
+      "aliases": [
+        "Authorization to Release Records"
+      ],
+      "on_paper": true,
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Patient",
+          "kind": "text"
+        },
+        {
+          "label": "Asked by",
+          "kind": "text"
+        },
+        {
+          "label": "Asked for on",
+          "kind": "date"
+        },
+        {
+          "label": "Given on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Birth, Death or Medico-Legal Report",
+      "aliases": [
+        "Medico-Legal Certificate"
+      ],
+      "on_paper": true,
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Patient",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Birth",
+            "Death",
+            "Fetal death",
+            "Medico-legal"
+          ]
+        },
+        {
+          "label": "Happened on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Incident Report of a Patient",
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Patient",
+          "kind": "text"
+        },
+        {
+          "label": "Happened on",
+          "kind": "date"
+        },
+        {
+          "label": "Reported by",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "License of the Facility",
+      "aliases": [
+        "DOH License to Operate",
+        "PhilHealth Accreditation of the Facility"
+      ],
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "120",
+        "90",
+        "30"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "License to operate",
+            "Clinical laboratory",
+            "X-ray facility",
+            "Pharmacy",
+            "PhilHealth accreditation",
+            "Other"
+          ]
+        },
+        {
+          "label": "Given by",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "License of a Health Professional",
+      "aliases": [
+        "PRC License",
+        "S2 License"
+      ],
+      "expires": true,
+      "remind_days": [
+        "90",
+        "30"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Name",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "PRC license",
+            "S2 license",
+            "PhilHealth accreditation",
+            "Specialty certificate",
+            "Other"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Equipment Calibration or Repair",
+      "aliases": [
+        "Preventive Maintenance Record"
+      ],
+      "expires": true,
+      "remind_days": [
+        "30"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Equipment",
+          "kind": "text"
+        },
+        {
+          "label": "Serial no.",
+          "kind": "text"
+        },
+        {
+          "label": "Done on",
+          "kind": "date"
+        },
+        {
+          "label": "Done by",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Laboratory Quality Control",
+      "aliases": [
+        "Quality Control Record",
+        "Proficiency Test"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Test",
+          "kind": "text"
+        },
+        {
+          "label": "Done on",
+          "kind": "date"
+        },
+        {
+          "label": "Result",
+          "kind": "choice",
+          "options": [
+            "Within limits",
+            "Out of limits"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Clinical Procedure or Protocol",
+      "aliases": [
+        "Laboratory Procedure Manual"
+      ],
+      "draft": true,
+      "issue_statuses": [
+        "For Review",
+        "For Approval",
+        "In Use"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Department",
+          "kind": "text"
+        }
+      ]
+    }
+  ],
+  "folders": [
+    {
+      "name": "Patients",
+      "inside": [
+        {
+          "name": "Records"
+        },
+        {
+          "name": "Results"
+        },
+        {
+          "name": "Consents and requests"
+        }
+      ]
+    },
+    {
+      "name": "PhilHealth and HMO",
+      "inside": [
+        {
+          "name": "Claims to file"
+        },
+        {
+          "name": "Claims filed"
+        }
+      ]
+    },
+    {
+      "name": "Facility",
+      "inside": [
+        {
+          "name": "Licenses"
+        },
+        {
+          "name": "Health professionals"
+        },
+        {
+          "name": "Equipment"
+        },
+        {
+          "name": "Procedures"
+        }
+      ]
+    }
+  ]
+}

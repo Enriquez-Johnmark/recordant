@@ -9,7 +9,7 @@
 
 - iso.org, customs.gov.ph, FAO's law database and PwC refused to be read by a program, and the Supreme Court E-Library's page of EO 117 and DSWD's list of licensing requirements could not be opened. What rests on them is marked.
 - ISO standards are sold, not published. We read no copy of ISO 9001; the list of records below comes from search summaries of ISO's own guidance and must be checked against a bought copy before we tell anyone that the pack covers the standard. We never say that Recordant or a pack makes a company compliant.
-- No pack was shown to a company of its kind yet. All are drafts for our staff to read (D-242 to D-244).
+- No pack was shown to a company of its kind yet. All are drafts for our staff to read (D-242 to D-244). The other eight packs are in [R25](R25-industry-packs-licensed-trades.md).
 
 ---
 

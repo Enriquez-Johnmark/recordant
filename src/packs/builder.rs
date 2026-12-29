@@ -170,19 +170,27 @@ pub struct NewPack {
     from: Option<Written>,
 }
 
-/// The packs we wrote (W13.2 to W13.4, W13.8, W13.11, W13.13, W13.15; D-242 to D-244), each
-/// from its research in `docs/planning/research/R24-industry-packs.md`. One is where a draft
-/// starts and nothing more: our staff read it, change it and publish it.
+/// The packs we wrote (W13.2 to W13.16, D-242 to D-245), each from its research
+/// in `docs/planning/research/`, R24 and R25. One is where a draft starts and
+/// nothing more: our staff read it, change it and publish it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
 pub enum Written {
     Accounting,
     Law,
     Construction,
+    Government,
+    Clinics,
+    Schools,
     RealEstate,
+    Finance,
+    Insurance,
     HumanResources,
+    Logistics,
     Quality,
+    Pharmacies,
     NonProfits,
+    Travel,
 }
 
 /// One of them, for whoever starts a pack.
@@ -193,14 +201,22 @@ pub struct Offered {
 }
 
 impl Written {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 15] = [
         Self::Accounting,
         Self::Law,
         Self::Construction,
+        Self::Government,
+        Self::Clinics,
+        Self::Schools,
         Self::RealEstate,
+        Self::Finance,
+        Self::Insurance,
         Self::HumanResources,
+        Self::Logistics,
         Self::Quality,
+        Self::Pharmacies,
         Self::NonProfits,
+        Self::Travel,
     ];
 
     /// What it is written in: the builder's own form, so that the same rules
@@ -210,6 +226,14 @@ impl Written {
             Self::Accounting => include_str!("../../database/packs/accounting.json"),
             Self::Law => include_str!("../../database/packs/law.json"),
             Self::Construction => include_str!("../../database/packs/construction.json"),
+            Self::Government => include_str!("../../database/packs/government.json"),
+            Self::Clinics => include_str!("../../database/packs/clinics.json"),
+            Self::Schools => include_str!("../../database/packs/schools.json"),
+            Self::Finance => include_str!("../../database/packs/finance.json"),
+            Self::Insurance => include_str!("../../database/packs/insurance.json"),
+            Self::Logistics => include_str!("../../database/packs/logistics.json"),
+            Self::Pharmacies => include_str!("../../database/packs/pharmacies.json"),
+            Self::Travel => include_str!("../../database/packs/travel.json"),
             Self::RealEstate => include_str!("../../database/packs/real_estate.json"),
             Self::HumanResources => include_str!("../../database/packs/human_resources.json"),
             Self::Quality => include_str!("../../database/packs/quality.json"),

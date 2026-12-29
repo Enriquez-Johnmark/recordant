@@ -1,0 +1,489 @@
+{
+  "name": "Logistics, freight and customs brokers",
+  "about": "For customs brokers, freight forwarders, truckers, importers and exporters: the papers of each Shipment from booking to delivery, and your accreditations.\n\nThe customs law wants importers and brokers to keep these records for three years, and an audit asks for them.",
+  "one": "Shipment",
+  "many": "Shipments",
+  "types": [
+    {
+      "name": "Goods Declaration",
+      "aliases": [
+        "Import Entry",
+        "Export Declaration",
+        "Single Administrative Document"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Entry no.",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Import",
+            "Export",
+            "Transit",
+            "Warehousing",
+            "Other"
+          ]
+        },
+        {
+          "label": "Port",
+          "kind": "text"
+        },
+        {
+          "label": "Importer or exporter",
+          "kind": "text"
+        },
+        {
+          "label": "Customs broker",
+          "kind": "text"
+        },
+        {
+          "label": "Filed on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Bill of Lading or Air Waybill",
+      "aliases": [
+        "Bill of Lading",
+        "Air Waybill",
+        "Airway Bill"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Number",
+          "kind": "text"
+        },
+        {
+          "label": "Carrier",
+          "kind": "text"
+        },
+        {
+          "label": "Vessel or flight",
+          "kind": "text"
+        },
+        {
+          "label": "Shipper",
+          "kind": "text"
+        },
+        {
+          "label": "Consignee",
+          "kind": "text"
+        },
+        {
+          "label": "Containers",
+          "kind": "text"
+        },
+        {
+          "label": "Arrives on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Commercial Invoice",
+      "aliases": [
+        "Proforma Invoice"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Invoice no.",
+          "kind": "text"
+        },
+        {
+          "label": "Seller",
+          "kind": "text"
+        },
+        {
+          "label": "Buyer",
+          "kind": "text"
+        },
+        {
+          "label": "Value",
+          "kind": "amount"
+        },
+        {
+          "label": "Terms of delivery",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Packing List",
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Packages",
+          "kind": "number"
+        },
+        {
+          "label": "Gross weight in kilograms",
+          "kind": "number"
+        },
+        {
+          "label": "Marks and numbers",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Certificate of Origin",
+      "aliases": [
+        "Form D",
+        "Form E"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Number",
+          "kind": "text"
+        },
+        {
+          "label": "Country",
+          "kind": "text"
+        },
+        {
+          "label": "Issued on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Import or Export Permit",
+      "aliases": [
+        "Import Clearance"
+      ],
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "30",
+        "14"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Agency",
+          "kind": "text"
+        },
+        {
+          "label": "Goods",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Duties and Taxes Payment",
+      "aliases": [
+        "Statement of Duties and Taxes"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Entry no.",
+          "kind": "text"
+        },
+        {
+          "label": "Amount",
+          "kind": "amount"
+        },
+        {
+          "label": "Paid on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Arrival Notice",
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Vessel or flight",
+          "kind": "text"
+        },
+        {
+          "label": "Arrives on",
+          "kind": "date"
+        },
+        {
+          "label": "Free time ends on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Release or Delivery Order",
+      "aliases": [
+        "Gate Pass"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Number",
+          "kind": "text"
+        },
+        {
+          "label": "Released on",
+          "kind": "date"
+        },
+        {
+          "label": "Released to",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Proof of Delivery",
+      "aliases": [
+        "Signed Delivery Receipt"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Number",
+          "kind": "text"
+        },
+        {
+          "label": "Received by",
+          "kind": "text"
+        },
+        {
+          "label": "Received on",
+          "kind": "date"
+        },
+        {
+          "label": "Plate no.",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Authority of a Customs Broker",
+      "aliases": [
+        "Broker Authorization"
+      ],
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "30"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Importer or exporter",
+          "kind": "text"
+        },
+        {
+          "label": "Customs broker",
+          "kind": "text"
+        },
+        {
+          "label": "Signed on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Customs Accreditation or License",
+      "aliases": [
+        "Importer Accreditation",
+        "Customs Broker License"
+      ],
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "90",
+        "60",
+        "30"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Holder",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Importer",
+            "Exporter",
+            "Customs broker",
+            "Forwarder",
+            "Warehouse",
+            "Other"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Freight Quotation or Rate Agreement",
+      "aliases": [
+        "Rate Agreement"
+      ],
+      "draft": true,
+      "expires": true,
+      "remind_days": [
+        "30"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Customer or carrier",
+          "kind": "text"
+        },
+        {
+          "label": "Route",
+          "kind": "text"
+        }
+      ],
+      "facts": [
+        {
+          "name": "Rate",
+          "kind": "amount",
+          "several": true
+        }
+      ]
+    },
+    {
+      "name": "Vehicle or Driver Document",
+      "aliases": [
+        "LTFRB Franchise",
+        "Driver’s License"
+      ],
+      "expires": true,
+      "remind_days": [
+        "60",
+        "30"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Plate no. or driver",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Registration",
+            "Franchise",
+            "Insurance",
+            "Driver’s license",
+            "Other"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Claim for Loss or Damage",
+      "aliases": [
+        "Cargo Claim"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Claimant",
+          "kind": "text"
+        },
+        {
+          "label": "Amount",
+          "kind": "amount"
+        },
+        {
+          "label": "Reported on",
+          "kind": "date"
+        },
+        {
+          "label": "State",
+          "kind": "choice",
+          "options": [
+            "Open",
+            "Paid",
+            "Refused"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Customs Audit or Notice",
+      "aliases": [
+        "Post Clearance Audit Notice"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Number",
+          "kind": "text"
+        },
+        {
+          "label": "Received on",
+          "kind": "date"
+        },
+        {
+          "label": "Answer due on",
+          "kind": "date"
+        }
+      ]
+    }
+  ],
+  "folders": [
+    {
+      "name": "Shipments",
+      "inside": [
+        {
+          "name": "Entries and duties"
+        },
+        {
+          "name": "Transport documents"
+        },
+        {
+          "name": "Invoices and packing lists"
+        },
+        {
+          "name": "Permits"
+        },
+        {
+          "name": "Deliveries"
+        }
+      ]
+    },
+    {
+      "name": "Customers and carriers",
+      "inside": [
+        {
+          "name": "Authorities"
+        },
+        {
+          "name": "Rates"
+        },
+        {
+          "name": "Claims"
+        }
+      ]
+    },
+    {
+      "name": "Company papers",
+      "inside": [
+        {
+          "name": "Accreditations"
+        },
+        {
+          "name": "Vehicles and drivers"
+        },
+        {
+          "name": "Customs audit"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,427 @@
+{
+  "name": "Insurance agencies and brokers",
+  "about": "For insurance agents and brokers: what a client signs, cover notes and endorsements for each Policy, premiums, claims, and your own licenses.\n\nApplications and claims can say how healthy someone is. Let into those Folders only who works on them.",
+  "one": "Policy",
+  "many": "Policies",
+  "types": [
+    {
+      "name": "Insurance Application",
+      "aliases": [
+        "Proposal Form"
+      ],
+      "on_paper": true,
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Insured",
+          "kind": "text"
+        },
+        {
+          "label": "Line",
+          "kind": "choice",
+          "options": [
+            "Life",
+            "Health",
+            "Motor",
+            "Fire",
+            "Marine",
+            "Surety",
+            "Liability",
+            "Other"
+          ]
+        },
+        {
+          "label": "Insurer",
+          "kind": "text"
+        },
+        {
+          "label": "Signed on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Insurance Quotation",
+      "expires": true,
+      "remind_days": [
+        "7"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Insured",
+          "kind": "text"
+        },
+        {
+          "label": "Insurer",
+          "kind": "text"
+        },
+        {
+          "label": "Premium",
+          "kind": "amount"
+        }
+      ]
+    },
+    {
+      "name": "Cover Note",
+      "aliases": [
+        "Insurance Binder"
+      ],
+      "expires": true,
+      "remind_days": [
+        "15",
+        "7"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Cover note no.",
+          "kind": "text"
+        },
+        {
+          "label": "Insured",
+          "kind": "text"
+        },
+        {
+          "label": "Insurer",
+          "kind": "text"
+        },
+        {
+          "label": "Issued on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Endorsement",
+      "aliases": [
+        "Policy Endorsement"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Policy no.",
+          "kind": "text"
+        },
+        {
+          "label": "What changed",
+          "kind": "text"
+        },
+        {
+          "label": "Effective on",
+          "kind": "date"
+        }
+      ],
+      "facts": [
+        {
+          "name": "Sum insured",
+          "kind": "amount"
+        },
+        {
+          "name": "Yearly premium",
+          "kind": "amount"
+        }
+      ]
+    },
+    {
+      "name": "Premium Notice or Receipt",
+      "aliases": [
+        "Premium Receipt"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Policy no.",
+          "kind": "text"
+        },
+        {
+          "label": "Premium",
+          "kind": "amount"
+        },
+        {
+          "label": "Due on",
+          "kind": "date"
+        },
+        {
+          "label": "Paid on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Renewal Notice",
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Policy no.",
+          "kind": "text"
+        },
+        {
+          "label": "Renew by",
+          "kind": "date"
+        },
+        {
+          "label": "Answer",
+          "kind": "choice",
+          "options": [
+            "Waiting",
+            "Renewed",
+            "Not renewed"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Notice of Claim",
+      "aliases": [
+        "Claim Form"
+      ],
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Policy no.",
+          "kind": "text"
+        },
+        {
+          "label": "Claimant",
+          "kind": "text"
+        },
+        {
+          "label": "Happened on",
+          "kind": "date"
+        },
+        {
+          "label": "Reported on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Proof of Loss",
+      "aliases": [
+        "Police Report for a Claim",
+        "Medical Report for a Claim"
+      ],
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Claim no.",
+          "kind": "text"
+        },
+        {
+          "label": "What it shows",
+          "kind": "text"
+        },
+        {
+          "label": "Received by the insurer on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Adjuster’s Report",
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Claim no.",
+          "kind": "text"
+        },
+        {
+          "label": "Adjuster",
+          "kind": "text"
+        },
+        {
+          "label": "Amount found",
+          "kind": "amount"
+        }
+      ]
+    },
+    {
+      "name": "Claim Settlement or Denial",
+      "aliases": [
+        "Release of Claim"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Claim no.",
+          "kind": "text"
+        },
+        {
+          "label": "Decision",
+          "kind": "choice",
+          "options": [
+            "Paid",
+            "Paid in part",
+            "Denied"
+          ]
+        },
+        {
+          "label": "Amount paid",
+          "kind": "amount"
+        },
+        {
+          "label": "Decided on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Remittance to an Insurer",
+      "aliases": [
+        "Premium Remittance"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Insurer",
+          "kind": "text"
+        },
+        {
+          "label": "Period",
+          "kind": "text"
+        },
+        {
+          "label": "Amount",
+          "kind": "amount"
+        },
+        {
+          "label": "Sent on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Agency or Broker Agreement",
+      "draft": true,
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "60",
+        "30"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Insurer",
+          "kind": "text"
+        },
+        {
+          "label": "Signed on",
+          "kind": "date"
+        }
+      ],
+      "facts": [
+        {
+          "name": "Commission in percent",
+          "kind": "number",
+          "several": true
+        }
+      ]
+    },
+    {
+      "name": "License of an Agent or Broker",
+      "aliases": [
+        "Insurance Commission License"
+      ],
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "120",
+        "60",
+        "30"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Holder",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Agent",
+            "General agent",
+            "Broker",
+            "Adjuster",
+            "Other"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Broker’s Bond or Liability Policy",
+      "aliases": [
+        "Errors and Omissions Policy"
+      ],
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "90",
+        "30"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Issued by",
+          "kind": "text"
+        },
+        {
+          "label": "Amount",
+          "kind": "amount"
+        }
+      ]
+    }
+  ],
+  "folders": [
+    {
+      "name": "Clients and policies",
+      "inside": [
+        {
+          "name": "Applications and quotations"
+        },
+        {
+          "name": "Cover notes and endorsements"
+        },
+        {
+          "name": "Renewals"
+        }
+      ]
+    },
+    {
+      "name": "Claims",
+      "inside": [
+        {
+          "name": "Open"
+        },
+        {
+          "name": "Closed"
+        }
+      ]
+    },
+    {
+      "name": "Premiums",
+      "inside": [
+        {
+          "name": "Notices and receipts"
+        },
+        {
+          "name": "Remittances"
+        }
+      ]
+    },
+    {
+      "name": "Agency",
+      "inside": [
+        {
+          "name": "Licenses and bonds"
+        },
+        {
+          "name": "Agreements with insurers"
+        }
+      ]
+    }
+  ]
+}

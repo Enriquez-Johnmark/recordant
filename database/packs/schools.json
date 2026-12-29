@@ -1,0 +1,465 @@
+{
+  "name": "Schools, colleges and training centres",
+  "about": "For schools, colleges and training centres: what a student brings and is given, grades, faculty, and the permits of the school.\n\nA student’s education is sensitive personal information, and most are minors. Let in only the registrar and who needs it, and never make a student a Project: everyone in the company sees the names of Projects.",
+  "types": [
+    {
+      "name": "Enrollment Form",
+      "aliases": [
+        "Registration Form of a Student"
+      ],
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Student",
+          "kind": "text"
+        },
+        {
+          "label": "Student no. or LRN",
+          "kind": "text"
+        },
+        {
+          "label": "School year",
+          "kind": "text"
+        },
+        {
+          "label": "Level or course",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Permanent Record of a Student",
+      "aliases": [
+        "SF10",
+        "Form 137"
+      ],
+      "on_paper": true,
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Student",
+          "kind": "text"
+        },
+        {
+          "label": "Student no. or LRN",
+          "kind": "text"
+        },
+        {
+          "label": "Last school year",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Report Card",
+      "aliases": [
+        "SF9",
+        "Form 138"
+      ],
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Student",
+          "kind": "text"
+        },
+        {
+          "label": "School year",
+          "kind": "text"
+        },
+        {
+          "label": "Level",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Transcript of Records",
+      "aliases": [
+        "TOR"
+      ],
+      "on_paper": true,
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Student",
+          "kind": "text"
+        },
+        {
+          "label": "Course",
+          "kind": "text"
+        },
+        {
+          "label": "Issued on",
+          "kind": "date"
+        },
+        {
+          "label": "Copy",
+          "kind": "choice",
+          "options": [
+            "For the student",
+            "For another school",
+            "Our file"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Diploma or Certificate of a Student",
+      "aliases": [
+        "Diploma"
+      ],
+      "on_paper": true,
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Student",
+          "kind": "text"
+        },
+        {
+          "label": "Course or level",
+          "kind": "text"
+        },
+        {
+          "label": "Graduated on",
+          "kind": "date"
+        },
+        {
+          "label": "Special order no.",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Transfer Credential",
+      "aliases": [
+        "Honorable Dismissal"
+      ],
+      "on_paper": true,
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Student",
+          "kind": "text"
+        },
+        {
+          "label": "To which school",
+          "kind": "text"
+        },
+        {
+          "label": "Issued on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Birth Certificate or ID of a Student",
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Student",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Birth certificate",
+            "ID of a parent",
+            "Study permit",
+            "Other"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Request for School Records",
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Student",
+          "kind": "text"
+        },
+        {
+          "label": "What is asked for",
+          "kind": "text"
+        },
+        {
+          "label": "Asked for on",
+          "kind": "date"
+        },
+        {
+          "label": "Given on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Class Record or Grade Sheet",
+      "aliases": [
+        "Grade Sheet",
+        "School Register",
+        "SF1",
+        "SF2",
+        "SF5"
+      ],
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Class or subject",
+          "kind": "text"
+        },
+        {
+          "label": "School year",
+          "kind": "text"
+        },
+        {
+          "label": "Teacher",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Parent’s Consent",
+      "aliases": [
+        "Parent Permit",
+        "Waiver of a Parent"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Student",
+          "kind": "text"
+        },
+        {
+          "label": "For",
+          "kind": "text"
+        },
+        {
+          "label": "Signed on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Conduct Record of a Student",
+      "aliases": [
+        "Guidance Record"
+      ],
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Student",
+          "kind": "text"
+        },
+        {
+          "label": "Happened on",
+          "kind": "date"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Counselling",
+            "Report",
+            "Decision",
+            "Other"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Health Record of a Student",
+      "aliases": [
+        "School Clinic Record"
+      ],
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Student",
+          "kind": "text"
+        },
+        {
+          "label": "School year",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Scholarship Agreement",
+      "aliases": [
+        "Scholarship Grant"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Student",
+          "kind": "text"
+        },
+        {
+          "label": "Given by",
+          "kind": "text"
+        },
+        {
+          "label": "School year",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Teacher’s License or Credential",
+      "aliases": [
+        "PRC License of a Teacher"
+      ],
+      "expires": true,
+      "remind_days": [
+        "90",
+        "30"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Teacher",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "PRC license",
+            "Transcript",
+            "Certificate",
+            "Other"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Curriculum or Syllabus",
+      "aliases": [
+        "Syllabus"
+      ],
+      "draft": true,
+      "issue_statuses": [
+        "For Review",
+        "For Approval",
+        "In Use"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Subject",
+          "kind": "text"
+        },
+        {
+          "label": "School year",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "School Permit or Recognition",
+      "aliases": [
+        "Permit to Operate a School",
+        "Government Recognition"
+      ],
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "180",
+        "90",
+        "30"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Given by",
+          "kind": "choice",
+          "options": [
+            "DepEd",
+            "CHED",
+            "TESDA",
+            "Other"
+          ]
+        },
+        {
+          "label": "Level or course",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Permit",
+            "Recognition",
+            "Accreditation",
+            "Other"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Report to DepEd, CHED or TESDA",
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Report",
+          "kind": "text"
+        },
+        {
+          "label": "School year",
+          "kind": "text"
+        },
+        {
+          "label": "Filed on",
+          "kind": "date"
+        }
+      ]
+    }
+  ],
+  "folders": [
+    {
+      "name": "Students",
+      "inside": [
+        {
+          "name": "Admission"
+        },
+        {
+          "name": "Permanent records"
+        },
+        {
+          "name": "Records given out"
+        },
+        {
+          "name": "Guidance and health"
+        }
+      ]
+    },
+    {
+      "name": "Academics",
+      "inside": [
+        {
+          "name": "Grades"
+        },
+        {
+          "name": "Curriculum"
+        }
+      ]
+    },
+    {
+      "name": "School",
+      "inside": [
+        {
+          "name": "Permits and recognition"
+        },
+        {
+          "name": "Reports"
+        },
+        {
+          "name": "Faculty"
+        }
+      ]
+    }
+  ]
+}

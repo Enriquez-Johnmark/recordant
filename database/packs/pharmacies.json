@@ -1,0 +1,462 @@
+{
+  "name": "Pharmacies and drug distributors",
+  "about": "For drugstores and distributors: licenses of each Branch, product registrations, prescriptions, and the records of dangerous drugs.\n\nThe law wants the prescription book, the dangerous-drugs records and the original prescriptions themselves. Keep them: a scan here is a second copy.",
+  "one": "Branch",
+  "many": "Branches",
+  "types": [
+    {
+      "name": "FDA License to Operate",
+      "aliases": [
+        "License to Operate"
+      ],
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "180",
+        "90",
+        "30"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "License no.",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Drugstore",
+            "Hospital pharmacy",
+            "Wholesaler",
+            "Importer",
+            "Distributor",
+            "Other"
+          ]
+        },
+        {
+          "label": "Pharmacist",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Product Registration",
+      "aliases": [
+        "Certificate of Product Registration",
+        "CPR"
+      ],
+      "expires": true,
+      "remind_days": [
+        "180",
+        "90"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Registration no.",
+          "kind": "text"
+        },
+        {
+          "label": "Generic name",
+          "kind": "text"
+        },
+        {
+          "label": "Brand name",
+          "kind": "text"
+        },
+        {
+          "label": "Holder",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "PDEA License",
+      "aliases": [
+        "Dangerous Drugs License"
+      ],
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "90",
+        "60",
+        "30"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "License no.",
+          "kind": "text"
+        },
+        {
+          "label": "Holder",
+          "kind": "text"
+        },
+        {
+          "label": "Class",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Pharmacist’s License",
+      "aliases": [
+        "PRC License of a Pharmacist"
+      ],
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "90",
+        "30"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Pharmacist",
+          "kind": "text"
+        },
+        {
+          "label": "License no.",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Prescription",
+      "on_paper": true,
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Patient",
+          "kind": "text"
+        },
+        {
+          "label": "Doctor",
+          "kind": "text"
+        },
+        {
+          "label": "Prescription no.",
+          "kind": "text"
+        },
+        {
+          "label": "Filled on",
+          "kind": "date"
+        },
+        {
+          "label": "Filled in part",
+          "kind": "yes_no"
+        }
+      ]
+    },
+    {
+      "name": "Prescription for Dangerous Drugs",
+      "aliases": [
+        "Yellow Prescription"
+      ],
+      "on_paper": true,
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Patient",
+          "kind": "text"
+        },
+        {
+          "label": "Doctor",
+          "kind": "text"
+        },
+        {
+          "label": "S2 license no.",
+          "kind": "text"
+        },
+        {
+          "label": "Serial no.",
+          "kind": "text"
+        },
+        {
+          "label": "Filled on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Prescription Book",
+      "aliases": [
+        "Prescription Record"
+      ],
+      "on_paper": true,
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "First entry",
+          "kind": "date"
+        },
+        {
+          "label": "Last entry",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Dangerous Drugs Book",
+      "aliases": [
+        "Dangerous Drugs Record"
+      ],
+      "on_paper": true,
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "First entry",
+          "kind": "date"
+        },
+        {
+          "label": "Last entry",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Report on Dangerous Drugs",
+      "aliases": [
+        "Semi-Annual Report on Dangerous Drugs"
+      ],
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Period from",
+          "kind": "date"
+        },
+        {
+          "label": "Period to",
+          "kind": "date"
+        },
+        {
+          "label": "Filed on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Delivery of Medicines",
+      "aliases": [
+        "Stock Receiving Record"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Supplier",
+          "kind": "text"
+        },
+        {
+          "label": "Batch or lot no.",
+          "kind": "text"
+        },
+        {
+          "label": "Medicines expire on",
+          "kind": "date"
+        },
+        {
+          "label": "Received on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Supplier Qualification",
+      "expires": true,
+      "remind_days": [
+        "60",
+        "30"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Supplier",
+          "kind": "text"
+        },
+        {
+          "label": "License no. of the supplier",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Distribution Agreement",
+      "draft": true,
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "90",
+        "60"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "With",
+          "kind": "text"
+        },
+        {
+          "label": "Products",
+          "kind": "text"
+        },
+        {
+          "label": "Area",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Temperature Log",
+      "aliases": [
+        "Cold Chain Record"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Refrigerator or room",
+          "kind": "text"
+        },
+        {
+          "label": "From",
+          "kind": "date"
+        },
+        {
+          "label": "To",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Recall or FDA Advisory",
+      "aliases": [
+        "FDA Advisory"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Product",
+          "kind": "text"
+        },
+        {
+          "label": "Batch or lot no.",
+          "kind": "text"
+        },
+        {
+          "label": "Received on",
+          "kind": "date"
+        },
+        {
+          "label": "Removed from sale on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Return or Destruction of Medicines",
+      "aliases": [
+        "Destruction Certificate"
+      ],
+      "on_paper": true,
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Product",
+          "kind": "text"
+        },
+        {
+          "label": "Batch or lot no.",
+          "kind": "text"
+        },
+        {
+          "label": "Quantity",
+          "kind": "text"
+        },
+        {
+          "label": "Done on",
+          "kind": "date"
+        },
+        {
+          "label": "Seen by",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Report of a Side Effect or Complaint",
+      "aliases": [
+        "Adverse Drug Reaction Report"
+      ],
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Product",
+          "kind": "text"
+        },
+        {
+          "label": "Batch or lot no.",
+          "kind": "text"
+        },
+        {
+          "label": "Reported on",
+          "kind": "date"
+        }
+      ]
+    }
+  ],
+  "folders": [
+    {
+      "name": "Licenses",
+      "inside": [
+        {
+          "name": "FDA"
+        },
+        {
+          "name": "PDEA"
+        },
+        {
+          "name": "Pharmacists"
+        }
+      ]
+    },
+    {
+      "name": "Medicines",
+      "inside": [
+        {
+          "name": "Product registrations"
+        },
+        {
+          "name": "Deliveries"
+        },
+        {
+          "name": "Recalls and returns"
+        },
+        {
+          "name": "Storage"
+        }
+      ]
+    },
+    {
+      "name": "Prescriptions",
+      "inside": [
+        {
+          "name": "Prescription books"
+        },
+        {
+          "name": "Dangerous drugs"
+        }
+      ]
+    },
+    {
+      "name": "Suppliers and customers",
+      "inside": [
+        {
+          "name": "Qualification"
+        },
+        {
+          "name": "Agreements"
+        }
+      ]
+    }
+  ]
+}

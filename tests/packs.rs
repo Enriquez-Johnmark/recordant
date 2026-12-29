@@ -332,9 +332,9 @@ async fn switching_a_pack_on_adds_what_was_ticked_to_that_company_only(
     Ok(())
 }
 
-/// A company takes the whole of each pack we wrote (D-242 to D-244), one after
-/// another: nothing in one clashes with what every company begins with, nor
-/// with another pack.
+/// A company takes the whole of each pack we wrote (D-242 to D-245), and
+/// switches it off again: nothing in one clashes with what every company
+/// begins with, and none of its types stays behind.
 #[laravel::test]
 async fn all_of_one_we_wrote_fits_beside_the_presets(app: Application) -> laravel::Result<()> {
     let office = office().await?;
@@ -373,9 +373,16 @@ async fn all_of_one_we_wrote_fits_beside_the_presets(app: Application) -> larave
         let word: Option<String> = db::query!("SELECT project_words FROM companies WHERE id = {a}")
             .scalar()
             .await?;
-        // Two packs, for builders and for HR, leave the company's own word.
+        // One without a word of its own leaves the company's.
         called = content.word.map(|word| word.many).or(called);
         assert_eq!(word, called);
+
+        app.delete(format!("/packs/{}", firm.pack))
+            .acting_as(firm.maria())
+            .with_session(in_a(&firm.office))
+            .await
+            .assert_redirect_to("/packs");
+        assert_eq!(types_of(a).await?.len(), before.0);
     }
     Ok(())
 }

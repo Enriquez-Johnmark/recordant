@@ -1,0 +1,389 @@
+{
+  "name": "Travel and visa agencies",
+  "about": "For travel agencies and visa assistance: bookings of each Trip, copies of passports and visas, applications, and your accreditation.\n\nA passport belongs to the government, and the law punishes keeping one without authority. Keep a copy here, write down when you received the passport and when you gave it back, and give it back soon.",
+  "one": "Trip",
+  "many": "Trips",
+  "types": [
+    {
+      "name": "Travel Booking",
+      "aliases": [
+        "Itinerary",
+        "E-Ticket",
+        "Hotel Voucher"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Traveller",
+          "kind": "text"
+        },
+        {
+          "label": "Booking reference",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Flight",
+            "Hotel",
+            "Tour",
+            "Ship",
+            "Transfer",
+            "Other"
+          ]
+        },
+        {
+          "label": "Starts on",
+          "kind": "date"
+        },
+        {
+          "label": "Ends on",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Passport Copy",
+      "expires": true,
+      "remind_days": [
+        "210",
+        "180"
+      ],
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Traveller",
+          "kind": "text"
+        },
+        {
+          "label": "Country",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Receipt for a Passport",
+      "aliases": [
+        "Passport Receipt"
+      ],
+      "on_paper": true,
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Traveller",
+          "kind": "text"
+        },
+        {
+          "label": "Passport received on",
+          "kind": "date"
+        },
+        {
+          "label": "Passport given back on",
+          "kind": "date"
+        },
+        {
+          "label": "Given back to",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Visa",
+      "expires": true,
+      "remind_days": [
+        "60",
+        "30"
+      ],
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Traveller",
+          "kind": "text"
+        },
+        {
+          "label": "Country",
+          "kind": "text"
+        },
+        {
+          "label": "Kind of visa",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Visa Application",
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Traveller",
+          "kind": "text"
+        },
+        {
+          "label": "Country",
+          "kind": "text"
+        },
+        {
+          "label": "Filed on",
+          "kind": "date"
+        },
+        {
+          "label": "Appointment on",
+          "kind": "date"
+        },
+        {
+          "label": "Result",
+          "kind": "choice",
+          "options": [
+            "To be filed",
+            "Filed",
+            "Given",
+            "Refused",
+            "Withdrawn"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Supporting Paper of a Traveller",
+      "aliases": [
+        "Bank Certificate of a Traveller",
+        "Certificate of Employment of a Traveller"
+      ],
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Traveller",
+          "kind": "text"
+        },
+        {
+          "label": "Kind",
+          "kind": "choice",
+          "options": [
+            "Bank certificate",
+            "Proof of work",
+            "Birth or marriage certificate",
+            "Invitation",
+            "Photo",
+            "Other"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Travel Clearance of a Minor",
+      "aliases": [
+        "DSWD Travel Clearance"
+      ],
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "30"
+      ],
+      "sensitivity": "sensitive_personal",
+      "fields": [
+        {
+          "label": "Traveller",
+          "kind": "text"
+        },
+        {
+          "label": "Travels with",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Agreement with a Traveller",
+      "aliases": [
+        "Travel Service Agreement"
+      ],
+      "draft": true,
+      "on_paper": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Traveller",
+          "kind": "text"
+        },
+        {
+          "label": "Signed on",
+          "kind": "date"
+        }
+      ],
+      "facts": [
+        {
+          "name": "Price of the trip",
+          "kind": "amount"
+        }
+      ]
+    },
+    {
+      "name": "Travel Insurance",
+      "expires": true,
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Traveller",
+          "kind": "text"
+        },
+        {
+          "label": "Insurer",
+          "kind": "text"
+        },
+        {
+          "label": "Policy no.",
+          "kind": "text"
+        }
+      ]
+    },
+    {
+      "name": "Refund or Change Request",
+      "aliases": [
+        "Refund Request"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Traveller",
+          "kind": "text"
+        },
+        {
+          "label": "Booking reference",
+          "kind": "text"
+        },
+        {
+          "label": "Amount",
+          "kind": "amount"
+        },
+        {
+          "label": "Asked for on",
+          "kind": "date"
+        },
+        {
+          "label": "State",
+          "kind": "choice",
+          "options": [
+            "Waiting",
+            "Paid",
+            "Refused"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Tour Package",
+      "aliases": [
+        "Tour Programme"
+      ],
+      "draft": true,
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Place",
+          "kind": "text"
+        },
+        {
+          "label": "First day",
+          "kind": "date"
+        },
+        {
+          "label": "Last day",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "Agreement with an Airline, Hotel or Guide",
+      "aliases": [
+        "Supplier Agreement"
+      ],
+      "draft": true,
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "60",
+        "30"
+      ],
+      "sensitivity": "confidential",
+      "fields": [
+        {
+          "label": "Supplier",
+          "kind": "text"
+        }
+      ],
+      "facts": [
+        {
+          "name": "Commission in percent",
+          "kind": "number"
+        }
+      ]
+    },
+    {
+      "name": "DOT Accreditation",
+      "aliases": [
+        "Travel Agency Accreditation",
+        "IATA Accreditation"
+      ],
+      "on_paper": true,
+      "expires": true,
+      "remind_days": [
+        "90",
+        "30"
+      ],
+      "sensitivity": "internal",
+      "fields": [
+        {
+          "label": "Given by",
+          "kind": "choice",
+          "options": [
+            "DOT",
+            "IATA",
+            "Local government",
+            "Other"
+          ]
+        }
+      ]
+    }
+  ],
+  "folders": [
+    {
+      "name": "Travellers",
+      "inside": [
+        {
+          "name": "Passports and visas"
+        },
+        {
+          "name": "Applications"
+        },
+        {
+          "name": "Agreements"
+        }
+      ]
+    },
+    {
+      "name": "Bookings",
+      "inside": [
+        {
+          "name": "Flights and hotels"
+        },
+        {
+          "name": "Tours"
+        },
+        {
+          "name": "Refunds"
+        }
+      ]
+    },
+    {
+      "name": "Agency papers",
+      "inside": [
+        {
+          "name": "Accreditation"
+        },
+        {
+          "name": "Suppliers"
+        }
+      ]
+    }
+  ]
+}

@@ -30,6 +30,7 @@ Raw research notes live in [`research/`](research/). Each note cites its own sou
 | R22 | [Risk register and roadmap](research/R22-risk-register-and-roadmap.md) | All risks RK-01–RK-85 ranked with owners; month-by-month roadmap, critical path, next release | Done 2026-10-21 | Sections 19, 21 |
 | R23 | [E-signatures and eNotarization](research/R23-e-signatures-and-enotarization.md) | What W14.9 must know of e-signature law, and what changed since R09 | Partly done 2026-12-28 | W14.9 |
 | R24 | [What goes in the first industry packs](research/R24-industry-packs.md) | Document types, fields and Folders for quality (ISO), non-profits, accounting, law, construction, HR and real estate, with what says so, and questions for the advisers | Partly done 2026-12-29 | W13.2–W13.4, W13.8, W13.11, W13.13, W13.15 |
+| R25 | [What goes in the packs for government and licensed trades](research/R25-industry-packs-licensed-trades.md) | Document types for government, clinics, schools, finance, insurance, logistics, pharmacies and travel, from the laws themselves; the implementing rules and later amendments were not read | Partly done 2026-12-29 | W13.5–W13.7, W13.9, W13.10, W13.12, W13.14, W13.16; RS-01, RS-02, RS-05, RS-06 |
 
 ## Not yet researched (planned)
 
