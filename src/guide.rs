@@ -64,6 +64,21 @@ pub const PARTS: &[Part] = &[
             "change-or-move",
         ]
     ),
+    part!(
+        "approval-and-dates",
+        "Approval, dates and reports",
+        [
+            "mark-official",
+            "withdraw-a-version",
+            "ask-for-approval",
+            "approve-a-version",
+            "set-up-approval",
+            "expiry-and-review-dates",
+            "notifications",
+            "missing-papers",
+            "reports",
+        ]
+    ),
 ];
 
 impl Page {

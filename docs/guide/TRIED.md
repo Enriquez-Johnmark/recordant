@@ -6,6 +6,7 @@ Every page was done once in the running app, in Chrome on Linux, with a made-up 
 |---|---|---|
 | First steps, all eleven | 2026-12-31 (Manila) | `f7fc1f6` |
 | Daily work, all seven | 2026-12-31 (Manila) | `f7fc1f6` |
+| Approval, dates and reports, all nine | 2026-12-31 (Manila) | `f7fc1f6` |
 
 What was not the real thing:
 
@@ -13,4 +14,5 @@ What was not the real thing:
 - **The passkey** was made by a device Chrome makes up. The authenticator app's codes were worked out by a script.
 - **The phone** was a window of a phone's size, given a picture instead of using a camera. A real iPhone and a real Android phone are still to be tried, as in the [scanner test record](../planning/SCANNER-TEST-RECORD.md).
 - **Emails** were read in the log of our mail worker, not in a mailbox.
+- **The reminders** of the morning were sent by hand, with the command our server runs every day.
 - **The separator sheets** were in a made-up scan of ours (`tests/files/splitting/batch.pdf`); nobody printed one for this.
