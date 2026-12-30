@@ -2,6 +2,8 @@
 // a team, and reads in PostgreSQL's own log what each query did (Q5, D-174).
 // It fails when a query reads more than a tenth as many rows of a large table
 // as there are Documents, or when a page takes longer than a second.
+// One that took longer once, and most times did not, is opened twice as often
+// again, and then has to be quick every time.
 //
 // Called by scripts/large-database.sh, which made the database and the log.
 const { chromium } = require('playwright');
@@ -241,34 +243,48 @@ function readings(node, found = []) {
     const who = api ? 'API' : { 'person1@large.test': 'Admin', 'outside1@client.test': 'Outside' }[email] ?? 'Team';
     for (const [address, wanted, form] of pages) {
       await plans();
-      const times = [];
-      for (let time = 0; time < TIMES; time++) {
-        const headers = form && { 'x-xsrf-token': await token() };
-        let from, answer;
-        for (;;) {
-          from = performance.now();
-          answer = form ? await request.post(`${base}${address}`, { form, headers, maxRedirects: 0 }) : await request.get(`${base}${address}`, { maxRedirects: 0 });
-          if (answer.status() !== 429) break;
-          // Quicker than one person may ask: go on when they may again.
-          await new Promise((done) => setTimeout(done, 1000 * Number(answer.headers()['retry-after'] ?? 60)));
+      /** How long each of `many` openings took, one after the other. */
+      const opened = async (many) => {
+        const times = [];
+        for (let time = 0; time < many; time++) {
+          const headers = form && { 'x-xsrf-token': await token() };
+          let from, answer;
+          for (;;) {
+            from = performance.now();
+            answer = form ? await request.post(`${base}${address}`, { form, headers, maxRedirects: 0 }) : await request.get(`${base}${address}`, { maxRedirects: 0 });
+            if (answer.status() !== 429) break;
+            // Quicker than one person may ask: go on when they may again.
+            await new Promise((done) => setTimeout(done, 1000 * Number(answer.headers()['retry-after'] ?? 60)));
+          }
+          const body = (await answer.text()).replaceAll('&quot;', '"');
+          times.push(performance.now() - from);
+          if (answer.status() !== 200 || !body.includes(wanted)) throw new Error(`${address} ${form ? JSON.stringify(form) : ''} as ${email} answered ${answer.status()} without ${wanted}`);
         }
-        const body = (await answer.text()).replaceAll('&quot;', '"');
-        times.push(performance.now() - from);
-        if (answer.status() !== 200 || !body.includes(wanted)) throw new Error(`${address} ${form ? JSON.stringify(form) : ''} as ${email} answered ${answer.status()} without ${wanted}`);
-      }
+        return times;
+      };
+      const times = await opened(TIMES);
       const ran = await plans();
       if (ran.length === 0) throw new Error(`no plan was logged for ${address}`);
       const worst = ran.flatMap((plan) => readings(plan.Plan).map((reading) => ({ ...reading, plan }))).sort((a, b) => b.rows - a.rows)[0];
       // The first is left out: it also warms up what a running server has warm.
-      const slowest = Math.max(...times.slice(1));
+      let slowest = Math.max(...times.slice(1));
       const usual = times.slice(1).sort((a, b) => a - b)[Math.floor((TIMES - 1) / 2)];
       // One opening held up by something else, or a page that is slow?
       if (slowest > 2 * usual && slowest - usual > 200) console.log(`  ${new Date().toISOString()} one opening of the next took ${Math.round(slowest)} ms, most ${Math.round(usual)} ms`);
+      // GitHub's machine stands still now and then, and a statement that does
+      // nothing then takes 350 ms. So a page that is quick but for that is
+      // opened twice as often again, and must be in time every time.
+      const most = [form?.text, form?.names].some((text) => HARDEST.includes(text)) ? SLOWEST_SEARCH_MS : SLOWEST_MS;
+      if (slowest > most && usual <= most) {
+        const again = Math.max(...await opened(2 * TIMES));
+        console.log(`  the next was opened ${2 * TIMES} times more, since one opening took ${Math.round(slowest)} ms; the slowest of those took ${Math.round(again)} ms`);
+        slowest = again;
+      }
       const shown = `${address}${form ? ` ${JSON.stringify(form)}` : ''}`.replace(/01[0-9A-Z]{24}/g, '…');
       report.push(`| ${who} | \`${shown}\` | ${Math.round(slowest)} ms | ${Math.round(ran.length / TIMES)} | ${worst ? `${worst.rows.toLocaleString('en')} of \`${worst.table}\` (${worst.how})` : 'none'} |`);
       console.log(`${who} ${shown}: ${Math.round(slowest)} ms, ${worst ? `${worst.rows} rows of ${worst.table} by ${worst.how}` : 'no large table'}`);
       if (worst) kept.push({ who, address, ...worst });
-      if (slowest > ([form?.text, form?.names].some((text) => HARDEST.includes(text)) ? SLOWEST_SEARCH_MS : SLOWEST_MS)) faults.push(`${who} ${shown} took ${Math.round(slowest)} ms (most openings ${Math.round(usual)} ms)`);
+      if (slowest > most) faults.push(`${who} ${shown} took ${Math.round(slowest)} ms (most openings ${Math.round(usual)} ms)`);
       if (worst && worst.rows > MOST_ROWS && !readsAll(address, form)) faults.push(`${who} ${shown} read ${worst.rows} rows of ${worst.table} (${worst.how})`);
     }
   }
