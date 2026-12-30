@@ -18,6 +18,7 @@ use app::folders::{
 use app::mail::ConfidentialFolderJoined;
 use app::models::User;
 use app::reentry::NEEDED;
+use app::tenancy;
 use app::testing::{self, fixtures};
 use laravel::db;
 use laravel::str::Ulid;
@@ -50,9 +51,18 @@ async fn post(
 
 /// `user`'s level on `folder`, by the database's own reckoning.
 async fn opens(user: &User, folder: Ulid) -> laravel::Result<Option<i16>> {
-    db::query!("SELECT level_rank FROM folder_access({user.id}) WHERE folder_id = {folder}")
+    let company: Option<Ulid> = db::query!("SELECT company_id FROM folders WHERE id = {folder}")
+        .scalar()
+        .await?;
+    tenancy::within(company.expect("the folder"), async |tx| {
+        db::query!(
+            tx,
+            "SELECT level_rank FROM folder_access({user.id}) WHERE folder_id = {folder}"
+        )
         .scalar()
         .await
+    })
+    .await
 }
 
 /// The person's own grant on `folder`, if any.

@@ -13,6 +13,7 @@ use app::folders::{
 };
 use app::models::User;
 use app::reentry::NEEDED;
+use app::tenancy;
 use app::testing::fixtures;
 use laravel::db;
 use laravel::str::Ulid;
@@ -67,9 +68,18 @@ async fn role_id(company: Ulid, name: &str) -> laravel::Result<Ulid> {
 
 /// Whether `user` can open `folder`, by the database's own reckoning.
 async fn opens(user: &User, folder: Ulid) -> laravel::Result<Option<i16>> {
-    db::query!("SELECT level_rank FROM folder_access({user.id}) WHERE folder_id = {folder}")
+    let company: Option<Ulid> = db::query!("SELECT company_id FROM folders WHERE id = {folder}")
+        .scalar()
+        .await?;
+    tenancy::within(company.expect("the folder"), async |tx| {
+        db::query!(
+            tx,
+            "SELECT level_rank FROM folder_access({user.id}) WHERE folder_id = {folder}"
+        )
         .scalar()
         .await
+    })
+    .await
 }
 
 #[laravel::test]
@@ -632,11 +642,15 @@ async fn moving_a_document_changes_who_can_open_it_at_once(
     let documents = |user: &User| {
         let user_id = user.id;
         async move {
-            let count: Option<i64> = db::query!(
-                "SELECT count(*) FROM documents d JOIN folder_access({user_id}) f ON f.folder_id = d.folder_id
-                 WHERE d.company_id = {a} AND d.id = {lease}"
-            )
-            .scalar()
+            let count: Option<i64> = tenancy::within(a, async |tx| {
+                db::query!(
+                    tx,
+                    "SELECT count(*) FROM documents d JOIN folder_access({user_id}) f ON f.folder_id = d.folder_id
+                     WHERE d.id = {lease}"
+                )
+                .scalar()
+                .await
+            })
             .await?;
             Ok::<_, laravel::Error>(count.unwrap_or_default())
         }

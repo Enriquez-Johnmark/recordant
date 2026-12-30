@@ -358,11 +358,14 @@ async fn agree(company: Ulid, model: &Model, case: &str) -> laravel::Result<()> 
     assert_eq!(stored, expected, "{case}: the grants");
 
     for (person, (user, _)) in model.people.iter().enumerate() {
-        let rows = db::query!(
-            "SELECT folder_id, level_rank FROM folder_access({user})
-             WHERE folder_id IN (SELECT id FROM folders WHERE company_id = {company})"
-        )
-        .select()
+        let rows = tenancy::within(company, async |tx| {
+            db::query!(
+                tx,
+                "SELECT folder_id, level_rank FROM folder_access({user})"
+            )
+            .select()
+            .await
+        })
         .await?;
         let mut seen = BTreeMap::new();
         for row in &rows {
