@@ -69,6 +69,13 @@ ACCEPTED: list[tuple[str, str, str]] = [
         r"^The page results were successfully manipulated using the boolean conditions",
         "a guess from two answers that differ anyway; no SQL is built at run time (Semgrep: no-sql-built-at-runtime)",
     ),
+    # The other guess of the same rule: "2/2" is answered as "2" was, since the
+    # scan was split by then and every answer is that it is not in the Inbox.
+    (
+        "SQL Injection",
+        r"/inbox/[0-9A-Z]{26}/split parts\[\d+\]\nThe original page results were successfully replicated using the expression",
+        "pages are read as numbers before any query, and 2/2 is none (tests/splitting.rs: what_is_not_split_is_refused_with_the_reason)",
+    ),
 ]
 
 

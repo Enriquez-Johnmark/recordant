@@ -476,6 +476,8 @@ async fn what_is_not_split_is_refused_with_the_reason(app: Application) -> larav
         (&["1-3", "4-7"], NOT_PAPERS),
         (&["1-3", "4;ls"], NOT_PAPERS),
         (&["0", "1"], NOT_PAPERS),
+        // No sum is worked out, here or by the database.
+        (&["2/2", "4/2"], NOT_PAPERS),
     ] {
         split(&app, &office, jose, document, parts)
             .await
