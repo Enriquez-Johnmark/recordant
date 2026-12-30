@@ -18,6 +18,7 @@ for part in backup site; do
   rm -rf "$data"
 done
 for script in infrastructure/server/*.sh; do bash -n "$script"; done
+python3 scripts/restore-check-try.py
 
 [[ $# -gt 0 ]] || set -- staging production
 for environment in "$@"; do

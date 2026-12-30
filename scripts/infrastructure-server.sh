@@ -75,6 +75,11 @@ if [[ "$server" == web ]]; then
     [[ "$(sudo awk '/^NoNewPrivs/ { print $2 }' "/proc/$pid/status")" == 1 ]] || wrong "$unit gets no more rights"
   done
   ok "each program is the app's own user, who gets no more rights"
+  sudo systemctl is-active recordant-restore-check.timer || wrong "restored backups are looked at"
+  # There is nothing of AWS here to ask, so it goes as far as asking.
+  sudo systemctl start recordant-restore-check 2> /dev/null || true
+  sudo journalctl -u recordant-restore-check --no-pager | grep -qE "botocore.exceptions|NoCredentials" || { sudo journalctl -u recordant-restore-check --no-pager | tail -n 20; wrong "the look at restored backups starts"; }
+  ok "restored backups are looked at every hour"
   # The schedule's first minute: the server writes down how it is (W7.6).
   for _ in $(seq 100); do reported="$(python3 scripts/infrastructure-server.py reported web)"; [[ "$reported" != yes ]] || break; sleep 4; done
   [[ "$reported" == yes ]] || { sudo journalctl -u recordant-schedule --no-pager | tail -n 20; wrong "what has its time runs"; }

@@ -158,6 +158,19 @@ diff "$out/large.counts" "$out/restored.counts" >&2 || stop "the restored databa
 as_app restored db:check-login > /dev/null
 took "ok: the same rules, rows and Activity log entries came back"
 
+# As our web server looks at the copy AWS restores each month (W7.5): from the
+# real database, where it writes down what it found.
+ask large -c "INSERT INTO server_reports VALUES ('web', 10, 0, now())"
+ask restored -c "INSERT INTO server_reports VALUES ('web', 10, 0, now())"
+DIGESTS_ACCESS_KEY_ID=dev-web-digests DIGESTS_SECRET_ACCESS_KEY=dev-web-digests \
+  as_app large restore:check "127.0.0.1:$port/restored" --job=large > "$out/restore-check.log" 2>&1 || { tail -5 "$out/restore-check.log" >&2; stop "a copy that came back whole does not pass its check"; }
+[[ "$(ask large -c "SELECT whole FROM restore_checks WHERE job = 'large'")" == t ]] || stop "what the check found is not written down"
+ask restored -c "ALTER TABLE documents NO FORCE ROW LEVEL SECURITY"
+! DIGESTS_ACCESS_KEY_ID=dev-web-digests DIGESTS_SECRET_ACCESS_KEY=dev-web-digests \
+  as_app large restore:check "127.0.0.1:$port/restored" >> "$out/restore-check.log" 2>&1 || stop "a copy that keeps companies apart no more passes its check"
+ask restored -c "ALTER TABLE documents FORCE ROW LEVEL SECURITY"
+took "ok: $(grep -m1 -oE '[0-9]+ compan.*' "$out/restore-check.log" | sed 's/ as they were\.$//') were found whole in the copy"
+
 # As many connections as people sending at once, so that they really meet.
 DATABASE_URL="postgres://recordant_app@127.0.0.1:$port/restored" DB_MAX_CONNECTIONS=16 APP_URL="http://127.0.0.1:$LARGE_WEB_PORT" \
   "$app" serve --port "$LARGE_WEB_PORT" > "$out/web-at-once.log" 2>&1 & web=$!

@@ -134,7 +134,8 @@ To go back: `rollback staging <commit>`, then `deploy staging`. The database sta
 ## How it is checked without AWS
 
 - `scripts/check-infrastructure.sh` applies both parts to [moto](https://docs.getmoto.org), a stand-in for AWS, for staging and for production, and asks it what is there: who reaches what, what each key and server may do, what is locked and for how long, and what D-125 asks of a host. It needs no account and takes some ten minutes.
+- `scripts/restore-check-try.py` gives the program that looks at restored backups (W7.5) every kind of restore, with AWS's own description of what it may be asked.
 - `scripts/database-audit.sh` works by hand on a PostgreSQL with the settings of `site/database.json`, and asks its log what it says.
 - `scripts/infrastructure-server.sh`, on GitHub alone, sets a new Ubuntu machine up as a web server and another as the processing server, with the release, the settings and the passwords made by the functions the real script uses. It looks at what runs, as whom and with what rights, and that an unsafe setting and a changed release are refused.
 
-What neither can show, and staging must: that AWS accepts every setting as written, that its certificate and emails arrive, that copies reach the backup account, and how long a rebuild takes.
+What neither can show, and staging must: that AWS accepts every setting as written, that its certificate and emails arrive, that copies reach the backup account, that what AWS restores each month passes its check, and how long a rebuild takes.

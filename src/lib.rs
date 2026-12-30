@@ -71,6 +71,7 @@ pub mod relations;
 pub mod reminders;
 pub mod reports;
 pub mod requests;
+pub mod restore_checks;
 pub mod retention;
 pub mod roles;
 pub mod routes;

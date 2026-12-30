@@ -13,6 +13,7 @@ pub mod notifications;
 pub mod previews;
 pub mod production_settings;
 pub mod restore;
+pub mod restore_checks;
 pub mod retention;
 pub mod search;
 pub mod servers;

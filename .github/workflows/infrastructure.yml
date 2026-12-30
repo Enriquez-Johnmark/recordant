@@ -13,6 +13,7 @@ on:
       - infrastructure/**
       - scripts/*infrastructure*
       - scripts/database-audit.sh
+      - scripts/restore-check-try.py
       - scripts/storage_layout.py
       - scripts/clamav.sh
       - scripts/tools-image.sh

@@ -1,0 +1,43 @@
+# Looks at the copies AWS restores from our backups each month (W7.5, D-255).
+# Its timer starts it.
+[Unit]
+Description=Recordant: is what comes back from a backup whole
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=recordant
+WorkingDirectory=/opt/recordant/current
+EnvironmentFile=/etc/recordant/settings
+ExecStart=/usr/bin/python3 /opt/recordant/current/infrastructure/server/restore-check.py
+Environment=PYTHONDONTWRITEBYTECODE=1
+Nice=10
+# Longer than any sample of files takes. AWS keeps the copies for six hours.
+TimeoutStartSec=3h
+# Should someone take the app over, this is all they have: no other program's
+# files, no more rights, and nothing to write but its own folder.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/var/lib/recordant
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+UMask=0077

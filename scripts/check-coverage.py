@@ -212,6 +212,10 @@ CRITICAL = {
     # The ledger of permanent deletes and finishing a restore (W7.4).
     "src/ledger.rs": 97.0,
     "src/console/restore.rs": 97.0,
+    # Whether a backup comes back (W7.5, D-255). What the command says of a
+    # whole copy is seen in scripts/large-database.sh, which has a real one.
+    "src/restore_checks.rs": 98.0,
+    "src/console/restore_checks.rs": 85.0,
     # A company that leaves, and is deleted whole (W7.3, D-200).
     "src/leaving.rs": 97.0,
     "src/console/exit.rs": 97.0,

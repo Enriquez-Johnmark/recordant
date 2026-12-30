@@ -48,7 +48,12 @@ PRIVATE = {
 # plan instead.
 UNKNOWN = {
     "backup": ["aws_backup_vault_policy.copies"],
-    "site": ["aws_backup_selection.here", "aws_budgets_budget.month", "aws_sesv2_email_identity.ours"],
+    "site": [
+        "aws_backup_restore_testing_plan.monthly",
+        "aws_backup_selection.here",
+        "aws_budgets_budget.month",
+        "aws_sesv2_email_identity.ours",
+    ],
 }
 
 # The stand-in itself. AWS says with a bucket's lifecycle from what size on a
@@ -213,6 +218,9 @@ def ask_servers(ec2, iam, environment):
             f"the {server} server reads its own settings, and none of the {other}'s",
             not attached and len(read) == 1 and listed(read[0]["Resource"]) == own and f"/{other}" not in json.dumps(may),
         )
+        looks = {what for one in may if one.get("Sid") == "WhatIsInThem" for what in listed(one["Resource"])}
+        copies = {f"arn:aws:rds:{REGION}:{SITE}:db:awsbackup-restore-test-*", "arn:aws:s3:::awsbackup-restore-test-*/*"}
+        ask(f"the {server} server looks {'at restored copies, and at no real database or bucket' if server == 'web' else 'at no restored copy'}", looks == (copies if server == "web" else set()))
         sends = any(action.startswith("ses:") for one in may for action in listed(one["Action"]))
         ask(f"the {server} server {'sends' if server == 'web' else 'sends no'} email", sends == (server == "web"))
 
@@ -388,6 +396,7 @@ def ask_copies(site, far, planned, planned_far, environment, locks):
     }
     chosen = planned["aws_backup_selection.here"]
     ask("the database and the Original files are copied", set(chosen.get("resources") or copied) == copied)
+    ask_restores(planned, environment)
     for name in ("recordant-digests", "recordant-ledger"):
         here, there = f"{name}-{environment}-{SITE}", f"{name}-{environment}-{BACKUP}"
         rules = site("s3").get_bucket_replication(Bucket=here)["ReplicationConfiguration"]["Rules"]
@@ -402,6 +411,23 @@ def ask_copies(site, far, planned, planned_far, environment, locks):
             and {k: v for k, v in kept.items() if v} == {"Mode": "COMPLIANCE", **layout}
             and all(far("s3").get_public_access_block(Bucket=there)["PublicAccessBlockConfiguration"].values()),
         )
+
+
+def ask_restores(planned, environment):
+    """D-085, D-255: each month what comes back is looked at."""
+    plan = planned["aws_backup_restore_testing_plan.monthly"]
+    of = {one: planned[f"aws_backup_restore_testing_selection.{one}"] for one in ("database", "files")}
+    ask(
+        "D-085: each month AWS restores the newest copy of the database and of the files",
+        re.fullmatch(r"cron\(0 \d+ \d+ \* \? \*\)", plan["schedule_expression"]) is not None
+        and plan["recovery_point_selection"][0]["algorithm"] == "LATEST_WITHIN_WINDOW"
+        and [of[one]["protected_resource_type"] for one in of] == ["RDS", "S3"]
+        # AWS takes no hyphen in this name.
+        and re.fullmatch(r"\w{1,50}", plan["name"]) is not None,
+    )
+    ask("and keeps each for as long as our look at it may take", all(one["validation_window_hours"] == 6 for one in of.values()))
+    where = of["database"]["restore_metadata_overrides"] or {}
+    ask("the restored database is no more open than the real one", where.get("publiclyAccessible", "false") == "false")
 
 
 def ask_who_is_told(site, planned, environment):

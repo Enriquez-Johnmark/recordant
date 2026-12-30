@@ -29,6 +29,8 @@ First run `server:status` with the web server's settings. It shows each server's
 | A server's clock is wrong | The same day | The server's time service |
 | Permanent deletes are not being kept outside the database | The same day | `ledger:copy` says why. Restore no backup before it is over |
 | The Security log is not being copied | The same day | `security:copy` says why |
+| A backup did not come back whole | The same day | Recordant itself works. `journalctl -u recordant-restore-check` on the web server says what is wrong with the copy, and AWS Backup under Restore testing whether AWS could make it. [RESTORE-PROCEDURE.md](RESTORE-PROCEDURE.md) says how to try again |
+| Backups were not tried for 40 days | This week | The same two places: the restore testing plan and its jobs, and the timer `recordant-restore-check` |
 | An Activity log could not be checked | The same day | `activity:verify --keep` says for which company, and why |
 | Fingerprints of Activity logs get no time-stamp | This week | Usually the authority is down. `activity:verify --keep` adds what is missing that day once it answers. If it stays away, choose another in `TIMESTAMP_URL` (D-226) |
 | A job failed for good | The same day | `queue:failed` says which, and the worker's log why; then `queue:retry` |

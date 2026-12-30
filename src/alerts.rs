@@ -12,7 +12,7 @@ use laravel::mail;
 use laravel::str::Ulid;
 
 use crate::mail::{Alert, manila};
-use crate::{leaving, servers, support, tenancy};
+use crate::{leaving, restore_checks, servers, support, tenancy};
 
 /// Who is told, on the web server.
 #[derive(Clone, Section)]
@@ -104,6 +104,10 @@ pub enum Kind {
     ClockOff,
     /// Someone of ours is in a company without an admin's yes (W9.1).
     EmergencyAccess,
+    /// What came back from a backup is not whole (W7.5).
+    RestoreFailed,
+    /// Nobody knows whether a backup would come back (W7.5).
+    RestoreLate,
 }
 
 /// What [`look`] sees to, every minute.
@@ -124,11 +128,15 @@ const OF_SERVERS: [Kind; 5] = [
     Kind::ClockOff,
 ];
 
-const ALL: [&[Kind]; 5] = [
+/// What [`look_at_restores`] sees to.
+const OF_RESTORES: [Kind; 2] = [Kind::RestoreFailed, Kind::RestoreLate];
+
+const ALL: [&[Kind]; 6] = [
     &OF_CHECKS,
     &OF_STORED_FILES,
     &OF_ACTIVITY_LOGS,
     &OF_SERVERS,
+    &OF_RESTORES,
     &[
         Kind::SecurityLogWaits,
         Kind::DeletionWaits,
@@ -159,6 +167,8 @@ impl Kind {
             Self::DiskFull => "disk_full",
             Self::ClockOff => "clock_off",
             Self::EmergencyAccess => "emergency_access",
+            Self::RestoreFailed => "restore_failed",
+            Self::RestoreLate => "restore_late",
         }
     }
 
@@ -233,6 +243,14 @@ impl Kind {
                 "Emergency access to a company was given",
                 "Two of our staff agreed that one of them reads in a company without an admin's yes, for one hour. Its admins got an email. The staff console says who, where and why. If you don't know of an incident, end the access and treat it as one.",
             ),
+            Self::RestoreFailed => (
+                "A backup did not come back whole",
+                "The last check of a restored copy failed: our newest backup of the database or of the files may be of no use. Recordant itself is not affected. The web server's log says why, under recordant-restore-check. Find the cause and have the check done again: the restore procedure says how.",
+            ),
+            Self::RestoreLate => (
+                "Backups were not tried for 40 days",
+                "No restored copy of the database, or of the files, passed its check for 40 days, so nobody knows whether a backup would come back. Look in AWS Backup at the restore testing plan and its jobs, and on the web server at the log of recordant-restore-check.",
+            ),
         }
     }
 
@@ -256,6 +274,8 @@ impl Kind {
             Self::DiskFull => "Every server's disk has room again",
             Self::ClockOff => "Every server's clock is right again",
             Self::EmergencyAccess => "The emergency access to a company is over",
+            Self::RestoreFailed => "A backup came back whole again",
+            Self::RestoreLate => "Backups were tried again",
         }
     }
 }
@@ -395,6 +415,22 @@ pub async fn look_at_who_left(to: &Recipients) -> laravel::Result<()> {
 /// As [`look`].
 pub async fn look_at_emergencies(to: &Recipients) -> laravel::Result<()> {
     one(to, Kind::EmergencyAccess, support::emergency_now().await?).await
+}
+
+/// The same for the checks of restored copies (W7.5, D-255). Asked after each
+/// check, and every five minutes, which tells when none comes any more.
+///
+/// # Errors
+///
+/// As [`look`].
+pub async fn look_at_restores(to: &Recipients) -> laravel::Result<()> {
+    let (failed, late) = restore_checks::trouble().await?;
+    let wrong: Vec<Kind> = [failed, late]
+        .into_iter()
+        .zip(OF_RESTORES)
+        .filter_map(|(is, kind)| is.then_some(kind))
+        .collect();
+    compare(to, &OF_RESTORES, &wrong).await
 }
 
 /// The same for our servers and their queues (W7.6, D-208). The scheduler

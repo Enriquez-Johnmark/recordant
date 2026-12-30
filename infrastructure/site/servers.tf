@@ -114,6 +114,29 @@ data "aws_iam_policy_document" "server" {
     resources = ["${aws_s3_bucket.releases.arn}/*"]
   }
 
+  # It looks at the copies AWS restores each month to see whether a backup
+  # comes back (W7.5): at those, and at no real one.
+  dynamic "statement" {
+    for_each = each.key == "web" ? [1] : []
+    content {
+      sid       = "RestoredCopies"
+      actions   = ["backup:ListRestoreJobs", "backup:PutRestoreValidationResult"]
+      resources = ["*"]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = each.key == "web" ? [1] : []
+    content {
+      sid     = "WhatIsInThem"
+      actions = ["rds:DescribeDBInstances", "s3:GetObject"]
+      resources = [
+        "arn:aws:rds:${var.region}:${var.account}:db:awsbackup-restore-test-*",
+        "arn:aws:s3:::awsbackup-restore-test-*/*",
+      ]
+    }
+  }
+
   # Only the web server sends email (D-189), and only as us.
   dynamic "statement" {
     for_each = each.key == "web" ? [1] : []

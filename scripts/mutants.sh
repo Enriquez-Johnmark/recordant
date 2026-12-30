@@ -41,7 +41,7 @@ passkeys      | passkeys passkey_sign_in account_passkeys
 security      | security_log log_retention security_copy sign_in_log console_log
 antivirus     | antivirus quarantine
 quarantine    | quarantine
-alerts        | servers quarantine fixity digests security_copy restore leaving imports support_access
+alerts        | restore_checks servers quarantine fixity digests security_copy restore leaving imports support_access
 duplicates    | duplicates same_file permanent_delete
 captures      | inbox_items templates imports api
 put_aside     | inbox_items same_file splitting
@@ -126,6 +126,7 @@ links         | links activity_words attaching same_file
 attaching     | attaching same_file requests
 usage         | usage reading_queue
 servers       | servers
+restore_checks | restore_checks
 export        | company_export company_export_page
 csv           | company_export activity_page contacts
 "

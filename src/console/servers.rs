@@ -15,6 +15,7 @@ pub async fn watch(to: Section<Alerts>) -> laravel::Result<u8> {
     ReportServer {}.dispatch().await?;
     alerts::look_at_the_servers(&to.to).await?;
     alerts::look_at_emergencies(&to.to).await?;
+    alerts::look_at_restores(&to.to).await?;
     Ok(0)
 }
 

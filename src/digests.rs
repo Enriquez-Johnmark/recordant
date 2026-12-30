@@ -32,6 +32,7 @@ use aws_sdk_s3::Client;
 use aws_sdk_s3::types::{ChecksumAlgorithm, DefaultRetention, ObjectLockRetentionMode};
 use laravel::prelude::*;
 use laravel::str::Ulid;
+use laravel::time::civil::Date;
 use laravel::{db, mail};
 use serde_json::json;
 
@@ -87,6 +88,21 @@ pub struct Digests {
     pub lost: BTreeSet<Kept>,
     /// The names of all that is there.
     names: BTreeSet<String>,
+}
+
+impl Digests {
+    /// How many entries the log had when the last digest before `day` was
+    /// kept, those that went with a restore left out.
+    #[must_use]
+    pub fn before(&self, company: Ulid, day: Date) -> i64 {
+        self.names
+            .range(..format!("{company}/{day}/"))
+            .filter_map(|name| read(name))
+            .filter(|kept| self.kept.contains(kept))
+            .map(|kept| kept.entries)
+            .max()
+            .unwrap_or(0)
+    }
 }
 
 /// Every digest kept of `company`'s Activity log.

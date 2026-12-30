@@ -197,7 +197,7 @@ Everything Recordant will do, from the first line of code to the final product, 
 | F7.6 | Purge ledger and restore marker | Deletions recorded outside the database and replayed after any restore; a marker records any lost log period | D-084, D-100 |
 | F7.7 | Delete categories | Clean-up/mistake, disposal or data-subject erasure; only the first can be recovered from backup | D-082 |
 | F7.8 | Backups | 35-day point-in-time restore; Original-file versioning; daily locked backups in a second region; monthly copies kept 120 days | D-079–D-081 |
-| F7.9 | Restore checks | Restore runbook; a monthly automatic restore check | D-085 |
+| F7.9 | Restore checks | Restore runbook; a monthly automatic restore check of the database and of a sample of files, with an alert when one fails or none came for 40 days | D-085, D-255 |
 | F7.10 | Alerts | Scanner down, stale signatures, queues, fixity, chain and digest failures, disk, clock drift, backup health | D-087 |
 | F7.11 | On-call | A named on-call person and a named backup; a break-glass kit | D-087 |
 | F7.12 | Infrastructure as code | The whole environment can be rebuilt in the second region | R20 9.12 |

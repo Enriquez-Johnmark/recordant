@@ -1,0 +1,11 @@
+# Asks every hour whether AWS restored a copy to look at (W7.5). It does so
+# once a month, and keeps each for some hours.
+[Unit]
+Description=Recordant: is there a restored backup to look at
+
+[Timer]
+OnCalendar=*-*-* *:40:00
+RandomizedDelaySec=15min
+
+[Install]
+WantedBy=timers.target

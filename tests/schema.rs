@@ -395,6 +395,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // What was reminded of; the day alone moves on (W10.2).
         ("reminders", "INSERT,SELECT"),
         // Until when each Document is kept, worked out (W11.1).
+        // What the checks of restored backups found (W7.5, D-255).
+        ("restore_checks", "INSERT,SELECT"),
         ("retention", "SELECT"),
         // Written through the columns below, so the app never says which role
         // is a preset (W7.1, D-165).
