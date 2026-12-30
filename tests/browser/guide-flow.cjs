@@ -41,8 +41,7 @@ function check(ok, what) { if (!ok) throw new Error(`failed: ${what}`); console.
   // Before signing in, with the keyboard alone.
   await p.goto(`${base}/login`);
   await p.fill('#email', 'demo@acme.test');
-  await p.evaluate(() => document.activeElement.blur());
-  await reach(p, p.getByRole('link', { name: 'Guide' }), 'the guide from the sign-in page');
+  await reach(p, p.getByRole('link', { name: 'Guide' }), 'the guide from the sign-in page', { back: true });
   let [guide] = await Promise.all([context.waitForEvent('page'), p.keyboard.press('Enter')]);
   await guide.getByRole('heading', { level: 1, name: 'Guide' }).waitFor();
   check(await p.locator('#email').inputValue() === 'demo@acme.test', 'it opens beside what someone was doing');
