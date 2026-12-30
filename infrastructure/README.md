@@ -41,7 +41,7 @@ Then write `infrastructure/settings/staging.private.tfvars.json` (and later `pro
 }
 ```
 
-`told` are those who hear of trouble and of costs. `also_sends` is for who keeps the domain's own mailboxes; leave it out if nobody does. `"support_access": true` lets our staff ask a company's admins to be let in (W9.1); leave it out until the contracts say so. `"filipino": true` offers the pages in Filipino (W15.9); leave it out until a native speaker has read them. If other things use the domain, their DNS records must be added to the new zone before the registrar is told of it, or they stop.
+`told` are those who hear of trouble and of costs. `also_sends` is for who keeps the domain's own mailboxes; leave it out if nobody does. `"support_access": true` lets our staff ask a company's admins to be let in (W9.1); leave it out until the contracts say so. `"filipino": true` offers the pages in Filipino (W15.9); leave it out until a native speaker has read them. `"scan_to_email": true` takes in mail to `in.<domain>`, for companies that send scans by email (W10.4); an account has one active set of rules for that in each region, so leave it out if something else takes in mail there. If other things use the domain, their DNS records must be added to the new zone before the registrar is told of it, or they stop.
 
 ## The first time
 

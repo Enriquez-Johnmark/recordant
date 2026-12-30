@@ -42,6 +42,7 @@ PRIVATE = {
     "domain": "recordant.example",
     "told": ["ops@recordant.example"],
     "image": IMAGE,
+    "scan_to_email": True,
 }
 
 # What the stand-in does not know, with what hangs on it. It is read from the
@@ -53,6 +54,7 @@ UNKNOWN = {
         "aws_backup_selection.here",
         "aws_budgets_budget.month",
         "aws_sesv2_email_identity.ours",
+        "aws_sesv2_email_identity.scans",
     ],
 }
 
@@ -296,7 +298,7 @@ def ask_storage(s3, environment, locks):
     for name, rules in storage_layout.BUCKETS.items():
         bucket = f"{name}-{environment}-{SITE}"
         shut = s3.get_public_access_block(Bucket=bucket)["PublicAccessBlockConfiguration"]
-        refused = json.loads(s3.get_bucket_policy(Bucket=bucket)["Policy"])["Statement"]
+        policy = json.loads(s3.get_bucket_policy(Bucket=bucket)["Policy"])["Statement"]
         encrypted = s3.get_bucket_encryption(Bucket=bucket)["ServerSideEncryptionConfiguration"]["Rules"]
         versions = s3.get_bucket_versioning(Bucket=bucket).get("Status") == "Enabled"
         kept = plain(s3.get_bucket_lifecycle_configuration(Bucket=bucket)["Rules"])
@@ -304,7 +306,8 @@ def ask_storage(s3, environment, locks):
             f"{name}: closed, encrypted, cleaned up and with old versions as the layout says",
             all(shut.values())
             and len(shut) == 4
-            and [one["Effect"] for one in refused] == ["Deny"]
+            # What the mail service may put there is asked in ask_who_is_told (W10.4).
+            and sorted(one["Effect"] for one in policy) == (["Allow", "Deny"] if rules.get("mail") else ["Deny"])
             and len(encrypted) == 1
             and versions == bool(rules.get("versions"))
             and kept == plain(storage_layout.lifecycle(rules)),
@@ -449,6 +452,24 @@ def ask_who_is_told(site, planned, environment):
         records[f"_dmarc.{PRIVATE['domain']}"][0].startswith("v=DMARC1; p=reject")
         and all(records[name][0].endswith(" -all") for name in (PRIVATE["domain"], f"mail.{PRIVATE['domain']}"))
         and len([one for one in planned if one.startswith("aws_route53_record.dkim[")]) == 3,
+    )
+    scans = f"in.{PRIVATE['domain']}"
+    rules = site("ses").describe_active_receipt_rule_set()
+    (rule,) = rules["Rules"]
+    kept = rule["Actions"][0]["S3Action"]
+    ask(
+        "mail to the addresses for scans goes to its bucket, encrypted on its way",
+        rule["Enabled"] and rule["Recipients"] == [scans] and rule["TlsPolicy"] == "Require" and rule["ScanEnabled"]
+        and (kept["BucketName"], kept["ObjectKeyPrefix"]) == (f"recordant-mail-{environment}-{PRIVATE['account']}", "arrived/")
+        and planned["aws_route53_record.scans[0]"]["records"] == [f"10 inbound-smtp.{REGION}.amazonaws.com"],
+    )
+    may = json.loads(site("s3").get_bucket_policy(Bucket=kept["BucketName"])["Policy"])["Statement"]
+    (puts,) = [one for one in may if one["Effect"] == "Allow"]
+    ask(
+        "and nobody but that rule puts anything there",
+        puts["Principal"] == {"Service": "ses.amazonaws.com"}
+        and puts["Action"] == "s3:PutObject"
+        and puts["Condition"]["StringEquals"]["AWS:SourceArn"].endswith(f":receipt-rule-set/{rules['Metadata']['Name']}:receipt-rule/{rule['Name']}"),
     )
     ask("and of what it costs", len(planned["aws_budgets_budget.month"]["notification"]) == 3)
 

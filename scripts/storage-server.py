@@ -145,6 +145,13 @@ iam.put_user_policy(
     UserName="tests-derived", PolicyName="storage", PolicyDocument=json.dumps(storage_layout.policy(both))
 )
 iam.create_access_key(UserName="tests-derived")
+# As the mail service would, a test puts a message there (W10.4).
+both = {"recordant-mail": ["ListBucket"], "recordant-mail/*": ["PutObject", "GetObject", "DeleteObject"]}
+iam.create_user(UserName="tests-mail")
+iam.put_user_policy(
+    UserName="tests-mail", PolicyName="storage", PolicyDocument=json.dumps(storage_layout.policy(both))
+)
+iam.create_access_key(UserName="tests-mail")
 # Someone who may do more with the digests than we ever may (W5.2), so that
 # what stops them is the lock itself.
 everything = ["ListBucket", "ListBucketVersions", "GetBucketObjectLockConfiguration", "PutObject", "GetObject", "DeleteObject"]

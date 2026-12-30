@@ -103,6 +103,12 @@ variable "locks" {
   }
 }
 
+variable "scan_to_email" {
+  description = "Whether mail to in.<domain> is taken in, for companies that send scans by email (W10.4)."
+  type        = bool
+  default     = false
+}
+
 # From scripts/storage_layout.py, which scripts/infrastructure.sh asks.
 variable "storage" {
   description = "Our buckets, and what each key may do."
@@ -113,6 +119,7 @@ variable "storage" {
       expire       = optional(number)
       old_versions = optional(number)
       holds        = optional(bool, false)
+      mail         = optional(bool, false)
       lock = optional(object({
         Days  = optional(number)
         Years = optional(number)

@@ -152,6 +152,32 @@ data "aws_iam_policy_document" "bucket" {
       values   = ["false"]
     }
   }
+
+  # The mail service puts what arrives in the bucket for it, by our rule
+  # alone (W10.4).
+  dynamic "statement" {
+    for_each = var.storage.buckets[each.key].mail && var.scan_to_email ? [1] : []
+    content {
+      sid       = "MailThatArrives"
+      actions   = ["s3:PutObject"]
+      resources = ["arn:aws:s3:::${each.value}/arrived/*"]
+
+      principals {
+        type        = "Service"
+        identifiers = ["ses.amazonaws.com"]
+      }
+      condition {
+        test     = "StringEquals"
+        variable = "AWS:SourceAccount"
+        values   = [var.account]
+      }
+      condition {
+        test     = "StringEquals"
+        variable = "AWS:SourceArn"
+        values   = ["arn:aws:ses:${var.region}:${var.account}:receipt-rule-set/${local.scan_rules}:receipt-rule/${local.scan_rule}"]
+      }
+    }
+  }
 }
 
 resource "aws_s3_bucket_policy" "ours" {

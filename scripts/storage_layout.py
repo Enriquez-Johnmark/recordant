@@ -22,6 +22,10 @@ BUCKETS = {
     # What is made of an Original file and can be made again: searchable
     # copies (W9.5), and the pictures to come (W3.6).
     "recordant-derived": {},
+    # Mail to companies' addresses for scans, unchecked, put there by the mail
+    # service (W10.4, D-256). The app removes what is over, and what an admin
+    # does not decide of after 30 days.
+    "recordant-mail": {"expire": 40, "mail": True},
     # The exports that companies make themselves (W9.6, D-212).
     "recordant-exports": {"expire": 7},
     # Fingerprints of the Activity log (W5.2), kept 10 years (D-062).
@@ -84,6 +88,12 @@ KEYS = {
     "worker-exports": {
         "recordant-exports": ["ListBucket"],
         "recordant-exports/*": ["DeleteObject"],
+    },
+    # Takes the files out of the mail that arrived, and removes it. The web
+    # server has no key to what people write (W10.4, D-256).
+    "worker-mail": {
+        "recordant-mail": ["ListBucket"],
+        "recordant-mail/*": ["GetObject", "DeleteObject"],
     },
     "worker-originals": {
         # Also reads how long the bucket keeps what is removed.

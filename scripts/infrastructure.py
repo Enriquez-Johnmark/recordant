@@ -64,6 +64,7 @@ KEY_NAMES = {
     "worker-exports": ("worker", "EXPORTS"),
     "worker-quarantine": ("worker", "QUARANTINE"),
     "worker-originals": ("worker", "ORIGINALS"),
+    "worker-mail": ("worker", "SCAN_MAIL"),
 }
 LOGINS = {"owner": "recordant_owner", "web": "recordant_app", "worker": "recordant_worker"}
 AUTHORITY = "/etc/recordant/database-ca.pem"
@@ -276,6 +277,9 @@ def other_settings(made):
         "ORIGINALS_BUCKET": buckets["recordant-originals"],
         "DERIVED_BUCKET": buckets["recordant-derived"],
         "EXPORTS_BUCKET": buckets["recordant-exports"],
+        "SCAN_MAIL_BUCKET": buckets["recordant-mail"],
+        # Empty until scans may be sent by email (W10.4, D-256).
+        "SCAN_MAIL_DOMAIN": f"in.{given['domain']}" if given.get("scan_to_email") else "",
     }
     web = {
         "APP_URL": f"https://{given['host']}",
