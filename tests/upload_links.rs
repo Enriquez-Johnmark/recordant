@@ -782,6 +782,59 @@ async fn one_is_ended_by_whoever_made_it_or_an_admin(app: Application) -> larave
     Ok(())
 }
 
+/// Those that work are first however old they are, and never cut off by the
+/// hundreds that ended since (Q5).
+#[laravel::test]
+async fn the_ones_that_work_are_first_in_the_list(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, jose) = (office.pair.a.company, &office.jose);
+    fixtures::receiving(a, true).await?;
+    let link = async |name: &str, more: &str| {
+        run(&format!(
+            "INSERT INTO upload_links (company_id, id, user_id, for_whom, needed, token_hash, most_files, most_bytes, created_at, expires_at, taken_at, taken_by, ended_at)
+             SELECT '{a}', new_ulid(), {}, '{name}', needed, md5(random()::text) || md5(random()::text), 5, 1048576, now() - made, now() + lasts, taken_at,
+                    CASE WHEN taken_at IS NOT NULL THEN repeat('a', 64) END, ended_at
+             FROM {more}",
+            jose.id
+        ))
+        .await
+    };
+    // What is asked for, how long ago, until when, when taken and when ended.
+    let one = "AS v (needed, made, lasts, taken_at, ended_at)";
+    link("Works, old", &format!("(VALUES ('A', interval '9 days', interval '2 days', NULL::timestamptz, NULL::timestamptz)) {one}")).await?;
+    link("Works, new", &format!("(VALUES ('A', interval '5 days', interval '2 days', NULL::timestamptz, NULL::timestamptz)) {one}")).await?;
+    link("Ran out", &format!("(VALUES ('A', interval '4 days', interval '-1 day', NULL::timestamptz, NULL::timestamptz)) {one}")).await?;
+    link("Taken long ago", &format!("(VALUES ('A', interval '3 days', interval '2 days', now() - interval '2 days', NULL::timestamptz)) {one}")).await?;
+    link(
+        "Ended",
+        &format!(
+            "(VALUES (NULL, interval '2 days', interval '2 days', NULL::timestamptz, now())) {one}"
+        ),
+    )
+    .await?;
+    let shown = async || -> Vec<(String, String)> {
+        let links = listed(&app, &office, jose).await;
+        let text = |link: &Value, name: &str| link[name].as_str().unwrap_or_default().to_owned();
+        (links.iter())
+            .map(|link| (text(link, "for_whom"), text(link, "state")))
+            .collect()
+    };
+    let all = [
+        ("Works, new", "works"),
+        ("Works, old", "works"),
+        ("Ended", "ended"),
+        ("Taken long ago", "ended"),
+        ("Ran out", "expired"),
+    ]
+    .map(|(name, state)| (name.to_owned(), state.to_owned()));
+    assert_eq!(shown().await, all);
+    link("Ended", "(SELECT NULL AS needed, interval '1 day' AS made, interval '2 days' AS lasts, NULL::timestamptz AS taken_at, now() AS ended_at FROM generate_series(1, 250)) v").await?;
+    let shown = shown().await;
+    assert_eq!(shown.len(), 200);
+    assert_eq!(shown[..2], all[..2]);
+    Ok(())
+}
+
 /// The name says who sent what is there, and goes when nothing is.
 #[laravel::test]
 async fn a_name_goes_when_nothing_they_sent_is_left(app: Application) -> laravel::Result<()> {

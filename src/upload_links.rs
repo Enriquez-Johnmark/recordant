@@ -221,20 +221,27 @@ pub async fn list(company: Ulid, user: i64, all: bool) -> laravel::Result<Page> 
     tenancy::within(company, async |tx| {
         let links = db::query!(
             tx,
-            "SELECT k.id, k.for_whom, k.needed, u.name AS by, s.state, k.taken_at IS NOT NULL AS taken, k.most_files,
+            // How it stands with one, and what came through it, only of those
+            // that are shown: a company may have thousands. One that was
+            // ended cannot work.
+            "WITH k AS MATERIALIZED (
+                 SELECT k.*, k.ended_at IS NULL AND upload_link_state(k.id) = 'works' AS works FROM upload_links k
+                 WHERE ({all} OR k.user_id = {user})
+                   AND coalesce(k.ended_at, k.expires_at) > now() - interval '30 days'
+                 ORDER BY works DESC, k.created_at DESC, k.id DESC
+                 LIMIT 200
+             )
+             SELECT k.id, k.for_whom, k.needed, u.name AS by, s.state, k.taken_at IS NOT NULL AS taken, k.most_files,
                     k.most_bytes / 1048576 AS megabytes,
                     to_char(k.expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS expires_at, a.files
-             FROM upload_links k
+             FROM k
              LEFT JOIN users u ON u.id = k.user_id
              CROSS JOIN LATERAL (SELECT upload_link_state(k.id) AS state) s
              CROSS JOIN LATERAL (
                  SELECT count(*) AS files FROM uploads l
                  WHERE l.company_id = k.company_id AND l.channel = 'link' AND l.sent_from = k.id AND l.status <> 'uploading'
                    AND NOT EXISTS (SELECT 1 FROM scan_parts p WHERE p.company_id = l.company_id AND p.upload_id = l.id)) a
-             WHERE ({all} OR k.user_id = {user})
-               AND coalesce(k.ended_at, k.expires_at) > now() - interval '30 days'
-             ORDER BY s.state <> 'works', k.created_at DESC, k.id DESC
-             LIMIT 200"
+             ORDER BY k.works DESC, k.created_at DESC, k.id DESC"
         )
         .select_as::<Listed>()
         .await?;
