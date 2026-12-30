@@ -119,7 +119,7 @@ jobs:
           tool: cargo-llvm-cov
 
       - name: Tests, with coverage
-        run: cargo llvm-cov --locked --json --summary-only --output-path "$RUNNER_TEMP/coverage.json"
+        run: cargo llvm-cov --locked --no-fail-fast --json --summary-only --output-path "$RUNNER_TEMP/coverage.json"
 
       - name: Coverage floors (overall and per security-critical module)
         run: python scripts/check-coverage.py "$RUNNER_TEMP/coverage.json"

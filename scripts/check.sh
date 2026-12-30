@@ -38,7 +38,7 @@ python3 scripts/check-criteria.py
 
 step "Rust tests (storage required), with coverage"
 coverage="$(mktemp)"
-REQUIRE_STORAGE=1 REQUIRE_TOOLS=1 REQUIRE_ANTIVIRUS=1 cargo llvm-cov --locked --json --summary-only --output-path "$coverage"
+REQUIRE_STORAGE=1 REQUIRE_TOOLS=1 REQUIRE_ANTIVIRUS=1 cargo llvm-cov --locked --no-fail-fast --json --summary-only --output-path "$coverage"
 
 step "Coverage floors"
 python3 scripts/check-coverage.py "$coverage"
