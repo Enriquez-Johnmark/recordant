@@ -53,6 +53,8 @@ pub async fn show(user: Authenticated<User>, session: Session) -> laravel::Resul
             // What requiring it would ask of everyone: what this admin just
             // signed in with themselves (W15.8).
             signed_in_with => single_sign_on::of(&session),
+            // Whether the sign-in page has such a button at all.
+            sign_in_accounts => !single_sign_on::Provider::offered().is_empty(),
         },
     ))
 }

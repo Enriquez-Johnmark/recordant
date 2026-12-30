@@ -86,7 +86,7 @@ function sql(query) { return execFileSync('psql', [db, '-At', '-c', query]).toSt
 
   // The rent the lease says. What it is about is there, as its one link.
   await p.goto(`${base}/documents/${lease}`);
-  await panel.getByText('What this Document says of a Contact or a').waitFor();
+  await panel.getByText('What this Document says of your Contacts and').waitFor();
   await panel.getByRole('button', { name: 'Record a Fact' }).click();
   check((await p.getByRole('textbox', { name: 'Contact' }).or(p.getByRole('combobox', { name: 'Contact', exact: true })).first().inputValue()).startsWith('Santos Realty'), 'a new Fact is about what the Document is linked to');
   await record({ name: '', kind: 'Amount', value: 'a lot', page: '13' });
@@ -101,7 +101,7 @@ function sql(query) { return execFileSync('psql', [db, '-At', '-c', query]).toSt
 
   // The amendment says another, once one of its Versions is Official.
   await p.goto(`${base}/documents/${amendment}`);
-  await says('mark a Version Official first');
+  await says('once a Version is Official');
   await p.getByRole('button', { name: 'Mark v1 Official' }).click();
   await p.getByRole('button', { name: 'Mark Official', exact: true }).click();
   await panel.getByRole('button', { name: 'Record a Fact' }).click();

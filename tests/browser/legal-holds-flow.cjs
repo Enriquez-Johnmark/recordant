@@ -151,7 +151,7 @@ const letter = '01KC00000000000000000DCH03';
   // 4. And all that is linked to a Contact.
   await demo.getByRole('button', { name: /^Put more on it: Cruz/ }).click();
   const more = demo.getByRole('region', { name: 'Put more on this hold' });
-  await choose(demo, more.getByLabel('What to keep'), 'All of a Contact');
+  await choose(demo, more.getByLabel('What to keep'), 'All of one Contact');
   await more.getByLabel('Contact', { exact: true }).pressSequentially('Santos', { delay: 20 });
   await demo.waitForFunction(() => document.querySelectorAll('datalist option').length === 1);
   await more.getByLabel('Contact', { exact: true }).fill('Santos Hardware');

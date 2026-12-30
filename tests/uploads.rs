@@ -100,6 +100,9 @@ async fn a_file_over_1_gb_is_refused_before_it_is_sent(app: Application) -> lara
         refused.json()["errors"]["size"][0],
         "This file is too large. A file can be up to 1 GB."
     );
+    let empty = start(0).await;
+    empty.assert_invalid(&["size"]);
+    assert_eq!(empty.json()["errors"]["size"][0], "This file is empty.");
     app.assert_database_count("uploads", 0).await;
 
     let started = start(1024 * MIB).await;

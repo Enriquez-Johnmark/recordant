@@ -51,7 +51,7 @@ function Choosing({ pack }: { pack: Offer }) {
             {pack.news && <p className="mt-4 max-w-prose text-sm">A newer version came out. What is new is ticked; clear what you do not want. What you have stays as it is.</p>}
 
             {pack.word && canChoose && (
-                <Part title={`Your word for a ${one}`}>
+                <Part title={`Your word for ${pack.word.now.many}`}>
                     <li className="px-5 py-3.5 sm:px-6">
                         <Tick id="word" checked={chosen.word} onChange={(on) => form.setData('word', on)} label={`Call them ${pack.word.word.many}`}>
                             You call them {pack.word.now.many} now. Every page changes; no record does.

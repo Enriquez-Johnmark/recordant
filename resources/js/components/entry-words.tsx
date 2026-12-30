@@ -7,13 +7,13 @@ import { formatDate, formatTime } from '@/lib/format';
 export function EntryWords({ told: { who, did, notes, changes } }: { told: Told }) {
     return (
         <>
-            <p className="break-words">{who !== null && <span className="font-medium">{who} </span>}{did}</p>
+            <p className="wrap-anywhere">{who !== null && <span className="font-medium">{who} </span>}{did}</p>
             {changes.length > 0 && (
                 <ul className="mt-1 grid gap-0.5">
                     {changes.map((change, index) => <Change key={`${index} ${change.label}`} change={change} />)}
                 </ul>
             )}
-            {notes.map((note) => <p key={note} className="mt-1 break-words whitespace-pre-line">{note}</p>)}
+            {notes.map((note) => <p key={note} className="mt-1 wrap-anywhere whitespace-pre-line">{note}</p>)}
         </>
     );
 }
@@ -24,7 +24,7 @@ export function EntryTime({ at }: { at: string }) {
 }
 
 function Change({ change: { label, from, to } }: { change: Changed }) {
-    if (from === null) return <li className="break-words">{label}: added {to}</li>;
-    if (to === null) return <li className="break-words">{label}: removed {from}</li>;
-    return <li className="break-words">{label}: {from} <span aria-hidden>→</span><span className="sr-only"> changed to </span> {to}</li>;
+    if (from === null) return <li className="wrap-anywhere">{label}: added {to}</li>;
+    if (to === null) return <li className="wrap-anywhere">{label}: removed {from}</li>;
+    return <li className="wrap-anywhere">{label}: {from} <span aria-hidden>→</span><span className="sr-only"> changed to </span> {to}</li>;
 }

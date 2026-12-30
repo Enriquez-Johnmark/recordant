@@ -3,7 +3,6 @@ import { Activity, Bell, BookUser, BriefcaseBusiness, CalendarClock, ChartNoAxes
 import { type ReactNode, useEffect } from 'react';
 import { toast } from 'sonner';
 import { useProjectWord } from '@/components/project-parts';
-import { Toaster } from '@/components/ui/sonner';
 import { UploadsPanel } from '@/components/uploads-panel';
 import ShellLayout from '@/layouts/ShellLayout';
 import { formatTime } from '@/lib/format';
@@ -100,7 +99,6 @@ export default function CompanyLayout({ bleed = false, children }: { bleed?: boo
                 : auth.company?.readable_until && <Leaving company={auth.company.name} until={auth.company.readable_until} />}>
             {children}
             <UploadsPanel />
-            <Toaster richColors position="top-right" />
         </ShellLayout>
     );
 }

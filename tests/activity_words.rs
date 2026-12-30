@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use app::activity_words::{ACTIONS, Changed, Kind, NOT_WORDED, Names, Telling, Told, Who, tell};
+use app::projects::Word;
 use laravel::str::{self, Ulid};
 use serde_json::{Value, json};
 
@@ -2088,6 +2089,44 @@ fn whoever_sends_by_email_is_named_by_their_address() {
             format!("{} {}", told.who.unwrap_or_default(), told.did),
             expected,
             "{action}"
+        );
+    }
+}
+
+/// D-164: a company's own word for a Project has the article it needs.
+#[test]
+fn a_companys_own_word_has_its_article() {
+    for (one, with_article) in [
+        ("Project", "a Project"),
+        ("Matter", "a Matter"),
+        ("Engagement", "an Engagement"),
+        ("Audit", "an Audit"),
+    ] {
+        let word = Word {
+            one: one.to_owned(),
+            many: format!("{one}s"),
+        };
+        assert_eq!(word.with_article(), with_article);
+        let names = Names {
+            projects: word,
+            ..Names::default()
+        };
+        let opened = tell(
+            &Telling {
+                action: "support.opened",
+                by: &Who::System,
+                number: None,
+                ip: None,
+                device: None,
+                subject: None,
+                related: None,
+                values: &json!({ "page": "project" }),
+            },
+            &names,
+        );
+        assert_eq!(
+            opened.did,
+            format!("opened the page of {with_article} as support")
         );
     }
 }

@@ -32,7 +32,7 @@ export default function Outside({ people, days }: { people: OutsidePerson[]; day
             <FlashStatus />
             {inviting && <Invite days={days} onClose={() => setInviting(false)} />}
             {people.length === 0 ? (
-                <p className="mt-6 max-w-prose rounded-md border border-dashed px-4 py-3 text-sm text-muted-foreground">Nobody yet. Invite a client, then open a Folder to them on its Access tab.</p>
+                <p className="mt-6 max-w-prose rounded-md border border-dashed px-4 py-3 text-sm text-muted-foreground">Nobody yet. Invite a client, then open a Folder to them on its Access and settings tab.</p>
             ) : (
                 <ul aria-label="People outside the company" className="mt-6 divide-y rounded-lg border bg-card">
                     {people.map((person) => <Person key={person.id} person={person} />)}

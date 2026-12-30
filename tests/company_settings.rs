@@ -129,6 +129,8 @@ async fn admins_see_the_record_our_staff_keep(app: Application) -> laravel::Resu
         .with_session(in_a(&office))
         .await
         .assert_inertia()
+        // No such button here, so the page does not speak of one (W15.8).
+        .equals("sign_in_accounts", false)
         .equals(
             "settings",
             json!({

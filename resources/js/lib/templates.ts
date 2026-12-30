@@ -38,8 +38,8 @@ export function written(place: string): string {
 
 /** What a template asks for, in a line under its title. */
 export function asksFor({ asks_contact, asks_project }: Pick<Template, 'asks_contact' | 'asks_project'>, word: string): string {
-    if (asks_contact && asks_project) return `Asks for a Contact and a ${word}`;
-    return asks_contact ? 'Asks for a Contact' : `Asks for a ${word}`;
+    if (asks_contact && asks_project) return `Asks for one Contact and one ${word}`;
+    return asks_contact ? 'Asks for one Contact' : `Asks for one ${word}`;
 }
 
 /** The address of `path` for the Contact or Project someone came from. */

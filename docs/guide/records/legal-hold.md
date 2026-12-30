@@ -7,7 +7,7 @@ Use a legal hold when papers must stay, for example during a court case or an au
 1. Choose **Company settings** in the menu, then **Legal holds**.
 2. Choose **Place a hold**.
 3. Type a **Name**, such as "Tax audit 2026", and the **Reason**. Only admins read them.
-4. Under **What to keep**, choose **A Folder**, **All of a Contact** or all of a project, and then which one.
+4. Under **What to keep**, choose **A Folder**, **All of one Contact** or all of one project, and then which one.
 5. Choose **Place the hold**.
 
 _What you should see:_ "Hold placed. Nothing on it can be deleted until an admin releases it."

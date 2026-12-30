@@ -46,7 +46,7 @@ type Props = {
 
 export default function Search(props: Props) {
     const { answer } = props;
-    const { one } = useProjectWord();
+    const { many } = useProjectWord();
     const [form, setForm] = useState<SearchForm>(() => formOf(answer?.asked ?? null));
     const [applied, setApplied] = useState(answer);
     /** Counts the answers, so that the boxes that keep what is typed start again. */
@@ -95,7 +95,7 @@ export default function Search(props: Props) {
             <Head title="Search" />
             <header>
                 <h1 className="text-2xl font-semibold tracking-tight">Search</h1>
-                <p className="mt-1 max-w-prose text-sm text-muted-foreground">Find Documents by their details or the words in their files, and what they say of a Contact or a {one}.</p>
+                <p className="mt-1 max-w-prose text-sm text-muted-foreground">Find Documents by their details or the words in their files, and what they say of your Contacts and {many}.</p>
             </header>
 
             <search className="mt-8 block"><form onSubmit={submit} noValidate aria-busy={busy} className="grid items-start gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
@@ -150,7 +150,7 @@ function Start() {
                 <li>A word from the title, or any other detail: a reference, an amount, who keeps the paper.</li>
                 <li>Words in the file itself, also in a scan or a photo once it was read, a few minutes after it arrives.</li>
                 <li>A Document type by a short name for it, such as OR or 2307.</li>
-                <li>A question about a Contact or a {one}, such as “when does the lease of Santos Bakery end”, in English or Filipino. It is answered from the Facts recorded of it.</li>
+                <li>A question about one Contact or {one}, such as “when does the lease of Santos Bakery end”, in English or Filipino. It is answered from the Facts recorded of it.</li>
             </ul>
             <p className="mt-4 max-w-prose text-sm text-muted-foreground">Results show only what you can open.</p>
         </section>

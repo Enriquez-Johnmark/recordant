@@ -7,6 +7,7 @@ import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 
 import { FieldError } from '@/components/field-error';
 import { Field, wrong } from '@/components/form-field';
 import { InPlace, useOneOpen } from '@/components/in-place';
+import { useProjectWord } from '@/components/project-parts';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -15,6 +16,7 @@ import { type FactKind, KINDS, type ListedFact, usualLine } from '@/lib/facts';
 import type { DocumentType } from '@/types';
 
 export function UsualFacts({ type, facts }: { type: DocumentType; facts: ListedFact[] }) {
+    const { many } = useProjectWord();
     const title = useRef<HTMLHeadingElement>(null);
     const fallback = useCallback(() => title.current, []);
     const { open, toggle, close } = useOneOpen<string>(fallback);
@@ -26,7 +28,7 @@ export function UsualFacts({ type, facts }: { type: DocumentType; facts: ListedF
                 <div>
                     <h3 id="usual-facts-title" ref={title} tabIndex={-1} className="text-base font-semibold outline-none">Usual Facts</h3>
                     <p className="mt-1 max-w-prose text-sm text-muted-foreground">
-                        What such a Document says of a Contact or a Project, and from when. Its page offers these to whoever records Facts. None is required, and others can be recorded too.
+                        What such a Document says of your Contacts and {many}, and from when. Its page offers these to whoever records Facts. None is required, and others can be recorded too.
                     </p>
                 </div>
                 {open !== 'new' && <Button variant="outline" size="sm" aria-expanded={false} onClick={() => toggle('new')}><Plus aria-hidden /> Add usual Fact</Button>}

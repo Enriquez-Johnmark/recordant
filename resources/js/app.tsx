@@ -2,10 +2,12 @@ import '../css/app.css';
 import { createInertiaApp, http, router } from '@inertiajs/react';
 import type { ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Toaster } from '@/components/ui/sonner';
 import { answered, answeredBody } from '@/lib/answers';
 import { stopAskingWhenLeft } from '@/lib/asking';
 import { companyHeaders, drawnForPage } from '@/lib/company';
 import { askBeforeStopping, importBelongsTo } from '@/lib/imports';
+import { sayWhenUnanswered } from '@/lib/no-answer';
 import { sendScans } from '@/lib/scan-sending';
 import { scansSeenBy } from '@/lib/scans';
 import { askBeforeLeaving, uploadsBelongTo } from '@/lib/uploads';
@@ -40,8 +42,9 @@ createInertiaApp({
         window.addEventListener('beforeunload', askBeforeLeaving);
         window.addEventListener('beforeunload', askBeforeStopping);
         stopAskingWhenLeft();
+        sayWhenUnanswered();
         http.onRequest((config) => ({ ...config, headers: { ...config.headers, ...companyHeaders() } }));
-        if (el) createRoot(el).render(<App {...props} initialPage={answered(props.initialPage)} />);
+        if (el) createRoot(el).render(<><App {...props} initialPage={answered(props.initialPage)} /><Toaster richColors position="top-right" /></>);
     },
     progress: { color: '#0f766e' },
 });

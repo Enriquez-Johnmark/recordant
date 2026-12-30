@@ -53,7 +53,7 @@ pub struct StartUpload {
     filename: String,
     #[validate(required, max_length(127))]
     mime_type: String,
-    #[validate(min_value(1))]
+    #[validate(min_value(1).message("This file is empty."))]
     size: i64,
 }
 
@@ -347,7 +347,7 @@ pub struct Attached {
     filename: String,
     #[validate(required, max_length(127))]
     mime_type: String,
-    #[validate(min_value(1))]
+    #[validate(min_value(1).message("This file is empty."))]
     size: i64,
     #[serde(default)]
     #[validate(max_length(26))]
@@ -478,7 +478,7 @@ pub struct GuestUpload {
     filename: String,
     #[validate(required, max_length(127))]
     mime_type: String,
-    #[validate(min_value(1))]
+    #[validate(min_value(1).message("This file is empty."))]
     size: i64,
 }
 

@@ -124,7 +124,7 @@ async function signIn(p, email) {
   await open(jose, `/contacts/${santos}`);
   await documents(jose).getByRole('link', { name: 'From a template' }).click();
   await jose.getByRole('heading', { name: 'Templates', level: 1 }).waitFor();
-  await jose.getByText('Asks for a Contact and a Project · in Finance').waitFor();
+  await jose.getByText('Asks for one Contact and one Project · in Finance').waitFor();
   await accessible(jose, 'the templates');
   await shot(jose, '03-templates');
   await jose.getByRole('link', { name: 'Demand letter' }).click();

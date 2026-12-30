@@ -224,7 +224,7 @@ function WhoCanOpen({ folder, folders, access }: { folder: TreeRow; folders: See
                         : 'This Folder is Restricted: it has its own list, and changes to the Folder above it do not reach it.'}{' '}
                     {folder.confidential
                         ? 'It is Confidential: company admins can open it only if they are on this list.'
-                        : 'Company admins can open every Folder.'}
+                        : 'Company admins can open it too.'}
                 </p>
             ) : (
                 <p className="mt-1 max-w-prose text-sm text-muted-foreground">
@@ -609,7 +609,10 @@ function AddMyself({ folder, managers, onDone }: { folder: ClosedFolder; manager
                             {LEVELS.map((level) => <SelectItem key={level.value} value={level.value}>{level.label}</SelectItem>)}
                         </SelectContent>
                     </Select>
-                    <p className="text-xs text-muted-foreground">{LEVELS.find((level) => level.value === form.data.level)?.hint}</p>
+                    <p className="text-xs text-muted-foreground">
+                        {LEVELS.find((level) => level.value === form.data.level)?.hint}
+                        {form.data.level !== 'manage' && ' You can’t take yourself off the list again with this level.'}
+                    </p>
                     <FieldError message={form.errors.level} />
                 </div>
                 <div className="flex gap-2">

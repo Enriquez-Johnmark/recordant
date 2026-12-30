@@ -9,7 +9,7 @@ A role says what someone can do. A Folder says what they can open.
 1. Choose **People**, then **Manage** beside the person.
 2. Choose the new role, then **Change role**.
 
-_What you should see:_ "Role changed. It counts from their next click."
+_What you should see:_ "Role changed. From their next click, the new role decides what they can open and do, and no longer the old one."
 
 _Check their Folders afterwards._ If a Folder was open to their old role and not to the new one, they can no longer open it. You cannot change your own role: another admin does.
 

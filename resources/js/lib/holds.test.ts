@@ -12,7 +12,7 @@ test('a hold says what is on it, and no name the reader may not know', () => {
     assert.equal(itemLine({ what: 'folder', id: '1', name: 'Legal / Cases' }, 'Matter'), 'Legal / Cases, with everything in it');
     assert.equal(itemLine({ what: 'folder', id: '1', name: null }, 'Matter'), 'A Folder you can’t open, with everything in it');
     assert.equal(itemLine({ what: 'contact', id: '1', name: 'Ana Cruz' }, 'Matter'), 'Every Document linked to Ana Cruz');
-    assert.equal(itemLine({ what: 'project', id: '1', name: null }, 'Matter'), 'Every Document linked to a Matter');
+    assert.equal(itemLine({ what: 'project', id: '1', name: null }, 'Matter'), 'Every Document linked to one Matter');
 });
 
 test('it says who placed it, how many Documents the reader can open, and who released it', () => {

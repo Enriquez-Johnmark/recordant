@@ -54,7 +54,7 @@ pub struct CompanyRow {
 pub struct NewCompany {
     #[validate(required, max_length(200))]
     name: String,
-    #[validate(required, max_length(200))]
+    #[validate(required, max_length(200), label = "registered name")]
     legal_name: String,
     /// The BIR TIN as typed: dashes and spaces are dropped.
     #[serde(default)]

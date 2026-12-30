@@ -765,7 +765,8 @@ async fn an_admin_requires_what_they_signed_in_with(app: Application) -> laravel
     page.assert_inertia()
         .equals("settings.sign_in_provider", "google")
         .equals("settings.sign_in_organisation", DOMAIN)
-        .equals("signed_in_with", &here);
+        .equals("signed_in_with", &here)
+        .equals("sign_in_accounts", true);
     // Again is no change, and it can be taken back.
     ask(maria, session(here.clone()), true).await;
     ask(maria, session(here.clone()), false).await;

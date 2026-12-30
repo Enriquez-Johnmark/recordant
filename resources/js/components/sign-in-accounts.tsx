@@ -89,7 +89,7 @@ export function SignInAccounts({ accounts }: { accounts: Account[] }) {
 }
 
 /** On the Company settings page: what everyone must sign in with. */
-export function RequiredSignIn({ provider, organisation, signedInWith }: { provider: Provider | null; organisation: string | null; signedInWith: With | null }) {
+export function RequiredSignIn({ provider, organisation, signedInWith, offered }: { provider: Provider | null; organisation: string | null; signedInWith: With | null; offered: boolean }) {
     const { errors } = usePage().props as { errors?: Record<string, string> };
     const form = useForm({});
     const reentry = useReentry();
@@ -121,6 +121,8 @@ export function RequiredSignIn({ provider, organisation, signedInWith }: { provi
                     </p>
                     <Button key="require" className="mt-5" disabled={form.processing} onClick={() => send(true)}>Require {providerName[signedInWith.provider]} of everyone</Button>
                 </>
+            ) : !offered ? (
+                <p className="mt-1 max-w-prose text-sm text-muted-foreground">People sign in with their email address and password.</p>
             ) : (
                 <p className="mt-1 max-w-prose text-sm text-muted-foreground">
                     People sign in with their password, or with Google or Microsoft if they like. To require your company’s Google Workspace or Microsoft accounts, first sign in with yours, and then come back here.

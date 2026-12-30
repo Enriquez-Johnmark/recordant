@@ -186,7 +186,10 @@ pub async fn change_role(
     let reentered = reentry::require(&session)?;
     roles::change_member_role(&reentered, access.company, user.id, member, form.role).await?;
 
-    inertia::flash("status", "Role changed. It counts from their next click.")?;
+    inertia::flash(
+        "status",
+        "Role changed. From their next click, the new role decides what they can open and do, and no longer the old one.",
+    )?;
     Ok(Redirect::to("/people"))
 }
 

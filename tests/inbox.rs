@@ -128,7 +128,7 @@ async fn a_folder_and_a_known_type_are_required(app: Application) -> laravel::Re
         .from("/inbox")
         .form(filing(acme, "").await)
         .await
-        .assert_invalid(&["folder"]);
+        .assert_invalid_messages(&[("folder", "Choose the Folder it goes in.")]);
 
     let mut unknown = filing(acme, fixtures::general(acme).await?).await;
     unknown[0].1 = "Spaceship".into();

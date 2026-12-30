@@ -20,8 +20,8 @@ export function ThingFields({ id, chosen, folders, error, onChange }: { id: stri
                     <SelectTrigger id={`${id}-what`} className="w-full"><SelectValue /></SelectTrigger>
                     <SelectContent>
                         <SelectItem value="folder">A Folder</SelectItem>
-                        <SelectItem value="contact">All of a Contact</SelectItem>
-                        <SelectItem value="project">All of a {one}</SelectItem>
+                        <SelectItem value="contact">All of one Contact</SelectItem>
+                        <SelectItem value="project">All of one {one}</SelectItem>
                     </SelectContent>
                 </Select>
             </Field>

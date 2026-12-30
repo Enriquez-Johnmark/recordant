@@ -136,7 +136,7 @@ pub struct Selection {
 #[laravel::input]
 #[validate(authenticated)]
 pub struct FileDocument {
-    #[validate(required, max_length(26))]
+    #[validate(required.message("Choose what it is."), max_length(26))]
     document_type: String,
     #[validate(required, one_of("official", "draft"))]
     file_as: String,
@@ -160,7 +160,7 @@ pub struct FileDocument {
     #[serde(default)]
     #[validate(max_length(30))]
     event_date: Option<String>,
-    #[validate(required, max_length(26))]
+    #[validate(required.message("Choose the Folder it goes in."), max_length(26))]
     folder: String,
     /// The paper original (W2.6, D-157): kept, none, or blank when nobody
     /// has said; where it is and who keeps it only when it is kept.

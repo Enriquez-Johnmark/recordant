@@ -768,6 +768,17 @@ pub struct Word {
     pub many: String,
 }
 
+impl Word {
+    /// "a Project", "an Engagement".
+    #[must_use]
+    pub fn with_article(&self) -> String {
+        let vowel = self
+            .one
+            .starts_with(['A', 'E', 'I', 'O', 'a', 'e', 'i', 'o']);
+        format!("{} {}", if vowel { "an" } else { "a" }, self.one)
+    }
+}
+
 impl Default for Word {
     fn default() -> Self {
         Self {

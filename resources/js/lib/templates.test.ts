@@ -12,9 +12,9 @@ test('every place says what it is filled with, in the company’s word', () => {
 });
 
 test('what a template asks for is said', () => {
-    assert.equal(asksFor({ asks_contact: true, asks_project: false }, 'Matter'), 'Asks for a Contact');
-    assert.equal(asksFor({ asks_contact: false, asks_project: true }, 'Matter'), 'Asks for a Matter');
-    assert.equal(asksFor({ asks_contact: true, asks_project: true }, 'Case'), 'Asks for a Contact and a Case');
+    assert.equal(asksFor({ asks_contact: true, asks_project: false }, 'Matter'), 'Asks for one Contact');
+    assert.equal(asksFor({ asks_contact: false, asks_project: true }, 'Matter'), 'Asks for one Matter');
+    assert.equal(asksFor({ asks_contact: true, asks_project: true }, 'Case'), 'Asks for one Contact and one Case');
 });
 
 test('the Contact or Project someone came from goes along', () => {

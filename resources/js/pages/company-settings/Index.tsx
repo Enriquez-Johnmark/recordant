@@ -31,7 +31,7 @@ type Settings = {
     sign_in_organisation: string | null;
 };
 
-export default function Index({ settings, idle_choices, signed_in_with }: { settings: Settings; idle_choices: number[]; signed_in_with: With | null }) {
+export default function Index({ settings, idle_choices, signed_in_with, sign_in_accounts }: { settings: Settings; idle_choices: number[]; signed_in_with: With | null; sign_in_accounts: boolean }) {
     // A company our staff gave another time keeps it on the list.
     const choices = [...new Set([...idle_choices, settings.idle_minutes])].toSorted((a, b) => a - b);
     const form = useForm({ idle_minutes: settings.idle_minutes });
@@ -78,7 +78,7 @@ export default function Index({ settings, idle_choices, signed_in_with }: { sett
                 {form.errors.idle_minutes && <div className="mt-2"><FieldError message={form.errors.idle_minutes} /></div>}
             </section>
 
-            <RequiredSignIn provider={settings.sign_in_provider} organisation={settings.sign_in_organisation} signedInWith={signed_in_with} />
+            <RequiredSignIn provider={settings.sign_in_provider} organisation={settings.sign_in_organisation} signedInWith={signed_in_with} offered={sign_in_accounts} />
 
             <SharingOutside by={settings.share_links} />
 
@@ -91,7 +91,7 @@ export default function Index({ settings, idle_choices, signed_in_with }: { sett
                 <p className="mt-1 max-w-prose text-sm text-muted-foreground">To correct any of these, write to Recordant support. Our staff change them.</p>
                 <dl className="mt-5 grid gap-x-6 gap-y-4 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]">
                     <Fact label="Name">{settings.name}</Fact>
-                    <Fact label="Legal name">{settings.legal_name}</Fact>
+                    <Fact label="Registered name">{settings.legal_name}</Fact>
                     <Fact label="TIN">{settings.tin && <span className="font-mono text-[0.8125rem]">{formatTin(settings.tin)}</span>}</Fact>
                 </dl>
             </section>

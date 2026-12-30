@@ -6,6 +6,7 @@
 // oxlint-disable-next-line no-restricted-imports -- the one place that asks.
 import { usePage, usePoll } from '@inertiajs/react';
 import type { ReloadOptions } from '@inertiajs/core';
+import { isOurAnswer } from '@/lib/no-answer';
 import { useCallback, useEffect, useRef } from 'react';
 
 const PAUSE = 5000;
@@ -26,13 +27,16 @@ export function stopAskingWhenLeft(): void {
  * (D-251), so its answer has no message, which would otherwise take the place
  * of the one that is shown.
  */
-export function useQuietly(): () => Pick<ReloadOptions, 'headers' | 'preserveErrors' | 'onBeforeUpdate'> {
+export function useQuietly(): () => Pick<ReloadOptions, 'headers' | 'preserveErrors' | 'onBeforeUpdate' | 'onNetworkError' | 'onHttpException'> {
     const { flash } = usePage();
     const said = useRef(flash);
     useEffect(() => { said.current = flash; }, [flash]);
     return useCallback(() => ({
         headers: { 'X-Asking': '1' },
         preserveErrors: true,
+        // Nobody asked, so nobody is told that it did not work.
+        onNetworkError: () => false,
+        onHttpException: ({ headers }) => isOurAnswer(headers),
         onBeforeUpdate: (page) => {
             if (Object.keys(page.flash ?? {}).length === 0) page.flash = said.current;
         },

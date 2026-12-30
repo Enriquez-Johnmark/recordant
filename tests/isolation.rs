@@ -2192,6 +2192,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         None,
     ),
     (
+        "GET",
+        "/{fallback}",
+        Sweep::NoCompanyData("a 404 for every address that is none, whoever asks"),
+        None,
+    ),
+    (
         "GET|POST",
         "/_workflow/resume",
         Sweep::NoCompanyData("the framework's signed link that resumes a workflow; we have none"),

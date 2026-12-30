@@ -7,6 +7,7 @@ import { Head, Link } from '@inertiajs/react';
 import { Paperclip } from 'lucide-react';
 import { type ReactNode, useRef } from 'react';
 import { FlashStatus } from '@/components/flash-status';
+import { useProjectWord } from '@/components/project-parts';
 import { CancelRequest } from '@/components/record-needs';
 import { StatusLabel } from '@/components/status-label';
 import { Button } from '@/components/ui/button';
@@ -18,6 +19,7 @@ import { approveLine, attachUrl, endedLine, type MyRequest, myLine, type ToAppro
 const link = 'rounded-sm text-primary underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
 
 export default function Index({ to_check: toCheck, to_approve: toApprove, to_do: toDo, asked }: { to_check: ToCheck[]; to_approve: ToApprove[]; to_do: MyRequest[]; asked: MyRequest[] }) {
+    const { one: project } = useProjectWord();
     const heading = useRef<HTMLHeadingElement>(null);
     const row = (list: 'to_do' | 'asked') => (request: MyRequest) => <Row key={request.id} request={request} list={list} onCancelled={() => heading.current?.focus()} />;
 
@@ -25,15 +27,15 @@ export default function Index({ to_check: toCheck, to_approve: toApprove, to_do:
         <CompanyLayout>
             <Head title="Requests" />
             <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none">Requests</h1>
-            <p className="mt-1 max-w-prose text-sm text-muted-foreground">What people ask one another for. Ask for a Document on the page of the Contact or Project it is for.</p>
+            <p className="mt-1 max-w-prose text-sm text-muted-foreground">What people ask one another for. Ask for a Document on the page of the Contact or {project} it is for.</p>
             <FlashStatus />
 
             {toApprove.length > 0 && (
                 <Group id="to-approve" title="Waiting for your approval" empty="">
-                    {toApprove.map((one) => (
-                        <li key={`${one.document}:${one.number}`} className="px-5 py-3.5 text-sm">
-                            <p className="font-medium break-words"><Link href={`/documents/${one.document}`} className={link}>{one.title}</Link></p>
-                            <p className="mt-0.5 break-words text-muted-foreground">{approveLine(one)}</p>
+                    {toApprove.map((waits) => (
+                        <li key={`${waits.document}:${waits.number}`} className="px-5 py-3.5 text-sm">
+                            <p className="font-medium break-words"><Link href={`/documents/${waits.document}`} className={link}>{waits.title}</Link></p>
+                            <p className="mt-0.5 break-words text-muted-foreground">{approveLine(waits)}</p>
                         </li>
                     ))}
                 </Group>

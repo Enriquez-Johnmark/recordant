@@ -1,7 +1,6 @@
 import { usePage } from '@inertiajs/react';
 import { Building2, CircleUserRound, CornerUpLeft, FolderOpen } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Toaster } from '@/components/ui/sonner';
 import { UploadsPanel } from '@/components/uploads-panel';
 import ShellLayout from '@/layouts/ShellLayout';
 import type { Host } from '@/lib/portal';
@@ -25,7 +24,6 @@ export default function PortalLayout({ host = null, children }: { host?: Host | 
         <ShellLayout subtitle={host ? host.name : 'Client portal'} label="Client portal" sections={sections}>
             {children}
             <UploadsPanel />
-            <Toaster richColors position="top-right" />
         </ShellLayout>
     );
 }

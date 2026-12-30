@@ -1917,7 +1917,7 @@ fn hold(entry: &Telling<'_>, names: &Names) -> Said {
             "everything of {}",
             entry
                 .related
-                .map_or_else(|| format!("a {}", names.projects.one), ToOwned::to_owned)
+                .map_or_else(|| names.projects.with_article(), ToOwned::to_owned)
         ),
         _ => entry.related.unwrap_or("a Document").to_owned(),
     };
@@ -1984,8 +1984,8 @@ fn support(action: &str, values: &Value, names: &Names) -> Said {
             Some("contact") => "opened the page of a Contact as support",
             Some("project") => {
                 return Said::did(format!(
-                    "opened the page of a {} as support",
-                    names.projects.one
+                    "opened the page of {} as support",
+                    names.projects.with_article()
                 ));
             }
             Some("facts") => "opened a page of Facts as support",

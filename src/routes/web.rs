@@ -795,4 +795,7 @@ pub fn routes(route: &mut Router) {
                 );
             });
         });
+
+    // An address that is none of ours looks like any other 404 (D-056).
+    route.fallback(async || laravel::abort(404));
 }

@@ -77,7 +77,7 @@ function ReentryDialog({ open, onCancel, onConfirmed }: { open: boolean; onCance
                     <DialogHeader>
                         <DialogTitle>Enter your password to continue</DialogTitle>
                         <DialogDescription>
-                            We ask again before actions that lock people out, change who can see what, or take the log away.
+                            We ask again before anything that can’t be undone, changes what people can see or do, or takes records out.
                         </DialogDescription>
                     </DialogHeader>
                     <div className="grid gap-1.5">

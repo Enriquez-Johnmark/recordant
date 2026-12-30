@@ -37,6 +37,7 @@ type Props = {
 
 export function Facts({ document, says, links, canRecord, open, onToggle, onClose, proposed, onPage }: Props) {
     const { facts, source, usual } = says;
+    const { many } = useProjectWord();
     /** What the form starts with, once someone chose what is still to record. */
     const [chosen, setChosen] = useState('');
     const checking = proposed?.proposals.find(({ id }) => open === `proposal:${id}`);
@@ -50,7 +51,7 @@ export function Facts({ document, says, links, canRecord, open, onToggle, onClos
 
     return (
         <>
-            {facts.length === 0 && <p className="mt-1 text-sm text-muted-foreground">What this Document says of a Contact or a Project, and from when, such as the monthly rent.</p>}
+            {facts.length === 0 && <p className="mt-1 text-sm text-muted-foreground">What this Document says of your Contacts and {many}, and from when, such as the monthly rent.</p>}
             {facts.length > 0 && (
                 <ul className="mt-3 divide-y border-t">
                     {facts.map((fact) => (
@@ -98,7 +99,7 @@ export function Facts({ document, says, links, canRecord, open, onToggle, onClos
             )}
             {canRecord && (source
                 ? <Button variant="outline" size="sm" className="mt-4" aria-expanded={open === 'fact' && chosen === ''} onClick={() => record('')}>Record {missing.length > 0 ? 'another' : 'a'} Fact</Button>
-                : <p className="mt-3 text-xs text-muted-foreground">To record one, mark a Version Official first.</p>)}
+                : <p className="mt-3 text-xs text-muted-foreground">One can be recorded once a Version is Official.</p>)}
             {open === 'fact' && source && (
                 <InPlace as="h3" title="Record a Fact" hint={`From v${source.number}, which is Official. Whoever can open this Document sees it.`} onClose={onClose}>
                     <FactForm key={chosen} document={document} source={source} about={onlyLink(links)} usual={usual.find(({ name }) => name === chosen)} onClose={onClose} />

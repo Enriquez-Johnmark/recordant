@@ -101,7 +101,7 @@ function Row({ name, counts, children }: { name: string; counts: Counts; childre
     const part = (some: number, only = '') => (
         <td className={`px-2.5 py-2.5 sm:px-4 text-right tabular-nums whitespace-nowrap ${only}`}>
             {formatCount(some)}
-            {some > 0 && <span className="ml-1.5 hidden text-xs text-muted-foreground sm:inline">{share(some, counts.searches)}</span>}
+            {some > 0 && ' '}{some > 0 && <span className="ml-0.5 hidden text-xs text-muted-foreground sm:inline">{share(some, counts.searches)}</span>}
         </td>
     );
     return (

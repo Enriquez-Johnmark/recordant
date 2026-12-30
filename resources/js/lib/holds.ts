@@ -34,9 +34,9 @@ export function itemLine({ what, name }: HeldItem, project: string): string {
         case 'folder':
             return name === null ? 'A Folder you can’t open, with everything in it' : `${name}, with everything in it`;
         case 'contact':
-            return `Every Document linked to ${name ?? 'a Contact'}`;
+            return `Every Document linked to ${name ?? 'one Contact'}`;
         default:
-            return `Every Document linked to ${name ?? `a ${project}`}`;
+            return `Every Document linked to ${name ?? `one ${project}`}`;
     }
 }
 
