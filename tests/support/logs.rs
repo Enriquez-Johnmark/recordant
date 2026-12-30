@@ -7,22 +7,27 @@ use std::sync::{Arc, Mutex};
 use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
 use tracing::subscriber::DefaultGuard;
-use tracing::{Event, Metadata, Subscriber};
+use tracing::{Dispatch, Event, Metadata, Subscriber};
 
 /// Keeps every line, with every field, until it is dropped.
 pub struct Logs {
     lines: Arc<Mutex<String>>,
     _guard: DefaultGuard,
+    _second: Dispatch,
 }
 
 impl Logs {
     #[must_use]
     pub fn start() -> Self {
         let lines = Arc::new(Mutex::new(String::new()));
+        // While there is one alone, a line that another test comes by first is
+        // taken for one that nobody wants, and is missing here: so there are two.
+        let second = Dispatch::new(Keep(Arc::default()));
         let guard = tracing::subscriber::set_default(Keep(Arc::clone(&lines)));
         Self {
             lines,
             _guard: guard,
+            _second: second,
         }
     }
 
