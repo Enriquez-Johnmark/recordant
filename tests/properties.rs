@@ -1002,7 +1002,8 @@ async fn what_is_found_is_marked_where_it_stands(_app: Application) -> laravel::
         let asked = support::search::words(typed);
         let answer = support::search::find(&Postgres, a, maria, asked).await?;
         let snippet = answer
-            .and_then(|answer| answer.documents.into_iter().next())
+            // "con" is in the title of another one, a contract, as well.
+            .and_then(|answer| answer.documents.into_iter().find(|found| found.id == id))
             .and_then(|found| found.snippet);
         let Some(snippet) = snippet else {
             return ensure(false, || {
