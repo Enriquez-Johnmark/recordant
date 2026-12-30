@@ -106,6 +106,16 @@ pub const PARTS: &[Part] = &[
             "export-everything",
         ]
     ),
+    part!(
+        "short-answers",
+        "Short answers",
+        [
+            "why-cant-i-see-this",
+            "cannot-sign-in",
+            "a-file-is-not-taken",
+            "i-made-a-mistake",
+        ]
+    ),
 ];
 
 impl Page {
