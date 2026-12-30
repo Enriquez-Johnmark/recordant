@@ -23,8 +23,8 @@ pub const MOST_LINES: usize = 1000;
 pub const MOST_TEXT: usize = 1024 * 1024;
 
 /// The largest page that is kept. One of ours is a tenth of it at most, but
-/// what a tool hands back is not trusted, and a page is held in memory.
-pub const MOST_OF_A_PAGE: usize = 16 * 1024 * 1024;
+/// what a tool hands back is not trusted, and a page is held in memory: 16 MB.
+pub const MOST_OF_A_PAGE: usize = 16_777_216;
 
 /// Why a file, or the rest of it, is not shown. `resources/js/lib/preview.ts`
 /// has the words for each.
@@ -273,6 +273,11 @@ mod tests {
             ("text/csv", Shown::Text),
             ("message/rfc822", Shown::Email),
         ] {
+            assert_eq!(
+                is_text(media_type),
+                matches!(shown, Shown::Text | Shown::Email),
+                "{media_type}"
+            );
             assert_eq!(how(media_type, Treatment::Full), Ok(shown));
         }
         for (kept, name) in [

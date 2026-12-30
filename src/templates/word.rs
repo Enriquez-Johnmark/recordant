@@ -224,9 +224,7 @@ fn paragraphs(xml: &str) -> Vec<Vec<Piece>> {
                 });
                 from = end;
             }
-            "w:p" | "/w:p" | "w:tab" | "w:br" | "w:cr" if !now.is_empty() => {
-                all.push(std::mem::take(&mut now));
-            }
+            "w:p" | "/w:p" | "w:tab" | "w:br" | "w:cr" => all.push(std::mem::take(&mut now)),
             _ => {}
         }
     }
@@ -250,5 +248,97 @@ fn escape(value: &str, out: &mut String) {
             _ if letter.is_control() => {}
             _ => out.push(letter),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write as _;
+
+    use flate2::Compression;
+    use flate2::write::DeflateEncoder;
+
+    use std::collections::BTreeMap;
+
+    use super::{TOO_LARGE, ZipEntry, escape, fill_part, holds_words, unpacked};
+
+    /// A ZIP file of one entry, "a", with what Word puts after the name.
+    fn file(packed_by: u64, packed: &[u8]) -> (Vec<u8>, ZipEntry) {
+        let mut file = b"before".to_vec();
+        let at = file.len() as u64;
+        file.extend_from_slice(b"PK\x03\x04");
+        file.extend_from_slice(&[0; 22]);
+        file.extend_from_slice(&1_u16.to_le_bytes());
+        file.extend_from_slice(&3_u16.to_le_bytes());
+        file.extend_from_slice(b"a+++");
+        file.extend_from_slice(packed);
+        file.extend_from_slice(b"after");
+        let entry = ZipEntry {
+            name: "a".to_owned(),
+            packed_by,
+            packed: packed.len() as u64,
+            at,
+        };
+        (file, entry)
+    }
+
+    #[test]
+    fn an_entry_is_read_whole_or_not_at_all() {
+        let mut deflated = DeflateEncoder::new(Vec::new(), Compression::default());
+        deflated.write_all(b"words").expect("in memory");
+        let deflated = deflated.finish().expect("in memory");
+        for (packed_by, packed) in [(0, &b"words"[..]), (8, &deflated)] {
+            let (file, entry) = file(packed_by, packed);
+            assert_eq!(unpacked(&file, &entry, 5), Ok(b"words".to_vec()));
+            assert_eq!(unpacked(&file, &entry, 4), Err(TOO_LARGE));
+        }
+    }
+
+    #[test]
+    fn only_the_parts_people_write_in_are_filled() {
+        for name in ["word/document.xml", "word/header2.xml"] {
+            assert!(holds_words(name), "{name}");
+        }
+        for name in [
+            "word/settings.xml",
+            "docProps/document.xml",
+            "word/document",
+        ] {
+            assert!(!holds_words(name), "{name}");
+        }
+    }
+
+    /// What holds no letter of a place stays to the letter, tags and all.
+    #[test]
+    fn only_the_pieces_a_place_is_in_change() {
+        let values = BTreeMap::from([
+            ("a".to_owned(), "Ana".to_owned()),
+            ("b".to_owned(), "Ben".to_owned()),
+        ]);
+        let new = "<w:t xml:space=\"preserve\">";
+        for (xml, filled) in [
+            (
+                "<w:t>Dear </w:t><w:t>{{a}}</w:t><w:t>, hello</w:t>",
+                format!("<w:t>Dear </w:t>{new}Ana</w:t><w:t>, hello</w:t>"),
+            ),
+            (
+                "<w:t>{{a}} and </w:t><w:t>{{b}}</w:t>",
+                format!("{new}Ana and </w:t>{new}Ben</w:t>"),
+            ),
+            // An empty piece in the middle of a place has no end to write to.
+            (
+                "<w:t>{{a</w:t><w:t/><w:t>}}</w:t>",
+                format!("{new}Ana</w:t><w:t/>{new}</w:t>"),
+            ),
+        ] {
+            assert_eq!(fill_part(xml, &values), Some(filled), "{xml}");
+        }
+    }
+
+    #[test]
+    fn what_xml_has_no_room_for_is_left_out() {
+        let mut out = String::new();
+        escape("a\u{fffe}b\u{ffff}c\u{1}d & <e>", &mut out);
+        assert_eq!(out, "abcd &amp; &lt;e&gt;");
     }
 }
