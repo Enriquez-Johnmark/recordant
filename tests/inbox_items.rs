@@ -474,6 +474,11 @@ fn how_it_arrived_is_said_in_words() {
             "Ana Reyes",
             "sent through an upload link for Ana Reyes, who is outside the company",
         ),
+        (
+            "email",
+            "copier@delacruz.test",
+            "sent by email from copier@delacruz.test",
+        ),
     ] {
         assert_eq!(said(channel, from).as_deref(), Some(words));
     }
