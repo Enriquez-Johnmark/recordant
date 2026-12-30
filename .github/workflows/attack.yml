@@ -58,14 +58,14 @@ jobs:
           retention-days: 1
 
   attack:
-    name: Attacks (${{ matrix.part }}/3)
+    name: Attacks (${{ matrix.part }}/4)
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4]
     services:
       postgres:
         image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
@@ -85,7 +85,7 @@ jobs:
           --health-retries 10
     env:
       FLOWS_DIR: ${{ github.workspace }}/attack-results
-      PART: ${{ matrix.part }}/3
+      PART: ${{ matrix.part }}/4
       # A fixed version, and what its file must be.
       ZAP_VERSION: "2.17.0"
       ZAP_SHA256: efe799aaa3627db683b43f00c9c210aea0b75c00cc8f0a0f0434d12bb3ddde5a
