@@ -97,7 +97,7 @@ jobs:
       - name: Every route against forms with something wrong in them
         env:
           REQUIRE_STORAGE: "1"
-          CASES_TIMES: "4"
+          CASES_TIMES: "12"
         run: CASES_SEED="$GITHUB_RUN_NUMBER" cargo test --locked --test isolation whatever_a_route
 
   fuzz:

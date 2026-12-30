@@ -4773,7 +4773,7 @@ async fn whatever_a_route_is_sent_it_answers(app: Application) -> laravel::Resul
             }
             let mut found = 0;
             // Once as it should be, and then more often the more it takes.
-            let rounds = 1 + takes * 3 * times;
+            let rounds = 1 + takes * times;
             'uris: for (id, uri) in uris {
                 for round in 0..rounds {
                     spoil(if round == 0 { 0 } else { 1 + round % 2 });

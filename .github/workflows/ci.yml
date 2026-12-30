@@ -27,7 +27,7 @@ jobs:
     name: Rust format, lints and tests
     runs-on: ubuntu-24.04
     # 20 to 30 minutes, as quick as GitHub's machine is that day.
-    timeout-minutes: 45
+    timeout-minutes: 60
     services:
       postgres:
         image: postgres:16
