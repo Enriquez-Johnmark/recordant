@@ -14,7 +14,7 @@ use crate::single_sign_on::{self, Provider, Whose};
 use crate::{lockout, reentry};
 
 /// What someone is told whose sign-in did not come to its end: they went
-/// back, or an old address was opened again.
+/// back, the provider could not, or an old address was opened again.
 pub const UNFINISHED: &str = "That sign-in did not finish. Try again.";
 
 /// The provider an address names. A 404 for any other, those the framework
@@ -35,14 +35,27 @@ pub async fn redirect(Params(provider): Params<String>) -> laravel::Result<Redir
         .redirect()
 }
 
+/// What a provider adds to the address when it signs nobody in.
+#[laravel::query]
+pub struct Returned {
+    error: Option<String>,
+}
+
 pub async fn callback(
     session: Session,
     Params(provider): Params<String>,
+    Query(returned): Query<Returned>,
 ) -> laravel::Result<Redirect> {
     let provider = offered(&provider)?;
     let account = match social::user(provider.named()).await {
         Ok(account) => account,
         Err(social::Error::Denied | social::Error::InvalidState) => return back(UNFINISHED),
+        // It says that it could not, or someone wrote that in the address
+        // (Q6): nothing of ours is wrong. What it answers our server itself is
+        // an error, such as a client secret that no longer fits.
+        Err(social::Error::Provider(_)) if returned.error.is_some() => {
+            return back(UNFINISHED);
+        }
         Err(error) => return Err(error.into()),
     };
     let arrival = single_sign_on::arrived(provider, &account);

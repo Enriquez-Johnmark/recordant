@@ -14,6 +14,7 @@ use app::testing::{fixtures, reentered};
 use app::{lockout, mfa, recovery, tenancy};
 use laravel::auth::social::{self, SocialFake};
 use laravel::db;
+use laravel::http::client;
 use laravel::mail;
 use laravel::str::Ulid;
 use laravel::testing::TestResponse;
@@ -235,6 +236,43 @@ async fn nothing_is_kept_before_the_second_step(app: Application) -> laravel::Re
         .assert_authenticated_as(maria);
     assert_eq!(known().await?, []);
     Ok(())
+}
+
+/// The provider could not, or someone wrote so in the address: they read that
+/// it did not finish, and it is no fault of ours in the log (Q6).
+#[laravel::test(app = with_both)]
+async fn what_a_provider_could_not_do_is_said_on_the_sign_in_page(app: Application) {
+    for provider in ["google", "microsoft"] {
+        for error in ["server_error", "access_denied", "..%2F..%2Fetc%2Fpasswd"] {
+            let answer = app
+                .get(format!(
+                    "/auth/{provider}/callback?error={error}&error_description=%3Cb%3E"
+                ))
+                .await;
+            said(&app, &answer, UNFINISHED).await;
+        }
+    }
+
+    // What it answers our server itself we have to know of: here our own
+    // client secret no longer fits.
+    let _http = client::fake().with(
+        "oauth2.googleapis.com/*",
+        client::response()
+            .status(401)
+            .json(json!({ "error": "invalid_client" })),
+    );
+    let begun = app.get("/auth/google/redirect").await;
+    let to = begun
+        .header("location")
+        .expect("where Google is")
+        .to_owned();
+    let (_, state) = to.split_once("&state=").expect("a state");
+    let state = state.split('&').next().expect("its value");
+    app.get(format!("/auth/google/callback?code=x&state={state}"))
+        .with_cookies_from(&begun)
+        .await
+        .assert_status(502)
+        .assert_guest();
 }
 
 /// Between the two steps the account became someone else's: nobody is signed
