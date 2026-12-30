@@ -658,6 +658,10 @@ async fn one_is_ended_corrected_and_taken_back(app: Application) -> laravel::Res
     post(&correct, &rent(ang, "51000", "2024-06-15", "2025-05-31"))
         .await
         .assert_redirect();
+    // Another took its place, so it is not there to correct again.
+    post(&correct, &rent(ang, "52000", "2024-06-15", "2025-05-31"))
+        .await
+        .assert_not_found();
     let second = key(a, "60000.00").await?;
     app.delete(format!("{to}/{second}"))
         .acting_as(jose)

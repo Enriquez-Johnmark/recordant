@@ -91,6 +91,20 @@ ACCEPTED: list[tuple[str, str, str]] = [
         r"/documents/[0-9A-Z]{26}\?\S* entries\nThe original page results were successfully replicated using the expression",
         "read as a whole number before any query, and 80/2 is none (tests/document_page.rs)",
     ),
+    # And "101000/2" as "50500" was, for a Fact that an attack before it had
+    # corrected: another took its place, so whatever is sent to it is a 404.
+    (
+        "SQL Injection",
+        r"(?s)/documents/[0-9A-Z]{26}/facts/[0-9A-Z]{26} \w+\nThe original page results were successfully replicated using the expression.*\nanswered 404 ",
+        "a Fact that is no more, whatever is sent (tests/facts.rs: one_is_ended_corrected_and_taken_back)",
+    ),
+    # Twelve digits in a row that could be a card's number, in the signature of
+    # an address to upload to. Anywhere else in an answer it is a finding.
+    (
+        "PII Disclosure",
+        r"^found nowhere but in the signature of an address of the storage$",
+        "64 random hexadecimal digits, which now and then have such a number among them",
+    ),
     # It sends the last word of the address and finds that the answer is no
     # error. Any other path it tries there is still a finding.
     (
@@ -102,9 +116,23 @@ ACCEPTED: list[tuple[str, str, str]] = [
 
 
 def accepted(alert: dict) -> bool:
-    kind = re.search(r"(?im)^content-type: *(\S+?);?\s", alert.get("message", {}).get("responseHeader", ""))
-    seen = f"{alert['url']} {alert['param']}\n{alert['other']}\n{alert['attack']}\nanswered with {kind[1] if kind else 'nothing kept'}"
-    return any(alert["name"] == name and re.search(where, seen, re.M) for name, where, _ in ACCEPTED)
+    """Whether what was found is explained above; what was sent and answered is
+    there only once it was asked for."""
+    message = alert.get("message", {})
+    header = message.get("responseHeader", "")
+    status = re.match(r"HTTP/\S+ (\d{3})", header)
+    kind = re.search(r"(?im)^content-type: *(\S+?);?\s", header)
+    seen = [
+        f"{alert['url']} {alert['param']}",
+        alert["other"],
+        alert["attack"],
+        f"answered with {kind[1] if kind else 'nothing kept'}",
+        f"answered {status[1] if status else 'nothing kept'} ",
+    ]
+    evidence, body = alert.get("evidence", ""), message.get("responseBody", "")
+    if evidence and evidence in body and evidence not in re.sub(r"X-Amz-Signature=[0-9a-f]{64}\b", "", body):
+        seen.append("found nowhere but in the signature of an address of the storage")
+    return any(alert["name"] == name and re.search(where, "\n".join(seen), re.M) for name, where, _ in ACCEPTED)
 
 
 def ask(path: str, **given: str | int) -> dict:
