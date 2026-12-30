@@ -149,10 +149,20 @@ const companies = [
   check(await p.getByText('Dela Cruz Trading and Services Inc.').isVisible(), 'the row says what was typed');
   check(await p.waitForFunction(() => document.activeElement?.hasAttribute('data-correct')).then(() => true), 'and the keyboard is back on its button');
 
-  // Keyboard: from the top, the sidebar's current section comes first.
+  // Keyboard: from the top, a link past the sidebar comes first, then the current section.
   await p.goto(`${base}/console`); await p.getByRole('link', { name: 'Companies' }).waitFor(); await p.keyboard.press('Tab');
+  const skip = p.getByRole('link', { name: 'Skip to the page' });
+  const seen = await skip.boundingBox();
+  check(await skip.evaluate((link) => link === document.activeElement) && seen.width > 100 && seen.height > 24, 'the first stop is a link past the sidebar, and it is seen');
+  await shot('06-skip-to-the-page');
+  await p.keyboard.press('Enter');
+  check(await p.evaluate(() => document.activeElement?.tagName === 'MAIN') && (await skip.boundingBox()).width <= 1, 'it leads to the page, and is out of sight again');
+  await p.keyboard.press('Tab');
+  check(await p.evaluate(() => !!document.activeElement?.closest('main') && document.activeElement.tagName !== 'MAIN'), 'and the next stop is in the page');
+  check(p.url() === `${base}/console`, 'the address stays as it was');
+  await p.goto(`${base}/console`); await p.getByRole('link', { name: 'Companies' }).waitFor(); await p.keyboard.press('Tab'); await p.keyboard.press('Tab');
   const first = await p.evaluate(() => `${document.activeElement?.textContent?.trim()} ${document.activeElement?.getAttribute('aria-current')}`);
-  check(first === 'Companies page', `the first stop is the current section (${first})`);
+  check(first === 'Companies page', `the next stop is the current section (${first})`);
   await shot('06-keyboard-focus');
 
   await p.setViewportSize({ width: 390, height: 844 });

@@ -1,7 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import { BookOpen, LogOut, Menu, X } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { CompanySwitcher } from '@/components/company-switcher';
 import { type Section, SideNav } from '@/components/side-nav';
 import { cn } from '@/lib/utils';
@@ -9,7 +9,8 @@ import type { SharedProps, Working } from '@/types';
 
 // The shell (D-139, D-142): a sidebar in the shell colour holds navigation,
 // the person's name (their Account page) and Sign out. Below 1024px it folds
-// into a strip with a Menu button that opens it as a panel.
+// into a strip with a Menu button that opens it as a panel. The first stop of
+// the keyboard goes past all of it, and is seen only while it has the focus.
 
 // Under the product name: the company being worked in, which is also the
 // company switcher (W1.5, D-146), or a plain subtitle such as the console's.
@@ -58,10 +59,19 @@ function SidebarBody({ subtitle, company, label, sections, floating = false }: O
 
 export default function ShellLayout({ subtitle, company, label, sections, bleed = false, strip, notice, children }: Props) {
     const [open, setOpen] = useState(false);
+    const main = useRef<HTMLElement>(null);
 
     return (
         <div className="min-h-screen bg-background lg:flex">
-            <div className="sticky top-0 z-30 flex h-14 items-center gap-2 bg-shell px-2 text-shell-foreground lg:hidden">
+            <a
+                href="#page"
+                // The address stays as it is, so that Back leads to the page before.
+                onClick={(event) => { event.preventDefault(); main.current?.focus(); }}
+                className="sr-only rounded-md bg-background text-sm font-medium text-foreground shadow-lg outline-2 outline-offset-2 outline-ring focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2"
+            >
+                Skip to the page
+            </a>
+            <header className="sticky top-0 z-30 flex h-14 items-center gap-2 bg-shell px-2 text-shell-foreground lg:hidden">
                 <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
                     <DialogPrimitive.Trigger className="shell-button size-10" aria-label="Menu">
                         <Menu className="size-5" aria-hidden />
@@ -80,13 +90,13 @@ export default function ShellLayout({ subtitle, company, label, sections, bleed 
                 </DialogPrimitive.Root>
                 <span className="text-[15px] font-semibold tracking-tight text-white">Recordant</span>
                 {strip}
-            </div>
+            </header>
 
             <aside className="sticky top-0 hidden h-screen w-60 shrink-0 bg-shell text-shell-foreground lg:block">
                 <SidebarBody subtitle={subtitle} company={company} label={label} sections={sections} />
             </aside>
 
-            <main className={cn('min-w-0 flex-1', bleed && 'flex h-[calc(100dvh-3.5rem)] flex-col lg:h-screen')}>
+            <main ref={main} id="page" tabIndex={-1} className={cn('min-w-0 flex-1 outline-none', bleed && 'flex h-[calc(100dvh-3.5rem)] flex-col lg:h-screen')}>
                 {notice}
                 {bleed ? children : <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-10">{children}</div>}
             </main>
