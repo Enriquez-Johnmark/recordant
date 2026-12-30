@@ -513,6 +513,8 @@ async fn mark(
 /// with its own list can be marked, and only once a person, or a role
 /// without `admin`, holds Manage on it; the database refuses both too.
 ///
+/// Gives its name: whoever marked it may not be able to open it any more.
+///
 /// # Errors
 ///
 /// 404 or 403 from the check (Manage; an admin without a grant cannot open
@@ -524,13 +526,13 @@ pub async fn set_confidential(
     actor: i64,
     folder: Ulid,
     confidential: bool,
-) -> laravel::Result<()> {
+) -> laravel::Result<String> {
     access::within(company, actor, async |tx, gate| {
         take_turns(tx, company).await?;
         gate.folder(tx, folder, Level::Manage).await?;
         let before = place(tx, folder).await?;
         if before.marked_confidential == confidential {
-            return Ok(());
+            return Ok(before.name);
         }
         if confidential {
             if before.acl_folder_id != folder {
@@ -562,7 +564,8 @@ pub async fn set_confidential(
             folder,
             confidential,
         };
-        activity::record(tx, company, Some(actor), &event).await
+        activity::record(tx, company, Some(actor), &event).await?;
+        Ok(before.name)
     })
     .await
 }

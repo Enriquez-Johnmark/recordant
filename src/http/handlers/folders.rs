@@ -503,13 +503,18 @@ pub async fn confidential(
     let access = abilities::require(&session, user.id, Ability::Use).await?;
     let reentered = reentry::require(&session)?;
     let confidential = form.confidential == "yes";
-    folders::set_confidential(&reentered, access.company, user.id, folder, confidential).await?;
+    // The page after this may show another Folder: an admin without a grant
+    // has just closed this one to themselves.
+    let name = folders::set_confidential(&reentered, access.company, user.id, folder, confidential)
+        .await?;
     inertia::flash(
         "status",
         if confidential {
-            "Folder marked Confidential. Admins without a grant no longer see what is in it."
+            format!(
+                "“{name}” is marked Confidential. Admins without a grant no longer see what is in it."
+            )
         } else {
-            "Folder no longer marked Confidential."
+            format!("“{name}” is no longer marked Confidential.")
         },
     )?;
     Ok(settings_of(folder))

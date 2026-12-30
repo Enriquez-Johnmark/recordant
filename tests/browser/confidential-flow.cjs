@@ -101,7 +101,7 @@ async function signIn(p, email) {
   check(await jose.getByText('Company admins who are not on its list lose sight of what is in it at once.', { exact: false }).isVisible(), 'the effect is spelled out before it is confirmed');
   await shot(jose, '01-confirm');
   await jose.getByRole('group').getByRole('button', { name: 'Mark Confidential' }).click();
-  await status(jose, 'Folder marked Confidential.');
+  await status(jose, '“Personnel” is marked Confidential.');
   check(await jose.getByText('Confidential', { exact: true }).first().isVisible(), 'Personnel carries the Confidential mark');
   check(await jose.getByRole('button', { name: 'Stop marking Confidential' }).isVisible(), 'and can be unmarked by him');
   check(await tree(jose).getByRole('link', { name: /^Cases/ }).count() === 1, 'he still sees the Folder inside');
