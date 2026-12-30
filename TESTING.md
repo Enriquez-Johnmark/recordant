@@ -169,7 +169,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks
 
 ## 5. The current suite
 
-1,386 Rust tests (89 of them beside the code they test, in `src/`), 293 front-end unit tests and 2 doc examples (`cargo test --doc`, which coverage does not run):
+1,389 Rust tests (89 of them beside the code they test, in `src/`), 300 front-end unit tests and 2 doc examples (`cargo test --doc`, which coverage does not run):
 
 | File | Tests | What they prove |
 |---|---|---|
