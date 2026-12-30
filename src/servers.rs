@@ -159,6 +159,16 @@ pub async fn trouble() -> laravel::Result<Trouble> {
 ///
 /// Returns the database's error.
 pub async fn healthy() -> laravel::Result<bool> {
+    Ok(!is_silent().await? && !trouble().await?.mail_waits)
+}
+
+/// Whether the web server said nothing for too long, as when its scheduler
+/// stopped: then no alert comes either, and what lasts is old news.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub async fn is_silent() -> laravel::Result<bool> {
     let since = laravel::now().timestamp().as_second() - LONGEST_SILENCE;
     let runs: Option<bool> = db::query!(
         "SELECT EXISTS (SELECT 1 FROM server_reports
@@ -166,7 +176,7 @@ pub async fn healthy() -> laravel::Result<bool> {
     )
     .scalar()
     .await?;
-    Ok(runs == Some(true) && !trouble().await?.mail_waits)
+    Ok(runs != Some(true))
 }
 
 /// What a server last wrote down, for whoever looks after it.

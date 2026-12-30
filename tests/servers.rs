@@ -247,6 +247,26 @@ async fn a_monitor_hears_whether_recordant_works(app: Application) -> laravel::R
     Ok(())
 }
 
+/// Whoever is on call reads `server:status` first when the monitor says "not
+/// ok": a scheduler that stopped sends no alert, so the command says it.
+#[laravel::test]
+async fn a_scheduler_that_stopped_is_said(app: Application) -> laravel::Result<()> {
+    app.travel_to("2027-01-04T02:00:00Z".parse::<Timestamp>()?);
+    no_jobs().await?;
+    says("web", 1, 0, 15 * 60).await?;
+    app.command("server:status")
+        .await
+        .assert_successful()
+        .assert_error_output_contains("Nothing is wrong that we were told of.");
+    says("web", 1, 0, 15 * 60 + 1).await?;
+    app.command("server:status")
+        .await
+        .assert_failed()
+        .assert_error_output_contains("Look at its scheduler first")
+        .assert_error_output_missing("Nothing is wrong");
+    Ok(())
+}
+
 /// The load balancer asks each server by its address (W7.7). On a server the
 /// app refuses every name but its own, so this answer comes before that
 /// check: scripts/infrastructure-server.sh asks a real one.

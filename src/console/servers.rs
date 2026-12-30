@@ -40,8 +40,12 @@ pub async fn status(console: &mut Console) -> laravel::Result<u8> {
             .into_iter()
             .map(|(queue, due, since)| [queue, due.to_string(), manila(since)]),
     );
+    let silent = servers::is_silent().await?;
+    if silent {
+        console.error("The web server has not said how it is for more than 15 minutes. Look at its scheduler first: without it no alert is sent, and what is wrong since then is not below.");
+    }
     let wrong = alerts::lasting().await?;
-    if wrong.is_empty() {
+    if wrong.is_empty() && !silent {
         console.success("Nothing is wrong that we were told of.");
         return Ok(0);
     }
