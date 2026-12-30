@@ -13,6 +13,7 @@
 //! - Only the admin who started it sees it and its report, whose paths may
 //!   name Folders closed to others. It goes 90 days after its end ([`tidy`]).
 
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use laravel::db::{self, Transaction};
@@ -308,17 +309,16 @@ async fn plan(tx: &mut Transaction<'_>, user: i64, asked: &Asked<'_>) -> laravel
             );
             continue;
         }
-        if by_path
-            .insert(path.to_lowercase(), plan.files.len())
-            .is_some()
-        {
+        // The first keeps the name, and what the CSV file says of it.
+        let Entry::Vacant(free) = by_path.entry(path.to_lowercase()) else {
             plan.problem(
                 None,
                 &shown,
                 "Two files have this name, but for the capitals. Rename one.",
             );
             continue;
-        }
+        };
+        free.insert(plan.files.len());
         plan.files.push(File {
             left_out: match size {
                 ..=0 => Some("empty"),

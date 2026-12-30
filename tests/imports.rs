@@ -268,6 +268,14 @@ async fn everything_wrong_with_the_files_and_folders_is_said_first(
     // And with anything wrong, nothing starts.
     let refused = post(&app, &office, maria, "/imports", wanted).await;
     refused.assert_invalid_messages(&[("files", imports::CHANGED)]);
+    // Of two with one name the CSV file speaks of the first, also when there
+    // is nothing after them.
+    let twice = asked(&office, &[("Lease.pdf", 1), ("LEASE.pdf", 1)]).await?;
+    let twice = with(twice, "details", "File,Title\nlease.pdf,The lease");
+    let answer = post(&app, &office, maria, "/imports/check", twice).await;
+    let said = problems(&answer);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].2.contains("Two files have this name"));
     // Nor when nothing in it can be sent.
     let empty = asked(&office, &[("Empty.pdf", 0)]).await?;
     let refused = post(&app, &office, maria, "/imports", empty).await;

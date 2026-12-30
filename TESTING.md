@@ -167,7 +167,7 @@ CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the same checks
 
 ## 5. The current suite
 
-1,298 Rust tests (73 of them beside the code they test, in `src/`), 283 front-end unit tests and 2 doc examples (`cargo test --doc`, which coverage does not run):
+1,301 Rust tests (74 of them beside the code they test, in `src/`), 283 front-end unit tests and 2 doc examples (`cargo test --doc`, which coverage does not run):
 
 | File | Tests | What they prove |
 |---|---|---|
@@ -423,9 +423,9 @@ A Rust test runs in one transaction, so nothing in it ever waits: two people cha
 
 ### Generated cases (Q4, D-167)
 
-`tests/properties.rs` holds each rule against made-up cases. CI runs the same cases every time (a fixed seed), so it never fails by chance; the nightly run (`.github/workflows/generated-cases.yml`) makes 30 times as many from a new seed. A failure prints the seed and the smallest case that still fails: run it again with `CASES_SEED`, then keep that case as an ordinary test beside the fix.
+`tests/properties.rs` holds each rule against made-up cases. CI runs the same cases every time (a fixed seed), so it never fails by chance; the nightly run (`.github/workflows/generated-cases.yml`) makes 30 times as many from a new seed. A failure prints the seed and the smallest case that still fails: run it again with `CASES_SEED`, then keep that case as an ordinary test beside the fix. One rule needs the storage and so stands in `tests/restore.rs`: whatever was deleted for good since a backup, a restore leaves the same as no restore.
 
-`fuzz/` holds the fuzz targets, a workspace of its own that only `scripts/fuzz.sh` builds, with a nightly compiler fixed by date: `file_type` (what a file is judged to be, and whether a PDF is signed), `contact_import` (the CSV of an import), `template` (the Word file a Document is made from), `findings` (what the reader hands back of a page), `stamp` (the answer of a time-stamp authority) and `tin`. `fuzz/seeds/` holds the examples each starts from. A crash leaves its input in `fuzz/artifacts/`, which is not committed: make it an ordinary test first, then fix the cause.
+`fuzz/` holds the fuzz targets, a workspace of its own that only `scripts/fuzz.sh` builds, with a nightly compiler fixed by date: `file_type` (what a file is judged to be, and whether a PDF is signed), `contact_import` (the CSV of an import), `template` (the Word file a Document is made from), `findings` (what the reader hands back of a page), `search` (what someone types, and what is marked of a page), `stamp` (the answer of a time-stamp authority) and `tin`. `fuzz/seeds/` holds the examples each starts from. A crash leaves its input in `fuzz/artifacts/`, which is not committed: make it an ordinary test first, then fix the cause.
 
 A test that ends with "has overflowed its stack" has met no endless loop: the app runs inside the test's own thread, and a build that is not optimised needs much of its room. `.cargo/config.toml` gives each 4 MB for that; the server itself does with the usual 2 MB, as the browser flows show.
 

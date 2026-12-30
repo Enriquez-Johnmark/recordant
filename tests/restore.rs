@@ -27,7 +27,11 @@ use laravel::queue;
 use laravel::str::Ulid;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
+use proptest::collection::vec;
+use proptest::prelude::any;
+use proptest::sample::Index;
 use serde_json::{Value, json};
+use support::cases::{ensure, hold, refused as was_refused};
 use support::folders::{Office, office};
 use support::security::rows;
 use support::storage::{ENDPOINT, storage_running};
@@ -413,6 +417,119 @@ async fn a_person_erased_after_the_backup_is_erased_again(app: Application) -> l
     .scalar()
     .await?;
     assert_eq!(by, Some(4), "nobody of the company did it");
+    Ok(())
+}
+
+/// What the company holds of all that can be deleted for good: what is
+/// there, and what it says. Whether something is in Trash is left out: that
+/// is no delete, and a restore may bring it back.
+async fn holds(company: Ulid, before: &[Ulid]) -> laravel::Result<Vec<String>> {
+    let all: Option<String> = db::query!(
+        "SELECT json_build_array(
+            (SELECT string_agg(title, ', ' ORDER BY id) FROM documents WHERE company_id = {company}),
+            (SELECT string_agg(v.document_id || ' ' || v.number || ' ' || s.state, ', ' ORDER BY v.id)
+             FROM versions v JOIN version_states s ON s.version_id = v.id WHERE v.company_id = {company}),
+            (SELECT string_agg(name, ', ' ORDER BY id) FROM contacts WHERE company_id = {company}),
+            (SELECT string_agg(id || ' ' || coalesce(text_value, '-'), ', ' ORDER BY id)
+             FROM facts WHERE company_id = {company}),
+            (SELECT string_agg(id || ' ' || coalesce(body, '-'), ', ' ORDER BY id)
+             FROM comments WHERE company_id = {company}),
+            (SELECT string_agg(entry_id || ' ' || coalesce(payload::text, '-'), ', ' ORDER BY entry_id)
+             FROM activity_payloads WHERE company_id = {company} AND entry_id IN ({...before}))
+         )::text"
+    )
+    .scalar()
+    .await?;
+    let all: Vec<Option<String>> = serde_json::from_str(&all.expect("a list"))?;
+    Ok(all.into_iter().map(Option::unwrap_or_default).collect())
+}
+
+/// Delete `deletes` after a backup, restore it, and compare with what was
+/// there before the restore.
+async fn restored_is_the_same(
+    app: &Application,
+    deletes: &[(Index, Index)],
+) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    let by = (maria, abilities::of(a, maria).await?);
+    let (lease, _, draft) = lease(&office);
+    let deed = filed(a, office.contracts, "Deed of sale", maria).await?;
+    let mut items = vec![
+        Item::Document(lease),
+        Item::Document(deed),
+        Item::Version(draft),
+        Item::Comment(fixtures::comment(a, lease, "Ask Ana", maria).await?),
+        Item::Comment(fixtures::comment(a, deed, "Ask Ben", maria).await?),
+    ];
+    for name in ["Ana Reyes", "Ben Cruz"] {
+        let sent = contacts::Sent {
+            name: Some(name),
+            kind: Some(contacts::Kind::Person),
+            ..Default::default()
+        };
+        let contact = contacts::add(a, by, &sent, true).await?;
+        items.push(Item::Contact(contact));
+        let fact = fixtures::fact(a, lease, contact, name, maria).await?;
+        items.push(Item::Fact(fact));
+    }
+    let entries: Vec<(Ulid,)> =
+        db::query!("SELECT id FROM activity_log WHERE company_id = {a} ORDER BY id")
+            .select_as()
+            .await?;
+    let entries: Vec<Ulid> = entries.into_iter().map(|(id,)| id).collect();
+    // Two are enough, or most of what is deleted would be entries.
+    items.extend(entries.iter().rev().take(2).copied().map(Item::Entry));
+    let backup = a_moment_ago();
+
+    let mut without = Vec::new();
+    then_restore(async || {
+        for (item, category) in deletes {
+            let category = Category::ALL[category.index(Category::ALL.len())];
+            let item = items[item.index(items.len())];
+            // What is gone already is refused.
+            was_refused(delete(&office, item, category).await)?;
+        }
+        ledger::copy_outside(&storage()).await?;
+        without = holds(a, &entries).await?;
+        Ok(())
+    })
+    .await;
+    app.command(&format!("restore:finish {backup} \"A disk failed\""))
+        .await
+        .assert_successful();
+    let with = holds(a, &entries).await?;
+    ensure(with == without, || {
+        format!("{with:#?}\nis not\n{without:#?}")
+    })
+}
+
+/// Q4: whatever was deleted for good since the backup, and in whatever
+/// order, a restore leaves the same as no restore.
+#[laravel::test(app = web)]
+async fn a_restore_leaves_what_no_restore_would_have(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let _queue = queue::fake();
+    let deletes = vec((any::<Index>(), any::<Index>()), 4..12);
+    // A company of its own for each, since its ledger stays in the storage.
+    // Those before it stay too, under other names and as companies that
+    // left: the command runs outside any transaction, so none can be undone.
+    hold(8, deletes, async |deletes| {
+        let held = restored_is_the_same(&app, deletes).await;
+        db::query!("UPDATE users SET email = id || '@before.test'")
+            .update()
+            .await?;
+        db::query!(
+            "UPDATE companies SET slug = lower(id), status = 'suspended', suspended_at = now(), leaving_at = now(),
+                                  deleted_at = now(), deleted_counts = '{{}}'"
+        )
+        .update()
+        .await?;
+        held
+    })
+    .await;
     Ok(())
 }
 

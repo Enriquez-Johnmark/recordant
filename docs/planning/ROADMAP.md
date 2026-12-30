@@ -3020,7 +3020,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 
 **Status:** Partly done · **Starts in:** Stage 1 · **Decisions:** D-038, D-047, D-061, D-130, D-167 · **Depends on:** Q2
 
-**Done:** property tests for the five rules that are built, and four fuzz targets (`fuzz/`), run on each change to their code and every night (`.github/workflows/generated-cases.yml`). **Open:** the purge ledger (W7.4), email (W10.4) and search query parsing (Stage 4) get theirs as they are built, and the hour for each target is counted before Gate A.
+**Done:** property tests for every rule below, also that a restore leaves what no restore would have (`a_restore_leaves_what_no_restore_would_have`) and that an import of many files does what its check said (`an_import_does_what_was_said`), and seven fuzz targets (`fuzz/`), run on each change to their code and every night (`.github/workflows/generated-cases.yml`). What the last three found: a CSV file could stop the check of an import when two files differ only in capitals, and a page with a space that does not break could not be shown among what a search found. **Open:** email (W10.4) gets its target when it is built, and the hour for each target is counted before Gate A.
 
 **Objective:** Test rules against thousands of generated cases, and test every parser of untrusted input against hostile data.
 

@@ -4,6 +4,7 @@
 
 mod support;
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 
@@ -16,7 +17,7 @@ use app::links::To;
 use app::search::Postgres;
 use app::signatures::Finder;
 use app::testing::{fixtures, look_alike, reentered};
-use app::{abilities, chain, contact_import, contacts, tenancy, tin, versions};
+use app::{abilities, chain, contact_import, contacts, imports, tenancy, tin, versions};
 use futures_util::future::join_all;
 use laravel::db;
 use laravel::str::Ulid;
@@ -985,7 +986,9 @@ async fn what_is_found_is_marked_where_it_stands(_app: Application) -> laravel::
     let (a, maria) = (office.pair.a.company, office.pair.both.id);
     let id = support::search::document(a, office.general, "Slate", maria).await?;
     let version = support::search::says(a, id, maria, ("official", &["-"])).await?;
-    let gap = select(vec![" ", "\n", ", ", ". ", "; ", " (", "  \t"]);
+    let gap = select(vec![
+        " ", "\n", ", ", ". ", "; ", " (", "  \t", "\u{a0}", "\u{2003}", "\u{3000}",
+    ]);
     let page = (vec((on_a_page(), gap), 1..40), any::<Index>());
     hold(300, page, async |(pieces, which)| {
         let body: String = pieces
@@ -1021,6 +1024,138 @@ async fn what_is_found_is_marked_where_it_stands(_app: Application) -> laravel::
         })
     })
     .await;
+    Ok(())
+}
+
+// Importing many files at once (W15.4, D-220).
+
+/// Paths a folder or a ZIP file may hold, most of them ordinary.
+fn path() -> impl Strategy<Value = String> {
+    let name = prop_oneof![
+        8 => select(vec!["2026", "Leases", "leases", "Contracts", "permit.pdf", "OR 123.pdf", "a.PDF", "Plan v1.2"])
+            .prop_map(ToOwned::to_owned),
+        2 => select(vec!["..", ".", "", " ", "x.exe", ".DS_Store", "a\\b.pdf", "a › b", "\0"])
+            .prop_map(ToOwned::to_owned),
+        1 => "\\PC{1,12}",
+    ];
+    vec(name, 1..5).prop_map(|names| names.join("/"))
+}
+
+/// The headings of a CSV file after the first, and its rows.
+type List = (Vec<&'static str>, Vec<Vec<(Index, String)>>);
+
+/// The CSV file that goes with them: a heading for each column, and rows
+/// that name one of the files or something else.
+fn list() -> impl Strategy<Value = Option<List>> {
+    let heading = select(vec![
+        "Title",
+        "Document type",
+        "Status",
+        "Reference",
+        "Document date",
+        "Amount",
+        "Currency",
+        "Expiry date",
+        "Event date",
+        "Supplier",
+        "Nothing of ours",
+    ]);
+    let cell = prop_oneof![
+        3 => Just(String::new()),
+        3 => select(vec![
+            "Lease", "Purchase invoice", "Draft", "Official", "INV-1", "2026-12-31", "12/31/2026",
+            "31/12/2026", "1,250.50", "-1", "1e400", "PHP", "usd", "2026-02-30", "=1+1", "a\"b", "x\ny",
+        ])
+        .prop_map(ToOwned::to_owned),
+        1 => "\\PC{0,12}",
+    ];
+    let row = vec((any::<Index>(), cell), 12);
+    prop_oneof![
+        1 => Just(None),
+        3 => (vec(heading, 0..4), vec(row, 0..5)).prop_map(Some),
+    ]
+}
+
+/// Whatever is chosen is planned or refused, and an import does what its
+/// check said: as many files, as many new Folders, or nothing at all.
+#[laravel::test]
+async fn an_import_does_what_was_said(_app: Application) -> laravel::Result<()> {
+    let office = support::folders::office().await?;
+    let (a, maria) = (office.pair.a.company, office.pair.both.id);
+    let invoice = fixtures::preset_type(a, "purchase_invoice").await?;
+    let folders = async || -> laravel::Result<i64> {
+        let there: Option<i64> = db::query!("SELECT count(*) FROM folders WHERE company_id = {a}")
+            .scalar()
+            .await?;
+        Ok(there.unwrap_or_default())
+    };
+    let started = Cell::new(0);
+    let sizes = select(vec![0, 1, 5_000, 200_000_000_000]);
+    let chosen = (vec((path(), sizes), 0..6), list(), any::<bool>());
+    hold(300, chosen, async |(files, list, day_first)| {
+        let details = list.as_ref().map(|(headings, rows)| {
+            let mut text = vec![[&["File"], &headings[..]].concat().join(",")];
+            for row in rows {
+                let named = files
+                    .get(row[0].0.index(files.len().max(1)))
+                    .map_or("elsewhere.pdf", |(path, _)| path);
+                let cells = row[1..]
+                    .iter()
+                    .take(headings.len())
+                    .map(|(_, cell)| cell.as_str());
+                let cells: Vec<String> = std::iter::once(named)
+                    .chain(cells)
+                    .map(|cell| quoted(cell, false))
+                    .collect();
+                text.push(cells.join(","));
+            }
+            text.join("\n")
+        });
+        let asked = imports::Asked {
+            folder: Some(office.contracts),
+            document_type: Some(invoice),
+            files: files
+                .iter()
+                .map(|(path, size)| (path.as_str(), *size))
+                .collect(),
+            details: details.as_deref(),
+            day_first: *day_first,
+            largest: 50_000_000,
+        };
+        undone(async || {
+            let before = folders().await?;
+            let said = match imports::check(a, maria, &asked).await {
+                Ok(said) => Some(said),
+                Err(error) if error.status().is_client_error() => None,
+                Err(error) => return Err(error),
+            };
+            let may = said
+                .as_ref()
+                .is_some_and(|said| said.all_problems == 0 && said.files > 0);
+            let import = match imports::start(a, maria, &asked).await {
+                Ok(import) => Some(import),
+                Err(error) if error.status().is_client_error() => None,
+                Err(error) => return Err(error),
+            };
+            ensure(import.is_some() == may, || {
+                format!("{said:?}, and started: {import:?}")
+            })?;
+            let made = usize::try_from(folders().await? - before)?;
+            let (Some(said), Some(import)) = (said, import) else {
+                return ensure(made == 0, || {
+                    format!("{made} Folders were made for nothing")
+                });
+            };
+            started.set(started.get() + 1);
+            let to_send = imports::to_send(a, maria, import).await?.len();
+            ensure((to_send, made) == (said.files, said.new_folders), || {
+                format!("{to_send} files and {made} Folders, not {said:?}")
+            })
+        })
+        .await
+    })
+    .await;
+    assert!(started.get() > 30, "only {} were started", started.get());
     Ok(())
 }
 
