@@ -1154,6 +1154,121 @@ async fn accounts_are_empty(office: &Office, app: &Application) -> laravel::Resu
     Ok(())
 }
 
+/// Someone with only the client portal of a company has their account from it
+/// like the people who work there: it goes with that company, and stays when
+/// they belong to another (D-261).
+#[laravel::test(app = operator)]
+async fn clients_go_with_their_only_company_and_with_no_other(
+    app: Application,
+) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    let (a, b, maria) = (pair.a.company, pair.b.company, pair.both.id);
+    // Whether they work in A and in B, and whether they have the client
+    // portal of each: none, open, or ended.
+    let cases = [
+        ("a client", [false, false], [Some(true), None], false),
+        (
+            "a former client",
+            [false, false],
+            [Some(false), None],
+            false,
+        ),
+        (
+            "B's former client",
+            [false, false],
+            [Some(true), Some(false)],
+            false,
+        ),
+        (
+            "worked in A, B's former client",
+            [true, false],
+            [None, Some(false)],
+            false,
+        ),
+        (
+            "works in A, B's client",
+            [true, false],
+            [None, Some(true)],
+            true,
+        ),
+        (
+            "a client of both",
+            [false, false],
+            [Some(true), Some(true)],
+            true,
+        ),
+        (
+            "a client who works in B",
+            [false, true],
+            [Some(true), None],
+            true,
+        ),
+        ("B's client", [false, false], [None, Some(true)], true),
+    ];
+    let mut people = Vec::new();
+    for (number, (who, works, client, stays)) in cases.into_iter().enumerate() {
+        let user = fixtures::user(who, &format!("person{number}@client.test")).await?;
+        for (company, works, client) in [(a, works[0], client[0]), (b, works[1], client[1])] {
+            if works {
+                fixtures::member(company, user.id, "Staff").await?;
+            }
+            if let Some(open) = client {
+                let id = fixtures::outside(company, &user, maria).await?;
+                if !open {
+                    db::query!("UPDATE outside_people SET ended_at = now() WHERE id = {id}")
+                        .update()
+                        .await?;
+                }
+            }
+        }
+        fixtures::sign_in(&app, &user, fixtures::PASSWORD).await?;
+        db::query!(
+            "INSERT INTO sessions (id, user_id, payload, last_activity) VALUES ({who}, {user.id}, '{{}}', now())"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "INSERT INTO failed_jobs (job_id, connection, queue, payload, error, failed_at)
+             VALUES ({who}, 'database', 'default', '{{\"to\":\"' || {user.email}::text || '\"}}', 'refused', now())"
+        )
+        .insert()
+        .await?;
+        people.push((who, user, stays));
+    }
+    ended(a, 31).await?;
+    leaving::delete(
+        a,
+        &storage(),
+        Confirmed {
+            without_export: true,
+            despite_holds: false,
+        },
+    )
+    .await?
+    .expect("in its time");
+
+    for (who, user, stays) in people {
+        let row = db::query!(
+            "SELECT name = {user.name} AND email = {user.email} AND password = {user.password}
+                    AND mfa_secret IS NOT NULL AS whole,
+                    name = 'Former member' AND email = 'left-' || id || '@recordant.invalid'
+                    AND password <> {user.password} AND mfa_secret IS NULL AS empty,
+                    EXISTS (SELECT 1 FROM sessions WHERE user_id = {user.id}) AS signed_in,
+                    EXISTS (SELECT 1 FROM failed_jobs WHERE job_id = {who}) AS unsent
+             FROM users WHERE id = {user.id}"
+        )
+        .select()
+        .await?;
+        let is = |what: &str| row[0].try_get::<bool>(what);
+        let found = (is("whole")?, is("empty")?, is("signed_in")?, is("unsent")?);
+        assert_eq!(found, (stays, !stays, stays, stays), "{who}");
+    }
+    Ok(())
+}
+
 /// The company is gone from the console's work and from every check, its
 /// name can be used again, and nothing brings it back.
 #[laravel::test(app = operator)]

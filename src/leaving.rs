@@ -12,7 +12,7 @@
 //! everything when a table still holds something of the company.
 
 use laravel::db::{self, Transaction};
-use laravel::hash;
+use laravel::hash::{self, PasswordHash};
 use laravel::str::{self, Ulid};
 use laravel::time::{Timestamp, ToSpan};
 use serde::Deserialize;
@@ -236,36 +236,13 @@ async fn refusal(
 async fn remove_rows(company: Ulid, again: bool) -> laravel::Result<()> {
     // Nobody can sign in with it: it is the hash of something nobody knows.
     let unknown = hash::make(str::random(48)).await?;
-    tenancy::within(company, async |tx| {
+    // Inside the company the accounts of people who only have its client
+    // portal are not to be seen, so accounts are emptied before (D-261).
+    let accounts = async |tx: &mut Transaction<'_>| empty_accounts(tx, company, &unknown).await;
+    tenancy::before_joining(company, accounts, async |tx, ()| {
         if again {
             tenancy::while_restoring(tx).await?;
         }
-        // An email that could not be sent waits here with its address.
-        let id = company.to_string();
-        db::query!(
-            tx,
-            "DELETE FROM failed_jobs f
-             WHERE strpos(f.payload, {id}) > 0
-                OR EXISTS (SELECT 1 FROM users u
-                           WHERE u.id IN (SELECT user_id FROM people_of_this_company_alone())
-                             AND strpos(f.payload, u.email) > 0)"
-        )
-        .delete()
-        .await?;
-        // Whoever works in another company too keeps their account.
-        db::query!(
-            tx,
-            "UPDATE users SET name = 'Former member', email = 'left-' || id || '@recordant.invalid',
-                    password = {unknown}, remember_token = NULL, mfa_secret = NULL,
-                    mfa_confirmed_at = NULL, mfa_last_step = NULL, email_verified_at = NULL
-             WHERE id IN (SELECT user_id FROM people_of_this_company_alone())"
-        )
-        .update()
-        .await?;
-        db::query!(tx, "DELETE FROM passkeys WHERE user_id IN (SELECT user_id FROM people_of_this_company_alone())").delete().await?;
-        db::query!(tx, "DELETE FROM sign_in_accounts WHERE user_id IN (SELECT user_id FROM people_of_this_company_alone())").delete().await?;
-        db::query!(tx, "DELETE FROM recovery_codes WHERE user_id IN (SELECT user_id FROM people_of_this_company_alone())").delete().await?;
-        db::query!(tx, "DELETE FROM sessions WHERE user_id IN (SELECT user_id FROM people_of_this_company_alone())").delete().await?;
         ledger::note(tx, company, Item::Company(company), Category::Disposal).await?;
         db::query!(tx, "SELECT delete_this_company()")
             .select()
@@ -274,6 +251,55 @@ async fn remove_rows(company: Ulid, again: bool) -> laravel::Result<()> {
     })
     .await?;
     security::record(Event::CompanyDeleted { company }).await
+}
+
+/// Take the name, the address and every way to sign in from whoever belonged
+/// to `company` alone. Whoever belongs to another company too, to work there
+/// or through its client portal, keeps their account.
+async fn empty_accounts(
+    tx: &mut Transaction<'_>,
+    company: Ulid,
+    unknown: &PasswordHash,
+) -> laravel::Result<()> {
+    // An email that could not be sent waits here with its address.
+    let id = company.to_string();
+    db::query!(
+        tx,
+        "DELETE FROM failed_jobs f
+         WHERE strpos(f.payload, {id}) > 0
+            OR EXISTS (SELECT 1 FROM users u
+                       WHERE u.id IN (SELECT user_id FROM people_of_company_alone({company})) AND strpos(f.payload, u.email) > 0)"
+    )
+    .delete()
+    .await?;
+    db::query!(
+        tx,
+        "UPDATE users SET name = 'Former member', email = 'left-' || id || '@recordant.invalid',
+                password = {unknown}, remember_token = NULL, mfa_secret = NULL,
+                mfa_confirmed_at = NULL, mfa_last_step = NULL, email_verified_at = NULL
+         WHERE id IN (SELECT user_id FROM people_of_company_alone({company}))"
+    )
+    .update()
+    .await?;
+    db::query!(tx, "DELETE FROM passkeys WHERE user_id IN (SELECT user_id FROM people_of_company_alone({company}))")
+        .delete()
+        .await?;
+    db::query!(
+        tx,
+        "DELETE FROM sign_in_accounts WHERE user_id IN (SELECT user_id FROM people_of_company_alone({company}))"
+    )
+    .delete()
+    .await?;
+    db::query!(
+        tx,
+        "DELETE FROM recovery_codes WHERE user_id IN (SELECT user_id FROM people_of_company_alone({company}))"
+    )
+    .delete()
+    .await?;
+    db::query!(tx, "DELETE FROM sessions WHERE user_id IN (SELECT user_id FROM people_of_company_alone({company}))")
+        .delete()
+        .await?;
+    Ok(())
 }
 
 /// Remove every copy of every file, and look whether any is left.

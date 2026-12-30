@@ -51,4 +51,4 @@ Nothing deletes a company by itself. If nobody has done it 5 days after the 30, 
 
 - **A restore from backup** within those 120 days brings the company back for a moment. `restore:finish` deletes it again, because the ledger has it ([RESTORE-PROCEDURE.md](RESTORE-PROCEDURE.md)), and says so beside its name. Then run `company:delete` once more, with a new file for the certificate: it removes any file that came back too.
 - **What we keep**: its name and these dates, our Security log for 2 years, and the fingerprints of its Activity log for 10 years. The certificate says so.
-- **People who worked in no other company** cannot sign in any more. Their accounts are emptied.
+- **People who belonged to no other company**, the clients who had only its client portal among them, cannot sign in any more. Their accounts are emptied (D-261).

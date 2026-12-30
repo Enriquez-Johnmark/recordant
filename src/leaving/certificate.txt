@@ -21,8 +21,9 @@ Every record the company kept in Recordant, from every system in use:
 
 With them went the Folders, the Document types, the Links, the settings, the
 invitations, and every stored copy of every file, earlier copies included.
-Accounts of people who worked in no other company were emptied: their names,
-email addresses and ways to sign in are gone.
+Accounts of people who belonged to no other company, the clients who had only
+its portal among them, were emptied: their names, email addresses and ways to
+sign in are gone.
 
 We looked for what might be left after deleting, and found nothing.
 

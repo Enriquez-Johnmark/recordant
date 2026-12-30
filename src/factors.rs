@@ -4,9 +4,10 @@
 //!
 //! - A company admin may reset a member of their company (403 otherwise);
 //!   someone outside the company is not found (404, D-052).
-//! - Only for someone who belongs to no other company: an admin of one
-//!   company must not weaken a person's access to another. Anyone else is
-//!   reset by an operator with `mfa:reset` (`reset_by_operator`).
+//! - Only for someone who belongs to no other company, its client portal
+//!   included (D-261): an admin of one company must not weaken a person's
+//!   access to another. Anyone else is reset by an operator with `mfa:reset`
+//!   (`reset_by_operator`).
 //! - Not oneself: the Account page is for that, and a reset would sign the
 //!   admin out.
 //! - A reset removes the app, the passkeys and the recovery codes, and signs
@@ -30,7 +31,7 @@ use crate::mail::{TwoStepResetByAdmin, manila};
 use crate::reentry::Reentered;
 use crate::security;
 
-/// What the admin is told about someone who also works for another company.
+/// What the admin is told about someone who also belongs to another company.
 pub const ELSEWHERE: &str =
     "This person's two-step sign-in can only be reset by Recordant support.";
 
@@ -72,13 +73,12 @@ pub async fn reset_member(
             if member == actor {
                 invalid!(member => ONESELF);
             }
-            // The one lookup that sees every company, so it can count them;
-            // which companies they are stays unread.
-            let companies: Option<i64> =
-                db::query!(tx, "SELECT count(*) FROM user_company_ids({member})")
-                    .scalar()
-                    .await?;
-            if companies.unwrap_or(0) != 1 {
+            // As someone who works there or through its client portal, and in
+            // a suspended company too (D-261); which one stays unread.
+            let elsewhere: Option<bool> = db::query!(tx, "SELECT belongs_elsewhere({member})")
+                .scalar()
+                .await?;
+            if elsewhere != Some(false) {
                 invalid!(member => ELSEWHERE);
             }
 

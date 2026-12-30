@@ -1442,6 +1442,9 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             // How text is cut into words for search (W4.4, D-204), called by the
             // columns that keep them as whoever writes the row.
             "bare_numbers(text)",
+            // Whether someone belongs to another company too, and never to
+            // which (D-261).
+            "belongs_elsewhere(bigint)",
             "block_changes()",
             // Links the entries this very transaction wrote (W5.1, D-161),
             // and not `chain_entry`, which it calls.
@@ -1524,7 +1527,8 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             // Who someone is to the company from outside (W12.2, D-250).
             "outside_now(bigint)",
             "page_with_most(character varying[],tsquery[])",
-            "people_of_this_company_alone()",
+            // Whose account ends with a company (W7.3, D-261).
+            "people_of_company_alone(character varying)",
             // What stands between the brackets, never the rest of the text
             // (W14.10); src/reading.rs alone may.
             "places_written()",

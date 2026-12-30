@@ -67,6 +67,7 @@ The lines nothing crosses unchecked: browser to app; app to database, as `record
 | Another company's id in an address or a form | Every company query runs inside the guard; the database refuses what the code forgets; the answer is a 404 | `company_a_never_reaches_company_b`, `every_route_is_in_the_sweep`, `company_tables_have_forced_row_level_security` |
 | A query that skips the guard | Without a company, the database gives no rows; the app's login has no special powers | `tests/tenancy.rs`, `the_app_role_is_an_acceptable_login`, `table_rights_are_exactly_as_designed` |
 | A job for the wrong company | A job carries its company and works inside the guard | `a_scan_job_for_the_wrong_company_touches_nothing` |
+| An admin of one company weakens or ends someone's access to another, or a company that leaves takes it along (D-261) | Someone belongs to a company as one of its people or through its client portal, and also while it is suspended. An admin resets nobody's second step who belongs to another company too, deactivating leaves the sessions of whoever can still open one, and an account ends with the only company it belonged to | `a_client_portal_and_a_suspended_company_count_as_another`, `another_companys_client_portal_stays_open`, `clients_go_with_their_only_company_and_with_no_other` |
 
 ### Inside a company
 

@@ -272,6 +272,42 @@ async fn other_companies_are_untouched_and_unsaid(app: Application) -> laravel::
     Ok(())
 }
 
+/// The client portal of another company goes on in the same session; once
+/// that has ended too, nothing is left open (D-261).
+#[laravel::test(app = app_with_database_sessions)]
+async fn another_companys_client_portal_stays_open(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, b) = (office.pair.a.company, office.pair.b.company);
+    let both = &office.pair.both;
+    let there = fixtures::outside(b, &office.jose, both.id).await?;
+    let device = fixtures::sign_in(&app, &office.jose, fixtures::PASSWORD).await?;
+    let sessions = async || {
+        let jose = office.jose.id;
+        db::query!("SELECT count(*) FROM sessions WHERE user_id = {jose}")
+            .scalar::<i64>()
+            .await
+    };
+    assert_eq!(sessions().await?, Some(1));
+
+    deactivate(&app, a, both, office.jose.id)
+        .await
+        .assert_redirect_to("/people");
+    assert!(!active(a, office.jose.id).await?);
+    assert_eq!(sessions().await?, Some(1));
+    app.get(format!("/portal/{b}"))
+        .with_cookies_from(&device)
+        .await
+        .assert_ok();
+
+    reactivate(&app, a, both, office.jose.id).await;
+    db::query!("UPDATE outside_people SET ended_at = now() WHERE id = {there}")
+        .update()
+        .await?;
+    deactivate(&app, a, both, office.jose.id).await;
+    assert_eq!(sessions().await?, Some(0));
+    Ok(())
+}
+
 #[laravel::test]
 async fn who_may_not_be_deactivated(app: Application) -> laravel::Result<()> {
     let office = office().await?;

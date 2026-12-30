@@ -233,6 +233,65 @@ async fn someone_of_two_companies_is_left_to_support(app: Application) -> larave
     Ok(())
 }
 
+/// Belonging to B in any way that goes on, its client portal or a job there
+/// while B is suspended, keeps A's admin from it as well (D-261).
+#[laravel::test(app = app_with_database_sessions)]
+async fn a_client_portal_and_a_suspended_company_count_as_another(
+    app: Application,
+) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let (a, b, maria) = (pair.a.company, pair.b.company, pair.both.id);
+    let lea = person(a, "Lea", "lea@example.test", "Staff").await?;
+    let there = fixtures::outside(b, &lea, maria).await?;
+    let ben = person(a, "Ben", "ben@example.test", "Staff").await?;
+    fixtures::member(b, ben.id, "Staff").await?;
+    // B's own admin may still reset someone who belongs to B alone.
+    let rosa = person(b, "Rosa", "rosa@example.test", "Staff").await?;
+    for user in [&lea, &ben, &rosa] {
+        with_every_way_in(&app, user).await?;
+    }
+    for status in ["active", "suspended"] {
+        db::query!(
+            "UPDATE companies SET status = {status},
+                    suspended_at = CASE WHEN {status} = 'suspended' THEN now() END
+             WHERE id = {b}"
+        )
+        .update()
+        .await?;
+        for user in [&lea, &ben] {
+            refused(
+                factors::reset_member(&reentered(), a, maria, user.id).await,
+                422,
+                ELSEWHERE,
+            );
+            assert_eq!(ways_in(user).await?, UNTOUCHED, "{} {status}", user.name);
+        }
+    }
+    assert!(log(a).await?.is_empty());
+
+    db::query!("UPDATE companies SET status = 'active', suspended_at = NULL WHERE id = {b}")
+        .update()
+        .await?;
+    factors::reset_member(&reentered(), b, maria, rosa.id).await?;
+    assert_eq!(ways_in(&rosa).await?, RESET);
+    // Access that ended guards nothing any more.
+    db::query!("UPDATE outside_people SET ended_at = now() WHERE id = {there}")
+        .update()
+        .await?;
+    db::query!(
+        "UPDATE memberships SET deactivated_at = now(), deactivated_by = {maria}
+         WHERE company_id = {b} AND user_id = {ben.id}"
+    )
+    .update()
+    .await?;
+    for user in [&lea, &ben] {
+        factors::reset_member(&reentered(), a, maria, user.id).await?;
+        assert_eq!(ways_in(user).await?, RESET, "{}", user.name);
+    }
+
+    Ok(())
+}
+
 #[laravel::test(app = app_with_database_sessions)]
 async fn an_admin_does_not_reset_themselves(app: Application) -> laravel::Result<()> {
     let company = fixtures::company("Luzon Freight", "luzon").await?;

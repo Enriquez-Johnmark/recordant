@@ -162,7 +162,8 @@ pub async fn while_restoring(tx: &mut Transaction<'_>) -> laravel::Result<()> {
 /// all in one transaction. For a new person accepting an invitation (W1.4,
 /// D-145): their account must exist before they can join, and inside the
 /// company only its members are visible, so it is created first; if joining
-/// fails, the account is rolled back with it.
+/// fails, the account is rolled back with it. A company that leaves empties
+/// its people's accounts this way, for the same reason (D-261).
 ///
 /// # Errors
 ///

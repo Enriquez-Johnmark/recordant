@@ -98,13 +98,17 @@ pub async fn deactivate(
         activity::record(tx, company, Some(actor), &event).await?;
         connections::end_all_of(tx, company, actor, member).await?;
 
-        // Which other companies they work in stays unread: this counts
-        // them, to know whether any session of theirs may go on.
-        let elsewhere: Option<i64> =
-            db::query!(tx, "SELECT count(*) FROM user_company_ids({member})")
-                .scalar()
-                .await?;
-        if elsewhere.unwrap_or(0) == 0 {
+        // Which other companies they can still open, to work in or through
+        // a client portal (D-261), stays unread: this only asks whether there
+        // is one, to know whether any session of theirs may go on.
+        let elsewhere: Option<bool> = db::query!(
+            tx,
+            "SELECT EXISTS (SELECT 1 FROM user_company_ids({member}))
+                 OR EXISTS (SELECT 1 FROM portal_companies({member}))"
+        )
+        .scalar()
+        .await?;
+        if elsewhere != Some(true) {
             db::query!(tx, "DELETE FROM sessions WHERE user_id = {member}")
                 .delete()
                 .await?;
