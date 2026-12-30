@@ -55,3 +55,10 @@ Before the fixes of D-174, the Activity page took 3 seconds and stopped answerin
 | Team | `/projects?q=P-12&status=active` | 54 ms | 40 | none |
 | Team | `/projects/…` | 47 ms | 42 | 0 of `activity_log` (Index Scan on activity_log_by_subject) |
 | Team | `/account` | 30 ms | 32 | none |
+
+## Exporting all of it
+
+Timed once, by hand, on 2026-12-30, in an environment with 4 cores: `company:export` (W7.3) for the large company, with 100,060 Documents, 133,393 files and 300,000 entries of the Activity log.
+
+- **The lists** took about 100 seconds, 918 MB on disk and 131 MB of memory. The export a company makes itself (W9.6) writes the same lists to the web server's disk first, in `/var/lib/recordant`, which has 20 GB for everything.
+- **The files** are fetched one after the other. The made-up company has none in storage, so only asking for each was timed: about 80 a second here, or 27 minutes for all of them. How long real files take depends on their size and on AWS, and is not known. An export a company makes itself may take 12 hours (`src/jobs/make_export.rs`).
