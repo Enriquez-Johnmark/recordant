@@ -151,6 +151,17 @@ passes() { run "$1" > "$out/$1.log" 2>&1 && grep -q "^ok: no error in the browse
 # look right all the same: a job that is lost shows nothing.
 refused() { grep -hm3 "row-level security policy\|permission denied for" "$out/$1-web.log" "$out/$1-worker.log"; }
 
+# What the browser itself did to a page, when a flow failed by that. Firefox
+# does not always tell the check that it dropped its first page's files; the
+# web server then says that each was given up milliseconds after it was asked.
+fault_of() {
+  grep -m1 "^browser fault: " "$out/$1.log" && return
+  local dropped
+  grep -q "^firefox opened no first page: " "$out/$1.log" || return
+  dropped="$(grep -cE "^GET +499 +/build/assets/\S+ +[0-9]\.[0-9]ms$" "$out/$1-web.log")" || return
+  echo "browser fault: firefox dropped $dropped files of its first page by itself, and only the web server knows"
+}
+
 failed=()
 for flow in "${flows[@]}"; do
   [[ -f "tests/browser/$flow-flow.cjs" ]] || stop "no flow called $flow"
@@ -167,7 +178,7 @@ for flow in "${flows[@]}"; do
   passes "$flow" || passed=no
   # Only for a page the browser itself lost, said on the run's own page, and
   # once: a page that ends a browser every time is our fault.
-  if [[ "$passed" == no ]] && fault="$(grep -m1 "^browser fault: " "$out/$flow.log")"; then
+  if [[ "$passed" == no ]] && fault="$(fault_of "$flow")"; then
     echo "::warning title=$flow started again::$fault"
     tail -n 15 "$out/$flow-browser.log" 2>/dev/null | cut -c1-300 || true
     end
