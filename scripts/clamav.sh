@@ -31,7 +31,7 @@ case "${1:-}" in
     mkdir -p "$folder/socket" "$folder/scan" && chmod 777 "$folder/socket" "$folder/scan"
     rm -rf "${folder:?}/socket/clamd.sock" "${folder:?}/scan/"clamav-*
     "$engine" run --detach --name recordant-clamav --restart unless-stopped \
-      --network none "${as[@]}" --memory 4g --memory-swap 4g --pids-limit 64 \
+      --network none --no-healthcheck "${as[@]}" --memory 4g --memory-swap 4g --pids-limit 64 \
       --mount "type=bind,source=$PWD/containers/clamav/clamd.conf,destination=/etc/clamav/scanner.conf,readonly" \
       --mount "type=bind,source=$folder/socket,destination=/run/scanner" \
       --mount "type=volume,source=$signatures,destination=/var/lib/clamav,readonly" \

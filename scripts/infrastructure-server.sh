@@ -96,6 +96,14 @@ else
   inside podman run --rm --network none --memory 64m --memory-swap 64m --pids-limit 10 recordant-tools true || wrong "the file tools start with their limits"
   ! inside podman run --rm --network none --memory 64m --memory-swap 64m recordant-tools sh -c "head -c 200m /dev/zero | tail" > /dev/null 2>&1 || wrong "a tool that takes too much memory is stopped"
   ok "the file tools start, and one that takes too much memory is stopped"
+  # As every week (Q6, D-258): made anew, and nothing of the old ones stays.
+  images() { inside podman images --all --quiet --no-trunc | sort -u; }
+  before="$(images)"
+  theirs start recordant-images || wrong "the images are made anew"
+  after="$(images)"
+  [[ "$before" != "$after" ]] || wrong "the images are new ones"
+  [[ "$(wc -l <<< "$before")" == "$(wc -l <<< "$after")" ]] || wrong "the old images go"
+  ok "the images are made anew, and the old ones go"
   inside python3 - /var/lib/recordant/antivirus/socket/clamd.sock < scripts/clamav-check.py || wrong "the virus scanner finds a virus"
   ok "the virus scanner has new signatures and finds a virus"
   # Azure, whose machine this is, answers at the address where AWS does.
