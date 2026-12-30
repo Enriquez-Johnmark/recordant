@@ -586,6 +586,26 @@ async fn the_scan_is_kept_until_one_of_its_papers_is_deleted(
             .collect::<HashMap<_, _>>(),
         HashMap::from([(papers[1], true), (plain, false)])
     );
+    // Of one that came from it, Version 1 has the scan's pages and no other.
+    fixtures::file(a, papers[2], office.contracts).await?;
+    let paper = papers[2];
+    let first: Option<Ulid> = db::query!("SELECT id FROM versions WHERE document_id = {paper}")
+        .scalar()
+        .await?;
+    let first = first.expect("its Version 1");
+    let second = fixtures::version(a, paper, maria.id).await?;
+    // One always stays.
+    fixtures::version(a, paper, maria.id).await?;
+    for version in [first, second] {
+        support::trash::trash_version(a, version, maria.id).await?;
+    }
+    let told = trash::list(a, maria.id, admin).await?.items;
+    let of_versions: HashMap<_, _> = told
+        .iter()
+        .filter(|item| [first, second].contains(&item.id))
+        .map(|item| (item.id, item.scan_goes))
+        .collect();
+    assert_eq!(of_versions, HashMap::from([(first, true), (second, false)]));
     let gone = |paper, category| {
         trash::delete_document(
             reentered_ref(),
