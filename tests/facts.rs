@@ -809,6 +809,12 @@ async fn what_the_records_said_on_a_day_is_for_those_who_look_back(
     assert_eq!(of(&app, &office, pia, &known).await, (before, vec![]));
     // Today, or a day to come, is what is held now.
     let known = format!("{page}?known=2999-01-01");
+    assert_eq!(
+        of(&app, &office, jose, &known).await,
+        (after.clone(), vec![])
+    );
+    // So is a day before every calendar of ours, which no database counts to.
+    let known = format!("{page}?known=-009999-01-01&on=-009999-01-01");
     assert_eq!(of(&app, &office, jose, &known).await, (after, vec![]));
     Ok(())
 }

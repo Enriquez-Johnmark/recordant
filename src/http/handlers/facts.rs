@@ -90,8 +90,10 @@ pub struct Days {
     known: Option<String>,
 }
 
+/// A day of the years a Document may have; the address may say any other.
 fn day(typed: Option<&str>) -> Option<Date> {
-    typed?.parse().ok()
+    let day: Date = typed?.parse().ok()?;
+    details::YEARS.contains(&day.year()).then_some(day)
 }
 
 /// The Contact or Project the page is about.
