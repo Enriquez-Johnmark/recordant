@@ -71,26 +71,29 @@ function sql(query) { return execFileSync('psql', [db, '-At', '-c', query]).toSt
   await context.addInitScript(() => { if (navigator.storage) navigator.storage.persist = () => new Promise(() => {}); });
   const p = await context.newPage();
   await signIn(p, 'demo@acme.test');
-  let cut = false;
   /**
-   * Take the connection away, or give it back. Where the browser then reads
-   * no files of its own either, as WebKit does here and no iPhone does, only
-   * the requests are stopped.
+   * Take the connection away, or give it back. The WebKit of these checks
+   * then reads no files of its own either, which an iPhone does: there the
+   * page alone gets no answers. What it asks for goes through the worker of
+   * the Scan page, so it cannot be stopped from out here.
    */
   async function online(is) {
-    if (is && cut) {
-      cut = false;
-      await context.unroute('**/*');
-      await p.evaluate(() => window.dispatchEvent(new Event('online')));
+    await context.setOffline(!is);
+    if (is) {
+      await p.evaluate(() => {
+        if (window.asked) window.fetch = window.asked;
+        window.dispatchEvent(new Event('online'));
+      });
       return;
     }
-    await context.setOffline(!is);
-    if (is || await p.evaluate(() => new File(['a'], 'a').text().then(() => true, () => false))) return;
-    console.log('without a connection this browser reads no files: only requests are stopped');
+    if (await p.evaluate(() => new File(['a'], 'a').text().then(() => true, () => false))) return;
+    console.log('without a connection this browser reads no files: the page alone gets no answers');
     await context.setOffline(false);
-    cut = true;
-    await context.route('**/*', (route) => route.abort('internetdisconnected'));
-    await p.evaluate(() => window.dispatchEvent(new Event('offline')));
+    await p.evaluate(() => {
+      window.asked = window.fetch;
+      window.fetch = () => Promise.reject(new TypeError('Load failed'));
+      window.dispatchEvent(new Event('offline'));
+    });
   }
 
   await p.getByRole('link', { name: 'Scan with this phone' }).click();
