@@ -115,11 +115,18 @@ function sql(query) { return execFileSync('psql', [db, '-At', '-c', query]).toSt
   await p.getByRole('alert').getByText('batch.pdf is not a photo this phone can read.').waitFor();
   check(true, 'what is no photo is refused, with its name');
 
-  // Without a connection.
-  await context.setOffline(true);
-  await p.getByText('No connection. Go on scanning').waitFor();
+  // Without a connection. The WebKit of these checks then reads no file
+  // either, which a phone does: it has its photo before.
+  const early = browser === 'webkit';
+  const loseConnection = async () => {
+    if (early) await photograph(photos[0], 1, 'Photograph a page');
+    await context.setOffline(true);
+    await p.getByText('No connection. Go on scanning').waitFor();
+    if (!early) await photograph(photos[0], 1, 'Photograph a page');
+  };
   if (browser === 'chromium') {
     // The others take it that whoever has no connection has no page either.
+    await context.setOffline(true);
     await p.reload();
     await p.getByText('No connection. Go on scanning').waitFor();
     check(await p.getByRole('banner').getByText('Dela Cruz Trading Corp.').isVisible(), 'the page opens without a connection, for the same person');
@@ -128,21 +135,23 @@ function sql(query) { return execFileSync('psql', [db, '-At', '-c', query]).toSt
     await p.getByRole('heading', { level: 1, name: 'Scan paper' }).waitFor();
     check(true, 'and any other page leads to it');
   }
-  await photograph(photos[0], 1, 'Photograph a page');
+  await loseConnection();
   await p.getByLabel('Name (optional)').fill('Permit');
   await p.getByRole('button', { name: 'Keep and send later · 1 page' }).click();
   await p.getByRole('heading', { name: 'Only on this phone' }).waitFor();
   await p.getByText('Permit.pdf').waitFor();
   await p.getByText('Waiting for the connection').waitFor();
   check(await p.getByText('This iPhone may delete them after 7 days.').isVisible(), 'an iPhone that may forget them is told of the home screen');
-  await p.getByTestId('Send a PDF or file').setInputFiles(path.join(__dirname, '../files/splitting/batch.pdf'));
-  await p.getByText('batch.pdf').waitFor();
-  await noScroll(p, 'scans that wait');
-  await pictured(p, `${dir}/waiting.png`);
-  await p.getByRole('button', { name: 'Delete batch.pdf' }).click();
-  await p.getByText('Delete it from this phone? It was not sent.').waitFor();
-  await p.getByRole('button', { name: 'Delete', exact: true }).click();
-  await p.getByText('batch.pdf').waitFor({ state: 'detached' });
+  if (!early) {
+    await p.getByTestId('Send a PDF or file').setInputFiles(path.join(__dirname, '../files/splitting/batch.pdf'));
+    await p.getByText('batch.pdf').waitFor();
+    await noScroll(p, 'scans that wait');
+    await pictured(p, `${dir}/waiting.png`);
+    await p.getByRole('button', { name: 'Delete batch.pdf' }).click();
+    await p.getByText('Delete it from this phone? It was not sent.').waitFor();
+    await p.getByRole('button', { name: 'Delete', exact: true }).click();
+    await p.getByText('batch.pdf').waitFor({ state: 'detached' });
+  }
   check(sql('SELECT count(*) FROM uploads') === '1', 'nothing was sent meanwhile');
 
   await context.setOffline(false);
@@ -151,9 +160,7 @@ function sql(query) { return execFileSync('psql', [db, '-At', '-c', query]).toSt
   check(sql("SELECT count(*) FROM uploads WHERE filename = 'Permit.pdf'") === '1', 'once');
 
   // Closed before there was one: the next page of Recordant sends it.
-  await context.setOffline(true);
-  await p.getByText('No connection. Go on scanning').waitFor();
-  await photograph(photos[0], 1, 'Photograph a page');
+  await loseConnection();
   await p.getByLabel('Name (optional)').fill('Waybill');
   await p.getByRole('button', { name: 'Keep and send later · 1 page' }).click();
   await p.getByText('Waybill.pdf').waitFor();

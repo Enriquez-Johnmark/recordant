@@ -143,8 +143,9 @@ function Work({ whose, connected }: { whose: Whose; connected: boolean }) {
     const finish = () => work('Making the PDF…', async () => {
         const at = new Date();
         const pdf = pdfOf(pages.map(({ jpeg, width, height }) => ({ jpeg: new Uint8Array(jpeg), width, height })));
-        // Asked for only now: a browser may show it as a question.
-        await navigator.storage?.persist?.().catch(() => false);
+        // Asked for only now: a browser may show it as a question, and the
+        // scan does not wait for someone to answer it.
+        void navigator.storage?.persist?.().catch(() => false);
         await keepScan(whose, { name: fileNameOf(name, at), type: 'application/pdf', bytes: pdf.buffer, pages: pages.length, at: at.getTime() }, pages);
         setName('');
     });
