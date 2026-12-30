@@ -35,7 +35,7 @@ export function answersIn(source) {
         .replace(/#\[cfg\(test\)\][\s\S]*$/, '')
         .replace(/^\s*\/\/.*$/gm, '')
         // For whoever reads our own logs.
-        .replace(/\b(?:error|warn|info|debug|panic|bail|expect|unreachable|assert\w*|report\w*|raise\w*)!?\(\s*(?:\w+(?:: *| *= *)[^,]+, *)*"(?:[^"\\]|\\[\s\S])*"/g, '');
+        .replace(/\b(?:error|warn|info|debug|panic|bail|expect|unreachable|assert\w*|report\w*|raise\w*)!?\(\s*(?:\w+(?:: *| *= *)[^, ][^,]*, *)*"(?:[^"\\]|\\[\s\S])*"/g, '');
     return [...code.matchAll(/"((?:[^"\\]|\\[\s\S])*)"/g)].map(([, raw]) => written(raw))
         .filter((text) => /^[A-Z“{].* .*[.?!]$/.test(text) && /\p{Ll}{2}/u.test(text) && !/\\n|SELECT|INSERT|UPDATE |\$1|::|https?:\/\//.test(text));
 }
