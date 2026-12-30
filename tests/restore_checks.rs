@@ -272,6 +272,19 @@ async fn what_is_missing_in_a_copy_is_said(app: Application) -> laravel::Result<
             .contains(&"It does not keep companies apart in: contacts, projects.".to_owned())
     );
 
+    // A copy whose app login may more than it should, and whose log would keep
+    // what people type.
+    change("ALTER ROLE recordant_app CREATEDB").await?;
+    change("SET LOCAL log_parameter_max_length_on_error = 100").await?;
+    let found = wrong().await?;
+    assert!(found.contains(&"The app's login can create databases.".to_owned()));
+    assert!(
+        found
+            .iter()
+            .any(|one| one.starts_with("It writes the values of failed statements in its log")),
+        "{found:?}"
+    );
+
     // Nothing in it at all.
     db::query!("DELETE FROM server_reports").delete().await?;
     let found = wrong().await?;
