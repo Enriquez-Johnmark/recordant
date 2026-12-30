@@ -164,7 +164,10 @@ async function signIn(p, email) {
   await jose.getByRole('option', { name: 'Contract of' }).waitFor();
   check(await jose.getByRole('option', { name: 'Report on' }).count() === 0, 'a retired type is not offered');
   await accessible(jose, 'the types to choose from', '[role=listbox]');
-  await jose.keyboard.type('Contract'); await jose.keyboard.press('Enter');
+  await jose.keyboard.type('Contract');
+  // The menu goes to what was typed a moment later, and Enter takes where it is.
+  await jose.locator('[role=option]:focus', { hasText: 'Contract of' }).waitFor();
+  await jose.keyboard.press('Enter');
   await jose.getByRole('listbox').waitFor({ state: 'hidden' });
   // The focus comes back from the list a moment after it closed.
   await jose.waitForFunction(() => document.activeElement?.getAttribute('role') === 'combobox');

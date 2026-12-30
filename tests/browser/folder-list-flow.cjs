@@ -229,7 +229,10 @@ async function signIn(p, email) {
   await open(jose);
   await reach(jose, jose.getByLabel('Type', { exact: true }), 'the Type filter'); await press(jose, 'Enter');
   await jose.getByRole('option', { name: 'Contract / Agreement', exact: true }).waitFor(); await accessible(jose, 'the open Type menu', '[role=listbox]');
-  await jose.keyboard.type('Contract'); await press(jose, 'Enter'); await jose.waitForURL('**type=**'); await total(jose, '2 Documents match');
+  await jose.keyboard.type('Contract');
+  // The menu goes to what was typed a moment later, and Enter takes where it is.
+  await jose.locator('[role=option]:focus', { hasText: 'Contract / Agreement' }).waitFor();
+  await press(jose, 'Enter'); await jose.waitForURL('**type=**'); await total(jose, '2 Documents match');
   await reach(jose, jose.getByLabel('Dated from'), 'the date'); await typeDay(jose, '2026-12-01'); await press(jose, 'Enter');
   await total(jose, '1 Document matches');
   await reach(jose, jose.getByRole('button', { name: /^Remove filter: Document date/ }), 'the filter’s own button'); await press(jose, 'Enter');

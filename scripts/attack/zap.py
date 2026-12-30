@@ -127,6 +127,16 @@ def read() -> None:
         time.sleep(1)
 
 
+def alerts() -> list[dict]:
+    """All that was found so far, a thousand at a time: ZAP writes an answer
+    in memory as one text, and has none left for ten thousand of them. It counts
+    from 1."""
+    all_of_them: list[dict] = []
+    while part := ask("alert/view/alerts", start=len(all_of_them) + 1, count=1000)["alerts"]:
+        all_of_them += part
+    return all_of_them
+
+
 def found_file() -> Path:
     return Path(os.environ["FLOWS_DIR"], "found.jsonl")
 
@@ -154,10 +164,12 @@ def attack(flow: str) -> int:
         print(f"    {path}")
     # The next flow has a database of its own, where these requests mean
     # nothing. Forgetting them forgets what the attacks found, so that is
-    # written down first.
+    # written down first, and then forgotten too, for ZAP keeps it in memory.
+    read()
     with found_file().open("a", encoding="utf-8") as kept:
-        for alert in ask("alert/view/alerts")["alerts"]:
+        for alert in alerts():
             kept.write(json.dumps(alert) + "\n")
+    ask("alert/action/deleteAllAlerts")
     for site in sites:
         ask("core/action/deleteSiteNode", url=site)
     # Attacks on the sign-in page alone would find nothing and prove nothing.
@@ -169,21 +181,21 @@ def attack(flow: str) -> int:
 
 def report() -> int:
     read()
-    all_of_them = ask("alert/view/alerts")["alerts"]
+    all_of_them = alerts()
     if found_file().exists():
         all_of_them += [json.loads(line) for line in found_file().read_text(encoding="utf-8").splitlines()]
-    # One found after a flow is still there after the next.
-    alerts = {json.dumps([a["pluginId"], a["name"], a["method"], a["url"], a["param"], a["attack"]]): a for a in all_of_them}
+    # Many are found again in every flow.
+    different = {json.dumps([a["pluginId"], a["name"], a["method"], a["url"], a["param"], a["attack"]]): a for a in all_of_them}
     found: dict[tuple[int, str, str], list[dict]] = {}
-    for alert in alerts.values():
+    for alert in different.values():
         if alert["risk"] == "Informational" or not SITE.match(alert["url"]):
             continue
         key = (int(alert["pluginId"]), alert["risk"], alert["name"])
         found.setdefault(key, []).append(alert)
     wrong = 0
-    for (rule, risk, name), alerts in sorted(found.items()):
-        left = [a for a in alerts if not any(name == n and re.search(where, f"{a['url']} {a['param']}\n{a['other']}\n{a['attack']}", re.M) for n, where, _ in ACCEPTED)]
-        print(f"{'accepted' if not left else risk}: {name} (rule {rule}), {len(alerts)} times")
+    for (rule, risk, name), same in sorted(found.items()):
+        left = [a for a in same if not any(name == n and re.search(where, f"{a['url']} {a['param']}\n{a['other']}\n{a['attack']}", re.M) for n, where, _ in ACCEPTED)]
+        print(f"{'accepted' if not left else risk}: {name} (rule {rule}), {len(same)} times")
         for alert in left[:5]:
             print(f"    {alert['method']} {alert['url']} {alert['param']!r} {alert['attack'][:80]!r} {alert['evidence'][:80]!r}")
         wrong += bool(left)
