@@ -327,13 +327,13 @@ pub(crate) async fn of_item(
     };
     let found: Option<Proposed> = row.found.as_deref().map(serde_json::from_str).transpose()?;
     let contact = match &found {
-        Some(found) if found.supplier.is_some() || found.tin.is_some() => {
+        Some(found) => {
             let name = found.supplier.as_ref().map(|name| name.value.as_str());
             let tin = found.tin.as_ref().map(|tin| tin.value.as_str());
             let changes = contacts::may_change(tx, user, abilities).await?;
             contacts::named_on_paper(tx, (name, tin), changes).await?
         }
-        _ => None,
+        None => None,
     };
     Ok(Some(Reading {
         state: row.state,

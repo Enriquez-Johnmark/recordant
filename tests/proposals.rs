@@ -133,6 +133,11 @@ async fn what_the_pages_say_is_proposed_and_nothing_is_saved(
     let api = StandIn::start();
     api.will(right());
     proposals::work(&api.settings(), (a, version)).await?;
+    let shape = api.heard()[0].json()["output_config"]["format"]["schema"].clone();
+    assert_eq!(
+        shape["properties"]["found"]["items"]["properties"]["what"]["enum"],
+        json!(["document_date", "amount", "reference", "supplier", "tin"])
+    );
     assert_eq!(
         api.heard()[0].pages(),
         json!({ "pages": [{ "page": 1, "text": PAGE_1 }, { "page": 2, "text": PAGE_2 }] })
@@ -245,6 +250,18 @@ async fn what_no_page_says_is_thrown_away(app: Application) -> laravel::Result<(
         );
         assert_eq!(reading["contact"], Value::Null);
     }
+
+    // The currency is looked for on the page of the amount, not on another.
+    let in_dollars = "Total Amount Due\nUSD 99.00";
+    let (upload, document, version) = item(a, jose.id, &[PAGE_1, in_dollars]).await?;
+    ask(&app, &office, jose, document).await.assert_redirect();
+    let amount = one("amount", 2, "99.00", "99.00", "USD");
+    api.will(says(&json!({ "found": [amount] }), (1, 1)));
+    proposals::work(&api.settings(), (a, version)).await?;
+    assert_eq!(
+        shown(&app, &office, jose, upload).await?["found"]["amount"],
+        json!({ "value": { "amount": "99.00", "currency": "USD" }, "page": 2 })
+    );
     Ok(())
 }
 

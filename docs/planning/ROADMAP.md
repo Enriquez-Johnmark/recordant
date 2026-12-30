@@ -2521,7 +2521,7 @@ Goal: AI help that stays opt-in and reviewed, Recordant Memory, and signing. All
 - [x] Marking a lease Official creates proposals with page references (`what_an_official_version_says_is_proposed_and_a_person_records_it`).
 - [ ] Extraction precision and recall measured on a labelled set of Philippine documents. *Needs the account (CT-15) and labelled Documents: against a stand-in the numbers would say nothing.*
 
-**Built:** migration 0121, `src/fact_proposals.rs`, `src/jobs/read_facts.rs`; what a page says is checked by `src/ai/on_page.rs`.
+**Built:** migrations 0121 and 0122, `src/fact_proposals.rs`, `src/jobs/read_facts.rs`; what a page says is checked by `src/ai/on_page.rs`.
 
 **Tests:** `tests/fact_proposals.rs`; the unit tests of `src/ai/on_page.rs`; `tests/isolation.rs`, `tests/schema.rs`; the browser flow `ai-facts`.
 

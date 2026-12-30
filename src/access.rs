@@ -2534,16 +2534,25 @@ pub(crate) async fn facts_to_check(
     most: i64,
 ) -> laravel::Result<Vec<ToCheck>> {
     let needs = Level::Contribute.rank();
+    // Each Version and its Document are looked up once, by their keys: joined
+    // plainly, PostgreSQL reads every Document of the company (Q5). A Document
+    // has one Official Version at most.
     db::query!(
         tx,
         "WITH a AS MATERIALIZED (SELECT folder_id FROM folder_access({user}) WHERE level_rank >= {needs})
-         SELECT d.id AS document, d.title, t.name AS type_name, count(*) AS facts
-         FROM proposals_to_check p
-         JOIN documents d ON d.company_id = p.company_id AND d.id = p.document_id AND d.trashed_at IS NULL
-         JOIN a ON a.folder_id = d.folder_id
+         SELECT d.id AS document, d.title, t.name AS type_name, p.facts
+         FROM (SELECT company_id, version_id, count(*) AS facts, min(proposed_at) AS since
+               FROM proposals_waiting GROUP BY company_id, version_id) p
+         CROSS JOIN LATERAL (
+             SELECT document_id FROM version_states
+             WHERE company_id = p.company_id AND version_id = p.version_id
+               AND state = 'official' AND trashed_at IS NULL LIMIT 1) s
+         CROSS JOIN LATERAL (
+             SELECT company_id, id, title, folder_id, document_type_id FROM documents
+             WHERE company_id = p.company_id AND id = s.document_id AND trashed_at IS NULL LIMIT 1) d
          JOIN document_types t ON t.company_id = d.company_id AND t.id = d.document_type_id
-         GROUP BY d.id, d.title, t.name
-         ORDER BY min(p.proposed_at), d.id
+         WHERE (d.folder_id IN (SELECT folder_id FROM a)) IS TRUE
+         ORDER BY p.since, d.id
          LIMIT {most}"
     )
     .select_as::<ToCheck>()

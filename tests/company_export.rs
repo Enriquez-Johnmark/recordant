@@ -591,6 +591,7 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     // the Facts, and none is one before.
     ("fact_proposals", &["*"]),
     ("proposals_to_check", &["*"]),
+    ("proposals_waiting", &["*"]),
     // The copy without a password is made again by who knows it (W14.7), and
     // the Activity log says who did.
     (

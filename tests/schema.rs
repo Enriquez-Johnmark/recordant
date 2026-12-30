@@ -407,6 +407,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("projects", "INSERT,SELECT"),
         // Which Documents have proposed Facts left, of those one can open (W14.15).
         ("proposals_to_check", "SELECT"),
+        ("proposals_waiting", "SELECT"),
         // Which checklist a Contact or a Project has (W10.3).
         ("record_checklists", "DELETE,SELECT"),
         ("recovery_codes", rw),

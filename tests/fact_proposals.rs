@@ -468,6 +468,42 @@ async fn an_amendment_proposes_what_follows_with_the_right_days(
     assert_eq!(follows["effect"]["last"], json!("2025-12-31"));
     assert_eq!(follows["effect"]["before"][0]["value"], json!("50000.00"));
 
+    // A Contact deleted since is not what it is about.
+    let delete = async |at: Option<&str>| {
+        db::query!("UPDATE contacts SET deleted_at = {at}::text::timestamptz, deleted_by = CASE WHEN {at}::text IS NOT NULL THEN {jose.id}::bigint END WHERE id = {santos}")
+            .update()
+            .await
+    };
+    delete(Some("2026-01-01")).await?;
+    assert_eq!(
+        lines(&proposed(&app, &office, jose, amendment).await),
+        ["Monthly rent: 55000.00 PHP from 2026-01-01 until -, page 1, Ang Realty, new"]
+    );
+    delete(None).await?;
+
+    // Only what it amends: not what it replaces, nor what amends it.
+    for (kind, turned) in [("replaces", false), ("amends", true), ("amends", false)] {
+        let (from, to) = if turned {
+            (lease, amendment)
+        } else {
+            (amendment, lease)
+        };
+        db::query!("UPDATE document_relations SET kind = {kind}, from_id = {from}, to_id = {to} WHERE company_id = {a} AND {lease} IN (from_id, to_id)")
+            .update()
+            .await?;
+        let shown = proposed(&app, &office, jose, amendment).await;
+        let about = if kind == "amends" && !turned {
+            "Santos Trading"
+        } else {
+            "Ang Realty"
+        };
+        assert_eq!(
+            shown["proposals"][0]["about"]["name"],
+            json!(about),
+            "{kind} {turned}"
+        );
+    }
+
     post(
         &app,
         &office,
@@ -546,6 +582,38 @@ async fn what_it_changes_is_worked_out_from_what_the_person_can_read(
     let for_pia = proposed(&app, &office, pia, document).await;
     assert_eq!(does(&for_pia), each("new", "new", "new"));
     assert!(!for_pia.to_string().contains("60000"));
+    // Who may read what is held and not change it cannot end it either.
+    fixtures::grant_person(a, office.payroll, pia.id, "view").await?;
+    let for_pia = proposed(&app, &office, pia, document).await;
+    assert_eq!(does(&for_pia), each("differs", "restates", "differs"));
+
+    // The new one follows only another value that began before it.
+    for (value, from, rent) in [
+        ("60000", "2024-05-31", "follows"),
+        ("60000", "2024-06-01", "differs"),
+        ("50000", "2024-05-31", "differs"),
+    ] {
+        let other = fixtures::contact(a, &format!("Rents {value} {from}"), None, jose.id).await?;
+        let mut held = record("Monthly rent", "amount", value, from);
+        held["id"] = json!(other);
+        post(
+            &app,
+            &office,
+            jose,
+            format!("/documents/{closed}/facts"),
+            &held,
+        )
+        .await
+        .assert_redirect();
+        db::query!("UPDATE document_links SET contact_id = {other} WHERE document_id = {document}")
+            .update()
+            .await?;
+        let shown = proposed(&app, &office, jose, document).await;
+        assert_eq!(does(&shown), each(rent, "new", "new"), "{value} {from}");
+    }
+    db::query!("UPDATE document_links SET contact_id = {santos} WHERE document_id = {document}")
+        .update()
+        .await?;
 
     // Of what may be true several at once, another is no question.
     db::query!("UPDATE document_type_facts SET several = true WHERE company_id = {a} AND name = 'Monthly rent'")
@@ -777,6 +845,42 @@ async fn an_item_filed_as_official_is_read_too(app: Application) -> laravel::Res
         .await?;
         assert_eq!(by, (times == 1).then_some(jose.id), "{file_as}");
     }
+    Ok(())
+}
+
+/// A Version is Official, and an item filed, also when nothing can be asked
+/// for: what failed is told to us, and the person goes on.
+#[laravel::test]
+async fn it_is_official_also_when_its_facts_cannot_be_looked_for(
+    app: Application,
+) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, jose) = (office.pair.a.company, &office.jose);
+    on(a).await?;
+    let queue = queue::fake();
+    let of = lease_type(a).await?;
+    db::query!(
+        "CREATE FUNCTION pg_temp.fails() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''no room''; END'"
+    )
+    .statement()
+    .await?;
+    db::query!(
+        "CREATE TRIGGER a_fails BEFORE INSERT ON ai_readings FOR EACH ROW EXECUTE FUNCTION pg_temp.fails()"
+    )
+    .statement()
+    .await?;
+    let (document, version) = draft(a, (office.contracts, of), jose.id, &[PAGE_1]).await?;
+    mark(&app, &office, &office.pair.both, version).await;
+    let state: Option<String> =
+        db::query!("SELECT state FROM version_states WHERE version_id = {version}")
+            .scalar()
+            .await?;
+    assert_eq!(state.as_deref(), Some("official"));
+    let failed = fact_proposals::read_official(a, jose.id, document)
+        .await
+        .expect_err("it fails");
+    assert!(format!("{failed:?}").contains("no room"), "{failed:?}");
+    sent(&queue, 0);
     Ok(())
 }
 

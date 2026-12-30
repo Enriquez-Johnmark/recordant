@@ -977,6 +977,15 @@ async fn the_page_says_what_the_company_used(app: Application) -> laravel::Resul
     settings.limit = Dollars(1);
     ai::ask(&settings, a, &facts).await?;
     assert_eq!(overview().await["reached"], true);
+
+    // Twelve months are shown, this one included.
+    for (back, rows) in [(11, 2), (1, 0)] {
+        db::query!("UPDATE ai_calls SET month = month - make_interval(months => {back}) WHERE company_id = {a}")
+            .update()
+            .await?;
+        let shown = overview().await;
+        assert_eq!(shown["rows"].as_array().map(Vec::len), Some(rows));
+    }
     Ok(())
 }
 
