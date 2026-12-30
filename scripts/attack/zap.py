@@ -172,6 +172,7 @@ def attack(flow: str) -> int:
     ask("alert/action/deleteAllAlerts")
     for site in sites:
         ask("core/action/deleteSiteNode", url=site)
+    ask("ascan/action/removeAllScans")
     # Attacks on the sign-in page alone would find nothing and prove nothing.
     if signed_out * 2 > asked:
         print(f"    {signed_out} of {asked} attacks looked at were sent to sign in: they reached no page")
