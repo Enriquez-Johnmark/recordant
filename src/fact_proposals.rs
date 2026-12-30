@@ -151,10 +151,10 @@ impl Day {
 }
 
 /// Of what AI said, what is on the list and stands on the pages, each with
-/// its page.
+/// its page. Said twice, the database keeps it once.
 fn checked(answered: Answered, usual: &[Usual], pages: &[Page]) -> Vec<(Said, i32)> {
     let mut kept: Vec<(Said, i32)> = Vec::new();
-    for one in answered.found {
+    for one in answered.found.into_iter().take(MOST) {
         let Some(listed) = usual.iter().find(|usual| usual.name == one.what) else {
             continue;
         };
@@ -171,9 +171,7 @@ fn checked(answered: Answered, usual: &[Usual], pages: &[Page]) -> Vec<(Said, i3
             from,
             until,
         };
-        if kept.len() < MOST && !kept.iter().any(|(other, _)| *other == said) {
-            kept.push((said, one.page));
-        }
+        kept.push((said, one.page));
     }
     kept
 }

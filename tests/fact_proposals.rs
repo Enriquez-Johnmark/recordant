@@ -383,6 +383,8 @@ async fn what_no_page_says_is_never_proposed(app: Application) -> laravel::Resul
             one("Monthly rent", 2, "Php 50,000.00", "50000",
                 [on_day("2027-05-31", 1, "May 31, 2027"), first_day()]),
             one("Monthly rent", 2, "50,000.00", "50000.00", none()),
+            // One day alone is no mistake.
+            one("Floor area", 1, "1,250.50 sq m", "1250.5", [first_day(), first_day()]),
         ] }),
         (1, 1),
     ));
@@ -390,6 +392,7 @@ async fn what_no_page_says_is_never_proposed(app: Application) -> laravel::Resul
     assert_eq!(
         lines(&proposed(&app, &office, jose, document).await),
         [
+            "Floor area: 1250.5 sq m from 2024-06-01 until 2024-06-01, page 1, -, new",
             "Tenant: Santos Trading  from - until -, page 1, -, new",
             "Monthly rent: 50000.00 PHP from - until -, page 2, -, new",
         ]
@@ -810,6 +813,17 @@ async fn it_is_read_once_and_only_when_there_is_something_to_look_for(
             .await
             .assert_invalid_messages(&[("reading", CANNOT_ASK)]);
     }
+    sent(&queue, 0);
+
+    // One that was read, and has no text.
+    let (document, version) = draft(a, (office.contracts, of), jose.id, &[PAGE_1]).await?;
+    db::query!("UPDATE version_texts SET pages_done = 0 WHERE version_id = {version}")
+        .update()
+        .await?;
+    mark(&app, &office, &office.pair.both, version).await;
+    ask(&app, &office, jose, document)
+        .await
+        .assert_invalid_messages(&[("reading", CANNOT_ASK)]);
     sent(&queue, 0);
 
     // One that was Official before: someone asks.

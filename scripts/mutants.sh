@@ -114,7 +114,7 @@ ai            | ai proposals fact_proposals
 ai/api        | ai
 ai/on_page    | proposals fact_proposals
 proposals     | proposals
-fact_proposals | fact_proposals
+fact_proposals | fact_proposals attaching unlocking
 scan_mail     | scan_mail personal_data
 scan_mail/message | scan_mail
 session_store | session_store
