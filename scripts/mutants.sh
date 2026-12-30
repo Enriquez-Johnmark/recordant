@@ -26,7 +26,7 @@ cd "$ROOT"
 TESTS="
 tenancy       | tenancy switching hash_chain suspension members company_settings leaving restore single_sign_on support_access
 abilities     | abilities access_log roles activity_words
-access        | support_access folder_pages confidential_folders related_documents document_page folder_list_page trash new_versions contacts details folders folder_model folder_changes attaching same_file facts templates quarantine trash_search usual_facts notifications reminders comments requests checklists reports approvals legal_holds retention disposals packs fact_search webhooks
+access        | support_access folder_pages confidential_folders related_documents document_page folder_list_page trash new_versions contacts details folders folder_model folder_changes attaching same_file facts templates quarantine trash_search usual_facts notifications reminders comments requests checklists reports approvals legal_holds retention disposals packs fact_search webhooks sharing personal_data inbox_items
 confidential  | confidential_notices confidential_pages people
 reentry       | reentry account switching
 roles         | roles roles_page people
