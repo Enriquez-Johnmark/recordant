@@ -15,6 +15,8 @@ Usage: scripts/infrastructure.py <what> staging|production [more]
   sign-in ... google|microsoft
                               our client there, for people to sign in with; it
                               asks for the id and the secret
+  ai ...                      our account for AI, which the worker alone asks: its
+                              key, the model and what a million tokens of it cost
   release                     what `target/release` holds, for the servers
   migrate                     the database, to the release that is current
   deploy                      puts the current release on every server
@@ -285,6 +287,8 @@ def other_settings(made):
         "SCAN_MAIL_BUCKET": buckets["recordant-mail"],
         # Not there until scans may be sent by email (W10.4, D-256).
         "SCAN_MAIL_DOMAIN": f"in.{given['domain']}" if given.get("scan_to_email") else None,
+        # Only with our account for it and the lawyer's word (W14.1, CT-15).
+        "AI": "true" if given.get("ai") else "false",
     }
     web = {
         "APP_URL": f"https://{given['host']}",
@@ -358,6 +362,18 @@ def pack(binary, archive):
             packed.add(ROOT / one, one, filter=lambda file: None if file.name.endswith(("__pycache__", "/hot")) else file)
     with open(archive, "rb") as file:
         return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def ask_for_ai(made):
+    """Our account for AI (W14.1, D-259), which only the worker has. A new
+    model has new prices, so they are asked for together. The key is not
+    shown."""
+    key = getpass.getpass("AI_KEY: ").strip()
+    given = {name: input(f"{name}: ").strip() for name in ("AI_MODEL", "AI_PRICE_IN", "AI_PRICE_OUT")}
+    if not key or not all(given.values()):
+        sys.exit("infrastructure: all four are needed, and nothing was changed")
+    for name, value in {"AI_KEY": key, **given}.items():
+        made.write("worker", name, value)
 
 
 def release(made):
@@ -435,6 +451,8 @@ def main():
             other_settings(Made(settings))
         case "sign-in", [("google" | "microsoft") as provider]:
             sign_in(Made(settings), provider)
+        case "ai", []:
+            ask_for_ai(Made(settings))
         case "release", []:
             release(Made(settings))
         case "migrate", []:

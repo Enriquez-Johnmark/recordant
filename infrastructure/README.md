@@ -95,6 +95,16 @@ scripts/infrastructure.py sign-in staging google
 
 `deploy staging` afterwards. A new secret goes in the same way.
 
+## AI, later
+
+Off until we have an account for it and the lawyer agrees (W14.1, D-259, CT-15). Then this asks for its key, the model by the name the API knows, and what a million tokens of it cost in US dollars, sent and answered; the worker alone has them:
+
+```bash
+scripts/infrastructure.py ai staging
+```
+
+`"ai": true` in the settings file, `settings staging` and `deploy staging` turn it on, in no company before an admin there does too. A company can use US$10 of it a month; `AI_LIMIT_USD`, on both servers, is another amount. `recordant ai:used <year-month>` on a web server says what each used, to compare with the provider's own page.
+
 ## Search by meaning, later
 
 Search finds Facts by their words on these servers, and by their meaning (W14.18, D-246) once each web server also runs the model, which needs 1 GB of memory beside the app: `web_type` with 4 GB in place of 2, the two files that `scripts/meaning.sh model` makes, its container started from `start.sh`, `MEANING_SOCKET` in the settings, and an alarm when it stops. None of that is here yet, because the bigger server costs more each month and that is the owner's to decide. Nothing fails without it.

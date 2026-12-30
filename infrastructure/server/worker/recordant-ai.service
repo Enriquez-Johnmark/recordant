@@ -1,0 +1,16 @@
+# Asks AI about the text of pages (W14.1, D-259), in a process of its own, so that nothing waits behind a slow answer.
+# It opens no file. Where AI is off it has nothing to do.
+[Unit]
+Description=Recordant: what AI is asked
+
+[Service]
+WorkingDirectory=/opt/recordant/current
+EnvironmentFile=/etc/recordant/settings
+ExecStart=/opt/recordant/current/recordant queue:work --queue=ai
+Restart=always
+RestartSec=2
+TimeoutStopSec=4min
+UMask=0077
+
+[Install]
+WantedBy=default.target
