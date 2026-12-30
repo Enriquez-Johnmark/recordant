@@ -53,7 +53,7 @@ LEFT_OUT = [
 ]
 
 # Findings we accept: the name, where (the address, a space, the parameter,
-# and on the next line what ZAP says of it) and why.
+# on the next line what ZAP says of it, and on the last what it sent) and why.
 ACCEPTED: list[tuple[str, str, str]] = [
     ("CSP: style-src unsafe-inline", r"", "the notification library adds inline styles; scripts stay ours alone (D-170)"),
     ("Cookie No HttpOnly Flag", r" XSRF-TOKEN$", "our own scripts read this one; the session's cookie is HttpOnly (tests/headers.rs)"),
@@ -75,6 +75,13 @@ ACCEPTED: list[tuple[str, str, str]] = [
         "SQL Injection",
         r"/inbox/[0-9A-Z]{26}/split parts\[\d+\]\nThe original page results were successfully replicated using the expression",
         "pages are read as numbers before any query, and 2/2 is none (tests/splitting.rs: what_is_not_split_is_refused_with_the_reason)",
+    ),
+    # It sends the last word of the address and finds that the answer is no
+    # error. Any other path it tries there is still a finding.
+    (
+        "Path Traversal",
+        r"/(contacts|projects)/[0-9A-Z]{26}/files (request|document_type|folder|link_type)\n\nfiles$",
+        "read as an id, and as none when it is not one; never a path, and stored files have names we make up (D-188)",
     ),
 ]
 
@@ -168,7 +175,7 @@ def report() -> int:
         found.setdefault(key, []).append(alert)
     wrong = 0
     for (rule, risk, name), alerts in sorted(found.items()):
-        left = [a for a in alerts if not any(name == n and re.search(where, f"{a['url']} {a['param']}\n{a['other']}", re.M) for n, where, _ in ACCEPTED)]
+        left = [a for a in alerts if not any(name == n and re.search(where, f"{a['url']} {a['param']}\n{a['other']}\n{a['attack']}", re.M) for n, where, _ in ACCEPTED)]
         print(f"{'accepted' if not left else risk}: {name} (rule {rule}), {len(alerts)} times")
         for alert in left[:5]:
             print(f"    {alert['method']} {alert['url']} {alert['param']!r} {alert['attack'][:80]!r} {alert['evidence'][:80]!r}")
