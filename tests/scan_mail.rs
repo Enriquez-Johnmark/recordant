@@ -710,6 +710,22 @@ fn app_of_its_own() -> Application {
         .create()
 }
 
+/// An email that is gone is let go of. One that storage does not give for
+/// another reason is still there, and is asked for again.
+#[laravel::test(app = app_with_storage)]
+async fn only_what_is_not_there_counts_as_gone(_app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let mut post = Post::new();
+    let key = post.sent(b"Subject: x\r\n\r\n".to_vec()).await?;
+    assert!(post.storage.mail(&key).await?.is_some());
+    assert_eq!(post.storage.mail(&format!("{key}x")).await?, None);
+    "a-bucket-that-is-not".clone_into(&mut post.storage.mail_bucket);
+    assert!(post.storage.mail(&key).await.is_err());
+    Ok(())
+}
+
 #[laravel::test(app = app_with_storage)]
 async fn a_flood_of_mail_is_read_a_part_at_a_time(_app: Application) -> laravel::Result<()> {
     if !storage_running() {
