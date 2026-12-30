@@ -38,12 +38,20 @@ This repository is the application, in the Laravel for Rust layout (D-136), with
 
 - Rust 1.100.1 (pinned in `rust-toolchain.toml`; `rustup` installs it on first use)
 - Node 22 or newer
-- PostgreSQL 16 or newer, with a user that may create databases (the tests make one copy per parallel test), and `max_locks_per_transaction = 256` in its settings: after a new migration the tests drop every table of several copies at once, which is more than the usual 64 has room for
-- For the upload tests and the browser flows, a stand-in for S3: `scripts/storage-server.py`, which runs [moto](https://github.com/getmoto/moto) (`pip install "moto[server]==5.2.7"`) with our buckets and holds each key to what it may do, as AWS would.
-- Docker, for the tools that open files (W3.4). `scripts/tools-image.sh --tests` makes their images, about 1 GB, and another 1 GB for the one that reads text (W4.1), once and again when `containers/` changes, and fetches the PDF/A validator that the tests ask (W9.5). `scripts/clamav.sh start` runs the virus scanner, which takes about 1 GB of memory; without it no file is let in (W3.3). To search Facts by meaning as well (W14.18), `scripts/meaning.sh model` makes the model once, which takes 2.3 GB from the internet and 10 GB of memory for some minutes; then `scripts/meaning.sh start` prints the socket for `MEANING_SOCKET`, and it takes 1 GB. Without it Facts are found by their words. On a machine that cannot run it, `scripts/scanner-stand-in.py /tmp/recordant-clamav/socket/clamd.sock` answers in its place and finds nothing but the test virus.
+- PostgreSQL 16 or newer, with a user of your own that is a superuser, on your machine only: the migrations make roles, the tests make one copy of the database per parallel test, and the demo data is written past row-level security. It also needs `max_locks_per_transaction = 256` in its settings: after a new migration the tests drop every table of several copies at once, which is more than the usual 64 has room for
+- For the upload tests and the browser flows, a stand-in for S3: `scripts/storage-server.py`, which runs [moto](https://github.com/getmoto/moto) (`pip install "moto[server]==5.2.7"`, in a virtual environment where the system's own Python refuses it, as on Debian and Ubuntu) with our buckets and holds each key to what it may do, as AWS would.
+- Docker, for the tools that open files (W3.4). `scripts/tools-image.sh --tests` makes their images, about 1 GB, and another 1 GB for the one that reads text (W4.1), once and again when `containers/` changes, and fetches the PDF/A validator that the tests ask (W9.5). `scripts/clamav.sh start` runs the virus scanner, which takes about 1 GB of memory, and `scripts/clamav.sh update` gets the signatures of today, once after the first start and again after a week: without a scanner, or with signatures older than 7 days, every file waits in the Inbox (W3.3). To search Facts by meaning as well (W14.18), `scripts/meaning.sh model` makes the model once, which takes 2.3 GB from the internet and 10 GB of memory for some minutes; then `scripts/meaning.sh start` prints the socket for `MEANING_SOCKET`, and it takes 1 GB. Without it Facts are found by their words. On a machine that cannot run it, `scripts/scanner-stand-in.py /tmp/recordant-clamav/socket/clamd.sock` answers in its place and finds nothing but the test virus.
 - For `scripts/check.sh`: `cargo install --locked cargo-deny cargo-audit cargo-llvm-cov`, `pip install semgrep==1.189.0 squawk-cli==2.75.0`, `psql`, and Python 3
 
 ## Run it
+
+Make the database once, with the user and password that `.env.example` has, and restart PostgreSQL after it for the setting:
+
+```bash
+sudo -u postgres psql -c "CREATE ROLE recordant LOGIN SUPERUSER PASSWORD 'recordant'" -c "CREATE DATABASE recordant OWNER recordant" -c "ALTER SYSTEM SET max_locks_per_transaction = 256"
+```
+
+Then the app:
 
 ```bash
 cp .env.example .env
@@ -111,7 +119,15 @@ The exports that companies make themselves (W9.6) are made in a queue of their o
 ./target/debug/recordant queue:work --queue=export
 ```
 
-With `MAIL_MAILER=log` the emails, links included, are written to that worker's log.
+With `MAIL_MAILER=log` the emails, links included, are written to the mail worker's log.
+
+To sign in the first time, make an account for our own staff. The mail worker's log then has the link to choose its password; after that, make a company on the staff console and invite its first admin, whose link is in the same log:
+
+```bash
+./target/debug/recordant staff:create ops@recordant.test "Maria Santos"
+```
+
+Or start with a company that has people and a Folder already: the demo data under [Test it](#test-it).
 
 The scheduler runs what happens every night, such as deleting Security log rows older than 2 years (W5.5), and every minute what tells people about a virus and us about files that wait (W3.3, `ALERTS_TO`). In production one cron entry starts it every minute, with the web server's environment; `schedule:list` shows what it runs:
 
@@ -137,7 +153,19 @@ When a company requires Google or Microsoft (W15.8) and its accounts there no lo
 ./target/debug/recordant company:allow-passwords 01JX... admin@example.com "Moved from Google to Microsoft"
 ```
 
-When a company asks for all its records (W7.3), export them on the worker, which has the keys of the originals bucket. It reads far more than the worker's own login may: for this one command, set `DATABASE_URL` to the `recordant_app` login (D-189). It needs the company's id, a folder that is empty or not there yet, the email address of the admin who asked, and why. It ends with an error, and names the files, if one is missing or is not the file that was accepted:
+When a company asks for all its records (W7.3), export them on the worker, which has the keys of the originals bucket. It reads far more than the worker's own login may: for this one command, set `DATABASE_URL` to the `recordant_app` login (D-189). It needs the company's id, a folder that is empty or not there yet, the email address of the admin who asked, and why. It ends with an error, and names the files, if one is missing or is not the file that was accepted.
+
+No page shows a company's id. With the web app's login:
+
+```bash
+psql "$DATABASE_URL" -c "SELECT id, name FROM console_companies()"
+```
+
+On a developer's machine, this gives a shell the worker's settings with the web app's database, for this command and the next:
+
+```bash
+set -a; . ./.env.worker; DATABASE_URL=postgres://recordant:recordant@127.0.0.1/recordant; set +a
+```
 
 ```bash
 ./target/debug/recordant company:export 01JX... /mnt/exports/reyes-law admin@example.com "Leaving on 31 January"
@@ -587,6 +615,24 @@ The Inbox check sends a signed PDF, told as intact, and the same one with a lett
 
 ```bash
 scripts/browser-flows.sh held-files
+```
+
+These have a flow too:
+
+| Flow | What it does |
+|---|---|
+| `duplicates` | The same file twice in a company (W3.8): the Inbox names the Document that has it to someone who can open it, and says nothing to anyone else |
+| `facts` | Facts (W14.12): the rent a lease says, the new one of its amendment, what it was on a day, and correcting, ending, taking back and erasing one |
+| `leaving` | A company that leaves (W7.3): the end of its contract, what its people read and can no longer change, undoing it, and the delete |
+| `merges` | Two Contacts, and two Projects, that are one (W14.13): merged, read on one page, and undone |
+| `preview` | What a file looks like on its Document's page (W3.6), turned by keyboard, and why a damaged one is not shown |
+| `processing` | The web server and the scan worker apart (W3.5): each is stopped while the other goes on |
+| `sign-in-accounts` | Signing in with Google or Microsoft (W15.8), and a company that requires it, without Google or Microsoft themselves |
+| `splitting` | A scan of 20 pages that holds five papers (W14.4), found, checked and split |
+| `uploads` | A file of 1 GB over a slow connection that is lost halfway (W3.2), and a photo of an iPhone |
+
+```bash
+scripts/browser-flows.sh duplicates facts leaving merges preview processing sign-in-accounts splitting uploads
 ```
 
 The Document types check (W2.3) adds a Staff colleague with `psql`, then has the demo admin open the Document types page from the sidebar, meet a name another type uses as an alias, add a type with aliases, add a text field and a choice, move a field and change a choice's options, retire a field, retire and restore the type, list what it usually says of a Contact or a Project (W14.13), and delete it once nothing uses it, with every change in the Activity log. The page is checked on a phone, and the colleague has no link and gets a 403. It needs the demo seed on a fresh database:

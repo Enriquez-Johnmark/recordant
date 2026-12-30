@@ -12,7 +12,7 @@ web
 
 - **Records and office staff** in paper-heavy Philippine organisations: law, accounting and construction firms, and others (D-117). They file scans and uploads at a desk every day, often beside the paper being scanned, and come back to find the official version of a record.
 - **Company admins**, who manage their company's people, roles and folders (D-137).
-- **Recordant staff**, our own people, who create, suspend and reactivate companies in the staff console and never see a company's documents (D-140).
+- **Recordant staff**, our own people, who create, suspend and reactivate companies in the staff console and see no company's documents (D-140), unless an admin of that company, or in an emergency a second one of us, lets one of them look for some hours, which is off until the contract allows it (W9.1, D-234).
 
 ## Product Purpose
 

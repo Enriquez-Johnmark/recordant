@@ -6,7 +6,7 @@ Upgrades are where working code breaks without anyone touching it. So every upgr
 
 1. **One thing at a time.** One framework release, one toolchain version, or one group of related packages per commit. Never mix an upgrade with a feature or a fix.
 2. **Read the release notes first.** Look for breaking changes, security fixes and changed defaults. Note anything that touches sign-in, sessions, the database, storage, queues or encryption.
-3. **Run everything:** `scripts/check.sh`, the browser check (`node tests/browser/inbox-flow.cjs`, see README), and `scripts/check-the-checks.sh` when a check tool changed.
+3. **Run everything:** `scripts/check.sh`, the browser flows (`scripts/browser-flows.sh`, see README), and `scripts/check-the-checks.sh` when a check tool changed.
 4. **The commit message says** what changed, from which version to which, and what the release notes said that matters to us.
 5. **If anything fails, the upgrade waits.** Do not loosen a check, lower a coverage floor or switch off a test to get an upgrade through.
 
@@ -18,7 +18,7 @@ Pinned exactly (`=0.3.0` in `Cargo.toml`, D-122, D-133), because a pre-1.0 frame
 2. Change the pin in `Cargo.toml`, then `cargo update -p laravel-rust --precise <version>`.
 3. Compare the framework's own guides that we rely on (`docs/testing.md`, authentication, sessions, Inertia, queues, migrations) with the previous version's. Our tests use its test tools (TESTING.md); a changed default there can hide a real change.
 4. Check the generated defaults we copied: `src/testing.rs` and the framework migrations (users, sessions, cache, queue). New framework columns must still pass `tests/schema.rs` (time zones, rights).
-5. Run `scripts/check.sh` and the browser check.
+5. Run `scripts/check.sh` and the browser flows.
 
 ## Rust toolchain
 

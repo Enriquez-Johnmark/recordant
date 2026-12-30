@@ -17,7 +17,13 @@ What we do from the day a contract ends until the certificate is sent (W7.3, D-0
 
 ## The export
 
-On the worker, with the web app's database login (see [README.md](../../README.md), "A company's records"). The admin named is the one who asked:
+On the worker, with the worker's settings but the web app's database login ([README.md](../../README.md#run-it) says why). On a server the app is `/opt/recordant/current/recordant`. First find the company's id, which no page shows, with the web app's login:
+
+```bash
+psql "$DATABASE_URL" -c "SELECT id, name FROM console_companies()"
+```
+
+The admin named is the one who asked:
 
 ```bash
 ./target/release/recordant company:export 01JX... /mnt/exports/reyes-law admin@example.com "Leaving on 31 January"
@@ -32,7 +38,7 @@ Hand it over, and ask the company to open it and say that it is complete, before
 Nothing deletes a company by itself. If nobody has done it 5 days after the 30, we get an email, which leaves 2 days.
 
 1. Check that the company has its export, and that no law, dispute or authority asks us to keep the records. If one does, stop and ask the owner.
-2. On the worker, with the web app's database login. The name is typed exactly as the console shows it:
+2. On the worker, with the same settings as the export. The name is typed exactly as the console shows it:
 
    ```bash
    ./target/release/recordant company:delete 01JX... "Reyes Law Office" /mnt/exports/reyes-law-certificate.txt
