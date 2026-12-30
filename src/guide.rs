@@ -93,6 +93,19 @@ pub const PARTS: &[Part] = &[
             "use-a-client-portal",
         ]
     ),
+    part!(
+        "records",
+        "Keeping and deleting records",
+        [
+            "activity-log",
+            "legal-hold",
+            "how-long-to-keep",
+            "dispose",
+            "delete-for-good",
+            "personal-data",
+            "export-everything",
+        ]
+    ),
 ];
 
 impl Page {

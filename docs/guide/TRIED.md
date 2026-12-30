@@ -8,6 +8,7 @@ Every page was done once in the running app, in Chrome on Linux, with a made-up 
 | Daily work, all seven | 2026-12-31 (Manila) | `f7fc1f6` |
 | Approval, dates and reports, all nine | 2026-12-31 (Manila) | `f7fc1f6` |
 | People outside your company, all eight | 2026-12-31 (Manila) | `f7fc1f6` |
+| Keeping and deleting records, all seven | 2026-12-31 (Manila) | `f7fc1f6` |
 
 What was not the real thing:
 
