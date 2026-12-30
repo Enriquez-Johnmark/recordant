@@ -143,11 +143,11 @@ function Work({ whose, connected }: { whose: Whose; connected: boolean }) {
     const finish = () => work('Making the PDF…', async () => {
         const at = new Date();
         const pdf = pdfOf(pages.map(({ jpeg, width, height }) => ({ jpeg: new Uint8Array(jpeg), width, height })));
-        // Asked for only now: a browser may show it as a question, and the
-        // scan does not wait for someone to answer it.
-        void navigator.storage?.persist?.().catch(() => false);
         await keepScan(whose, { name: fileNameOf(name, at), type: 'application/pdf', bytes: pdf.buffer, pages: pages.length, at: at.getTime() }, pages);
         setName('');
+        // Asked for only when it has to stay, and never waited for: Firefox
+        // makes it a question, which may stand there unanswered.
+        if (!connected) void navigator.storage?.persist?.().catch(() => false);
     });
     const take = (files: File[]) => work('Adding the file…', async () => {
         for (const file of files) await keepScan(whose, { name: file.name, type: file.type, bytes: await file.arrayBuffer(), pages: null, at: file.lastModified });

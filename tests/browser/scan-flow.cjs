@@ -66,8 +66,32 @@ function sql(query) { return execFileSync('psql', [db, '-At', '-c', query]).toSt
     const all = performance.getEntriesByType.bind(performance);
     performance.getEntriesByType = (type) => all(type).filter(({ name }) => !name.endsWith('.woff2'));
   });
+  // Firefox asks the person whether the site may keep things for good, and
+  // nobody answers.
+  await context.addInitScript(() => { if (navigator.storage) navigator.storage.persist = () => new Promise(() => {}); });
   const p = await context.newPage();
   await signIn(p, 'demo@acme.test');
+  let cut = false;
+  /**
+   * Take the connection away, or give it back. Where the browser then reads
+   * no files of its own either, as WebKit does here and no iPhone does, only
+   * the requests are stopped.
+   */
+  async function online(is) {
+    if (is && cut) {
+      cut = false;
+      await context.unroute('**/*');
+      await p.evaluate(() => window.dispatchEvent(new Event('online')));
+      return;
+    }
+    await context.setOffline(!is);
+    if (is || await p.evaluate(() => new File(['a'], 'a').text().then(() => true, () => false))) return;
+    console.log('without a connection this browser reads no files: only requests are stopped');
+    await context.setOffline(false);
+    cut = true;
+    await context.route('**/*', (route) => route.abort('internetdisconnected'));
+    await p.evaluate(() => window.dispatchEvent(new Event('offline')));
+  }
 
   await p.getByRole('link', { name: 'Scan with this phone' }).click();
   await p.waitForURL('**/scan');
@@ -89,7 +113,9 @@ function sql(query) { return execFileSync('psql', [db, '-At', '-c', query]).toSt
   const pages = p.getByRole('list', { name: 'Pages of this scan' }).getByRole('listitem');
   const photograph = async (files, count, how = 'Photograph the next page') => {
     await p.getByTestId(how).setInputFiles(files);
-    await p.waitForFunction((n) => document.querySelectorAll('ol[aria-label="Pages of this scan"] > li').length === n, count);
+    const alert = p.getByRole('alert');
+    await p.waitForFunction((n) => document.querySelector('[role=alert]') || document.querySelectorAll('ol[aria-label="Pages of this scan"] > li').length === n, count);
+    check(!await alert.isVisible(), `the photos are taken: ${await alert.isVisible() ? await alert.textContent() : 'nothing is said of them'}`);
     await p.getByRole('button', { name: how === 'Photograph a page' ? 'Photograph the next page' : how }).and(p.locator(':enabled')).waitFor();
   };
   await photograph(photos[0], 1, 'Photograph a page');
@@ -115,18 +141,11 @@ function sql(query) { return execFileSync('psql', [db, '-At', '-c', query]).toSt
   await p.getByRole('alert').getByText('batch.pdf is not a photo this phone can read.').waitFor();
   check(true, 'what is no photo is refused, with its name');
 
-  // Without a connection. The WebKit of these checks then reads no file
-  // either, which a phone does: it has its photo before.
-  const early = browser === 'webkit';
-  const loseConnection = async () => {
-    if (early) await photograph(photos[0], 1, 'Photograph a page');
-    await context.setOffline(true);
-    await p.getByText('No connection. Go on scanning').waitFor();
-    if (!early) await photograph(photos[0], 1, 'Photograph a page');
-  };
+  // Without a connection.
+  await online(false);
+  await p.getByText('No connection. Go on scanning').waitFor();
   if (browser === 'chromium') {
     // The others take it that whoever has no connection has no page either.
-    await context.setOffline(true);
     await p.reload();
     await p.getByText('No connection. Go on scanning').waitFor();
     check(await p.getByRole('banner').getByText('Dela Cruz Trading Corp.').isVisible(), 'the page opens without a connection, for the same person');
@@ -135,37 +154,39 @@ function sql(query) { return execFileSync('psql', [db, '-At', '-c', query]).toSt
     await p.getByRole('heading', { level: 1, name: 'Scan paper' }).waitFor();
     check(true, 'and any other page leads to it');
   }
-  await loseConnection();
+  await photograph(photos[0], 1, 'Photograph a page');
   await p.getByLabel('Name (optional)').fill('Permit');
   await p.getByRole('button', { name: 'Keep and send later · 1 page' }).click();
   await p.getByRole('heading', { name: 'Only on this phone' }).waitFor();
   await p.getByText('Permit.pdf').waitFor();
   await p.getByText('Waiting for the connection').waitFor();
   check(await p.getByText('This iPhone may delete them after 7 days.').isVisible(), 'an iPhone that may forget them is told of the home screen');
-  if (!early) {
-    await p.getByTestId('Send a PDF or file').setInputFiles(path.join(__dirname, '../files/splitting/batch.pdf'));
-    await p.getByText('batch.pdf').waitFor();
-    await noScroll(p, 'scans that wait');
-    await pictured(p, `${dir}/waiting.png`);
-    await p.getByRole('button', { name: 'Delete batch.pdf' }).click();
-    await p.getByText('Delete it from this phone? It was not sent.').waitFor();
-    await p.getByRole('button', { name: 'Delete', exact: true }).click();
-    await p.getByText('batch.pdf').waitFor({ state: 'detached' });
-  }
+  await p.getByTestId('Send a PDF or file').setInputFiles(path.join(__dirname, '../files/splitting/batch.pdf'));
+  await p.getByText('batch.pdf').waitFor();
+  await noScroll(p, 'scans that wait');
+  await pictured(p, `${dir}/waiting.png`);
+  await p.getByRole('button', { name: 'Delete batch.pdf' }).click();
+  await p.getByText('Delete it from this phone? It was not sent.').waitFor();
+  await p.getByRole('button', { name: 'Delete', exact: true }).click();
+  await p.getByText('batch.pdf').waitFor({ state: 'detached' });
   check(sql('SELECT count(*) FROM uploads') === '1', 'nothing was sent meanwhile');
 
-  await context.setOffline(false);
+  await online(true);
+  // The one before may still stand under Sent.
+  await p.getByText('Only on this phone').waitFor({ state: 'detached' });
   await p.getByRole('heading', { name: 'Sent' }).waitFor();
   check(await p.getByText('Permit.pdf').isVisible() && await p.getByText('Only on this phone').count() === 0, 'it goes by itself once there is a connection');
   check(sql("SELECT count(*) FROM uploads WHERE filename = 'Permit.pdf'") === '1', 'once');
 
   // Closed before there was one: the next page of Recordant sends it.
-  await loseConnection();
+  await online(false);
+  await p.getByText('No connection. Go on scanning').waitFor();
+  await photograph(photos[0], 1, 'Photograph a page');
   await p.getByLabel('Name (optional)').fill('Waybill');
   await p.getByRole('button', { name: 'Keep and send later · 1 page' }).click();
   await p.getByText('Waybill.pdf').waitFor();
   await p.goto('about:blank');
-  await context.setOffline(false);
+  await online(true);
   await p.goto(`${base}/folders`);
   await p.getByRole('region', { name: 'Uploads' }).getByText('1 file sent').waitFor();
   check(sql("SELECT count(*) FROM uploads WHERE filename = 'Waybill.pdf'") === '1', 'Recordant sends it from any page');
