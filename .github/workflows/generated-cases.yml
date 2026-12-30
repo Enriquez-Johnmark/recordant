@@ -43,7 +43,7 @@ jobs:
   rules:
     name: Rules against new cases
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 75
     services:
       postgres:
         image: postgres:16
@@ -79,6 +79,26 @@ jobs:
       # The run's number is the seed: a failure names it, to run it again.
       - name: Rules against new cases
         run: CASES_SEED="$GITHUB_RUN_NUMBER" CASES_TIMES=30 cargo test --locked --test properties
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Start S3-compatible storage and create the buckets
+        run: |
+          python -m pip install --quiet "moto[server]==5.2.7"
+          python scripts/storage-server.py > "$RUNNER_TEMP/storage.log" 2>&1 &
+          for i in $(seq 1 30); do
+            python -c "import socket; socket.create_connection(('127.0.0.1', 9000), 1)" 2>/dev/null && break
+            sleep 1
+          done
+          grep -q "Storage is ready" "$RUNNER_TEMP/storage.log" || { cat "$RUNNER_TEMP/storage.log"; exit 1; }
+
+      - name: Every route against forms with something wrong in them
+        env:
+          REQUIRE_STORAGE: "1"
+          CASES_TIMES: "4"
+        run: CASES_SEED="$GITHUB_RUN_NUMBER" cargo test --locked --test isolation whatever_a_route
 
   fuzz:
     name: Fuzzing

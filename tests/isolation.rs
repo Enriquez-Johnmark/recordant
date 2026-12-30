@@ -16,8 +16,10 @@
 
 mod support;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 use std::pin::Pin;
+use std::sync::Mutex;
 
 use app::abilities::Ability;
 use app::access::Level;
@@ -28,6 +30,7 @@ use app::testing::fixtures;
 use app::testing::look_alike::{self, Pair, Side};
 use laravel::db;
 use laravel::http::client::Attachment;
+use laravel::http::{Next, Request, Response, middleware};
 use laravel::queue;
 use laravel::str::{self, Ulid};
 use laravel::testing::prelude::*;
@@ -4352,4 +4355,488 @@ async fn each_level_reaches_what_it_allows_and_no_more(app: Application) -> lara
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     Ok(())
+}
+
+/// Routes that are not sent junk, and why.
+const NOT_SENT_JUNK: &[(&str, &str)] = &[
+    (
+        "/connections/{connection}/webhook/test",
+        "it would write to the address typed, outside this machine",
+    ),
+    ("/_workflow/resume", "the framework's own, and we have none"),
+];
+
+/// What the code says a form or an address may hold: the fields of each
+/// struct and the choices of each enum, by the file they are in and their
+/// name.
+struct Fields {
+    structs: BTreeMap<(String, String), Vec<(String, String)>>,
+    choices: BTreeMap<(String, String), Vec<String>>,
+}
+
+impl Fields {
+    fn read() -> Self {
+        let mut fields = Self {
+            structs: BTreeMap::new(),
+            choices: BTreeMap::new(),
+        };
+        let mut folders = vec![PathBuf::from("src")];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).expect("a folder") {
+                let path = entry.expect("an entry").path();
+                if path.is_dir() {
+                    folders.push(path);
+                } else {
+                    let source = std::fs::read_to_string(&path).expect("a source file");
+                    fields.add(&path.display().to_string(), &source);
+                }
+            }
+        }
+        fields
+    }
+
+    fn add(&mut self, file: &str, source: &str) {
+        let mut open: Option<(String, String)> = None;
+        for line in source.lines() {
+            let plain = line.trim().trim_start_matches("pub ");
+            let (first, rest) = plain.split_once(' ').unwrap_or((plain, ""));
+            let name = rest.split([' ', '<', '(', ';']).next().unwrap_or_default();
+            let here = (file.to_owned(), name.to_owned());
+            if line.starts_with('}') {
+                open = None;
+            } else if !line.starts_with(' ') && line.ends_with('{') && first == "struct" {
+                self.structs.insert(here.clone(), Vec::new());
+                open = Some(here);
+            } else if !line.starts_with(' ') && line.ends_with('{') && first == "enum" {
+                self.choices.insert(here.clone(), Vec::new());
+                open = Some(here);
+            } else if let Some(open) = &open
+                && let Some(plain) = plain.strip_suffix(',')
+            {
+                if let Some((name, kind)) = plain.split_once(": ")
+                    && let Some(of) = self.structs.get_mut(open)
+                {
+                    of.push((name.to_owned(), kind.to_owned()));
+                } else if let Some(of) = self.choices.get_mut(open)
+                    && plain.bytes().all(|b| b.is_ascii_alphanumeric())
+                {
+                    of.push(str::snake(plain));
+                }
+            }
+        }
+    }
+
+    /// The one that `name` means in `file`: its own, or one of a module it
+    /// takes things from.
+    fn find<'a, T>(
+        of: &'a BTreeMap<(String, String), T>,
+        file: &str,
+        name: &str,
+    ) -> Option<(&'a (String, String), &'a T)> {
+        let (module, name) = name.rsplit_once("::").unwrap_or(("", name));
+        let named = || of.iter().filter(|((_, one), _)| one == name);
+        let own = named().find(|((from, _), _)| from == file);
+        own.filter(|_| module.is_empty()).or_else(|| {
+            let source = std::fs::read_to_string(file).expect("a source file");
+            named().find(|((from, _), _)| {
+                let from = from.trim_start_matches("src/").trim_end_matches(".rs");
+                let from = from.trim_end_matches("/mod").replace('/', "::");
+                if module.is_empty() {
+                    source.contains(&format!("crate::{from}::"))
+                } else {
+                    from.ends_with(module)
+                }
+            })
+        })
+    }
+
+    /// What the handler at `path` takes: each field, its kind and its file.
+    fn of_handler(&self, path: &str) -> Vec<Field> {
+        let mut parts: Vec<&str> = path.split("::").skip(1).collect();
+        let Some(function) = parts.pop() else {
+            return Vec::new();
+        };
+        let file = format!("src/{}.rs", parts.join("/"));
+        let Ok(source) = std::fs::read_to_string(&file) else {
+            return Vec::new();
+        };
+        let begins = format!("pub async fn {function}(");
+        let Some((_, after)) = source.split_once(&begins) else {
+            return Vec::new();
+        };
+        let taken = after.split(") -> ").next().unwrap_or_default();
+        let mut all = Vec::new();
+        for around in ["Query<", "Valid<", "ValidRequest<"] {
+            for name in taken.split(around).skip(1) {
+                let name = name.split('>').next().unwrap_or_default();
+                self.fields_of(&file, name, &mut all);
+            }
+        }
+        all
+    }
+
+    /// With those of the structs in it, which may be sent beside the rest.
+    fn fields_of(&self, file: &str, name: &str, all: &mut Vec<Field>) {
+        if let Some(((from, _), fields)) = Self::find(&self.structs, file, name) {
+            for (name, kind) in fields {
+                all.push(Field {
+                    name: name.clone(),
+                    kind: kind.clone(),
+                    file: from.clone(),
+                });
+                if !kind.contains('<') {
+                    self.fields_of(from, kind, all);
+                }
+            }
+        }
+    }
+}
+
+struct Field {
+    name: String,
+    kind: String,
+    file: String,
+}
+
+/// What `spoiled` does to the next request, set by the test below.
+static SPOIL: Mutex<Option<Spoil>> = Mutex::new(None);
+
+struct Spoil {
+    dice: Dice,
+    fields: Fields,
+    ids: Vec<Ulid>,
+    /// What the route takes.
+    takes: Vec<Field>,
+    /// How many fields of each request.
+    how_many: usize,
+}
+
+/// Puts something else in a few fields of what is sent, whatever sends it, so
+/// that a form the sweep above knows to be right is right in all the rest.
+#[middleware]
+async fn spoiled(mut request: Request, next: Next) -> Response {
+    request.transform_input(|input| {
+        let mut spoil = SPOIL.lock().expect("no panic while it was held");
+        let Some(spoil) = spoil.as_mut() else { return };
+        for _ in 0..spoil.how_many.min(spoil.takes.len()) {
+            let field = &spoil.takes[spoil.dice.below(spoil.takes.len())];
+            if spoil.dice.below(6) == 0 {
+                input.remove(&field.name);
+            } else {
+                let other = junk(&mut spoil.dice, &spoil.fields, &spoil.ids, field);
+                input.insert(field.name.clone(), other);
+            }
+        }
+    });
+    next.run(request).await
+}
+
+fn with_spoiled_forms() -> Application {
+    app::testing::configure()
+        .with_envs([("SUPPORT_ACCESS", "true")])
+        .with_middleware(|middleware, _| {
+            middleware.prepend(spoiled);
+        })
+        .create()
+}
+
+/// A number that follows from the one before it: the same junk every time,
+/// unless `CASES_SEED` says otherwise (`support::cases`).
+struct Dice(u64);
+
+impl Dice {
+    fn below(&mut self, most: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        usize::try_from(self.0 % most as u64).expect("small")
+    }
+}
+
+/// What someone may write in a field of text, of a date or of an amount.
+const WRITTEN: [&str; 27] = [
+    "",
+    " ",
+    "x",
+    "Taken over",
+    "a\0b",
+    "\u{202e}\u{a0}'\"\\",
+    "%_:*&!()<->",
+    "{{contact.name}}",
+    "2026-12-31",
+    "2026-02-30",
+    "9999-12-31",
+    "-009999-01-01",
+    "+262142-12-31",
+    "1900-01-01",
+    "1e400",
+    "NaN",
+    "-1",
+    "0.001",
+    "99999999999999.99",
+    "PHP",
+    "123-456-789-000",
+    "ana@acme.test",
+    "https://books.example.com/",
+    "1-2",
+    "1",
+    "4294967296",
+    "application/pdf",
+];
+
+const NUMBERS: [i64; 9] = [0, 1, 2, 30, 90, -1, 2_147_483_648, i64::MAX, i64::MIN];
+
+/// What someone may send as `field`: most of the time something of its kind,
+/// and otherwise anything at all.
+fn junk(dice: &mut Dice, fields: &Fields, ids: &[Ulid], field: &Field) -> serde_json::Value {
+    if dice.below(4) > 0 {
+        return of_kind(dice, fields, ids, (&field.file, &field.kind), 0);
+    }
+    let long = ["ñ".repeat(300), "9".repeat(400), "a ".repeat(20_000)];
+    match dice.below(8) {
+        0 => serde_json::Value::Null,
+        1 => json!(dice.below(2) == 0),
+        2 => json!(NUMBERS[dice.below(NUMBERS.len())]),
+        3 => json!(ids[dice.below(ids.len())]),
+        4 => json!([WRITTEN[dice.below(WRITTEN.len())], 7, null]),
+        5 => json!({ "0": "x", "name": ids[0] }),
+        6 => json!(long[dice.below(long.len())]),
+        _ => json!(WRITTEN[dice.below(WRITTEN.len())]),
+    }
+}
+
+fn of_kind(
+    dice: &mut Dice,
+    fields: &Fields,
+    ids: &[Ulid],
+    (file, kind): (&str, &str),
+    deep: usize,
+) -> serde_json::Value {
+    if let Some((around, inside)) = kind.split_once('<') {
+        let inside = inside.strip_suffix('>').unwrap_or(inside);
+        let mut one = || of_kind(dice, fields, ids, (file, inside), deep);
+        return match around {
+            "Vec" | "BTreeSet" => json!([one(), one()]),
+            "BTreeMap" | "HashMap" => {
+                let (key, value) = (dice.below(ids.len()), dice.below(WRITTEN.len()));
+                json!({ ids[key].to_string(): WRITTEN[value] })
+            }
+            _ => one(),
+        };
+    }
+    if let Some((_, choices)) = Fields::find(&fields.choices, file, kind)
+        && !choices.is_empty()
+    {
+        return json!(choices[dice.below(choices.len())]);
+    }
+    if deep < 3
+        && let Some(((from, _), inside)) = Fields::find(&fields.structs, file, kind)
+    {
+        let inside = inside.iter().map(|(name, kind)| {
+            let value = of_kind(dice, fields, ids, (from, kind), deep + 1);
+            (name.clone(), value)
+        });
+        return serde_json::Value::Object(inside.collect());
+    }
+    match kind {
+        "bool" => json!(dice.below(2) == 0),
+        "Ulid" => json!(ids[dice.below(ids.len())]),
+        "i16" | "i32" | "i64" | "u16" | "u32" | "u64" | "usize" => {
+            json!(NUMBERS[dice.below(NUMBERS.len())])
+        }
+        // An id that is read by hand.
+        _ if dice.below(4) == 0 => json!(ids[dice.below(ids.len())]),
+        _ => json!(WRITTEN[dice.below(WRITTEN.len())]),
+    }
+}
+
+/// Q4: whatever is sent to any route, it answers: a page, a refusal or what
+/// is wrong with it, and never an error of ours. Each form is first sent as
+/// it should be, and then with a few of its fields spoiled, other ones each
+/// time. What a route does not find at all needs no more than one look.
+#[laravel::test(app = with_spoiled_forms)]
+async fn whatever_a_route_is_sent_it_answers(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let _queue = queue::fake();
+    let _mail = laravel::mail::fake();
+    let pair = look_alike::create().await?;
+    with_a_page_each().await?;
+    let (a_ids, foreign) = invite_in_both(&pair).await?;
+    let sam = User::with_email("sam@recordant.test").await?.expect("Sam");
+    let set = |name: &str, otherwise: u64| {
+        std::env::var(name).map_or(otherwise, |text| text.parse().expect("a number"))
+    };
+    let seed = set("CASES_SEED", 20_261_230);
+    let times = usize::try_from(set("CASES_TIMES", 1)).expect("small");
+    let fields = Fields::read();
+    let handlers: BTreeMap<_, _> = (app.routes().iter())
+        .flat_map(|route| {
+            let methods = route.methods.iter();
+            methods.map(|method| ((method.clone(), route.uri.clone()), route.handler.clone()))
+        })
+        .collect();
+    let handler = |method: &str, route: &str| {
+        let which = (method.to_owned(), route.to_owned());
+        handlers.get(&which).cloned().unwrap_or_default()
+    };
+    let mut ids = a_ids.clone();
+    ids.push(foreign[0]);
+    *SPOIL.lock().expect("nobody has it") = Some(Spoil {
+        dice: Dice(seed),
+        fields,
+        ids,
+        takes: Vec::new(),
+        how_many: 0,
+    });
+    let spoil = |how_many: usize| {
+        let mut spoil = SPOIL.lock().expect("no panic while it was held");
+        spoil.as_mut().expect("just put there").how_many = how_many;
+    };
+
+    // What takes something away comes last, so that there is something for
+    // the others.
+    let takes_away = |(method, route, ..): &&(&str, &str, Sweep, Option<Ability>)| {
+        *method == "DELETE"
+            || [
+                "trash",
+                "delete",
+                "erase",
+                "dispos",
+                "deactivate",
+                "leave",
+                "switch",
+                "suspend",
+                "end-contract",
+                "rename",
+                "logout",
+            ]
+            .iter()
+            .any(|word| route.contains(word))
+    };
+    let mut routes: Vec<_> = ROUTES.iter().collect();
+    routes.sort_by_key(takes_away);
+    let mut broken = BTreeSet::new();
+    let (mut asked, mut there, mut forms) = (0, 0, 0);
+    // Which ids were there for each kind of parameter.
+    let mut right: BTreeMap<String, Vec<Ulid>> = BTreeMap::new();
+    for (methods, route, sweep, _) in &routes {
+        if NOT_SENT_JUNK.iter().any(|(not, _)| not == route) {
+            continue;
+        }
+        let person = if route.starts_with("/console") {
+            &sam
+        } else {
+            &pair.both
+        };
+        for method in methods.split('|') {
+            let takes = {
+                let mut spoil = SPOIL.lock().expect("no panic while it was held");
+                let spoil = spoil.as_mut().expect("just put there");
+                spoil.takes = spoil.fields.of_handler(&handler(method, route));
+                spoil.takes.len()
+            };
+            forms += usize::from(takes > 0);
+            let first = route
+                .split_once('{')
+                .and_then(|(_, rest)| rest.split_once('}'));
+            let (first, rest) = first.unwrap_or_default();
+            let known = right.get(first).cloned().unwrap_or_default();
+            let mut uris: Vec<(Option<Ulid>, String)> = if first == "company" {
+                vec![(None, with_id(route, pair.a.company))]
+            } else if first == "member" || first.is_empty() {
+                let uris = filled(route, &a_ids, &pair.a).await?;
+                uris.into_iter().take(1).map(|uri| (None, uri)).collect()
+            } else if rest
+                .replace("{number}", "")
+                .replace("{page}", "")
+                .contains('{')
+            {
+                // One thing of another: each that it may be, of a few.
+                let of = |id: &Ulid| route.replacen(&format!("{{{first}}}"), &id.to_string(), 1);
+                let of: Vec<String> = known.iter().take(4).map(of).collect();
+                let all = of
+                    .iter()
+                    .flat_map(|route| a_ids.iter().map(|id| with_id(route, *id)));
+                all.map(|uri| (None, uri)).collect()
+            } else {
+                let mut ids = known.clone();
+                ids.extend(a_ids.iter().filter(|id| !known.contains(id)));
+                ids.into_iter()
+                    .map(|id| (Some(id), with_id(route, id)))
+                    .collect()
+            };
+            if route.contains('{') {
+                let odd = with_id(route, foreign[0]).replace("/1", "/99999999999");
+                uris.push((None, odd));
+            }
+            let mut found = 0;
+            // Once as it should be, and then more often the more it takes.
+            let rounds = 1 + takes * 3 * times;
+            'uris: for (id, uri) in uris {
+                for round in 0..rounds {
+                    spoil(if round == 0 { 0 } else { 1 + round % 2 });
+                    app.travel(61.seconds());
+                    asked += 1;
+                    let answer = if matches!(sweep, Sweep::NoCompanyData(_)) {
+                        sent(&app, person, pair.a.company, (method, &uri)).await
+                    } else {
+                        call_as(&app, person, pair.a.company, method, route, &uri).await
+                    };
+                    // One that says to try again later (503) is an answer.
+                    if answer.status() == 500 {
+                        let said: String = answer.text().chars().take(400).collect();
+                        broken.insert(format!("{method} {route}: {said}"));
+                        break 'uris;
+                    }
+                    if answer.status() == 404 {
+                        if round == 0 {
+                            continue 'uris;
+                        }
+                        // It was taken away.
+                        break;
+                    }
+                }
+                if let Some(id) = id
+                    && !known.contains(&id)
+                {
+                    right.entry(first.to_owned()).or_default().push(id);
+                }
+                found += 1;
+                if found > usize::from(times > 1) {
+                    break;
+                }
+            }
+            there += usize::from(found > 0);
+        }
+    }
+    println!(
+        "{asked} requests; {there} of {} routes were there, {forms} take something",
+        routes.len()
+    );
+    assert!(broken.is_empty(), "seed {seed}: {broken:#?}");
+    assert!(there * 4 > routes.len() * 3, "only {there} were there");
+    Ok(())
+}
+
+/// A request without a form, which `spoiled` then gives one, to a route that
+/// `call_as` does not know.
+async fn sent(
+    app: &Application,
+    person: &User,
+    company: Ulid,
+    (method, uri): (&str, &str),
+) -> TestResponse {
+    let session = json!({
+        "company_id": company.to_string(),
+        "reentry.confirmed_at": laravel::now().timestamp().as_second(),
+    });
+    let request = match method {
+        "GET" => app.get(uri),
+        "POST" => app.post(uri).json(json!({ "name": "Taken over" })),
+        "DELETE" => app.delete(uri),
+        _ => panic!("{method} {uri}: how is it asked?"),
+    };
+    boxed(request, person, session).await
 }
