@@ -6,12 +6,17 @@
 # With --tests also the validator of PDF/A that the tests ask about our
 # searchable copies (W9.5, D-213), which no server needs.
 #
+# With --anew everything is made again, with the packages Debian has today
+# (Q6, D-258): what was made once and kept gets none of its fixes. The images
+# there are stay in use until the new ones are done.
+#
 # TOOLS_ENGINE says which program makes it: docker (the default), or podman.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 engine="${TOOLS_ENGINE:-docker}"
 through=()
+if [ "${1:-}" = --anew ]; then through+=(--no-cache); fi
 # Behind a proxy, only the build itself goes through it.
 for name in http_proxy https_proxy; do
   if [ -n "${!name:-}" ]; then through+=(--network host --build-arg "$name=${!name}"); fi

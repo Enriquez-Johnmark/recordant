@@ -1,5 +1,6 @@
 # The images of the file tools and of the reader of text (W3.4, W4.1), made
-# from this release. What did not change is not made again.
+# from this release: at each release and every week, with what Debian has fixed
+# by then (Q6, D-258). When one cannot be made, those there are stay.
 [Unit]
 Description=Recordant: the images of the file tools
 
@@ -7,6 +8,6 @@ Description=Recordant: the images of the file tools
 Type=oneshot
 WorkingDirectory=/opt/recordant/current
 Environment=TOOLS_ENGINE=podman
-ExecStart=/opt/recordant/current/scripts/tools-image.sh
+ExecStart=/opt/recordant/current/scripts/tools-image.sh --anew
 ExecStartPost=/usr/bin/podman image prune --force
 TimeoutStartSec=30min

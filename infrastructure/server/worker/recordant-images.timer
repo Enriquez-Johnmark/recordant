@@ -1,0 +1,10 @@
+[Unit]
+Description=Recordant: the images of the file tools, made anew
+
+[Timer]
+OnCalendar=Sun 19:23:00 UTC
+RandomizedDelaySec=20min
+Persistent=yes
+
+[Install]
+WantedBy=timers.target
