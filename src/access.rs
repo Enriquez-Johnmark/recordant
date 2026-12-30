@@ -38,6 +38,7 @@ use crate::document_list::{Filter, Listed, Order, Recorded, Wanted};
 use crate::links::To;
 use crate::notifications::{self, Notification, Which};
 use crate::quarantine::Held;
+use crate::relations::Relation;
 use crate::reminders::Due;
 use crate::security::{self, Event, Reason};
 use crate::sensitivity::Sensitivity;
@@ -230,13 +231,7 @@ impl Gate {
         tx: &mut Transaction<'_>,
         document: Ulid,
     ) -> laravel::Result<Option<Ulid>> {
-        db::query!(
-            tx,
-            "SELECT document_type_id FROM documents
-             WHERE id = {document} AND folder_id IS NOT NULL AND trashed_at IS NULL"
-        )
-        .scalar()
-        .await
+        type_of(tx, document).await
     }
 
     /// The Documents related to `document` that the person can open, by what
@@ -881,6 +876,13 @@ pub(crate) struct RelatedRow {
     pub type_name: String,
     pub reference: Option<String>,
     pub document_date: Option<Date>,
+}
+
+impl RelatedRow {
+    /// The Document asked about amends this one.
+    pub(crate) fn is_amended(&self) -> bool {
+        self.from_here && self.kind == Relation::Amends.name()
+    }
 }
 
 /// A Document to choose, as [`Gate::to_relate`] gives it.
@@ -2507,6 +2509,64 @@ pub(crate) async fn to_approve(
             steps: row.steps,
         })
         .collect())
+}
+
+/// A Document with Facts that AI proposed, for someone who can record them
+/// (W14.15, D-263).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, db::FromRow)]
+pub struct ToCheck {
+    pub document: Ulid,
+    pub title: String,
+    pub type_name: String,
+    /// How many.
+    pub facts: i64,
+}
+
+/// The Documents `user` can record Facts on where some are proposed, up to
+/// `most`, the ones that wait longest first.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn facts_to_check(
+    tx: &mut Transaction<'_>,
+    user: i64,
+    most: i64,
+) -> laravel::Result<Vec<ToCheck>> {
+    let needs = Level::Contribute.rank();
+    db::query!(
+        tx,
+        "WITH a AS MATERIALIZED (SELECT folder_id FROM folder_access({user}) WHERE level_rank >= {needs})
+         SELECT d.id AS document, d.title, t.name AS type_name, count(*) AS facts
+         FROM proposals_to_check p
+         JOIN documents d ON d.company_id = p.company_id AND d.id = p.document_id AND d.trashed_at IS NULL
+         JOIN a ON a.folder_id = d.folder_id
+         JOIN document_types t ON t.company_id = d.company_id AND t.id = d.document_type_id
+         GROUP BY d.id, d.title, t.name
+         ORDER BY min(p.proposed_at), d.id
+         LIMIT {most}"
+    )
+    .select_as::<ToCheck>()
+    .await
+}
+
+/// The Document type of the filed Document `document`, for what is done in
+/// nobody's sight: what a person is told of it goes through [`Gate::type_of`].
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn type_of(
+    tx: &mut Transaction<'_>,
+    document: Ulid,
+) -> laravel::Result<Option<Ulid>> {
+    db::query!(
+        tx,
+        "SELECT document_type_id FROM documents
+         WHERE id = {document} AND folder_id IS NOT NULL AND trashed_at IS NULL"
+    )
+    .scalar()
+    .await
 }
 
 /// The path of `folder` as the person of `seen` sees it; empty when they

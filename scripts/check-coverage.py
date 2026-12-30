@@ -130,6 +130,7 @@ CRITICAL = {
     "src/ai.rs": 95.0,
     "src/ai/api.rs": 95.0,
     "src/ai/on_page.rs": 95.0,
+    "src/fact_proposals.rs": 95.0,
     "src/proposals.rs": 95.0,
     "src/http/handlers/ai.rs": 95.0,
     "src/scan_mail.rs": 95.0,

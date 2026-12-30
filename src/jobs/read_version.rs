@@ -10,6 +10,7 @@ use laravel::config::Section;
 use laravel::queue::{Queueable, job};
 use laravel::str::Ulid;
 
+use crate::fact_proposals;
 use crate::jobs::LookAtPages;
 use crate::reading::{self, Turn};
 use crate::storage::Storage;
@@ -59,6 +60,10 @@ impl ReadVersion {
             // For codes and line items (W14.5): it knows whether there is
             // something to look at.
             Turn::Over => {
+                // Facts may wait for it (W14.14).
+                if let Err(error) = fact_proposals::text_is_there(of.0, of.1).await {
+                    laravel::report(error);
+                }
                 let look = LookAtPages {
                     company_id: self.company_id,
                     version_id: self.version_id,

@@ -1387,6 +1387,18 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     (
         "POST",
+        "/documents/{document}/read-facts",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
+        "/documents/{document}/proposed-facts/{proposal}/refuse",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
         "/documents/{document}/facts/{fact}",
         Sweep::ForeignIds,
         Some(Ability::Use),
@@ -2522,6 +2534,8 @@ async fn call_as(
             | "/inbox/{document}/take-out"
             | "/inbox/{document}/put-back"
             | "/inbox/{document}/read-details"
+            | "/documents/{document}/read-facts"
+            | "/documents/{document}/proposed-facts/{proposal}/refuse"
             | "/documents/{document}/versions/{number}/searchable-copy"
             | "/documents/{document}/versions/{number}/evidence-pack",
         ) => boxed(app.post(uri), person, session).await,
@@ -2969,6 +2983,7 @@ fn let_a_minute_pass(app: &Application, method: &str, route: &str) {
     if route == "/companies/{company}/switch/passkey/options"
         || (method == "POST" && route.ends_with("/unlocked-copy"))
         || route.ends_with("/read-details")
+        || route.ends_with("/read-facts")
     {
         app.travel(61.seconds());
     }
@@ -3170,6 +3185,12 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
             MAIL_SENDER + 1,
             fixtures::held_mail(company, "new@reyes.test").await?,
         );
+        // What AI proposes from its Lease contract (W14.15).
+        let lease = side.versions[side.versions.len() - 2];
+        side_ids.insert(
+            MAIL_SENDER + 2,
+            fixtures::proposal(company, lease, "Lessee", "R. Ang").await?,
+        );
         ids.push(side_ids);
     }
     let b = ids.pop().expect("B's ids");
@@ -3366,6 +3387,7 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'projects', (SELECT json_agg(p ORDER BY p.id) FROM projects p WHERE p.company_id = {company}),
             'copies', json_build_array(
                 (SELECT json_agg(r ORDER BY r.version_id, r.feature) FROM ai_readings r WHERE r.company_id = {company}),
+                (SELECT json_agg(p ORDER BY p.id) FROM fact_proposals p WHERE p.company_id = {company}),
                 (SELECT json_agg(p ORDER BY p.id) FROM scan_parts p WHERE p.company_id = {company}),
                 (SELECT json_agg(c ORDER BY c.version_id) FROM searchable_copies c WHERE c.company_id = {company}),
                 (SELECT json_agg(p ORDER BY p.version_id) FROM previews p WHERE p.company_id = {company})),
@@ -3892,6 +3914,16 @@ const LEVELS: &[(&str, &str, Level)] = &[
     ("POST", "/documents/{document}/facts", Level::Contribute),
     (
         "POST",
+        "/documents/{document}/read-facts",
+        Level::Contribute,
+    ),
+    (
+        "POST",
+        "/documents/{document}/proposed-facts/{proposal}/refuse",
+        Level::Contribute,
+    ),
+    (
+        "POST",
         "/documents/{document}/facts/{fact}",
         Level::Contribute,
     ),
@@ -4105,6 +4137,7 @@ fn is_in_a_folder(route: &str) -> bool {
         "{version}",
         "{relation}",
         "{fact}",
+        "{proposal}",
         "{comment}",
         "{share_link}",
     ]
@@ -4143,6 +4176,7 @@ struct Vault {
     relation: Ulid,
     link: Ulid,
     fact: Ulid,
+    proposal: Ulid,
     comment: Ulid,
     draft: Ulid,
     trashed_document: Ulid,
@@ -4165,6 +4199,7 @@ impl Vault {
             .replace("{relation}", &self.relation.to_string())
             .replace("{link}", &self.link.to_string())
             .replace("{fact}", &self.fact.to_string())
+            .replace("{proposal}", &self.proposal.to_string())
             .replace("{comment}", &self.comment.to_string())
             .replace("{document}", &document.to_string())
             .replace("{version}", &version.to_string())
@@ -4221,6 +4256,11 @@ async fn vault(pair: &Pair, name: &str) -> laravel::Result<Vault> {
     let [link, _] = linked(company, document, jose).await?;
     let contact = fixtures::contact(company, "Ana Cruz", None, jose).await?;
     let fact = fixtures::fact(company, document, contact, "Clerk", jose).await?;
+    // AI is on, and proposes one more.
+    db::query!("UPDATE companies SET ai = true WHERE id = {company}")
+        .update()
+        .await?;
+    let proposal = fixtures::proposal(company, official, "Position", "Head clerk").await?;
     // Of someone whose own level is asked, as one's own could be deleted.
     let comment = fixtures::comment(company, document, "Pay in cash?", jose).await?;
     fixtures::sharing(company, "contribute").await?;
@@ -4232,6 +4272,7 @@ async fn vault(pair: &Pair, name: &str) -> laravel::Result<Vault> {
         relation,
         link,
         fact,
+        proposal,
         comment,
         draft,
         trashed_document,

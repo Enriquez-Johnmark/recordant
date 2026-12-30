@@ -42,7 +42,7 @@ use crate::reading;
 use crate::reentry::Reentered;
 use crate::trash::Category;
 use crate::usual_facts::{self, Usual};
-use crate::{abilities, exports, merges, tenancy};
+use crate::{abilities, exports, fact_proposals, merges, tenancy};
 
 /// The most Facts one page shows.
 pub const MOST: usize = 1000;
@@ -60,7 +60,7 @@ pub const ONE_AT_A_TIME: &str =
 pub const FROM_WHICH_DAY: &str = "Say from which day the new value is true.";
 
 /// What a Fact says: exactly one of these.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Value {
     Text {
@@ -194,7 +194,7 @@ fn in_words(day: Date) -> String {
 }
 
 /// What is said of a Contact or a Project, and of which days.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Said {
     pub name: String,
     #[serde(flatten)]
@@ -215,7 +215,7 @@ impl Said {
     }
 
     /// Whether some day is in both.
-    fn overlaps(&self, other: &Self) -> bool {
+    pub(crate) fn overlaps(&self, other: &Self) -> bool {
         let before = |until: Option<Date>, from: Option<Date>| {
             until.zip(from).is_some_and(|(until, from)| until < from)
         };
@@ -538,6 +538,11 @@ pub struct Typed {
     /// Only once the person was told what it says already.
     #[serde(default)]
     pub earlier: Option<Earlier>,
+    /// The one of what AI proposes that this is, whatever the person changed
+    /// in it (W14.15, D-263).
+    #[serde(default)]
+    #[validate(max_length(26))]
+    pub proposal: Option<String>,
 }
 
 impl Typed {
@@ -625,7 +630,7 @@ impl Typed {
 }
 
 /// One way to write each number: 120.5 for 0120.50.
-fn plain(number: &str) -> String {
+pub(crate) fn plain(number: &str) -> String {
     let (sign, digits) = number
         .strip_prefix('-')
         .map_or(("", number), |digits| ("-", digits));
@@ -695,6 +700,8 @@ struct Doing {
     company: Ulid,
     actor: i64,
     about: (To, Ulid),
+    /// AI proposed what they record (W14.15).
+    proposed: bool,
 }
 
 /// Where a new Fact comes from.
@@ -731,6 +738,7 @@ impl Doing {
             company,
             actor,
             about: (to, record),
+            ..
         } = self;
         let (contact, project) = to.either(record);
         let id = str::ulid();
@@ -883,6 +891,7 @@ impl Doing {
             other,
             said,
             page: Some(page),
+            proposed: self.proposed && matches!(did, Did::Recorded | Did::Restated),
         };
         activity::record(tx, self.company, Some(self.actor), &event).await
     }
@@ -954,106 +963,135 @@ pub async fn record(
         let Some(source) = official(tx, document).await? else {
             invalid!(page => NOT_OFFICIAL);
         };
-        let (said, page) = typed.read(&source)?;
-        let Some(record) = chosen(tx, typed).await? else {
-            invalid!(id => CHOOSE);
+        let proposal = match typed.proposal.as_deref() {
+            None => None,
+            Some(id) => Some(fact_proposals::hold(tx, source.id, id).await?),
         };
-        take_turns(tx, record).await?;
-        let doing = Doing {
-            company,
-            actor,
-            about: (typed.to, record),
-        };
-        let at = (source.id, source.number, page);
-        let all = held(tx, gate, doing.about).await?;
-        let of_the_name: Vec<&Fact> = all
-            .iter()
-            .filter(|fact| fact.said.name.to_lowercase() == said.name.to_lowercase())
-            .collect();
-
-        let same = |fact: &&&Fact| {
-            fact.said.value == said.value && (fact.said.from, fact.said.until) == (said.from, said.until)
-        };
-        if let Some(fact) = of_the_name.iter().find(same)
-            && still_said(tx, fact.id).await?
-        {
-            let added = db::query!(
-                tx,
-                "INSERT INTO fact_sources (company_id, fact_id, version_id, page, added_by)
-                 VALUES ({company}, {fact.id}, {source.id}, {page}, {actor}) ON CONFLICT DO NOTHING"
-            )
-            .update()
-            .await?;
-            if added == 0 {
-                invalid!(name => SAID_ALREADY);
-            }
-            doing.log(tx, Did::Restated, (fact.id, &said), at).await?;
-            return Ok(Did::Restated);
+        let (did, fact) = put(tx, gate, (company, actor), document, (typed, &source)).await?;
+        if let Some(proposal) = proposal {
+            proposal.recorded(tx, actor, fact).await?;
         }
-
-        let earlier: Vec<&Fact> = of_the_name
-            .into_iter()
-            .filter(|fact| fact.said.overlaps(&said))
-            .collect();
-        let answer = match typed.earlier {
-            _ if earlier.is_empty() => Earlier::Beside,
-            None if several_at_once(tx, gate, document, &said.name).await? => Earlier::Beside,
-            None => invalid!(earlier => format!("{} Say what is right.", says_already(&earlier))),
-            Some(answer) => answer,
-        };
-        if answer != Earlier::Beside && !earlier.iter().all(|fact| fact.can_change) {
-            invalid!(earlier => NOT_YOURS);
-        }
-        replacing(tx, false).await?;
-        match answer {
-            Earlier::Beside => {
-                let id = doing
-                    .add(tx, &said, From::Page(source.id, page), !earlier.is_empty(), &[])
-                    .await?;
-                doing.log(tx, Did::Recorded, (id, &said), at).await?;
-            }
-            Earlier::Changed => {
-                let Some(first) = said.from else {
-                    invalid!(from => FROM_WHICH_DAY);
-                };
-                if let Some(later) = earlier
-                    .iter()
-                    .find(|fact| fact.said.from.is_some_and(|from| from >= first))
-                {
-                    invalid!(earlier => format!(
-                        "It says {}, which does not begin before the new value. Correct that instead.",
-                        later.said.words()
-                    ));
-                }
-                let last = first.yesterday()?;
-                for fact in &earlier {
-                    let its = Doing {
-                        about: fact.own,
-                        ..doing
-                    };
-                    its.end(tx, fact, last, "succeeded").await?;
-                }
-                // It goes on with the one whose value it follows.
-                let id = doing
-                    .after(&earlier)
-                    .add(tx, &said, From::Page(source.id, page), false, &[])
-                    .await?;
-                doing.log(tx, Did::Recorded, (id, &said), at).await?;
-            }
-            Earlier::Wrong => {
-                let [wrong] = earlier.as_slice() else {
-                    invalid!(earlier => ONE_AT_A_TIME);
-                };
-                doing
-                    .after(&earlier)
-                    .correct(tx, wrong, &said, (at, false))
-                    .await?;
-            }
-        }
-        replacing(tx, true).await?;
-        Ok(Did::Recorded)
+        Ok(did)
     })
     .await
+}
+
+/// [`record`], once the person may. Gives the Fact that says it now, too.
+async fn put(
+    tx: &mut Transaction<'_>,
+    gate: &Gate,
+    (company, actor): (Ulid, i64),
+    document: Ulid,
+    (typed, source): (&Typed, &Official),
+) -> laravel::Result<(Did, Ulid)> {
+    let (said, page) = typed.read(source)?;
+    let Some(record) = chosen(tx, typed).await? else {
+        invalid!(id => CHOOSE);
+    };
+    take_turns(tx, record).await?;
+    let doing = Doing {
+        company,
+        actor,
+        about: (typed.to, record),
+        proposed: typed.proposal.is_some(),
+    };
+    let at = (source.id, source.number, page);
+    let all = held(tx, gate, doing.about).await?;
+    let of_the_name: Vec<&Fact> = all
+        .iter()
+        .filter(|fact| fact.said.name.to_lowercase() == said.name.to_lowercase())
+        .collect();
+
+    let same = |fact: &&&Fact| {
+        fact.said.value == said.value
+            && (fact.said.from, fact.said.until) == (said.from, said.until)
+    };
+    if let Some(fact) = of_the_name.iter().find(same)
+        && still_said(tx, fact.id).await?
+    {
+        let added = db::query!(
+            tx,
+            "INSERT INTO fact_sources (company_id, fact_id, version_id, page, added_by)
+             VALUES ({company}, {fact.id}, {source.id}, {page}, {actor}) ON CONFLICT DO NOTHING"
+        )
+        .update()
+        .await?;
+        if added == 0 {
+            invalid!(name => SAID_ALREADY);
+        }
+        doing.log(tx, Did::Restated, (fact.id, &said), at).await?;
+        return Ok((Did::Restated, fact.id));
+    }
+
+    let earlier: Vec<&Fact> = of_the_name
+        .into_iter()
+        .filter(|fact| fact.said.overlaps(&said))
+        .collect();
+    let answer = match typed.earlier {
+        _ if earlier.is_empty() => Earlier::Beside,
+        None if several_at_once(tx, gate, document, &said.name).await? => Earlier::Beside,
+        None => invalid!(earlier => format!("{} Say what is right.", says_already(&earlier))),
+        Some(answer) => answer,
+    };
+    if answer != Earlier::Beside && !earlier.iter().all(|fact| fact.can_change) {
+        invalid!(earlier => NOT_YOURS);
+    }
+    replacing(tx, false).await?;
+    let now = match answer {
+        Earlier::Beside => {
+            let id = doing
+                .add(
+                    tx,
+                    &said,
+                    From::Page(source.id, page),
+                    !earlier.is_empty(),
+                    &[],
+                )
+                .await?;
+            doing.log(tx, Did::Recorded, (id, &said), at).await?;
+            id
+        }
+        Earlier::Changed => {
+            let Some(first) = said.from else {
+                invalid!(from => FROM_WHICH_DAY);
+            };
+            if let Some(later) = earlier
+                .iter()
+                .find(|fact| fact.said.from.is_some_and(|from| from >= first))
+            {
+                invalid!(earlier => format!(
+                    "It says {}, which does not begin before the new value. Correct that instead.",
+                    later.said.words()
+                ));
+            }
+            let last = first.yesterday()?;
+            for fact in &earlier {
+                let its = Doing {
+                    about: fact.own,
+                    ..doing
+                };
+                its.end(tx, fact, last, "succeeded").await?;
+            }
+            // It goes on with the one whose value it follows.
+            let id = doing
+                .after(&earlier)
+                .add(tx, &said, From::Page(source.id, page), false, &[])
+                .await?;
+            doing.log(tx, Did::Recorded, (id, &said), at).await?;
+            id
+        }
+        Earlier::Wrong => {
+            let [wrong] = earlier.as_slice() else {
+                invalid!(earlier => ONE_AT_A_TIME);
+            };
+            doing
+                .after(&earlier)
+                .correct(tx, wrong, &said, (at, false))
+                .await?
+        }
+    };
+    replacing(tx, true).await?;
+    Ok((Did::Recorded, now))
 }
 
 /// The Fact `id` among those of `document`, and the turn to change it; 404
@@ -1117,6 +1155,7 @@ pub async fn end(
             company,
             actor,
             about: fact.own,
+            proposed: false,
         };
         replacing(tx, false).await?;
         doing.end(tx, &fact, last, "ended").await?;
@@ -1151,6 +1190,7 @@ pub async fn correct(
             company,
             actor,
             about: fact.own,
+            proposed: false,
         };
         let all = held(tx, gate, doing.about).await?;
         let others: Vec<&Fact> = all
@@ -1182,13 +1222,14 @@ impl Doing {
         wrong: &Fact,
         said: &Said,
         (at, beside): ((Ulid, i32, i32), bool),
-    ) -> laravel::Result<()> {
+    ) -> laravel::Result<Ulid> {
         let from = From::Page(at.0, at.2);
         let now = self.add(tx, said, from, beside, &[wrong.id]).await?;
         self.close(tx, wrong.id, "corrected", Some(now)).await?;
         self.log_change(tx, Did::Corrected, wrong, (wrong.id, &wrong.said))
             .await?;
-        self.log(tx, Did::Recorded, (now, said), at).await
+        self.log(tx, Did::Recorded, (now, said), at).await?;
+        Ok(now)
     }
 }
 
@@ -1204,6 +1245,7 @@ pub async fn retract(company: Ulid, actor: i64, document: Ulid, id: Ulid) -> lar
             company,
             actor,
             about: fact.own,
+            proposed: false,
         };
         doing.close(tx, fact.id, "retracted", None).await?;
         doing

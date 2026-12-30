@@ -28,6 +28,7 @@ use crate::activity_words::Names;
 use crate::comments;
 use crate::details::{self, Changes, Details};
 use crate::document_types::{self, DocumentType};
+use crate::fact_proposals;
 use crate::facts;
 use crate::findings::{self, OnDocument};
 use crate::folders;
@@ -131,6 +132,8 @@ struct Shown {
     found: OnDocument,
     /// What it says of Contacts and Projects (W14.12, D-222).
     facts: facts::OnDocument,
+    /// Those AI proposes, from Contribute (W14.15, D-263).
+    proposed: Option<fact_proposals::OnDocument>,
     /// Its links for people outside, from Contribute (W12.1, D-248).
     sharing: Option<sharing::OnDocument>,
 }
@@ -171,6 +174,9 @@ pub async fn show(
             template => shown.template,
             found => shown.found,
             facts => shown.facts,
+            if let Some(proposed) = shown.proposed {
+                proposed => proposed,
+            }
             retention => shown.retention,
             if let Some(link_types) = shown.link_types {
                 link_types => link_types,
@@ -262,13 +268,17 @@ async fn read(
             more: (more && limit < MOST_ENTRIES).then_some(limit + ENTRIES),
         }
     });
+    let facts = facts::of_document(tx, gate, document, level).await?;
+    let proposed =
+        fact_proposals::of_document(tx, gate, (user, level), document, &facts.usual).await?;
     Ok(Shown {
         template: false,
         holds: None,
         comments: None,
         sharing: None,
         found: findings::of_document(tx, document, level).await?,
-        facts: facts::of_document(tx, gate, document, level).await?,
+        facts,
+        proposed,
         retention: retention::of_document(tx, document).await?,
         types: if contributes {
             Some(document_types::for_document(tx, details.type_id).await?)

@@ -59,6 +59,8 @@ export type TypedFact = {
     page: string;
     /** What became of an earlier value, once the person was told of one. */
     earlier: Earlier | '';
+    /** The one of what AI proposes that it is (W14.15). */
+    proposal?: string;
 };
 
 export const KINDS: { value: FactKind; label: string }[] = [

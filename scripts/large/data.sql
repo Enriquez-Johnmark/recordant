@@ -439,6 +439,16 @@ SELECT v.company_id, v.id, 'details', 'ready',
        '{"document_date": {"value": "2026-03-05", "page": 1}, "amount": null, "reference": null, "supplier": {"value": "Contact 7", "page": 1}, "tin": {"value": "12345678900000", "page": 1}}', true, d.created_by
 FROM documents d JOIN versions v ON v.company_id = d.company_id AND v.document_id = d.id
 WHERE d.company_id = pg_temp.made('CM', 1) AND d.status = 'inbox' AND hashtext(v.id) % 2 = 0;
+-- Of one Document in twenty that has an Official Version, AI proposed six Facts, and half were decided (W14.15).
+INSERT INTO ai_readings (company_id, version_id, feature, state, found, whole, asked_by)
+SELECT s.company_id, s.version_id, 'facts', 'ready', jsonb_build_object('type', d.document_type_id), true, d.created_by
+FROM version_states s JOIN documents d ON d.company_id = s.company_id AND d.id = s.document_id
+WHERE s.company_id = pg_temp.made('CM', 1) AND s.state = 'official' AND s.trashed_at IS NULL AND d.trashed_at IS NULL AND hashtext(s.version_id) % 20 = 0;
+INSERT INTO fact_proposals (company_id, id, version_id, page, said, state, decided_by, decided_at)
+SELECT r.company_id, new_ulid(), r.version_id, 1,
+       jsonb_build_object('name', 'Usual Fact ' || n, 'kind', 'text', 'value', 'Said ' || n, 'from', NULL, 'until', NULL),
+       CASE WHEN n % 2 = 0 THEN 'refused' ELSE 'waiting' END, CASE WHEN n % 2 = 0 THEN r.asked_by END, CASE WHEN n % 2 = 0 THEN now() END
+FROM ai_readings r, generate_series(1, 6) n WHERE r.company_id = pg_temp.made('CM', 1) AND r.feature = 'facts';
 RESET app.company_id;
 INSERT INTO security_log (id, occurred_at, event, actor_id, company_id, ip, device)
 SELECT pg_temp.made('SG', n), now() - n * interval '5 minutes', 'login.succeeded', 1 + mod(n, 20), pg_temp.made('CM', 1), '203.0.113.7', 'Chrome on Windows'

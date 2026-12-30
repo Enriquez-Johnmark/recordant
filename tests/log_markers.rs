@@ -673,6 +673,13 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             other: document,
             said: &fact,
             page: Some(1),
+            proposed: true,
+        },
+        Event::VersionFactRefused {
+            version: document,
+            number: 1,
+            name: NAME,
+            page: 1,
         },
     ];
     tenancy::within(company, async |tx| {

@@ -499,6 +499,68 @@ async fn an_attached_file_is_filed_directly_with_its_link(app: Application) -> l
 
 /// A type that needs approval is filed as a Draft, though it says Official
 /// (W10.1, D-233). The worker files it, with its own login.
+/// Whether AI is to look for the Facts of `document` (W14.14).
+async fn looked_for(document: &Value) -> laravel::Result<Option<i64>> {
+    let document = document["id"].as_str().expect("id");
+    db::query!(
+        "SELECT r.asked_by FROM ai_readings r
+         JOIN versions v ON v.company_id = r.company_id AND v.id = r.version_id
+         WHERE v.document_id = {document} AND r.feature = 'facts'"
+    )
+    .scalar()
+    .await
+}
+
+/// A type with a list of usual Facts has AI look for them in a file that is
+/// filed as Official at once, in the name of whoever sent it, and not in a
+/// Draft, nor for a company that has AI off (W14.14, D-263).
+#[laravel::test(app = app_with_storage)]
+async fn an_attached_file_that_is_official_has_its_facts_looked_for(
+    app: Application,
+) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let client = client().await?;
+    let office = &client.office;
+    let (a, pia) = (office.pair.a.company, &office.pia);
+    let about = link_type(a, "Permit or licence of").await?;
+    let [path, _] = client.pages();
+    let official = fixtures::preset_type(a, "permit_licence").await?;
+    let draft = fixtures::preset_type(a, "contract").await?;
+    db::query!("UPDATE document_types SET default_file_as = 'draft' WHERE id = {draft}")
+        .update()
+        .await?;
+    for of in [official, draft] {
+        let id = str::ulid();
+        db::query!(
+            "INSERT INTO document_type_facts (company_id, id, type_id, name, kind, created_at)
+             VALUES ({a}, {id}, {of}, 'Fee', 'amount', now())"
+        )
+        .insert()
+        .await?;
+    }
+    for (n, (ai, of, asked_by)) in [
+        (false, official, None),
+        (true, official, Some(pia.id)),
+        (true, draft, None),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if ai {
+            support::ai::on(a).await?;
+        }
+        let place = (of, office.contracts, about);
+        let id = sent(&app, office, pia, &path, place, &pdf(5000 + n)).await?;
+        finish(&app, office, pia, &id).await;
+        let document = became(&id).await?.expect("a Document");
+        assert_eq!(document["status"], "filed");
+        assert_eq!(looked_for(&document).await?, asked_by, "file {n}");
+    }
+    Ok(())
+}
+
 #[laravel::test(app = app_with_storage)]
 async fn an_attached_file_that_needs_approval_is_a_draft(app: Application) -> laravel::Result<()> {
     if !storage_running() {

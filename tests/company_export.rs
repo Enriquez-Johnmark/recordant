@@ -587,6 +587,10 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     // Proposals for an item that waits in the Inbox (W14.2): what someone
     // took of them is in the details.
     ("ai_readings", &["*"]),
+    // And the Facts it proposes (W14.15): those a person recorded are among
+    // the Facts, and none is one before.
+    ("fact_proposals", &["*"]),
+    ("proposals_to_check", &["*"]),
     // The copy without a password is made again by who knows it (W14.7), and
     // the Activity log says who did.
     (

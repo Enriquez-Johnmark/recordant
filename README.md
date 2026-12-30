@@ -7,7 +7,7 @@ This repository is the application, in the Laravel for Rust layout (D-136), with
 | | |
 |---|---|
 | **Stack** | Laravel for Rust (`laravel-rust =0.3.0`), Inertia with React 19 and TypeScript, Tailwind CSS 4, shadcn/ui, PostgreSQL 16 (D-116, D-121, D-129) |
-| **Where we are** | **Gate 0 passed:** the framework spike passes all six criteria and the owner chose to go on with Laravel for Rust (D-133). The spike code is now the app. **Built:** accounts and companies, Documents with Versions and Folders, the Inbox with its checks and previews, search, the Activity log, Contacts and Projects, and much of what comes later, such as approvals, retention, the client portal and the public API. All of it runs on free tools (D-187): **nothing runs on AWS yet**, and no company uses it. What waits for hosting, the lawyer, the tax adviser or a client says so in [ROADMAP.md](docs/planning/ROADMAP.md), which has the state of every work item. Every push runs CI: 1,389 Rust tests and 300 front-end unit tests, schema and privilege checks, coverage floors, linting, CodeQL, Semgrep and dependency checks, and each check is proven able to fail ([ROADMAP.md §13](docs/planning/ROADMAP.md#13-quality-and-verification-track), [TESTING.md](TESTING.md)) |
+| **Where we are** | **Gate 0 passed:** the framework spike passes all six criteria and the owner chose to go on with Laravel for Rust (D-133). The spike code is now the app. **Built:** accounts and companies, Documents with Versions and Folders, the Inbox with its checks and previews, search, the Activity log, Contacts and Projects, and much of what comes later, such as approvals, retention, the client portal and the public API. All of it runs on free tools (D-187): **nothing runs on AWS yet**, and no company uses it. What waits for hosting, the lawyer, the tax adviser or a client says so in [ROADMAP.md](docs/planning/ROADMAP.md), which has the state of every work item. Every push runs CI: 1,436 Rust tests and 307 front-end unit tests, schema and privilege checks, coverage floors, linting, CodeQL, Semgrep and dependency checks, and each check is proven able to fail ([ROADMAP.md §13](docs/planning/ROADMAP.md#13-quality-and-verification-track), [TESTING.md](TESTING.md)) |
 | **Scope** | 222 features in 17 stages, from zero to final ([FEATURES.md](docs/planning/FEATURES.md), D-126) |
 | **Work plan** | 160 work items with acceptance criteria, gates and dependencies ([ROADMAP.md](docs/planning/ROADMAP.md)) |
 | **Dates** | None. Progress is tracked by stage and gate (D-123) |
@@ -193,7 +193,7 @@ Set `TRUSTED_PROXIES` to the load balancer's addresses: the sign-in limits and b
 REQUIRE_STORAGE=1 REQUIRE_TOOLS=1 REQUIRE_ANTIVIRUS=1 cargo test --locked
 ```
 
-1,389 Rust tests, 300 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
+1,436 Rust tests, 307 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -541,6 +541,12 @@ The check of the details AI proposes (W14.2) sends an invoice to the Inbox, has 
 node tests/browser/ai-details-flow.cjs /tmp/recordant-ai-details
 ```
 
+The check of the Facts AI proposes (W14.14 to W14.16) files a lease as Official, looks up what is proposed on its page, records one with a change and refuses another, then files its amendment and records the new rent, which ends the old one the day before. It needs the same as the one above, as `scripts/browser-flows.sh ai-facts` makes it:
+
+```bash
+node tests/browser/ai-facts-flow.cjs /tmp/recordant-ai-facts
+```
+
 The access check (W2.9) adds a Staff colleague who manages Finance through a grant of his own, a Viewer, two filed Documents and a Restricted Folder with a third, with `psql`. He opens "Why can I open this?" by keyboard and reads both ways in, then everyone who can open Finance and how; the Viewer reads why, gets no list of people, and finds nothing of the Restricted Folder anywhere on her page. Both panels are checked on a phone. It needs the demo seed on a fresh database:
 
 ```bash
@@ -682,6 +688,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/upload_links.rs`, `src/http/handlers/upload_links.rs` | Guest upload links (W12.3, D-254): someone without an account sends files to whoever made the link, once, up to a number and a size; off until a company's admin turns them on |
 | `src/ai.rs`, `src/ai/api.rs`, `src/http/handlers/ai.rs`, `src/console/ai.rs` | Asking AI (W14.1, D-259): the one way every feature sends the text of pages, whether a company lets us, what it cost and where it stops. Off until we have an account; tests ask a stand-in. `ai:watch` tells admins of the limit, and `ai:used <year-month>` prints what each company used |
 | `src/proposals.rs`, `src/ai/on_page.rs`, `src/jobs/read_details.rs` | The details AI proposes for an item in the Inbox (W14.2, D-262): asked for by whoever files it, held against the page each one is said from, and taken one by one. Nothing is saved but by filing |
+| `src/fact_proposals.rs`, `src/jobs/read_facts.rs` | The Facts AI proposes from an Official Version (W14.14 to W14.16, D-263): those its Document type usually says, each with its page and what it would change, until a person records or refuses it |
 | `src/scan_mail.rs`, `src/scan_mail/message.rs`, `src/jobs/take_mail.rs`, `src/http/handlers/scan_mail.rs` | Scan-to-email (W10.4, D-256): files that a copier or a person sends to the company's own address; from approved senders, once proven, into an Inbox, and everything else held for an admin. Off until `SCAN_MAIL_DOMAIN` is set |
 | `src/connections.rs`, `src/http/handlers/connections.rs`, `src/routes/api.rs`, `src/http/handlers/api/`, `docs/api/openapi.json` | The public API (W15.1, D-240): the keys other software has in a company, in the name of whoever made them, its routes under `/api/v1`, and its description, which is served at `/api/v1/openapi.json` and as a page at `/api-reference` |
 | `src/retention.rs`, `src/http/handlers/retention.rs` | Retention (W11.1, D-236): how long the Documents of a type have to be kept, what is past it, and what is kept longer; it deletes nothing |

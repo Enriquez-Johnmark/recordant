@@ -23,15 +23,18 @@ type Props = {
     name?: string;
     file: ShownFile;
     heading?: RefObject<HTMLHeadingElement | null>;
+    /** The page it opens at. */
+    start?: number;
 };
 
-/** Give it the Version's number or the item's id as its `key`: another file starts at its first page. */
-export function VersionPreview({ pages, reload, canDownload, name, file, heading }: Props) {
-    const [page, setPage] = useState(1);
+/** Give it the Version's number or the item's id as its `key`: another file starts at its first page, or at `start`. */
+export function VersionPreview({ pages, reload, canDownload, name, file, heading, start = 1 }: Props) {
+    const [turned, setPage] = useState(start);
     const waited = useComing(comes(file), reload);
     const note = previewNote(file, waited, canDownload);
     const { preview } = file;
     const ready = never(file) ? 0 : (preview?.ready ?? 0);
+    const page = Math.max(1, Math.min(turned, ready));
 
     return (
         <section aria-labelledby="preview-title" className="min-w-0 rounded-lg border bg-card">

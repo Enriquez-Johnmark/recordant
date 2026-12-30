@@ -455,6 +455,14 @@ pub fn routes(route: &mut Router) {
                     // Facts (W14.12, D-222): what a Document says of a
                     // Contact or a Project, recorded and changed on its page.
                     route.post("/documents/{document}/facts", facts::store);
+                    // What AI proposes of them (W14.14, D-263).
+                    route
+                        .post("/documents/{document}/read-facts", facts::read)
+                        .middleware(Throttle::per_minute(20).bucket("read-details"));
+                    route.post(
+                        "/documents/{document}/proposed-facts/{proposal}/refuse",
+                        facts::refuse,
+                    );
                     route.post("/documents/{document}/facts/{fact}", facts::update);
                     route.post("/documents/{document}/facts/{fact}/end", facts::end);
                     route.delete("/documents/{document}/facts/{fact}", facts::destroy);

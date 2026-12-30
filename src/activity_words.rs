@@ -119,6 +119,7 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("version.fact_ended", Kind::Documents),
     ("version.fact_corrected", Kind::Documents),
     ("version.fact_retracted", Kind::Documents),
+    ("version.fact_refused", Kind::Documents),
     ("version.trashed", Kind::Documents),
     ("version.restored", Kind::Documents),
     ("version.permanently_deleted", Kind::Documents),
@@ -879,6 +880,13 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
         "version.fact_ended" => Said::did(fact("ended", &version, entry)),
         "version.fact_corrected" => Said::did(fact("corrected", &version, entry)),
         "version.fact_retracted" => Said::did(fact("took back", &version, entry)),
+        "version.fact_refused" => Said::did(format!(
+            "refused the Fact{} that AI proposed from {}{version}",
+            text(&values["name"]).map_or_else(String::new, |name| format!(" “{name}”")),
+            values["page"]
+                .as_i64()
+                .map_or_else(String::new, |page| format!("page {page} of ")),
+        )),
         "version.trashed" => Said::did(format!("moved {version} to Trash")),
         "version.restored" => Said::did(format!("took {version} out of Trash")),
         "version.permanently_deleted" => deleted(
@@ -928,8 +936,13 @@ fn fact(done: &str, version: &str, entry: &Telling<'_>) -> String {
     } else {
         ""
     };
+    let by = if values["proposed"] == json!(true) {
+        ", from what AI proposed"
+    } else {
+        ""
+    };
     format!(
-        "{done} the Fact “{name}”{}, {which}{}, on {}{version}",
+        "{done} the Fact “{name}”{}, {which}{}, on {}{version}{by}",
         of.unwrap_or_default(),
         says.trim(),
         page.unwrap_or_default(),

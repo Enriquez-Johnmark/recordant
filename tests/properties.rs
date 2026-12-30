@@ -468,6 +468,7 @@ fn rent(contact: Ulid, value: i32, (from, until): Days, earlier: Option<Earlier>
         until: until.map(on_day),
         page: Some("1".to_owned()),
         earlier,
+        proposal: None,
     }
 }
 

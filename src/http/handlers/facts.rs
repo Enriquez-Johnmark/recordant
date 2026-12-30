@@ -14,6 +14,7 @@ use serde::Serialize;
 use super::merges;
 use crate::abilities::{self, Ability};
 use crate::access;
+use crate::fact_proposals;
 use crate::facts::{self, Asked, Did, Typed};
 use crate::links::To;
 use crate::models::User;
@@ -38,6 +39,28 @@ pub async fn store(
         "Fact recorded."
     };
     back(document, status)
+}
+
+/// Have AI look for the Facts its type usually says (W14.14, D-263).
+pub async fn read(
+    user: Authenticated<User>,
+    session: Session,
+    Params(document): Params<Ulid>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    fact_proposals::ask(access.company, user.id, document).await?;
+    Ok(Redirect::to(format!("/documents/{document}")))
+}
+
+/// Refuse one of those it proposes (W14.15).
+pub async fn refuse(
+    user: Authenticated<User>,
+    session: Session,
+    Params((document, proposal)): Params<(Ulid, Ulid)>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    fact_proposals::refuse(access.company, user.id, document, proposal).await?;
+    back(document, "Refused. It is not proposed again.")
 }
 
 pub async fn update(

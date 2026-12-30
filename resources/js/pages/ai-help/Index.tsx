@@ -62,13 +62,13 @@ function Switch({ on }: { on: boolean }) {
                 <StatusLabel tone={on ? 'ok' : 'neutral'}>{on ? 'On' : 'Off'}</StatusLabel>
             </div>
             <dl className="mt-4 grid max-w-3xl gap-x-6 gap-y-4 text-sm sm:grid-cols-[10rem_1fr]">
-                <Told label="What">The text of a Document’s pages, when someone asks for it. Never the file itself.</Told>
-                <Told label="From which">Only Documents that the person who asks can open at that moment. Never one in a Confidential folder.</Told>
+                <Told label="What">The text of a Document’s pages: when someone asks for it, and when a Version becomes Official whose Document type has a list of usual Facts. Never the file itself.</Told>
+                <Told label="From which">Only Documents that whoever asks, or makes the Version Official, can open at that moment. Never one in a Confidential folder.</Told>
                 <Told label="To whom">Anthropic, a company in the United States that runs the AI. So the text leaves the Philippines.</Told>
                 <Told label="How long">
                     Anthropic says that it deletes what it was sent and what it answered within 30 days. It says that it may keep it longer, for example for up to 2 years when something is flagged as misuse, or when the law requires it. It also says that by default it does not train its models on it, and we agree to nothing else.
                 </Told>
-                <Told label="What is written down">Each time, the Activity log says who asked, for which Document and how many pages. It never says what is on them.</Told>
+                <Told label="What is written down">Each time, the Activity log says for whom it was sent, from which Document and how many pages. It never says what is on them.</Told>
             </dl>
             <Button variant={on ? 'outline' : 'default'} className="mt-6" disabled={form.processing} onClick={send}>{on ? 'Turn AI help off' : 'Turn AI help on'}</Button>
             <p className="mt-2 max-w-prose text-sm text-muted-foreground">

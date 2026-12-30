@@ -346,6 +346,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // words go with its sources (W14.12, D-222).
         // Made from the Facts for Search, and made again (W14.18, D-246).
         ("fact_meanings", "DELETE,SELECT"),
+        // What AI proposes: the app decides, and never writes what a file
+        // says (W14.15, D-263).
+        ("fact_proposals", "SELECT"),
         ("fact_sources", "SELECT"),
         ("facts", "SELECT"),
         ("failed_jobs", rw),
@@ -402,6 +405,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("previews", "SELECT"),
         // Projects are marked deleted, as Contacts are (W6.2, D-164).
         ("projects", "INSERT,SELECT"),
+        // Which Documents have proposed Facts left, of those one can open (W14.15).
+        ("proposals_to_check", "SELECT"),
         // Which checklist a Contact or a Project has (W10.3).
         ("record_checklists", "DELETE,SELECT"),
         ("recovery_codes", rw),
@@ -521,6 +526,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge documents: DELETE,SELECT".to_owned(),
         // The words of a Fact go with its last source (W14.12).
         "recordant_purge fact_meanings: DELETE,SELECT".to_owned(),
+        "recordant_purge fact_proposals: DELETE,SELECT".to_owned(),
         "recordant_purge fact_sources: DELETE,SELECT".to_owned(),
         "recordant_purge facts: DELETE,SELECT".to_owned(),
         // A company that left (W7.3, D-200).
@@ -592,8 +598,11 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // What it makes of a file (W3.6, W9.5, W14.7).
         "recordant_worker derived_files: DELETE,INSERT,SELECT".to_owned(),
         "recordant_worker document_links: INSERT".to_owned(),
+        // Which Facts it asks AI for, and what comes back (W14.14).
+        "recordant_worker document_type_facts: SELECT".to_owned(),
         "recordant_worker document_type_fields: SELECT".to_owned(),
         "recordant_worker document_types: SELECT".to_owned(),
+        "recordant_worker fact_proposals: DELETE,SELECT".to_owned(),
         format!("recordant_worker failed_jobs: {rw}"),
         "recordant_worker fixity_checks: INSERT,SELECT".to_owned(),
         // Which files storage has locked is its own record (W11.2).
@@ -1651,7 +1660,9 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "ai_calls UPDATE: input_tokens,nanos,output_tokens,state",
             "ai_months INSERT: company_id,month,nanos",
             "ai_months UPDATE: nanos,reached_at",
-            "ai_readings UPDATE: found,state,whole,why",
+            // One that it filed itself waits to be read (W14.14).
+            "ai_readings INSERT: asked_by,company_id,feature,version_id",
+            "ai_readings UPDATE: asked_at,asked_by,found,state,whole,why",
             // The name of the company's folder in storage (W3.1, D-188), and
             // whether AI may be asked for it now.
             "companies SELECT: ai,id,leaving_at,status,storage_folder",
@@ -1672,6 +1683,8 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "documents SELECT: company_id,created_by,document_type_id,filed_by,folder_id,id,put_aside_at,status,trashed_at,versions_made",
             // With what the CSV file of an import says of it (W15.4).
             "documents UPDATE: amount,currency,document_date,document_type_id,event_date,expiry_date,filed_at,filed_by,folder_id,reference,sensitivity,status,title,type_details,updated_at,versions_made",
+            // What AI found of a type's list, which the worker alone writes (W14.14).
+            "fact_proposals INSERT: company_id,id,page,said,version_id",
             "folder_grants SELECT: company_id,folder_id,level,role_id,user_id",
             "folders SELECT: acl_folder_id,company_id,confidential,id,parent_id",
             "folders UPDATE: company_id",

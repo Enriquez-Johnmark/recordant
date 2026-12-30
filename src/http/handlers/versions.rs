@@ -25,7 +25,7 @@ use crate::models::User;
 use crate::serving::{self, Given};
 use crate::storage::Storage;
 use crate::unlocking::{self, Sealing};
-use crate::{evidence, reading, reentry, searchable, versions};
+use crate::{evidence, fact_proposals, reading, reentry, searchable, versions};
 
 /// What a withdrawal without a reason is told.
 pub const REASON_NEEDED: &str = "Say why this Version is withdrawn.";
@@ -66,6 +66,10 @@ pub async fn mark_official(
         Some(reason) => versions::mark_unapproved(company, user.id, version, note, reason).await?,
         None => versions::mark_official(company, user.id, version, note).await?,
     };
+    // It is Official whether or not AI can look for its Facts (W14.14).
+    if let Err(error) = fact_proposals::read_official(company, user.id, document).await {
+        laravel::report(error);
+    }
     inertia::flash("status", "Version marked Official.")?;
     Ok(Redirect::to(format!("/documents/{document}")))
 }

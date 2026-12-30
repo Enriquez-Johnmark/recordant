@@ -34,6 +34,7 @@ use crate::activity::{self, Event};
 use crate::antivirus::{self, Antivirus, Verdict};
 use crate::attaching;
 use crate::duplicates;
+use crate::fact_proposals;
 use crate::formats::{self, Kept, Treatment};
 use crate::http::handlers::uploads::Upload;
 use crate::imports;
@@ -519,14 +520,23 @@ impl ScanUpload {
             } else {
                 duplicates::tell(tx, company, upload.user_id, document).await?;
             }
-            Ok(Some((version.id, imports::brings(tx, upload.id).await?)))
+            let later = imports::brings(tx, upload.id).await?;
+            Ok(Some((version.id, later, (!later).then_some(document))))
         })
         .await?;
 
         // Its text, for search (W4.1), and what is shown of it (W3.6). One
         // that is lost here is found at night. That of an import waits behind
         // everyone else's (W15.4).
-        if let Some((version_id, later)) = version {
+        if let Some((version_id, later, document)) = version {
+            // One that was filed as Official just now has its Facts looked for
+            // (W14.14): before its text is, which then sends that.
+            if let Some(document) = document
+                && let Err(error) =
+                    fact_proposals::read_filed(company, upload.user_id, document).await
+            {
+                laravel::report(error);
+            }
             let read = ReadVersion {
                 company_id: company,
                 version_id,

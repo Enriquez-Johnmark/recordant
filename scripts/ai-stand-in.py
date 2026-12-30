@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A stand-in for the AI's API (W14.2, D-262), for the browser flows and for
+"""A stand-in for the AI's API (W14.2, W14.14, D-262, D-263), for the browser flows and for
 trying AI help on this machine: no account, no key, and nothing leaves. It
 reads the pages it is sent with a few patterns, where the real one reads them,
 so what it finds says nothing about how well the real one does.
@@ -41,10 +41,32 @@ def details(pages):
     return {"found": list(found.values())}
 
 
+def facts(pages, names):
+    """Of these names, what stands behind it on a page: `Monthly rent: Php
+    50,000.00 from June 1, 2024`, an amount or words, and from when."""
+    found = []
+    nowhere = {"day": "", "page": 0, "words": ""}
+    for page in pages:
+        number, text = page["page"], page["text"]
+        for name in names:
+            for said in re.finditer(rf"^{re.escape(name)}: (.+?)(?: from (.+?))?$", text, re.MULTILINE):
+                words, value, currency, first = said[1], "", "", nowhere
+                if amount := re.fullmatch(r"Php ([\d,]+\.\d\d)", words):
+                    value, currency = amount[1].replace(",", ""), "PHP"
+                if day := DAY.fullmatch(said[2] or ""):
+                    month, date, year = day.groups()
+                    first = {"day": f"{year}-{MONTHS.index(month) + 1:02}-{int(date):02}", "page": number, "words": day[0]}
+                found.append({"what": name, "page": number, "words": words, "value": value, "currency": currency,
+                              "from": first, "until": nowhere})
+    return {"found": found}
+
+
 class Answers(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         asked = json.loads(self.rfile.read(int(self.headers["content-length"])))
-        said = details(json.loads(asked["messages"][0]["content"])["pages"])
+        pages = json.loads(asked["messages"][0]["content"])["pages"]
+        names = asked["output_config"]["format"]["schema"]["properties"]["found"]["items"]["properties"]["what"]["enum"]
+        said = details(pages) if "document_date" in names else facts(pages, names)
         body = json.dumps({
             "id": "msg_stand_in", "type": "message", "role": "assistant", "stop_reason": "end_turn",
             "content": [{"type": "text", "text": json.dumps(said)}],

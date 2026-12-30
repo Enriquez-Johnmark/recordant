@@ -29,6 +29,7 @@ pub mod duplicates;
 pub mod evidence;
 pub mod export;
 pub mod exports;
+pub mod fact_proposals;
 pub mod fact_search;
 pub mod factors;
 pub mod facts;

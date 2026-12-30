@@ -53,6 +53,7 @@ import {
     whoName,
 } from '@/lib/document-page';
 import type { DocumentFacts } from '@/lib/facts';
+import type { ProposedFacts } from '@/lib/fact-proposals';
 import type { Found, FoundReference } from '@/lib/findings';
 import { folderUrl, type Reason } from '@/lib/folders';
 import { formatAmount, formatDate, formatDay } from '@/lib/format';
@@ -97,13 +98,15 @@ type Props = {
     template: boolean;
     /** The number in a code, from Contribute, and line items (W14.5). */
     found: Found;
+    /** The Facts AI proposes, from Contribute (W14.15, D-263). */
+    proposed?: ProposedFacts;
     /** Only with Manage. */
     everyone?: Everyone;
     /** Their own new Versions on the way; from Contribute, as `types`. */
     arriving?: Arriving[];
 };
 
-export default function Show({ document, folder, versions, types, activity, retention, holds, sharing, new_link: newLink, comments, targets, why, related, links, link_types, facts, template, found, everyone, arriving }: Props) {
+export default function Show({ document, folder, versions, types, activity, retention, holds, sharing, new_link: newLink, comments, targets, why, related, links, link_types, facts, proposed, template, found, everyone, arriving }: Props) {
     const { many } = useProjectWord();
     const heading = useRef<HTMLHeadingElement>(null);
     const { open, toggle, close } = useOneOpen<OpenForm>(useCallback(() => heading.current, []));
@@ -118,8 +121,11 @@ export default function Show({ document, folder, versions, types, activity, rete
     const [chosen, setChosen] = useState<number | null>(null);
     const previewHeading = useRef<HTMLHeadingElement>(null);
     const shown = 'all' in versions ? (versions.all.find((version) => version.number === chosen) ?? official ?? versions.all[0]) : official;
-    const show = (number: number) => {
+    /** The page of it that was asked for, and which time. */
+    const [at, setAt] = useState({ page: 1, time: 0 });
+    const show = (number: number, page = 1) => {
         setChosen(number);
+        setAt(({ time }) => ({ page, time: page === 1 ? time : time + 1 }));
         // After the page has it: the preview may be far above.
         requestAnimationFrame(() => {
             previewHeading.current?.focus({ preventScroll: true });
@@ -200,8 +206,8 @@ export default function Show({ document, folder, versions, types, activity, rete
 
             <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_auto_auto_1fr]">
                 <div className="grid min-w-0 gap-6">
-                {shown && <VersionPreview key={shown.number} pages={`/documents/${document.document}/versions/${shown.number}/pages`} reload="versions" canDownload={auth.can.download} name={versionName(shown.number, shown.labels)} file={shown.file} heading={previewHeading} />}
-                {'all' in versions ? <AllVersions document={document.document} versions={versions.all} shown={shown?.number ?? null} onShow={show} official={official?.number ?? null} onTheWay={arriving && <OnTheWay sending={sending} sent={sent} arriving={arriving} />}>{(version) => (
+                {shown && <VersionPreview key={`${shown.number}:${at.time}`} start={at.page} pages={`/documents/${document.document}/versions/${shown.number}/pages`} reload="versions" canDownload={auth.can.download} name={versionName(shown.number, shown.labels)} file={shown.file} heading={previewHeading} />}
+                {'all' in versions ? <AllVersions document={document.document} versions={versions.all} shown={shown?.number ?? null} onShow={(number) => show(number)} official={official?.number ?? null} onTheWay={arriving && <OnTheWay sending={sending} sent={sent} arriving={arriving} />}>{(version) => (
                     <VersionActions document={document.document} version={version} official={official?.number ?? null} issueStatuses={types?.find((type) => type.id === document.type_id)?.issue_statuses ?? []}
                         main={version.id === waiting?.id} open={open} onToggle={toggle} onClose={close} />
                 )}</AllVersions> : <OnlyOfficial document={document.document} official={versions.official} />}
@@ -223,7 +229,7 @@ export default function Show({ document, folder, versions, types, activity, rete
                     )}
                     {(facts.facts.length > 0 || types) && (
                         <Panel id="facts-title" title="Facts">
-                            <Facts document={document.document} says={facts} links={links} canRecord={types !== undefined} open={open} onToggle={toggle} onClose={close} />
+                            <Facts document={document.document} says={facts} links={links} canRecord={types !== undefined} open={open} onToggle={toggle} onClose={close} proposed={proposed} onPage={(page) => official && show(official.number, page)} />
                         </Panel>
                     )}
                     {(related.length > 0 || types) && (

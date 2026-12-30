@@ -687,6 +687,29 @@ pub mod fixtures {
         Ok(id)
     }
 
+    /// What AI proposes from the Official `version`: that `name` is `value`
+    /// (W14.15); its id.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn proposal(
+        company: Ulid,
+        version: Ulid,
+        name: &str,
+        value: &str,
+    ) -> laravel::Result<Ulid> {
+        let id = str::ulid();
+        db::query!(
+            "INSERT INTO fact_proposals (company_id, id, version_id, page, said)
+             VALUES ({company}, {id}, {version}, 1, json_build_object(
+                'name', {name}::text, 'kind', 'text', 'value', {value}::text, 'from', NULL, 'until', NULL)::jsonb)"
+        )
+        .insert()
+        .await?;
+        Ok(id)
+    }
+
     /// The key of the connection that [`connection`] makes.
     #[must_use]
     pub fn key_of(company: Ulid, user: i64) -> String {

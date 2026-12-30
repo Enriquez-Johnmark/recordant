@@ -1496,6 +1496,22 @@ fn what_happens_to_a_fact_is_one_plain_sentence() {
             format!("{done} a Fact in v2")
         );
     }
+    // From what AI proposed, or refused of it (W14.15): that says no value.
+    let mut proposed = rent.clone();
+    proposed["proposed"] = json!(true);
+    assert_eq!(
+        did("version.fact_recorded", &proposed, Some("Ang Realty")),
+        "recorded the Fact “Monthly rent” of Ang Realty, PHP 55,000.00 from Jun 1, 2025, on page 3 of v2, from what AI proposed"
+    );
+    let refused = json!({ "number": 2, "name": "Tenant", "page": 3 });
+    assert_eq!(
+        did("version.fact_refused", &refused, None),
+        "refused the Fact “Tenant” that AI proposed from page 3 of v2"
+    );
+    assert_eq!(
+        did("version.fact_refused", &Value::Null, None),
+        "refused the Fact that AI proposed from v2"
+    );
     let owner = json!({ "name": "Owner", "value": "R. Ang", "from": null, "until": "2025-05-31", "page": null });
     assert_eq!(
         did("version.fact_recorded", &owner, None),

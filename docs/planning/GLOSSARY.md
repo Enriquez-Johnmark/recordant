@@ -314,7 +314,7 @@ Finding a Fact that means what someone asks, though it has none of their words: 
 _Avoid_: AI search, smart search, semantic search, vectors, embeddings (on screens)
 
 **AI help**:
-What AI proposes to fill in after reading the text of a Document’s pages: its details, or the Facts it says. An admin turns it on for the whole company, someone asks for it each time, and nothing of it is saved until a person confirms it (W14.1, D-259).
+What AI proposes to fill in after reading the text of a Document’s pages: its details, or the Facts it says. An admin turns it on for the whole company. Details are read when someone asks; Facts also when a Version becomes Official whose type has a list of usual Facts. Nothing of it is saved until a person confirms it (W14.1, D-259, D-263).
 _Avoid_: Smart capture, copilot, assistant, the name of a model (on screens)
 
 **Share link**:

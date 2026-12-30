@@ -18,7 +18,7 @@ use app::trash::{self, Category};
 use app::{abilities, alerts, servers, tenancy};
 use laravel::db;
 use laravel::queue;
-use laravel::str::Ulid;
+use laravel::str::{self, Ulid};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
@@ -687,6 +687,40 @@ async fn each_file_is_filed_where_and_as_the_list_says(app: Application) -> lara
          \"2024/Letter.pdf\",\"Filed\",\"\"\r\n\
          \"Empty.pdf\",\"Left out\",\"The file is empty.\"\r\n"
     );
+    Ok(())
+}
+
+/// AI looks for the Facts of no file of an import, also when it is filed as
+/// Official and its type has a list of them: nobody could look at so many at
+/// once, and each costs (W14.14, D-263).
+#[laravel::test(app = app_with_storage)]
+async fn an_import_has_nothing_read_by_ai(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let office = office().await?;
+    let a = office.pair.a.company;
+    support::ai::on(a).await?;
+    let id = str::ulid();
+    db::query!(
+        "INSERT INTO document_type_facts (company_id, id, type_id, name, kind, created_at)
+         SELECT {a}, {id}, t.id, 'Total', 'amount', now() FROM document_types t
+         WHERE t.company_id = {a} AND t.preset_key = 'purchase_invoice'"
+    )
+    .insert()
+    .await?;
+    let import = start(&app, &office, asked(&office, &[("Bill.pdf", 900)]).await?).await;
+    send(&app, &office, (&import, 1), &pdf(900)).await?;
+    let bill = document(&import, 1).await?;
+    assert_eq!(
+        [&bill["status"], &bill["state"], &bill["type"]],
+        ["filed", "official", "Invoice (purchase)"]
+    );
+    let read: i64 = db::query!("SELECT count(*) FROM ai_readings WHERE company_id = {a}")
+        .scalar()
+        .await?
+        .unwrap_or(-1);
+    assert_eq!(read, 0);
     Ok(())
 }
 

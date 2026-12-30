@@ -9,12 +9,14 @@ import { FieldError } from '@/components/field-error';
 import { Field, useFirstWrong, wrong } from '@/components/form-field';
 import { InPlace } from '@/components/in-place';
 import { useProjectWord } from '@/components/project-parts';
+import { ProposedFacts } from '@/components/proposed-facts';
 import { RecordPicker } from '@/components/record-picker';
 import { StatusLabel } from '@/components/status-label';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { FormButtons, type OpenForm } from '@/components/version-actions';
+import { asksAtOnce, type FactProposal, type ProposedFacts as Proposed, typedFrom } from '@/lib/fact-proposals';
 import { asUsual, type DocumentFacts, EARLIER, type Fact, type FactKind, factsUrl, KINDS, newFact, notRecorded, onlyLink, periodLine, type TypedFact, typedOf, type UsualFact, valueLine } from '@/lib/facts';
 import { type DocumentLink, type FoundProject, type LinkTo, projectChoices } from '@/lib/links';
 
@@ -27,13 +29,19 @@ type Props = {
     open: OpenForm | null;
     onToggle: (form: OpenForm) => void;
     onClose: () => void;
+    /** What AI proposes, from Contribute (W14.15). */
+    proposed?: Proposed | undefined;
+    /** Shows a page of the Official Version. */
+    onPage: (page: number) => void;
 };
 
-export function Facts({ document, says, links, canRecord, open, onToggle, onClose }: Props) {
+export function Facts({ document, says, links, canRecord, open, onToggle, onClose, proposed, onPage }: Props) {
     const { facts, source, usual } = says;
     /** What the form starts with, once someone chose what is still to record. */
     const [chosen, setChosen] = useState('');
-    const missing = notRecorded(says);
+    const checking = proposed?.proposals.find(({ id }) => open === `proposal:${id}`);
+    const waiting = new Set(proposed?.proposals.map(({ name }) => name.toLowerCase()));
+    const missing = notRecorded(says).filter(({ name }) => !waiting.has(name.toLowerCase()));
 
     function record(name: string) {
         setChosen(name);
@@ -68,6 +76,14 @@ export function Facts({ document, says, links, canRecord, open, onToggle, onClos
                     ))}
                 </ul>
             )}
+            {canRecord && source && proposed && (
+                <ProposedFacts document={document} proposed={proposed} open={checking?.id ?? null} onCheck={(id) => onToggle(`proposal:${id}`)} onPage={onPage}
+                    form={checking && (
+                        <InPlace as="h4" title={`Record ${checking.name}`} hint={`From page ${checking.page} of v${source.number}. Change what is not right.`} onClose={onClose}>
+                            <FactForm key={checking.id} document={document} source={source} about={checking.about ?? onlyLink(links)} proposal={checking} onClose={onClose} />
+                        </InPlace>
+                    )} />
+            )}
             {canRecord && source && missing.length > 0 && (
                 <div className="mt-4">
                     <p id="facts-missing" className="text-xs text-muted-foreground">Usual for this type and not recorded yet:</p>
@@ -98,12 +114,16 @@ function pagesHere(fact: Fact, document: string): string[] {
 
 type Source = NonNullable<DocumentFacts['source']>;
 
-function FactForm({ document, source, about, usual, fact, onClose }: { document: string; source: Source; about: { to: LinkTo; id: string; name: string } | null; /** What the type usually says and this one records. */ usual?: UsualFact | undefined; /** The one being corrected. */ fact?: Fact; onClose: () => void }) {
+function FactForm({ document, source, about, usual, fact, proposal, onClose }: { document: string; source: Source; about: { to: LinkTo; id: string; name: string } | null; /** What the type usually says and this one records. */ usual?: UsualFact | undefined; /** The one being corrected. */ fact?: Fact; /** What AI proposes and this one records. */ proposal?: FactProposal; onClose: () => void }) {
     const id = useId();
     const { one, many } = useProjectWord();
-    const form = useForm<TypedFact>(fact ? typedOf(fact, document) : { ...newFact(about), ...(usual && asUsual(usual)) });
+    const form = useForm<TypedFact>(() => {
+        if (fact) return typedOf(fact, document);
+        return proposal ? typedFrom(proposal, about) : { ...newFact(about), ...(usual && asUsual(usual)) };
+    });
     /** What it says already for some of these days, once the server told. */
-    const [question, setQuestion] = useState<string | null>(null);
+    const [question, setQuestion] = useState<string | null>(proposal ? asksAtOnce(proposal.effect) : null);
+    const [askedAtOnce] = useState(question);
     const sheet = useRef<HTMLFormElement>(null);
     const toFirstWrong = useFirstWrong(sheet);
     const asked = useRef<HTMLFieldSetElement>(null);
@@ -111,8 +131,8 @@ function FactForm({ document, source, about, usual, fact, onClose }: { document:
 
     useEffect(() => sheet.current?.querySelector<HTMLElement>(fact ? 'input' : 'button, input')?.focus(), [fact]);
     useEffect(() => {
-        if (question) asked.current?.focus();
-    }, [question]);
+        if (question && question !== askedAtOnce) asked.current?.focus();
+    }, [question, askedAtOnce]);
 
     /** Anything else typed may make it another question, so the answer is asked anew. */
     function change(changed: Partial<TypedFact>) {
@@ -128,7 +148,7 @@ function FactForm({ document, source, about, usual, fact, onClose }: { document:
             onSuccess: onClose,
             onError: (refused) => {
                 if (refused.earlier && data.earlier === '') setQuestion(refused.earlier);
-                else toFirstWrong();
+                else if (!refused.proposal) toFirstWrong();
             },
         });
     }
@@ -195,6 +215,7 @@ function FactForm({ document, source, about, usual, fact, onClose }: { document:
                     {data.earlier !== '' && <FieldError message={errors.earlier === question ? undefined : errors.earlier} />}
                 </fieldset>
             )}
+            <FieldError message={errors.proposal} />
             <FormButtons busy={form.processing} disabled={question !== null && data.earlier === ''} submitLabel={fact ? 'Correct Fact' : 'Record Fact'} busyLabel={fact ? 'Correcting…' : 'Recording…'} onClose={onClose} />
         </form>
     );

@@ -8,7 +8,7 @@ use laravel::time::civil::Date;
 
 use super::Page;
 use crate::details::{self, Amount};
-use crate::{document_types, tin};
+use crate::{document_types, facts, tin};
 
 /// The longest words that are taken from a page, in characters.
 const LONGEST: usize = 255;
@@ -182,6 +182,18 @@ pub(crate) fn amount(words: &str, body: &str, number: &str, currency: &str) -> O
         || body.contains(&currency.to_lowercase())
         || signs.is_some_and(|(_, signs)| signs.iter().any(|sign| body.contains(sign)));
     (said && named).then_some(wanted)
+}
+
+/// The number `number`, with at most six places, when `words` say it.
+pub(crate) fn number(words: &str, number: &str) -> Option<String> {
+    let read = |typed: &str| document_types::decimal(typed, 6).map(|read| facts::plain(&read));
+    let wanted = read(number)?;
+    words
+        .split(|c: char| !c.is_ascii_digit() && !matches!(c, ',' | '.'))
+        .map(|part| part.trim_matches([',', '.']))
+        .filter_map(read)
+        .any(|one| one == wanted)
+        .then_some(wanted)
 }
 
 /// The digits of the TIN that `words` are, or end with.

@@ -460,12 +460,12 @@ async fn the_database_holds_who_writes_it(_app: Application) -> laravel::Result<
             "why_check",
         ),
         (
-            "UPDATE ai_readings SET asked_by = 1",
+            "UPDATE ai_readings SET version_id = '01HZZZZZZZZZZZZZZZZZZZZZZZ'",
             true,
             "permission denied",
         ),
         (
-            "INSERT INTO ai_readings (feature) VALUES ('details')",
+            "INSERT INTO ai_readings (feature, found) VALUES ('details', '{}')",
             true,
             "permission denied",
         ),

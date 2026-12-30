@@ -962,6 +962,14 @@ async fn the_copy_is_taken_away_with_its_text(app: Application) -> laravel::Resu
         .assert_ok()
         .assert_header("content-type", "image/jpeg");
     assert_eq!(copies(a, version).await?.1.len(), 2);
+    // Two Facts AI proposes from what it says (W14.15), one of them decided.
+    fixtures::proposal(a, version, "Lessee", "Santos").await?;
+    let refused = fixtures::proposal(a, version, "Lessor", "Ang").await?;
+    db::query!(
+        "UPDATE fact_proposals SET state = 'refused', decided_by = {jose.id}, decided_at = now() WHERE id = {refused}"
+    )
+    .update()
+    .await?;
 
     take_back(&app, &office, jose, number)
         .await
@@ -996,6 +1004,13 @@ async fn the_copy_is_taken_away_with_its_text(app: Application) -> laravel::Resu
         (progress(version).await?, findings().await?),
         (None, Some(0))
     );
+    let proposed: Option<Ulid> = db::query!("SELECT id FROM fact_proposals").scalar().await?;
+    // What someone decided stays, so that it is not proposed again.
+    assert_eq!(proposed, Some(refused));
+    let left: Option<i64> = db::query!("SELECT count(*) FROM fact_proposals")
+        .scalar()
+        .await?;
+    assert_eq!(left, Some(1));
     assert_eq!(found(&office, "Rizal Avenue").await?, 0);
     assert!(
         app::reading::unread(a)

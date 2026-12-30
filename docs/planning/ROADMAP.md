@@ -111,7 +111,7 @@ These come from decisions and are not repeated on each item.
 | 11 | Records management and evidence | W11.1–W11.7 | Retention, legal hold, disposal, evidence pack | In progress (W11.1, W11.2, W11.4, W11.5 and W11.7 are built, before their stage; the lawyer still has to read W11.5, and W11.7 waits for AWS) |
 | 12 | Sharing and client portal | W12.1–W12.3 | Share links and external users | Done 2026-12-30, before its stage (W12.1 to W12.3) |
 | 13 | Industry packs | W13.1–W13.16 | One pack per paper-heavy segment | In progress, before its stage (W13.1 is done; all fifteen packs are written and wait for the advisers and a trial) |
-| 14 | Intelligence, Recordant Memory, signing | W14.1–W14.22 | AI extraction, auto-filing, Recordant Memory, e-signatures | In progress, before its stage (W14.5, W14.8, W14.10, W14.12 and W14.17 to W14.21 are done; W14.1, W14.7, W14.13 and W14.16 in part) |
+| 14 | Intelligence, Recordant Memory, signing | W14.1–W14.22 | AI extraction, auto-filing, Recordant Memory, e-signatures | In progress, before its stage (W14.5, W14.8, W14.10, W14.12 and W14.15 to W14.21 are done; W14.1, W14.2, W14.7, W14.13 and W14.14 in part) |
 | 15 | Platform and growth | W15.1–W15.11 | API, integrations, mobile, sign-up, billing, SSO | In progress, before its stage (W15.1, W15.2 and W15.4 are done; W15.5 is built and waits for real phones; W15.8 is built and waits for the owner's clients at Google and Microsoft; W15.9 is built and waits for a native speaker) |
 | 16 | Scale and enterprise | W16.1–W16.9 | Bigger search, own keys, government hosting | Pending |
 
@@ -411,9 +411,9 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W14.11](#w1411--copy-issued-from-company-records) | "Copy issued from [Company] records" | F14.11 | CT-04 | Pending |
 | [W14.12](#w1412--memory-schema-facts-with-two-dates-sources-and-typed-values) | Memory schema: Facts, two dates, sources, typed values | F14.14, F14.15, F14.24 | W2.2, W5.1 | Done (2026-12-28), before its stage (D-222) |
 | [W14.13](#w1413--fact-templates-and-subjects) | Fact templates and subjects | F14.16, F14.27 | W14.12, W13.1 | Partly done (D-224, D-225, D-239): the lists, also from packs, and merging |
-| [W14.14](#w1414--fact-extraction) | Fact extraction | F14.17 | W14.1, W14.13 | Pending |
-| [W14.15](#w1415--fact-proposals-and-approval) | Fact proposals and approval | F14.18 | W14.14 | Pending |
-| [W14.16](#w1416--one-value-at-a-time-and-amendments) | One value at a time, and amendments | F14.19 | W14.15, W9.2 | Partly done |
+| [W14.14](#w1414--fact-extraction) | Fact extraction | F14.17 | W14.1, W14.13 | Partly done; accuracy waits for the account (D-263) |
+| [W14.15](#w1415--fact-proposals-and-approval) | Fact proposals and approval | F14.18 | W14.14 | Done (2026-12-30), before its stage (D-263) |
+| [W14.16](#w1416--one-value-at-a-time-and-amendments) | One value at a time, and amendments | F14.19 | W14.15, W9.2 | Done (2026-12-30), before its stage (D-222, D-263) |
 | [W14.17](#w1417--fact-timeline-and-what-did-our-records-say-on) | Fact timeline and "What did our records say on…" | F14.20, F14.21 | W14.16, W14.19, PD-03 | Done (2026-12-28), before its stage (D-222) |
 | [W14.18](#w1418--search-facts-by-words-and-meaning) | Search Facts by words and meaning | F14.22 | W14.19, RS-07 | Done, before its stage (D-246); needs a larger web server on AWS |
 | [W14.19](#w1419--facts-follow-folder-access) | Facts follow Folder access | F14.23 | W14.12 | Done (2026-12-28), before its stage (D-222) |
@@ -2502,47 +2502,51 @@ Goal: AI help that stays opt-in and reviewed, Recordant Memory, and signing. All
 **Acceptance criteria**
 - [x] A Document's page offers the Facts its type usually says and nobody recorded from it yet, and only to whoever can record them (`a_documents_page_offers_what_its_type_says`).
 - [x] Of what may be true several at once a second one is recorded without a question, and of everything else it is asked (`what_may_be_true_twice_is_asked_nothing`).
-- [ ] The lease template drives extraction of exactly its listed Facts.
+- [x] The lease template drives extraction of exactly its listed Facts (`what_an_official_version_says_is_proposed_and_a_person_records_it`, `what_no_page_says_is_never_proposed`).
 - [x] An industry pack brings them with its types, and an update only the new ones (`a_type_brings_its_usual_facts`).
 - [x] A subject merge can be undone, restoring both subjects and their Facts (`undoing_a_merge_gives_both_back_their_own`).
 
-**Built:** the lists: migration 0078, `src/usual_facts.rs`, Usual Facts on the Document types page (`resources/js/components/usual-facts.tsx`) and what the Facts panel offers. Merging duplicate Contacts and Projects: migration 0079, `src/merges.rs`, "Merge duplicate" and "Merged duplicates" on their pages (`resources/js/components/merges.tsx`). From packs (D-239): in `src/packs.rs` and the pack builder. **Left:** what an AI extracts by a list, with W14.14; other things a Fact can be about, when a company needs one.
+**Built:** the lists: migration 0078, `src/usual_facts.rs`, Usual Facts on the Document types page (`resources/js/components/usual-facts.tsx`) and what the Facts panel offers. Merging duplicate Contacts and Projects: migration 0079, `src/merges.rs`, "Merge duplicate" and "Merged duplicates" on their pages (`resources/js/components/merges.tsx`). From packs (D-239): in `src/packs.rs` and the pack builder. What AI looks for by a list: W14.14. **Left:** other things a Fact can be about, when a company needs one.
 
 **Tests:** `tests/usual_facts.rs`, `tests/packs.rs`, `tests/merges.rs`, one in `tests/attaching.rs`; `resources/js/lib/facts.test.ts`; `tests/browser/document-types-flow.cjs`, `facts-flow.cjs` and `merges-flow.cjs`; the race of two merges in `scripts/large/at-once.cjs`.
 
 #### W14.14 — Fact extraction
 
-**Status:** Pending · **Features:** F14.17 · **Decisions:** D-033, D-131 · **Depends on:** W14.1, W14.13
+**Status:** Partly done, before its stage (2026-12-30, D-263): built and tested against a stand-in, off everywhere like W14.1; how often it is right waits for the account · **Features:** F14.17 · **Decisions:** D-033, D-131, D-263 · **Depends on:** W14.1, W14.13
 
 **Scope:** when a Version becomes Official, Claude reads its text and proposes Facts with their dates and pages, following the type's template; metered; nothing saved until approved.
 
 **Acceptance criteria**
-- [ ] Marking a lease Official creates proposals with page references.
-- [ ] Extraction precision and recall measured on a labelled set of Philippine documents.
+- [x] Marking a lease Official creates proposals with page references (`what_an_official_version_says_is_proposed_and_a_person_records_it`).
+- [ ] Extraction precision and recall measured on a labelled set of Philippine documents. *Needs the account (CT-15) and labelled Documents: against a stand-in the numbers would say nothing.*
 
-**Tests:** feature tests; evaluation set.
+**Built:** migration 0121, `src/fact_proposals.rs`, `src/jobs/read_facts.rs`; what a page says is checked by `src/ai/on_page.rs`.
+
+**Tests:** `tests/fact_proposals.rs`; the unit tests of `src/ai/on_page.rs`; `tests/isolation.rs`, `tests/schema.rs`; the browser flow `ai-facts`.
 
 #### W14.15 — Fact proposals and approval
 
-**Status:** Pending · **Features:** F14.18 · **Decisions:** D-130 · **Depends on:** W14.14
+**Status:** Done (2026-12-30), before its stage (D-263); off everywhere like W14.1 · **Features:** F14.18 · **Decisions:** D-130, D-263 · **Depends on:** W14.14
 
 **Scope:** a review queue with each proposed Fact or change beside its source pages; approve or reject; the decision is logged; a person's decision is never overridden by a later automatic one.
 
 **Acceptance criteria**
-- [ ] A rejected proposal is not proposed again from the same source.
-- [ ] Each approval is in the Activity log with the approver.
+- [x] A rejected proposal is not proposed again from the same source, nor from a later Version of the same Document (`what_was_refused_is_not_proposed_again`).
+- [x] Each approval is in the Activity log with the approver (`what_an_official_version_says_is_proposed_and_a_person_records_it`).
 
-**Tests:** feature tests.
+**Built:** "Proposed by AI" on a Document's page (`resources/js/components/proposed-facts.tsx`) and "Facts to check" on the Requests page.
+
+**Tests:** `tests/fact_proposals.rs`, `resources/js/lib/fact-proposals.test.ts`; the browser flow `ai-facts`.
 
 #### W14.16 — One value at a time, and amendments
 
-**Status:** Partly done (2026-12-28), before its stage (D-222) · **Features:** F14.19 · **Decisions:** D-040, D-130, D-222 · **Depends on:** W14.15, W9.2
+**Status:** Done (2026-12-30), before its stage (D-222, D-263) · **Features:** F14.19 · **Decisions:** D-040, D-130, D-222, D-263 · **Depends on:** W14.15, W9.2
 
 **Scope:** single-value Facts never overlap in time (PostgreSQL exclusion constraint with `btree_gist` on the valid period); filing an amendment proposes ending the old value on its effective date and starting the new one. Every change is one of: new, restated, ended, succeeded, corrected or retracted.
 
 **Acceptance criteria**
 - [x] Two overlapping rent values for one lease are refused by the database (`the_database_keeps_a_fact_as_it_was_recorded`, `one_value_is_held_for_a_day`).
-- [ ] Filing Amendment 2 proposes the succession with the right dates. *Needs proposals (W14.15). Someone who records what the amendment says is asked what became of the earlier value, and it ends the day before (`what_a_lease_says_is_answered_for_any_day`).*
+- [x] Filing Amendment 2 proposes the succession with the right dates (`an_amendment_proposes_what_follows_with_the_right_days`). Someone who records it by hand is asked what became of the earlier value, and it ends the day before (`what_a_lease_says_is_answered_for_any_day`).
 
 **Tests:** database tests; feature tests.
 

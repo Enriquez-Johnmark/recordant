@@ -11,6 +11,7 @@ use laravel::str::Ulid;
 use crate::abilities::{self, Ability};
 use crate::approvals;
 use crate::checklists;
+use crate::fact_proposals;
 use crate::links::To;
 use crate::models::User;
 use crate::requests::{self, Wanted};
@@ -20,9 +21,11 @@ pub async fn index(user: Authenticated<User>, session: Session) -> laravel::Resu
     let requests = requests::of_person(access.company, user.id).await?;
     // What waits for their approval (W10.1, D-233).
     let to_approve = approvals::waiting_for(access.company, user.id).await?;
+    // The Facts AI proposes, of what they can record on (W14.15).
+    let to_check = fact_proposals::to_check(access.company, user.id).await?;
     Ok(inertia::render(
         "requests/Index",
-        props! { to_approve => to_approve, to_do => requests.to_do, asked => requests.asked },
+        props! { to_check => to_check, to_approve => to_approve, to_do => requests.to_do, asked => requests.asked },
     ))
 }
 

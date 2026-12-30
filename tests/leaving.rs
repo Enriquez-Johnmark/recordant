@@ -938,6 +938,7 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
     )
     .insert()
     .await?;
+    fixtures::proposal(a, version, "Lessor", "R. Ang").await?;
     db::query!("INSERT INTO virus_checks (company_id, version_id, checked_at) VALUES ({a}, {version}, now())")
         .insert()
         .await?;

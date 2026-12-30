@@ -30,7 +30,7 @@ use crate::jobs::ReadVersion;
 use crate::pdfa::Piece;
 use crate::storage::{Storage, s3_error};
 use crate::tools::{self, Ending, Task, Tools};
-use crate::{findings, formats, tenancy, versions};
+use crate::{fact_proposals, findings, formats, tenancy, versions};
 
 /// A page with fewer letters and digits of its own than this is read as a
 /// picture too: a scan often has only the name of the scanner's app.
@@ -249,6 +249,7 @@ pub(crate) async fn forget(tx: &mut Transaction<'_>, version: Ulid) -> laravel::
     )
     .delete()
     .await?;
+    fact_proposals::forget(tx, version).await?;
     // Its pages go with it.
     db::query!(tx, "DELETE FROM version_texts WHERE version_id = {version}")
         .delete()
@@ -1080,6 +1081,21 @@ pub async fn finished(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Resu
     .select()
     .await?;
     rows.iter().map(|row| row.try_get("version_id")).collect()
+}
+
+/// Whether the text of `version` is still on its way.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn is_coming(tx: &mut Transaction<'_>, version: Ulid) -> laravel::Result<bool> {
+    let coming: Option<bool> = db::query!(
+        tx,
+        "SELECT state = 'reading' FROM version_texts WHERE version_id = {version}"
+    )
+    .scalar()
+    .await?;
+    Ok(coming.unwrap_or(false))
 }
 
 /// How many pages the file of `version` has; none while nobody has counted

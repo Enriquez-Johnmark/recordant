@@ -423,6 +423,16 @@ pub enum Event<'a> {
         other: Ulid,
         said: &'a Said,
         page: Option<i32>,
+        /// AI proposed it, and whoever did this confirmed it (W14.15).
+        proposed: bool,
+    },
+    /// Someone refused a Fact that AI proposed (W14.15, D-263). What it said
+    /// is not here: only the name, which is the company's own.
+    VersionFactRefused {
+        version: Ulid,
+        number: i32,
+        name: &'a str,
+        page: i32,
     },
     /// Someone looked at the Facts of a Contact or a Project (D-222).
     FactsViewed {
@@ -1597,6 +1607,7 @@ impl Event<'_> {
                 other,
                 said,
                 page,
+                proposed,
             } => (
                 match did {
                     FactDid::Recorded => "version.fact_recorded",
@@ -1607,10 +1618,27 @@ impl Event<'_> {
                 },
                 "version",
                 Some(*version),
-                json!({
-                    "number": number, "fact_id": fact, "to": to, "other_id": other, "name": said.name,
-                    "value": said.value.logged(), "from": said.from, "until": said.until, "page": page,
-                }),
+                {
+                    let mut says = json!({
+                        "number": number, "fact_id": fact, "to": to, "other_id": other, "name": said.name,
+                        "value": said.value.logged(), "from": said.from, "until": said.until, "page": page,
+                    });
+                    if *proposed {
+                        says["proposed"] = json!(true);
+                    }
+                    says
+                },
+            ),
+            Self::VersionFactRefused {
+                version,
+                number,
+                name,
+                page,
+            } => (
+                "version.fact_refused",
+                "version",
+                Some(*version),
+                json!({ "number": number, "name": name, "page": page }),
             ),
             Self::FactsViewed { to, record } => (
                 "facts.viewed",

@@ -26,6 +26,7 @@ use crate::access::{self, Level};
 use crate::activity::{self, Event, Origin};
 use crate::details::{self, PaperOriginal};
 use crate::duplicates::{self, Copies};
+use crate::fact_proposals;
 use crate::findings::{self, ForFiling};
 use crate::links::{self, Chosen, To};
 use crate::models::User;
@@ -741,6 +742,11 @@ pub async fn file(
         Filing::TypeRefused => invalid!(document_type => document_types::NOT_OFFERED),
         Filing::StatusRefused => invalid!(issue_status => versions::NO_SUCH_STATUS),
         Filing::DetailsRefused(errors) => return Err(errors.into()),
+    }
+
+    // It is filed whether or not AI can look for its Facts (W14.14).
+    if let Err(error) = fact_proposals::read_official(company, user.id, document).await {
+        laravel::report(error);
     }
 
     inertia::flash("toast", format!("Filed “{}”.", form.title))?;
