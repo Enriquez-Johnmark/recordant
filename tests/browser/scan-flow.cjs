@@ -61,6 +61,11 @@ function sql(query) { return execFileSync('psql', [db, '-At', '-c', query]).toSt
   const context = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: scale, hasTouch: true });
   // As in a tab of Safari on an iPhone: it says so, and forgets after a week.
   await context.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: false }));
+  // It does not say either which letters it had in its memory already.
+  await context.addInitScript(() => {
+    const all = performance.getEntriesByType.bind(performance);
+    performance.getEntriesByType = (type) => all(type).filter(({ name }) => !name.endsWith('.woff2'));
+  });
   const p = await context.newPage();
   await signIn(p, 'demo@acme.test');
 
