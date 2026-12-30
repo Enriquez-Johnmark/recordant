@@ -53,7 +53,8 @@ LEFT_OUT = [
 ]
 
 # Findings we accept: the name, where (the address, a space, the parameter,
-# on the next line what ZAP says of it, and on the last what it sent) and why.
+# on the next line what ZAP says of it, then what it sent, and last what kind of
+# answer that had) and why.
 ACCEPTED: list[tuple[str, str, str]] = [
     ("CSP: style-src unsafe-inline", r"", "the notification library adds inline styles; scripts stay ours alone (D-170)"),
     ("Cookie No HttpOnly Flag", r" XSRF-TOKEN$", "our own scripts read this one; the session's cookie is HttpOnly (tests/headers.rs)"),
@@ -61,6 +62,13 @@ ACCEPTED: list[tuple[str, str, str]] = [
         "Cross Site Scripting Weakness (Persistent in JSON Response)",
         r"",
         "what was typed comes back as typed, in JSON; the page writes it as text",
+    ),
+    # The same, among the names of earlier attacks: the next one then seems to
+    # stand in a script of theirs. In a page it is still a finding.
+    (
+        "Cross Site Scripting (Persistent)",
+        r"^answered with application/json",
+        "no browser runs JSON (nosniff), and in the page itself nothing typed ends a script (tests/headers.rs)",
     ),
     # It saves a form twice and compares the answers, which differ here after
     # every save. SQL in an answer, by an error or by time, is still a finding.
@@ -91,6 +99,12 @@ ACCEPTED: list[tuple[str, str, str]] = [
         "read as an id, and as none when it is not one; never a path, and stored files have names we make up (D-188)",
     ),
 ]
+
+
+def accepted(alert: dict) -> bool:
+    kind = re.search(r"(?im)^content-type: *(\S+?);?\s", alert.get("message", {}).get("responseHeader", ""))
+    seen = f"{alert['url']} {alert['param']}\n{alert['other']}\n{alert['attack']}\nanswered with {kind[1] if kind else 'nothing kept'}"
+    return any(alert["name"] == name and re.search(where, seen, re.M) for name, where, _ in ACCEPTED)
 
 
 def ask(path: str, **given: str | int) -> dict:
@@ -168,6 +182,9 @@ def attack(flow: str) -> int:
     read()
     with found_file().open("a", encoding="utf-8") as kept:
         for alert in alerts():
+            # With what was sent and answered, to see whether it is true.
+            if alert["risk"] != "Informational" and not accepted(alert):
+                alert["message"] = ask("core/view/message", id=alert["messageId"])["message"]
             kept.write(json.dumps(alert) + "\n")
     ask("alert/action/deleteAllAlerts")
     for site in sites:
@@ -195,7 +212,7 @@ def report() -> int:
         found.setdefault(key, []).append(alert)
     wrong = 0
     for (rule, risk, name), same in sorted(found.items()):
-        left = [a for a in same if not any(name == n and re.search(where, f"{a['url']} {a['param']}\n{a['other']}\n{a['attack']}", re.M) for n, where, _ in ACCEPTED)]
+        left = [alert for alert in same if not accepted(alert)]
         print(f"{'accepted' if not left else risk}: {name} (rule {rule}), {len(same)} times")
         for alert in left[:5]:
             print(f"    {alert['method']} {alert['url']} {alert['param']!r} {alert['attack'][:80]!r} {alert['evidence'][:80]!r}")

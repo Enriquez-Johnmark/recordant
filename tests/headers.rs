@@ -11,6 +11,7 @@ use aws_sdk_s3::presigning::PresigningConfig;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::json;
+use support::folders::{in_a, office};
 use support::storage::app_with_storage;
 
 const ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
@@ -127,6 +128,43 @@ fn app_on_https() -> Application {
     app::testing::configure()
         .with_envs([("APP_URL", "https://recordant.test")])
         .create()
+}
+
+/// What someone typed never ends the script a page keeps its data in, so it
+/// stays text there; asked for as data, it comes as JSON, which no browser runs.
+#[laravel::test]
+async fn nothing_typed_ends_a_script(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, &office.pair.both);
+    let typed = "</script><script>alert(1);</script><!--";
+    let lease = fixtures::document(a, typed, maria.id).await?;
+    fixtures::file(a, lease, office.general).await?;
+    let asked = || {
+        app.get(format!("/documents/{lease}"))
+            .acting_as(maria)
+            .with_session(in_a(&office))
+    };
+    let page = asked().await;
+    page.assert_ok()
+        .assert_header("content-type", "text/html; charset=utf-8");
+    page.assert_inertia().equals("document.title", json!(typed));
+    let html = page.text();
+    assert!(html.contains("alert(1);"));
+    assert!(!html.contains("</script><script>alert") && !html.contains("<!--"));
+
+    // As the app's own pages ask: with the version of the scripts they have.
+    let version = html
+        .split_once(r#""version":""#)
+        .and_then(|(_, after)| after.split_once('"'))
+        .map_or_else(String::new, |(version, _)| version.to_owned());
+    let data = asked()
+        .header("X-Inertia", "true")
+        .header("X-Inertia-Version", version)
+        .await;
+    data.assert_ok()
+        .assert_header("content-type", "application/json")
+        .assert_header("x-content-type-options", "nosniff");
+    Ok(())
 }
 
 /// Only an app that is itself on https tells browsers to use nothing else.
