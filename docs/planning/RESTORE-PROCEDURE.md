@@ -92,7 +92,12 @@ OpenTofu still knows the old one. Have it know the new one before the next `appl
 
 Point the app at the restored database, with the web server's own settings, and leave it closed.
 
-1. Update what the database knows of its own size: `ANALYZE`. Without it, a large company's pages are very slow (D-174).
+1. Have the database measure itself (`ANALYZE`), from our own computer, as `migrate` does. Without it, a large company's pages are very slow (D-174):
+
+   ```bash
+   scripts/infrastructure.py analyze production
+   ```
+
 2. Run the migrations, when the app is newer than the backup:
 
    ```bash

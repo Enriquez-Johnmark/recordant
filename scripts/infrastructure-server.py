@@ -63,11 +63,11 @@ def prepare(server, host):
     env = {**os.environ, "PGHOST": "127.0.0.1", "PGUSER": "administrator", "PGPASSWORD": "administrator", "PGDATABASE": "postgres"}
     infrastructure.provision(made, env)
     password = infrastructure.password_of(made.read("owner", "DATABASE_URL"))
-    infrastructure.run_migrations(
-        infrastructure.address(made, "recordant_owner", password, authority=ROOT / "infrastructure/server/database-ca.pem"),
-        ROOT / "target/debug/recordant",
-        "staging",
-    )
+    url = infrastructure.address(made, "recordant_owner", password, authority=ROOT / "infrastructure/server/database-ca.pem")
+    infrastructure.run_migrations(url, ROOT / "target/debug/recordant", "staging")
+    infrastructure.run_analyze(url)
+    if psql("administrator", "SELECT 1 FROM pg_stat_user_tables WHERE relname = 'documents' AND last_analyze IS NOT NULL") != "1":
+        sys.exit("NOT SO: the database measures itself when it is told to")
     archive = pathlib.Path("/tmp/release.tar.gz")
     fingerprint = infrastructure.pack(ROOT / "target/debug/recordant", archive)
     s3.upload_file(str(archive), "releases", f"{RELEASE}.tar.gz")

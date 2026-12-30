@@ -19,6 +19,7 @@ Usage: scripts/infrastructure.py <what> staging|production [more]
                               key, the model and what a million tokens of it cost
   release                     what `target/release` holds, for the servers
   migrate                     the database, to the release that is current
+  analyze                     has the database measure itself, after a restore
   deploy                      puts the current release on every server
   rollback ... <commit>       makes an earlier release current
 
@@ -396,12 +397,36 @@ def make_current(made, name):
     print(f"current: {name}")
 
 
-def migrate(made):
-    """With the owner's login, which no server has."""
+@contextlib.contextmanager
+def as_owner(made):
+    """The database's address with the owner's login, which no server has."""
     password = password_of(made.read("owner", "DATABASE_URL"))
     with database(made) as host:
-        url = address(made, LOGINS["owner"], password, host, HERE / "server/database-ca.pem")
+        yield address(made, LOGINS["owner"], password, host, HERE / "server/database-ca.pem")
+
+
+def migrate(made):
+    with as_owner(made) as url:
         run_migrations(url, ROOT / "target/release/recordant", made.environment)
+
+
+def analyze(made):
+    with as_owner(made) as url:
+        run_analyze(url)
+
+
+def run_analyze(url):
+    """Without it a restored database does not know its own size, and a large
+    company's pages are very slow (D-174)."""
+    # The password goes in no argument, which others on this computer could see.
+    given = urllib.parse.urlsplit(url)
+    asked = dict(urllib.parse.parse_qsl(given.query))
+    env = {
+        "PATH": os.environ["PATH"], "PGHOST": given.hostname, "PGPORT": str(given.port or 5432), "PGUSER": given.username,
+        "PGPASSWORD": given.password, "PGDATABASE": given.path.lstrip("/"),
+        "PGSSLMODE": asked.get("sslmode", "prefer"), "PGSSLROOTCERT": asked.get("sslrootcert", ""),
+    }  # fmt: skip
+    subprocess.run(["psql", "--no-psqlrc", "--quiet", "--set", "ON_ERROR_STOP=1", "--command", "ANALYZE"], env=env, check=True)
 
 
 def password_of(url):
@@ -457,6 +482,8 @@ def main():
             release(Made(settings))
         case "migrate", []:
             migrate(Made(settings))
+        case "analyze", []:
+            analyze(Made(settings))
         case "deploy", []:
             deploy(Made(settings))
         case "rollback", [name]:
