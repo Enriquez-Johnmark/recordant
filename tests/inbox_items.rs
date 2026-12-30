@@ -464,6 +464,16 @@ fn how_it_arrived_is_said_in_words() {
             "Accounting",
             "sent by the connection “Accounting”",
         ),
+        (
+            "portal",
+            "Ana Reyes",
+            "sent in the client portal by Ana Reyes, who is outside the company",
+        ),
+        (
+            "link",
+            "Ana Reyes",
+            "sent through an upload link for Ana Reyes, who is outside the company",
+        ),
     ] {
         assert_eq!(said(channel, from).as_deref(), Some(words));
     }
