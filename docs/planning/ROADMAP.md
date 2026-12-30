@@ -3093,7 +3093,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 
 #### Q6 — Security verification
 
-**Status:** Partly done · **Starts in:** Stage 0 · **Decisions:** D-047, D-051, D-052, D-058, D-103, D-138, D-170, D-177, D-178, RK-77 · **Depends on:** Q1
+**Status:** Partly done · **Starts in:** Stage 0 · **Decisions:** D-047, D-051, D-052, D-058, D-103, D-138, D-170, D-177, D-178, D-258, RK-77 · **Depends on:** Q1
 
 **Objective:** Known weaknesses in our code, our dependencies and our servers are found automatically, and the app is attacked on purpose before clients use it.
 
@@ -3105,7 +3105,7 @@ This track makes sure bugs are caught before production: in the code, the featur
   - Automatic update pull requests (Dependabot or Renovate) for crates, npm packages and pinned GitHub Actions, each going through full CI.
 - **Secrets:** gitleaks scans the full git history on every push. Secrets live outside the repository (`.env` is ignored; only `.env.example` is committed).
 - **Code scanning:** CodeQL for TypeScript; Semgrep rules for Rust (for example SQL built from strings, missing company guard, `unwrap` in request handlers).
-- **Containers and infrastructure:** every image scanned (for example Trivy) and pinned by digest; infrastructure code scanned.
+- **Containers and infrastructure:** every image scanned (Grype, D-258) and pinned by digest; infrastructure code scanned.
 - **Running app (staging):**
   - OWASP ZAP baseline scan on every staging deploy; full scan before each gate.
   - Tests of security headers and cookies: CSP, HSTS, `X-Content-Type-Options`, `Secure`, `HttpOnly`, `SameSite`.
@@ -3122,7 +3122,7 @@ This track makes sure bugs are caught before production: in the code, the featur
 - [ ] Automatic dependency update pull requests switched on (waits until changes go through pull requests, Q1).
 - [x] CodeQL (Rust, TypeScript, workflows) and Semgrep (registry rules plus [`.semgrep/recordant.yml`](../../.semgrep/recordant.yml)) running in CI; any finding fails the run (W0.8). The CodeQL step lets through only two reviewed false positives, each limited by file: made-up passwords in the tests (`tests/`, `src/testing.rs`), and the one SHA-1 the breach check needs (`src/passwords.rs`, at most one finding). Either rule anywhere else, a second SHA-1, or any other finding still fails (D-138).
 - [x] `npm audit signatures` checks the signature and provenance of every npm package (W0.8).
-- [ ] Container image scanning in CI (from W3.4).
+- [x] Container image scanning in CI (`scripts/check-images.py`, `.github/workflows/images.yml`, D-258): the four images our servers run, on every push that changes one, weekly and on demand. A high or critical weakness with a fix fails, and so does any known to be used in attacks, unless it is accepted with its reason and a day at most 90 days away.
 - [x] Header and cookie tests in CI (`tests/headers.rs`, D-170): the content policy, HSTS, frames, referrer, copies, and `Secure`, `HttpOnly` and `SameSite`.
 - [x] Authorisation matrix in CI (`tests/isolation.rs`): every route with another company's ids, by a role without the ability it needs, and every route that takes something in a Folder at every level, by admins and by people with only `use`.
 - [x] Threat model of Stages 1 and 2 and what was built early ([THREAT-MODEL.md](THREAT-MODEL.md), D-177), each defence with its test; read again when a stage starts. `production:check` for a server's settings (`tests/production_check.rs`).

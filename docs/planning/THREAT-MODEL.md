@@ -145,7 +145,7 @@ The lines nothing crosses unchecked: browser to app; app to database, as `record
 | All records of a company taken out unseen | The export needs one of its admins, by name, and a reason; it is in their Activity log and our Security log before the first file is written | `the_company_and_our_security_log_hear_of_it`, `only_for_an_admin_who_asked_and_a_reason_into_an_empty_folder` |
 | A server started with a developer's settings | `production:check` names each unsafe one, `db:check-login` a login that is too strong; both are in the [release list](../../RELEASING.md) | `each_unsafe_setting_is_named`, `a_superuser_login_is_refused` |
 | Typed text or secrets in logs | Log rows hold ids; typed text is only in the part that can be erased | `no_log_row_holds_a_title_filename_detail_or_name` |
-| A bad dependency, or a secret in the code | Exact versions, advisories, licences, provenance, code scanning and a scan of the whole history, on every push | `.github/workflows/ci.yml`, `.github/workflows/codeql.yml` |
+| A bad dependency, or a secret in the code | Exact versions, advisories, licences, provenance, code scanning and a scan of the whole history, on every push; the images our servers run, looked through weekly (D-258) | `.github/workflows/ci.yml`, `.github/workflows/codeql.yml`, `.github/workflows/images.yml` |
 
 ## 4. What hosting must add
 

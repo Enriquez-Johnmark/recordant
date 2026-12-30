@@ -112,6 +112,13 @@ seed_criteria()  { sed -i 's/`a_document_has_at_most_one_official_version`/`a_te
 seed_threats()   { sed -i 's/`a_reset_link_works_once`/`a_threat_test_that_was_renamed`/' docs/planning/THREAT-MODEL.md; }
 seed_migration() { printf 'ALTER TABLE documents ADD COLUMN planted timestamptz NOT NULL DEFAULT clock_timestamp();\n' > database/sql/9999_planted.sql; }
 
+# An old package, as Python installs one, in an image a server would run.
+seed_image()     {
+  mkdir -p containers/meaning/pillow-9.0.0.dist-info
+  printf 'Metadata-Version: 2.1\nName: pillow\nVersion: 9.0.0\n' >containers/meaning/pillow-9.0.0.dist-info/METADATA
+  append containers/meaning/Dockerfile 'COPY pillow-9.0.0.dist-info /meaning/python/lib/python3.13/site-packages/pillow-9.0.0.dist-info/'
+}
+
 # The break is in the floor alone, so the second time reads what the tests
 # covered the first time: they take over a quarter of an hour.
 coverage_run() {
@@ -128,6 +135,11 @@ coverage_run() {
 }
 semgrep_run() { semgrep scan --metrics=off --error --quiet --config .semgrep/recordant.yml --exclude node_modules --exclude target --exclude public/build .; }
 
+# First, while there is room: what is known of weaknesses takes 4 GB, which
+# goes again before anything is built.
+export IMAGE_SCAN_CACHE="${IMAGE_SCAN_CACHE:-$WORK/known}"
+check "Container images"           "meaning: pillow 9.0.0 has"              seed_image     python3 scripts/check-images.py meaning
+rm -rf "$WORK/known"
 check "Ignored-test check"         "without a reason"                       seed_ignored   scripts/check-ignored-tests.sh
 check "Rust formatting"            "planted_badly_formatted"                seed_format    cargo fmt --all --check
 check "Rust lints"                 "eq_op"                                  seed_lint      cargo clippy --all-targets --locked -- -D warnings

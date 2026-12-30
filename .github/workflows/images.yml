@@ -1,0 +1,38 @@
+# The images our servers run, looked through for known weaknesses (Q6, D-258).
+# scripts/check-images.py says what fails and what is accepted.
+name: Container images
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - containers/**
+      - scripts/check-images.py
+      # It names the image of ClamAV.
+      - scripts/clamav.sh
+      - .github/workflows/images.yml
+  schedule:
+    # Weekly, away from the others: weaknesses become known without us.
+    - cron: "43 3 * * 5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: Known weaknesses in our images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The images are made here anew, with what Debian has today.
+      - name: Make each image and look through it
+        run: python3 scripts/check-images.py

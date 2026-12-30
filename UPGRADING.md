@@ -52,6 +52,16 @@ Use the commit SHA: the `^{}` line when the tag is annotated, otherwise the only
 
 Semgrep (`semgrep==…` in CI), cargo-deny, cargo-audit, cargo-llvm-cov and moto are pinned in `.github/workflows/ci.yml`. After upgrading one, run `scripts/check-the-checks.sh`: it proves each check still fails on a planted break.
 
+## Container images
+
+Every image is named by its digest: Debian's in `containers/*/Dockerfile`, ClamAV's in `scripts/clamav.sh`, Grype's in `scripts/check-images.py`, and PostgreSQL's for the tests in `.github/workflows/`. To see today's digest:
+
+```bash
+docker buildx imagetools inspect debian:trixie-slim --format '{{.Manifest.Digest}}'
+```
+
+`scripts/check-images.py` then says what is known of the new one (D-258). When it fails, take the version with the fix. Accept a finding only when there is none to take, or when what is weak is never reached: write that reason in `ACCEPTED`, with a day at most 90 days away. Never accept one without knowing which of the two it is.
+
 ## PostgreSQL
 
 CI runs PostgreSQL 16. A major version upgrade is its own work item: run the suite, the managed PostgreSQL check and a restore check against the new version first (Q5, Q8).

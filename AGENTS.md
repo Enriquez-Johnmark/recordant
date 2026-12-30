@@ -105,6 +105,7 @@ Commands below run from the repository root.
 - Proof that each check can fail: `scripts/check-the-checks.sh`.
 - Proof that the tests notice a wrong change to critical code: `scripts/mutants.sh <module>` (Q3, D-173). After changing a module it lists, run it on that one.
 - Attacks on the running app: `scripts/attack.sh --attack [flow ...]` (Q6, D-178), OWASP ZAP through the browser flows, so a new flow brings its pages and forms with no other change. A finding is fixed, or accepted with its reason in `scripts/attack/zap.py`.
+- Known weaknesses in the images our servers run: `scripts/check-images.py` (Q6, D-258). A new image goes in it, and a finding is fixed, or accepted there with its reason and a day.
 - How well files are read and found again: `scripts/benchmark.sh <folder> <report.md>` (W4.8); the pages are never in this repository.
 - Tests: `cargo test --locked` (one file: `--test tenancy`). They need PostgreSQL, the upload tests need the S3-compatible server, `tests/tools.rs` and `tests/reading.rs` the images of the file tools and `tests/antivirus.rs` the virus scanner; see `README.md`.
 - Rust: `cargo fmt`, `cargo clippy --locked --all-targets -- -D warnings`.
