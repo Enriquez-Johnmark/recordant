@@ -204,3 +204,16 @@
         text-decoration-color: oklch(1 0 0);
     }
 }
+
+/* Nothing moves for someone who asked their device for less movement: every
+   dialog, menu and list is there at once (Q7). */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after,
+    ::backdrop {
+        animation: none !important;
+        transition: none !important;
+        scroll-behavior: auto !important;
+    }
+}

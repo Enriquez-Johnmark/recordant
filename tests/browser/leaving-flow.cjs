@@ -76,8 +76,12 @@ function operate(...args) {
 
   // 1. Ending it asks first.
   const staff = await signIn('ops@recordant.test', '/console');
+  // For someone who asked for less movement, the dialog is there at once.
+  await staff.emulateMedia({ reducedMotion: 'reduce' });
+  await staff.evaluate(() => document.addEventListener('animationstart', () => { window.moved = true; }, true));
   await staff.getByRole('button', { name: `End contract of ${name}` }).click();
   await staff.getByRole('heading', { name: `End the contract of ${name}?` }).waitFor(); await staff.waitForTimeout(400);
+  check(await staff.evaluate(() => window.moved === undefined), 'nothing moves for someone who asked for less movement');
   await shot(staff, '01-end-dialog');
   await staff.getByRole('button', { name: 'Keep the contract' }).click();
   await staff.getByRole('dialog').waitFor({ state: 'detached' });

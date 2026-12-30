@@ -79,9 +79,13 @@ async function launch({ expected } = {}) {
     });
   };
 
+  // WebKit is asked for less movement, as someone may ask their device: on
+  // GitHub's machines it now and then crashes while a dialog or a menu moves
+  // in. In the other two they move.
+  const still = name === 'webkit' ? { reducedMotion: 'reduce' } : {};
   const newContext = browser.newContext.bind(browser);
   browser.newContext = async (options) => {
-    const context = await newContext(options);
+    const context = await newContext({ ...still, ...options });
     context.on('page', watch);
     const closeContext = context.close.bind(context);
     context.close = async (options) => {
