@@ -47,6 +47,9 @@ jobs:
           POSTGRES_USER: recordant
           POSTGRES_PASSWORD: recordant
           POSTGRES_DB: recordant
+          # After a new migration each program of tests drops every table at once,
+          # several of them together: more locks than there is room for.
+          POSTGRES_INITDB_ARGS: "--set max_locks_per_transaction=256"
         ports:
           - 5432:5432
         options: >-
