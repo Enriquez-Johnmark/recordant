@@ -268,6 +268,9 @@ pub fn routes(route: &mut Router) {
                     route.post("/inbox/{document}/take-out", inbox::take_out);
                     route.post("/inbox/{document}/split", inbox::split);
                     route.post("/inbox/{document}/put-back", inbox::put_back);
+                    route
+                        .post("/inbox/{document}/read-details", inbox::read_details)
+                        .middleware(Throttle::per_minute(20).bucket("read-details"));
                     route.get("/inbox/{document}/pages/{page}", inbox::page);
 
                     route.post("/uploads", uploads::start);

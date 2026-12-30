@@ -72,9 +72,14 @@ export function LinkForm({ document, types, onClose }: { document: string; types
 }
 
 /** The Links of a Document being filed: none at first. `errors` are the form's, by `links.0.id`. */
-export function FilingLinks({ name, links, types, errors, onChange }: { /** What the first one names, when the form began with one. */ name: string; links: ChosenLink[]; types: LinkType[]; errors: Record<string, string | undefined>; onChange: (links: ChosenLink[]) => void }) {
+export function FilingLinks({ names, links, types, errors, onChange }: { /** The names of those the person did not add a row for, by what they link to. */ names: Record<string, string>; links: ChosenLink[]; types: LinkType[]; errors: Record<string, string | undefined>; onChange: (links: ChosenLink[]) => void }) {
     // A row keeps its own boxes when one before it goes.
     const [keys, setKeys] = useState(() => links.map((_, i) => -1 - i));
+    // One that was put in from elsewhere on the form (W14.2).
+    if (links.length > keys.length) {
+        const lowest = Math.min(0, ...keys);
+        setKeys([...keys, ...links.slice(keys.length).map((_, i) => lowest - 1 - i)]);
+    }
     const next = useRef(0);
     const add = useRef<HTMLButtonElement>(null);
 
@@ -95,7 +100,7 @@ export function FilingLinks({ name, links, types, errors, onChange }: { /** What
             {links.map((link, place) => (
                 <fieldset key={keys[place]} className="grid gap-3 rounded-md border p-3">
                     <legend className="px-1 text-xs font-medium text-muted-foreground">Link {place + 1}</legend>
-                    <LinkFields link={link} types={types} name={(keys[place] ?? 0) < 0 && link.id ? name : ''} first={(keys[place] ?? 0) > 0} errors={{ id: errors[`links.${place}.id`], link_type: errors[`links.${place}.link_type`] }}
+                    <LinkFields link={link} types={types} name={(keys[place] ?? 0) <= 0 ? names[link.id] ?? '' : ''} first={(keys[place] ?? 0) > 0} errors={{ id: errors[`links.${place}.id`], link_type: errors[`links.${place}.link_type`] }}
                         onChange={(changed) => onChange(links.map((one, i) => (i === place ? changed : one)))} />
                     <Button type="button" variant="ghost" size="sm" className="-ml-3 w-fit" onClick={() => removeRow(place)}>Remove link {place + 1}</Button>
                 </fieldset>

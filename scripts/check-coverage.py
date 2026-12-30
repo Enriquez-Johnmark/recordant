@@ -129,6 +129,8 @@ CRITICAL = {
     # What leaves for AI (W14.1), measured 2026-12-30.
     "src/ai.rs": 95.0,
     "src/ai/api.rs": 95.0,
+    "src/ai/on_page.rs": 95.0,
+    "src/proposals.rs": 95.0,
     "src/http/handlers/ai.rs": 95.0,
     "src/scan_mail.rs": 95.0,
     "src/scan_mail/message.rs": 98.0,

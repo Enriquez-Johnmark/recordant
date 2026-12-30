@@ -584,6 +584,9 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     // What asking AI cost (W14.1): the Activity log says who asked for what.
     ("ai_calls", &["*"]),
     ("ai_months", &["*"]),
+    // Proposals for an item that waits in the Inbox (W14.2): what someone
+    // took of them is in the details.
+    ("ai_readings", &["*"]),
     // The copy without a password is made again by who knows it (W14.7), and
     // the Activity log says who did.
     (

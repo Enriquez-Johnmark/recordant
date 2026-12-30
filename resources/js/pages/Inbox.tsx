@@ -14,6 +14,7 @@ import CompanyLayout from '@/layouts/CompanyLayout';
 import { useAsking } from '@/lib/asking';
 import { formatCount, formatSize, formatTime } from '@/lib/format';
 import type { LinkType } from '@/lib/links';
+import type { Reading } from '@/lib/proposals';
 import { signatureSaid } from '@/lib/signatures';
 import { uncheckedLine } from '@/lib/unchecked';
 import { cn } from '@/lib/utils';
@@ -31,6 +32,8 @@ type Props = {
     selected: string | null;
     /** The item was asked for, not only the first of the list. */
     chosen: boolean;
+    /** What AI read of the one that is open (W14.2). */
+    reading: Reading | null;
     document_types: DocumentType[];
     folders: FolderChoice[];
     suggested_folders: SuggestedFolders;
@@ -59,7 +62,7 @@ function extension(name: string) {
     return (name.split('.').pop() ?? '').slice(0, 4).toUpperCase();
 }
 
-export default function Inbox({ items, held, waiting, ready, aside, selected, chosen, document_types, folders, suggested_folders, link_types, upload_links, emails_held: emailsHeld }: Props) {
+export default function Inbox({ items, held, waiting, ready, aside, selected, chosen, document_types, folders, suggested_folders, link_types, reading, upload_links, emails_held: emailsHeld }: Props) {
     const { auth } = usePage<SharedProps>().props;
     const flash = usePage().flash as { toast?: string } | undefined;
     const current = items.find((item) => item.id === selected) ?? null;
@@ -67,7 +70,7 @@ export default function Inbox({ items, held, waiting, ready, aside, selected, ch
     const checking = items.some((item) => item.status === 'quarantined' || item.found.coming);
 
     // While a file is in its security check, refresh the list every 2 seconds.
-    const { start, stop } = useAsking(2000, ['items', 'held', 'waiting', 'ready', 'selected', 'chosen', 'auth']);
+    const { start, stop } = useAsking(2000, ['items', 'held', 'waiting', 'ready', 'selected', 'chosen', 'reading', 'auth']);
     useEffect(() => {
         if (checking) start();
         else stop();
@@ -177,7 +180,7 @@ export default function Inbox({ items, held, waiting, ready, aside, selected, ch
                                     </div>
                                 )}
                                 <div className="min-h-0 min-w-0 flex-1 xl:w-100 xl:flex-none 2xl:w-md">
-                                    <FilingPanel key={current.id} item={current} types={document_types} linkTypes={link_types} folders={folders} suggested={suggested_folders} onSplit={() => setSplit(current.id)} />
+                                    <FilingPanel key={current.id} item={current} reading={reading} types={document_types} linkTypes={link_types} folders={folders} suggested={suggested_folders} onSplit={() => setSplit(current.id)} />
                                 </div>
                             </div>
                         </>

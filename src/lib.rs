@@ -64,6 +64,7 @@ pub mod portal;
 pub mod previews;
 pub mod production;
 pub mod projects;
+pub mod proposals;
 pub mod put_aside;
 pub mod quarantine;
 pub mod reading;

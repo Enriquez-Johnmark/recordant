@@ -54,7 +54,7 @@ export FILIPINO=true
 # And there is AI, which waits for an account (W14.1).
 export AI=true
 export WEB_PID_FILE="$out/web.pid" WORKER_PID_FILE="$out/worker.pid"
-rm -f "$WEB_PID_FILE" "$WORKER_PID_FILE" "$out/read.pid" "$out/pictures.pid"
+rm -f "$WEB_PID_FILE" "$WORKER_PID_FILE" "$out/read.pid" "$out/pictures.pid" "$out/ai.pid"
 
 # The virus scanner of the flows (W3.3): the real one needs Docker and
 # minutes to start, and has its own tests. In a folder of its own, for the
@@ -68,11 +68,14 @@ if [[ -z "${REAL_TOOLS:-}" ]]; then
   # intact (W14.9): the images of the real ones take minutes to make.
   export TOOLS_STAND_IN="$PWD/scripts/tools-stand-in.py"
 fi
+# And an AI on this machine, for there is no account and nothing may leave
+# (W14.2).
+python3 scripts/ai-stand-in.py > "$out/ai-stand-in.log" 2>&1 & ai=$!
 # The software of the webhooks flow listens on this machine (W15.2).
 export WEBHOOKS_ANYWHERE=true
 end() {
   local file program
-  for file in "$WEB_PID_FILE" "$WORKER_PID_FILE" "$out/read.pid" "$out/pictures.pid"; do
+  for file in "$WEB_PID_FILE" "$WORKER_PID_FILE" "$out/read.pid" "$out/pictures.pid" "$out/ai.pid"; do
     [[ -f "$file" ]] || continue
     program="$(<"$file")"
     kill "$program" 2>/dev/null || true
@@ -81,11 +84,15 @@ end() {
     rm "$file"
   done
 }
-trap 'end; [[ -z "$scanner" ]] || kill "$scanner" 2>/dev/null || true; rm -rf "$sockets"' EXIT
+trap 'end; kill "$ai" 2>/dev/null || true; [[ -z "$scanner" ]] || kill "$scanner" 2>/dev/null || true; rm -rf "$sockets"' EXIT
 if [[ -n "$scanner" ]]; then
   for _ in $(seq 40); do [[ ! -S "$SCANNER_STAND_IN" ]] || break; sleep 0.25; done
   [[ -S "$SCANNER_STAND_IN" ]] || stop "the stand-in scanner did not start: $(tail -n 3 "$out/scanner.log")"
 fi
+
+for _ in $(seq 40); do [[ ! -s "$out/ai-stand-in.log" ]] || break; sleep 0.25; done
+AI_STAND_IN="$(grep -m1 '^http://127' "$out/ai-stand-in.log")" || stop "the stand-in AI did not start: $(tail -n 3 "$out/ai-stand-in.log")"
+export AI_STAND_IN
 
 # The accounts a flow starts from: our staff account, and the demo company
 # except where the flow is about a console with no company yet.
@@ -101,6 +108,7 @@ start() {
   export WEB_LOG="$out/$1-web.log" WORKER_LOG="$out/$1-worker.log"
   "$app" serve > "$WEB_LOG" 2>&1 & echo $! > "$WEB_PID_FILE"
   scripts/worker.sh > "$WORKER_LOG" 2>&1 & echo $! > "$WORKER_PID_FILE"
+  scripts/worker.sh queue:work --queue=ai >> "$WORKER_LOG" 2>&1 & echo $! > "$out/ai.pid"
   if [[ -n "${REAL_TOOLS:-}" ]]; then
     local queue
     for queue in read pictures; do

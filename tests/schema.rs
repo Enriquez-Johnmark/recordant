@@ -290,6 +290,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // What asking AI cost, for a company's admins: the worker counts, and
         // of the requests the app reads the columns below (W14.1, D-259).
         ("ai_months", "SELECT"),
+        // What AI proposes for an item in the Inbox: it is asked for here and
+        // written down by the worker, by column below (W14.2, D-262).
+        ("ai_readings", "DELETE,SELECT"),
         // What is wrong right now, which we were told of (W3.3, D-193).
         ("alerts", "DELETE,INSERT,SELECT"),
         // Who is asked and by whom never changes; what each said is written
@@ -490,6 +493,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge activity_payloads: DELETE,SELECT,UPDATE".to_owned(),
         "recordant_purge ai_calls: DELETE,SELECT".to_owned(),
         "recordant_purge ai_months: DELETE,SELECT".to_owned(),
+        "recordant_purge ai_readings: DELETE,SELECT".to_owned(),
         "recordant_purge approval_steps: DELETE,SELECT".to_owned(),
         "recordant_purge approvals: DELETE,SELECT".to_owned(),
         "recordant_purge checklist_types: DELETE,SELECT".to_owned(),
@@ -584,6 +588,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // What it asked AI and what that cost (W14.1, D-259).
         "recordant_worker ai_calls: SELECT".to_owned(),
         "recordant_worker ai_months: SELECT".to_owned(),
+        "recordant_worker ai_readings: DELETE,SELECT".to_owned(),
         // What it makes of a file (W3.6, W9.5, W14.7).
         "recordant_worker derived_files: DELETE,INSERT,SELECT".to_owned(),
         "recordant_worker document_links: INSERT".to_owned(),
@@ -990,7 +995,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "SELECT table_name || ' ' || privilege_type || ': ' || string_agg(column_name, ',' ORDER BY column_name) AS v
          FROM information_schema.column_privileges
          WHERE grantee = 'recordant_app'
-           AND (table_name = 'ai_calls' OR (table_name = 'ai_months' AND privilege_type <> 'SELECT'))
+           AND (table_name = 'ai_calls' OR (table_name IN ('ai_months', 'ai_readings') AND privilege_type <> 'SELECT'))
          GROUP BY table_name, privilege_type
          ORDER BY 1",
     )
@@ -1000,6 +1005,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         [
             "ai_calls SELECT: company_id,feature,input_tokens,month,nanos,output_tokens,sent_at,state",
             "ai_months UPDATE: told_at",
+            // A trigger refuses anything but emptying it (W14.2, D-262).
+            "ai_readings INSERT: asked_by,company_id,feature,version_id",
+            "ai_readings UPDATE: asked_at,asked_by,found,state,whole,why",
         ]
     );
 
@@ -1643,6 +1651,7 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "ai_calls UPDATE: input_tokens,nanos,output_tokens,state",
             "ai_months INSERT: company_id,month,nanos",
             "ai_months UPDATE: nanos,reached_at",
+            "ai_readings UPDATE: found,state,whole,why",
             // The name of the company's folder in storage (W3.1, D-188), and
             // whether AI may be asked for it now.
             "companies SELECT: ai,id,leaving_at,status,storage_folder",

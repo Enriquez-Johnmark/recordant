@@ -786,6 +786,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     (
         "POST",
+        "/inbox/{document}/read-details",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
+        "POST",
         "/inbox/{document}/split",
         Sweep::ForeignIds,
         Some(Ability::Use),
@@ -2515,6 +2521,7 @@ async fn call_as(
             | "/company-export/{export}/open"
             | "/inbox/{document}/take-out"
             | "/inbox/{document}/put-back"
+            | "/inbox/{document}/read-details"
             | "/documents/{document}/versions/{number}/searchable-copy"
             | "/documents/{document}/versions/{number}/evidence-pack",
         ) => boxed(app.post(uri), person, session).await,
@@ -2956,11 +2963,12 @@ async fn call_as(
 /// Fill every `{parameter}` of a route with `id`, but a Version's number,
 /// which every Document has a first of.
 /// Passkey options allow 20 a minute per person (W1.5) and the password of a
-/// file 10 (W14.7), and the sweep sends one per id: with a minute between
-/// them the answer is the route's own.
+/// file 10 (W14.7), and reading with AI 20 (W14.2), and the sweep sends one
+/// per id: with a minute between them the answer is the route's own.
 fn let_a_minute_pass(app: &Application, method: &str, route: &str) {
     if route == "/companies/{company}/switch/passkey/options"
         || (method == "POST" && route.ends_with("/unlocked-copy"))
+        || route.ends_with("/read-details")
     {
         app.travel(61.seconds());
     }
@@ -3056,6 +3064,10 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
         )
         .insert()
         .await?;
+        // On in both, so that what is refused is another company's item.
+        db::query!("UPDATE companies SET ai = true WHERE id = {company}")
+            .update()
+            .await?;
         let nanos = pages * 10_000_000;
         db::query!(
             "INSERT INTO ai_months (company_id, month, nanos)
@@ -3353,6 +3365,7 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
             'contact_people', (SELECT json_agg(p ORDER BY p.id) FROM contact_people p WHERE p.company_id = {company}),
             'projects', (SELECT json_agg(p ORDER BY p.id) FROM projects p WHERE p.company_id = {company}),
             'copies', json_build_array(
+                (SELECT json_agg(r ORDER BY r.version_id, r.feature) FROM ai_readings r WHERE r.company_id = {company}),
                 (SELECT json_agg(p ORDER BY p.id) FROM scan_parts p WHERE p.company_id = {company}),
                 (SELECT json_agg(c ORDER BY c.version_id) FROM searchable_copies c WHERE c.company_id = {company}),
                 (SELECT json_agg(p ORDER BY p.version_id) FROM previews p WHERE p.company_id = {company})),
@@ -4049,6 +4062,11 @@ const NO_LEVEL: &[(&str, &str, &str)] = &[
         "POST",
         "/inbox/{document}/put-back",
         "an Inbox item is in no Folder yet (tests/inbox_items.rs)",
+    ),
+    (
+        "POST",
+        "/inbox/{document}/read-details",
+        "an Inbox item is in no Folder yet (tests/proposals.rs)",
     ),
     (
         "POST",

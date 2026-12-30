@@ -18,6 +18,7 @@
 //! - **On the worker alone,** which has the key.
 
 mod api;
+pub(crate) mod on_page;
 
 use std::fmt;
 use std::str::FromStr;

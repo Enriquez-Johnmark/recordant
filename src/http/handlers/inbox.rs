@@ -35,8 +35,8 @@ use crate::splitting;
 use crate::storage::Storage;
 use crate::versions::{self, Labels};
 use crate::{
-    document_types, merges, portal, put_aside, reading, requests, scan_mail, serving, tenancy,
-    upload_links,
+    document_types, merges, portal, proposals, put_aside, reading, requests, scan_mail, serving,
+    tenancy, upload_links,
 };
 
 /// What a Folder the person cannot file into is told: the same whether it
@@ -384,6 +384,19 @@ pub async fn show(
         ))
     })
     .await?;
+    // What AI read of the one whose form is open (W14.2).
+    let version = selected
+        .and_then(|id| items.iter().find(|item| item.id == id))
+        .and_then(|item| item.version_id);
+    let reading = match version {
+        Some(version) => {
+            tenancy::within(company, async |tx| {
+                proposals::of_item(tx, version, (user.id, access.abilities)).await
+            })
+            .await?
+        }
+        None => None,
+    };
     let items: Vec<Shown> = items
         .into_iter()
         .map(|item| Shown {
@@ -440,6 +453,7 @@ pub async fn show(
             ready => ready,
             aside => aside,
             selected => selected,
+            reading => reading,
             chosen => chosen,
             document_types => types,
             folders => folders,
@@ -562,6 +576,18 @@ pub async fn split(
         format!("Split into {made}. Each one is here once it is checked."),
     )?;
     on_to_the_next(access.company, user.id, reviewer).await
+}
+
+/// Have AI read the details of an item for whoever files it (W14.2, D-262).
+pub async fn read_details(
+    user: Authenticated<User>,
+    session: Session,
+    Params(document): Params<Ulid>,
+) -> laravel::Result<Redirect> {
+    let access = abilities::require(&session, user.id, Ability::Use).await?;
+    let reviewer = access.abilities.has(Ability::InboxReview);
+    proposals::ask(access.company, (user.id, reviewer), document).await?;
+    Ok(Redirect::back())
 }
 
 /// D-112: carry on with the next ready item.

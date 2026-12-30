@@ -42,7 +42,7 @@ pub const PAPER_NOT_KEPT: &str =
 pub(crate) const YEARS: std::ops::RangeInclusive<i16> = 1900..=2100;
 
 /// An exact amount of money, never floating point.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Amount {
     /// With two decimals, no separators: "1234.50".
     pub amount: String,

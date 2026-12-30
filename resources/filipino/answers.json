@@ -28,6 +28,7 @@
     "A shared filter already has this name.": "May ibinahaging filter na na may ganitong pangalan.",
     "A virus was found in this file, so it can't be given out.": "May nakitang virus sa file na ito, kaya hindi ito maibibigay.",
     "A virus was found in this file, so nobody can open it. Your admins have been told. If you are sure it is safe, they can ask us to look at it within 30 days.": "May nakitang virus sa file na ito, kaya walang makakabukas nito. Sinabihan na ang mga admin mo. Kung sigurado kang ligtas ito, puwede nila kaming hilinging tingnan ito sa loob ng 30 araw.",
+    "AI cannot read this file now.": "Hindi mababasa ng AI ang file na ito ngayon.",
     "AI help is off. Nothing is sent any more.": "Naka-off ang tulong ng AI. Wala nang ipinapadala.",
     "AI help is on.": "Naka-on ang tulong ng AI.",
     "Accepted “{0}”.": "Tinanggap ang “{0}”.",

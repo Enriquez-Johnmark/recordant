@@ -433,6 +433,12 @@ SELECT pg_temp.made('CM', 1), pg_temp.made('AC', n), (SELECT v.id FROM versions 
        now() - mod(n, 36) * interval '30 days', 'answered', 10000000, 4000, 300
 FROM generate_series(1, 18000) n;
 ALTER TABLE ai_calls ENABLE TRIGGER ai_calls_when_allowed;
+-- And read an item of the Inbox in every second case (W14.2).
+INSERT INTO ai_readings (company_id, version_id, feature, state, found, whole, asked_by)
+SELECT v.company_id, v.id, 'details', 'ready',
+       '{"document_date": {"value": "2026-03-05", "page": 1}, "amount": null, "reference": null, "supplier": {"value": "Contact 7", "page": 1}, "tin": {"value": "12345678900000", "page": 1}}', true, d.created_by
+FROM documents d JOIN versions v ON v.company_id = d.company_id AND v.document_id = d.id
+WHERE d.company_id = pg_temp.made('CM', 1) AND d.status = 'inbox' AND hashtext(v.id) % 2 = 0;
 RESET app.company_id;
 INSERT INTO security_log (id, occurred_at, event, actor_id, company_id, ip, device)
 SELECT pg_temp.made('SG', n), now() - n * interval '5 minutes', 'login.succeeded', 1 + mod(n, 20), pg_temp.made('CM', 1), '203.0.113.7', 'Chrome on Windows'

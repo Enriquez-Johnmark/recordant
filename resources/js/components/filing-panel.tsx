@@ -15,12 +15,14 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useProjectWord } from '@/components/project-parts';
 import { SplitNotice } from '@/components/split-scan';
 import { SameFileNotice } from '@/components/same-file-notice';
+import { ProposedDetails } from '@/components/proposed-details';
 import { TakeOut } from '@/components/take-out';
 import { TypeFields } from '@/components/type-fields';
 import { TypePicker } from '@/components/type-picker';
 import { codeOn } from '@/lib/findings';
 import { formatSize } from '@/lib/format';
-import type { ChosenLink, LinkType } from '@/lib/links';
+import { type ChosenLink, type LinkType, MOST_WHILE_FILING } from '@/lib/links';
+import type { Reading } from '@/lib/proposals';
 import { signatureSaid } from '@/lib/signatures';
 import { uncheckedLine } from '@/lib/unchecked';
 import { virusInside } from '@/lib/unlocking';
@@ -43,7 +45,7 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 }
 
 // Rendered with key={item.id}, so each item starts with a fresh form.
-export function FilingPanel({ item, types, linkTypes, folders, suggested, onSplit }: { item: InboxItem; types: DocumentType[]; linkTypes: LinkType[]; folders: FolderChoice[]; suggested: SuggestedFolders; onSplit: () => void }) {
+export function FilingPanel({ item, types, linkTypes, folders, suggested, reading, onSplit }: { item: InboxItem; /** What AI read of it; none where there is no AI. */ reading: Reading | null; types: DocumentType[]; linkTypes: LinkType[]; folders: FolderChoice[]; suggested: SuggestedFolders; onSplit: () => void }) {
     const { many } = useProjectWord();
     const titleFromName = item.filename.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
     // What someone outside was asked for starts the form (W12.2, D-250).
@@ -80,8 +82,12 @@ export function FilingPanel({ item, types, linkTypes, folders, suggested, onSpli
     useEffect(() => {
         if (number !== undefined && !typedReference) setData('reference', number);
     }, [number, typedReference, setData]);
+    const contact = reading?.contact ?? null;
+    const names = { ...(item.answers?.record && { [item.answers.record]: item.answers.name ?? '' }), ...(contact && { [contact.id]: contact.name }) };
     const fromCode = reference !== null && form.data.reference === reference.number;
     const chosen = types.find((t) => t.id === form.data.document_type) ?? null;
+    // Where the type keeps the supplier's TIN, as on an invoice (W14.2).
+    const tinField = chosen?.fields.find((field) => field.preset_key === 'supplier_tin');
     const label = form.data.sensitivity;
     const isSuggested = !byHand.folder && label !== '' && form.data.folder !== '' && suggested[label] === form.data.folder;
     // Errors on a type field come back as "details.<field id>".
@@ -180,6 +186,28 @@ export function FilingPanel({ item, types, linkTypes, folders, suggested, onSpli
                 </Step>
                 <Separator />
                 <Step n={2} title="Details">
+                    {reading && item.document_id && (
+                        <ProposedDetails
+                            document={item.document_id}
+                            reading={reading}
+                            taken={{
+                                document_date: form.data.document_date,
+                                amount: { amount: form.data.amount, currency: form.data.currency },
+                                reference: form.data.reference,
+                                tin: tinField ? form.data.details[tinField.id] ?? '' : null,
+                                linked: form.data.links.some(({ id }) => id === contact?.id),
+                                can_link: form.data.links.length < MOST_WHILE_FILING,
+                            }}
+                            onDate={(day) => form.setData('document_date', day)}
+                            onAmount={(money) => form.setData((data) => ({ ...data, ...money }))}
+                            onReference={(value) => {
+                                setTypedReference(true);
+                                form.setData('reference', value);
+                            }}
+                            onTin={(value) => tinField && form.setData('details', { ...form.data.details, [tinField.id]: value })}
+                            onContact={({ id }) => form.setData('links', [...form.data.links, { to: 'contact', id, link_type: '' }])}
+                        />
+                    )}
                     <div className="space-y-2">
                         <Label htmlFor="title">Title</Label>
                         <Input id="title" value={form.data.title} onChange={(e) => form.setData('title', e.target.value)} />
@@ -270,7 +298,7 @@ export function FilingPanel({ item, types, linkTypes, folders, suggested, onSpli
                 <Separator />
                 <Step n={4} title={`Contacts and ${many}`}>
                     {form.data.links.length === 0 && <p className="text-xs text-muted-foreground">Optional: who and what this Document is for.</p>}
-                    <FilingLinks name={item.answers?.name ?? ''} links={form.data.links} types={linkTypes} errors={errors} onChange={(links) => form.setData('links', links)} />
+                    <FilingLinks names={names} links={form.data.links} types={linkTypes} errors={errors} onChange={(links) => form.setData('links', links)} />
                 </Step>
                 <Separator />
                 <Step n={5} title="Paper original">

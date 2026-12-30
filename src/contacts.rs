@@ -324,6 +324,33 @@ pub async fn choices(tx: &mut Transaction<'_>, text: &str) -> laravel::Result<Ve
     .await
 }
 
+/// The Contact with the TIN or else the name that a paper gives, the digits
+/// and the words as they stand there (W14.2, D-262). The TIN of a person is
+/// compared only for someone who `changes` Contacts, as in the list.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn named_on_paper(
+    tx: &mut Transaction<'_>,
+    (name, digits): (Option<&str>, Option<&str>),
+    changes: bool,
+) -> laravel::Result<Option<Choice>> {
+    db::query!(
+        tx,
+        "SELECT k.id, k.name, k.kind
+         FROM (SELECT id, merged_into, name,
+                      ({changes} OR kind <> 'person') AND rpad(tin, 14, '0') = rpad({digits}::text, 14, '0') AS same_tin
+               FROM contacts) c
+         JOIN contacts k ON k.id = coalesce(c.merged_into, c.id)
+         WHERE k.deleted_at IS NULL AND (c.same_tin OR lower(c.name) = lower({name}::text))
+         ORDER BY c.same_tin IS TRUE DESC, k.id
+         LIMIT 1"
+    )
+    .select_one_as::<Choice>()
+    .await
+}
+
 /// The name of the Contact `id`, a deleted one too, or of the one it was
 /// merged into; none when the company has none.
 ///

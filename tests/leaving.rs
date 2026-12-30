@@ -932,6 +932,12 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
         .await
     })
     .await?;
+    db::query!(
+        "INSERT INTO ai_readings (company_id, version_id, feature, asked_by)
+         SELECT company_id, id, 'details', created_by FROM versions WHERE id = {version}"
+    )
+    .insert()
+    .await?;
     db::query!("INSERT INTO virus_checks (company_id, version_id, checked_at) VALUES ({a}, {version}, now())")
         .insert()
         .await?;

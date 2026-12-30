@@ -18,6 +18,7 @@ app="${RECORDANT:-$root/target/debug/recordant}"
 [[ -x "$app" ]] || { echo "worker: build the app first: cargo build --locked" >&2; exit 1; }
 [[ $# -gt 0 ]] || set -- queue:work --queue=scan,scan-later
 # The browser flows have a scanner of their own (scripts/scanner-stand-in.py),
-# and an engine for the file tools (scripts/tools-stand-in.py).
-exec env -i PATH="$PATH" HOME="$HOME" SCANNER_STAND_IN="${SCANNER_STAND_IN:-}" TOOLS_STAND_IN="${TOOLS_STAND_IN:-}" bash -c \
-  'set -a; . "$1"; if [ -n "$SCANNER_STAND_IN" ]; then ANTIVIRUS_SOCKET="$SCANNER_STAND_IN"; fi; if [ -n "$TOOLS_STAND_IN" ]; then TOOLS_ENGINE="$TOOLS_STAND_IN"; fi; set +a; cd /; app="$2"; shift 2; exec "$app" "$@"' worker "$root/.env.worker" "$app" "$@"
+# an engine for the file tools (scripts/tools-stand-in.py), and an AI that is
+# on this machine (scripts/ai-stand-in.py).
+exec env -i PATH="$PATH" HOME="$HOME" SCANNER_STAND_IN="${SCANNER_STAND_IN:-}" TOOLS_STAND_IN="${TOOLS_STAND_IN:-}" AI_STAND_IN="${AI_STAND_IN:-}" bash -c \
+  'set -a; . "$1"; if [ -n "$SCANNER_STAND_IN" ]; then ANTIVIRUS_SOCKET="$SCANNER_STAND_IN"; fi; if [ -n "$TOOLS_STAND_IN" ]; then TOOLS_ENGINE="$TOOLS_STAND_IN"; fi; if [ -n "$AI_STAND_IN" ]; then AI=true AI_URL="$AI_STAND_IN" AI_KEY=stand-in AI_MODEL=stand-in AI_PRICE_IN=1 AI_PRICE_OUT=5; fi; set +a; cd /; app="$2"; shift 2; exec "$app" "$@"' worker "$root/.env.worker" "$app" "$@"
