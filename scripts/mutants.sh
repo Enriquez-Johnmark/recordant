@@ -63,7 +63,7 @@ formats       | formats
 formats/text  | formats
 formats/containers | formats
 chain         | hash_chain digests
-digests       | digests storage restore
+digests       | digests storage restore restore_checks
 stamps        | digests
 ledger        | restore
 leaving       | leaving
@@ -108,7 +108,7 @@ packs/builder | pack_builder
 connections   | connections api
 webhooks      | webhooks
 sharing       | sharing activity_words
-portal        | portal requests upload_links personal_data restore
+portal        | portal requests upload_links personal_data restore scan_mail
 upload_links  | upload_links restore personal_data
 scan_mail     | scan_mail personal_data
 scan_mail/message | scan_mail
@@ -118,7 +118,7 @@ reminders     | reminders
 zip           | zip company_export_page
 activity      | activity activity_page activity_words document_page access_log roles factors invitations sign_in_log contacts same_file restore fixity personal_data notifications disposals sharing portal
 versions      | versions version_states version_marking version_labels new_versions trash permanent_delete document_page inbox same_file restore reading approvals searchable_copies
-storage       | storage uploads versions signatures headers permanent_delete company_export duplicates company_export_page quarantine leaving digests restore
+storage       | storage uploads versions signatures headers permanent_delete company_export duplicates company_export_page quarantine leaving digests restore scan_mail
 jobs/sweep_storage | storage
 jobs/remove_files  | storage permanent_delete new_versions duplicates
 trash         | trash trash_search trash_rules permanent_delete restore storage activity_words same_file company_export_page disposals inbox_items
