@@ -37,6 +37,8 @@ export type SharedProps = {
     filipino: boolean;
     /** Whether scans can be sent by email (W10.4). */
     scan_to_email: boolean;
+    /** Whether there is AI here (W14.1, D-259). */
+    ai_help: boolean;
     name: string;
     auth: { user: User | null; can: Abilities; company: Working | null; /** They have the client portal of a company they don't work in (W12.2). */ portal: boolean };
 };

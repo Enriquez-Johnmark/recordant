@@ -37,6 +37,7 @@ use serde_json::{Value, json};
 use crate::abilities::{Abilities, Ability};
 use crate::access::Level;
 use crate::activity_words::{self, Kind, Names, Telling, Told};
+use crate::ai::Feature;
 use crate::checklists::Checklist;
 use crate::facts::{Did as FactDid, Said};
 use crate::fixity::Outcome;
@@ -395,6 +396,14 @@ pub enum Event<'a> {
     VersionReadAgain {
         version: Ulid,
         number: i32,
+    },
+    /// The text of its pages, up to this one, went to AI for someone (W14.1,
+    /// D-259).
+    VersionSentToAi {
+        version: Ulid,
+        number: i32,
+        feature: Feature,
+        pages: i32,
     },
     /// Someone confirmed the line items found in it, or refused them (W14.5,
     /// D-218). What they say is not here: it is in the file.
@@ -956,6 +965,11 @@ pub enum Event<'a> {
     },
     /// Whether people may make them.
     UploadLinksChanged {
+        on: bool,
+    },
+    /// An admin turned AI on for the company, or off (W14.1, D-259); nobody
+    /// did when a restore from backup turned it off.
+    AiSwitched {
         on: bool,
     },
     /// An admin gave the company an address for scans (W10.4, D-256), or
@@ -1654,6 +1668,17 @@ impl Event<'_> {
                 "version",
                 Some(*version),
                 json!({ "number": number }),
+            ),
+            Self::VersionSentToAi {
+                version,
+                number,
+                feature,
+                pages,
+            } => (
+                "version.sent_to_ai",
+                "version",
+                Some(*version),
+                json!({ "number": number, "feature": feature.name(), "pages": pages }),
             ),
             Self::VersionTrashed {
                 version,
@@ -2404,6 +2429,9 @@ impl Event<'_> {
                 None,
                 json!({ "on": on }),
             ),
+            Self::AiSwitched { on } => {
+                ("company.ai_switched", "company", None, json!({ "on": on }))
+            }
             Self::MailAddressMade { again } => (
                 "company.mail_address_made",
                 "company",

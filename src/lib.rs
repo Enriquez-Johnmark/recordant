@@ -3,6 +3,7 @@ pub mod access;
 pub mod activity;
 pub mod activity_list;
 pub mod activity_words;
+pub mod ai;
 pub mod alerts;
 pub mod antivirus;
 mod app;

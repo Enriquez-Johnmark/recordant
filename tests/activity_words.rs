@@ -1127,6 +1127,27 @@ fn who_can_open_a_folder_is_said_by_name() {
             Value::Null,
             "removed a sender from who may send files by email",
         ),
+        // AI help (W14.1, D-259).
+        (
+            "company.ai_switched",
+            json!({ "on": true }),
+            "turned AI help on for the company",
+        ),
+        (
+            "company.ai_switched",
+            json!({ "on": false }),
+            "turned AI help off for the company",
+        ),
+        (
+            "version.sent_to_ai",
+            json!({ "number": 2, "feature": "details", "pages": 1 }),
+            "sent the text of page 1 of v2 to AI, to find its details",
+        ),
+        (
+            "version.sent_to_ai",
+            json!({ "number": 2, "feature": "facts", "pages": 14 }),
+            "sent the text of pages 1 to 14 of v2 to AI, to find its Facts",
+        ),
         // Upload links (W12.3, D-254).
         (
             "company.upload_links_changed",

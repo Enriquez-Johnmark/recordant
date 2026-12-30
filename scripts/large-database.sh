@@ -129,7 +129,7 @@ ask postgres -c "ALTER DATABASE large SET session_preload_libraries = 'auto_expl
 export LARGE_WEB_PORT="${LARGE_WEB_PORT:-8099}"
 # Two connections, so a statement soon runs often enough for PostgreSQL to
 # try the one plan it keeps for any values, as it does on a busy server.
-DATABASE_URL="postgres://recordant_app@127.0.0.1:$port/large" DB_MAX_CONNECTIONS=2 APP_URL="http://127.0.0.1:$LARGE_WEB_PORT" \
+DATABASE_URL="postgres://recordant_app@127.0.0.1:$port/large" DB_MAX_CONNECTIONS=2 APP_URL="http://127.0.0.1:$LARGE_WEB_PORT" AI=true \
   "$app" serve --port "$LARGE_WEB_PORT" > "$out/web.log" 2>&1 & web=$!
 until_it_answers() { for _ in $(seq 120); do curl -sfo /dev/null "http://127.0.0.1:$LARGE_WEB_PORT/login" && break; sleep 0.25; done; }
 until_it_answers

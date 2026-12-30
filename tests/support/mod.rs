@@ -3,6 +3,7 @@
 
 #![allow(dead_code)]
 
+pub mod ai;
 pub mod antivirus;
 pub mod arriving;
 pub mod authority;

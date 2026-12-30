@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { formatAmount, formatCount, formatDate, formatDay, formatMonth, formatTime, formatTin } from './format.ts';
+import { formatAmount, formatCents, formatCount, formatDate, formatDay, formatMonth, formatTime, formatTin } from './format.ts';
 
 test('a UTC evening is the next morning in Manila', () => {
     assert.equal(formatTime('2026-12-10T16:30:00Z'), 'Dec 11, 12:30 AM');
@@ -68,4 +68,10 @@ test('an amount keeps every digit and is grouped by thousands', () => {
 test('a count is grouped in thousands', () => {
     assert.equal(formatCount(57), '57');
     assert.equal(formatCount(1234567), '1,234,567');
+});
+
+test('an amount in cents is one in dollars', () => {
+    assert.equal(formatCents(0), 'US$0.00');
+    assert.equal(formatCents(5), 'US$0.05');
+    assert.equal(formatCents(1000), 'US$10.00');
 });

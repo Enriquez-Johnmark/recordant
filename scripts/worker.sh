@@ -9,6 +9,7 @@
 #        process of its own, so that no file waits for its checks behind a long scan
 #        scripts/worker.sh queue:work --queue=pictures,pictures-later   make what is shown of them
 #        (W3.6), in another
+#        scripts/worker.sh queue:work --queue=ai   ask AI (W14.1), in another
 #        scripts/worker.sh production:check --worker   or another command
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"

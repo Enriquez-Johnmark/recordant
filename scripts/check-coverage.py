@@ -126,6 +126,10 @@ CRITICAL = {
     "src/upload_links.rs": 95.0,
     "src/http/handlers/upload_links.rs": 95.0,
     # Whose files are taken without anyone asking (W10.4).
+    # What leaves for AI (W14.1), measured 2026-12-30.
+    "src/ai.rs": 95.0,
+    "src/ai/api.rs": 95.0,
+    "src/http/handlers/ai.rs": 95.0,
     "src/scan_mail.rs": 95.0,
     "src/scan_mail/message.rs": 98.0,
     "src/http/handlers/scan_mail.rs": 95.0,

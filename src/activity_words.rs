@@ -106,6 +106,7 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("version.integrity_failed", Kind::Documents),
     ("version.integrity_restored", Kind::Documents),
     ("version.read_again", Kind::Documents),
+    ("version.sent_to_ai", Kind::Documents),
     ("version.unlocked", Kind::Documents),
     ("version.locked_again", Kind::Documents),
     ("version.virus_found", Kind::Documents),
@@ -226,6 +227,7 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("company.idle_time_changed", Kind::Setup),
     ("company.sharing_changed", Kind::Setup),
     ("company.share_links_ended", Kind::Setup),
+    ("company.ai_switched", Kind::Setup),
     ("company.upload_links_changed", Kind::Setup),
     ("company.upload_links_ended", Kind::Setup),
     ("company.mail_address_made", Kind::Setup),
@@ -835,6 +837,20 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
             ))
         },
         "version.read_again" => Said::did(format!("had the text of {version} read again")),
+        "version.sent_to_ai" => {
+            let pages = match values["pages"].as_i64() {
+                Some(1) => "the text of page 1".to_owned(),
+                Some(pages) => format!("the text of pages 1 to {pages}"),
+                None => "the text".to_owned(),
+            };
+            Said::did(format!(
+                "sent {pages} of {version} to AI, to find {}",
+                match text(&values["feature"]) {
+                    Some("facts") => "its Facts",
+                    _ => "its details",
+                }
+            ))
+        }
         "version.unlocked" => Said::did(format!("unlocked {version} with its password")),
         "version.locked_again" => Said::did(format!("removed the unlocked copy of {version}")),
         "version.virus_found" => Said::did(format!(
@@ -1195,6 +1211,11 @@ fn of_setup(entry: &Telling<'_>, names: &Names) -> Said {
                 between("Who may share", by(old), by(new)),
             )
         }
+        "company.ai_switched" => Said::did(if values["on"] == true {
+            "turned AI help on for the company"
+        } else {
+            "turned AI help off for the company"
+        }),
         "company.upload_links_changed" => Said::did(if values["on"] == true {
             "let people make links through which someone outside sends files"
         } else {

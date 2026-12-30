@@ -21,6 +21,7 @@ use laravel::cookie::SameSite;
 use laravel::prelude::*;
 use webauthn_rs::prelude::Url;
 
+use crate::ai::{self, Ai, Dollars};
 use crate::alerts::Alerts;
 use crate::antivirus::Antivirus;
 use crate::scan_mail::ScanMail;
@@ -296,6 +297,10 @@ fn web_server(config: &Config, asked: &mut Asked) {
         config.section::<Webhooks>().anywhere,
         "WEBHOOKS_ANYWHERE must not be set: a client could have this server send to addresses inside our own network.",
     );
+    asked.wrong(
+        is_set(config.section::<Ai>().key.as_ref()),
+        "AI_KEY must not be here: only the processing server asks AI.",
+    );
     let accounts = config.section::<Accounts>();
     asked.wrong(
         accounts.google_id.is_some() != accounts.google_secret.is_some(),
@@ -370,6 +375,20 @@ fn scan_worker(config: &Config, asked: &mut Asked) {
         !scanner.is_absolute() || scanner.starts_with("/tmp") || scanner.starts_with("/var/tmp"),
         "ANTIVIRUS_SOCKET must be in a folder of the worker's own, never /tmp, where another program could answer in the scanner's place.",
     );
+    let ai = config.section::<Ai>();
+    let priced = |price: Option<Dollars>| price.is_some_and(|price| price.0 > 0);
+    asked.wrong(
+        ai.on
+            && !(is_set(ai.key.as_ref())
+                && is_set(ai.model.as_ref())
+                && priced(ai.price_in)
+                && priced(ai.price_out)),
+        "AI_KEY, AI_MODEL, AI_PRICE_IN and AI_PRICE_OUT must be set, as AI is on: without the prices no limit holds.",
+    );
+    asked.wrong(
+        ai.on && ai.url != ai::PROVIDER,
+        "AI_URL must stay unset: the page on which a company turns AI on names who gets the text of its Documents.",
+    );
 }
 
 /// Whether emails go out through a real provider.
@@ -414,8 +433,10 @@ fn is_private(source: &Source) -> bool {
     }
 }
 
+fn is_set(setting: Option<&String>) -> bool {
+    setting.is_some_and(|setting| !setting.is_empty())
+}
+
 fn has_key(id: Option<&String>, secret: Option<&String>) -> bool {
-    [id, secret]
-        .into_iter()
-        .all(|part| part.is_some_and(|part| !part.is_empty()))
+    is_set(id) && is_set(secret)
 }

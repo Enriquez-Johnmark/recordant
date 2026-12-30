@@ -243,6 +243,17 @@ pub struct VirusStored {
     pub files: usize,
 }
 
+/// Sent to a company's admins, once a month at most, when something was not
+/// sent to AI because of the company's limit (W14.1, D-259). See `ai::tell`.
+#[derive(Debug, Mailable)]
+#[mail(subject = "{company} reached its limit for AI this month")]
+pub struct AiLimitReached {
+    pub name: String,
+    pub company: String,
+    /// In US dollars.
+    pub limit: String,
+}
+
 /// Sent to a company's admins once a week, unless they turned it off: the
 /// fingerprint of their Activity log (W11.6, D-226). See `digests::tell`.
 #[derive(Debug, Mailable)]

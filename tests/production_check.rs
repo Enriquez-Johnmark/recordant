@@ -100,6 +100,14 @@ const DATABASE: (&str, &str) = (
     "DATABASE_URL",
     "postgres://recordant_app:SECRET-Q6@db.recordant.test/recordant?sslmode=verify-full",
 );
+/// What the worker has where AI is on (W14.1).
+const AI: [(&str, &str); 5] = [
+    ("AI", "true"),
+    ("AI_KEY", "SECRET-Q6"),
+    ("AI_MODEL", "a-model"),
+    ("AI_PRICE_IN", "2"),
+    ("AI_PRICE_OUT", "10"),
+];
 const KEY: (&str, &str) = (
     "APP_KEY",
     "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
@@ -118,6 +126,16 @@ fn a_server_set_up_right_has_no_problem() {
         ("SCAN_MAIL_SECRET_ACCESS_KEY", "SECRET-Q6"),
     ];
     assert_eq!(found(&mail, true), Vec::<String>::new());
+
+    // AI (W14.1), which the web server needs no key for.
+    assert_eq!(
+        found(&[&[DATABASE], &AI[..]].concat(), true),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        found(&[DATABASE, KEY, ("AI", "true")], false),
+        Vec::<String>::new()
+    );
 
     // Its own storage, and AWS, which needs no address.
     for safe in [
@@ -251,6 +269,7 @@ fn each_unsafe_setting_is_named() {
         ),
         ("TRUSTED_PROXIES", "", "TRUSTED_PROXIES"),
         // Half of a client at Google or Microsoft (W15.8).
+        ("AI_KEY", "SECRET-Q6", "AI_KEY must not be here"),
         ("GOOGLE_CLIENT_ID", "an-id", "GOOGLE_CLIENT_ID"),
         ("GOOGLE_CLIENT_SECRET", "SECRET-Q6", "GOOGLE_CLIENT_ID"),
         ("MICROSOFT_CLIENT_ID", "an-id", "MICROSOFT_CLIENT_ID"),
@@ -344,6 +363,50 @@ fn each_unsafe_setting_of_the_worker_is_named() {
             problems[0].starts_with(start),
             "{name}={value}: {problems:?}"
         );
+    }
+}
+
+/// AI without what it needs, or sent to another than the page names (W14.1).
+#[test]
+fn ai_needs_a_key_a_model_and_its_prices() {
+    for (name, value, start) in [
+        (
+            "AI_KEY",
+            "",
+            "AI_KEY, AI_MODEL, AI_PRICE_IN and AI_PRICE_OUT must be set",
+        ),
+        (
+            "AI_MODEL",
+            "",
+            "AI_KEY, AI_MODEL, AI_PRICE_IN and AI_PRICE_OUT must be set",
+        ),
+        (
+            "AI_PRICE_IN",
+            "0",
+            "AI_KEY, AI_MODEL, AI_PRICE_IN and AI_PRICE_OUT must be set",
+        ),
+        (
+            "AI_PRICE_OUT",
+            "0",
+            "AI_KEY, AI_MODEL, AI_PRICE_IN and AI_PRICE_OUT must be set",
+        ),
+        (
+            "AI_URL",
+            "https://ai.recordant.test",
+            "AI_URL must stay unset",
+        ),
+        ("AI_URL", "http://127.0.0.1:9", "AI_URL must stay unset"),
+    ] {
+        let set = [&[DATABASE], &AI[..], &[(name, value)]].concat();
+        let problems = found(&set, true);
+        assert_eq!(problems.len(), 1, "{name}={value}: {problems:?}");
+        assert!(
+            problems[0].starts_with(start),
+            "{name}={value}: {problems:?}"
+        );
+        // None of it matters where AI is off.
+        let off = [&set[..], &[("AI", "false")]].concat();
+        assert_eq!(found(&off, true), Vec::<String>::new());
     }
 }
 

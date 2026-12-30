@@ -102,6 +102,7 @@ async fn the_worker_sees_its_own_queues_alone(_app: Application) -> laravel::Res
         include_str!("../infrastructure/server/worker/recordant-scan.service"),
         include_str!("../infrastructure/server/worker/recordant-read.service"),
         include_str!("../infrastructure/server/worker/recordant-pictures.service"),
+        include_str!("../infrastructure/server/worker/recordant-ai.service"),
     ]
     .map(|service| {
         let (_, rest) = service.split_once("queue:work --queue=").expect("a queue");
@@ -110,7 +111,7 @@ async fn the_worker_sees_its_own_queues_alone(_app: Application) -> laravel::Res
     .join(",");
     assert_eq!(
         own,
-        "scan,scan-later,read,read-later,pictures,pictures-later"
+        "scan,scan-later,read,read-later,pictures,pictures-later,ai"
     );
     let every = own.split(',').chain(["mail", "default", "export"]);
     for queue in every.clone() {
@@ -154,6 +155,7 @@ async fn the_worker_sees_its_own_queues_alone(_app: Application) -> laravel::Res
             assert_eq!(
                 changed,
                 [
+                    "ai",
                     "pictures",
                     "pictures-later",
                     "read",
@@ -201,7 +203,7 @@ async fn the_worker_sees_its_own_queues_alone(_app: Application) -> laravel::Res
         .await
     })
     .await?;
-    assert_eq!(all, Some(18));
+    assert_eq!(all, Some(20));
 
     Ok(())
 }
@@ -236,7 +238,7 @@ async fn the_worker_is_held_to_one_company(_app: Application) -> laravel::Result
     )
     .select()
     .await?;
-    assert_eq!(tables.len(), 46);
+    assert_eq!(tables.len(), 48);
     for row in &tables {
         let table: String = row.try_get("name")?;
         let nowhere = as_worker("", &format!("SELECT company_id::text FROM {table}")).await;

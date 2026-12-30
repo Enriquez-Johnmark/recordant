@@ -287,6 +287,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         ("activity_chain", "SELECT"),
         ("activity_log", "INSERT,SELECT"),
         ("activity_payloads", "INSERT,SELECT"),
+        // What asking AI cost, for a company's admins: the worker counts, and
+        // of the requests the app reads the columns below (W14.1, D-259).
+        ("ai_months", "SELECT"),
         // What is wrong right now, which we were told of (W3.3, D-193).
         ("alerts", "DELETE,INSERT,SELECT"),
         // Who is asked and by whom never changes; what each said is written
@@ -485,6 +488,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge activity_log: DELETE,SELECT".to_owned(),
         // Blanks a payload on a client's instruction (D-061, D-147).
         "recordant_purge activity_payloads: DELETE,SELECT,UPDATE".to_owned(),
+        "recordant_purge ai_calls: DELETE,SELECT".to_owned(),
+        "recordant_purge ai_months: DELETE,SELECT".to_owned(),
         "recordant_purge approval_steps: DELETE,SELECT".to_owned(),
         "recordant_purge approvals: DELETE,SELECT".to_owned(),
         "recordant_purge checklist_types: DELETE,SELECT".to_owned(),
@@ -576,6 +581,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // columns, they are in `the_worker_has_the_columns_its_jobs_use`.
         "recordant_worker activity_log: INSERT".to_owned(),
         "recordant_worker activity_payloads: INSERT".to_owned(),
+        // What it asked AI and what that cost (W14.1, D-259).
+        "recordant_worker ai_calls: SELECT".to_owned(),
+        "recordant_worker ai_months: SELECT".to_owned(),
         // What it makes of a file (W3.6, W9.5, W14.7).
         "recordant_worker derived_files: DELETE,INSERT,SELECT".to_owned(),
         "recordant_worker document_links: INSERT".to_owned(),
@@ -963,6 +971,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     assert_eq!(
         columns("companies").await?,
         [
+            "ai",
             "fingerprint_emails",
             "idle_minutes",
             "project_word",
@@ -972,6 +981,25 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "sign_in_provider",
             "updated_at",
             "upload_links"
+        ]
+    );
+
+    // Of what AI was asked (W14.1) it reads the numbers, never for which
+    // Version, and says that the admins were told.
+    let ai_columns = strings(
+        "SELECT table_name || ' ' || privilege_type || ': ' || string_agg(column_name, ',' ORDER BY column_name) AS v
+         FROM information_schema.column_privileges
+         WHERE grantee = 'recordant_app'
+           AND (table_name = 'ai_calls' OR (table_name = 'ai_months' AND privilege_type <> 'SELECT'))
+         GROUP BY table_name, privilege_type
+         ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(
+        ai_columns,
+        [
+            "ai_calls SELECT: company_id,feature,input_tokens,month,nanos,output_tokens,sent_at,state",
+            "ai_months UPDATE: told_at",
         ]
     );
 
@@ -1067,6 +1095,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
     assert_eq!(
         admin_columns,
         [
+            "companies.ai: UPDATE",
             "companies.fingerprint_emails: UPDATE",
             "companies.idle_minutes: UPDATE",
             "companies.project_word: UPDATE",
@@ -1229,6 +1258,12 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "activity_payloads.company_id: SELECT",
             "activity_payloads.entry_id: SELECT",
             "activity_payloads.payload: SELECT",
+            // Which request to AI the text of a Version is for (W14.1).
+            "ai_calls.company_id: SELECT",
+            "ai_calls.id: SELECT",
+            "ai_calls.sent_at: SELECT",
+            "ai_calls.state: SELECT",
+            "ai_calls.version_id: SELECT",
             "documents.company_id: SELECT",
             "documents.id: SELECT",
             "documents.words: SELECT",
@@ -1573,6 +1608,8 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "versions_with(tsquery[])",
             "virus_in_file(character varying,character varying)",
             "where_it_stands(character varying)",
+            // Why nothing of a Version is sent to AI for someone (W14.1).
+            "why_not_ai(character varying,bigint)",
             "words_are_in(tsquery[],integer)",
             "words_of(text)"
         ]
@@ -1600,8 +1637,15 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
     assert_eq!(
         columns,
         [
-            // The name of the company's folder in storage (W3.1, D-188).
-            "companies SELECT: id,storage_folder",
+            // It writes a request down once, and then only how it went
+            // (W14.1, D-259).
+            "ai_calls INSERT: asked_by,company_id,feature,id,month,version_id",
+            "ai_calls UPDATE: input_tokens,nanos,output_tokens,state",
+            "ai_months INSERT: company_id,month,nanos",
+            "ai_months UPDATE: nanos,reached_at",
+            // The name of the company's folder in storage (W3.1, D-188), and
+            // whether AI may be asked for it now.
+            "companies SELECT: ai,id,leaving_at,status,storage_folder",
             // Which exports to remove, and nothing else of them (W9.6).
             "company_exports SELECT: company_id,state,storage_key",
             "contacts SELECT: company_id,deleted_at,id,merged_into",
@@ -1616,7 +1660,7 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "document_types UPDATE: company_id",
             "documents INSERT: company_id,created_by,id,title",
             // Who took part in it, to tell them of a new Version (W10.5).
-            "documents SELECT: company_id,created_by,document_type_id,filed_by,folder_id,id,status,trashed_at,versions_made",
+            "documents SELECT: company_id,created_by,document_type_id,filed_by,folder_id,id,put_aside_at,status,trashed_at,versions_made",
             // With what the CSV file of an import says of it (W15.4).
             "documents UPDATE: amount,currency,document_date,document_type_id,event_date,expiry_date,filed_at,filed_by,folder_id,reference,sensitivity,status,title,type_details,updated_at,versions_made",
             "folder_grants SELECT: company_id,folder_id,level,role_id,user_id",
@@ -1702,12 +1746,15 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             // Pure checks of what a row holds, called as whoever writes it.
             "names_are_tidy(text[],integer)",
             "outside_now(bigint)",
+            // The text of one request to AI, as it is written down (W14.1).
+            "pages_for_ai(character varying)",
             "plain_words(text)",
             "support_now(bigint)",
             "text_is_tidy(text,integer)",
             "type_detail_fits(text,text[],jsonb)",
             "values_in(jsonb)",
             "virus_in_file(character varying,character varying)",
+            "why_not_ai(character varying,bigint)",
             "words_of(text)"
         ]
     );

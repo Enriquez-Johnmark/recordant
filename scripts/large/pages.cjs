@@ -154,6 +154,8 @@ const readers = {
     ['/upload-links', '"for_whom":"Client 1"'],
     // The address for scans, 100 senders and 5,000 emails (W10.4).
     ['/scan-to-email', '"state":"held"'],
+    // What AI cost in a year, of 18,000 times it was asked (W14.1).
+    ['/ai-help', '"requests":'],
     [`/send/${'1'.padStart(40, '0')}`, '"state":"open"'],
     // 200 disposals of 100 each, the one that waits and one that is done (W11.3).
     ['/disposals', '"documents":100'],

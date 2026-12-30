@@ -422,6 +422,17 @@ SELECT pg_temp.made('CM', 1), pg_temp.made('MM', n), 'arrived/' || n, CASE WHEN 
 FROM generate_series(1, 5000) n;
 UPDATE uploads SET channel = 'email', sent_from = pg_temp.made('MM', 51 + mod(right(id, 9)::bigint, 4950))
 WHERE company_id = pg_temp.made('CM', 1) AND id IN (SELECT pg_temp.made('VP', 1000000000 + n * 7 + 2) FROM generate_series(1, 9000) n);
+-- AI was asked 500 times a month for 3 years (W14.1). Whether it may be is asked of each one alone, so not here.
+UPDATE companies SET ai = true WHERE id = pg_temp.made('CM', 1);
+INSERT INTO ai_months (company_id, month, nanos)
+SELECT pg_temp.made('CM', 1), (date_trunc('month', now() AT TIME ZONE 'Asia/Manila') - n * interval '1 month')::date, 5000000000 FROM generate_series(0, 35) n;
+ALTER TABLE ai_calls DISABLE TRIGGER ai_calls_when_allowed;
+INSERT INTO ai_calls (company_id, id, version_id, asked_by, feature, month, sent_at, state, nanos, input_tokens, output_tokens)
+SELECT pg_temp.made('CM', 1), pg_temp.made('AC', n), (SELECT v.id FROM versions v WHERE v.company_id = pg_temp.made('CM', 1) ORDER BY v.id LIMIT 1), 1 + mod(n, 20),
+       CASE WHEN mod(n, 3) = 0 THEN 'facts' ELSE 'details' END, (date_trunc('month', now() AT TIME ZONE 'Asia/Manila') - mod(n, 36) * interval '1 month')::date,
+       now() - mod(n, 36) * interval '30 days', 'answered', 10000000, 4000, 300
+FROM generate_series(1, 18000) n;
+ALTER TABLE ai_calls ENABLE TRIGGER ai_calls_when_allowed;
 RESET app.company_id;
 INSERT INTO security_log (id, occurred_at, event, actor_id, company_id, ip, device)
 SELECT pg_temp.made('SG', n), now() - n * interval '5 minutes', 'login.succeeded', 1 + mod(n, 20), pg_temp.made('CM', 1), '203.0.113.7', 'Chrome on Windows'

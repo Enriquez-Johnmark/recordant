@@ -3,6 +3,7 @@
 use laravel::schedule::{self, Schedule};
 
 pub mod activity_chain;
+pub mod ai;
 pub mod company_export;
 pub mod database_login;
 pub mod exit;
@@ -123,6 +124,12 @@ fn schedule(schedule: &mut Schedule) {
     schedule
         .command("mail:take")
         .every_minute()
+        .without_overlapping()
+        .on_one_runner();
+    // W14.1, D-259.
+    schedule
+        .command("ai:watch")
+        .every_five_minutes()
         .without_overlapping()
         .on_one_runner();
     // W15.2, D-241.

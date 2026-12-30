@@ -94,3 +94,8 @@ export function formatAmount(amount: string, currency: string) {
 export function formatCount(count: number) {
     return new Intl.NumberFormat('en-PH').format(count);
 }
+
+/** An amount in cents of a US dollar: "US$10.00". */
+export function formatCents(cents: number) {
+    return `US$${(cents / 100).toFixed(2)}`;
+}

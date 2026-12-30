@@ -1,5 +1,6 @@
 pub mod account;
 pub mod activity;
+pub mod ai;
 pub mod api;
 pub mod approvals;
 pub mod auth;

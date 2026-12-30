@@ -581,6 +581,9 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ("fact_meanings", &["*"]),
     // A view: which of the files above is read (W14.7).
     ("readable_files", &["*"]),
+    // What asking AI cost (W14.1): the Activity log says who asked for what.
+    ("ai_calls", &["*"]),
+    ("ai_months", &["*"]),
     // The copy without a password is made again by who knows it (W14.7), and
     // the Activity log says who did.
     (

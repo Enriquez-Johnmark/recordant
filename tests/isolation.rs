@@ -595,6 +595,14 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         ),
         Some(Ability::Admin),
     ),
+    // W14.1, D-259.
+    ("GET", "/ai-help", Sweep::OnlyOwn, Some(Ability::Admin)),
+    (
+        "POST",
+        "/ai-help",
+        Sweep::NoCompanyData("whether the signed-in company uses AI; takes no id (tests/ai.rs)"),
+        Some(Ability::Admin),
+    ),
     (
         "POST",
         "/company-settings/upload-links",
@@ -2867,9 +2875,10 @@ async fn call_as(
             let letting = json!({ "user": person.id, "approve": false });
             post_json(app, person, session, uri, letting).await
         }
-        ("POST", "/company-settings/fingerprints" | "/company-settings/upload-links") => {
-            post_json(app, person, session, uri, json!({ "on": false })).await
-        }
+        (
+            "POST",
+            "/company-settings/fingerprints" | "/company-settings/upload-links" | "/ai-help",
+        ) => post_json(app, person, session, uri, json!({ "on": false })).await,
         ("POST", "/company-settings/sign-in") => {
             post_json(app, person, session, uri, json!({ "required": false })).await
         }
@@ -3047,6 +3056,13 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
         )
         .insert()
         .await?;
+        let nanos = pages * 10_000_000;
+        db::query!(
+            "INSERT INTO ai_months (company_id, month, nanos)
+             VALUES ({company}, date_trunc('month', now() AT TIME ZONE 'Asia/Manila')::date, {nanos})"
+        )
+        .insert()
+        .await?;
         let id = laravel::str::ulid();
         let token = app::invitations::hash(&laravel::str::random(40));
         let admin = pair.both.id;
@@ -3208,6 +3224,11 @@ fn pages_read(side: &Side) -> String {
     format!("\"pages\":{}", many_pages(side))
 }
 
+/// As its AI help page has it: as many cents.
+fn used_of_ai(side: &Side) -> String {
+    format!("\"used_cents\":{}", many_pages(side))
+}
+
 /// Something only company A's page shows, so "nothing of B" means something.
 fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
     match route.strip_prefix("/api/v1").unwrap_or(route) {
@@ -3223,6 +3244,7 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         "/people" => a_ids.last().expect("A's invitation").to_string(),
         "/roles" => a_ids[0].to_string(),
         "/usage" => pages_read(&pair.a),
+        "/ai-help" => used_of_ai(&pair.a),
         "/support-access" => a_ids[4].to_string(),
         "/legal-holds" => a_ids[5].to_string(),
         "/disposals" => a_ids[6].to_string(),
@@ -3375,6 +3397,7 @@ fn shows_nothing_of_b(response: &TestResponse, pair: &Pair, foreign: &[Ulid], ur
     let body = response.text().replace(&echo, "").replace(&switcher, "");
     let mut markers: Vec<String> = foreign.iter().map(ToString::to_string).collect();
     markers.push(pages_read(&pair.b));
+    markers.push(used_of_ai(&pair.b));
     markers.push(pair.b.name.to_owned());
     markers.push(pair.b.colleague_email.to_owned());
     for marker in markers {

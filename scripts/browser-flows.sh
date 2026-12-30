@@ -51,6 +51,8 @@ export GOOGLE_CLIENT_ID=flows GOOGLE_CLIENT_SECRET=flows MICROSOFT_CLIENT_ID=flo
 export SUPPORT_ACCESS=true
 # And pages can be read in Filipino, which waits for a reader (W15.9).
 export FILIPINO=true
+# And there is AI, which waits for an account (W14.1).
+export AI=true
 export WEB_PID_FILE="$out/web.pid" WORKER_PID_FILE="$out/worker.pid"
 rm -f "$WEB_PID_FILE" "$WORKER_PID_FILE" "$out/read.pid" "$out/pictures.pid"
 

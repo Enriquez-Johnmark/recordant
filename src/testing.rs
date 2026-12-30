@@ -21,6 +21,7 @@ pub fn configure() -> ApplicationBuilder {
             ("MAIL_MAILER", "log"),
             ("OTEL_SDK_DISABLED", "true"),
             ("SCAN_MAIL_DOMAIN", "in.recordant.test"),
+            ("AI", "true"),
             ("QUEUE_CONNECTION", "sync"),
             ("SESSION_DRIVER", "memory"),
             ("SESSION_LIFETIME", "60"),

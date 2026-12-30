@@ -420,6 +420,9 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
         "page_places",
         "page_texts",
         "pages_read",
+        // Nothing is sent to AI for it, as is asked in tests/ai.rs (W14.1).
+        "ai_calls",
+        "ai_months",
         // Searching still works, and is counted (W4.7).
         "search_counts",
         "security_log",
@@ -544,6 +547,13 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
     })
     .await;
     read_only(&sharing.expect_err("read-only"));
+    let ai = tenancy::within(a, async |tx| {
+        db::query!(tx, "UPDATE companies SET ai = true")
+            .update()
+            .await
+    })
+    .await;
+    read_only(&ai.expect_err("read-only"));
     let receiving = tenancy::within(a, async |tx| {
         db::query!(tx, "UPDATE companies SET upload_links = true")
             .update()
@@ -903,6 +913,24 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
          SELECT company_id, id, 'x', created_by FROM versions WHERE id = {version}"
     )
     .insert()
+    .await?;
+    db::query!("INSERT INTO ai_months (company_id, month) VALUES ({a}, date '2026-12-01')")
+        .insert()
+        .await?;
+    db::query!("UPDATE companies SET ai = true WHERE id = {a}")
+        .update()
+        .await?;
+    let call = str::ulid();
+    // As the worker, for whom the database asks whether it may be sent.
+    tenancy::within_for_worker(a, async |tx| {
+        db::query!(
+            tx,
+            "INSERT INTO ai_calls (company_id, id, version_id, asked_by, feature, month)
+             SELECT company_id, {call}, id, created_by, 'details', date '2026-12-01' FROM versions WHERE id = {version}"
+        )
+        .insert()
+        .await
+    })
     .await?;
     db::query!("INSERT INTO virus_checks (company_id, version_id, checked_at) VALUES ({a}, {version}, now())")
         .insert()

@@ -35,6 +35,7 @@ const PERSON: &str = "Juan dela Cruz";
 const STAY: &[&str] = &[
     "activity.details_erased",
     "activity.exported",
+    "company.ai_switched",
     "company.export_asked",
     "company.export_downloaded",
     "company.exported",

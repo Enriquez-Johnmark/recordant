@@ -4,6 +4,7 @@ use serde::Serialize;
 
 use crate::abilities::{self, Abilities, Ability};
 use crate::access;
+use crate::ai;
 use crate::language::filipino_is_offered;
 use crate::leaving;
 use crate::mail::manila;
@@ -118,6 +119,8 @@ impl inertia::Middleware for HandleInertiaRequests {
             filipino => filipino_is_offered(),
             // Whether mail is taken in here at all (W10.4, D-256).
             scan_to_email => laravel::config().section::<ScanMail>().domain().is_some(),
+            // And whether there is AI (W14.1, D-259).
+            ai_help => ai::is_here(),
             auth => props! { user => user, can => can, company => company, portal => portal },
         })
     }

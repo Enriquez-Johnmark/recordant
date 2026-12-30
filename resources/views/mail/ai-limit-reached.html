@@ -1,0 +1,12 @@
+{% extends "laravel::mail.message" %}
+
+{% block content %}
+    <h1>The limit for AI is reached</h1>
+    <p>Hello {{ name }},</p>
+    <p>
+        {{ company }} can use AI in Recordant for up to US${{ limit }} a month, and this month that is used. Until the 1st of next month nothing more is sent to AI, and nobody gets anything proposed by it.
+    </p>
+    <p>
+        Everything else works as before: people type in details and Facts themselves. The AI help page, under Company settings, shows what was used.
+    </p>
+{% endblock %}
