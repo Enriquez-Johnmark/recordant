@@ -313,6 +313,10 @@ _Avoid_: Delete, remove, retract (on screens)
 Finding a Fact that means what someone asks, though it has none of their words: "magkano ang upa" finds a monthly rent. A model on our own servers turns both into numbers that can be compared (W14.18, D-246).
 _Avoid_: AI search, smart search, semantic search, vectors, embeddings (on screens)
 
+**AI help**:
+What AI proposes to fill in after reading the text of a Document’s pages: its details, or the Facts it says. An admin turns it on for the whole company, someone asks for it each time, and nothing of it is saved until a person confirms it (W14.1, D-259).
+_Avoid_: Smart capture, copilot, assistant, the name of a model (on screens)
+
 **Share link**:
 An address that lets whoever has it see one Official Version, without an account: to look at or also to download, until a day, with a password if its maker wants one. It works in its maker’s name and stops when they could not share the Document any more (W12.1, D-248).
 _Avoid_: Public link, guest link, access link, token (on screens)

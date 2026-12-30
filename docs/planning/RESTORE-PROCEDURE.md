@@ -17,7 +17,7 @@ A restore brings back what was deleted since the backup, and loses what was save
    and on the worker:
 
    ```bash
-   sudo systemctl --user --machine recordant@ stop recordant-scan recordant-read recordant-pictures
+   sudo systemctl --user --machine recordant@ stop recordant-scan recordant-read recordant-pictures recordant-ai
    ```
 2. **Keep the old database** as it is. Restore into a new one.
 3. **Note the moment of the backup** with its time zone, such as `2026-12-27T10:00:00+08:00`.
@@ -105,7 +105,7 @@ Point the app at the restored database, with the web server's own settings, and 
    ./target/release/recordant restore:finish 2026-12-27T10:00:00+08:00 "A disk failed on December 27"
    ```
 
-   For each company it checks the Activity log against its digests, says in that log that there was a restore and what it lost, ends the share links, the upload links and the access of people outside from before the backup, and deletes again what was deleted since the backup. If a fault of ours deleted something, leave that out with `--leave=` and its id. Running the command again does no harm.
+   For each company it checks the Activity log against its digests, says in that log that there was a restore and what it lost, ends the share links, the upload links and the access of people outside from before the backup, turns AI help off, and deletes again what was deleted since the backup. If a fault of ours deleted something, leave that out with `--leave=` and its id. Running the command again does no harm.
 
    It ends with an error when something needs a person:
    - **"was deleted and is there again"**: it cannot be deleted as it is at that moment, such as a Version that was the Official one then. Decide with the company, by hand, before they sign in.
@@ -143,6 +143,7 @@ This does not take the place of the drill of half a day each quarter, which also
 - **Ask about the last minutes.** A permanent delete reaches the ledger within a minute. One made in the minute before the database was lost may be missing, so ask an admin who deleted something then to look.
 - **Legal holds** (W11.2). Run `holds:lock --again` with the web app's database login, so that storage holds what the database now says. Ask each company's admins whether they placed or released a hold after the backup: one placed since then has to be placed again. What was deleted before is deleted again, whatever a hold says.
 - **Share links** (W12.1). The command ends every link made before the backup, because one that was ended since would open its Document again. Tell each company that shares: its people make new ones, and the Activity log says for whom each was.
+- **AI help** (W14.1). The command turns it off in every company, because an admin may have turned it off since the backup. Tell each company that used it: an admin turns it on again.
 - **Upload links** (W12.3). The command ends every one made before the backup, because one that was used since would take files again. Whoever made one makes another.
 - **Scan to email** (W10.4). An address that was replaced or stopped after the backup works again, and a sender that was removed is approved again. Ask each company's admins to look at the page Scan to email. Emails that arrived since the backup and were still held are in their bucket and are held again. Those whose files were taken since are lost like every other upload: they have to be sent again.
 - **People outside the company** (W12.2). The command ends the access of everyone who had the client portal at the time of the backup, because one who was shut out since would be let in again. Each company's admins invite them again, and open the Folders to them again.

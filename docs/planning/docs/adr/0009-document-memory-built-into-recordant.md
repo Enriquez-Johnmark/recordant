@@ -13,7 +13,7 @@ The project owner's other project, Kronomind, is a memory layer that stores Fact
 - A Fact is shown only to users who may open the Folder of one of its source Documents (ADR 0006). Changes go to the existing Activity log (ADR 0004), not to a second audit log.
 - Fact rows change at most once, to end them, enforced by triggers. The one-value-at-a-time rule is a PostgreSQL exclusion constraint on the valid period.
 - Every change made by AI is a proposal that a person approves (Kronomind's `human_approval` policy).
-- Search: PostgreSQL full-text search and pgvector, with embeddings made locally by a Rust library (for example the `fastembed` crate, ONNX Runtime). Extraction calls the Claude API over HTTPS with a paid API key (D-131); there is no official Rust SDK, so calls are plain HTTP from the queue worker.
+- Search: PostgreSQL full-text search and pgvector, with embeddings made locally by a Rust library (for example the `fastembed` crate, ONNX Runtime). Extraction calls the Claude API over HTTPS with a paid API key (D-131); calls are plain HTTP from the queue worker. (Corrected 2026-12-30: an official Rust kit exists since that month, as a beta. D-259 says why we stay with plain HTTP for now.)
 
 ## Consequences
 

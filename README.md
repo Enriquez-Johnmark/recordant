@@ -529,6 +529,12 @@ The Confidential folders check (W2.8) adds a Staff colleague who alone manages a
 node tests/browser/confidential-flow.cjs /tmp/recordant-confidential
 ```
 
+The AI help check (W14.1) reads what would be sent and to whom, turns it on with the password and off again, and sees what the company used and that the limit is reached. Nothing is sent. It needs `AI=true` and the demo seed on a fresh database:
+
+```bash
+node tests/browser/ai-flow.cjs /tmp/recordant-ai
+```
+
 The access check (W2.9) adds a Staff colleague who manages Finance through a grant of his own, a Viewer, two filed Documents and a Restricted Folder with a third, with `psql`. He opens "Why can I open this?" by keyboard and reads both ways in, then everyone who can open Finance and how; the Viewer reads why, gets no list of people, and finds nothing of the Restricted Folder anywhere on her page. Both panels are checked on a phone. It needs the demo seed on a fresh database:
 
 ```bash
@@ -668,6 +674,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/sharing.rs`, `src/http/handlers/shared.rs` | Share links (W12.1, D-248): one Official Version for someone without an account, to look at or to download, until a day, with a password if the maker wants one; off until a company's admin says who may make them |
 | `src/portal.rs`, `src/http/handlers/portal.rs` | The client portal (W12.2, D-250): people outside a company, whom an admin invites, see the Official Versions in the Folders opened to them and send what they are asked for, which is checked and waits in the Inbox of whoever asked |
 | `src/upload_links.rs`, `src/http/handlers/upload_links.rs` | Guest upload links (W12.3, D-254): someone without an account sends files to whoever made the link, once, up to a number and a size; off until a company's admin turns them on |
+| `src/ai.rs`, `src/ai/api.rs`, `src/http/handlers/ai.rs`, `src/console/ai.rs` | Asking AI (W14.1, D-259): the one way every feature sends the text of pages, whether a company lets us, what it cost and where it stops. Off until we have an account; tests ask a stand-in. `ai:watch` tells admins of the limit, and `ai:used <year-month>` prints what each company used |
 | `src/scan_mail.rs`, `src/scan_mail/message.rs`, `src/jobs/take_mail.rs`, `src/http/handlers/scan_mail.rs` | Scan-to-email (W10.4, D-256): files that a copier or a person sends to the company's own address; from approved senders, once proven, into an Inbox, and everything else held for an admin. Off until `SCAN_MAIL_DOMAIN` is set |
 | `src/connections.rs`, `src/http/handlers/connections.rs`, `src/routes/api.rs`, `src/http/handlers/api/`, `docs/api/openapi.json` | The public API (W15.1, D-240): the keys other software has in a company, in the name of whoever made them, its routes under `/api/v1`, and its description, which is served at `/api/v1/openapi.json` and as a page at `/api-reference` |
 | `src/retention.rs`, `src/http/handlers/retention.rs` | Retention (W11.1, D-236): how long the Documents of a type have to be kept, what is past it, and what is kept longer; it deletes nothing |

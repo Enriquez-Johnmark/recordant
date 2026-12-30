@@ -111,7 +111,7 @@ These come from decisions and are not repeated on each item.
 | 11 | Records management and evidence | W11.1–W11.7 | Retention, legal hold, disposal, evidence pack | In progress (W11.1, W11.2, W11.4, W11.5 and W11.7 are built, before their stage; the lawyer still has to read W11.5, and W11.7 waits for AWS) |
 | 12 | Sharing and client portal | W12.1–W12.3 | Share links and external users | Done 2026-12-30, before its stage (W12.1 to W12.3) |
 | 13 | Industry packs | W13.1–W13.16 | One pack per paper-heavy segment | In progress, before its stage (W13.1 is done; all fifteen packs are written and wait for the advisers and a trial) |
-| 14 | Intelligence, Recordant Memory, signing | W14.1–W14.22 | AI extraction, auto-filing, Recordant Memory, e-signatures | In progress, before its stage (W14.5, W14.8, W14.10, W14.12 and W14.17 to W14.21 are done; W14.7, W14.13 and W14.16 in part) |
+| 14 | Intelligence, Recordant Memory, signing | W14.1–W14.22 | AI extraction, auto-filing, Recordant Memory, e-signatures | In progress, before its stage (W14.5, W14.8, W14.10, W14.12 and W14.17 to W14.21 are done; W14.1, W14.7, W14.13 and W14.16 in part) |
 | 15 | Platform and growth | W15.1–W15.11 | API, integrations, mobile, sign-up, billing, SSO | In progress, before its stage (W15.1, W15.2 and W15.4 are done; W15.5 is built and waits for real phones; W15.8 is built and waits for the owner's clients at Google and Microsoft; W15.9 is built and waits for a native speaker) |
 | 16 | Scale and enterprise | W16.1–W16.9 | Bigger search, own keys, government hosting | Pending |
 
@@ -398,7 +398,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 
 | ID | Work item | Features | Depends on | Status |
 |---|---|---|---|---|
-| [W14.1](#w141--ai-foundation-claude-api-opt-in-metering-and-cost-cap) | AI foundation: Claude API, opt-in, metering and cost cap | D-131 | W7.1, CT-15, PD-06 | Pending |
+| [W14.1](#w141--ai-foundation-claude-api-opt-in-metering-and-cost-cap) | AI foundation: Claude API, opt-in, metering and cost cap | D-131 | W7.1, CT-15, PD-06 | Partly done; waits for the account and the lawyer (D-259) |
 | [W14.2](#w142--ai-field-extraction) | AI field extraction | F14.1 | W14.1, W2.5 | Pending |
 | [W14.3](#w143--auto-suggest-filing) | Auto-suggest filing | F14.2 | W14.1, W6.3 | Pending |
 | [W14.4](#w144--auto-split-scans) | Auto-split scans | F14.3 | W3.7 | Done (2026-12-30) |
@@ -2328,24 +2328,24 @@ Goal: AI help that stays opt-in and reviewed, Recordant Memory, and signing. All
 
 #### W14.1 — AI foundation: Claude API, opt-in, metering and cost cap
 
-**Status:** Pending · **Features:** foundation for F14.1–F14.3, F14.12, F14.17 · **Decisions:** D-033, D-131; ADR 0009 · **Depends on:** W7.1, CT-15, PD-06
+**Status:** Partly done, before its stage (2026-12-30, D-259): built and tested against a stand-in, off everywhere; waits for the account (CT-15) and the lawyer · **Features:** foundation for F14.1–F14.3, F14.12, F14.17 · **Decisions:** D-033, D-131, D-259; ADR 0009 · **Depends on:** W7.1, CT-15, PD-06
 
 **Objective:** One safe way for every AI feature to call Claude.
 
 **Scope**
-- A Rust client for the Claude API over HTTPS (there is no official Rust SDK), with retries, timeouts and streaming.
-- A per-company switch, off by default, with a plain-language notice of what is sent and that nothing is used for training.
+- Calls to the Claude API over HTTPS from the queue worker, with timeouts, and with retries that are each counted. Plain HTTP and no streaming; D-259 says why not the official Rust kit, a beta since December 2026.
+- A per-company switch, off by default, with a plain-language notice of what is sent, to whom and for how long, and what the provider says about training.
 - Metering of tokens and cost per company and feature; a monthly cap per company that stops AI calls when reached.
 - Only text from Documents the requesting user may open is ever sent; files never leave if the company is switched off.
 - The API key is stored as a secret on the processing server, not in the web server.
 
 **Acceptance criteria**
-- [ ] With AI off, no request reaches the API (network test).
-- [ ] The cap stops calls and tells the admin.
-- [ ] Usage per company matches the API's own usage numbers in a test month.
-- [ ] A test proves text from a Folder the user can't open is never in a prompt.
+- [x] With AI off, no request reaches the API (`while_it_is_off_nothing_reaches_the_api`, over the network).
+- [x] The cap stops calls and tells the admin (`at_the_limit_it_stops_and_the_admins_are_told`).
+- [ ] Usage per company matches the API's own usage numbers in a test month. *Needs a month of real use, so the account (CT-15). `ai:used <year-month>` prints ours, in UTC as theirs are.*
+- [x] A test proves text from a Folder the user can't open is never in a prompt (`what_someone_cannot_open_is_never_sent`).
 
-**Tests:** feature tests; network test; leak test.
+**Tests:** `tests/ai.rs`, which asks a stand-in over the network; `tests/production_check.rs`, `tests/schema.rs`, `tests/isolation.rs`; the browser flow `ai`.
 
 #### W14.2 — AI field extraction
 
