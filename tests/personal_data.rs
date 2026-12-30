@@ -387,6 +387,12 @@ async fn it_finds_every_place_that_names_them_and_no_other(
         trash_document(company, thrown, maria.id).await?;
         document(company, contracts, "Contract of Juan Santos", maria.id).await?;
 
+        // In Trash as well, and about nobody.
+        let menu = document(company, contracts, "Old menu", maria.id).await?;
+        trash_document(company, menu, maria.id).await?;
+        let page = fixtures::version(company, before, maria.id).await?;
+        trash_version(company, page, maria.id).await?;
+
         let theirs = contact(&app, by, person(PERSON)).await?;
         // An entry about them that does not say their name.
         let mut moved = person(PERSON);
@@ -428,6 +434,20 @@ async fn it_finds_every_place_that_names_them_and_no_other(
     }
     let juan = fixtures::user(PERSON, "jdc@delacruz.test").await?;
     fixtures::member(a, juan.id, "Staff").await?;
+    // What they wrote is about them, whether or not it names them.
+    for (by, body) in [
+        (juan.id, "Please file this one"),
+        (maria.id, "Ask Juan dela Cruz first"),
+        (maria.id, "Lunch at noon"),
+    ] {
+        let on = ours[0][1];
+        db::query!(
+            "INSERT INTO comments (company_id, id, document_id, author_id, body, created_at)
+             VALUES ({a}, new_ulid(), {on}, {by}, {body}, clock_timestamp())"
+        )
+        .insert()
+        .await?;
+    }
     // Where Maria, an admin, may not look.
     let closed = document(
         a,
@@ -486,6 +506,10 @@ async fn it_finds_every_place_that_names_them_and_no_other(
         ["201 file, Juan dela Cruz"]
     );
     assert_eq!(each(&report, "members", "email"), ["jdc@delacruz.test"]);
+    assert_eq!(
+        each(&report, "comments", "says"),
+        ["Ask Juan dela Cruz first", "Please file this one"]
+    );
     let actions = sorted(each(&report, "entries", "action"));
     assert_eq!(
         actions,
