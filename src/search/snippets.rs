@@ -45,8 +45,18 @@ struct Word {
     at: Range<usize>,
 }
 
-pub(super) fn cut(text: &Text, version: i32, state: State, terms: &[Term]) -> Snippet {
-    let body = text.body.as_str();
+/// What is shown of a page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Around {
+    pub parts: Vec<Part>,
+    pub more_before: bool,
+    pub more_after: bool,
+}
+
+/// What stands around `terms` in `body`: its beginning when none of them is
+/// in it.
+#[must_use]
+pub fn around(body: &str, terms: &[Term]) -> Around {
     let found = places(body, terms);
     let shown = window(body, &found);
     let mut parts: Vec<Part> = Vec::new();
@@ -60,13 +70,26 @@ pub(super) fn cut(text: &Text, version: i32, state: State, terms: &[Term]) -> Sn
         at = place.end;
     }
     push(&mut parts, &body[at..shown.end], false);
+    Around {
+        parts,
+        more_before: !body[..shown.start].trim().is_empty(),
+        more_after: !body[shown.end..].trim().is_empty(),
+    }
+}
+
+pub(super) fn cut(text: &Text, version: i32, state: State, terms: &[Term]) -> Snippet {
+    let Around {
+        parts,
+        more_before,
+        more_after,
+    } = around(&text.body, terms);
     Snippet {
         version,
         state,
         page: text.page,
         parts,
-        more_before: !body[..shown.start].trim().is_empty(),
-        more_after: !body[shown.end..].trim().is_empty(),
+        more_before,
+        more_after,
     }
 }
 
@@ -252,9 +275,11 @@ fn window(body: &str, found: &[(usize, Range<usize>)]) -> Range<usize> {
     let start = if start == 0 {
         0
     } else {
+        // The space may be a longer one, as many PDFs have.
         body[start..best.start]
-            .find(char::is_whitespace)
-            .map_or(best.start, |gap| start + gap + 1)
+            .char_indices()
+            .find(|(_, c)| c.is_whitespace())
+            .map_or(best.start, |(gap, c)| start + gap + c.len_utf8())
     };
     let end = body[start..]
         .char_indices()
@@ -420,6 +445,16 @@ mod tests {
         // About fifty letters stand before the first.
         let shown = marked(&format!("{}Meralco", "x ".repeat(100)), "meralco");
         assert_eq!(shown, format!("…{}[Meralco]", "x ".repeat(24)));
+    }
+
+    /// Many PDFs have spaces that do not break, which are longer in UTF-8.
+    #[test]
+    fn a_longer_space_before_what_is_shown_is_one_too() {
+        for space in ["\u{a0}", "\u{85}", "\u{3000}"] {
+            let body = format!("{}{space}{} Meralco", "x".repeat(60), "y".repeat(30));
+            let shown = marked(&body, "meralco");
+            assert_eq!(shown, format!("…{} [Meralco]", "y".repeat(30)), "{space:?}");
+        }
     }
 
     #[test]

@@ -32,7 +32,7 @@ use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
 
 pub use self::postgres::Postgres;
-pub use self::snippets::{Part, Snippet};
+pub use self::snippets::{Around, Part, Snippet, around};
 pub(crate) use self::words::terms_of;
 pub use self::words::{Term, terms};
 use crate::access::{self, Seen};
