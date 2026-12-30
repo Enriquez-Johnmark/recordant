@@ -42,14 +42,18 @@ mkdir -p "$out"
 as_server() { if [[ $EUID -eq 0 ]]; then runuser -u postgres -- "$@"; else "$@"; fi; }
 server="$(mktemp -d)"
 if [[ $EUID -eq 0 ]]; then chown postgres "$server"; fi
+# What PostgreSQL did goes to a log in memory: over a gigabyte of plans is
+# written while the pages are timed, and a page would wait for a slow disk.
+logs="$(mktemp -d -p "$([[ -w /dev/shm ]] && echo /dev/shm || echo "$server")")"
+if [[ $EUID -eq 0 ]]; then chown postgres "$logs"; fi
 web=""
 meaning=""
 end() {
   if [[ -n "$meaning" ]]; then kill "$meaning" 2>/dev/null || true; fi
   if [[ -n "$web" ]]; then kill "$web" 2>/dev/null || true; fi
-  if [[ -n "${KEEP:-}" ]]; then echo "still running: postgres://admin@127.0.0.1:$port/large, in $server"; return; fi
+  if [[ -n "${KEEP:-}" ]]; then echo "still running: postgres://admin@127.0.0.1:$port/large, in $server and $logs"; return; fi
   as_server "$bin/pg_ctl" -D "$server/data" -m immediate stop > /dev/null 2>&1 || true
-  rm -rf "$server"
+  rm -rf "$server" "$logs"
 }
 trap end EXIT
 
@@ -66,7 +70,7 @@ shared_buffers = 512MB
 maintenance_work_mem = 256MB
 max_wal_size = 4GB
 logging_collector = on
-log_directory = 'log'
+log_directory = '$logs'
 log_filename = 'plans'
 log_destination = 'jsonlog'
 log_file_mode = 0644
@@ -131,8 +135,8 @@ until_it_answers() { for _ in $(seq 120); do curl -sfo /dev/null "http://127.0.0
 until_it_answers
 export LARGE_PSQL="$bin/psql"
 quick=yes
-LARGE_ADMIN="$admin/large" LARGE_LOG="$server/data/log/plans.json" node scripts/large/pages.cjs "$out" || quick=no
-grep -aE '"message":"(checkpoint|duration: [0-9.]+ ms  (statement|parse|bind|execute))' "$server/data/log/plans.json" |
+LARGE_ADMIN="$admin/large" LARGE_LOG="$logs/plans.json" node scripts/large/pages.cjs "$out" || quick=no
+grep -aE '"message":"(checkpoint|duration: [0-9.]+ ms  (statement|parse|bind|execute))' "$logs/plans.json" |
   node -e 'for (const line of require("fs").readFileSync(0, "utf8").trim().split("\n")) if (line) { const { timestamp, message } = JSON.parse(line); console.log(timestamp, message.replace(/\s+/g, " ").slice(0, 300)); }' > "$out/slow.txt" || true
 [[ $quick == yes ]] || { tail -15 "$out/web.log" >&2; cat "$out/slow.txt" >&2; stop "the pages are not all quick enough"; }
 kill "$web"; wait "$web" 2>/dev/null || true; web=""
