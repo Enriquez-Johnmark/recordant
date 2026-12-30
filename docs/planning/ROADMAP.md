@@ -1886,7 +1886,7 @@ Goal: everything needed before a client outside our company stores records with 
 **Acceptance criteria**
 - [ ] Each task above has a page of its own: what you want, the steps, what you should see, who can do it, and what is off by default.
 - [ ] Every step was done in the running app with made-up data before it was written, and the record says at which commit (`docs/guide/TRIED.md`).
-- [x] Every button, menu item and page the guide names is one the app has; a check fails when one is renamed. (`resources/js/lib/guide-words.test.ts`. It looks at every screen together: a word that another screen still has is not missed.)
+- [x] Every button, menu item and page the guide names is one the app has; a check fails when one is renamed. (`resources/js/lib/guide-words.test.ts`. It looks at every screen together: a word that another screen still has is not missed. It holds the sentences the guide quotes too.)
 - [x] The guide opens from the menu of every page that has one, and without signing in, on a desktop and a phone, with the keyboard alone and without accessibility findings. (`tests/browser/guide-flow.cjs`)
 - [x] It says nothing about any company. (`tests/guide.rs`)
 - [ ] Text that touches the law is marked, and the lawyer has read it before a client does.
