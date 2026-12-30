@@ -124,6 +124,7 @@ export function FilingPanel({ item, types, linkTypes, folders, suggested, onSpli
                     <Badge variant="secondary" title={item.sha256 ?? ''}><Fingerprint /> Fingerprint recorded</Badge>
                     {signature && <Badge variant="secondary" className={signature.careful ? 'text-warn' : ''}><Signature /> {signature.line}</Badge>}
                 </div>
+                {item.by_email && <p className="pt-1 text-sm break-words">It came by email from {item.by_email}.</p>}
                 {item.sent_through && <p className="pt-1 text-sm break-words">{item.sent_through}, who is outside the company, sent it through an upload link.</p>}
                 {item.answers && <p className="pt-1 text-sm break-words">{item.answers.from}, who is outside the company, sent it in the client portal{item.answers.name && `, for ${item.answers.name}`}.</p>}
                 {signature?.meaning && <p className="pt-1 text-sm text-muted-foreground">{signature.meaning}</p>}

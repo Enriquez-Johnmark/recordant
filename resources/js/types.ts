@@ -35,6 +35,8 @@ export type Working = Company & {
 export type SharedProps = {
     /** Whether pages can be read in Filipino (W15.9). */
     filipino: boolean;
+    /** Whether scans can be sent by email (W10.4). */
+    scan_to_email: boolean;
     name: string;
     auth: { user: User | null; can: Abilities; company: Working | null; /** They have the client portal of a company they don't work in (W12.2). */ portal: boolean };
 };
@@ -61,6 +63,8 @@ export type InboxItem = {
     answers: { from: string; type_id: string | null; to: 'contact' | 'project'; record: string | null; name: string | null } | null;
     /** Whom the upload link is for that it came through (W12.3). */
     sent_through: string | null;
+    /** From which address the email is that it came in (W10.4). */
+    by_email: string | null;
     /** The same file elsewhere, as far as the person may know of it. */
     same: SameFile[];
     /** Search will miss words of it (W9.4). */

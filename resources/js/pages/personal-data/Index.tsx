@@ -22,7 +22,7 @@ import { answered } from '@/lib/answers';
 import { companyHeaders } from '@/lib/company';
 import { kindLabel } from '@/lib/contacts';
 import { closedLine, type Fact, pageLine, periodLine, valueLine } from '@/lib/facts';
-import { formatDate } from '@/lib/format';
+import { formatCount, formatDate } from '@/lib/format';
 import { erasable, type Found, foundLine, type FoundEntry, moreLine, reportRefusal } from '@/lib/personal-data';
 import { save } from '@/lib/save';
 import { firstErrors, xsrfToken } from '@/lib/webauthn';
@@ -219,6 +219,9 @@ function Records({ found }: { found: Found }) {
             </Group>
             <Group title="Upload links" show={found.upload_links.length > 0}>
                 {found.upload_links.map((one) => <Item key={one.id} href="/upload-links" name={one.for_whom ?? 'An upload link'} details={one.needed ? [`Asked for: ${one.needed}`] : []} />)}
+            </Group>
+            <Group title="Senders of files" show={found.mail_senders.length > 0}>
+                {found.mail_senders.map((one) => <Item key={one.email} href="/scan-to-email" name={one.email} details={[one.approved ? 'Approved to send files by email' : 'Sent files by email', ...(one.messages > 0 ? [one.messages === 1 ? '1 email' : `${formatCount(one.messages)} emails`] : [])]} />)}
             </Group>
             <Group title="Folder names" show={found.folders.length > 0}>
                 {found.folders.map((one) => <Item key={one.id} href={`/folders?folder=${one.id}`} name={one.path} details={[]} />)}

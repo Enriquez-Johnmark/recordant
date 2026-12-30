@@ -37,6 +37,8 @@ type Props = {
     link_types: LinkType[];
     /** Whether the page of upload links has something for them (W12.3). */
     upload_links: boolean;
+    /** How many emails wait for an admin (W10.4). */
+    emails_held: number;
 };
 
 const STATE: Record<InboxItem['status'], { label: string; variant: 'default' | 'secondary' | 'outline' | 'destructive' }> = {
@@ -47,8 +49,9 @@ const STATE: Record<InboxItem['status'], { label: string; variant: 'default' | '
     rejected: { label: 'Rejected', variant: 'destructive' },
 };
 
-function cameFrom({ answers, sent_through, uploader }: InboxItem) {
+function cameFrom({ answers, sent_through, by_email, uploader }: InboxItem) {
     if (answers) return `Client portal · ${answers.from}`;
+    if (by_email) return `Email · ${by_email}`;
     return sent_through ? `Upload link · ${sent_through}` : `Upload · ${uploader}`;
 }
 
@@ -56,7 +59,7 @@ function extension(name: string) {
     return (name.split('.').pop() ?? '').slice(0, 4).toUpperCase();
 }
 
-export default function Inbox({ items, held, waiting, ready, aside, selected, chosen, document_types, folders, suggested_folders, link_types, upload_links }: Props) {
+export default function Inbox({ items, held, waiting, ready, aside, selected, chosen, document_types, folders, suggested_folders, link_types, upload_links, emails_held: emailsHeld }: Props) {
     const { auth } = usePage<SharedProps>().props;
     const flash = usePage().flash as { toast?: string } | undefined;
     const current = items.find((item) => item.id === selected) ?? null;
@@ -102,6 +105,7 @@ export default function Inbox({ items, held, waiting, ready, aside, selected, ch
                             <Link href="/scanning" className="text-primary underline underline-offset-4">How to scan paper</Link>
                         </p>
                         {upload_links && <p className="text-sm"><Link href="/upload-links" className="text-primary underline underline-offset-4">Upload links for people outside</Link></p>}
+                        {emailsHeld > 0 && <p className="text-sm"><Link href="/scan-to-email" className="text-primary underline underline-offset-4">{emailsHeld === 1 ? '1 held email to decide' : `${formatCount(emailsHeld)} held emails to decide`}</Link></p>}
                         <p className="text-sm text-muted-foreground">{formatCount(ready)} to file{waiting > ready && `, ${formatCount(waiting - ready)} being checked`} · oldest first</p>
                     </header>
                     <div className="flex-1 overflow-y-auto">
