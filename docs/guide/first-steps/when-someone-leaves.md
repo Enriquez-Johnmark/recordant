@@ -21,3 +21,5 @@ First be sure that it is really them, for example by calling them.
 2. Beside **Two-step sign-in**, choose **Reset**, then **Reset two-step sign-in**.
 
 They are signed out everywhere and get an email. When they next sign in with their password, they set up a second step again.
+
+If you see "This person's two-step sign-in can only be reset by Recordant support.", nothing has changed for them. Write to Recordant support, and say who it is.

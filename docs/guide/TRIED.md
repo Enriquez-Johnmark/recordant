@@ -5,6 +5,7 @@ Every page was done once in the running app, in Chrome on Linux, with a made-up 
 | Pages | When | App at |
 |---|---|---|
 | First steps, all eleven | 2026-12-31 (Manila) | `f7fc1f6` |
+| When someone leaves or loses their phone, the answer that only our support can reset it | 2026-12-31 (Manila) | `a2fd0c5` |
 | Daily work, all seven | 2026-12-31 (Manila) | `f7fc1f6` |
 | Approval, dates and reports, all nine | 2026-12-31 (Manila) | `f7fc1f6` |
 | People outside your company, all eight | 2026-12-31 (Manila) | `f7fc1f6` |
