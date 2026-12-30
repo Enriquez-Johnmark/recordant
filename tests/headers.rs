@@ -136,7 +136,7 @@ fn app_on_https() -> Application {
 async fn nothing_typed_ends_a_script(app: Application) -> laravel::Result<()> {
     let office = office().await?;
     let (a, maria) = (office.pair.a.company, &office.pair.both);
-    let typed = "</script><script>alert(1);</script><!--";
+    let typed = "</script><script>alert(1);</script><!--typed";
     let lease = fixtures::document(a, typed, maria.id).await?;
     fixtures::file(a, lease, office.general).await?;
     let asked = || {
@@ -149,8 +149,9 @@ async fn nothing_typed_ends_a_script(app: Application) -> laravel::Result<()> {
         .assert_header("content-type", "text/html; charset=utf-8");
     page.assert_inertia().equals("document.title", json!(typed));
     let html = page.text();
-    assert!(html.contains("alert(1);"));
-    assert!(!html.contains("</script><script>alert") && !html.contains("<!--"));
+    // The framework writes a comment of its own where no front end is built.
+    assert!(!html.contains("</script><script>alert") && !html.contains("<!--typed"));
+    assert!(html.contains(r"\u003cscript\u003ealert(1);") && html.contains(r"\u003c!--typed"));
 
     // As the app's own pages ask: with the version of the scripts they have.
     let version = html
