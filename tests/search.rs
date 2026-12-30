@@ -536,6 +536,43 @@ async fn words_are_found_as_people_type_them(_app: Application) -> laravel::Resu
 }
 
 /// D-066: however a number is written, it is the same number.
+/// The words kept beside each record were worked out by the function of 0060:
+/// any other answer now would leave the old ones unfound. A backup is put
+/// back without a search path.
+#[laravel::test]
+async fn the_words_of_a_text_are_what_they_always_were(_app: Application) -> laravel::Result<()> {
+    db::query!("SET LOCAL search_path = ''").statement().await?;
+    for text in [
+        "",
+        "Ana Reyes ana.reyes@delacruz.test",
+        "Parañaque, Señor Muñoz — ₱1,250,000.50",
+        "SI-2026-00123 and receipt 0012345, TIN 123 456 789 000",
+        "1 2 3 4 5 6 7 8 9 0",
+        "日本語 العربية",
+    ] {
+        let same: Option<bool> = db::query!(
+            "SELECT public.words_of(t.v) = to_tsvector('simple', public.plain_words(t.v))
+                    || to_tsvector('simple', coalesce(public.joined_numbers(t.v), '') || ' '
+                                             || coalesce(public.bare_numbers(public.plain_words(t.v)), ''))
+             FROM (SELECT {text}::text AS v) t"
+        )
+        .scalar()
+        .await?;
+        assert_eq!(same, Some(true), "{text}");
+    }
+    // What has more than letters from A to Z is read up to 150,000 of them.
+    let many: Option<i32> = db::query!(
+        "SELECT length(public.words_of(string_agg('я' || n, ' '))) FROM generate_series(1, 30000) n"
+    )
+    .scalar()
+    .await?;
+    assert!(
+        many.is_some_and(|many| many > 20_000 && many < 30_000),
+        "{many:?}"
+    );
+    Ok(())
+}
+
 #[laravel::test]
 async fn numbers_are_found_with_or_without_dashes(_app: Application) -> laravel::Result<()> {
     let office = office().await?;
