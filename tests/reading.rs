@@ -103,6 +103,77 @@ async fn a_scanned_page_is_read_and_the_file_stays(_app: Application) -> laravel
     Ok(())
 }
 
+/// What stands where on a page: the words, where they begin across and down,
+/// which way they run, how long and how tall they are.
+type Place = (String, f64, f64, f64, f64, f64);
+
+async fn places(version: Ulid) -> laravel::Result<Vec<Place>> {
+    let places: Option<String> =
+        db::query!("SELECT places::text FROM page_places WHERE version_id = {version}")
+            .scalar()
+            .await?;
+    Ok(serde_json::from_str(&places.expect("one page"))?)
+}
+
+/// Two words on a page that is white otherwise, too little for the reader at
+/// first: it finds them, and says where they stand on the page.
+#[laravel::test(app = app_with_storage)]
+async fn two_words_on_a_white_page_are_read(_app: Application) -> laravel::Result<()> {
+    if !storage_running() || !tools_ready() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    let sheet = sample("reading/annex.jpg");
+    let version = version_of(&pair, &sheet, "image/jpeg", Marks::clean(None)).await?;
+    read(&pair, version).await?;
+    assert_eq!(pages(version).await?[0].0, "Annex A");
+    // They begin 700 across and 1,536 down on a picture 1,654 wide, in
+    // ten-thousandths of that, with a little room around them.
+    let places = places(version).await?;
+    let [(_, x, y, ..)] = places.as_slice() else {
+        panic!("one piece: {places:?}");
+    };
+    assert!((x - 4_232.0).abs() < 130.0, "{x} across");
+    assert!((y - 9_287.0).abs() < 130.0, "{y} down");
+    Ok(())
+}
+
+/// The reader makes a large picture smaller before it looks, and still says
+/// where the words stand on the picture itself: the same page twice, once as
+/// large as a scanner makes it.
+#[laravel::test(app = app_with_storage)]
+async fn words_stand_where_they_are_however_large_the_picture(
+    _app: Application,
+) -> laravel::Result<()> {
+    if !storage_running() || !tools_ready() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    let at = async |size: &str| -> laravel::Result<Vec<Place>> {
+        let photo = sample(&format!("reading/invoice-{size}.jpg"));
+        let version = version_of(&pair, &photo, "image/jpeg", Marks::clean(None)).await?;
+        read(&pair, version).await?;
+        places(version).await
+    };
+    let (small, large) = (at("straight").await?, at("full-size").await?);
+    let mut same = 0;
+    for (words, x, y, ..) in &small {
+        let of_both = |place: &&Place| place.0 == *words && (place.2 - y).abs() < 2_000.0;
+        let Some((_, x_too, y_too, ..)) = large.iter().find(of_both) else {
+            continue;
+        };
+        for (one, other) in [(x, x_too), (y, y_too)] {
+            assert!((one - other).abs() < 100.0, "{words}: {one} and {other}");
+        }
+        same += 1;
+    }
+    assert!(
+        same >= 10,
+        "{same} pieces are the same: {small:?} {large:?}"
+    );
+    Ok(())
+}
+
 /// W9.4 (D-211): a page the reader was unsure of, and a file it found no
 /// words in, are told to whoever sees the Version, and in the Inbox. A good
 /// scan, and the empty back of one, are not.

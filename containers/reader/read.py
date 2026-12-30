@@ -75,10 +75,15 @@ def look(engine, picture):
     """What stands where on the picture: for each piece of a line its corners,
     whether the engine turned it round to read it, its words and how sure it
     is of them."""
+    from rapidocr.utils.process_img import map_boxes_to_original
+
     small, record = engine.preprocess_img(engine.load_img(picture))
     where, turned, said, _ = engine.run_ocr_steps(small, record)
     if said.txts is None:
         return []
+    # It makes a page this large smaller before it looks, so what it says is
+    # put back to where it stands on the picture itself.
+    where.boxes = map_boxes_to_original(where.boxes, record, *picture.shape[:2])
     pieces = zip(where.boxes, engine.get_rotated_180_flags(turned), said.txts, said.scores)
     return [piece for piece in pieces if piece[2].strip() and piece[3] >= engine.text_score]
 
@@ -154,10 +159,74 @@ def places(pieces, width):
     return said
 
 
+# A page with more pieces than this is full, and the engine sees all of it.
+FEW = 20
+# How much of the page is looked at around what was missed, at least.
+AROUND = 900
+
+
+def missed(picture, pieces):
+    """The parts of the page where something is written that no piece covers,
+    as (left, top, right, bottom)."""
+    import cv2
+    import numpy
+
+    grey = picture if picture.ndim == 2 else picture[:, :, :3].min(axis=2)
+    high, wide = grey.shape
+    ink = cv2.medianBlur(numpy.ascontiguousarray(grey), 3) < float(numpy.median(grey)) - 70
+    ink = ink.astype(numpy.uint8)
+    for corners, *_ in pieces:
+        cv2.fillPoly(ink, [numpy.int32(corners)], 0)
+    # Letters alone: not a speckle, a rule, a frame or a photo.
+    _, marks, sizes, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
+    long = sizes[:, [cv2.CC_STAT_WIDTH, cv2.CC_STAT_HEIGHT]].max(axis=1)
+    letters = (long >= 9) & (long <= 200)
+    letters[0] = False
+    near = cv2.dilate(letters[marks].astype(numpy.uint8), numpy.ones((41, 121), numpy.uint8))
+    _, _, blocks, _ = cv2.connectedComponentsWithStats(near, connectivity=8)
+    parts = []
+    # The largest first, and not every spot of a dirty page.
+    for left, top, long, tall, _ in sorted(blocks[1:].tolist(), key=lambda block: -block[4])[:6]:
+        right, bottom = left + long, top + tall
+        if any(x <= left and y <= top and right <= to and bottom <= down for x, y, to, down in parts):
+            continue
+        x = max(0, min(left - (AROUND - long) // 2, left - 40, wide - AROUND))
+        y = max(0, min(top - (AROUND - tall) // 2, top - 40, high - AROUND))
+        parts.append((x, y, min(wide, max(x + AROUND, right + 40)), min(high, max(y + AROUND, bottom + 40))))
+    return parts
+
+
+def look_again(engine, picture, pieces):
+    """The pieces with what the engine missed at first. A line or two on a page
+    that is white otherwise are too little for it, and close up it sees them
+    well: a cover sheet, "Annex A", a page with only a name."""
+    import numpy
+
+    for left, top, right, bottom in missed(picture, pieces):
+        for corners, *rest in look(engine, picture[top:bottom, left:right]):
+            new = (numpy.float32(corners + [left, top]), *rest)
+            # Of a line of which it saw a part before, the longer one stays.
+            same = [old for old in pieces if within(old, new) or within(new, old)]
+            if len(new[2]) > sum(len(old[2]) for old in same):
+                pieces = [old for old in pieces if not any(old is one for one in same)] + [new]
+    return pieces
+
+
+def within(piece, other):
+    """Whether the middle of one piece is on the other."""
+    import cv2
+    import numpy
+
+    middle = tuple(map(float, piece[0].mean(axis=0)))
+    return cv2.pointPolygonTest(numpy.float32(other[0]), middle, False) >= 0
+
+
 def read(engine, number, picture):
     import cv2
 
     pieces = look(engine, picture)
+    if len(pieces) < FEW:
+        pieces = look_again(engine, picture, pieces)
     if not pieces:
         # Speckles, as on a fax or a scan in black and white, can hide every
         # word of a page that people read with ease. Smoothed, it shows them.
