@@ -623,6 +623,25 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
         Event::UploadLinkEnded { link: document },
         Event::UploadLinksEnded { links: 1 },
         Event::UploadLinksChanged { on: true },
+        // Who sends by email (W10.4).
+        Event::MailAddressMade { again: false },
+        Event::MailAddressEnded,
+        Event::MailSenderApproved {
+            sender: document,
+            email: NAME,
+            person: 1,
+        },
+        Event::MailSenderRemoved {
+            sender: document,
+            email: NAME,
+            person: 1,
+        },
+        Event::MailWasHeld { mail: document },
+        Event::MailLetIn {
+            mail: document,
+            person: 1,
+        },
+        Event::MailRemoved { mail: document },
         Event::SharingChanged {
             old: "nobody",
             new: "manage",

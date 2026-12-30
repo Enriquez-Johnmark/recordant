@@ -45,6 +45,7 @@ pub mod retention;
 pub mod roles;
 pub mod saved_filters;
 pub mod scan;
+pub mod scan_mail;
 pub mod scanning;
 pub mod search;
 pub mod shared;

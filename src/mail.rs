@@ -203,6 +203,18 @@ pub struct VirusFound {
     pub at: String,
 }
 
+/// Sent to a company's admins, once a day at most, when emails to its address
+/// for scans are held (W10.4, D-256). See `scan_mail::tell`.
+#[derive(Debug, Mailable)]
+#[mail(subject = "Emails to {company} are held")]
+pub struct MailHeld {
+    pub name: String,
+    pub company: String,
+    pub count: i64,
+    /// The page where they decide.
+    pub url: String,
+}
+
 /// Sent when a virus was found in a file as it was unlocked (W14.7), to who
 /// gave its password and to the company's admins. It names no file: see
 /// `unlocking::tell_of_viruses`.

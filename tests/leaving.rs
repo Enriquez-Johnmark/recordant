@@ -407,6 +407,13 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
         "imports",
         "invitations",
         "memberships",
+        // No address is made and no sender approved, as is asked below, and
+        // no mail arrives any more (tests/scan_mail.rs); what is there can be
+        // stopped and removed (W10.4).
+        "mail_addresses",
+        "mail_files",
+        "mail_messages",
+        "mail_senders",
         // People read theirs, and choose when to have them by email (W10.5).
         "notifications",
         // What a file says changes nothing of it (W4.1).
@@ -480,11 +487,11 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
          WHERE tgfoid = 'refuse_while_leaving'::regproc AND tgtype = 6 AND tgenabled = 'O'
            AND tgrelid IN ('imports'::regclass, 'import_files'::regclass, 'connections'::regclass, 'webhooks'::regclass,
                            'share_links'::regclass, 'share_link_openings'::regclass,
-                           'upload_links'::regclass)"
+                           'upload_links'::regclass, 'mail_addresses'::regclass, 'mail_senders'::regclass)"
     )
     .scalar()
     .await?;
-    assert_eq!(not_started, Some(7));
+    assert_eq!(not_started, Some(9));
     // Deleting was tried. Adding and changing are refused by the same trigger:
     // 4, 8 and 16 stand for a row added, deleted and changed.
     let whole: Option<String> = db::query!(
@@ -844,6 +851,15 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
     fixtures::webhook(a, connection).await?;
     let shared = fixtures::share_link(a, version, "Atty. Reyes", maria).await?;
     fixtures::upload_link(a, "Ana Reyes", maria).await?;
+    fixtures::mail_address(a, maria).await?;
+    fixtures::mail_sender(a, "copier@reyes.test", maria, maria).await?;
+    let mail = fixtures::held_mail(a, "new@reyes.test").await?;
+    db::query!(
+        "INSERT INTO mail_files (company_id, upload_id, message_id, number)
+         SELECT {a}, max(id), {mail}, 0 FROM uploads WHERE company_id = {a}"
+    )
+    .insert()
+    .await?;
     let client = fixtures::user("Nina Uy", "nina@client.test").await?;
     let client = fixtures::outside(a, &client, maria).await?;
     fixtures::open_outside(a, office.contracts, client, (true, maria)).await?;

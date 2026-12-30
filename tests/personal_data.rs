@@ -40,6 +40,8 @@ const STAY: &[&str] = &[
     "company.exported",
     "company.fingerprint_emails_changed",
     "company.idle_time_changed",
+    "company.mail_address_ended",
+    "company.mail_address_made",
     "company.passwords_allowed",
     "company.restored_from_backup",
     "company.share_links_ended",
@@ -224,6 +226,11 @@ async fn every_section_is_in_the_file(
     let shared = fixtures::version(a, annex, maria.id).await?;
     let _link = fixtures::share_link(a, shared, "Juan dela Cruz", maria.id).await?;
     let sends = fixtures::upload_link(a, PERSON, maria.id).await?;
+    let writes = "juan.dela-cruz@client.test";
+    fixtures::mail_sender(a, writes, maria.id, maria.id).await?;
+    fixtures::held_mail(a, writes).await?;
+    fixtures::held_mail(a, writes).await?;
+    fixtures::held_mail(a, "someone@client.test").await?;
     let client = fixtures::user(PERSON, "juan@client.test").await?;
     let client = fixtures::outside(a, &client, maria.id).await?;
     let theirs = found(app, by, PERSON).await;
@@ -235,6 +242,12 @@ async fn every_section_is_in_the_file(
         theirs["upload_links"],
         json!([{ "id": sends, "for_whom": PERSON, "needed": "Bank statements for October" }])
     );
+    assert_eq!(
+        theirs["mail_senders"],
+        json!([{ "email": writes, "approved": true, "messages": 2 }])
+    );
+    let by_address = found(app, by, writes).await;
+    assert_eq!(by_address["mail_senders"], theirs["mail_senders"]);
     assert_eq!(
         theirs["share_links"],
         json!([{ "document": annex, "title": "Annex 1, Juan dela Cruz", "for_whom": PERSON }])

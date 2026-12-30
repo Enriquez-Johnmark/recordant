@@ -11,6 +11,7 @@ use crate::models::User;
 use crate::notifications;
 use crate::portal;
 use crate::projects::{self, Word};
+use crate::scan_mail::ScanMail;
 use crate::support;
 use crate::tenancy::{self, Named};
 
@@ -115,6 +116,8 @@ impl inertia::Middleware for HandleInertiaRequests {
         Ok(props! {
             name => laravel::config().app.name.clone(),
             filipino => filipino_is_offered(),
+            // Whether mail is taken in here at all (W10.4, D-256).
+            scan_to_email => laravel::config().section::<ScanMail>().domain().is_some(),
             auth => props! { user => user, can => can, company => company, portal => portal },
         })
     }

@@ -68,6 +68,11 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("upload.link_made", Kind::Documents),
     ("upload.link_used", Kind::Documents),
     ("upload.link_ended", Kind::Documents),
+    ("upload.mail_held", Kind::Documents),
+    ("upload.mail_let_in", Kind::Documents),
+    ("upload.mail_removed", Kind::Documents),
+    ("upload.sender_approved", Kind::Setup),
+    ("upload.sender_removed", Kind::Setup),
     ("document.put_aside", Kind::Documents),
     ("document.split", Kind::Documents),
     ("document.put_back", Kind::Documents),
@@ -221,6 +226,8 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("company.share_links_ended", Kind::Setup),
     ("company.upload_links_changed", Kind::Setup),
     ("company.upload_links_ended", Kind::Setup),
+    ("company.mail_address_made", Kind::Setup),
+    ("company.mail_address_ended", Kind::Setup),
     ("company.sign_in_changed", Kind::Setup),
     ("company.passwords_allowed", Kind::Setup),
     ("company.restored_from_backup", Kind::Setup),
@@ -363,6 +370,14 @@ impl Names {
             )
     }
 
+    /// Whom the email in `values` is from (W10.4).
+    fn email(&self, values: &Value) -> &str {
+        text(&values["mail_id"])
+            .and_then(|id| id.parse::<Ulid>().ok())
+            .and_then(|id| self.outside.get(&id))
+            .map_or("an address that is not known", String::as_str)
+    }
+
     fn person(&self, value: &Value) -> String {
         value
             .as_i64()
@@ -477,6 +492,14 @@ pub fn tell(entry: &Telling<'_>, names: &Names) -> Told {
                     NOT_KNOWN => "Someone outside the company".to_owned(),
                     name => name.to_owned(),
                 },
+                // Nor has a copier (W10.4, D-256). What becomes of an email
+                // is our doing, or an admin's.
+                (Who::System, _)
+                    if !values["mail_id"].is_null()
+                        && !entry.action.starts_with("upload.mail_") =>
+                {
+                    format!("{} (by email)", names.email(values))
+                }
                 (by, _) => by.words(),
             }),
         did: said.did,
@@ -598,6 +621,31 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
             _ => format!(
                 "ended the upload link for {}",
                 names.outside(&values["link_id"])
+            ),
+        }),
+        "upload.sender_approved" => Said::did(format!(
+            "let {} send files by email to {}",
+            text(&values["email"]).unwrap_or("a sender"),
+            names.person(&values["person_id"])
+        )),
+        "upload.sender_removed" => Said::did(format!(
+            "removed {} from who may send files by email",
+            text(&values["email"]).unwrap_or("a sender")
+        )),
+        "upload.mail_held" => Said::did(format!("held an email from {}", names.email(values))),
+        "upload.mail_let_in" => Said::did(format!(
+            "let in an email from {}, with its files for {}",
+            names.email(values),
+            names.person(&values["person_id"])
+        )),
+        "upload.mail_removed" => Said::did(match entry.by {
+            Who::System => format!(
+                "removed an email from {}, which was held for 30 days",
+                names.email(values)
+            ),
+            _ => format!(
+                "removed an email from {}, which was held",
+                names.email(values)
             ),
         }),
         "upload.accepted" => Said::did(format!(
@@ -1148,6 +1196,12 @@ fn of_setup(entry: &Telling<'_>, names: &Names) -> Said {
                 )
             })
         }
+        "company.mail_address_made" => Said::did(if values["again"] == true {
+            "gave the company another address for scans, and the old one stopped"
+        } else {
+            "gave the company an address to which scans can be sent by email"
+        }),
+        "company.mail_address_ended" => Said::did("stopped the company’s address for scans"),
         "company.share_links_ended" => {
             let links = values["links"].as_u64().unwrap_or_default();
             Said::did(if links == 1 {

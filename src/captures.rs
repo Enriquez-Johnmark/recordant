@@ -23,6 +23,8 @@ pub enum Channel {
     Portal,
     /// Someone without an account sent it through an upload link (W12.3).
     Link,
+    /// It came by email to the company's address (W10.4).
+    Email,
 }
 
 impl Channel {
@@ -36,6 +38,7 @@ impl Channel {
             Self::Connection => "connection",
             Self::Portal => "portal",
             Self::Link => "link",
+            Self::Email => "email",
         }
     }
 }
@@ -47,8 +50,9 @@ pub struct Capture {
     pub channel: String,
     /// The browser and its system, such as "Chrome on Windows", or the name
     /// of the connection; for the portal, who sent it, kept by their id in
-    /// `outside_people` and read with their name; and for an upload link its
-    /// id, read as whom it is for.
+    /// `outside_people` and read with their name; for an upload link its id,
+    /// read as whom it is for; and for an email its id, read as whom it is
+    /// from.
     pub sent_from: String,
 }
 
@@ -85,6 +89,15 @@ impl Capture {
         }
     }
 
+    /// Of a file in the email `mail` (W10.4).
+    #[must_use]
+    pub fn by_email(mail: Ulid) -> Self {
+        Self {
+            channel: Channel::Email.name().to_owned(),
+            sent_from: mail.to_string(),
+        }
+    }
+
     /// In words, as resources/js/lib/captures.ts says it on the screens.
     #[must_use]
     pub fn said(&self) -> String {
@@ -95,6 +108,7 @@ impl Capture {
             "connection" => format!("sent by the connection “{from}”"),
             "portal" => format!("sent in the client portal by {from}, who is outside the company"),
             "link" => format!("sent through an upload link for {from}, who is outside the company"),
+            "email" => format!("sent by email from {from}"),
             _ => format!("sent from {from}"),
         }
     }

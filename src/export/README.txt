@@ -50,6 +50,13 @@ upload_links          Links through which someone outside the company sent
                       files: in whose name, for whom, how much they took, and
                       when they were used and ended. The links themselves are
                       not kept.
+mail_addresses        That the company had an address to which scans were sent
+                      by email, and when. The addresses themselves are not
+                      kept.
+mail_senders          Who may send files to it, and in whose Inbox they wait.
+mail_messages         The emails that arrived: from whom while something of it
+                      is here, whether that was proven, how many files, and
+                      what became of it. What they said was never kept.
 saved_filters         Those shared with the company. A person's own are
                       theirs alone and are not here.
 contacts, contact_people, projects
@@ -78,8 +85,9 @@ versions              Every Version: its state, labels, file name, SHA-256,
                       "person", and with which browser; made from a
                       "template"; in an "import"; by a "connection", and its
                       name; in the client "portal", and by whom in
-                      outside_people; or through an upload "link", and which
-                      in upload_links. A file that was split off a scan is a
+                      outside_people; through an upload "link", and which in
+                      upload_links; or by "email", and which in
+                      mail_messages. A file that was split off a scan is a
                       copy of the pages of it in scan_pages; scan_sha256 is of
                       the scan, and scan_id its Document while it is kept.
 approvals, approval_steps

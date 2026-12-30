@@ -448,6 +448,54 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ("GET", "/inbox", Sweep::OnlyOwn, Some(Ability::Use)),
     ("GET", "/upload-links", Sweep::OnlyOwn, Some(Ability::Use)),
     (
+        "GET",
+        "/scan-to-email",
+        Sweep::OnlyOwn,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/scan-to-email/address",
+        Sweep::NoCompanyData(
+            "an address of the signed-in company; takes no id (tests/scan_mail.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
+    (
+        "DELETE",
+        "/scan-to-email/address",
+        Sweep::NoCompanyData(
+            "ends the signed-in company's address; takes no id (tests/scan_mail.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/scan-to-email/senders",
+        Sweep::NoCompanyData(
+            "a sender for someone of the signed-in company; one of another is nobody (tests/scan_mail.rs)",
+        ),
+        Some(Ability::Admin),
+    ),
+    (
+        "DELETE",
+        "/scan-to-email/senders/{mail_sender}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "POST",
+        "/scan-to-email/messages/{mail}/let-in",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
+        "DELETE",
+        "/scan-to-email/messages/{mail}",
+        Sweep::ForeignIds,
+        Some(Ability::Admin),
+    ),
+    (
         "POST",
         "/upload-links",
         Sweep::NoCompanyData(
@@ -2796,6 +2844,14 @@ async fn call_as(
             let link = json!({ "for_whom": "Anyone", "needed": "Anything", "files": 5, "megabytes": 10, "days": 7 });
             post_json(app, person, session, uri, link).await
         }
+        ("POST", "/scan-to-email/senders") => {
+            let sender = json!({ "email": "other@reyes.test", "user": 0 });
+            post_json(app, person, session, uri, sender).await
+        }
+        ("POST", "/scan-to-email/messages/{mail}/let-in") => {
+            let letting = json!({ "user": person.id, "approve": false });
+            post_json(app, person, session, uri, letting).await
+        }
         ("POST", "/company-settings/fingerprints" | "/company-settings/upload-links") => {
             post_json(app, person, session, uri, json!({ "on": false })).await
         }
@@ -2858,6 +2914,7 @@ async fn call_as(
             | "/support-access/{access}/refuse"
             | "/support-access/{access}/end"
             | "/connections/{connection}/webhook/secret"
+            | "/scan-to-email/address"
             | "/console/packs/{pack}/withdraw"
             | "/console/packs/{pack}/offer"
             | "/console/support/leave"
@@ -2941,6 +2998,8 @@ const fn many_pages(side: &Side) -> usize {
 const OUTSIDE: usize = 9;
 /// And the upload link.
 const UPLOAD_LINK: usize = 10;
+/// Of an approved sender, and next to it of an email that is held (W10.4).
+const MAIL_SENDER: usize = 11;
 
 /// One open invitation in each company (W1.4), to the same address, so only
 /// the company filter tells them apart, something in each Trash, and a role
@@ -3058,6 +3117,16 @@ async fn invite_in_both(pair: &Pair) -> laravel::Result<(Vec<Ulid>, Vec<Ulid>)> 
             UPLOAD_LINK,
             fixtures::upload_link(company, "Atty. Reyes", admin).await?,
         );
+        // Mail to an address of the company (W10.4).
+        fixtures::mail_address(company, admin).await?;
+        side_ids.insert(
+            MAIL_SENDER,
+            fixtures::mail_sender(company, "copier@reyes.test", admin, admin).await?,
+        );
+        side_ids.insert(
+            MAIL_SENDER + 1,
+            fixtures::held_mail(company, "new@reyes.test").await?,
+        );
         ids.push(side_ids);
     }
     let b = ids.pop().expect("B's ids");
@@ -3133,6 +3202,7 @@ fn own_marker(route: &str, pair: &Pair, a_ids: &[Ulid]) -> String {
         "/connections" => a_ids[7].to_string(),
         "/inbox" => pair.a.ready_upload.to_string(),
         "/upload-links" => a_ids[UPLOAD_LINK].to_string(),
+        "/scan-to-email" => a_ids[MAIL_SENDER].to_string(),
         // The People page lists A's open invitation (the last id).
         "/people/outside" => a_ids[OUTSIDE].to_string(),
         "/people" => a_ids.last().expect("A's invitation").to_string(),
@@ -3227,6 +3297,9 @@ async fn snapshot(company: Ulid) -> laravel::Result<String> {
                 (SELECT json_agg(k ORDER BY k.id) FROM share_links k WHERE k.company_id = {company}),
                 (SELECT json_agg(o ORDER BY o.link_id, o.visitor, o.bucket) FROM share_link_openings o WHERE o.company_id = {company}),
                 (SELECT json_agg(k ORDER BY k.id) FROM upload_links k WHERE k.company_id = {company}),
+                (SELECT json_agg(m ORDER BY m.id) FROM mail_addresses m WHERE m.company_id = {company}),
+                (SELECT json_agg(m ORDER BY m.id) FROM mail_senders m WHERE m.company_id = {company}),
+                (SELECT json_agg(m ORDER BY m.id) FROM mail_messages m WHERE m.company_id = {company}),
                 (SELECT json_agg(o ORDER BY o.id) FROM outside_people o WHERE o.company_id = {company}),
                 (SELECT json_agg(o ORDER BY o.folder_id, o.person_id) FROM outside_folders o WHERE o.company_id = {company}),
                 (SELECT json_agg(m ORDER BY m.fact_id) FROM fact_meanings m WHERE m.company_id = {company}),

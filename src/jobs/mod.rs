@@ -12,6 +12,7 @@ mod remove_files;
 mod report_server;
 mod scan_upload;
 mod sweep_storage;
+mod take_mail;
 mod unlock_file;
 
 pub use ask_scanner::AskScanner;
@@ -28,4 +29,5 @@ pub use remove_files::RemoveFiles;
 pub use report_server::ReportServer;
 pub use scan_upload::ScanUpload;
 pub use sweep_storage::SweepStorage;
+pub use take_mail::TakeMail;
 pub use unlock_file::UnlockFile;

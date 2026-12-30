@@ -36,8 +36,8 @@ use crate::reentry::Reentered;
 use crate::search::{self, Postgres};
 use crate::trash::{self, Again, Category};
 use crate::{
-    comments, contacts, csv, exports, facts, portal, projects, requests, retention, sharing,
-    tenancy, upload_links,
+    comments, contacts, csv, exports, facts, portal, projects, requests, retention, scan_mail,
+    sharing, tenancy, upload_links,
 };
 
 /// The most ways to write one person that a report looks for.
@@ -140,6 +140,8 @@ pub struct Found {
     pub share_links: Vec<sharing::Naming>,
     /// Whom an upload link is for, or what it asks for (W12.3, D-254).
     pub upload_links: Vec<upload_links::Naming>,
+    /// Addresses that send files by email (W10.4, D-256).
+    pub mail_senders: Vec<scan_mail::Naming>,
     pub entries: Vec<Told>,
     /// There are more Documents, Facts, comments or entries than a report
     /// holds.
@@ -220,6 +222,7 @@ async fn found(
         kept_longer: access::kept_longer_naming(tx, reader.user, &naming, most).await?,
         share_links: access::share_links_naming(tx, reader.user, &naming, most).await?,
         upload_links: upload_links::naming(tx, &naming, most).await?,
+        mail_senders: scan_mail::naming(tx, &naming, most).await?,
         entries,
         more_entries,
     })
@@ -463,6 +466,15 @@ fn written(found: Found, project: &str) -> String {
             .needed
             .map_or(String::new(), |needed| format!("Asked for: {needed}"));
         add("Upload link", name, String::new(), asked);
+    }
+    for one in found.mail_senders {
+        let approved = if one.approved {
+            "Approved to send files. "
+        } else {
+            ""
+        };
+        let details = format!("{approved}Emails: {}", one.messages);
+        add("Sender of files", one.email, String::new(), details);
     }
     for one in found.trash {
         let details = one

@@ -944,6 +944,37 @@ pub enum Event<'a> {
     UploadLinksChanged {
         on: bool,
     },
+    /// An admin gave the company an address for scans (W10.4, D-256), or
+    /// another one in its place. The address itself is what lets mail in, so
+    /// it is not here.
+    MailAddressMade {
+        again: bool,
+    },
+    MailAddressEnded,
+    /// An admin approved a sender, whose files go to the Inbox of `person`.
+    MailSenderApproved {
+        sender: Ulid,
+        email: &'a str,
+        person: i64,
+    },
+    MailSenderRemoved {
+        sender: Ulid,
+        email: &'a str,
+        person: i64,
+    },
+    /// An email was held for an admin. Whom it is from is with it, in
+    /// `mail_messages`.
+    MailWasHeld {
+        mail: Ulid,
+    },
+    MailLetIn {
+        mail: Ulid,
+        person: i64,
+    },
+    /// By an admin, or by nobody after 30 days.
+    MailRemoved {
+        mail: Ulid,
+    },
     /// Who may make them.
     SharingChanged {
         old: &'a str,
@@ -2339,6 +2370,51 @@ impl Event<'_> {
                 None,
                 json!({ "on": on }),
             ),
+            Self::MailAddressMade { again } => (
+                "company.mail_address_made",
+                "company",
+                None,
+                json!({ "again": again }),
+            ),
+            Self::MailAddressEnded => ("company.mail_address_ended", "company", None, json!({})),
+            Self::MailSenderApproved {
+                sender,
+                email,
+                person,
+            } => (
+                "upload.sender_approved",
+                "mail_sender",
+                Some(*sender),
+                json!({ "email": email, "person_id": person }),
+            ),
+            Self::MailSenderRemoved {
+                sender,
+                email,
+                person,
+            } => (
+                "upload.sender_removed",
+                "mail_sender",
+                Some(*sender),
+                json!({ "email": email, "person_id": person }),
+            ),
+            Self::MailWasHeld { mail } => (
+                "upload.mail_held",
+                "mail",
+                Some(*mail),
+                json!({ "mail_id": mail }),
+            ),
+            Self::MailLetIn { mail, person } => (
+                "upload.mail_let_in",
+                "mail",
+                Some(*mail),
+                json!({ "mail_id": mail, "person_id": person }),
+            ),
+            Self::MailRemoved { mail } => (
+                "upload.mail_removed",
+                "mail",
+                Some(*mail),
+                json!({ "mail_id": mail }),
+            ),
             Self::SharingChanged { old, new } => (
                 "company.sharing_changed",
                 "company",
@@ -2599,7 +2675,8 @@ pub async fn record(
 }
 
 /// [`record`] for what `by` sent: someone without an account is nobody here,
-/// so the entry says through which upload link it came (W12.3).
+/// so the entry says through which upload link it came (W12.3), or in which
+/// email (W10.4).
 ///
 /// # Errors
 ///
@@ -2613,7 +2690,11 @@ pub(crate) async fn record_sent(
     match by {
         Sender::Person(user) => record(tx, company, Some(user), event).await,
         Sender::Link(link) => {
-            write(tx, company, None, event, Some(link)).await?;
+            write(tx, company, None, event, Some(("link_id", link))).await?;
+            notifications::tell(tx, company, None, event).await
+        }
+        Sender::Email(mail) => {
+            write(tx, company, None, event, Some(("mail_id", mail))).await?;
             notifications::tell(tx, company, None, event).await
         }
     }
@@ -2639,7 +2720,7 @@ async fn write(
     company: Ulid,
     actor: Option<i64>,
     event: &Event<'_>,
-    link: Option<Ulid>,
+    came: Option<(&str, Ulid)>,
 ) -> laravel::Result<()> {
     let Parts {
         action,
@@ -2647,8 +2728,8 @@ async fn write(
         subject,
         mut payload,
     } = event.parts();
-    if let Some(link) = link {
-        payload["link_id"] = json!(link);
+    if let Some((by, id)) = came {
+        payload[by] = json!(id);
     }
     let id = str::ulid();
     let payload = said_through(payload).to_string();

@@ -246,6 +246,29 @@ pub const LISTS: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "mail_addresses",
+        &["id", "made_by", "created_at", "ended_at"],
+    ),
+    (
+        "mail_senders",
+        &["id", "email", "user_id", "created_by", "created_at"],
+    ),
+    (
+        "mail_messages",
+        &[
+            "id",
+            "from_email",
+            "proven",
+            "files",
+            "arrived_at",
+            "state",
+            "why",
+            "user_id",
+            "decided_by",
+            "decided_at",
+        ],
+    ),
+    (
         "share_links",
         &[
             "id",
@@ -699,6 +722,13 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
          UNION ALL SELECT 'upload_links', row_to_json(x)::text, NULL FROM (
              SELECT id, user_id, for_whom, needed, most_files, most_bytes, created_at, expires_at, taken_at, ended_at, ended_by
              FROM upload_links ORDER BY id) x
+         UNION ALL SELECT 'mail_addresses', row_to_json(x)::text, NULL FROM (
+             SELECT id, made_by, created_at, ended_at FROM mail_addresses ORDER BY id) x
+         UNION ALL SELECT 'mail_senders', row_to_json(x)::text, NULL FROM (
+             SELECT id, email, user_id, created_by, created_at FROM mail_senders ORDER BY id) x
+         UNION ALL SELECT 'mail_messages', row_to_json(x)::text, NULL FROM (
+             SELECT id, from_email, proven, files, arrived_at, state, why, user_id, decided_by, decided_at
+             FROM mail_messages ORDER BY id) x
          UNION ALL SELECT 'saved_filters', row_to_json(x)::text, NULL FROM (
              SELECT id, name, asked, owner_id, created_at, updated_at
              FROM saved_filters WHERE private_to IS NULL ORDER BY id) x

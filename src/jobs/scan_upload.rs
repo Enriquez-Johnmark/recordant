@@ -13,7 +13,7 @@
 //! if the person can still add one now that the checks are done. One that we
 //! make of a template (W14.10, D-217) is made here instead of fetched, and is
 //! then checked like any other; so is a paper that was split off a scan
-//! (W14.4, D-249). One attached
+//! (W14.4, D-249), and one that came by email is taken out of it (W10.4). One attached
 //! on a Contact's or a Project's page (W6.4, D-180) is filed at once, if it
 //! still can be, and otherwise waits in the Inbox.
 
@@ -41,6 +41,7 @@ use crate::jobs::{MakePictures, ReadVersion};
 use crate::portal::{self, Sender};
 use crate::quarantine::{self, Unchecked};
 use crate::reading;
+use crate::scan_mail;
 use crate::signatures;
 use crate::splitting::{self, Cut};
 use crate::storage::{Folder, Marks, Storage, s3_error};
@@ -298,6 +299,9 @@ impl ScanUpload {
         let cutting =
             tenancy::within_for_worker(company, async |tx| splitting::cutting(tx, upload.id).await)
                 .await?;
+        let taking =
+            tenancy::within_for_worker(company, async |tx| scan_mail::taking(tx, upload.id).await)
+                .await?;
         let mut content = if let Some(cutting) = &cutting {
             match splitting::cut(&storage, &tools, cutting, folder.path()).await? {
                 Cut::Made(paper) => {
@@ -318,6 +322,11 @@ impl ScanUpload {
                     ByteStream::from(made)
                 }
                 Err(why) => return refuse(company, &upload, why).await,
+            }
+        } else if let Some(taking) = &taking {
+            match scan_mail::content(&storage, taking, upload.size_bytes).await? {
+                Some(file) => ByteStream::from(file),
+                None => return refuse(company, &upload, scan_mail::GONE).await,
             }
         } else {
             storage.quarantined(&upload.storage_key).await?

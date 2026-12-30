@@ -20,6 +20,7 @@ pub fn configure() -> ApplicationBuilder {
             ("INERTIA_SSR", "false"),
             ("MAIL_MAILER", "log"),
             ("OTEL_SDK_DISABLED", "true"),
+            ("SCAN_MAIL_DOMAIN", "in.recordant.test"),
             ("QUEUE_CONNECTION", "sync"),
             ("SESSION_DRIVER", "memory"),
             ("SESSION_LIFETIME", "60"),
@@ -922,6 +923,68 @@ pub mod fixtures {
             .update()
             .await?;
         Ok(())
+    }
+
+    /// The address of `company` for scans (W10.4), and gives what stands
+    /// before its `@`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn mail_address(company: Ulid, by: i64) -> laravel::Result<String> {
+        let id = str::ulid();
+        // The letters of an id that an address can have.
+        let own: String = id
+            .to_string()
+            .to_lowercase()
+            .chars()
+            .rev()
+            .map(|c| if matches!(c, '0' | '1') { 'x' } else { c })
+            .take(12)
+            .collect();
+        let word = format!("scan-{own}");
+        db::query!(
+            "INSERT INTO mail_addresses (company_id, id, word, made_by) VALUES ({company}, {id}, {word}, {by})"
+        )
+        .insert()
+        .await?;
+        Ok(word)
+    }
+
+    /// `email` as an approved sender (W10.4), whose files go to `user`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn mail_sender(
+        company: Ulid,
+        email: &str,
+        user: i64,
+        by: i64,
+    ) -> laravel::Result<Ulid> {
+        let id = str::ulid();
+        db::query!(
+            "INSERT INTO mail_senders (company_id, id, email, user_id, created_by) VALUES ({company}, {id}, {email}, {user}, {by})"
+        )
+        .insert()
+        .await?;
+        Ok(id)
+    }
+
+    /// An email from `from` with one file, held for an admin (W10.4).
+    ///
+    /// # Errors
+    ///
+    /// Returns the query's error.
+    pub async fn held_mail(company: Ulid, from: &str) -> laravel::Result<Ulid> {
+        let id = str::ulid();
+        db::query!(
+            "INSERT INTO mail_messages (company_id, id, storage_key, from_email, proven, files, state, why)
+             VALUES ({company}, {id}, 'arrived/' || {id}, {from}, true, 1, 'held', 'sender')"
+        )
+        .insert()
+        .await?;
+        Ok(id)
     }
 
     /// `user` as someone outside `company` with its client portal (W12.2),

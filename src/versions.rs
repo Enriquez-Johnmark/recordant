@@ -1043,6 +1043,9 @@ async fn seen(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<Vec<S
                          WHEN v.channel = 'link'
                          THEN coalesce((SELECT k.for_whom FROM upload_links k
                                         WHERE k.company_id = v.company_id AND k.id = v.sent_from), 'someone')
+                         WHEN v.channel = 'email'
+                         THEN coalesce((SELECT w.from_email FROM mail_messages w
+                                        WHERE w.company_id = v.company_id AND w.id = v.sent_from), 'an address that is not kept any more')
                          ELSE v.sent_from END AS sent_from,
                 (SELECT p.pages FROM uploads pu
                  JOIN scan_parts p ON p.company_id = pu.company_id AND p.upload_id = pu.id

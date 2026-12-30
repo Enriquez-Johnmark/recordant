@@ -8,7 +8,7 @@ use laravel::str::Ulid;
 
 use crate::alerts::{self, Alerts};
 use crate::jobs::{AskScanner, ClearQuarantine};
-use crate::{quarantine, trash, unlocking, upload_links};
+use crate::{quarantine, scan_mail, trash, unlocking, upload_links};
 
 async fn companies() -> laravel::Result<Vec<Ulid>> {
     db::query!("SELECT id FROM console_companies()")
@@ -43,7 +43,7 @@ pub async fn ask_scanner() -> laravel::Result<u8> {
     Ok(0)
 }
 
-/// Remove what does not stay in quarantine, by the scan worker, what was taken out of an Inbox 30 days ago, and the names on upload links nobody needs.
+/// Remove what does not stay in quarantine, by the scan worker, what was taken out of an Inbox 30 days ago, emails held for 30 days, and the names on upload links and emails nobody needs.
 #[command("uploads:clear")]
 pub async fn clear(console: &mut Console) -> laravel::Result<u8> {
     let mut gone = 0;
@@ -55,6 +55,9 @@ pub async fn clear(console: &mut Console) -> laravel::Result<u8> {
             Err(error) => laravel::report(error),
         }
         if let Err(error) = upload_links::forget(company_id).await {
+            laravel::report(error);
+        }
+        if let Err(error) = scan_mail::forget(company_id).await {
             laravel::report(error);
         }
     }

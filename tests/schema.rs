@@ -115,6 +115,9 @@ async fn each_company_table_shows_one_company_alone(_app: Application) -> larave
             // Our own log: the app only adds to it (D-147).
             "security_log.app_adds: - / true",
             "sign_in_accounts.sign_in_accounts_by_person: app_user_visible(user_id) / app_user_visible(user_id)",
+            // On top of its company, the worker adds only what came by email
+            // (W10.4, D-256).
+            "uploads.only_what_came_by_email: - / ((channel = 'email'::text) AND (status = 'quarantined'::text))",
             "users.users_by_company: app_user_visible(id) / app_user_visible(id)",
         ]
     );
@@ -368,6 +371,10 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // Written through the columns below, and retired, never deleted
         // (W6.3, D-179).
         ("link_types", "SELECT"),
+        // Made, let in and ended through the columns below (W10.4, D-256).
+        ("mail_addresses", "SELECT"),
+        ("mail_messages", "SELECT"),
+        ("mail_senders", "DELETE,INSERT,SELECT"),
         ("memberships", rw),
         // Added through the columns below; read and sent later (W10.5).
         ("notifications", "DELETE,SELECT"),
@@ -518,6 +525,10 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge invitations: DELETE,SELECT".to_owned(),
         "recordant_purge kept_longer: DELETE,SELECT".to_owned(),
         "recordant_purge link_types: DELETE,SELECT".to_owned(),
+        "recordant_purge mail_addresses: DELETE,SELECT".to_owned(),
+        "recordant_purge mail_files: DELETE,SELECT".to_owned(),
+        "recordant_purge mail_messages: DELETE,SELECT".to_owned(),
+        "recordant_purge mail_senders: DELETE,SELECT".to_owned(),
         "recordant_purge memberships: DELETE,SELECT".to_owned(),
         "recordant_purge notifications: DELETE,SELECT".to_owned(),
         "recordant_purge original_files: DELETE,SELECT".to_owned(),
@@ -575,6 +586,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_worker imports: DELETE".to_owned(),
         format!("recordant_worker jobs: {rw}"),
         "recordant_worker link_types: SELECT".to_owned(),
+        // The mail it takes files out of (W10.4).
+        "recordant_worker mail_files: INSERT,SELECT".to_owned(),
+        "recordant_worker mail_messages: SELECT".to_owned(),
         "recordant_worker original_files: INSERT,SELECT".to_owned(),
         // Where words stand, which it reads to put them on a copy (W9.5).
         "recordant_worker page_places: DELETE,INSERT,SELECT".to_owned(),
@@ -782,6 +796,29 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "recordant_app INSERT: company_id,created_at,expires_at,for_whom,id,may_download,password_hash,token_hash,user_id,version_id",
             "recordant_app UPDATE: ended_at,ended_by,for_whom",
             "recordant_lookup SELECT: company_id,ended_at,expires_at,id,token_hash",
+        ]
+    );
+
+    // An email is held or taken by the worker and decided of by an admin; from
+    // whom it is, only goes (W10.4, D-256).
+    let mail_columns = strings(
+        "SELECT grantee || ' ' || table_name || ' ' || privilege_type || ': ' || string_agg(column_name, ',' ORDER BY column_name) AS v
+         FROM information_schema.column_privileges
+         WHERE table_name IN ('mail_addresses', 'mail_messages') AND grantee LIKE 'recordant\\_%'
+           AND (privilege_type IN ('INSERT', 'UPDATE') OR grantee NOT IN ('recordant_app', 'recordant_purge', 'recordant_worker'))
+         GROUP BY grantee, table_name, privilege_type ORDER BY 1",
+    )
+    .await?;
+    assert_eq!(
+        mail_columns,
+        [
+            "recordant_app mail_addresses INSERT: company_id,id,made_by,word",
+            "recordant_app mail_addresses UPDATE: ended_at",
+            "recordant_app mail_messages UPDATE: decided_at,decided_by,from_email,state,told_at,user_id,why",
+            "recordant_lookup mail_addresses SELECT: company_id,ended_at,word",
+            "recordant_lookup mail_messages SELECT: company_id,id,state,storage_key",
+            "recordant_worker mail_messages INSERT: company_id,files,from_email,id,proven,state,storage_key,user_id,why",
+            "recordant_worker mail_messages UPDATE: state,why",
         ]
     );
 
@@ -1124,6 +1161,15 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
             "connections.user_id: SELECT",
             "invitations.company_id: SELECT",
             "invitations.token_hash: SELECT",
+            // Which company an address for scans is of, and which messages
+            // were read; never from whom they are (W10.4).
+            "mail_addresses.company_id: SELECT",
+            "mail_addresses.ended_at: SELECT",
+            "mail_addresses.word: SELECT",
+            "mail_messages.company_id: SELECT",
+            "mail_messages.id: SELECT",
+            "mail_messages.state: SELECT",
+            "mail_messages.storage_key: SELECT",
             "memberships.company_id: SELECT",
             "memberships.deactivated_at: SELECT",
             "memberships.last_used_at: SELECT",
@@ -1461,6 +1507,8 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "is_held(character varying,character varying[])",
             "joined_numbers(text)",
             // Whether someone may give a Document to people outside (W12.1).
+            // In whose Inbox goes what an address sends (W10.4).
+            "mail_goes_to(text)",
             "may_share_outside(bigint,character varying)",
             "measure_text(date)",
             // Pure checks a CHECK and a trigger call as the app (W2.3).
@@ -1574,6 +1622,9 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "imports SELECT: company_id,ended_at,id,started_at",
             "imports UPDATE: ended_at",
             "link_types UPDATE: company_id",
+            "mail_messages INSERT: company_id,files,from_email,id,proven,state,storage_key,user_id,why",
+            "mail_messages UPDATE: state,why",
+            "mail_senders SELECT: company_id,email,user_id",
             "memberships SELECT: company_id,deactivated_at,role_id,user_id",
             "notifications INSERT: actor_id,company_id,document_id,id,kind,request_id,user_id,version_id",
             // Who can open a Folder, to tell them of it: never their name or
@@ -1594,6 +1645,8 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             // For the Folder check: never why, or who said yes (W9.1).
             "support_accesses SELECT: company_id,downloads,ends_at,id,staff_id,state",
             "unlockings UPDATE: reason,sealed,state,told_at,virus",
+            // Of a file that came by email, and no other: a policy (W10.4).
+            "uploads INSERT: channel,company_id,created_at,filename,id,mime_type,s3_upload_id,sent_from,size_bytes,status,storage_key,user_id",
             "uploads UPDATE: accepted_by,cleared_at,document_id,held_for,reject_reason,released_at,sha256,size_bytes,status,updated_at,virus",
             "version_findings UPDATE: decided_at,decided_by,lines,lines_state,papers,reference,reference_page,reference_square,text_of",
             "version_states UPDATE: changed_at,state",
@@ -1624,11 +1677,16 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "bare_numbers(text)",
             "block_changes()",
             "chain_new_entries()",
+            // Whose an address for scans is, which messages were read, and in
+            // whose Inbox they go (W10.4).
+            "company_of_mail_address(text)",
             "file_is_sound(character varying,character varying)",
             "folder_access(bigint)",
             "folder_access_paths(bigint)",
             "folder_role_paths()",
             "joined_numbers(text)",
+            "mail_goes_to(text)",
+            "mail_read_already(text)",
             // Pure checks of what a row holds, called as whoever writes it.
             "names_are_tidy(text[],integer)",
             "outside_now(bigint)",

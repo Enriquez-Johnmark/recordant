@@ -58,6 +58,8 @@ tracing = "0.1"
 # Passkeys (W1.6, D-144). The state feature lets a ceremony's state wait in
 # the session between its two requests.
 webauthn-rs = { version = "0.6", features = ["danger-allow-state-serialisation"] }
+# Reads the emails with which people send scans (W10.4, D-256).
+mail-parser = { version = "=1.1.2", default-features = false }
 
 [dev-dependencies]
 async-trait = "0.1"

@@ -66,6 +66,8 @@ fn worker() -> Application {
             ("DERIVED_SECRET_ACCESS_KEY", "dev-worker-derived"),
             ("EXPORTS_ACCESS_KEY_ID", "dev-worker-exports"),
             ("EXPORTS_SECRET_ACCESS_KEY", "dev-worker-exports"),
+            ("SCAN_MAIL_ACCESS_KEY_ID", "dev-worker-mail"),
+            ("SCAN_MAIL_SECRET_ACCESS_KEY", "dev-worker-mail"),
         ])
         .create()
 }
@@ -198,12 +200,13 @@ async fn may_do_nothing_in(client: &Client, bucket: &str, except: &[&str]) {
     }
 }
 
-const OTHERS: [&str; 5] = [
+const OTHERS: [&str; 6] = [
     "recordant-derived",
     "recordant-exports",
     "recordant-digests",
     "recordant-security",
     "recordant-ledger",
+    "recordant-mail",
 ];
 
 /// D-122 criterion 2: someone who takes over the web app cannot put a file
@@ -282,6 +285,16 @@ async fn each_of_the_workers_keys_is_for_one_bucket(_app: Application) -> larave
             &[]
         };
         may_do_nothing_in(&derived, bucket, may).await;
+    }
+    // And the mail that arrived, where it puts nothing itself (W10.4).
+    let mail = storage.arrived()?;
+    for bucket in [ORIGINALS, QUARANTINE].into_iter().chain(OTHERS) {
+        let may: &[_] = if bucket == "recordant-mail" {
+            &["get", "delete", "list"]
+        } else {
+            &[]
+        };
+        may_do_nothing_in(&mail, bucket, may).await;
     }
     may_do_nothing_in(&unchecked, ORIGINALS, &[]).await;
     may_do_nothing_in(&unchecked, QUARANTINE, &["get", "delete", "list"]).await;

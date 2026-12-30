@@ -15,6 +15,7 @@ pub mod production_settings;
 pub mod restore;
 pub mod restore_checks;
 pub mod retention;
+pub mod scan_mail;
 pub mod search;
 pub mod servers;
 pub mod sign_in;
@@ -115,6 +116,12 @@ fn schedule(schedule: &mut Schedule) {
     schedule
         .command("notifications:send --daily")
         .daily_at("00:00")
+        .without_overlapping()
+        .on_one_runner();
+    // W10.4, D-256.
+    schedule
+        .command("mail:take")
+        .every_minute()
         .without_overlapping()
         .on_one_runner();
     // W15.2, D-241.

@@ -1090,6 +1090,33 @@ fn who_can_open_a_folder_is_said_by_name() {
             json!({ "links": 3 }),
             "ended all 3 share links, because the records were restored from a backup",
         ),
+        // Scans by email (W10.4, D-256).
+        (
+            "company.mail_address_made",
+            json!({ "again": false }),
+            "gave the company an address to which scans can be sent by email",
+        ),
+        (
+            "company.mail_address_made",
+            json!({ "again": true }),
+            "gave the company another address for scans, and the old one stopped",
+        ),
+        (
+            "company.mail_address_ended",
+            json!({}),
+            "stopped the company’s address for scans",
+        ),
+        (
+            "upload.sender_removed",
+            json!({ "email": "copier@reyes.ph", "person_id": 1 }),
+            "removed copier@reyes.ph from who may send files by email",
+        ),
+        // Its details were erased.
+        (
+            "upload.sender_removed",
+            Value::Null,
+            "removed a sender from who may send files by email",
+        ),
         // Upload links (W12.3, D-254).
         (
             "company.upload_links_changed",
@@ -1926,5 +1953,89 @@ fn whoever_sends_through_a_link_is_named_as_outside() {
         ),
     ] {
         assert_eq!(telling(action, values, by), expected, "{action}");
+    }
+}
+
+/// A copier has no account either: the entry says from which address a file
+/// came, and what became of an email is an admin's doing or ours (W10.4).
+#[test]
+fn whoever_sends_by_email_is_named_by_their_address() {
+    let mail = str::ulid();
+    let names = Names {
+        outside: [(mail, "copier@reyes.ph".to_owned())].into(),
+        people: [(7, Who::Member("Jose".to_owned()))].into(),
+        ..Names::default()
+    };
+    let maria = || Who::Member("Maria".to_owned());
+    let of = json!({ "mail_id": mail });
+    for (action, values, by, expected) in [
+        (
+            "document.uploaded",
+            json!({ "mail_id": mail, "filename": "a.pdf" }),
+            Who::System,
+            "copier@reyes.ph (by email) uploaded a.pdf",
+        ),
+        (
+            "document.uploaded",
+            json!({ "mail_id": str::ulid(), "filename": "a.pdf" }),
+            Who::System,
+            "an address that is not known (by email) uploaded a.pdf",
+        ),
+        (
+            "upload.mail_held",
+            of.clone(),
+            Who::System,
+            "Recordant held an email from copier@reyes.ph",
+        ),
+        (
+            "upload.mail_let_in",
+            json!({ "mail_id": mail, "person_id": 7 }),
+            maria(),
+            "Maria let in an email from copier@reyes.ph, with its files for Jose",
+        ),
+        (
+            "upload.mail_removed",
+            of.clone(),
+            maria(),
+            "Maria removed an email from copier@reyes.ph, which was held",
+        ),
+        (
+            "upload.mail_removed",
+            of,
+            Who::System,
+            "Recordant removed an email from copier@reyes.ph, which was held for 30 days",
+        ),
+        // Its details were erased.
+        (
+            "upload.mail_removed",
+            Value::Null,
+            maria(),
+            "Maria removed an email from an address that is not known, which was held",
+        ),
+        (
+            "upload.sender_approved",
+            json!({ "email": "copier@reyes.ph", "person_id": 7 }),
+            maria(),
+            "Maria let copier@reyes.ph send files by email to Jose",
+        ),
+    ] {
+        let told = tell(
+            &Telling {
+                action,
+                by: &by,
+                number: None,
+                ip: None,
+                device: None,
+                subject: None,
+                related: None,
+                values: &values,
+            },
+            &names,
+        );
+        assert_eq!(
+            format!("{} {}", told.who.unwrap_or_default(), told.did),
+            expected,
+            "{action}"
+        );
     }
 }

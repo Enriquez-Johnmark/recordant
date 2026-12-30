@@ -35,6 +35,8 @@ pub fn configure_with_storage() -> laravel::foundation::ApplicationBuilder {
         ("ORIGINALS_SECRET_ACCESS_KEY", "dev-worker-originals"),
         ("ORIGINALS_READ_ACCESS_KEY_ID", "dev-web-originals"),
         ("ORIGINALS_READ_SECRET_ACCESS_KEY", "dev-web-originals"),
+        ("SCAN_MAIL_ACCESS_KEY_ID", "dev-tests-mail"),
+        ("SCAN_MAIL_SECRET_ACCESS_KEY", "dev-tests-mail"),
         ("UPLOAD_PART_MIB", "5"),
         ("ANTIVIRUS_SOCKET", stand_in()),
     ])

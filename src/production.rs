@@ -23,6 +23,7 @@ use webauthn_rs::prelude::Url;
 
 use crate::alerts::Alerts;
 use crate::antivirus::Antivirus;
+use crate::scan_mail::ScanMail;
 use crate::stamps::Stamps;
 use crate::storage::Storage;
 use crate::tools::Tools;
@@ -288,6 +289,10 @@ fn web_server(config: &Config, asked: &mut Asked) {
         "EXPORTS_ACCESS_KEY_ID and EXPORTS_SECRET_ACCESS_KEY must be set: without them no company can export its records itself.",
     );
     asked.wrong(
+        storage.mail_key.is_some() || storage.mail_secret.is_some(),
+        "SCAN_MAIL_ACCESS_KEY_ID and SCAN_MAIL_SECRET_ACCESS_KEY must not be here: only the scan worker reads what people send by email.",
+    );
+    asked.wrong(
         config.section::<Webhooks>().anywhere,
         "WEBHOOKS_ANYWHERE must not be set: a client could have this server send to addresses inside our own network.",
     );
@@ -331,6 +336,11 @@ fn scan_worker(config: &Config, asked: &mut Asked) {
     asked.wrong(
         !has_key(storage.exports_key.as_ref(), storage.exports_secret.as_ref()),
         "EXPORTS_ACCESS_KEY_ID and EXPORTS_SECRET_ACCESS_KEY must be set: an export with something in it that was erased would stay in storage for days.",
+    );
+    asked.wrong(
+        config.section::<ScanMail>().domain().is_some()
+            && !has_key(storage.mail_key.as_ref(), storage.mail_secret.as_ref()),
+        "SCAN_MAIL_ACCESS_KEY_ID and SCAN_MAIL_SECRET_ACCESS_KEY must be set, as SCAN_MAIL_DOMAIN is: mail would arrive and nobody would take it.",
     );
     asked.wrong(
         config.app.key.as_deref().is_some_and(|key| !key.is_empty())

@@ -131,6 +131,22 @@ pub struct Storage {
     #[env("EXPORTS_SECRET_ACCESS_KEY")]
     pub exports_secret: Option<String>,
 
+    /// Mail to companies' addresses, as the mail service puts it there
+    /// (W10.4, D-256).
+    #[env("SCAN_MAIL_BUCKET", default = "recordant-mail")]
+    pub mail_bucket: String,
+
+    /// What the names of the messages in it begin with.
+    #[env("SCAN_MAIL_PREFIX", default = "arrived/")]
+    pub mail_prefix: String,
+
+    /// The worker's alone: it lists, reads and removes messages.
+    #[env("SCAN_MAIL_ACCESS_KEY_ID")]
+    pub mail_key: Option<String>,
+
+    #[env("SCAN_MAIL_SECRET_ACCESS_KEY")]
+    pub mail_secret: Option<String>,
+
     /// Size of each uploaded part in MiB (S3's minimum is 5).
     #[env("UPLOAD_PART_MIB", default = 8)]
     pub part_mib: i64,
@@ -273,6 +289,19 @@ impl Storage {
             "exports",
             self.exports_key.as_deref(),
             self.exports_secret.as_deref(),
+        )
+    }
+
+    /// Client for the mail that arrived (W10.4).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when this process has no such keys.
+    pub fn arrived(&self) -> laravel::Result<Client> {
+        self.client(
+            "mail",
+            self.mail_key.as_deref(),
+            self.mail_secret.as_deref(),
         )
     }
 
@@ -698,6 +727,75 @@ impl Storage {
         self.quarantine()?
             .delete_object()
             .bucket(&self.quarantine_bucket)
+            .key(key)
+            .send()
+            .await
+            .map_err(s3_error)?;
+        Ok(())
+    }
+
+    /// The names of the messages that arrived (W10.4).
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error.
+    pub async fn arrived_mail(&self) -> laravel::Result<Vec<String>> {
+        let mail = self.arrived()?;
+        let (mut keys, mut from) = (Vec::new(), None);
+        loop {
+            let page = mail
+                .list_objects_v2()
+                .bucket(&self.mail_bucket)
+                .prefix(&self.mail_prefix)
+                .set_continuation_token(from)
+                .send()
+                .await
+                .map_err(s3_error)?;
+            keys.extend(
+                page.contents()
+                    .iter()
+                    .filter_map(|file| file.key().map(ToOwned::to_owned)),
+            );
+            from = page.next_continuation_token().map(ToOwned::to_owned);
+            if from.is_none() {
+                return Ok(keys);
+            }
+        }
+    }
+
+    /// A message as it arrived; none when it is not there. The mail service
+    /// takes none of more than 40 MB.
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error.
+    pub async fn mail(&self, key: &str) -> laravel::Result<Option<Vec<u8>>> {
+        let sent = self
+            .arrived()?
+            .get_object()
+            .bucket(&self.mail_bucket)
+            .key(key)
+            .send()
+            .await;
+        match sent {
+            Ok(object) => {
+                let read = object.body.collect().await.map_err(s3_error)?;
+                Ok(Some(read.to_vec()))
+            }
+            Err(SdkError::ServiceError(error)) if error.err().is_no_such_key() => Ok(None),
+            Err(error) => Err(s3_error(error)),
+        }
+    }
+
+    /// Remove a message; one already gone is not an error.
+    ///
+    /// # Errors
+    ///
+    /// Returns the storage error.
+    pub async fn drop_mail(&self, key: &str) -> laravel::Result<()> {
+        self.arrived()?
+            .delete_object()
+            .bucket(&self.mail_bucket)
             .key(key)
             .send()
             .await

@@ -665,6 +665,13 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
     ("share_link_openings", &["*"]),
     // What opens an upload link, and the browser that took it (W12.3).
     ("upload_links", &["token_hash", "taken_by", "words"]),
+    // The address itself lets mail in; where a message waited, and when the
+    // admins were told of it; and which file of its message an upload is, as
+    // the Version says of whom it is (W10.4).
+    ("mail_addresses", &["word"]),
+    ("mail_senders", &["words"]),
+    ("mail_messages", &["storage_key", "told_at", "words"]),
+    ("mail_files", &["*"]),
     // Where a connection's software listens, the secret both have, and what
     // waits to be told (W15.2); the Activity log says who chose what.
     ("webhooks", &["*"]),

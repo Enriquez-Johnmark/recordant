@@ -40,6 +40,7 @@ use crate::projects;
 use crate::reading;
 use crate::relations::{self, Related};
 use crate::retention;
+use crate::scan_mail;
 use crate::sharing;
 use crate::templates;
 use crate::upload_links;
@@ -219,7 +220,9 @@ async fn read(
         projects: projects::word(tx).await?,
         // Whoever sent it, for those who may read that (W12.3).
         outside: if level >= Level::Contribute {
-            upload_links::names_on(tx, document).await?
+            let mut names = upload_links::names_on(tx, document).await?;
+            names.extend(scan_mail::names_on(tx, document).await?);
+            names
         } else {
             HashMap::new()
         },

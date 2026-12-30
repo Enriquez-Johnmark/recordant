@@ -1,0 +1,17 @@
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Emails with files are held</h1>
+    <p>Hello {{ name }},</p>
+    <p>
+        {% if count == 1 %}An email{% else %}{{ count }} emails{% endif %} to the address {{ company }} uses for scans
+        {% if count == 1 %}is{% else %}are{% endif %} held, because Recordant does not know that you want files from the sender.
+        Nothing of {% if count == 1 %}it{% else %}them{% endif %} is in the Inbox.
+    </p>
+    <p>
+        Let in what you expect, such as the first scan of a new copier, and remove the rest. After 30 days a held email is
+        removed with its files.
+    </p>
+    {{ mail.button("See the emails", url) }}
+{% endblock %}

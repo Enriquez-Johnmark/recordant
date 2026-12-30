@@ -111,6 +111,13 @@ fn a_server_set_up_right_has_no_problem() {
 
     // Nobody signs in on the worker, calls it or gets mail from it.
     assert_eq!(found(&[DATABASE], true), Vec::<String>::new());
+    let mail = [
+        DATABASE,
+        ("SCAN_MAIL_DOMAIN", "in.recordant.test"),
+        ("SCAN_MAIL_ACCESS_KEY_ID", "KEY-Q6"),
+        ("SCAN_MAIL_SECRET_ACCESS_KEY", "SECRET-Q6"),
+    ];
+    assert_eq!(found(&mail, true), Vec::<String>::new());
 
     // Its own storage, and AWS, which needs no address.
     for safe in [
@@ -211,6 +218,17 @@ fn each_unsafe_setting_is_named() {
         ("DIGESTS_SECRET_ACCESS_KEY", "", "DIGESTS_ACCESS_KEY_ID"),
         ("TIMESTAMP_URL", "", "TIMESTAMP_URL"),
         ("WEBHOOKS_ANYWHERE", "true", "WEBHOOKS_ANYWHERE"),
+        // The mail people send is for the worker alone (W10.4).
+        (
+            "SCAN_MAIL_ACCESS_KEY_ID",
+            "KEY-Q6",
+            "SCAN_MAIL_ACCESS_KEY_ID",
+        ),
+        (
+            "SCAN_MAIL_SECRET_ACCESS_KEY",
+            "SECRET-Q6",
+            "SCAN_MAIL_ACCESS_KEY_ID",
+        ),
         (
             "TIMESTAMP_URL",
             "http://stamps.recordant.test/tsr",
@@ -285,6 +303,12 @@ fn each_unsafe_setting_of_the_worker_is_named() {
         ("DERIVED_SECRET_ACCESS_KEY", "", "DERIVED_ACCESS_KEY_ID"),
         ("EXPORTS_ACCESS_KEY_ID", "", "EXPORTS_ACCESS_KEY_ID"),
         ("EXPORTS_SECRET_ACCESS_KEY", "", "EXPORTS_ACCESS_KEY_ID"),
+        // Mail arrives, and nobody would take it (W10.4).
+        (
+            "SCAN_MAIL_DOMAIN",
+            "in.recordant.test",
+            "SCAN_MAIL_ACCESS_KEY_ID",
+        ),
         ("UNLOCK_KEY", "", "UNLOCK_KEY"),
         ("UNLOCK_KEY", TOO_SHORT, "UNLOCK_KEY"),
         (

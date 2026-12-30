@@ -122,6 +122,11 @@ CRITICAL = {
     "src/portal.rs": 95.0,
     "src/upload_links.rs": 95.0,
     "src/http/handlers/upload_links.rs": 95.0,
+    # Whose files are taken without anyone asking (W10.4).
+    "src/scan_mail.rs": 95.0,
+    "src/scan_mail/message.rs": 98.0,
+    "src/http/handlers/scan_mail.rs": 95.0,
+    "src/jobs/take_mail.rs": 95.0,
     "src/session_store.rs": 95.0,
     "src/http/middleware/session_read.rs": 95.0,
     "src/http/handlers/portal.rs": 95.0,

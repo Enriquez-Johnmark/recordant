@@ -8,8 +8,8 @@ use crate::http::handlers::{
     documents, facts, folders, holds, home, imports, inbox, invitations, language, line_items,
     link_types, links, merges, notifications, packs, passkeys, passwords, people, personal_data,
     portal, projects, reentry, relations, reports, requests, retention, roles, saved_filters, scan,
-    scanning, search, shared, single_sign_on, support_access, switching, templates, trash,
-    upload_links, uploads, usage, verification, versions,
+    scan_mail, scanning, search, shared, single_sign_on, support_access, switching, templates,
+    trash, upload_links, uploads, usage, verification, versions,
 };
 use crate::http::middleware::{
     as_support, end_long_sessions, read_only_while_leaving, refuse_other_companies_tabs,
@@ -670,6 +670,17 @@ pub fn routes(route: &mut Router) {
                             connections::test_webhook,
                         )
                         .middleware(Throttle::per_minute(10).bucket("webhook-test"));
+                    // W10.4, D-256.
+                    route.get("/scan-to-email", scan_mail::index);
+                    route.post("/scan-to-email/address", scan_mail::make_address);
+                    route.delete("/scan-to-email/address", scan_mail::end_address);
+                    route.post("/scan-to-email/senders", scan_mail::approve);
+                    route.delete(
+                        "/scan-to-email/senders/{mail_sender}",
+                        scan_mail::remove_sender,
+                    );
+                    route.post("/scan-to-email/messages/{mail}/let-in", scan_mail::let_in);
+                    route.delete("/scan-to-email/messages/{mail}", scan_mail::remove);
                     route.get("/company-settings", company_settings::show);
                     route.post("/company-settings", company_settings::update);
                     route.post(

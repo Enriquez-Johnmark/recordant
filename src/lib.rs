@@ -76,6 +76,7 @@ pub mod retention;
 pub mod roles;
 pub mod routes;
 pub mod saved_filters;
+pub mod scan_mail;
 pub mod search;
 pub mod searchable;
 pub mod security;

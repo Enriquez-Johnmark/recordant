@@ -127,8 +127,8 @@ pub(crate) async fn names(tx: &mut Transaction<'_>) -> laravel::Result<Vec<Known
 }
 
 /// Whose doing it is that `upload` is here, for the Activity log: whoever sent
-/// it in the portal or through an upload link (W12.3), and otherwise `user`,
-/// in whose name it is.
+/// it in the portal, through an upload link (W12.3) or by email (W10.4), and
+/// otherwise `user`, in whose name it is.
 ///
 /// # Errors
 ///
@@ -140,16 +140,18 @@ pub(crate) async fn sender(
 ) -> laravel::Result<Sender> {
     let outside = db::query!(
         tx,
-        "SELECT o.user_id, CASE WHEN u.channel = 'link' THEN u.sent_from END AS link
+        "SELECT o.user_id, CASE WHEN u.channel = 'link' THEN u.sent_from END AS link,
+                CASE WHEN u.channel = 'email' THEN u.sent_from END AS mail
          FROM uploads u
          LEFT JOIN outside_people o ON u.channel = 'portal' AND o.company_id = u.company_id AND o.id = u.sent_from
          WHERE u.id = {upload}"
     )
-    .select_one_as::<(Option<i64>, Option<Ulid>)>()
+    .select_one_as::<(Option<i64>, Option<Ulid>, Option<Ulid>)>()
     .await?;
     Ok(match outside {
-        Some((_, Some(link))) => Sender::Link(link),
-        Some((Some(user), None)) => Sender::Person(user),
+        Some((_, Some(link), _)) => Sender::Link(link),
+        Some((_, _, Some(mail))) => Sender::Email(mail),
+        Some((Some(user), ..)) => Sender::Person(user),
         _ => Sender::Person(user),
     })
 }
@@ -160,6 +162,8 @@ pub(crate) enum Sender {
     Person(i64),
     /// Someone without an account, through this upload link.
     Link(Ulid),
+    /// Whoever sent this email.
+    Email(Ulid),
 }
 
 /// Someone outside with a name that is looked for (W11.4).

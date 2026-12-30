@@ -108,6 +108,8 @@ webhooks      | webhooks
 sharing       | sharing activity_words
 portal        | portal requests upload_links personal_data restore
 upload_links  | upload_links restore personal_data
+scan_mail     | scan_mail personal_data
+scan_mail/message | scan_mail
 session_store | session_store
 approvals     | approvals versions requests
 reminders     | reminders
