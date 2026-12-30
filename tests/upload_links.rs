@@ -475,6 +475,35 @@ async fn a_link_takes_no_more_than_it_says(app: Application) -> laravel::Result<
     Ok(())
 }
 
+/// Two people opened it before anyone sent a file: whoever is first has it.
+#[laravel::test(app = app_with_storage)]
+async fn of_two_browsers_at_once_one_gets_it(app: Application) -> laravel::Result<()> {
+    if !storage_running() {
+        return Ok(());
+    }
+    let office = office().await?;
+    fixtures::receiving(office.pair.a.company, true).await?;
+    let path = made(&app, &office, &office.jose, typed()).await;
+    // Both wait at the link, which somebody holds until they are there.
+    let held = db::transaction(async |tx| {
+        db::query!(tx, "SELECT 1 FROM upload_links FOR UPDATE")
+            .select()
+            .await?;
+        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        Ok::<_, laravel::Error>(())
+    });
+    let (held, one, two) = tokio::join!(held, begin(&app, &path, 4096), begin(&app, &path, 4096));
+    held?;
+    let mut answers = [one.status().as_u16(), two.status().as_u16()];
+    answers.sort_unstable();
+    assert_eq!(answers, [200, 404]);
+    let sent: Option<i64> = db::query!("SELECT count(*) FROM uploads WHERE channel = 'link'")
+        .scalar()
+        .await?;
+    assert_eq!(sent, Some(1));
+    Ok(())
+}
+
 #[laravel::test]
 async fn only_what_fits_makes_a_link(app: Application) -> laravel::Result<()> {
     let office = office().await?;
@@ -544,6 +573,9 @@ async fn only_what_fits_makes_a_link(app: Application) -> laravel::Result<()> {
         wrong[field] = value;
         let refused = post(&app, &office, jose, LIST, wrong).await;
         refused.assert_invalid(&[field]);
+        // What is too long is not called missing as well.
+        let said = refused.json()["errors"][field].clone();
+        assert_eq!(said.as_array().map(Vec::len), Some(1), "{said}");
     }
     assert!(listed(&app, &office, jose).await.is_empty());
 

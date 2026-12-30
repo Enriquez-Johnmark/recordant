@@ -107,7 +107,7 @@ connections   | connections api
 webhooks      | webhooks
 sharing       | sharing activity_words
 portal        | portal requests
-upload_links  | upload_links restore
+upload_links  | upload_links restore personal_data
 session_store | session_store
 approvals     | approvals versions requests
 reminders     | reminders
