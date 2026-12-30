@@ -163,6 +163,11 @@ class Made:
         )
         print(f"set: {server} {name}")
 
+    def forget(self, server, name):
+        if self.has(server, name):
+            self.ssm.delete_parameter(Name=self.path(server, name))
+            print(f"not set any more: {server} {name}")
+
 
 def keys(made, how):
     """A storage key for each of our keys' owners, straight into the settings
@@ -278,8 +283,8 @@ def other_settings(made):
         "DERIVED_BUCKET": buckets["recordant-derived"],
         "EXPORTS_BUCKET": buckets["recordant-exports"],
         "SCAN_MAIL_BUCKET": buckets["recordant-mail"],
-        # Empty until scans may be sent by email (W10.4, D-256).
-        "SCAN_MAIL_DOMAIN": f"in.{given['domain']}" if given.get("scan_to_email") else "",
+        # Not there until scans may be sent by email (W10.4, D-256).
+        "SCAN_MAIL_DOMAIN": f"in.{given['domain']}" if given.get("scan_to_email") else None,
     }
     web = {
         "APP_URL": f"https://{given['host']}",
@@ -312,7 +317,11 @@ def other_settings(made):
     }
     for server, own in (("web", web), ("worker", worker)):
         for name, value in {**both, **own}.items():
-            made.write(server, name, value)
+            # AWS keeps no empty setting, and the app takes none as not set.
+            if value is None:
+                made.forget(server, name)
+            else:
+                made.write(server, name, value)
     # Never made again by itself: with another key everyone is signed out and
     # no authenticator app fits any more.
     if not made.has("web", "APP_KEY"):

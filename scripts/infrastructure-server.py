@@ -53,7 +53,12 @@ def prepare(server, host):
     for user in made["key_owners"].values():
         infrastructure.client("iam").create_user(UserName=user)
     infrastructure.keys(made, "")
-    infrastructure.other_settings(made)
+    # Scan-to-email switched on and off again, as this server is without it.
+    for on in (True, False):
+        made.settings = {**SETTINGS, "scan_to_email": on}
+        infrastructure.other_settings(made)
+        if any(made.has(one, "SCAN_MAIL_DOMAIN") != on for one in ("web", "worker")):
+            sys.exit("NOT SO: scan-to-email is on a server when it is switched on, and only then")
     # The database, as `database` and `migrate` do through Session Manager.
     env = {**os.environ, "PGHOST": "127.0.0.1", "PGUSER": "administrator", "PGPASSWORD": "administrator", "PGDATABASE": "postgres"}
     infrastructure.provision(made, env)
