@@ -6,6 +6,7 @@
 
 mod support;
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use app::findings;
@@ -573,13 +574,17 @@ async fn the_scan_is_kept_until_one_of_its_papers_is_deleted(
     support::trash::trash_document(a, papers[1], maria.id).await?;
     assert!(is_there(document).await?);
     let admin = abilities::of(a, maria.id).await?;
-    // Whoever may delete it is told that the scan goes too.
+    // Whoever may delete it is told that the scan goes too, and of a Document
+    // that came by itself nothing of the kind.
+    let plain = waiting(&office, jose, "Plain.pdf", 1).await?;
+    fixtures::file(a, plain, office.contracts).await?;
+    support::trash::trash_document(a, plain, maria.id).await?;
     let told = trash::list(a, maria.id, admin).await?.items;
     assert_eq!(
         told.iter()
             .map(|item| (item.id, item.scan_goes))
-            .collect::<Vec<_>>(),
-        [(papers[1], true)]
+            .collect::<HashMap<_, _>>(),
+        HashMap::from([(papers[1], true), (plain, false)])
     );
     let gone = |paper, category| {
         trash::delete_document(
