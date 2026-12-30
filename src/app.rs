@@ -6,7 +6,8 @@ use laravel::model;
 use laravel::validation::PasswordRule;
 
 use crate::http::middleware::{
-    HandleInertiaRequests, remember_origin, remember_session, safe_headers, without_nul,
+    HandleInertiaRequests, remember_origin, remember_session, safe_headers, tell_language,
+    without_nul,
 };
 use crate::models::User;
 use crate::production::Proxies;
@@ -66,6 +67,7 @@ pub fn configure() -> ApplicationBuilder {
                 web.prepend(remember_origin);
                 // Before anything changes the session (D-251).
                 web.append(remember_session);
+                web.append(tell_language);
                 web.append(inertia::middleware(HandleInertiaRequests));
             });
         })

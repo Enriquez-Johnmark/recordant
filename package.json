@@ -6,8 +6,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "TZ=UTC node --test 'resources/js/**/*.test.ts'",
-    "lint": "oxlint --deny-warnings --report-unused-disable-directives resources/js vite.config.ts"
+    "test": "TZ=UTC node --test 'resources/js/**/*.test.ts' 'resources/filipino/*.test.mjs'",
+    "lint": "oxlint --deny-warnings --report-unused-disable-directives resources/js resources/filipino vite.config.ts"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.3.2",

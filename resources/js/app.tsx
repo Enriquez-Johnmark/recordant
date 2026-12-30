@@ -2,6 +2,7 @@ import '../css/app.css';
 import { createInertiaApp, http, router } from '@inertiajs/react';
 import type { ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
+import { answered, answeredBody } from '@/lib/answers';
 import { stopAskingWhenLeft } from '@/lib/asking';
 import { companyHeaders, drawnForPage } from '@/lib/company';
 import { askBeforeStopping, importBelongsTo } from '@/lib/imports';
@@ -33,12 +34,14 @@ createInertiaApp({
     setup({ el, App, props }) {
         // Every request names the company its page was drawn for (W1.5, D-146).
         show(props.initialPage);
+        // What the server says, when the page is in Filipino (W15.9).
+        http.onResponse(answeredBody);
         router.on('navigate', (event) => show(event.detail.page));
         window.addEventListener('beforeunload', askBeforeLeaving);
         window.addEventListener('beforeunload', askBeforeStopping);
         stopAskingWhenLeft();
         http.onRequest((config) => ({ ...config, headers: { ...config.headers, ...companyHeaders() } }));
-        if (el) createRoot(el).render(<App {...props} />);
+        if (el) createRoot(el).render(<App {...props} initialPage={answered(props.initialPage)} />);
     },
     progress: { color: '#0f766e' },
 });

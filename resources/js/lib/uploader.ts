@@ -4,6 +4,7 @@
 // network drops, picking the same file again resumes from the parts storage
 // already holds.
 
+import { answered as inTheirLanguage } from './answers.ts';
 import { companyHeaders } from './company.ts';
 
 export type UploadProgress = { loaded: number; total: number; resumed: boolean };
@@ -65,13 +66,13 @@ export function asker(company: Record<string, string>, signal: AbortSignal | nul
             throw signal?.aborted ? error : new Dropped('The connection dropped.');
         });
         if (!response.ok) {
-            const detail = await response.json().catch(() => null);
+            const detail = inTheirLanguage(await response.json().catch(() => null));
             const message = (detail?.errors ? Object.values(detail.errors).flat().join(' ') : detail?.message) || `The server answered ${response.status}.`;
             if (response.status === 404) throw new Gone(message);
             if (response.status === 422) throw new Refused(message);
             throw response.status >= 500 || response.status === 429 ? new Dropped(message, true) : new Error(message);
         }
-        return response.json() as Promise<T>;
+        return inTheirLanguage(await response.json() as T);
     };
 }
 

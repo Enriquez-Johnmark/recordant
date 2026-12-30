@@ -41,6 +41,7 @@ pub mod http;
 pub mod imports;
 pub mod invitations;
 pub mod jobs;
+pub mod language;
 pub mod leaving;
 pub mod ledger;
 pub mod links;

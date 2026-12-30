@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useReentry } from '@/components/reentry-dialog';
 import { Button } from '@/components/ui/button';
 import { exportRefusal, fileName } from '@/lib/activity';
+import { answered } from '@/lib/answers';
 import { companyHeaders } from '@/lib/company';
 import { save } from '@/lib/save';
 import { firstErrors, xsrfToken } from '@/lib/webauthn';
@@ -30,7 +31,7 @@ export function CsvExport({ url, label = 'Export as CSV', onDone }: { url: strin
                 onDone?.();
                 return;
             }
-            const detail: unknown = await answer.json().catch(() => null);
+            const detail: unknown = answered(await answer.json().catch(() => null));
             const errors = firstErrors(detail);
             if (!reentry.askIfNeeded(errors, () => void make())) setResult({ made: false, says: exportRefusal(answer.status, detail, errors) });
         } catch {

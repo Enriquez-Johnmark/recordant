@@ -193,7 +193,7 @@ Set `TRUSTED_PROXIES` to the load balancer's addresses: the sign-in limits and b
 REQUIRE_STORAGE=1 REQUIRE_TOOLS=1 REQUIRE_ANTIVIRUS=1 cargo test --locked
 ```
 
-1,295 Rust tests, 269 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
+1,298 Rust tests, 283 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -487,6 +487,12 @@ The scan check (W15.5) opens Scan paper from the Inbox on a phone, photographs p
 node tests/browser/scan-flow.cjs /tmp/recordant-scan
 ```
 
+The language check (W15.9) chooses Filipino on the sign-in page, goes through every page of the menu and the Scan page at phone width, and changes back on the Account page. It needs `FILIPINO=true`:
+
+```bash
+node tests/browser/language-flow.cjs /tmp/recordant-language
+```
+
 The Confidential folders check (W2.8) adds a Staff colleague who alone manages a Personnel Folder, with a Folder and a filed Document inside, with `psql`. He marks it Confidential, confirming in place; the demo admin then finds it only among "Confidential folders you can't open", by name and list with nothing from inside, also on a phone, and adds herself with View, which is logged and queues his email. It needs the demo seed on a fresh database:
 
 ```bash
@@ -632,6 +638,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/sharing.rs`, `src/http/handlers/shared.rs` | Share links (W12.1, D-248): one Official Version for someone without an account, to look at or to download, until a day, with a password if the maker wants one; off until a company's admin says who may make them |
 | `src/connections.rs`, `src/http/handlers/connections.rs`, `src/routes/api.rs`, `src/http/handlers/api/`, `docs/api/openapi.json` | The public API (W15.1, D-240): the keys other software has in a company, in the name of whoever made them, its routes under `/api/v1`, and its description, which is served at `/api/v1/openapi.json` and as a page at `/api-reference` |
 | `src/retention.rs`, `src/http/handlers/retention.rs` | Retention (W11.1, D-236): how long the Documents of a type have to be kept, what is past it, and what is kept longer; it deletes nothing |
+| `resources/filipino/`, `resources/js/lib/language.ts`, `resources/js/lib/answers.ts`, `src/language.rs`, `scripts/filipino.mjs` | The pages in Filipino (W15.9, D-253): the lists of texts, what the build does with them, and the choice of the browser; off until `FILIPINO` is on |
 | `src/support.rs`, `src/http/middleware/support.rs`, `src/http/handlers/support_access.rs` | Support access: our staff let in by an admin, or in an emergency by a second one of us, to look and never to change (W9.1, D-234); off until `SUPPORT_ACCESS` is on |
 | `src/evidence.rs`, `src/evidence/` | The evidence pack of one Version (W11.5, D-214): the Original file with its SHA-256, its checks, the Document's Activity log and a draft affidavit, as a ZIP file made while it is downloaded. Its words are in the folder, for a lawyer to read |
 | `src/search.rs`, `src/search/`, `src/http/handlers/search.rs` | Search (W4.4 to W4.6, D-204): the Documents a person may open whose details, or the text of whose files, hold every word they typed, older Versions too when asked for, and what is in Trash on its page (W9.3). PostgreSQL looks the words up (`database/sql/0060_search.sql`) |

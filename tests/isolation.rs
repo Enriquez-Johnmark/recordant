@@ -1449,6 +1449,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         None,
     ),
     ("GET", "/scan/for", Sweep::OnlyOwn, Some(Ability::Use)),
+    (
+        "POST",
+        "/language",
+        Sweep::NoCompanyData("a choice of the browser, kept in its cookie (tests/language.rs)"),
+        None,
+    ),
     // Other software (W15.1): the page, and the API it asks.
     (
         "GET",

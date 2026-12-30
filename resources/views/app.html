@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ language | default("en") }}">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,6 +8,8 @@
         {# For what our scripts load later: Vite reads the number here (Q6). #}
         <meta property="csp-nonce" nonce="{{ csp_nonce() }}">
         {{ vite_react_refresh() }}
+        {# Its words first: the pages read them as they start (W15.9). #}
+        {% if language == "fil" %}{{ vite("resources/js/filipino.ts") }}{% endif %}
         {{ vite("resources/js/app.tsx", "resources/js/pages/" ~ page.component ~ ".tsx") }}
         {{ inertia_head }}
     </head>

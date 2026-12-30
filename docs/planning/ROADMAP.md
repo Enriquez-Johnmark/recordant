@@ -112,7 +112,7 @@ These come from decisions and are not repeated on each item.
 | 12 | Sharing and client portal | W12.1–W12.3 | Share links and external users | Pending |
 | 13 | Industry packs | W13.1–W13.16 | One pack per paper-heavy segment | In progress, before its stage (W13.1 is done; all fifteen packs are written and wait for the advisers and a trial) |
 | 14 | Intelligence, Recordant Memory, signing | W14.1–W14.22 | AI extraction, auto-filing, Recordant Memory, e-signatures | In progress, before its stage (W14.5, W14.8, W14.10, W14.12 and W14.17 to W14.21 are done; W14.7, W14.13 and W14.16 in part) |
-| 15 | Platform and growth | W15.1–W15.11 | API, integrations, mobile, sign-up, billing, SSO | In progress, before its stage (W15.1, W15.2 and W15.4 are done; W15.5 is built and waits for real phones; W15.8 is built and waits for the owner's clients at Google and Microsoft) |
+| 15 | Platform and growth | W15.1–W15.11 | API, integrations, mobile, sign-up, billing, SSO | In progress, before its stage (W15.1, W15.2 and W15.4 are done; W15.5 is built and waits for real phones; W15.8 is built and waits for the owner's clients at Google and Microsoft; W15.9 is built and waits for a native speaker) |
 | 16 | Scale and enterprise | W16.1–W16.9 | Bigger search, own keys, government hosting | Pending |
 
 **Total: 159 work items** covering all 221 features in [FEATURES.md](FEATURES.md), plus 8 quality and verification items that run across every stage, 15 company and legal tasks, 9 research tasks and 6 owner decisions (§13, §10, §5).
@@ -432,7 +432,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W15.6](#w156--self-sign-up-and-trial) | Self-sign-up and trial | F15.6 | W15.7, CT-11 | Pending |
 | [W15.7](#w157--plans-quotas-and-billing) | Plans, quotas and billing | F15.7 | W7.2, pricing decision (D-126) | Blocked (pricing) |
 | [W15.8](#w158--single-sign-on) | Single sign-on | F15.8 | W1.6 | In progress, before its stage (D-221) |
-| [W15.9](#w159--filipino-interface) | Filipino interface | F15.9 | W2.13 | Pending |
+| [W15.9](#w159--filipino-interface) | Filipino interface | F15.9 | W2.13 | Partly done (D-253): built and off until a native speaker has read it; the Activity log and emails are still in English |
 | [W15.10](#w1510--partner-and-reseller-accounts) | Partner and reseller accounts | F15.10 | W1.5, W15.7 | Pending |
 | [W15.11](#w1511--watch-folder-agent-or-browser-scanning) | Watch-folder agent or browser scanning | F15.11 | A paying client insists (D-015) | Pending |
 
@@ -2704,14 +2704,20 @@ Goal: Recordant opens up to other software, phones, self-sign-up and paying cust
 
 #### W15.9 — Filipino interface
 
-**Status:** Pending · **Features:** F15.9 · **Decisions:** New · **Depends on:** W2.13
+**Status:** Partly done · **Features:** F15.9 · **Decisions:** D-253 · **Depends on:** W2.13
 
 **Scope:** a Filipino interface beside English; per-user language choice.
 
 **Acceptance criteria**
 - [ ] Every screen has Filipino text, reviewed by a native speaker.
 
-**Tests:** translation coverage check.
+**Built:** all 2,362 texts of our pages have a Filipino text ([resources/filipino/words.json](../../resources/filipino/words.json)), and so do the 560 messages of the server, such as "Details saved" and what is wrong with a form ([resources/filipino/answers.json](../../resources/filipino/answers.json)). Someone chooses the language on the sign-in page or on their Account page, once `FILIPINO=true` is set on the web server.
+
+**Still to do:**
+- A native speaker reads both lists, and they are corrected. Then `FILIPINO=true` (`"filipino": true` in our AWS settings).
+- The sentences of the Activity log and our emails are still in English.
+
+**Tests:** `scripts/filipino.mjs` (how much has Filipino, and that every value has its place), `resources/filipino/texts.test.mjs`, `resources/js/lib/language.test.ts`, `resources/js/lib/answers.test.ts`, `tests/language.rs`, `tests/browser/language-flow.cjs`.
 
 #### W15.10 — Partner and reseller accounts
 

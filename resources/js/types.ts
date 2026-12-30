@@ -33,6 +33,8 @@ export type Working = Company & {
 };
 
 export type SharedProps = {
+    /** Whether pages can be read in Filipino (W15.9). */
+    filipino: boolean;
     name: string;
     auth: { user: User | null; can: Abilities; company: Working | null };
 };

@@ -2,6 +2,7 @@
 // or ZIP files, and sending it, one file after the other, while they work on
 // other pages. The server says which files are still to be sent, so choosing
 // the same folder again carries on where an import stopped.
+import { heard } from './answers.ts';
 import { COMPANY_HEADER, companyHeaders } from './company.ts';
 import { formatCount } from './format.ts';
 import { asker, cancelUpload } from './uploader.ts';
@@ -244,7 +245,7 @@ export function becameLine({ state, reason }: Pick<Became, 'state' | 'reason'>):
         case 'left_out': return reason === 'empty' ? 'Left out: the file is empty.' : 'Left out: the file is too large.';
         case 'not_sent': return 'Not sent before the import ended.';
         case 'held': return 'Waits for an admin to decide.';
-        case 'refused': return reason ? `Refused: ${reason}` : 'Refused.';
+        case 'refused': return reason ? `Refused: ${heard(reason)}` : 'Refused.';
         case 'inbox': return 'Waits in the Inbox.';
         default: return 'Filed.';
     }

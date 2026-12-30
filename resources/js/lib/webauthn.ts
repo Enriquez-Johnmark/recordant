@@ -3,6 +3,7 @@
 // ArrayBuffers, and answers with them. These helpers convert both ways, so
 // the server reads the same JSON a software passkey sends in the tests.
 
+import { answered } from './answers.ts';
 import { companyHeaders } from './company.ts';
 
 type Json = Record<string, unknown>;
@@ -153,7 +154,7 @@ export async function fetchOptions(url: string): Promise<Json> {
     });
     if (response.ok) return response.json() as Promise<Json>;
 
-    const detail: unknown = await response.json().catch(() => null);
+    const detail: unknown = answered(await response.json().catch(() => null));
     const errors = firstErrors(detail);
     const message = Object.values(errors).join(' ');
     if (message) throw new OptionsRefused(message, false, errors);

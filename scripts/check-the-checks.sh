@@ -84,6 +84,7 @@ seed_sql()       { append src/tenancy.rs $'pub fn planted_sql(name: &str) -> lar
 seed_semgrep()   { append src/tenancy.rs $'pub fn planted_clock() -> std::time::SystemTime {\n    std::time::SystemTime::now()\n}'; }
 seed_skills()    { rm .claude/skills/inertia-frontend; }
 seed_unit()      { sed -i "/timeZone: 'Asia\/Manila',/d" resources/js/lib/format.ts; }
+seed_filipino()  { sed -i 's/"Mag-upload ng file"/"Mag-upload ng {0} file"/' resources/filipino/words.json; }
 seed_isolation() { sed -i 's/SET LOCAL ROLE recordant_app/RESET ROLE/' src/tenancy.rs; }
 seed_sweep()     { sed -i 's|        route.post("/logout", auth::logout);|&\n        route.get("/inbox/{document}", inbox::show);|' src/routes/web.rs; }
 seed_worker()    { append src/jobs/remove_files.rs $'pub async fn planted_job(company: laravel::str::Ulid) -> laravel::Result<()> {\n    crate::tenancy::within(company, async |_| Ok(())).await\n}'; }
@@ -140,6 +141,7 @@ check "Threat model"               "names what is not there: a_threat_test_that_
 check "Migration linter"           "adding-field-with-default"              seed_migration scripts/check-migrations.sh
 check "TypeScript type check"      "TS2322"                                 seed_types     npm run --silent typecheck
 check "Front-end lint"             "no-eval"                                seed_frontlint npm run --silent lint
+check "Filipino texts"              "not the same places for values"        seed_filipino  node scripts/filipino.mjs
 check "Front-end unit tests"       "a UTC evening is the next morning in Manila" seed_unit npm test --silent
 check "Doc examples"               "compile fail ... FAILED"                seed_doctest   cargo test --locked --doc
 check "Coverage floors"            "below 100.0%"                           seed_coverage  coverage_run

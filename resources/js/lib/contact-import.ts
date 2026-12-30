@@ -1,5 +1,6 @@
 // Importing Contacts from a CSV file (W6.1, D-163): the file is checked by
 // the server, which keeps nothing of it, and sent again to be imported.
+import { answered } from './answers.ts';
 import { companyHeaders } from './company.ts';
 import type { Card } from './contacts.ts';
 import { formatCount } from './format.ts';
@@ -62,8 +63,8 @@ export async function checkFile(file: File): Promise<Preview> {
         // Also what a browser says when the file was saved again meanwhile.
         throw new Error('The file could not be sent. Choose it again.');
     });
-    if (response.ok) return response.json() as Promise<Preview>;
-    const detail: unknown = await response.json().catch(() => null);
+    if (response.ok) return answered(await response.json() as Preview);
+    const detail: unknown = answered(await response.json().catch(() => null));
     const said = (detail as { message?: unknown } | null)?.message;
     throw new Error(firstErrors(detail).file ?? (typeof said === 'string' && said ? said : `The server answered ${response.status}.`));
 }

@@ -1,6 +1,7 @@
 import { usePage } from '@inertiajs/react';
 import { CircleCheck, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { LanguageChoice } from '@/components/language-choice';
 
 // Sign-in, MFA, reset and verification pages (W1.3), in the design system of
 // D-139: the shell bar with the product name, then one plain form panel.
@@ -37,6 +38,7 @@ export default function AuthLayout({ title, description, children }: { title: st
                         </p>
                     )}
                     <div className="mt-6 rounded-lg border bg-card p-6">{children}</div>
+                    <LanguageChoice className="mt-6 text-center" />
                 </div>
             </main>
         </div>

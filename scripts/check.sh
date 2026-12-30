@@ -55,6 +55,9 @@ npm test --silent
 step "Front-end lint (warnings are errors)"
 npm run --silent lint
 
+step "Filipino: how much of the interface has it"
+node scripts/filipino.mjs
+
 step "Production build of the front end"
 npx vite build --logLevel warn
 

@@ -2,6 +2,7 @@ import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { CircleCheck, Fingerprint, KeyRound, Monitor, Smartphone, Tablet, TriangleAlert } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { FieldError } from '@/components/field-error';
+import { LanguageChoice } from '@/components/language-choice';
 import { RecoveryCodeList } from '@/components/recovery-code-list';
 import { useReentry } from '@/components/reentry-dialog';
 import { type Account, SignInAccounts } from '@/components/sign-in-accounts';
@@ -88,6 +89,16 @@ export default function Show({ devices, two_step, sign_in_accounts, new_codes, n
                         </p>
                     )}
                 </output>
+
+                {page.props.filipino && (
+                    <section aria-labelledby="language-title" className="mt-8">
+                        <h2 id="language-title" className="text-base font-semibold">Language</h2>
+                        <p className="mt-1 max-w-prose text-sm text-muted-foreground">
+                            For Recordant in this browser. What your company typed stays as it is. Emails and the Activity log are in English.
+                        </p>
+                        <LanguageChoice className="mt-3" />
+                    </section>
+                )}
 
                 <section aria-labelledby="devices-title" className="mt-8">
                     <h2 id="devices-title" className="text-base font-semibold">Signed-in devices</h2>

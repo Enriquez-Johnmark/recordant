@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ language | default("en") }}">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,6 +7,8 @@
         {% include "home-screen" %}
         <meta property="csp-nonce" nonce="{{ csp_nonce() }}">
         {{ vite_react_refresh() }}
+        {# Its words first: the pages read them as they start (W15.9). #}
+        {% if language == "fil" %}{{ vite("resources/js/filipino.ts") }}{% endif %}
         {{ vite("resources/js/scan/main.tsx") }}
     </head>
     <body class="antialiased">

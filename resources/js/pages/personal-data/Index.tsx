@@ -18,6 +18,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import CompanyLayout from '@/layouts/CompanyLayout';
 import { fileName } from '@/lib/activity';
+import { answered } from '@/lib/answers';
 import { companyHeaders } from '@/lib/company';
 import { kindLabel } from '@/lib/contacts';
 import { closedLine, type Fact, pageLine, periodLine, valueLine } from '@/lib/facts';
@@ -148,7 +149,7 @@ function Report({ names }: { names: string }) {
                 setResult({ made: true, says: 'Downloaded. The Activity log says that you did, not whom it is about.' });
                 return;
             }
-            const detail: unknown = await answer.json().catch(() => null);
+            const detail: unknown = answered(await answer.json().catch(() => null));
             const errors = firstErrors(detail);
             if (!reentry.askIfNeeded(errors, () => void make())) setResult({ made: false, says: reportRefusal(answer.status, detail, errors) });
         } catch {

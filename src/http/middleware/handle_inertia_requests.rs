@@ -4,6 +4,7 @@ use serde::Serialize;
 
 use crate::abilities::{self, Abilities, Ability};
 use crate::access;
+use crate::language::filipino_is_offered;
 use crate::leaving;
 use crate::mail::manila;
 use crate::models::User;
@@ -106,6 +107,7 @@ impl inertia::Middleware for HandleInertiaRequests {
 
         Ok(props! {
             name => laravel::config().app.name.clone(),
+            filipino => filipino_is_offered(),
             auth => props! { user => user, can => can, company => company },
         })
     }

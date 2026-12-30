@@ -24,6 +24,7 @@ pub mod home;
 pub mod imports;
 pub mod inbox;
 pub mod invitations;
+pub mod language;
 pub mod line_items;
 pub mod link_types;
 pub mod links;

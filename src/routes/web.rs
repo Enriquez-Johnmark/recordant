@@ -5,11 +5,11 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     account, activity, api, approvals, auth, authenticator, checklists, comments, company_export,
     company_settings, connections, console, console_packs, contacts, disposals, document_types,
-    documents, facts, folders, holds, home, imports, inbox, invitations, line_items, link_types,
-    links, merges, notifications, packs, passkeys, passwords, people, personal_data, projects,
-    reentry, relations, reports, requests, retention, roles, saved_filters, scan, scanning, search,
-    shared, single_sign_on, support_access, switching, templates, trash, uploads, usage,
-    verification, versions,
+    documents, facts, folders, holds, home, imports, inbox, invitations, language, line_items,
+    link_types, links, merges, notifications, packs, passkeys, passwords, people, personal_data,
+    projects, reentry, relations, reports, requests, retention, roles, saved_filters, scan,
+    scanning, search, shared, single_sign_on, support_access, switching, templates, trash, uploads,
+    usage, verification, versions,
 };
 use crate::http::middleware::{
     as_support, end_long_sessions, read_only_while_leaving, refuse_other_companies_tabs,
@@ -24,6 +24,11 @@ pub fn routes(route: &mut Router) {
     // Photographing papers with a phone (W15.5, D-252). It opens without a
     // connection too, so it is the same page for everyone.
     route.get("/scan", scan::show);
+
+    // The language of the pages (W15.9, D-253), also before signing in.
+    route
+        .post("/language", language::update)
+        .middleware(Throttle::per_minute(30).bucket("language"));
 
     // An invitation link (W1.4, D-145), for a guest or someone signed in.
     // The token is long and random; the throttles stop one client trying
