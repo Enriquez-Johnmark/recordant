@@ -90,7 +90,7 @@ OpenTofu still knows the old one. Have it know the new one before the next `appl
 
 ## The steps
 
-Point the app at the restored database, with the web server's own settings, and leave it closed.
+The restored database has the old one's name and address by now, so the app reaches it with the settings it has. Leave the app closed. The commands run on the web server, as [ON-CALL.md](ON-CALL.md#a-command-of-ours-on-a-server) says; the first two steps need the database owner's login instead, from the computer that releases ([infrastructure/README.md](../../infrastructure/README.md)).
 
 1. Have the database measure itself (`ANALYZE`), from our own computer, as `migrate` does. Without it, a large company's pages are very slow (D-174):
 
@@ -98,16 +98,16 @@ Point the app at the restored database, with the web server's own settings, and 
    scripts/infrastructure.py analyze production
    ```
 
-2. Run the migrations, when the app is newer than the backup:
+2. Run the migrations, when the app is newer than the backup. From the folder of the release that is current:
 
    ```bash
-   ./target/release/recordant migrate
+   scripts/infrastructure.py migrate production
    ```
 
 3. Finish the restore. The reason is read by each company's admins, so write it for them:
 
    ```bash
-   ./target/release/recordant restore:finish 2026-12-27T10:00:00+08:00 "A disk failed on December 27"
+   recordant restore:finish 2026-12-27T10:00:00+08:00 "A disk failed on December 27"
    ```
 
    For each company it checks the Activity log against its digests, says in that log that there was a restore and what it lost, ends the share links, the upload links and the access of people outside from before the backup, turns AI help off, and deletes again what was deleted since the backup. If a fault of ours deleted something, leave that out with `--leave=` and its id. Running the command again does no harm.
@@ -119,10 +119,10 @@ Point the app at the restored database, with the web server's own settings, and 
 4. Start the scan worker, which removes the files of what was deleted again, and ask it to read every file:
 
    ```bash
-   ./target/release/recordant fixity:check --all
+   recordant fixity:check --all
    ```
 
-   When it is done, `fixity:report` says whether a file is missing. [FIXITY-PROCEDURE.md](FIXITY-PROCEDURE.md) says how one is put back.
+   When it is done, which `server:status` shows by an empty queue `scan`, `fixity:report` says whether a file is missing. [FIXITY-PROCEDURE.md](FIXITY-PROCEDURE.md) says how one is put back.
 5. Open the app.
 
 ## Whether a backup would come back

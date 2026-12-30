@@ -12,9 +12,19 @@ Try both before the pilot, and again whenever the people or the addresses change
 1. `alerts:try` sends a test to everyone. Each person says whether it arrived, and whether they would have seen it at night.
 2. Stop the scheduler on staging for 20 minutes. The monitor must reach the person on call.
 
+## A command of ours on a server
+
+Every page here names commands such as `server:status`. Unless a page says otherwise, they run on the web server, as the app's own user and with its settings. Sign in with `aws ssm start-session --target <its id>`, and put the command last in this line:
+
+```bash
+sudo systemd-run --pipe --wait --uid=recordant --property=EnvironmentFile=/etc/recordant/settings --working-directory=/opt/recordant/current /opt/recordant/current/recordant server:status
+```
+
+Only `migrate` runs elsewhere: it needs the database owner's login, which no server has ([infrastructure/README.md](../../infrastructure/README.md#a-release)). Commands that take a company want its id, which `activity:verify` shows beside each name.
+
 ## What to do
 
-First run `server:status` with the web server's settings. It shows each server's disk and clock, what waits in each queue, and everything that is wrong now.
+First run `server:status`. It shows each server's disk and clock, what waits in each queue, and everything that is wrong now. When the web server's scheduler stopped it says that first: then no email was sent, and what is wrong since then is not in the list.
 
 | The email says | How soon | Do this |
 |---|---|---|

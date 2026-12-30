@@ -12,6 +12,8 @@ Recordant reads every Original file again and compares it with the fingerprint (
 
 ## What to do
 
+The commands run on the web server, as [ON-CALL.md](ON-CALL.md#a-command-of-ours-on-a-server) says. For the files themselves sign in to AWS as one of us: none of the app's own keys can read an earlier version of a file.
+
 Write down each step with its time and your name, in the incident's record and not in a public place.
 
 1. **Find it.** `fixity:report` says which companies have such a file. The scan worker's log has a line "A stored file is not what was stored" with the company, the file's name in storage, and `changed` or `missing`. Several files, or several companies, on one day: stop here and do step 2 for all of them first.

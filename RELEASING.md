@@ -6,8 +6,8 @@ There is no production yet: AWS Singapore is chosen, but no account is opened ye
 
 ## 1. Before
 
-- [ ] The commit is on `main`, and every GitHub workflow is green on it: CI, CodeQL, Browser flows, Large database, Check the checks. A workflow that did not run on that commit is started by hand.
-- [ ] The weekly and nightly runs since the last release are green (Generated cases, Large database, mutation testing).
+- [ ] The commit is on `main`, and every GitHub workflow is green on it: CI, CodeQL, Browser flows, Large database, Check the checks, and Infrastructure when something in `infrastructure/` changed. A workflow that did not run on that commit is started by hand.
+- [ ] The weekly and nightly runs since the last release are green (Generated cases, Large database, Mutation testing, Attacks, Virus scanner, Search by meaning, Infrastructure).
 - [ ] What changed since the last release is written down in words the company's admins understand.
 - [ ] Every new migration is listed, with what it does to a running app. One that cannot be undone says so. The previous release must still work after they have run: add first, switch the code, remove in a later release.
 - [ ] New environment variables and secrets are listed, and are set in staging and production. None is in the repository.
@@ -21,7 +21,7 @@ There is no production yet: AWS Singapore is chosen, but no account is opened ye
 - [ ] The file tools (W3.4): Podman runs as the worker's own user, `TOOLS_ENGINE=podman scripts/tools-image.sh` has made their image there, and `podman run --rm --memory 64m --pids-limit 10 recordant-tools true` works: without the limits that the tools ask for, no file is opened. **(host)**
 - [ ] The virus scanner (W3.4): `scripts/clamav.sh start` ran as the worker's own user with `ANTIVIRUS_FOLDER` in a folder of its own, `scripts/clamav.sh update` runs every few hours, and `scripts/clamav-check.py` passes. It needs 4 GB of memory. **(host)**
 - [ ] `production:check` passes with the web server's settings, and `production:check --worker` with the worker's.
-- [ ] Smoke tests, as a member of a made-up company: sign in with a second step, upload a file, see it checked, file it, open it, find its entry in the Activity log. Then sign in to a second made-up company and see none of it. (Download and search join the list with W3.6 and W4.4.)
+- [ ] Smoke tests, as a member of a made-up company: sign in with a second step, upload a file, see it checked, file it, open it and see its pages, download it, find it with Search by a word in the file, find its entries in the Activity log. Then sign in to a second made-up company and see none of it, with Search too.
 - [ ] The previous release is put back on staging and works with the new database, then the new one again. **(host)**
 
 ## 3. Production
