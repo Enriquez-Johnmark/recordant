@@ -23,7 +23,7 @@ function said() {
     for (const file of globSync('src/**/*.rs', { cwd: root })) {
         for (const [, text] of read(file).matchAll(/"((?:[^"\\\n]|\\.)+)"/g)) texts.add(plain(text ?? ''));
         // A longer text of the server goes on over the next line after a backslash.
-        for (const [, text] of read(file).matchAll(/"((?:[^"\\\n]|\\[^\n]|\\\n\s*)+)"/g)) texts.add(plain((text ?? '').replace(/\\\n\s*/g, '')));
+        for (const [, text] of read(file).matchAll(/"((?:[^"\\\n]|\\[^])+)"/g)) texts.add(plain((text ?? '').replace(/\\\n\s*/g, '')));
     }
     return texts;
 }
