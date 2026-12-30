@@ -92,8 +92,12 @@ pub struct NewPasskey {
 }
 
 #[laravel::auth::page(login)]
-pub async fn show_login() -> Page {
-    inertia::render("auth/Login", props! { providers => Provider::offered() })
+pub async fn show_login(request: Request) -> Page {
+    let page = inertia::render("auth/Login", props! { providers => Provider::offered() });
+    match sessions::was_left_alone(&request) {
+        Some(message) => page.flash("left_alone", message),
+        None => page,
+    }
 }
 
 pub async fn login(

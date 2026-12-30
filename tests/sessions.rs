@@ -182,3 +182,54 @@ async fn the_idle_time_is_that_of_the_company_being_worked_in(
 
     Ok(())
 }
+
+/// After the standard 60 minutes the session itself is gone, so what the
+/// browser keeps says why. Nobody who signed out, or never signed in, is told.
+#[laravel::test]
+async fn someone_who_was_away_for_an_hour_is_told_why(app: Application) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let ana = find(pair.a.colleague_email).await?;
+    app.freeze_time();
+    let signed_in = fixtures::sign_in(&app, &ana, fixtures::PASSWORD).await?;
+    let last = app.get("/inbox").with_cookies_from(&signed_in).await;
+    last.assert_ok();
+    let told = async |after: &laravel::testing::TestResponse| {
+        let page = app.get("/login").with_cookies_from(after).await;
+        page.assert_ok();
+        json!(page.assert_inertia().page())["flash"]["left_alone"].clone()
+    };
+
+    // After 60 minutes to the second nothing is said yet; a second later it is.
+    app.travel(60.minutes());
+    let only = last.cookie("left_alone").expect("kept in the browser");
+    let page = app.get("/login").cookie("left_alone", only).await;
+    let flash = json!(page.assert_ok().assert_inertia().page())["flash"].clone();
+    assert_eq!(flash["left_alone"], json!(null));
+    app.travel(1.seconds());
+    let gone = app.get("/inbox").with_cookies_from(&last).await;
+    gone.assert_redirect_to("/login").assert_guest();
+    assert_eq!(told(&last).await, json!(sessions::idle_message(60)));
+
+    // Not the next day, when it says nothing any more.
+    app.travel(12.hours());
+    assert_eq!(told(&last).await, json!(null));
+
+    // Nor someone who signed out.
+    let signed_in = fixtures::sign_in(&app, &ana, fixtures::PASSWORD).await?;
+    let last = app.get("/inbox").with_cookies_from(&signed_in).await;
+    let out = app.post("/logout").with_cookies_from(&last).await;
+    out.assert_redirect().assert_cookie_expired("left_alone");
+    // Nor someone made to by a company's shorter time, who is told that.
+    set_idle_minutes(pair.a.company, 15).await?;
+    let signed_in = fixtures::sign_in(&app, &ana, fixtures::PASSWORD).await?;
+    let last = app.get("/inbox").with_cookies_from(&signed_in).await;
+    app.travel(16.minutes());
+    let ended = app.get("/inbox").with_cookies_from(&last).await;
+    ended
+        .assert_redirect_to("/login")
+        .assert_cookie_expired("left_alone");
+    // Away for longer than the hour, they are told of the shorter time.
+    app.travel(61.minutes());
+    assert_eq!(told(&last).await, json!(sessions::idle_message(15)));
+    Ok(())
+}

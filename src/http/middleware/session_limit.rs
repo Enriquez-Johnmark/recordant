@@ -22,6 +22,8 @@ pub async fn end_long_sessions(
     next: Next,
 ) -> laravel::Result<Response> {
     let with = single_sign_on::of(&session);
+    let leaves = request.uri().path() == "/logout";
+    let mut shorter = None;
     let ended = if sessions::has_ended(&session) {
         Some((sessions::ENDED.to_owned(), Reason::TwelveHours))
     } else if let Some(asked) = tenancy::shut_to(user.id, with.as_ref()).await? {
@@ -29,8 +31,8 @@ pub async fn end_long_sessions(
         // that holds for those already in too (W15.8, D-221).
         Some((asked, Reason::SingleSignOn))
     } else {
-        tenancy::idle_minutes(&session, user.id)
-            .await?
+        shorter = tenancy::idle_minutes(&session, user.id).await?;
+        shorter
             .filter(|&minutes| sessions::was_idle_for(&session, minutes))
             .map(|minutes| (sessions::idle_message(minutes), Reason::Idle))
     };
@@ -43,9 +45,16 @@ pub async fn end_long_sessions(
         .await;
         auth.logout().await?;
         inertia::flash("status", message)?;
-        return Ok(redirect!(auth::show_login).into_response());
+        return Ok(redirect!(auth::show_login)
+            .without_cookie(sessions::NOT_LEFT_ALONE)
+            .into_response());
     }
 
     sessions::seen(&session);
-    Ok(next.run(request).await)
+    let response = next.run(request).await;
+    Ok(if leaves {
+        response.without_cookie(sessions::NOT_LEFT_ALONE)
+    } else {
+        response.with_cookie(sessions::in_the_browser(shorter))
+    })
 }

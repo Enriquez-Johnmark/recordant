@@ -7,8 +7,9 @@ import { LanguageChoice } from '@/components/language-choice';
 // D-139: the shell bar with the product name, then one plain form panel.
 export default function AuthLayout({ title, description, children }: { title: string; description: string; children: ReactNode }) {
     // A notice from the last step, such as "we've emailed a link" (W1.3).
-    const flash = usePage().flash as { status?: unknown; refused?: unknown } | undefined;
-    const status = typeof flash?.status === 'string' ? flash.status : null;
+    const flash = usePage().flash as { status?: unknown; refused?: unknown; left_alone?: unknown } | undefined;
+    // Or that they were signed out while they were away (W1.7).
+    const status = [flash?.status, flash?.left_alone].find((said) => typeof said === 'string') ?? null;
     // Why a Google or Microsoft account did not sign someone in (W15.8).
     const refused = typeof flash?.refused === 'string' ? flash.refused : null;
 

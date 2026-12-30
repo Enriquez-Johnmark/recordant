@@ -3,7 +3,8 @@
 //! keeps the other two: twelve hours from sign-in, however busy the session
 //! has been, and a company's shorter idle time.
 
-use laravel::prelude::Session;
+use laravel::cookie::Cookie;
+use laravel::prelude::*;
 
 use crate::mfa;
 
@@ -13,6 +14,12 @@ const SIGNED_IN_AT: &str = "session.signed_in_at";
 
 /// When the person last opened a signed-in page, in the same seconds.
 const LAST_SEEN_AT: &str = "session.last_seen_at";
+
+/// Remembers in the browser when a signed-in page was last opened there and
+/// how long that lasts, `<seconds>.<minutes>`, and nothing of whose it was.
+/// A session that was left alone too long is gone, and with it why. Kept for
+/// as long as a session lasts at most.
+const LEFT_ALONE: &str = "left_alone";
 
 /// A session ends twelve hours after sign-in (D-058).
 pub const MAX_SECONDS: u64 = 12 * 60 * 60;
@@ -60,6 +67,28 @@ pub fn was_idle_for(session: &Session, minutes: u64) -> bool {
 /// Note this request as the session's latest activity.
 pub fn seen(session: &Session) {
     session.put(LAST_SEEN_AT, mfa::now());
+}
+
+/// What tells the sign-in page later that this session was left alone for
+/// `minutes`, unless a company has a shorter time.
+pub fn in_the_browser(shorter: Option<u64>) -> Cookie {
+    let minutes = shorter.unwrap_or(laravel::config().session.lifetime.as_secs() / 60);
+    let lasts = MAX_SECONDS.cast_signed().seconds();
+    Cookie::new(LEFT_ALONE, format!("{}.{minutes}", mfa::now())).max_age(lasts)
+}
+
+/// The same, when the session ended in another way.
+pub const NOT_LEFT_ALONE: &str = LEFT_ALONE;
+
+/// What the sign-in page says to someone whose session is gone because they
+/// left it alone, though the server knows no more of it.
+#[must_use]
+pub fn was_left_alone(request: &Request) -> Option<String> {
+    let kept = request.cookie(LEFT_ALONE)?;
+    let (seen, minutes) = kept.split_once('.')?;
+    let (seen, minutes): (u64, u64) = (seen.parse().ok()?, minutes.parse().ok()?);
+    let away = mfa::now().saturating_sub(seen);
+    (away > minutes.checked_mul(60)?).then(|| idle_message(minutes))
 }
 
 /// A device as a person recognises it, from its browser's user agent:
