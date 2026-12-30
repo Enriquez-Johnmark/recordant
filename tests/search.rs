@@ -1343,3 +1343,62 @@ async fn words_are_looked_up_in_one_company(_app: Application) -> laravel::Resul
     );
     Ok(())
 }
+
+/// Facts are looked for on the first page alone, for words, and never beside a
+/// filter that only a Document has (W14.18, D-246).
+#[test]
+fn facts_are_looked_for_beside_what_can_filter_them() {
+    let on = Some(date(2026, 1, 2));
+    let id = Some(str::ulid());
+    let asked = |change: fn(&mut Asked)| {
+        let mut asked = words("rent");
+        change(&mut asked);
+        asked
+    };
+    let with = |asked: Asked| asked.of_facts().map(str::to_owned);
+    let looked_for = Some("rent".to_owned());
+
+    assert_eq!(with(words("rent")), looked_for);
+    assert_eq!(with(asked(|a| a.page = Some(1))), looked_for);
+    assert_eq!(with(asked(|a| a.page = Some(2))), None);
+    assert_eq!(with(words(" ")), None);
+    assert_eq!(with(Asked::default()), None);
+
+    // A Fact is about a Contact or a Project, never about both.
+    let about = |contact, project| {
+        with(Asked {
+            contact,
+            project,
+            ..words("rent")
+        })
+    };
+    assert_eq!(about(id, None), looked_for);
+    assert_eq!(about(None, id), looked_for);
+    assert_eq!(about(id, id), None);
+
+    let of_a_document = [
+        Asked {
+            document_type: id,
+            ..words("rent")
+        },
+        Asked {
+            folder: id,
+            ..words("rent")
+        },
+        Asked {
+            dated_from: on,
+            ..words("rent")
+        },
+        Asked {
+            dated_to: on,
+            ..words("rent")
+        },
+        asked(|a| a.currency = Some("PHP".to_owned())),
+        asked(|a| a.amount_from = Some("1".to_owned())),
+        asked(|a| a.amount_to = Some("1".to_owned())),
+        asked(|a| a.status = Some(Status::Official)),
+    ];
+    for one in of_a_document {
+        assert_eq!(with(one.clone()), None, "{one:?}");
+    }
+}
