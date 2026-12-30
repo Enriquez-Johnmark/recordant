@@ -45,7 +45,8 @@ export function filesOf(count: number): string {
 
 /** How many still fit: "3 more files" once something was sent. */
 export function moreOf(count: number, begun: boolean): string {
-    return begun ? filesOf(count).replace(' ', ' more ') : filesOf(count);
+    if (!begun) return filesOf(count);
+    return count === 1 ? '1 more file' : `${count} more files`;
 }
 
 /** "Up to 5 files of 50 MB each". */

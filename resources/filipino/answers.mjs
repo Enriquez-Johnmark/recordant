@@ -9,7 +9,7 @@ const root = path.resolve(import.meta.dirname, '../../src');
 export const answers = path.join(import.meta.dirname, 'answers.json');
 
 /** Our staff’s commands and pages, alerts, documents we make, and the words of the Activity log. */
-const NOT_ANSWERS = /^(?:console|packs|evidence|disposals|splitting|templates)\/|^(?:activity_words|alerts|bin|console|evidence|exports?|leaving|ledger|mail|pdfa|production|servers|testing)\.rs$|^http\/handlers\/(?:companies|console|console_packs)\.rs$/;
+const NOT_ANSWERS = /^(?:console|packs|evidence|disposals|splitting|templates)\/|^(?:activity_words|alerts|bin|console|evidence|exports?|leaving|ledger|mail|pdfa|production|restore_checks|servers|testing)\.rs$|^http\/handlers\/(?:companies|console|console_packs)\.rs$/;
 
 /** What the framework says of a field, as far as our forms have its rules. */
 const FRAMEWORK = [

@@ -79,7 +79,7 @@ function check(ok, what) { if (!ok) throw new Error(`failed: ${what}`); console.
   await p.getByText('Naidagdag ang Contact.').waitFor();
   check(await p.getByRole('heading', { name: 'Contact saved.' }).isVisible(), 'the server speaks Filipino, and a name stays as it was typed');
   // Every page of the menu opens, and says something in Filipino.
-  const pages = ['folders', 'search', 'contacts', 'projects', 'reports', 'requests', 'notifications', 'trash', 'usage', 'people', 'roles', 'document-types', 'link-types', 'checklists', 'packs', 'templates', 'imports', 'imports/new', 'company-settings', 'company-export', 'personal-data', 'legal-holds', 'retention', 'disposals', 'connections', 'support-access', 'account'];
+  const pages = ['folders', 'search', 'contacts', 'projects', 'reports', 'requests', 'notifications', 'trash', 'usage', 'people', 'people/outside', 'upload-links', 'roles', 'document-types', 'link-types', 'checklists', 'packs', 'templates', 'imports', 'imports/new', 'company-settings', 'company-export', 'personal-data', 'legal-holds', 'retention', 'disposals', 'connections', 'support-access', 'account'];
   const phone = await context.newPage();
   await phone.setViewportSize({ width: 390, height: 844 });
   for (const one of pages) {

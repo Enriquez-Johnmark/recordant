@@ -110,7 +110,7 @@ function Asked({ home, request }: { home: string; request: ToAnswer }) {
                 {request.overdue && <StatusLabel tone="warn">Overdue</StatusLabel>}
                 {/* We name no kind of file, or a phone would turn its photos into another one (D-191). */}
                 <input ref={input} type="file" multiple hidden onChange={(e) => send(e.target.files)} data-testid={`send-${request.id}`} />
-                <Button onClick={() => input.current?.click()}><Upload aria-hidden /> Send a file<span className="sr-only"> for {what}</span></Button>
+                <Button aria-label={`Send a file for ${what}`} onClick={() => input.current?.click()}><Upload aria-hidden /> Send a file</Button>
             </div>
         </li>
     );

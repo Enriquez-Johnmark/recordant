@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { UploadRow, useUploadsHere } from '@/components/upload-row';
 import AuthLayout from '@/layouts/AuthLayout';
 import { formatTime } from '@/lib/format';
-import { type Asked, filesOf, moreOf } from '@/lib/upload-links';
+import { type Asked, moreOf } from '@/lib/upload-links';
 import { startUpload } from '@/lib/uploads';
 
 const CHANGED = ['link', 'state'];
@@ -49,7 +49,10 @@ function Open({ at, link }: { at: string; link: Asked }) {
         const fit = chosen.filter((file) => !large.includes(file));
         const said = [];
         if (large.length > 0) said.push(`Too large, at most ${megabytes} MB: ${large.map((file) => file.name).join(', ')}.`);
-        if (fit.length > room) said.push(room === 0 ? 'No more files fit.' : `Only ${filesOf(room)} more ${room === 1 ? 'fits' : 'fit'}, so the first ${room === 1 ? 'one is' : `${room} are`} sent.`);
+        if (fit.length > room) {
+            if (room === 0) said.push('No more files fit.');
+            else said.push(room === 1 ? 'Only 1 more file fits, so only the first one is sent.' : `Only ${room} more files fit, so only the first ${room} are sent.`);
+        }
         setRefused(said.length > 0 ? said.join(' ') : null);
         for (const file of fit.slice(0, room)) startUpload(file, at, { url: `${at}/files`, base: `${at}/uploads` });
     }
