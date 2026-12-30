@@ -1,0 +1,6 @@
+# The tests run the whole app inside their own thread, and in a build that is
+# not optimised the longest requests need just about the 2 MB it gets. A page
+# more on the way of a request, and a test ends with "has overflowed its
+# stack". The server itself does with 2 MB: the browser flows run it so.
+[env]
+RUST_MIN_STACK = "4194304"
