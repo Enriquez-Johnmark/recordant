@@ -2349,15 +2349,15 @@ Goal: AI help that stays opt-in and reviewed, Recordant Memory, and signing. All
 
 #### W14.2 — AI field extraction
 
-**Status:** Pending · **Features:** F14.1 · **Decisions:** D-014, D-033 · **Depends on:** W14.1, W2.5
+**Status:** Partly done, before its stage (2026-12-30, D-262): built and tested against a stand-in, off everywhere like W14.1; how often it is right waits for the account · **Features:** F14.1 · **Decisions:** D-014, D-033, D-262 · **Depends on:** W14.1, W2.5
 
-**Scope:** proposes document date, amount, TIN, supplier and reference number in the filing panel; the user confirms each before saving; metered.
+**Scope:** when someone asks for it, proposes document date, amount, TIN, supplier and reference number in the filing panel, each with its page and only when it stands there; the user takes each before saving; metered.
 
 **Acceptance criteria**
-- [ ] Nothing is saved without a user's confirmation.
-- [ ] Accuracy measured on a labelled test set and recorded.
+- [x] Nothing is saved without a user's confirmation (`what_the_pages_say_is_proposed_and_nothing_is_saved`).
+- [ ] Accuracy measured on a labelled test set and recorded. *Needs the account (CT-15) and labelled pages: against a stand-in the number would say nothing.*
 
-**Tests:** feature tests; evaluation set.
+**Tests:** `tests/proposals.rs`, the unit tests of `src/ai/on_page.rs`; `tests/isolation.rs`, `tests/schema.rs`; the browser flow `ai-details`.
 
 #### W14.3 — Auto-suggest filing
 

@@ -302,7 +302,7 @@ Each pack adds Document types and fields, a Folder template, the right word for 
 
 | ID | Feature | Details | From |
 |---|---|---|---|
-| F14.1 | AI field extraction | Proposes the date, amount, TIN, supplier and reference number; the user confirms before saving; metered; never used to train models | D-014, D-033 |
+| F14.1 | AI field extraction | Proposes the date, amount, TIN, supplier and reference number, each with its page; the user confirms before saving; metered; never used to train models. **Built**, off until there is an account | D-014, D-033, D-262 |
 | F14.2 | Auto-suggest filing | Suggests the Document type, Folder, Contact and Project from content | **New** |
 | F14.3 | Auto-split scans | Splits one batch scan into Documents at blank pages or separator sheets | **New** |
 | F14.4 | Barcodes and QR codes | The reference number in one is proposed when filing. **Built** | D-218 |
