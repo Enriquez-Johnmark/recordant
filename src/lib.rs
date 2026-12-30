@@ -36,6 +36,7 @@ pub mod fixity;
 pub mod folders;
 pub mod formats;
 pub mod forms;
+pub mod guide;
 pub mod holds;
 pub mod http;
 pub mod imports;

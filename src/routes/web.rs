@@ -5,11 +5,11 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     account, activity, api, approvals, auth, authenticator, checklists, comments, company_export,
     company_settings, connections, console, console_packs, contacts, disposals, document_types,
-    documents, facts, folders, holds, home, imports, inbox, invitations, language, line_items,
-    link_types, links, merges, notifications, packs, passkeys, passwords, people, personal_data,
-    portal, projects, reentry, relations, reports, requests, retention, roles, saved_filters, scan,
-    scan_mail, scanning, search, shared, single_sign_on, support_access, switching, templates,
-    trash, upload_links, uploads, usage, verification, versions,
+    documents, facts, folders, guide, holds, home, imports, inbox, invitations, language,
+    line_items, link_types, links, merges, notifications, packs, passkeys, passwords, people,
+    personal_data, portal, projects, reentry, relations, reports, requests, retention, roles,
+    saved_filters, scan, scan_mail, scanning, search, shared, single_sign_on, support_access,
+    switching, templates, trash, upload_links, uploads, usage, verification, versions,
 };
 use crate::http::middleware::{
     as_support, end_long_sessions, read_only_while_leaving, refuse_other_companies_tabs,
@@ -20,6 +20,10 @@ pub fn routes(route: &mut Router) {
     route.get("/", home::show);
     // What the API has, for whoever builds on it (W15.1, D-240).
     route.get("/api-reference", api::reference);
+
+    // How to use Recordant, for anyone (W8.8, D-260).
+    route.get("/guide", guide::index);
+    route.get("/guide/{part}/{page}", guide::show);
 
     // Photographing papers with a phone (W15.5, D-252). It opens without a
     // connection too, so it is the same page for everyone.

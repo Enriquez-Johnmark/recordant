@@ -4,7 +4,7 @@ For company admins, and for people who manage a Folder.
 
 Each Document is in one Folder. Whoever can open the Folder can open the Documents in it. So make a Folder for each group of papers that the same people may see.
 
-Your company starts with one Folder, **General**. Everyone with the role Staff or Viewer can open it.
+Your company starts with one Folder, "General". Everyone with the role Staff or Viewer can open it.
 
 ## Make a Folder
 

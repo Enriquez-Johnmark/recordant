@@ -15,8 +15,10 @@ export default function AuthLayout({ title, description, children }: { title: st
     return (
         <div className="flex min-h-screen flex-col bg-background">
             <header className="bg-shell">
-                <div className="mx-auto max-w-6xl px-4 py-4 sm:px-6">
+                <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 text-sm text-shell-foreground sm:px-6">
                     <span className="text-[15px] font-semibold tracking-tight text-white">Recordant</span>
+                    {/* Someone may need it to get in (W8.8, D-260). */}
+                    <a href="/guide" target="_blank" rel="noreferrer" className="shell-link">Guide<span className="sr-only"> (opens in a new tab)</span></a>
                 </div>
             </header>
             <main className="flex flex-1 justify-center px-4 py-12 sm:py-20">

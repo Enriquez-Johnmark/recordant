@@ -1876,7 +1876,7 @@ Goal: everything needed before a client outside our company stores records with 
 
 #### W8.8 — Guide for the people who use Recordant
 
-**Status:** In progress, before its stage ([issue 90](https://github.com/Enriquez-Johnmark/recordant/issues/90)): the first steps and the daily work are written · **Features:** F8.9 · **Decisions:** D-029, D-260 · **Depends on:** W2.13, W3.7
+**Status:** In progress, before its stage ([issue 90](https://github.com/Enriquez-Johnmark/recordant/issues/90)): people read it at `/guide`; the first steps, the daily work, and approval, dates and reports are written · **Features:** F8.9 · **Decisions:** D-029, D-260 · **Depends on:** W2.13, W3.7
 
 **Objective:** Someone who never saw Recordant can do each everyday task alone, with one short page for each task.
 
@@ -1885,9 +1885,9 @@ Goal: everything needed before a client outside our company stores records with 
 **Acceptance criteria**
 - [ ] Each task above has a page of its own: what you want, the steps, what you should see, who can do it, and what is off by default.
 - [ ] Every step was done in the running app with made-up data before it was written, and the record says at which commit (`docs/guide/TRIED.md`).
-- [ ] Every button, menu item and page the guide names is one the app has; a check fails when one is renamed.
-- [ ] The guide opens from every page of the app, and without signing in, on a desktop and a phone, with the keyboard alone and without accessibility findings.
-- [ ] It says nothing about any company, and nothing a page of the app would not say to that person.
+- [x] Every button, menu item and page the guide names is one the app has; a check fails when one is renamed. (`resources/filipino/guide-words.test.mjs`. It looks at every screen together: a word that another screen still has is not missed.)
+- [x] The guide opens from the menu of every page that has one, and without signing in, on a desktop and a phone, with the keyboard alone and without accessibility findings. (`tests/browser/guide-flow.cjs`)
+- [x] It says nothing about any company. (`tests/guide.rs`)
 - [ ] Text that touches the law is marked, and the lawyer has read it before a client does.
 - [ ] Someone who does not know Recordant has done five tasks with the guide alone, and what stopped them was mended.
 

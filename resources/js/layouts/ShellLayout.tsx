@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { LogOut, Menu, X } from 'lucide-react';
+import { BookOpen, LogOut, Menu, X } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { type ReactNode, useState } from 'react';
 import { CompanySwitcher } from '@/components/company-switcher';
@@ -42,9 +42,15 @@ function SidebarBody({ subtitle, company, label, sections, floating = false }: O
                 <Link href="/account" className="shell-link block truncate" aria-label={`Account of ${auth.user?.name ?? ''}`.trim()}>
                     {auth.user?.name}
                 </Link>
-                <Link href="/logout" method="post" as="button" className="shell-link mt-2 inline-flex items-center gap-1.5">
-                    <LogOut className="size-3.5" aria-hidden /> Sign out
-                </Link>
+                <div className="mt-2 flex items-center justify-between gap-3">
+                    <Link href="/logout" method="post" as="button" className="shell-link inline-flex items-center gap-1.5">
+                        <LogOut className="size-3.5" aria-hidden /> Sign out
+                    </Link>
+                    {/* Beside their work, which stays as it is (W8.8, D-260). */}
+                    <a href="/guide" target="_blank" rel="noreferrer" className="shell-link inline-flex items-center gap-1.5">
+                        <BookOpen className="size-3.5" aria-hidden /> Guide<span className="sr-only"> (opens in a new tab)</span>
+                    </a>
+                </div>
             </div>
         </div>
     );

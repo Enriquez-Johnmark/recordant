@@ -1698,6 +1698,18 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ),
     (
         "GET",
+        "/guide",
+        Sweep::NoCompanyData("the guide is the same for everyone (tests/guide.rs)"),
+        None,
+    ),
+    (
+        "GET",
+        "/guide/{part}/{page}",
+        Sweep::NoCompanyData("the guide is the same for everyone (tests/guide.rs)"),
+        None,
+    ),
+    (
+        "GET",
         "/scan",
         Sweep::NoCompanyData("a phone keeps this page: it names nobody (tests/scan.rs)"),
         None,

@@ -511,6 +511,12 @@ The scan check (W15.5) opens Scan paper from the Inbox on a phone, photographs p
 node tests/browser/scan-flow.cjs /tmp/recordant-scan
 ```
 
+The guide check (W8.8) opens the guide from the sign-in page with the keyboard alone, opens every page of it at phone width, and opens it beside someone's work. It needs `FILIPINO=true` and the demo seed on a fresh database:
+
+```bash
+node tests/browser/guide-flow.cjs /tmp/recordant-guide
+```
+
 The language check (W15.9) chooses Filipino on the sign-in page, goes through every page of the menu and the Scan page at phone width, and changes back on the Account page. It needs `FILIPINO=true`:
 
 ```bash
@@ -666,6 +672,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/connections.rs`, `src/http/handlers/connections.rs`, `src/routes/api.rs`, `src/http/handlers/api/`, `docs/api/openapi.json` | The public API (W15.1, D-240): the keys other software has in a company, in the name of whoever made them, its routes under `/api/v1`, and its description, which is served at `/api/v1/openapi.json` and as a page at `/api-reference` |
 | `src/retention.rs`, `src/http/handlers/retention.rs` | Retention (W11.1, D-236): how long the Documents of a type have to be kept, what is past it, and what is kept longer; it deletes nothing |
 | `resources/filipino/`, `resources/js/lib/language.ts`, `resources/js/lib/answers.ts`, `src/language.rs`, `scripts/filipino.mjs` | The pages in Filipino (W15.9, D-253): the lists of texts, what the build does with them, and the choice of the browser; off until `FILIPINO` is on |
+| `docs/guide/`, `src/guide.rs`, `src/http/handlers/guide.rs`, `resources/js/lib/guide.ts`, `resources/js/pages/guide/` | The guide for the people who use Recordant (W8.8, D-260): one page for each task, at `/guide`, for anyone |
 | `src/support.rs`, `src/http/middleware/support.rs`, `src/http/handlers/support_access.rs` | Support access: our staff let in by an admin, or in an emergency by a second one of us, to look and never to change (W9.1, D-234); off until `SUPPORT_ACCESS` is on |
 | `src/evidence.rs`, `src/evidence/` | The evidence pack of one Version (W11.5, D-214): the Original file with its SHA-256, its checks, the Document's Activity log and a draft affidavit, as a ZIP file made while it is downloaded. Its words are in the folder, for a lawyer to read |
 | `src/search.rs`, `src/search/`, `src/http/handlers/search.rs` | Search (W4.4 to W4.6, D-204): the Documents a person may open whose details, or the text of whose files, hold every word they typed, older Versions too when asked for, and what is in Trash on its page (W9.3). PostgreSQL looks the words up (`database/sql/0060_search.sql`) |
