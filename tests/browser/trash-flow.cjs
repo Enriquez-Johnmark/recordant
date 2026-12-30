@@ -193,6 +193,10 @@ async function signIn(p, email) {
   await open(phone);
   const fits = p => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   check(await fits(phone), 'the page does not scroll sideways on a phone');
+  for (const what of ['Restore Lease contract, Unit 3B', 'Delete permanently: Lease contract, Unit 3B']) {
+    const button = await phone.getByRole('button', { name: what }).boundingBox();
+    check(button.x >= 0 && button.x + button.width <= 390, `"${what}" is in sight on it`);
+  }
   await shot(phone, '06-phone');
   await phone.getByRole('button', { name: 'Delete permanently: Lease contract, Unit 3B' }).click();
   const small = await phone.getByRole('dialog').boundingBox();

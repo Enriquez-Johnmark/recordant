@@ -72,7 +72,11 @@ export default function Index({ items, can_search: canSearch, sought }: Props) {
                 </section>
             ) : (
                 <div className={`relative overflow-x-auto rounded-lg border bg-card ${canSearch ? 'mt-6' : 'mt-8'}`}>
-                    <table className="w-full min-w-[44rem] text-sm">
+                    {/* On a phone the same rows, with their buttons in sight. */}
+                    <ul aria-label="Items in Trash" className="divide-y md:hidden">
+                        {items.map((item) => <ItemCard key={item.id} item={item} />)}
+                    </ul>
+                    <table className="hidden w-full min-w-[44rem] text-sm md:table">
                         <thead className="bg-muted text-left">
                             <tr className="border-b">
                                 <th scope="col" className="h-10 px-4 font-medium text-muted-foreground">Item</th>
@@ -123,7 +127,44 @@ function SearchTrash({ sought, found }: { sought: string | null; found: number }
     );
 }
 
+/** What it is, and what keeps it from being deleted. */
+function What({ item }: { item: TrashedItem }) {
+    return (
+        <>
+            <p className="font-medium break-words">{itemName(item)}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{item.kind === 'version' ? 'One Version' : 'Document, with its Versions'}</p>
+            {item.holds.length > 0 && <p className="mt-0.5 text-xs break-words text-warn">On legal hold for {holdNames(item.holds)}, so it can’t be deleted</p>}
+        </>
+    );
+}
+
 function ItemRow({ item }: { item: TrashedItem }) {
+    return (
+        <tr className="border-b align-top last:border-0">
+            <td className="px-4 py-3"><What item={item} /></td>
+            <td className="px-4 py-3 break-words">{item.folder}</td>
+            <td className="px-4 py-3">
+                <p className="whitespace-nowrap tabular-nums">{formatDate(item.at)}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">by {item.by ?? 'someone who has left'}</p>
+            </td>
+            <td className="px-4 py-2"><Actions item={item} className="justify-end" /></td>
+        </tr>
+    );
+}
+
+function ItemCard({ item }: { item: TrashedItem }) {
+    return (
+        <li className="grid gap-2 px-4 py-4 text-sm">
+            <div className="min-w-0"><What item={item} /></div>
+            <p className="break-words text-muted-foreground">
+                {item.folder} · <span className="whitespace-nowrap tabular-nums">{formatDate(item.at)}</span> · {item.by ?? 'someone who has left'}
+            </p>
+            <Actions item={item} className="flex-wrap" />
+        </li>
+    );
+}
+
+function Actions({ item, className }: { item: TrashedItem; className: string }) {
     const [busy, setBusy] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const name = itemName(item);
@@ -134,31 +175,19 @@ function ItemRow({ item }: { item: TrashedItem }) {
     }
 
     return (
-        <tr className="border-b align-top last:border-0">
-            <td className="px-4 py-3">
-                <p className="font-medium break-words">{name}</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">{item.kind === 'version' ? 'One Version' : 'Document, with its Versions'}</p>
-                {item.holds.length > 0 && <p className="mt-0.5 text-xs break-words text-warn">On legal hold for {holdNames(item.holds)}, so it can’t be deleted</p>}
-            </td>
-            <td className="px-4 py-3 break-words">{item.folder}</td>
-            <td className="px-4 py-3">
-                <p className="whitespace-nowrap tabular-nums">{formatDate(item.at)}</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">by {item.by ?? 'someone who has left'}</p>
-            </td>
-            <td className="px-4 py-2">
-                <div className="flex justify-end gap-2">
-                    <Button variant="outline" size="sm" disabled={busy} onClick={restore} aria-label={`Restore ${name}`}>
-                        {busy ? 'Restoring…' : 'Restore'}
+        <>
+            <div className={`flex gap-2 ${className}`}>
+                <Button variant="outline" size="sm" disabled={busy} onClick={restore} aria-label={`Restore ${name}`}>
+                    {busy ? 'Restoring…' : 'Restore'}
+                </Button>
+                {item.can_delete && item.holds.length === 0 && (
+                    <Button variant="ghost" size="sm" disabled={busy} onClick={() => setDeleting(true)} aria-label={`Delete permanently: ${name}`}>
+                        Delete permanently
                     </Button>
-                    {item.can_delete && item.holds.length === 0 && (
-                        <Button variant="ghost" size="sm" disabled={busy} onClick={() => setDeleting(true)} aria-label={`Delete permanently: ${name}`}>
-                            Delete permanently
-                        </Button>
-                    )}
-                </div>
-                <DeleteDialog item={item} open={deleting} onOpenChange={setDeleting} />
-            </td>
-        </tr>
+                )}
+            </div>
+            <DeleteDialog item={item} open={deleting} onOpenChange={setDeleting} />
+        </>
     );
 }
 

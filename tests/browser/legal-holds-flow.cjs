@@ -116,7 +116,7 @@ const letter = '01KC00000000000000000DCH03';
 
   // 2. What is in Trash can’t be deleted, and Jose reads no reason why.
   await demo.goto(`${base}/trash`);
-  await demo.getByText(/^On legal hold for “Cruz against Acme/).waitFor();
+  await demo.getByRole('table').getByText(/^On legal hold for “Cruz against Acme/).waitFor();
   check(await demo.getByRole('button', { name: /^Delete permanently/ }).count() === 0, 'Trash offers no deleting for good');
   check(await demo.getByRole('button', { name: /^Restore/ }).count() === 1, 'and still brings it back');
   await shot(demo, '07-trash');
