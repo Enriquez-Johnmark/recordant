@@ -10,11 +10,20 @@ const axe = require('axe-core');
  * With `ifOpen`, the whole page when that element is not there.
  */
 async function accessible(p, what, within = null, ifOpen = false) {
-  // Text still fading in has no colour of its own yet.
-  await p.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => null))));
   await p.evaluate(axe.source);
-  const { violations } = await p.evaluate(([part, maybe]) => window.axe.run(part && !(maybe && !document.querySelector(part)) ? part : document, { resultTypes: ['violations'] }), [within, ifOpen]);
-  const found = violations.filter(({ impact }) => impact === 'serious' || impact === 'critical');
+  const look = async () => {
+    // Text still fading in has no colour of its own yet.
+    await p.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => null))));
+    const { violations } = await p.evaluate(([part, maybe]) => window.axe.run(part && !(maybe && !document.querySelector(part)) ? part : document, { resultTypes: ['violations'] }), [within, ifOpen]);
+    return violations.filter(({ impact }) => impact === 'serious' || impact === 'critical');
+  };
+  let found = await look();
+  if (found.length > 0) {
+    // A message may have come up just then. What is wrong with the page is
+    // still wrong a moment later.
+    await p.waitForTimeout(500);
+    found = await look();
+  }
   if (found.length > 0) {
     const told = found.map(({ id, help, nodes }) => `${id}: ${help}\n${nodes.map((node) => `    ${node.html.slice(0, 200)}\n      ${node.failureSummary.split('\n').slice(1).join(' ')}`).join('\n')}`);
     throw new Error(`failed: ${what} has accessibility issues\n${told.join('\n')}`);
