@@ -1,0 +1,21 @@
+Received: from mail.reyes.test by inbound-smtp.test with SMTP id x
+ for scan-abcdefghjkmn@in.recordant.test;
+ Wed, 30 Dec 2026 04:00:00 +0000
+Authentication-Results: amazonses.com; spf=pass (checked) client-ip=192.0.2.1; envelope-from=copier@reyes.test; dkim=pass header.i=reyes.test; dmarc=pass header.from=reyes.test;
+From: Copier <copier@reyes.test>
+To: scan-abcdefghjkmn@in.recordant.test
+Subject: Scan
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b"
+
+--b
+Content-Type: text/plain
+
+Scanned.
+--b
+Content-Type: application/pdf; name="scan.pdf"
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="scan.pdf"
+
+JVBERi0xLjQ=
+--b--

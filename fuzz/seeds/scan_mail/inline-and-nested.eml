@@ -1,0 +1,23 @@
+From: =?utf-8?q?Ana_Ni=C3=B1a?= <ana@reyes.test>
+Cc: scan-abcdefghjkmn@in.recordant.test
+Content-Type: multipart/related; boundary="r"
+
+--r
+Content-Type: text/html; charset=iso-8859-1
+Content-Transfer-Encoding: quoted-printable
+
+<img src=3D"cid:logo">
+--r
+Content-Type: image/png
+Content-ID: <logo>
+Content-Disposition: inline; filename*=utf-8''lo%20go.png
+
+abc
+--r
+Content-Type: message/rfc822
+
+From: b@reyes.test
+Content-Type: application/pdf; name="in.pdf"
+
+%PDF
+--r--
