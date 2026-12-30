@@ -1,4 +1,4 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ArrowLeft, Inbox as InboxIcon } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
@@ -142,6 +142,7 @@ export default function Inbox({ items, held, waiting, ready, aside, selected, ch
                                         {item.hard_to_read && <p className="text-xs text-warn">Hard to read, so search will miss words. Scan it again if you still have the paper.</p>}
                                         {item.same.length > 0 && <p className="text-xs text-muted-foreground">Already in Recordant</p>}
                                         {item.reject_reason && <p className={cn('text-xs', item.status === 'held' ? 'text-warn' : 'text-destructive')}>{item.reject_reason}</p>}
+                                        {item.can_put_away && <PutAway item={item} />}
                                     </div>
                                 </div>
                             );
@@ -192,6 +193,19 @@ export default function Inbox({ items, held, waiting, ready, aside, selected, ch
                 </section>
             </div>
         </CompanyLayout>
+    );
+}
+
+/** Takes one that was not accepted out of its sender's list, once they have seen why. */
+function PutAway({ item }: { item: InboxItem }) {
+    const [busy, setBusy] = useState(false);
+    return (
+        <Button type="button" variant="outline" size="xs" disabled={busy} aria-label={`Put away: ${item.filename}`} onClick={() => router.post(`/uploads/${item.id}/put-away`, {}, {
+            preserveScroll: true,
+            preserveState: true,
+            onStart: () => setBusy(true),
+            onFinish: () => setBusy(false),
+        })}>Put away</Button>
     );
 }
 

@@ -22,6 +22,15 @@ type Ability = { name: string; label: string };
 type Props = { roles: RoleRow[]; abilities: Ability[]; most: number };
 
 /** What each ability means, under its name. */
+const NAMES: Record<string, string> = {
+    use: 'Work here',
+    download: 'Download originals',
+    export: 'Export',
+    admin: 'Run the company',
+    inbox_review: 'Review everyone’s Inbox',
+    connect: 'Connect other software',
+};
+
 const MEANS: Record<string, string> = {
     use: 'Every role has this. To stop someone working here, deactivate them.',
     download: 'Save a copy of a Document’s original file.',
@@ -76,7 +85,7 @@ function RoleItem({ role, abilities, editing, onEdit, onClose }: { role: RoleRow
     const confirmButton = useRef<HTMLButtonElement>(null);
     const deleteButton = useRef<HTMLButtonElement>(null);
     const reentry = useReentry();
-    const allowed = abilities.filter((ability) => role.abilities.includes(ability.name)).map((ability) => ability.label);
+    const allowed = abilities.filter((ability) => role.abilities.includes(ability.name)).map((ability) => NAMES[ability.name] ?? ability.label);
 
     useEffect(() => {
         if (confirming) confirmButton.current?.focus();
@@ -196,7 +205,7 @@ function RoleForm({ role, abilities, from, roles = [], onClose }: { role?: RoleR
                                     ? [...form.data.abilities, ability.name]
                                     : form.data.abilities.filter((name) => name !== ability.name))} />
                             <span>
-                                {ability.label}
+                                {NAMES[ability.name] ?? ability.label}
                                 <span className="block text-xs text-muted-foreground">{MEANS[ability.name]}</span>
                             </span>
                         </label>

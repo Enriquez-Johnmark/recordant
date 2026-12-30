@@ -67,6 +67,30 @@ pub async fn not_needed(
     .await
 }
 
+/// Put away a file of theirs that was not accepted, once they have seen why.
+/// Only whoever sent it may: before that, they alone may not know. The
+/// Activity log has said already what became of it.
+///
+/// # Errors
+///
+/// 404 for any other upload, or the database's error.
+pub async fn put_away(company: Ulid, sender: i64, upload: Ulid) -> laravel::Result<()> {
+    tenancy::within(company, async |tx| {
+        let away = db::query!(
+            tx,
+            "UPDATE uploads SET put_away_at = now()
+             WHERE id = {upload} AND user_id = {sender} AND status = 'rejected' AND put_away_at IS NULL"
+        )
+        .update()
+        .await?;
+        if away == 0 {
+            laravel::abort!(404)
+        }
+        Ok(())
+    })
+    .await
+}
+
 /// Take `item`, which waits in the Inbox, out of it.
 ///
 /// # Errors

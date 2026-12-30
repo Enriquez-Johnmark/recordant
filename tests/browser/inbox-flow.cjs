@@ -97,6 +97,10 @@ boto3.client("s3", endpoint_url="http://127.0.0.1:9000", region_name="us-east-1"
   await p.locator('li', { hasText: 'payment_details.pdf' }).getByText('Rejected').waitFor({ timeout: 30000 });
   await p.locator('li', { hasText: 'ABC_Invoice_1043.pdf' }).getByText('Ready').waitFor({ timeout: 30000 });
   await p.locator('li', { hasText: 'Meralco_Mar2026.pdf' }).getByText('Ready').waitFor({ timeout: 30000 });
+  // The one that was not accepted is put away once its sender has seen why.
+  await p.getByRole('button', { name: 'Put away: payment_details.pdf' }).click();
+  await p.locator('li', { hasText: 'payment_details.pdf' }).waitFor({ state: 'detached' });
+  console.log('ok: a file that was not accepted is put away');
   // A digitally signed PDF says so, and never that it is valid (W2.11, D-159).
   await p.setInputFiles('[data-testid=upload-input]', path.join(__dirname, '../files/signed.pdf'));
   const signedRow = p.locator('li', { hasText: 'signed.pdf' });

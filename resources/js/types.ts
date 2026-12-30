@@ -53,6 +53,8 @@ export type InboxItem = {
     created_at: string;
     /** Why it is held or was refused. */
     reject_reason: string | null;
+    /** Whether it was not accepted and is theirs to put away. */
+    can_put_away: boolean;
     /** Its check takes longer than usual. */
     slow: boolean;
     unchecked: Unchecked;

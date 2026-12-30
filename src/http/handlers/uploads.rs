@@ -35,6 +35,7 @@ use crate::jobs::ScanUpload;
 use crate::links::{Chosen, To};
 use crate::models::User;
 use crate::portal::Visit;
+use crate::put_aside;
 use crate::quarantine::{self, Decision};
 use crate::storage::{Folder, PART_URL_LIFETIME, Storage, s3_error};
 use crate::{contacts, imports, projects, reentry, requests, tenancy, upload_links};
@@ -854,6 +855,19 @@ pub async fn refuse(
     })
     .await?;
     inertia::flash("toast", format!("Refused “{name}”."))?;
+    Ok(Redirect::back())
+}
+
+/// Put away one of theirs that was not accepted (W3.7).
+pub async fn put_away(
+    user: Authenticated<User>,
+    session: Session,
+    Params(id): Params<Ulid>,
+) -> laravel::Result<Redirect> {
+    let company = abilities::require(&session, user.id, Ability::Use)
+        .await?
+        .company;
+    put_aside::put_away(company, user.id, id).await?;
     Ok(Redirect::back())
 }
 

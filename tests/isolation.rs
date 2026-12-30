@@ -1717,6 +1717,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
         Some(Ability::Admin),
     ),
     (
+        "POST",
+        "/uploads/{upload}/put-away",
+        Sweep::ForeignIds,
+        Some(Ability::Use),
+    ),
+    (
         "GET",
         "/api-reference",
         Sweep::NoCompanyData("describes the API, and is the same for everyone (tests/api.rs)"),

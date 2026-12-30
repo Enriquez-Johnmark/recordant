@@ -73,6 +73,8 @@ pub struct InboxItem {
     created_at: String,
     /// Why it is held or was refused.
     reject_reason: Option<String>,
+    /// Whether it was not accepted and is theirs to put away.
+    can_put_away: bool,
     /// Its check takes longer than usual (W3.3).
     slow: bool,
     /// `password` or `unfinished` when it was let in without being checked
@@ -212,7 +214,7 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
             "WITH waiting AS MATERIALIZED (
                  SELECT u.id FROM uploads u
                  WHERE u.for_document_id IS NULL AND u.document_id IS NULL AND (u.user_id = {user_id} OR {reviewer})
-                   AND (u.status <> 'rejected' OR u.updated_at > now() - interval '30 days')
+                   AND (u.status <> 'rejected' OR (u.updated_at > now() - interval '30 days' AND u.put_away_at IS NULL))
                    AND NOT EXISTS (SELECT 1 FROM upload_attachments a
                                    WHERE a.company_id = u.company_id AND a.upload_id = u.id)
                  UNION ALL
@@ -223,7 +225,7 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
                  SELECT u.id FROM uploads u
                  WHERE u.document_id IS NULL AND u.user_id = {user_id}
                    -- What an import brought and was refused is in its report (W15.4).
-                   AND (u.status = 'held' OR (u.status = 'rejected' AND u.updated_at > now() - interval '30 days'
+                   AND (u.status = 'held' OR (u.status = 'rejected' AND u.updated_at > now() - interval '30 days' AND u.put_away_at IS NULL
                         AND NOT EXISTS (SELECT 1 FROM import_files f
                                         WHERE f.company_id = u.company_id AND f.upload_id = u.id)))
                    AND (u.for_document_id IS NOT NULL
@@ -233,7 +235,7 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
              SELECT u.id, u.document_id, v.id AS version_id, false AS hard_to_read, u.filename, u.status, u.size_bytes,
                     coalesce(o.media_type, u.mime_type) AS mime_type,
                     to_char(u.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
-                    u.reject_reason, usr.name AS uploader, u.sha256, o.unchecked, virus_in_file(v.company_id, v.id) AS virus,
+                    u.reject_reason, u.status = 'rejected' AND u.user_id = {user_id} AS can_put_away, usr.name AS uploader, u.sha256, o.unchecked, virus_in_file(v.company_id, v.id) AS virus,
                     u.status = 'quarantined' AND u.updated_at < now() - interval '15 minutes' AS slow,
                     CASE WHEN o.digitally_signed THEN coalesce(o.signature_state, 'signed')
                          WHEN o.media_type = 'application/pdf' AND o.digitally_signed IS NULL THEN 'not_checked'

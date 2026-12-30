@@ -239,6 +239,74 @@ async fn what_nobody_needs_is_taken_out_and_put_back(app: Application) -> larave
     Ok(())
 }
 
+/// A file that was not accepted stays in the list until whoever sent it has
+/// seen why and puts it away; nobody else can, a reviewer neither.
+#[laravel::test]
+async fn a_file_that_was_not_accepted_is_put_away_by_its_sender(
+    app: Application,
+) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, pia, maria) = (office.pair.a.company, &office.pia, &office.pair.both);
+    let refused = fixtures::upload(a, pia.id, "Refused.exe", "rejected", None).await?;
+    let waits = fixtures::upload(a, pia.id, "Waits.pdf", "quarantined", None).await?;
+    let listed = async |user: &User| {
+        let page = app
+            .get("/inbox")
+            .acting_as(user)
+            .with_session(in_a(&office))
+            .await;
+        let items = page.assert_inertia().prop("items").cloned();
+        let items = items.expect("a list").as_array().expect("a list").clone();
+        let mut items: Vec<_> = items
+            .iter()
+            .map(|item| (item["filename"].clone(), item["can_put_away"].clone()))
+            // The look-alike company comes with some of its own.
+            .filter(|(name, _)| name != "permit-2026.pdf")
+            .collect();
+        items.sort_by_key(|(name, _)| name.to_string());
+        items
+    };
+    let put_away = async |user: &User, upload: Ulid| {
+        app.post(format!("/uploads/{upload}/put-away"))
+            .acting_as(user)
+            .with_session(in_a(&office))
+            .await
+    };
+    let (name, other) = (json!("Refused.exe"), json!("Waits.pdf"));
+    let both = |may: bool| vec![(name.clone(), json!(may)), (other.clone(), json!(false))];
+    assert_eq!(listed(pia).await, both(true));
+    // Maria reviews the Inbox and sees it, and leaves it to Pia.
+    assert_eq!(listed(maria).await, both(false));
+    put_away(maria, refused).await.assert_not_found();
+    put_away(pia, waits).await.assert_not_found();
+    assert_eq!(listed(pia).await, both(true));
+
+    put_away(pia, refused).await.assert_redirect();
+    let left = vec![(other.clone(), json!(false))];
+    assert_eq!(listed(pia).await, left);
+    assert_eq!(listed(maria).await, left);
+    put_away(pia, refused).await.assert_not_found();
+
+    // One sent as a new Version of a Document is listed by another rule.
+    let document = sent(&office, pia, "Filed.pdf").await?;
+    let version = fixtures::upload(a, pia.id, "Second.exe", "rejected", None).await?;
+    db::query!("UPDATE uploads SET for_document_id = {document} WHERE id = {version}")
+        .update()
+        .await?;
+    assert!(
+        listed(pia)
+            .await
+            .contains(&(json!("Second.exe"), json!(true)))
+    );
+    put_away(pia, version).await.assert_redirect();
+    assert!(
+        !listed(pia)
+            .await
+            .contains(&(json!("Second.exe"), json!(true)))
+    );
+    Ok(())
+}
+
 /// On a phone an item is a page of its own, so the page says whether one was
 /// asked for or is only the first.
 #[laravel::test]

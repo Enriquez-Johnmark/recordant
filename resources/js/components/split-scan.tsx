@@ -19,6 +19,7 @@ export function SplitNotice({ item, onOpen }: { item: InboxItem; onOpen: () => v
         return (
             <div className="border-b px-5 py-3">
                 <Button type="button" size="sm" variant="outline" id="split-scan" onClick={onOpen}><Scissors aria-hidden /> Split this scan</Button>
+                {item.found.coming && <p className="mt-2 text-xs text-muted-foreground">Still looking at its pages. If it holds several papers, that is said here in a minute or two.</p>}
             </div>
         );
     }
