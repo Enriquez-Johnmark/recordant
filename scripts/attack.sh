@@ -44,10 +44,9 @@ work="$(mktemp -d)"
 export FLOWS_DIR="${FLOWS_DIR:-$work/flows}" ZAP_PROXY=http://127.0.0.1:8090
 mkdir -p "$FLOWS_DIR"
 rm -f "$FLOWS_DIR/found.jsonl"
-# It keeps every request in memory for as long as it may, and one form with
-# many fields is attacked tens of thousands of times: by itself it takes a
-# quarter of the machine's memory, which was too little. More than this leaves
-# too little for all that runs beside it on GitHub's machine of 16 GB.
+# One form with many fields is attacked tens of thousands of times, and it
+# keeps something of each. More than this leaves too little for all that runs
+# beside it on GitHub's machine of 16 GB.
 "$ZAP_HOME/zap.sh" -Xmx6g -daemon -silent -host 127.0.0.1 -port 8090 -dir "$work/zap" \
   -config api.disablekey=true > "$FLOWS_DIR/zap.log" 2>&1 & zap=$!
 trap 'kill "$zap" 2>/dev/null || true; wait "$zap" 2>/dev/null || true; rm -rf "$work/zap"' EXIT

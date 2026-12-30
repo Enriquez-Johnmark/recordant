@@ -132,6 +132,10 @@ def wait() -> int:
     ask("ascan/action/enableScanners", ids=",".join(map(str, ATTACKS)))
     for left_out in LEFT_OUT:
         ask("ascan/action/excludeFromScan", regex=left_out)
+    # The browser sends a file straight to the storage, whose answers are not
+    # ours to judge. ZAP writes the whole file into each finding about it, which
+    # is more than it can hand over.
+    ask("core/action/excludeFromProxy", regex=r"^http://127\.0\.0\.1:9000/.*")
     return 0
 
 

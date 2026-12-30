@@ -4,6 +4,7 @@
 
 mod support;
 
+use app::access::{self, Level, Via};
 use app::invitations;
 use app::jobs::ScanUpload;
 use app::links::To;
@@ -368,6 +369,13 @@ async fn a_folder_shows_only_its_official_documents(app: Application) -> laravel
         text_of(&shown(&page, "folders"), "path"),
         ["Contracts", "Contracts › Closed deals"]
     );
+    // As someone outside alone: they look, whatever else the company allows.
+    for folder in [contracts, inside] {
+        let why =
+            tenancy::within(a, async |tx| access::why(tx, nina.user.id, folder).await).await?;
+        let ways: Vec<_> = why.iter().map(|way| (way.way.via, way.way.level)).collect();
+        assert_eq!(ways, [(Via::Outside, Level::View)]);
+    }
     let listing = async |folder: Ulid| {
         let page = visit(&app, &nina.user, &format!("{home}/folders/{folder}")).await;
         shown(&page, "listing")
