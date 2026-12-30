@@ -76,6 +76,13 @@ ACCEPTED: list[tuple[str, str, str]] = [
         r"/inbox/[0-9A-Z]{26}/split parts\[\d+\]\nThe original page results were successfully replicated using the expression",
         "pages are read as numbers before any query, and 2/2 is none (tests/splitting.rs: what_is_not_split_is_refused_with_the_reason)",
     ),
+    # And "80/2" as "40" was: neither is more than the page shows anyway, for a
+    # Document with few entries in its log.
+    (
+        "SQL Injection",
+        r"/documents/[0-9A-Z]{26}\?\S* entries\nThe original page results were successfully replicated using the expression",
+        "read as a whole number before any query, and 80/2 is none (tests/document_page.rs)",
+    ),
     # It sends the last word of the address and finds that the answer is no
     # error. Any other path it tries there is still a finding.
     (

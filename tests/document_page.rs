@@ -417,7 +417,13 @@ async fn show_more_asks_for_twenty_more_at_a_time(app: Application) -> laravel::
     // Exactly as many as there are: no button that would add nothing.
     assert_eq!(shown("?entries=45").await, (45, Value::Null));
     // What nobody would ask for is brought within bounds.
-    for odd in ["?entries=-5", "?entries=much", "?entries=0"] {
+    for odd in [
+        "?entries=-5",
+        "?entries=much",
+        "?entries=0",
+        // Nobody works it out, the database least of all (Q6).
+        "?entries=80%2F2",
+    ] {
         assert_eq!(shown(odd).await, (20, json!(2 * ENTRIES)), "{odd}");
     }
     assert_eq!(shown(&format!("?entries={}", i64::MAX)).await.0, 45);
