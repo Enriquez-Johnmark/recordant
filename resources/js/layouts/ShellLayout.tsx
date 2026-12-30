@@ -33,12 +33,12 @@ function SidebarBody({ subtitle, company, label, sections, floating = false }: O
 
     return (
         <div className="flex h-full flex-col">
-            <div className="px-5 pt-5 pb-6 leading-tight">
+            <div className="shrink-0 px-5 pt-5 pb-4 leading-tight">
                 <div className="text-[15px] font-semibold tracking-tight text-white">Recordant</div>
                 {company ? <CompanySwitcher company={company} /> : subtitle && <div className="mt-0.5 truncate text-xs">{subtitle}</div>}
             </div>
             <SideNav label={label} sections={sections} current={page.url} floating={floating} />
-            <div className="mt-auto border-t border-white/10 px-5 py-4 text-sm">
+            <div className="mt-auto shrink-0 border-t border-white/10 px-5 py-4 text-sm">
                 <Link href="/account" className="shell-link block truncate" aria-label={`Account of ${auth.user?.name ?? ''}`.trim()}>
                     {auth.user?.name}
                 </Link>

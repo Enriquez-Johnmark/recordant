@@ -200,6 +200,18 @@ async function signIn(p, email) {
   }
   await shot('14-activity');
 
+  // On a low laptop the sections scroll, and Sign out stays in reach.
+  await p.setViewportSize({ width: 1366, height: 560 });
+  await p.goto(`${base}/company-settings`);
+  await p.getByRole('heading', { name: 'Company settings', level: 1 }).waitFor();
+  for (const [what, it] of [['Sign out', p.locator('aside').getByRole('button', { name: 'Sign out' })], ['the current section', p.locator('aside [aria-current="page"]')]]) {
+    const box = await it.boundingBox();
+    if (box.y < 0 || box.y + box.height > 560) throw new Error(`failed: ${what} is out of reach in a low window`);
+    // Not only there but on top, so that a mouse reaches it.
+    await it.click({ trial: true, timeout: 5000 });
+  }
+  await shot('15-low-window');
+
   // On a phone.
   await p.setViewportSize({ width: 390, height: 844 });
   for (const [name, where, open] of [['15-phone-people', '/people', 'Manage Maria'], ['16-phone-roles', '/roles', 'Edit Staff'], ['17-phone-settings', '/company-settings', null]]) {

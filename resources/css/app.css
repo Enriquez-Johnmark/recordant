@@ -159,6 +159,11 @@
         bottom: calc(var(--foot) * -1);
         background: radial-gradient(circle at 0 100%, transparent var(--foot), var(--background) calc(var(--foot) + 0.5px));
     }
+    /* Its own bar when it scrolls, in the colours of the shell. */
+    .side-nav {
+        scrollbar-width: thin;
+        scrollbar-color: oklch(1 0 0 / 0.35) transparent;
+    }
     /* In the phone panel the sidebar floats over the page: nothing to join. */
     .side-nav-floating .side-tab {
         margin-right: 0.75rem;
