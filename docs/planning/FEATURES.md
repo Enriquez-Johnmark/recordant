@@ -218,6 +218,7 @@ Everything Recordant will do, from the first line of code to the final product, 
 | F8.6 | OCR benchmark and search test passed | F4.12, F4.21 | D-050, D-068 |
 | F8.7 | Pilot report | Usage, event volume, ops hours, OCR backlog, Inbox age | D-017 |
 | F8.8 | Company privacy tasks | NPC registration and a named DPO; a data processing addendum with 24-hour breach notice; a sub-processor list; an incident procedure; lawyer review of the claims list | D-032, D-029 |
+| F8.9 | Guide for the people who use Recordant | One short page for each task, inside the app and open to everyone; every step tried in the app first | D-260 |
 
 **Gate B — first external client:** Stage 8 done; the client meets D-127; free-pilot terms in writing (pricing deferred, D-126).
 

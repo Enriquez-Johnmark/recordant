@@ -1,6 +1,6 @@
 # The guide for the people who use Recordant
 
-One page for each task, for office staff and company admins (W8.8, D-260, [issue 90](https://github.com/Enriquez-Johnmark/recordant/issues/90)). These are the drafts. Where people will read them is the owner's to decide.
+One page for each task, for office staff and company admins (W8.8, D-260, [issue 90](https://github.com/Enriquez-Johnmark/recordant/issues/90)). People read them inside Recordant, from “Guide” in the menu, also before signing in.
 
 ## How a page is written
 

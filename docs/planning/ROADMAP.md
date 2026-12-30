@@ -105,7 +105,7 @@ These come from decisions and are not repeated on each item.
 | 5 | Activity log and integrity | W5.1–W5.6 | Tamper-evident log and fixity checks | In progress (W5.1, W5.3, W5.4 and W5.5 are done, and W5.2 but for real storage) |
 | 6 | Contacts, Projects and Links | W6.1–W6.4 | Documents connected to clients and projects | Done 2026-12-27 (W6.1 to W6.4) |
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice, and W7.2 and W7.4, and W7.5, W7.6 and W7.7 in part) |
-| 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
+| 8 | First-client readiness | W8.1–W8.8 | **Gate B:** first external client | Pending; W8.8 is in progress, before its stage |
 | 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | In progress (W9.1 to W9.7 are done, before their stage) |
 | 10 | Workflow | W10.1–W10.7 | Approvals, reminders, requests, scan-to-email | In progress, before its stage (all are built; W10.4 waits for the AWS account and a copier) |
 | 11 | Records management and evidence | W11.1–W11.7 | Retention, legal hold, disposal, evidence pack | In progress (W11.1, W11.2, W11.4, W11.5 and W11.7 are built, before their stage; the lawyer still has to read W11.5, and W11.7 waits for AWS) |
@@ -115,7 +115,7 @@ These come from decisions and are not repeated on each item.
 | 15 | Platform and growth | W15.1–W15.11 | API, integrations, mobile, sign-up, billing, SSO | In progress, before its stage (W15.1, W15.2 and W15.4 are done; W15.5 is built and waits for real phones; W15.8 is built and waits for the owner's clients at Google and Microsoft; W15.9 is built and waits for a native speaker) |
 | 16 | Scale and enterprise | W16.1–W16.9 | Bigger search, own keys, government hosting | Pending |
 
-**Total: 159 work items** covering all 221 features in [FEATURES.md](FEATURES.md), plus 8 quality and verification items that run across every stage, 15 company and legal tasks, 9 research tasks and 6 owner decisions (§13, §10, §5).
+**Total: 160 work items** covering all 222 features in [FEATURES.md](FEATURES.md), plus 8 quality and verification items that run across every stage, 15 company and legal tasks, 9 research tasks and 6 owner decisions (§13, §10, §5).
 
 A stage may start before the previous one ends; **a gate never moves**: nothing ships to that audience until its gate is met.
 
@@ -325,7 +325,8 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W8.4](#w84--interim-support-policy) | Interim support policy | F8.4 | W7.8 | Pending |
 | [W8.5](#w85--exit-runbook-tested) | Exit runbook tested | F8.5 | W7.3, W7.4 | Pending |
 | [W8.6](#w86--benchmark-search-test-and-pilot-report) | Benchmark, search test and pilot report | F8.6, F8.7 | W4.8, W7.8 | Pending |
-| [W8.7](#w87--gate-b-review-and-company-privacy-tasks) | Gate B review and company privacy tasks | F8.8 | W8.1–W8.6, CT-01, CT-06, CT-07, CT-11, CT-12 | Pending |
+| [W8.7](#w87--gate-b-review-and-company-privacy-tasks) | Gate B review and company privacy tasks | F8.8 | W8.1–W8.6, W8.8, CT-01, CT-06, CT-07, CT-11, CT-12 | Pending |
+| [W8.8](#w88--guide-for-the-people-who-use-recordant) | Guide for the people who use Recordant | F8.9 | W2.13, W3.7 | In progress, before its stage (D-260) |
 
 ### Stage 9 — Support access and conveniences → Second-client gate
 
@@ -464,7 +465,7 @@ Every feature in [FEATURES.md](FEATURES.md) is delivered by exactly one work ite
 | 5 | F5.1–F5.13 (13) | W2.4 and W5.1–W5.6 |
 | 6 | F6.1–F6.8 (8) | W6.1–W6.4 |
 | 7 | F7.1–F7.14 (14) | W7.1–W7.8 |
-| 8 | F8.1–F8.8 (8) | W8.1–W8.7 |
+| 8 | F8.1–F8.9 (9) | W8.1–W8.8 |
 | 9 | F9.1–F9.11 (11) | W9.1–W9.8 |
 | 10 | F10.1–F10.8 (8) | W10.1–W10.7 |
 | 11 | F11.1–F11.8 (8) | W11.1–W11.7 |
@@ -473,7 +474,7 @@ Every feature in [FEATURES.md](FEATURES.md) is delivered by exactly one work ite
 | 14 | F14.1–F14.27 (27) | W14.1–W14.22 |
 | 15 | F15.1–F15.11 (11) | W15.1–W15.11 |
 | 16 | F16.1–F16.9 (9) | W16.1–W16.9 |
-| **Total** | **221 features** | **159 work items** |
+| **Total** | **222 features** | **160 work items** |
 
 ---
 ## 7. Work items, Stages 0–8 (to the first external client)
@@ -1861,7 +1862,7 @@ Goal: everything needed before a client outside our company stores records with 
 
 #### W8.7 — Gate B review and company privacy tasks
 
-**Status:** Pending · **Features:** F8.8 · **Decisions:** D-029, D-032, D-109, D-118, D-126, D-127 · **Depends on:** W8.1–W8.6, CT-01, CT-06, CT-07, CT-11, CT-12
+**Status:** Pending · **Features:** F8.8 · **Decisions:** D-029, D-032, D-109, D-118, D-126, D-127 · **Depends on:** W8.1–W8.6, W8.8, CT-01, CT-06, CT-07, CT-11, CT-12
 
 **Objective:** Confirm everything on the Gate B checklist (§9) before the first external client.
 
@@ -1872,6 +1873,25 @@ Goal: everything needed before a client outside our company stores records with 
 - [ ] Owner signs Gate B (PD-05).
 
 **Tests:** written record.
+
+#### W8.8 — Guide for the people who use Recordant
+
+**Status:** In progress, before its stage ([issue 90](https://github.com/Enriquez-Johnmark/recordant/issues/90)): the first steps and the daily work are written · **Features:** F8.9 · **Decisions:** D-029, D-260 · **Depends on:** W2.13, W3.7
+
+**Objective:** Someone who never saw Recordant can do each everyday task alone, with one short page for each task.
+
+**Scope,** in this order: (1) first steps for an admin: company, people, roles, Folders, Document types; (2) daily work: sending files, filing, finding, new Versions, scanning; (3) approval, Official, expiry dates, reminders, reports; (4) sharing with people outside: share links, the client portal, upload links; (5) for admins: legal hold, retention, disposal, personal data, export; (6) short answers to “why can’t I see this?” and “what do I do when…?”. The texts are in `docs/guide/`, and people read them inside Recordant (D-260). Not in it: changes to screens, the API reference, our own procedures, legal advice.
+
+**Acceptance criteria**
+- [ ] Each task above has a page of its own: what you want, the steps, what you should see, who can do it, and what is off by default.
+- [ ] Every step was done in the running app with made-up data before it was written, and the record says at which commit (`docs/guide/TRIED.md`).
+- [ ] Every button, menu item and page the guide names is one the app has; a check fails when one is renamed.
+- [ ] The guide opens from every page of the app, and without signing in, on a desktop and a phone, with the keyboard alone and without accessibility findings.
+- [ ] It says nothing about any company, and nothing a page of the app would not say to that person.
+- [ ] Text that touches the law is marked, and the lawyer has read it before a client does.
+- [ ] Someone who does not know Recordant has done five tasks with the guide alone, and what stopped them was mended.
+
+**Tests:** the check of the guide's words; a browser flow; a trial with someone who does not know Recordant.
 
 ---
 ## 8. Work items, Stages 9–16 (the rest of the product)
@@ -2815,6 +2835,7 @@ A gate is passed only when every item is checked with evidence. The owner signs 
 - [ ] Pilot report written (W8.6).
 - [ ] NPC registration and DPO (CT-01); addendum, sub-processor list and incident procedure (CT-06).
 - [ ] Lawyer review of the claims list, or open items recorded as accepted risks (CT-07).
+- [ ] The guide for the people who use Recordant is in the app, and a lawyer has read what touches the law (W8.8).
 - [ ] Final brand cleared: trademark and domain (CT-11, D-132).
 - [ ] First client meets D-127; free-pilot terms in writing (CT-12, D-126).
 - [ ] **Quality:** external security review done and a full ZAP scan run, with no open critical or high findings (Q6); every Gate A quality check still green on the release.
