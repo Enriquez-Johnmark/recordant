@@ -1876,7 +1876,7 @@ Goal: everything needed before a client outside our company stores records with 
 
 #### W8.8 — Guide for the people who use Recordant
 
-**Status:** In progress, before its stage ([issue 90](https://github.com/Enriquez-Johnmark/recordant/issues/90)): people read it at `/guide`; the first steps, the daily work, and approval, dates and reports are written · **Features:** F8.9 · **Decisions:** D-029, D-260 · **Depends on:** W2.13, W3.7
+**Status:** In progress, before its stage ([issue 90](https://github.com/Enriquez-Johnmark/recordant/issues/90)): people read it at `/guide`; the first steps, the daily work, approval, dates and reports, and people outside your company are written · **Features:** F8.9 · **Decisions:** D-029, D-260 · **Depends on:** W2.13, W3.7
 
 **Objective:** Someone who never saw Recordant can do each everyday task alone, with one short page for each task.
 

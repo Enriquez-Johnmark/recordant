@@ -16,7 +16,7 @@ Emphasis is _in italics_, so that bold stays for the words of the screens.
 
 ## The pages
 
-`PARTS` in [src/guide.rs](../../src/guide.rs) has them in the order they are read; a new page goes there. [First steps](first-steps/), [daily work](daily-work/) and [approval, dates and reports](approval-and-dates/) are written. Still to come: sharing with people outside, the admin's records pages, and short answers.
+`PARTS` in [src/guide.rs](../../src/guide.rs) has them in the order they are read; a new page goes there. [First steps](first-steps/), [daily work](daily-work/), [approval, dates and reports](approval-and-dates/) and [people outside your company](people-outside/) are written. Still to come: the admin's records pages, and short answers.
 
 ## What a page can hold
 

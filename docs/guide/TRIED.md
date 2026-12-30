@@ -7,6 +7,7 @@ Every page was done once in the running app, in Chrome on Linux, with a made-up 
 | First steps, all eleven | 2026-12-31 (Manila) | `f7fc1f6` |
 | Daily work, all seven | 2026-12-31 (Manila) | `f7fc1f6` |
 | Approval, dates and reports, all nine | 2026-12-31 (Manila) | `f7fc1f6` |
+| People outside your company, all eight | 2026-12-31 (Manila) | `f7fc1f6` |
 
 What was not the real thing:
 
@@ -16,3 +17,4 @@ What was not the real thing:
 - **Emails** were read in the log of our mail worker, not in a mailbox.
 - **The reminders** of the morning were sent by hand, with the command our server runs every day.
 - **The separator sheets** were in a made-up scan of ours (`tests/files/splitting/batch.pdf`); nobody printed one for this.
+- **The client’s invitation** was opened by its address with a token we put in the database, because we keep only a hash of the real one; the people outside were other windows of the same Chrome.

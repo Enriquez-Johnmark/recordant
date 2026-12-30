@@ -79,6 +79,20 @@ pub const PARTS: &[Part] = &[
             "reports",
         ]
     ),
+    part!(
+        "people-outside",
+        "People outside your company",
+        [
+            "turn-on-sharing",
+            "share-a-document",
+            "get-files-by-link",
+            "ask-for-a-document",
+            "invite-a-client",
+            "open-a-folder-to-a-client",
+            "if-you-got-a-link",
+            "use-a-client-portal",
+        ]
+    ),
 ];
 
 impl Page {
