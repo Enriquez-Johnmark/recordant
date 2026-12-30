@@ -482,7 +482,8 @@ async fn the_page_lists_what_the_person_may_restore(app: Application) -> laravel
             .as_array()
             .expect("items")
             .iter()
-            .all(|item| item["can_delete"] == true)
+            // None of them came out of a scan that would go too (W14.4).
+            .all(|item| item["can_delete"] == true && item["scan_goes"] == false)
     );
 
     // Jose manages Payroll and contributes on Contracts; he deletes nothing.

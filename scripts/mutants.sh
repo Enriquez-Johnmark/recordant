@@ -50,7 +50,7 @@ fixity        | fixity
 jobs/check_files | fixity
 reading       | reading reading_queue
 jobs/read_version | reading reading_queue
-search        | search search_page suggestions trash_search personal_data properties
+search        | search search_page suggestions trash_search personal_data fact_search properties
 search/postgres | search search_page suggestions trash_search personal_data
 search/snippets | search properties
 search/watch  | search_counts
