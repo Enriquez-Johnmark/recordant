@@ -1,6 +1,6 @@
 // What is said when Recordant gives no answer of its own: without a
-// connection, and when something in front of it answers instead. Needs only
-// the web server.
+// connection, and when something in front of it answers instead; and after too
+// many tries in a row. Needs only the web server.
 //
 //   node tests/browser/no-answer-flow.cjs [folder for pictures]
 const { launch } = require('./support/browser.cjs');
@@ -45,6 +45,23 @@ const check = (fine, what) => { if (!fine) throw new Error(`failed: ${what}`); c
     await signIn();
     await p.getByText('These credentials do not match our records.').waitFor();
     console.log(`ok: ${size}: with the connection back it answers as before`);
+
+    // Five quick wrong passwords: what happened, how long to wait and the way
+    // on, for an address nobody has.
+    await email.fill(`nobody-${size}@example.test`);
+    const tooMany = p.getByRole('heading', { name: 'Too many tries in a row' });
+    for (let tries = 0; tries < 6 && !(await tooMany.isVisible()); tries += 1) {
+      // Emptied after each try: what is typed before that is lost.
+      await p.waitForFunction(() => document.querySelector('input[type="password"]')?.value === '');
+      const answered = p.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/login'));
+      await signIn();
+      if ((await answered).status() === 429) await tooMany.waitFor();
+    }
+    await p.getByText('Wait at least a minute, then try again.').waitFor();
+    await picture(`too-many-attempts-${size}`);
+    await p.getByRole('link', { name: 'Forgot your password?' }).click();
+    await p.waitForURL('**/forgot-password');
+    console.log(`ok: ${size}: too many attempts say how long to wait, and lead to a new password`);
     await context.close();
   }
   await b.close();

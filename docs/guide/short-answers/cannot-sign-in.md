@@ -6,9 +6,9 @@ The email address or the password is wrong. The page does not say which. Use the
 
 If you do not remember the password, choose **Forgot your password?**. See [Sign in](../first-steps/sign-in.md).
 
-## "Too Many Requests"
+## "Too many tries in a row"
 
-You tried too often in a short time. Wait a minute, open the page again, and type slowly.
+You tried too often in a short time. Wait a minute, open the page again, and type slowly. If you do not remember the password, choose **Forgot your password?**.
 
 ## "Too many failed attempts"
 
