@@ -107,6 +107,11 @@ created=$(as_app -At \
   -c "SELECT console_create_company('01KC0000000000000000000BRV', 'Bravo', NULL, NULL, 'bravo')" \
   -c "SELECT count(*) FROM console_companies()")
 [[ "$created" == $'t\nt\n2' ]] || { echo "The console did not create both companies as the app's login (got: $created)" >&2; exit 1; }
+# And one's record is corrected the same way (D-264), here to what it was.
+corrected=$(as_app -At \
+  -c "SELECT console_correct_company('01KC0000000000000000000ACM', 'Acme', 'Acme Inc.', '123456789000', 'acme')" \
+  -c "SELECT console_correct_company('01KC0000000000000000000ACM', 'Bravo', NULL, NULL, 'bravo')")
+[[ "$corrected" == $'corrected\ntaken' ]] || { echo "The console did not correct a company as the app's login (got: $corrected)" >&2; exit 1; }
 
 # The rest of the test data, written by the administrator.
 admin_check_db <<'SQL'
@@ -144,8 +149,8 @@ BEGIN
     END IF;
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
                WHERE p.proname LIKE 'console\_%' AND r.rolname <> 'recordant_console')
-       OR (SELECT count(*) FROM pg_proc WHERE proname LIKE 'console\_%') <> 12 THEN
-        RAISE EXCEPTION 'the eleven console functions are not all owned by recordant_console';
+       OR (SELECT count(*) FROM pg_proc WHERE proname LIKE 'console\_%') <> 13 THEN
+        RAISE EXCEPTION 'the thirteen console functions are not all there and owned by recordant_console';
     END IF;
     IF (SELECT count(*) FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
         WHERE p.proname IN ('blank_payloads', 'purge_trashed_document', 'purge_trashed_version', 'delete_this_company')
