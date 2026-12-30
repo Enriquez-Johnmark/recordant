@@ -1750,8 +1750,8 @@ pub(crate) async fn share_links_naming(
         "WITH w AS MATERIALIZED (
              SELECT k.company_id, k.version_id, k.for_whom FROM share_links k
              WHERE k.for_whom IS NOT NULL
-               AND EXISTS (SELECT 1 FROM jsonb_array_elements_text({naming}::jsonb) AS n (word)
-                           WHERE k.words @@ n.word::tsquery)
+               AND k.words @@ (SELECT string_agg('(' || n.word || ')', ' | ')::tsquery
+                               FROM jsonb_array_elements_text({naming}::jsonb) AS n (word))
          )
          SELECT d.id AS document, d.title, w.for_whom FROM w
          JOIN versions v ON v.company_id = w.company_id AND v.id = w.version_id
@@ -2194,13 +2194,15 @@ pub(crate) async fn comments_naming(
              WHERE EXISTS (SELECT 1 FROM jsonb_array_elements_text({naming}::jsonb) AS n (word)
                            WHERE u.words @@ n.word::tsquery)
          ), looked_for AS MATERIALIZED (
-             SELECT n.word::tsquery AS words FROM jsonb_array_elements_text({naming}::jsonb) AS n (word)
+             -- All of them as one, for a company has far more comments than names are looked for.
+             SELECT string_agg('(' || n.word || ')', ' | ')::tsquery AS words
+             FROM jsonb_array_elements_text({naming}::jsonb) AS n (word)
          ), found AS MATERIALIZED (
              -- Before the Documents, which there are far more of than are looked for.
              SELECT c.id, c.document_id, c.author_id, c.body, c.created_at FROM comments c
              WHERE c.deleted_at IS NULL
                AND (c.author_id IN (SELECT id FROM named)
-                    OR EXISTS (SELECT 1 FROM looked_for l WHERE c.words @@ l.words))
+                    OR c.words @@ (SELECT words FROM looked_for))
          )
          SELECT c.id, d.id AS document, d.title, u.name AS by, c.body AS says,
                 to_char(c.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS at

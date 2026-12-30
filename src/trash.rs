@@ -259,6 +259,8 @@ pub(crate) async fn listed(
         .into_iter()
         .map(|folder| (folder.id, (folder.path, folder.level)))
         .collect();
+    // Nothing was found, so there is nothing to read.
+    let nothing = only.is_some_and(HashSet::is_empty);
     let mut rows = db::query!(
             tx,
             // What is in Trash first, then who may see it: the other way round
@@ -287,6 +289,7 @@ pub(crate) async fn listed(
                         OR (a.level_rank = 2 AND s.state = 'draft' AND v.created_by = {user}))
              ) t
              LEFT JOIN users u ON u.id = t.trashed_by
+             WHERE NOT {nothing}
              ORDER BY t.trashed_at DESC, t.id DESC"
         )
         .select_as::<TrashedRow>()
