@@ -323,6 +323,11 @@ pub enum Event {
         staff: i64,
         company: Ulid,
     },
+    /// The company's name, registered name or TIN, corrected (D-264).
+    CompanyCorrected {
+        staff: i64,
+        company: Ulid,
+    },
     FirstAdminInvited {
         staff: i64,
         company: Ulid,
@@ -545,6 +550,9 @@ impl Event {
             }
             Self::ContractContinued { staff, company } => {
                 Row::new("console.contract_continued", Some(staff)).company(Some(company))
+            }
+            Self::CompanyCorrected { staff, company } => {
+                Row::new("console.company_corrected", Some(staff)).company(Some(company))
             }
             Self::CompanyCreated { staff, company } => {
                 Row::new("console.company_created", Some(staff)).company(Some(company))

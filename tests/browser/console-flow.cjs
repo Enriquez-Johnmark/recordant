@@ -134,6 +134,21 @@ const companies = [
   await p.getByRole('dialog').waitFor({ state: 'detached' });
   check(await p.getByText(/3 active, 1 suspended/).isVisible(), 'the right password sends the suspend again, and it is done');
 
+  // A company's record is corrected in place, with a reason (D-264).
+  await p.getByRole('button', { name: 'Correct the record of Dela Cruz Trading' }).click();
+  const record = p.getByRole('form', { name: 'Correct the record of Dela Cruz Trading' });
+  await record.waitFor();
+  check(await p.evaluate(() => document.activeElement?.id.startsWith('correct-name-')), 'the form opens with focus in the name');
+  await record.getByRole('button', { name: 'Save the correction' }).click();
+  await p.waitForFunction(() => document.querySelector('[id^="correct-reason-"][aria-invalid]'));
+  await record.getByLabel('Registered name').fill('Dela Cruz Trading and Services Inc.');
+  await record.getByLabel('Who asked, and why').fill('Jose Reyes, after its new registration');
+  await shot('05d-correct');
+  await record.getByRole('button', { name: 'Save the correction' }).click();
+  await p.getByText('The company’s record is corrected.', { exact: false }).waitFor();
+  check(await p.getByText('Dela Cruz Trading and Services Inc.').isVisible(), 'the row says what was typed');
+  check(await p.waitForFunction(() => document.activeElement?.hasAttribute('data-correct')).then(() => true), 'and the keyboard is back on its button');
+
   // Keyboard: from the top, the sidebar's current section comes first.
   await p.goto(`${base}/console`); await p.getByRole('link', { name: 'Companies' }).waitFor(); await p.keyboard.press('Tab');
   const first = await p.evaluate(() => `${document.activeElement?.textContent?.trim()} ${document.activeElement?.getAttribute('aria-current')}`);

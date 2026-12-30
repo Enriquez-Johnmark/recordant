@@ -838,6 +838,13 @@ pub enum Event<'a> {
         asked_by: i64,
         reason: &'a str,
     },
+    /// We corrected the company's own record: what it was and is, of what
+    /// changed, and why (D-264).
+    CompanyCorrected {
+        old: &'a Value,
+        new: &'a Value,
+        reason: &'a str,
+    },
     /// An admin asked for an export of every record of the company (W9.6).
     CompanyExportAsked,
     /// Someone of our staff asked to be let in (W9.1, D-234).
@@ -2256,6 +2263,12 @@ impl Event<'_> {
                 "company",
                 None,
                 json!({ "old": old, "user_id": asked_by, "reason": reason }),
+            ),
+            Self::CompanyCorrected { old, new, reason } => (
+                "company.corrected",
+                "company",
+                None,
+                json!({ "old": old, "new": new, "reason": reason }),
             ),
             Self::CompanyExported { asked_by, reason } => (
                 "company.exported",

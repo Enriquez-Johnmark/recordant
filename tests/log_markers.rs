@@ -506,6 +506,11 @@ async fn no_log_row_holds_a_title_filename_detail_or_name(
             member: rosa.id,
             role: NAME,
         },
+        Event::CompanyCorrected {
+            old: &json!({ "name": NAME }),
+            new: &json!({ "legal_name": NAME }),
+            reason: REASON,
+        },
         Event::PasswordsAllowed {
             old: &Required {
                 provider: Provider::Google,

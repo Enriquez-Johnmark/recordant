@@ -7,10 +7,12 @@
 use laravel::db;
 use laravel::str::Ulid;
 use laravel::validation::invalid;
+use serde_json::{Value, json};
 
 use crate::abilities::{self, Ability};
 use crate::activity::{self, Event};
 use crate::reentry::Reentered;
+use crate::tenancy;
 
 /// The idle times to choose from, in minutes; the last is the standard one.
 pub const IDLE_CHOICES: [i16; 4] = [15, 30, 45, 60];
@@ -62,6 +64,96 @@ pub async fn of(company: Ulid) -> laravel::Result<Settings> {
         }
     })
     .await
+}
+
+/// A company's own record: what our staff keep of it, and correct.
+#[derive(Debug, db::FromRow)]
+pub struct Record {
+    pub name: String,
+    pub legal_name: Option<String>,
+    pub tin: Option<String>,
+}
+
+/// What became of a correction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Correction {
+    Done,
+    /// It says already what was typed.
+    Nothing,
+    /// Another company has a name like it.
+    Taken,
+}
+
+/// Correct `company`'s own record, for our staff (D-264). Its log says what
+/// changed and why, as done by Recordant: who of us it was is in ours.
+///
+/// # Errors
+///
+/// 404 when there is no such company, or its records are deleted; or the
+/// database's error.
+pub async fn correct(
+    _reentered: &Reentered,
+    company: Ulid,
+    to: &Record,
+    slug: &str,
+    reason: &str,
+) -> laravel::Result<Correction> {
+    tenancy::within(company, async |tx| {
+        let was = db::query!(
+            tx,
+            "SELECT name, legal_name, tin FROM companies WHERE id = {company} FOR NO KEY UPDATE"
+        )
+        .select_as::<Record>()
+        .await?
+        .pop();
+        let Some(was) = was else {
+            laravel::abort!(404);
+        };
+        let (old, new) = changed(&was, to);
+        if new.as_object().is_none_or(serde_json::Map::is_empty) {
+            return Ok(Correction::Nothing);
+        }
+        let (name, legal_name, tin) = (&to.name, &to.legal_name, &to.tin);
+        let done: Option<String> = db::query!(
+            tx,
+            "SELECT console_correct_company({company}, {name}, {legal_name}, {tin}, {slug})"
+        )
+        .scalar()
+        .await?;
+        match done.as_deref() {
+            Some("corrected") => {}
+            Some("taken") => return Ok(Correction::Taken),
+            _ => laravel::abort!(404),
+        }
+        let event = Event::CompanyCorrected {
+            old: &old,
+            new: &new,
+            reason,
+        };
+        activity::record(tx, company, None, &event).await?;
+        Ok(Correction::Done)
+    })
+    .await
+}
+
+/// What differs, as it was and as it is.
+fn changed(was: &Record, is: &Record) -> (Value, Value) {
+    let (mut old, mut new) = (serde_json::Map::new(), serde_json::Map::new());
+    for (field, before, after) in [
+        ("name", Some(&was.name), Some(&is.name)),
+        (
+            "legal_name",
+            was.legal_name.as_ref(),
+            is.legal_name.as_ref(),
+        ),
+        ("tin", was.tin.as_ref(), is.tin.as_ref()),
+    ] {
+        if before != after {
+            old.insert(field.to_owned(), json!(before));
+            new.insert(field.to_owned(), json!(after));
+        }
+    }
+    (Value::Object(old), Value::Object(new))
 }
 
 /// Set how many minutes the people of `company` may be idle. It holds from

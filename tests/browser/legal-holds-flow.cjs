@@ -123,7 +123,7 @@ const letter = '01KC00000000000000000DCH03';
   await phone(demo); await noScroll(demo, 'Trash'); await shot(demo, '08-trash-phone'); await wide(demo);
   const jose = await signIn('jose@acme.test');
   await jose.goto(`${base}/trash`);
-  await jose.getByText('Mayor’s permit 2025').first().waitFor();
+  await jose.getByRole('table').getByText('Mayor’s permit 2025').waitFor();
   check(await jose.getByText(/hold/i).count() === 0, 'Jose is told of no hold in Trash');
   await jose.goto(`${base}/documents/${lease}`);
   await jose.getByRole('heading', { name: 'Lease contract, Unit 3B' }).waitFor();

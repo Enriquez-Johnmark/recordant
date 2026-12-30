@@ -1364,6 +1364,12 @@ async fn a_deleted_company_stays_closed(app: Application) -> laravel::Result<()>
             .await
             .assert_not_found();
     }
+    // Nor is the name on its row corrected any more (D-264).
+    app.post(format!("/console/companies/{a}/correct"))
+        .with_cookies_from(&staff)
+        .form([("name", "New"), ("legal_name", "New"), ("reason", "Why")])
+        .await
+        .assert_not_found();
     app.get("/console")
         .acting_as(&sam)
         .await

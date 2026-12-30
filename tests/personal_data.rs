@@ -36,6 +36,7 @@ const STAY: &[&str] = &[
     "activity.details_erased",
     "activity.exported",
     "company.ai_switched",
+    "company.corrected",
     "company.export_asked",
     "company.export_downloaded",
     "company.exported",

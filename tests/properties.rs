@@ -167,9 +167,9 @@ async fn take(company: Ulid, members: &[Member], step: &Step) -> laravel::Result
             folders::move_folder(&proof, company, who, held, folder, into).await
         }
         Change::Restrict(on) => folders::set_restricted(&proof, company, who, folder, *on).await,
-        Change::Confidential(on) => {
-            folders::set_confidential(&proof, company, who, folder, *on).await
-        }
+        Change::Confidential(on) => folders::set_confidential(&proof, company, who, folder, *on)
+            .await
+            .map(drop),
         Change::Grant { to, level } => {
             let to = to.index(members.len() * 2);
             let grantee = members.get(to).map_or_else(

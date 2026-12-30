@@ -108,6 +108,7 @@ export default function Companies({ companies }: { companies: Company[] }) {
     const [suspending, setSuspending] = useState<Company | null>(null);
     const [ending, setEnding] = useState<Company | null>(null);
     const [inviting, setInviting] = useState<string | null>(null);
+    const [correcting, setCorrecting] = useState<string | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
 
     useEffect(() => {
@@ -157,6 +158,12 @@ export default function Companies({ companies }: { companies: Company[] }) {
         };
         if (action === 'resend') router.post(`${url}/resend`, {}, options);
         else router.delete(url, options);
+    }
+
+    /** The keyboard goes back to the button that opened it. */
+    function closeCorrection(id: string) {
+        setCorrecting(null);
+        document.querySelector<HTMLElement>(`[data-correct="${id}"]`)?.focus();
     }
 
     function sortBy(key: SortKey) {
@@ -255,7 +262,7 @@ export default function Companies({ companies }: { companies: Company[] }) {
                                     return (
                                         <th key={column.label} scope="col"
                                             aria-sort={active ? sort.direction : undefined}
-                                            className={cn('h-10 px-4 font-medium text-muted-foreground', column.numeric && 'text-right', column.className)}>
+                                            className={cn('h-10 px-3 font-medium text-muted-foreground', column.numeric && 'text-right', column.className)}>
                                             {column.key === null ? column.label : (
                                                 <button type="button" onClick={() => column.key && sortBy(column.key)}
                                                     className={cn('-mx-1.5 inline-flex items-center gap-1 rounded px-1.5 py-1 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring',
@@ -267,34 +274,41 @@ export default function Companies({ companies }: { companies: Company[] }) {
                                         </th>
                                     );
                                 })}
-                                <th scope="col" className="h-10 px-4"><span className="sr-only">Actions</span></th>
+                                <th scope="col" className="h-10 px-3"><span className="sr-only">Actions</span></th>
                             </tr>
                         </thead>
                         <tbody>
                             {sorted.map((company) => (
                                 <Fragment key={company.id}>
-                                <tr className={cn('transition-colors hover:bg-muted/50', inviting !== company.id && 'border-b last:border-0')}>
-                                    <td className="min-w-52 px-4 py-3">
+                                <tr className={cn('transition-colors hover:bg-muted/50', inviting !== company.id && correcting !== company.id && 'border-b last:border-0')}>
+                                    <td className="min-w-52 px-3 py-3">
                                         <div className="font-medium">{company.name}</div>
                                         {company.legal_name && company.legal_name !== company.name && (
                                             <div className="mt-0.5 text-xs text-muted-foreground">{company.legal_name}</div>
                                         )}
+                                        {!company.deleted_at && (
+                                            <Button variant="link" className="h-auto min-h-6 p-0 text-xs" data-correct={company.id}
+                                                onClick={() => { setInviting(null); setCorrecting(correcting === company.id ? null : company.id); }}
+                                                aria-expanded={correcting === company.id} aria-controls={correcting === company.id ? `correct-${company.id}` : undefined}>
+                                                Correct<span className="sr-only"> the record of {company.name}</span>
+                                            </Button>
+                                        )}
                                         {company.admin_invited_until && <AdminInvited until={company.admin_invited_until} expired={company.admin_invitation_expired} />}
                                     </td>
-                                    <td className="px-4 py-3 font-mono text-[13px] whitespace-nowrap">
+                                    <td className="px-3 py-3 font-mono text-[13px] whitespace-nowrap">
                                         {company.tin ? formatTin(company.tin) : <span className="font-sans text-muted-foreground">Not given</span>}
                                     </td>
-                                    <td className="px-4 py-3 text-right tabular-nums">{company.members}</td>
-                                    <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">{formatSize(company.stored_bytes)}</td>
-                                    <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
+                                    <td className="px-3 py-3 text-right tabular-nums">{company.members}</td>
+                                    <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums">{formatSize(company.stored_bytes)}</td>
+                                    <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums">
                                         {formatCount(company.pages_this_month)}
                                         <div className="mt-0.5 text-xs text-muted-foreground">this month, {formatCount(company.pages_last_month)} last</div>
                                     </td>
-                                    <td className="px-4 py-3">
+                                    <td className="px-3 py-3">
                                         <StatusLabel company={company} />
                                     </td>
-                                    <td className="hidden px-4 py-3 whitespace-nowrap tabular-nums md:table-cell">{formatDate(company.created_at)}</td>
-                                    <td className="px-4 py-3 text-right">
+                                    <td className="hidden px-3 py-3 whitespace-nowrap tabular-nums md:table-cell">{formatDate(company.created_at)}</td>
+                                    <td className="px-3 py-3 text-right">
                                         <div className="flex flex-wrap justify-end gap-2">
                                         {company.status === 'active' && company.members === 0 && !company.readable_until && (
                                             company.admin_invited_until ? (
@@ -307,7 +321,7 @@ export default function Companies({ companies }: { companies: Company[] }) {
                                                     </Button>
                                                 </>
                                             ) : inviting !== company.id && (
-                                                <Button variant="outline" size="sm" disabled={busy === company.id} onClick={() => setInviting(company.id)}
+                                                <Button variant="outline" size="sm" disabled={busy === company.id} onClick={() => { setCorrecting(null); setInviting(company.id); }}
                                                     aria-expanded={false} aria-controls={`invite-${company.id}`}>
                                                     Invite first admin<span className="sr-only"> of {company.name}</span>
                                                 </Button>
@@ -337,8 +351,15 @@ export default function Companies({ companies }: { companies: Company[] }) {
                                 </tr>
                                 {inviting === company.id && (
                                     <tr className="border-b last:border-0">
-                                        <td colSpan={columns.length + 1} className="px-4 pt-1 pb-4">
+                                        <td colSpan={columns.length + 1} className="px-3 pt-1 pb-4">
                                             <InviteAdmin company={company} onClose={() => setInviting(null)} onReentry={reentry.askIfNeeded} />
+                                        </td>
+                                    </tr>
+                                )}
+                                {correcting === company.id && (
+                                    <tr className="border-b last:border-0">
+                                        <td colSpan={columns.length + 1} className="px-3 pt-1 pb-4">
+                                            <CorrectRecord company={company} onClose={() => closeCorrection(company.id)} onReentry={reentry.askIfNeeded} />
                                         </td>
                                     </tr>
                                 )}
@@ -449,6 +470,56 @@ function InviteAdmin({ company, onClose, onReentry }: {
                 <Button type="submit" disabled={form.processing}>
                     <Send aria-hidden /> {form.processing ? 'Sending…' : 'Send invitation'}
                 </Button>
+                <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+            </div>
+        </form>
+    );
+}
+
+/** Its name, registered name and TIN, in place under its row (D-264). */
+function CorrectRecord({ company, onClose, onReentry }: {
+    company: Company;
+    onClose: () => void;
+    onReentry: (errors: Record<string, string>, again: () => void) => boolean;
+}) {
+    const form = useForm({ name: company.name, legal_name: company.legal_name ?? '', tin: company.tin ? formatTin(company.tin) : '', reason: '' });
+    const first = useRef<HTMLInputElement>(null);
+    useEffect(() => first.current?.focus(), []);
+
+    function save() {
+        form.post(`/console/companies/${company.id}/correct`, {
+            preserveScroll: true,
+            onSuccess: onClose,
+            onError: (errors) => onReentry(errors, save),
+        });
+    }
+
+    const fields = [
+        { name: 'name', label: 'Name', hint: 'The name its people know it by.' },
+        { name: 'legal_name', label: 'Registered name', hint: 'As on its SEC or DTI registration.' },
+        { name: 'tin', label: 'TIN (optional)', hint: '9 digits, then the branch code.' },
+        { name: 'reason', label: 'Who asked, and why', hint: 'The company’s admins read this in their Activity log.' },
+    ] as const;
+
+    return (
+        <form id={`correct-${company.id}`} noValidate aria-label={`Correct the record of ${company.name}`}
+            onSubmit={(event) => { event.preventDefault(); save(); }}
+            className="grid gap-x-4 gap-y-4 rounded-md bg-muted/60 p-4 text-left sm:grid-cols-2">
+            {fields.map(({ name, label, hint }) => {
+                const id = `correct-${name}-${company.id}`;
+                const error = form.errors[name];
+                return (
+                    <div key={name} className="grid content-start gap-1.5">
+                        <Label htmlFor={id}>{label}</Label>
+                        <Input id={id} ref={name === 'name' ? first : undefined} autoComplete="off" value={form.data[name]}
+                            aria-invalid={error ? true : undefined} aria-describedby={error ? undefined : `${id}-hint`}
+                            onChange={(e) => form.setData(name, e.target.value)} />
+                        {error ? <FieldError message={error} /> : <p id={`${id}-hint`} className="text-xs text-muted-foreground">{hint}</p>}
+                    </div>
+                );
+            })}
+            <div className="flex gap-2 sm:col-span-2">
+                <Button type="submit" disabled={form.processing}>{form.processing ? 'Saving…' : 'Save the correction'}</Button>
                 <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
             </div>
         </form>

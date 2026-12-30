@@ -235,6 +235,7 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("company.mail_address_ended", Kind::Setup),
     ("company.sign_in_changed", Kind::Setup),
     ("company.passwords_allowed", Kind::Setup),
+    ("company.corrected", Kind::Setup),
     ("company.restored_from_backup", Kind::Setup),
     ("disposal.prepared", Kind::Documents),
     ("disposal.cancelled", Kind::Documents),
@@ -1262,6 +1263,10 @@ fn of_setup(entry: &Telling<'_>, names: &Names) -> Said {
                 )
             })
         }
+        "company.corrected" => Said::changing(
+            "corrected the company’s record",
+            changes(&values["old"], &values["new"], &Value::Null),
+        ),
         "company.passwords_allowed" => Said::did(format!(
             "let everyone sign in with a password again, as {} asked",
             names.person(&values["user_id"])
@@ -1662,6 +1667,7 @@ const VALUES: &[(&str, &str, As)] = &[
     ("kind", "Kind", As::ContactKind),
     ("client", "Client", As::Value),
     ("supplier", "Supplier", As::Value),
+    ("legal_name", "Legal name", As::Typed),
     ("tin", "TIN", As::Tin),
     ("address", "Address", As::Typed),
     ("email", "Email", As::Typed),

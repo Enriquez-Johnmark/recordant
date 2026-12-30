@@ -765,6 +765,7 @@ pub fn routes(route: &mut Router) {
                 route.post("/console/support/{access}/enter", support_access::enter);
                 route.post("/console/support/leave", support_access::leave);
                 route.post("/console/companies", console::create_company);
+                route.post("/console/companies/{company}/correct", console::correct);
                 route.post("/console/companies/{company}/suspend", console::suspend);
                 route.post(
                     "/console/companies/{company}/reactivate",

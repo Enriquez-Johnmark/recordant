@@ -12,10 +12,16 @@ use laravel::str::{self, Ulid};
 use laravel::validation::invalid;
 use serde::Serialize;
 
+use crate::company_settings::{self, Correction, Record};
 use crate::models::User;
 use crate::search::watch;
 use crate::security::{self, Event};
 use crate::{invitations, leaving, reading, reentry};
+
+const NOT_A_TIN: &str =
+    "Enter the TIN as 9 digits, then the 3- or 5-digit branch code, for example 123-456-789-000.";
+const NO_LETTER: &str = "Use at least one letter or digit in the name.";
+const NAME_TAKEN: &str = "A company with this name already exists.";
 
 /// One company as the console lists it: its own record, counts and sizes.
 #[derive(Serialize, db::FromRow)]
@@ -103,7 +109,7 @@ pub async fn create_company(
         None | Some(Some(None)) => None,
         Some(Some(Some(digits))) => Some(digits),
         Some(None) => invalid!(
-            tin => "Enter the TIN as 9 digits, then the 3- or 5-digit branch code, for example 123-456-789-000."
+            tin => NOT_A_TIN
         ),
     };
     // `required` has refused blank fields already.
@@ -111,7 +117,7 @@ pub async fn create_company(
     let legal_name = form.legal_name.trim();
     let slug = str::slug(name);
     if slug.is_empty() {
-        invalid!(name => "Use at least one letter or digit in the name.");
+        invalid!(name => NO_LETTER);
     }
 
     let id = str::ulid();
@@ -120,7 +126,7 @@ pub async fn create_company(
             .scalar()
             .await?;
     if created != Some(true) {
-        invalid!(name => "A company with this name already exists.");
+        invalid!(name => NAME_TAKEN);
     }
 
     // Each console action answers an error without its row (W1.10, D-148).
@@ -130,6 +136,61 @@ pub async fn create_company(
     })
     .await?;
     inertia::flash("status", format!("{name} was created."))?;
+    Ok(Redirect::to("/console"))
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct CompanyRecord {
+    #[validate(required, max_length(200))]
+    name: String,
+    #[validate(required, max_length(200))]
+    legal_name: String,
+    #[serde(default)]
+    #[validate(max_length(30))]
+    tin: Option<String>,
+    /// The company's admins read it.
+    #[validate(required, max_length(500))]
+    reason: String,
+}
+
+/// Correct a company's name, registered name or TIN (D-264): only we can, so
+/// that nobody of a company makes it look like another. It needs a password
+/// re-entry.
+pub async fn correct(
+    staff: Authenticated<User>,
+    session: Session,
+    Params(company): Params<Ulid>,
+    Valid(form): Valid<CompanyRecord>,
+) -> laravel::Result<Redirect> {
+    let to = Record {
+        name: form.name.trim().to_owned(),
+        legal_name: Some(form.legal_name.trim().to_owned()),
+        tin: match form.tin.as_deref().map(tin_digits) {
+            None | Some(Some(None)) => None,
+            Some(Some(digits)) => digits,
+            Some(None) => invalid!(tin => NOT_A_TIN),
+        },
+    };
+    let slug = str::slug(&to.name);
+    if slug.is_empty() {
+        invalid!(name => NO_LETTER);
+    }
+    let reentered = reentry::require(&session)?;
+    let reason = form.reason.trim();
+    let said = match company_settings::correct(&reentered, company, &to, &slug, reason).await? {
+        Correction::Taken => invalid!(name => NAME_TAKEN),
+        Correction::Nothing => "Nothing was changed: the record says that already.",
+        Correction::Done => {
+            security::record(Event::CompanyCorrected {
+                staff: staff.id,
+                company,
+            })
+            .await?;
+            "The company’s record is corrected. Its Activity log says what changed and why."
+        }
+    };
+    inertia::flash("status", said)?;
     Ok(Redirect::to("/console"))
 }
 

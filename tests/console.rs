@@ -143,6 +143,140 @@ async fn a_new_company_needs_valid_details(app: Application) -> laravel::Result<
     Ok(())
 }
 
+/// D-264: our staff correct a company's own record, with their password and a
+/// reason. Its log says what changed and why, as done by Recordant; ours says
+/// who of us it was.
+#[laravel::test]
+async fn staff_correct_a_companys_record(app: Application) -> laravel::Result<()> {
+    let pair = look_alike::create().await?;
+    let (a, b) = (pair.a.company, pair.b.company);
+    let sam = staff().await?;
+    let signed_in = fixtures::sign_in(&app, &sam, fixtures::PASSWORD).await?;
+    let send = |company: Ulid, name: &'static str, tin: &'static str, reason: &'static str| {
+        app.post(format!("/console/companies/{company}/correct"))
+            .form([
+                ("name", name),
+                ("legal_name", "Reyes Trading Corporation"),
+                ("tin", tin),
+                ("reason", reason),
+            ])
+    };
+    let logged = async || {
+        db::query!(
+            "SELECT l.company_id, l.actor_id, p.payload::text AS payload FROM activity_log l
+             JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
+             WHERE l.action = 'company.corrected' ORDER BY l.id"
+        )
+        .select()
+        .await
+    };
+    let before = tin_and_names(b).await?;
+
+    // Without the password typed a moment ago, nothing happens.
+    send(a, "Reyes Trading", "123-456-789", "A slip")
+        .acting_as(&sam)
+        .await
+        .assert_invalid(&["reentry"]);
+    // Nor without a reason, with a TIN that is none, or the other's name.
+    for (name, tin, reason, field) in [
+        ("Reyes Trading", "", " ", "reason"),
+        ("Reyes Trading", "12", "A slip", "tin"),
+        ("…", "", "A slip", "name"),
+    ] {
+        send(a, name, tin, reason)
+            .with_cookies_from(&signed_in)
+            .await
+            .assert_invalid(&[field]);
+    }
+    db::query!("UPDATE companies SET slug = 'luzon-freight' WHERE id = {b}")
+        .update()
+        .await?;
+    send(a, "Luzon Freight", "", "A slip")
+        .with_cookies_from(&signed_in)
+        .await
+        .assert_invalid(&["name"]);
+    assert!(logged().await?.is_empty());
+
+    let done = send(
+        a,
+        " Reyes Trading ",
+        "123-456-789",
+        "As on its registration",
+    )
+    .with_cookies_from(&signed_in)
+    .await;
+    console_after(&app, &sam, &done)
+        .await
+        .assert_inertia()
+        .flash(
+            "status",
+            "The company’s record is corrected. Its Activity log says what changed and why.",
+        );
+    let now = tin_and_names(a).await?;
+    assert_eq!(
+        now,
+        json!({ "name": "Reyes Trading", "legal_name": "Reyes Trading Corporation",
+                "tin": "123456789", "slug": "reyes-trading" })
+    );
+    let entries = logged().await?;
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].try_get::<Ulid>("company_id")?, a);
+    assert_eq!(entries[0].try_get::<Option<i64>>("actor_id")?, None);
+    let payload: serde_json::Value =
+        serde_json::from_str(&entries[0].try_get::<String>("payload")?)?;
+    assert_eq!(payload["old"]["name"], pair.a.name);
+    assert_eq!(payload["new"]["tin"], "123456789");
+    assert_eq!(payload["reason"], "As on its registration");
+    let ours: Option<i64> = db::query!(
+        "SELECT actor_id FROM security_log WHERE event = 'console.company_corrected' AND company_id = {a}"
+    )
+    .scalar()
+    .await?;
+    assert_eq!(ours, Some(sam.id));
+
+    // Only what differs is in the entry, and nothing is none.
+    let again = send(a, "Reyes Trading", "123-456-789", "Again")
+        .with_cookies_from(&signed_in)
+        .await;
+    console_after(&app, &sam, &again)
+        .await
+        .assert_inertia()
+        .flash(
+            "status",
+            "Nothing was changed: the record says that already.",
+        );
+    send(a, "Reyes Trading", "", "It has none")
+        .with_cookies_from(&signed_in)
+        .await
+        .assert_redirect_to("/console");
+    let entries = logged().await?;
+    assert_eq!(entries.len(), 2);
+    let payload: serde_json::Value =
+        serde_json::from_str(&entries[1].try_get::<String>("payload")?)?;
+    assert_eq!(payload["old"], json!({ "tin": "123456789" }));
+    assert_eq!(payload["new"], json!({ "tin": null }));
+
+    // No other company changed, and there is none to correct elsewhere.
+    let mut after = tin_and_names(b).await?;
+    after["slug"] = before["slug"].clone();
+    assert_eq!(after, before);
+    send(laravel::str::ulid(), "Nobody", "", "A slip")
+        .with_cookies_from(&signed_in)
+        .await
+        .assert_not_found();
+    Ok(())
+}
+
+async fn tin_and_names(company: Ulid) -> laravel::Result<serde_json::Value> {
+    let row: Option<String> = db::query!(
+        "SELECT json_build_object('name', name, 'legal_name', legal_name, 'tin', tin, 'slug', slug)::text
+         FROM companies WHERE id = {company}"
+    )
+    .scalar()
+    .await?;
+    Ok(serde_json::from_str(&row.expect("the company"))?)
+}
+
 #[laravel::test]
 async fn staff_suspend_and_reactivate_a_company(app: Application) -> laravel::Result<()> {
     let pair = look_alike::create().await?;
@@ -290,7 +424,7 @@ async fn no_console_route_shows_document_content(app: Application) -> laravel::R
             (methods.join("|"), route.uri.clone())
         })
         .collect();
-    assert_eq!(routes.len(), 24, "console routes changed: {routes:?}");
+    assert_eq!(routes.len(), 25, "console routes changed: {routes:?}");
 
     for (method, uri) in &routes {
         let response = match (method.as_str(), uri.as_str()) {
@@ -368,6 +502,19 @@ async fn no_console_route_shows_document_content(app: Application) -> laravel::R
                         ("legal_name", "Bravo Builders Inc."),
                     ])
                     .await
+            }
+            ("POST", "/console/companies/{company}/correct") => {
+                let corrected = app
+                    .post(uri.replace("{company}", &carmen.to_string()))
+                    .with_cookies_from(&signed_in)
+                    .form([
+                        ("name", "Carmen Foods"),
+                        ("legal_name", "Carmen Foods Inc."),
+                        ("reason", "Its registration"),
+                    ])
+                    .await;
+                corrected.assert_redirect_to("/console");
+                corrected
             }
             (
                 "POST",

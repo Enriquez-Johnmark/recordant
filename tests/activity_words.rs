@@ -956,6 +956,11 @@ fn who_can_open_a_folder_is_said_by_name() {
         ),
         // Our export of all their records (W7.3, D-181).
         (
+            "company.corrected",
+            json!({ "old": { "legal_name": "Acme" }, "new": { "legal_name": "Acme Inc." }, "reason": "A slip" }),
+            "corrected the company’s record",
+        ),
+        (
             "company.passwords_allowed",
             json!({ "old": { "provider": "google", "organisation": "a.test" }, "user_id": 1, "reason": "Moved" }),
             "let everyone sign in with a password again, as Jose asked",

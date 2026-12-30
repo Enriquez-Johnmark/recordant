@@ -661,6 +661,7 @@ W2.1, the core model, depends only on W1.2 and is on the critical path to Gate A
 - [x] Our staff create a company and its first admin invitation. The company comes with its three preset roles (`tests/console.rs`); the invitation came with W1.4 (`staff_invite_the_first_admin_of_a_new_company`).
 - [x] A suspended company's users cannot sign in; their data is untouched (`tests/suspension.rs`, `tests/companies.rs`).
 - [x] A test walks every console route and finds no document content in any response (`no_console_route_shows_document_content`; the route sweep answers 404 to anyone who is not staff).
+- [x] Our staff correct a company's name, registered name and TIN, with their password and a reason, and its Activity log says so (D-264; `staff_correct_a_companys_record`).
 - [x] Every console action is in the Security log (W1.10): creating, suspending and reactivating a company, inviting its first admin, re-sending and cancelling that invitation, and `staff:create` (`tests/console_log.rs`).
 - [x] Company creation works when the schema is owned by an ordinary role (managed PostgreSQL check). Companies are created by `console_create_company()`, owned by the `recordant_console` role, which reads no document content. Tests: `scripts/check-managed-postgres.sh`, `the_console_role_cannot_read_document_content`.
 

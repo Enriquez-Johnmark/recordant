@@ -2145,6 +2145,12 @@ const ROUTES: &[(&str, &str, Sweep, Option<Ability>)] = &[
     ("POST", "/console/companies", Sweep::StaffOnly, None),
     (
         "POST",
+        "/console/companies/{company}/correct",
+        Sweep::StaffOnly,
+        None,
+    ),
+    (
+        "POST",
         "/console/companies/{company}/suspend",
         Sweep::StaffOnly,
         None,
@@ -2938,9 +2944,18 @@ async fn call_as(
         ("POST", "/portal/{company}/uploads/{upload}/parts") => {
             post_json(app, person, session, uri, json!({ "parts": [1] })).await
         }
+        ("POST", "/console/companies/{company}/correct") => {
+            let form = [
+                ("name", "Taken"),
+                ("legal_name", "Taken"),
+                ("reason", "None"),
+            ];
+            post_form(app, person, session, uri, &form).await
+        }
         (
             "POST",
             "/console/companies/{company}/suspend"
+            | "/uploads/{upload}/put-away"
             | "/console/companies/{company}/reactivate"
             | "/console/companies/{company}/end-contract"
             | "/console/companies/{company}/continue-contract"
