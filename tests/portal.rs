@@ -14,6 +14,7 @@ use app::requests;
 use app::tenancy;
 use app::testing::fixtures;
 use laravel::db;
+use laravel::hash::Password;
 use laravel::mail;
 use laravel::queue;
 use laravel::str::Ulid;
@@ -1097,6 +1098,93 @@ async fn a_restore_lets_nobody_outside_back_in(_app: Application) -> laravel::Re
             .await?;
     assert_eq!(open, Some(0));
     assert_eq!(portal::end_all(a, backup).await?, 0, "twice");
+    // Said once, for the one it was.
+    let said: Vec<String> = db::query!(
+        "SELECT p.payload->>'people' AS people FROM activity_log l
+         JOIN activity_payloads p ON p.company_id = l.company_id AND p.entry_id = l.id
+         WHERE l.company_id = {a} AND l.action = 'portal.all_ended'"
+    )
+    .select()
+    .await?
+    .iter()
+    .map(|row| row.try_get("people"))
+    .collect::<Result<_, _>>()?;
+    assert_eq!(said, ["1"]);
+    Ok(())
+}
+
+/// An invitation that is sent again while someone accepts it makes no
+/// account, and anything else that goes wrong is no used link.
+#[laravel::test]
+async fn an_invitation_that_changes_meanwhile_makes_no_account(
+    app: Application,
+) -> laravel::Result<()> {
+    let office = office().await?;
+    let mail = mail::fake();
+    let nina = json!({ "name": "Nina Uy", "email": "nina@client.test" });
+    post(&app, &office, &office.pair.both, LIST, nina).await;
+    let path = link(&mail);
+    let token = path.rsplit('/').next().expect("its token");
+    let password = Password::from(PASSWORD);
+
+    // The database takes no such name.
+    let refused = portal::accept_as_new_person(token, "Nina\0Uy", &password).await;
+    assert!(refused.is_err(), "{refused:?}");
+
+    // Sent again between the moment it is read and the moment it is used.
+    db::transaction(async |tx| {
+        tx.query(
+            "CREATE FUNCTION sent_again() RETURNS trigger LANGUAGE plpgsql AS $$
+             BEGIN
+                 UPDATE outside_people SET token_hash = repeat('a', 64);
+                 RETURN NEW;
+             END $$;
+             CREATE TRIGGER sent_again AFTER INSERT ON users FOR EACH ROW EXECUTE FUNCTION sent_again()",
+        )
+        .unprepared()
+        .await
+    })
+    .await?;
+    let accepted = portal::accept_as_new_person(token, "Nina Uy", &password).await;
+    assert_eq!(accepted?, None);
+    assert!(User::with_email("nina@client.test").await?.is_none());
+    Ok(())
+}
+
+/// Whoever has not come in yet gets the invitation alone, and nobody gets an
+/// email about a Folder that was open to them already.
+#[laravel::test]
+async fn a_folder_is_told_of_once_and_to_who_came_in(app: Application) -> laravel::Result<()> {
+    let office = office().await?;
+    let (a, maria) = (office.pair.a.company, &office.pair.both);
+    let mail = mail::fake();
+    let nina = client(&office).await?;
+    let rey = json!({ "name": "Rey Go", "email": "rey@client.test" });
+    post(&app, &office, maria, LIST, rey).await;
+    let rey = person("rey@client.test").await?;
+    let to = format!("/folders/{}/outside", office.contracts);
+    for (person, may) in [
+        (rey, "look"),
+        (nina.person, "look"),
+        (nina.person, "download"),
+    ] {
+        post(
+            &app,
+            &office,
+            maria,
+            &to,
+            json!({ "person": person, "may": may }),
+        )
+        .await
+        .assert_redirect();
+    }
+    let told = mail.queued::<PortalOpened>();
+    let told: Vec<_> = told
+        .iter()
+        .map(|one| (one.mailable().name.as_str(), one.mailable().url.as_str()))
+        .collect();
+    let url = format!("{}/portal/{a}", laravel::config().app.url);
+    assert_eq!(told, [("Nina Uy", url.as_str())]);
     Ok(())
 }
 

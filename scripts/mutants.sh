@@ -106,7 +106,7 @@ packs/builder | pack_builder
 connections   | connections api
 webhooks      | webhooks
 sharing       | sharing activity_words
-portal        | portal requests
+portal        | portal requests upload_links personal_data restore
 upload_links  | upload_links restore personal_data
 session_store | session_store
 approvals     | approvals versions requests
