@@ -43,7 +43,7 @@ export type Copy = 'none' | 'making' | 'ready' | 'failed';
 
 /** The file of a Version as it was sent, which is never changed. */
 /** `checked`: when it was last compared with what was stored, and whether it was the same (W5.3). `first_pages`: how many of its pages can be searched, when it is longer than we read (W4.3). `hard_pages`: where the reader was unsure, and `no_words`: it found none (W9.4). `copy`: how it stands with its searchable copy; null when it can have none (W9.5). `preview`: how far its pages are; null until its turn has come (W3.6). `unlock`: how it stands with the copy that opens without its password; null for a file that has none (W14.7). */
-export type OriginalFile = { name: string; size: number; media_type: string; unchecked: Unchecked; checked: { at: string; sound: boolean } | null; first_pages: number | null; hard_pages: number[]; no_words: boolean; copy: Copy | null; preview: Preview | null; unlock: Unlock | null };
+export type OriginalFile = { name: string; size: number; media_type: string; unchecked: Unchecked; virus: string | null; checked: { at: string; sound: boolean } | null; first_pages: number | null; hard_pages: number[]; no_words: boolean; copy: Copy | null; preview: Preview | null; unlock: Unlock | null };
 
 /** What is said of a file with more pages than we read (W4.3, D-203). */
 export function partlySearchable(pages: number): string {

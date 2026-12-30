@@ -19,8 +19,9 @@ use crate::searchable::{self, Copy};
 use crate::sharing;
 use crate::storage::Storage;
 use crate::tenancy;
-use crate::unlocking::{self, INFECTED};
+use crate::unlocking;
 use crate::versions::State;
+use crate::viruses::{self, INFECTED};
 
 /// What someone is told when storage does not give a file.
 pub const NOT_NOW: &str = "This file can't be opened right now. Try again in a few minutes.";
@@ -168,10 +169,13 @@ pub async fn unlocked_copy(
         )
         .select_one_as::<Copied>()
         .await?;
-        match copy {
-            Some(copy) => Ok((found, copy)),
-            None => laravel::abort!(404),
+        let Some(copy) = copy else {
+            laravel::abort!(404);
+        };
+        if viruses::virus_in(tx, found.id).await?.is_some() {
+            laravel::abort!(503, INFECTED);
         }
+        Ok((found, copy))
     })
     .await?;
     let name = unlocking::name(&found.filename);
@@ -214,7 +218,7 @@ async fn derived(
 ///
 /// 404 when the person cannot open the Document or may not know of this
 /// Version; a 503 when the file is not what was stored (D-196), a virus was
-/// found in it when it was unlocked (D-219), the log
+/// found in it (D-219, D-257), the log
 /// entry cannot be written or storage does not give the file. Nothing of the file is given with any of them.
 pub async fn original(
     storage: &Storage,
@@ -293,7 +297,7 @@ async fn give(
     let (found, virus) = access::within(company, to.user(), async |tx, gate| {
         to.check(tx).await?;
         let found = found(tx, gate, version).await?;
-        let virus = unlocking::virus_in(tx, found.id).await?;
+        let virus = viruses::virus_in(tx, found.id).await?;
         Ok((found, virus))
     })
     .await?;

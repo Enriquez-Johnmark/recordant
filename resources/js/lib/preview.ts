@@ -29,7 +29,7 @@ const REASONS: Record<Problem, { all: string; rest: string }> = {
     took_too_long: { all: 'This file took too long to prepare, so it can’t be shown here.', rest: 'The rest took too long to prepare.' },
 };
 
-type Shown = Pick<OriginalFile, 'preview' | 'unchecked'> & Partial<Pick<OriginalFile, 'checked' | 'unlock'>>;
+type Shown = Pick<OriginalFile, 'preview' | 'unchecked'> & Partial<Pick<OriginalFile, 'checked' | 'unlock' | 'virus'>>;
 
 /** A file whose pages are shown: a Version's, or one in the Inbox (W3.7). */
 export type ShownFile = Shown & Pick<OriginalFile, 'name' | 'media_type'>;
@@ -46,10 +46,13 @@ export function never({ checked, unchecked, unlock }: Shown): string | null {
  * What to say under what is shown, or in its place; null when all of it is
  * there. `waited`: it has been asked for a while and nothing came.
  */
-export function previewNote(file: Shown, waited: boolean, canDownload: boolean): string | null {
+export function previewNote(file: Shown, waited: boolean, mayDownload: boolean): string | null {
     const why = never(file);
     if (why) return why;
-    const { preview } = file;
+    const { preview, virus } = file;
+    // What was made before the virus was known stays, and nothing more comes (D-257).
+    if (virus && !preview?.done) return preview?.ready ? 'A virus was found in this file, so the rest isn’t shown.' : 'A virus was found in this file, so it isn’t shown.';
+    const canDownload = mayDownload && !virus;
     const instead = (what: string) => (canDownload ? ` Download the file to see ${what}.` : '');
     if (!preview) {
         return waited ? `There is no preview yet.${instead('it')}` : 'The preview is being made. It is usually here within a minute.';
@@ -68,5 +71,5 @@ export function previewNote(file: Shown, waited: boolean, canDownload: boolean):
 
 /** Whether to ask the server again soon. */
 export function comes(file: Shown): boolean {
-    return !never(file) && !file.preview?.done;
+    return !never(file) && !file.virus && !file.preview?.done;
 }

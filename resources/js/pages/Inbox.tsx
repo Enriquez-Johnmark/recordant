@@ -134,6 +134,7 @@ export default function Inbox({ items, held, waiting, ready, aside, selected, ch
                                             {item.status === 'quarantined' && (item.slow ? ' · takes longer than usual' : ' · usually under a minute')}
                                         </p>
                                         {item.signature && <p className={cn('text-xs', signatureSaid(item.signature).careful ? 'text-warn' : 'text-muted-foreground')}>{signatureSaid(item.signature).line}</p>}
+                                        {item.virus && <p className="text-xs text-destructive">A virus was found in it since. Nobody can download it.</p>}
                                         {item.unchecked && <p className="text-xs text-warn">{uncheckedLine(item.unchecked)}</p>}
                                         {item.hard_to_read && <p className="text-xs text-warn">Hard to read, so search will miss words. Scan it again if you still have the paper.</p>}
                                         {item.same.length > 0 && <p className="text-xs text-muted-foreground">Already in Recordant</p>}

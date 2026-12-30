@@ -109,6 +109,8 @@ pub const ACTIONS: &[(&str, Kind)] = &[
     ("version.unlocked", Kind::Documents),
     ("version.locked_again", Kind::Documents),
     ("version.virus_found", Kind::Documents),
+    ("version.virus_stored", Kind::Documents),
+    ("version.virus_gone", Kind::Documents),
     ("version.lines_confirmed", Kind::Documents),
     ("version.lines_refused", Kind::Documents),
     ("version.fact_recorded", Kind::Documents),
@@ -839,6 +841,19 @@ fn of_document(entry: &Telling<'_>, names: &Names) -> Said {
             "unlocked {version}, in which a virus{} was found",
             text(&values["virus"]).map_or_else(String::new, |virus| format!(" ({virus})")),
         )),
+        "version.virus_stored" => Said {
+            by_someone: false,
+            ..Said::did(format!(
+                "The virus scanner found a virus{} in the stored file of {version}",
+                text(&values["virus"]).map_or_else(String::new, |virus| format!(" ({virus})")),
+            ))
+        },
+        "version.virus_gone" => Said {
+            by_someone: false,
+            ..Said::did(format!(
+                "The virus scanner no longer finds a virus in the stored file of {version}"
+            ))
+        },
         "version.lines_confirmed" => {
             Said::did(format!("confirmed the line items found in {version}"))
         }

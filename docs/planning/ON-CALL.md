@@ -37,7 +37,8 @@ First run `server:status` with the web server's settings. It shows each server's
 | Nobody works on a queue | The same day | That queue's worker |
 | The virus scanner's signatures are old | The same day | The updater's container. After 7 days files are no longer checked, and wait |
 | Someone signed in to the database by hand (AWS sends it) | At once, unless one of us is doing so now, as in a migration | Ask who it was. What they did is in AWS's CloudWatch, in the log group the email names. If nobody says it was them, it is an incident (below) |
-| Stored files are not being checked | This week | The scan worker and `fixity:report` |
+| A virus was found in a stored file | The same day | Nobody can download it any more, and the company's admins know. `viruses:report` says which company, the scan worker's log which file and which virus. If the scanner may be wrong, only the company may send the file to ClamAV, never we. It comes back by itself once the signatures are corrected |
+| Stored files are not being checked | This week | The scan worker, `fixity:report` and `viruses:report` |
 | A company that left is still there | This week | [EXIT-PROCEDURE.md](EXIT-PROCEDURE.md) |
 
 Someone who should not be there, or data of one company seen by another, is an incident whatever the alert says: write down the time, and follow the incident procedure (CT-06). We tell a client within 24 hours (D-032).

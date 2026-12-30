@@ -506,6 +506,11 @@ async fn what_is_not_split_is_refused_with_the_reason(app: Application) -> larav
         ),
         ("not counted yet", "DELETE FROM previews"),
         ("too long", "UPDATE previews SET pages = 201"),
+        (
+            "a virus was found in it since",
+            "INSERT INTO virus_checks (company_id, version_id, checked_at, virus, found_at)
+             SELECT company_id, version_id, now(), 'Eicar', now() FROM original_files",
+        ),
     ] {
         let document = waiting(&office, jose, "Other.pdf", 6).await?;
         let change = format!(
@@ -792,6 +797,40 @@ async fn a_scan_put_back_has_nothing_to_do_with_its_papers(
     )
     .await?;
     assert!(is_there(document).await?);
+    Ok(())
+}
+
+/// A virus that becomes known after someone split the scan and before the
+/// worker cut it is not cut into its papers (W16.8, D-257).
+#[laravel::test(app = app_with_storage)]
+async fn a_scan_with_a_virus_is_not_cut(app: Application) -> laravel::Result<()> {
+    if !storage_running() || !tools_ready() {
+        return Ok(());
+    }
+    let _queue = queue::fake();
+    let office = office().await?;
+    let (a, jose) = (office.pair.a.company, &office.jose);
+    let upload = support::arriving::sent(a, jose, "Mail.pdf", &sample("batch.pdf"), None).await?;
+    app.job(scan(a, upload)).await.assert_succeeded();
+    let (document, version) = of_upload(upload).await?;
+    db::query!("INSERT INTO previews (company_id, version_id, pages, ready, cut) VALUES ({a}, {version}, 20, 20, false)")
+        .insert()
+        .await?;
+    split(&app, &office, jose, document, &["1", "2"])
+        .await
+        .assert_redirect();
+    let paper = papers(document).await?[0].0;
+    by_hand(format!(
+        "INSERT INTO virus_checks (company_id, version_id, checked_at, virus, found_at)
+         SELECT company_id, id, now(), 'Eicar', now() FROM versions WHERE document_id = '{document}'"
+    ))
+    .await?;
+    app.job(scan(a, paper)).await.assert_succeeded();
+    let refused: Option<String> =
+        db::query!("SELECT reject_reason FROM uploads WHERE id = {paper} AND status = 'rejected'")
+            .scalar()
+            .await?;
+    assert_eq!(refused.as_deref(), Some(GONE));
     Ok(())
 }
 

@@ -589,6 +589,9 @@ const LEFT_OUT: &[(&str, &[&str])] = &[
             "state", "reason", "sealed", "asked_by", "asked_at", "told_at",
         ],
     ),
+    // When a file was last shown to the virus scanner (W16.8), and that the
+    // admins were told of what it found.
+    ("virus_checks", &["checked_at", "found_at", "told_at"]),
     // What a code or a table says is only proposed (W14.5): a number someone
     // took is in the details, and lines are here once confirmed.
     (
@@ -699,6 +702,7 @@ const NAMED: &[(&str, &str, &str, &str)] = &[
     ("original_files", "version_id", "versions", "id"),
     ("version_states", "version_id", "versions", "id"),
     ("unlockings", "version_id", "versions", "id"),
+    ("virus_checks", "version_id", "versions", "id"),
     ("scan_parts", "pages", "versions", "scan_pages"),
     ("version_findings", "lines", "line_items", "cell"),
     (
@@ -718,7 +722,9 @@ const NAMED: &[(&str, &str, &str, &str)] = &[
 fn list_of(table: &str) -> &str {
     match table {
         "memberships" => "people",
-        "original_files" | "version_states" | "unlockings" | "scan_parts" => "versions",
+        "original_files" | "version_states" | "unlockings" | "virus_checks" | "scan_parts" => {
+            "versions"
+        }
         "version_findings" => "line_items",
         "activity_log" | "activity_chain" | "activity_payloads" => "activity",
         other => other,

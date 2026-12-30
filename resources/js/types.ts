@@ -54,6 +54,8 @@ export type InboxItem = {
     /** Its check takes longer than usual. */
     slow: boolean;
     unchecked: Unchecked;
+    /** The virus found in it since it arrived (W16.8). */
+    virus: string | null;
     uploader: string;
     sha256: string | null;
     signature: Signature;

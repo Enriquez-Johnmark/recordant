@@ -404,6 +404,11 @@ async fn what_can_have_none_is_offered_none(app: Application) -> laravel::Result
             "INSERT INTO fixity_checks (company_id, version_id, checked_at, outcome)
              SELECT company_id, version_id, now(), 'changed' FROM page_places",
         ),
+        (
+            "a virus was found in it since",
+            "INSERT INTO virus_checks (company_id, version_id, checked_at, virus, found_at)
+             SELECT company_id, version_id, now(), 'Eicar', now() FROM page_places",
+        ),
     ] {
         let version = copied_scan(a, document, office.jose.id).await?;
         number += 1;

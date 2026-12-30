@@ -447,7 +447,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W16.5](#stage-16--scale-and-enterprise-1) | Load test | F16.5 | About 1 million Documents in sight | Pending |
 | [W16.6](#stage-16--scale-and-enterprise-1) | Yearly penetration test and full rebuild drill | F16.6 | W7.7 | Pending |
 | [W16.7](#stage-16--scale-and-enterprise-1) | ISO 27001 evidence | F16.7 | W5.5, W7.5 | Pending |
-| [W16.8](#stage-16--scale-and-enterprise-1) | Security hardening | F16.8 | W3.4 | Pending |
+| [W16.8](#stage-16--scale-and-enterprise-1) | Security hardening | F16.8 | W3.4 | Partly done (D-257): stored files are shown to the virus scanner again |
 | [W16.9](#stage-16--scale-and-enterprise-1) | Recovery extras | F16.9 | W7.5 | Pending |
 
 ### Feature coverage check
@@ -2764,7 +2764,9 @@ Goal: bigger search, more processing power and enterprise needs, each built only
 | W16.8 | Security hardening | F16.8 | Risk register review or a client requirement | Sandboxed in-browser PDF viewer, second scan engine, content disarm, stronger sandboxing (for example gVisor), Inbox rescans on new signatures, archive unpacking and SIEM export, each with its own test |
 | W16.9 | Recovery extras | F16.9 | About 1 TB stored, or a client requirement (D-080; R19) | Per-company copy-back tool, a third backup copy with another provider, and cheaper storage replication, each tested by a restore |
 
-**Status of every Stage 16 item:** Pending.
+**Status of every Stage 16 item:** Pending, but for one part of W16.8.
+
+**W16.8, "Inbox rescans on new signatures":** done 2026-12-30, before its stage ([issue 87](https://github.com/Enriquez-Johnmark/recordant/issues/87), D-257), and for every stored file, not only the Inbox. `src/viruses.rs`, the job `storage.scan` (`src/jobs/scan_stored.rs`) and the commands `viruses:check` (every night) and `viruses:report`; `fixity:watch` tells people. Its test is `tests/viruses.rs`: a virus that becomes known later closes the file the next night and opens it again when the scanner was wrong, and no file waits more than 90 days. The other parts wait for their trigger.
 
 ---
 

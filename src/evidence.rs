@@ -32,7 +32,7 @@ use crate::reentry::Reentered;
 use crate::serving::{self, NOT_AS_STORED, NOT_NOW};
 use crate::splitting::Pages;
 use crate::storage::Storage;
-use crate::unlocking::{self, INFECTED};
+use crate::viruses::{self, INFECTED};
 use crate::zip::Zip;
 
 /// The most entries of the Activity log in one, the newest. No Document has
@@ -275,7 +275,7 @@ async fn facts(
         laravel::abort!(503, NOT_AS_STORED);
     }
     let id = serving::may_open(tx, gate, (document, number)).await?;
-    if unlocking::virus_in(tx, id).await?.is_some() {
+    if viruses::virus_in(tx, id).await?.is_some() {
         laravel::abort!(503, INFECTED);
     }
     Ok((facts, folder))

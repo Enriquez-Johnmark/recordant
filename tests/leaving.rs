@@ -435,6 +435,8 @@ async fn nothing_changes_while_a_company_is_leaving(app: Application) -> laravel
         "upload_templates",
         "uploads",
         "version_texts",
+        // What the scanner finds in a stored file changes nothing of it (W16.8).
+        "virus_checks",
         // No address is given, as is asked below; one that is there is still
         // told, and can be taken away (W15.2).
         "webhook_events",
@@ -902,6 +904,9 @@ async fn more_rows(office: &Office) -> laravel::Result<()> {
     )
     .insert()
     .await?;
+    db::query!("INSERT INTO virus_checks (company_id, version_id, checked_at) VALUES ({a}, {version}, now())")
+        .insert()
+        .await?;
     let news = laravel::str::ulid();
     db::query!(
         "INSERT INTO notifications (company_id, id, user_id, kind, document_id, version_id)

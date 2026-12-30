@@ -76,7 +76,9 @@ versions              Every Version: its state, labels, file name, SHA-256,
                       and in "file" where it is in this folder. "unchecked"
                       says why one could not be checked for viruses
                       completely: "password" or "unfinished", and "virus"
-                      names the one found when its password was given later.
+                      names the one found in the file since, when its password
+                      was given or when it was scanned again: take care
+                      before you open it.
                       Of a signed PDF, signature_state says how it was when it
                       arrived: "intact" since it was last signed, "added_to"
                       after that, "changed" after it was signed, or "unclear"

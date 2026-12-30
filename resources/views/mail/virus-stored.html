@@ -1,0 +1,17 @@
+{% extends "laravel::mail.message" %}
+
+{% block content %}
+    <h1>A virus was found in {% if files == 1 %}a stored file{% else %}{{ files }} stored files{% endif %}</h1>
+    <p>Hello {{ name }},</p>
+    <p>
+        Recordant shows stored files to its virus scanner again from time to time, because new viruses become known after a file has arrived.
+        It has now found one in {% if files == 1 %}a file{% else %}{{ files }} files{% endif %} of {{ company }}. Nobody can download {% if files == 1 %}it{% else %}them{% endif %} from Recordant any more.
+    </p>
+    <p>
+        Whoever downloaded {% if files == 1 %}it{% else %}one of them{% endif %} before and opened it may have the virus on their computer. Have those computers checked.
+        The Activity page shows which file it is and who downloaded it, if you can open its Folder.
+    </p>
+    <p>
+        Nothing was deleted. The scanner looks again every night, so a file it was wrong about can be downloaded again by itself.
+    </p>
+{% endblock %}

@@ -49,6 +49,9 @@ CRITICAL = {
     "src/jobs/ask_scanner.rs": 95.0,
     # Whether stored files stay as they were (W5.3), measured 2026-12-27.
     "src/fixity.rs": 98.0,
+    # Viruses that became known since (W16.8), measured 2026-12-30.
+    "src/viruses.rs": 98.0,
+    "src/jobs/scan_stored.rs": 95.0,
     "src/reading.rs": 95.0,
     # Search (W4.4 to W4.6), measured 2026-12-27.
     "src/search.rs": 95.0,

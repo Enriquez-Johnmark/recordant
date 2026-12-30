@@ -3,7 +3,7 @@
 
 use std::io::{Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 /// Whether the scanner answers. Where it must (`REQUIRE_ANTIVIRUS=1`, as in
 /// CI), a missing one fails the test instead of passing it over.
@@ -36,6 +36,24 @@ pub const TOO_DEEP: &[u8] = b"PACKED-TOO-DEEPLY";
 
 /// What it fails over: it hangs up without a word.
 pub const TOO_MUCH: &[u8] = b"THE-SCANNER-FAILS";
+
+/// Viruses that became known since, by what is in them: tests run beside each
+/// other, so each has its own.
+static KNOWN_SINCE: Mutex<Vec<(Vec<u8>, String)>> = Mutex::new(Vec::new());
+
+/// From now on every stand-in calls a file that holds `content` by the name
+/// of the virus `name` (W16.8).
+pub fn learn(content: &[u8], name: &str) {
+    forget(content);
+    let mut known = KNOWN_SINCE.lock().expect("nobody panicked with it");
+    known.push((content.to_vec(), name.to_owned()));
+}
+
+/// It was wrong about `content`: that is clean again.
+pub fn forget(content: &[u8]) {
+    let mut known = KNOWN_SINCE.lock().expect("nobody panicked with it");
+    known.retain(|(virus, _)| virus != content);
+}
 
 /// Newer than any day a test travels to.
 const NEVER_OLD: &str = "Fri Jan 01 00:00:00 2100";
@@ -87,6 +105,10 @@ fn answer(mut asker: UnixStream, made: &str) -> std::io::Result<()> {
     let has = |what: &[u8]| file.windows(what.len()).any(|part| part == what);
     if has(TOO_MUCH) {
         return Ok(());
+    }
+    let known = KNOWN_SINCE.lock().expect("nobody panicked with it").clone();
+    if let Some((_, name)) = known.iter().find(|(virus, _)| has(virus)) {
+        return asker.write_all(format!("stream: {name} FOUND\0").as_bytes());
     }
     asker.write_all(if has(&test_virus()) {
         b"stream: Eicar-Test-Signature FOUND\0"

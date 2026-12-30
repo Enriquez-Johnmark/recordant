@@ -590,6 +590,8 @@ async fn only_what_someone_can_open_is_a_template_to_them(app: Application) -> l
         ),
         // It is no longer what was stored (D-196).
         (found("changed", 1).as_str(), found("sound", 2).as_str()),
+        // A virus was found in it since (D-257).
+        (infected(), "DELETE FROM virus_checks"),
     ] {
         change(breaks, template).await?;
         assert!(!is_there(pia).await, "{breaks}");
@@ -751,6 +753,11 @@ async fn a_template_that_closed_meanwhile_is_not_used(app: Application) -> larav
             of_the_file("size_bytes = size_bytes - 31457280"),
         ),
         (found("changed", 1), gone, found("sound", 2)),
+        (
+            infected().to_owned(),
+            gone,
+            "DELETE FROM virus_checks".to_owned(),
+        ),
     ] {
         let queue: QueueFake = queue::fake();
         make(&app, &office, pia, template, &body)
@@ -827,6 +834,12 @@ fn found(outcome: &str, hours: u8) -> String {
         "INSERT INTO fixity_checks (company_id, version_id, checked_at, outcome)
          SELECT company_id, max(id), now() + interval '{hours} hours', '{outcome}' FROM versions WHERE document_id = '$1' GROUP BY company_id"
     )
+}
+
+/// The scanner found a virus in the template's file since it arrived.
+const fn infected() -> &'static str {
+    "INSERT INTO virus_checks (company_id, version_id, checked_at, virus, found_at)
+     SELECT company_id, max(id), now(), 'Eicar', now() FROM versions WHERE document_id = '$1' GROUP BY company_id"
 }
 
 /// The scanner could not look into what was made: an admin decides, as on

@@ -757,12 +757,11 @@ async fn declare(tx: &mut Transaction<'_>) -> laravel::Result<()> {
              SELECT v.id, v.document_id, v.number, v.based_on, s.state, s.reason, s.unapproved, s.changed_at,
                     s.revision_label, s.issue_status, s.trashed_at, s.trashed_by, v.created_by,
                     v.created_at, o.filename, o.media_type, o.size_bytes, o.sha256, o.digitally_signed,
-                    o.signature_state, o.unchecked, u.virus, v.channel, v.sent_from,
+                    o.signature_state, o.unchecked, virus_in_file(v.company_id, v.id) AS virus, v.channel, v.sent_from,
                     sp.scan_id, sp.pages AS scan_pages, sp.scan_sha256, o.storage_key
              FROM versions v
              JOIN version_states s ON s.company_id = v.company_id AND s.version_id = v.id
              JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
-             LEFT JOIN unlockings u ON u.company_id = v.company_id AND u.version_id = v.id
              LEFT JOIN uploads pu ON pu.company_id = v.company_id AND pu.document_id = v.document_id
                  AND pu.for_document_id IS NULL AND v.number = 1
              LEFT JOIN scan_parts sp ON sp.company_id = pu.company_id AND sp.upload_id = pu.id

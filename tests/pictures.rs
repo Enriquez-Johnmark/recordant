@@ -372,13 +372,20 @@ async fn nothing_is_made_of_a_file_nobody_could_check(app: Application) -> larav
     let kind = "application/pdf";
     let unchecked = marked(&office, "Plan.pdf", kind, &pdf(1), marks).await?;
     let damaged = stored(&office, "Lease.pdf", kind, &pdf(1)).await?;
+    let infected = stored(&office, "Permit.pdf", kind, &pdf(1)).await?;
+    db::query!(
+        "INSERT INTO virus_checks (company_id, version_id, checked_at, virus, found_at)
+         VALUES ({office.pair.a.company}, {infected.id}, now(), 'Eicar', now())"
+    )
+    .insert()
+    .await?;
     db::query!(
         "INSERT INTO fixity_checks (company_id, version_id, checked_at, outcome)
          VALUES ({office.pair.a.company}, {damaged.id}, now(), 'changed')"
     )
     .insert()
     .await?;
-    for version in [unchecked, damaged] {
+    for version in [unchecked, damaged, infected] {
         app.job(job(&office, version)).await.assert_succeeded();
         assert_eq!(said(version).await?, None);
     }
@@ -392,7 +399,7 @@ async fn nothing_is_made_of_a_file_nobody_could_check(app: Application) -> larav
     assert!(
         asked
             .iter()
-            .all(|job| ![unchecked.id, damaged.id].contains(&job.version_id))
+            .all(|job| ![unchecked.id, damaged.id, infected.id].contains(&job.version_id))
     );
     Ok(())
 }

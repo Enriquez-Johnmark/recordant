@@ -365,7 +365,7 @@ Recordant remembers **what Documents say and when each thing was true**. The des
 | F16.5 | Load test | Before about 1 million Documents | R20 10.9 |
 | F16.6 | Yearly penetration test and full rebuild drill | External test; rebuild by the person who didn't write the runbook | R20 10.8, D-085 |
 | F16.7 | ISO 27001 evidence | Access, log and backup evidence ready if the company pursues certification | D-011, D-028 |
-| F16.8 | Security hardening | Sandboxed in-browser PDF viewer, a second scan engine, content disarm, stronger container sandboxing (for example gVisor), Inbox rescans on new signatures, archive unpacking, SIEM export | Sections 06, 12 |
+| F16.8 | Security hardening | Sandboxed in-browser PDF viewer, a second scan engine, content disarm, stronger container sandboxing (for example gVisor), Inbox rescans on new signatures (**built**, for every stored file: D-257), archive unpacking, SIEM export | Sections 06, 12 |
 | F16.9 | Recovery extras | A per-company copy-back tool (a manual runbook until then); a third backup copy with another provider; cheaper storage replication at about 1 TB | D-080; R19 |
 
 ---

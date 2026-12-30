@@ -77,6 +77,8 @@ pub struct InboxItem {
     /// `password` or `unfinished` when it was let in without being checked
     /// completely.
     unchecked: Option<String>,
+    /// The virus found in it since it arrived (W16.8, D-257).
+    virus: Option<String>,
     uploader: String,
     sha256: Option<String>,
     /// `signed` when the PDF holds a digital signature, `not_checked` when
@@ -230,7 +232,7 @@ async fn items(company: Ulid, user_id: i64, reviewer: bool) -> laravel::Result<V
              SELECT u.id, u.document_id, v.id AS version_id, false AS hard_to_read, u.filename, u.status, u.size_bytes,
                     coalesce(o.media_type, u.mime_type) AS mime_type,
                     to_char(u.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at,
-                    u.reject_reason, usr.name AS uploader, u.sha256, o.unchecked,
+                    u.reject_reason, usr.name AS uploader, u.sha256, o.unchecked, virus_in_file(v.company_id, v.id) AS virus,
                     u.status = 'quarantined' AND u.updated_at < now() - interval '15 minutes' AS slow,
                     CASE WHEN o.digitally_signed THEN coalesce(o.signature_state, 'signed')
                          WHEN o.media_type = 'application/pdf' AND o.digitally_signed IS NULL THEN 'not_checked'
@@ -532,6 +534,7 @@ fn can_split(shown: &Shown) -> bool {
     item.mime_type == "application/pdf"
         && item.signature.is_none()
         && item.unchecked.is_none()
+        && item.virus.is_none()
         && (2..=splitting::MOST_PAGES.cast_signed()).contains(&pages)
 }
 

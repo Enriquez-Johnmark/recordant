@@ -193,7 +193,7 @@ Set `TRUSTED_PROXIES` to the load balancer's addresses: the sign-in limits and b
 REQUIRE_STORAGE=1 REQUIRE_TOOLS=1 REQUIRE_ANTIVIRUS=1 cargo test --locked
 ```
 
-1,363 Rust tests, 293 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
+1,376 Rust tests, 293 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -325,6 +325,12 @@ The unlocking check (W14.7) adds a Document with three files that open only with
 
 ```bash
 node tests/browser/unlocking-flow.cjs /tmp/recordant-unlocking
+```
+
+The check of viruses that become known later (W16.8) adds a filed Document and one in the Inbox, and writes down with `psql` what the scan worker would find at night. Both pages say so, and the file and its evidence pack are offered to nobody; once the scanner no longer finds anything, they are back. It passes with 0 axe violations, on a desktop and a phone:
+
+```bash
+node tests/browser/viruses-flow.cjs /tmp/recordant-viruses
 ```
 
 The import check (W15.4) chooses a small folder of old files. The demo admin reads what is wrong with their CSV file before anything is sent, puts it right, sees what will happen, and follows the import until each file is filed where its folder says; an empty file and a program are in the report with the reason. A second import, of a ZIP file, loses its tab halfway and carries on when the same file is chosen again. Another admin sees neither. It passes with 0 axe violations, on a desktop and a phone:
@@ -668,6 +674,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/servers.rs`, `src/console/servers.rs`, `src/routes/monitoring.rs` | How our servers are (W7.6, D-208): `server:watch`, every five minutes, writes down each one's disk and clock and tells us of queues nobody works on; `server:status` shows it, `alerts:try` sends a test, and `/health` answers a monitor outside. [ON-CALL.md](docs/planning/ON-CALL.md) says what to do about each alert |
 | `infrastructure/`, `scripts/infrastructure.py` | Our AWS set-up as code, and the script that makes it, keeps its keys and puts releases on the servers (W7.7, D-209): [infrastructure/README.md](infrastructure/README.md) |
 | `src/fixity.rs`, `src/jobs/check_files.rs`, `src/console/fixity.rs` | Whether each stored file is still what was stored (W5.3, D-196): `fixity:check [company] [--all]` every night, `fixity:watch` every hour, `fixity:report [company]`; [what to do when one is not](docs/planning/FIXITY-PROCEDURE.md) |
+| `src/viruses.rs`, `src/jobs/scan_stored.rs`, `src/console/viruses.rs` | Viruses that became known after a file was stored (W16.8, D-257): `viruses:check [company] [--all]` every night shows files to the scanner again, `viruses:report [company]` says where one was found |
 | `src/alerts.rs` | The emails to us when files wait, or the virus scanner is silent or has old signatures (W3.3) |
 | `src/http/middleware/headers.rs` | What every answer tells the browser to refuse (Q6, D-170): scripts that are not ours, sending to other sites, frames, and keeping a copy |
 | `src/console/mod.rs`, `src/console/retention.rs` | What runs every night; `security:copy`, every minute, which copies new Security log rows to storage outside the database, and `security:forget-old`, which deletes those past their 2 years (W5.5, D-168, D-198) |

@@ -25,7 +25,8 @@ export function whyNotUnlocked(reason: UnlockReason | null): string | null {
 
 export const NO_UNLOCKED_COPY = 'This PDF contains a digital signature, so no unlocked copy is made of it. Download it and open it with its password.';
 
-/** What everyone is told of a file with a virus. */
-export function virusInside(virus: string): string {
+/** What everyone is told of a file with a virus: found when it was unlocked, or while it was stored (W16.8, D-257). */
+export function virusInside(virus: string, unlock: Unlock | null): string {
+    if (!unlock?.virus) return `A virus was found in this file (${virus}), so nobody can download it. New viruses become known after a file has arrived, so we look again every night.`;
     return `A virus was found in this file when it was unlocked (${virus}), so nobody can download it.`;
 }

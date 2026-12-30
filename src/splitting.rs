@@ -331,6 +331,7 @@ pub(crate) async fn cutting(
          LEFT JOIN versions v ON v.company_id = p.company_id AND v.document_id = p.scan_id AND v.number = 1
          LEFT JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
              AND o.sha256 = p.scan_sha256 AND file_is_sound(o.company_id, o.version_id)
+             AND virus_in_file(o.company_id, o.version_id) IS NULL
          WHERE p.upload_id = {upload}"
     )
     .select_one_as::<Cutting>()

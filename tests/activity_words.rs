@@ -303,6 +303,16 @@ fn what_happens_to_a_document_is_one_plain_sentence() {
             "Maria unlocked v2, in which a virus (Eicar-Test-Signature) was found",
         ),
         (
+            "version.virus_stored",
+            json!({ "virus": "Eicar-Test-Signature" }),
+            "The virus scanner found a virus (Eicar-Test-Signature) in the stored file of v2",
+        ),
+        (
+            "version.virus_gone",
+            json!({ "virus": "Eicar-Test-Signature" }),
+            "The virus scanner no longer finds a virus in the stored file of v2",
+        ),
+        (
             "version.lines_confirmed",
             json!({}),
             "Maria confirmed the line items found in v2",

@@ -704,6 +704,9 @@ pub struct OriginalFile {
     /// `password` or `unfinished` when it was let in without being checked
     /// completely (W3.3, D-193); none for every other.
     pub unchecked: Option<String>,
+    /// The virus found in it since it arrived (W14.7, W16.8): then nobody is
+    /// given it.
+    pub virus: Option<String>,
     /// When it was last compared with what was stored; none before the first
     /// time, in the night after it arrived (W5.3, D-196).
     pub checked: Option<Checked>,
@@ -867,6 +870,7 @@ struct SeenRow {
     note: Option<String>,
     signature: Option<String>,
     unchecked: Option<String>,
+    virus: Option<String>,
     checked_at: Option<String>,
     sound: bool,
     unapproved: bool,
@@ -920,6 +924,7 @@ pub(crate) async fn official_of(
                 size: row.size_bytes,
                 media_type: row.media_type,
                 unchecked: row.unchecked,
+                virus: row.virus,
                 checked: row.checked_at.map(|at| Checked {
                     at,
                     sound: row.sound,
@@ -985,6 +990,7 @@ pub(crate) async fn all_of(
                 size: row.size_bytes,
                 media_type: row.media_type,
                 unchecked: row.unchecked,
+                virus: row.virus,
                 checked: row.checked_at.map(|at| Checked {
                     at,
                     sound: row.sound,
@@ -1031,7 +1037,7 @@ async fn seen(tx: &mut Transaction<'_>, document: Ulid) -> laravel::Result<Vec<S
                 m.actor_id AS marked_by_id, mu.name AS marked_by, m.note,
                 CASE WHEN o.digitally_signed THEN coalesce(o.signature_state, 'signed')
                      WHEN o.media_type = 'application/pdf' AND o.digitally_signed IS NULL THEN 'not_checked'
-                END AS signature, o.unchecked, o.sha256,
+                END AS signature, o.unchecked, virus_in_file(v.company_id, v.id) AS virus, o.sha256,
                 (SELECT to_char(max(f.checked_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')
                  FROM fixity_checks f
                  WHERE f.company_id = v.company_id AND f.version_id = v.id) AS checked_at,

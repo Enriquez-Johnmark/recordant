@@ -162,28 +162,6 @@ pub(crate) async fn of(
         .collect())
 }
 
-/// The virus found in the file of `version` when it was unlocked: then
-/// nobody is given that file.
-///
-/// # Errors
-///
-/// Returns the database's error.
-pub(crate) async fn virus_in(
-    tx: &mut Transaction<'_>,
-    version: Ulid,
-) -> laravel::Result<Option<String>> {
-    db::query!(
-        tx,
-        "SELECT virus FROM unlockings WHERE version_id = {version} AND virus IS NOT NULL"
-    )
-    .scalar()
-    .await
-}
-
-/// What someone is told of a file with a virus.
-pub const INFECTED: &str =
-    "A virus was found in this file when it was unlocked, so it can't be given out.";
-
 /// What the unlocked copy of the file `name` is called.
 pub(crate) fn name(name: &str) -> String {
     match name.rsplit_once('.') {

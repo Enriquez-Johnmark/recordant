@@ -7,17 +7,17 @@ use laravel::db;
 use laravel::str::Ulid;
 
 use crate::alerts::{self, Alerts};
-use crate::fixity;
 use crate::jobs::CheckFiles;
+use crate::{fixity, viruses};
 
 #[derive(db::FromRow)]
-struct Company {
-    id: Ulid,
-    name: String,
+pub(super) struct Company {
+    pub id: Ulid,
+    pub name: String,
 }
 
 /// The company with this id, or every one; none when there is no such.
-async fn companies(id: Option<&str>) -> laravel::Result<Vec<Company>> {
+pub(super) async fn companies(id: Option<&str>) -> laravel::Result<Vec<Company>> {
     db::query!(
         "SELECT id, name FROM console_companies() WHERE deleted_at IS NULL AND ({id}::text IS NULL OR id = {id}) ORDER BY name, id"
     )
@@ -54,10 +54,10 @@ pub async fn check(
     Ok(0)
 }
 
-/// Tell us and a company's admins when a stored file is not what was stored, and us when checks are late.
+/// Tell us and a company's admins when a stored file is not what was stored or has a virus, and us when checks are late.
 #[command("fixity:watch")]
 pub async fn watch(to: Section<Alerts>) -> laravel::Result<u8> {
-    let (mut failed, mut late) = (false, false);
+    let (mut failed, mut late, mut virus) = (false, false, false);
     for company in companies(None).await? {
         let report = fixity::report(company.id).await?;
         failed |= report.failed > 0;
@@ -66,8 +66,14 @@ pub async fn watch(to: Section<Alerts>) -> laravel::Result<u8> {
         if let Err(error) = fixity::tell(company.id, report.failed > 0).await {
             laravel::report(error);
         }
+        let report = viruses::report(company.id).await?;
+        virus |= report.infected > 0;
+        late |= report.late > 0;
+        if let Err(error) = viruses::tell(company.id).await {
+            laravel::report(error);
+        }
     }
-    alerts::look_at_stored_files(&to.to, failed, late).await?;
+    alerts::look_at_stored_files(&to.to, [failed, late, virus]).await?;
     Ok(0)
 }
 

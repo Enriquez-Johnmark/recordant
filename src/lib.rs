@@ -103,6 +103,7 @@ pub mod upload_links;
 pub mod usage;
 pub mod usual_facts;
 pub mod versions;
+pub mod viruses;
 pub mod webhooks;
 pub mod zip;
 

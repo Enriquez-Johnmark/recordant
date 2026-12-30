@@ -24,6 +24,7 @@ pub mod storage_sweep;
 pub mod text;
 pub mod two_step;
 pub mod uploads;
+pub mod viruses;
 pub mod webhooks;
 
 /// The server runs `schedule:run` every minute. Times are UTC: Manila is
@@ -155,5 +156,10 @@ fn schedule(schedule: &mut Schedule) {
         .command("fixity:watch")
         .hourly_at(25)
         .without_overlapping()
+        .on_one_runner();
+    // 23:50 in Manila, an hour after the checks above (W16.8, D-257).
+    schedule
+        .command("viruses:check")
+        .daily_at("15:50")
         .on_one_runner();
 }

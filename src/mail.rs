@@ -232,6 +232,17 @@ pub struct VirusUnlocked {
     pub at: String,
 }
 
+/// Sent to a company's admins when a virus was found in files that are stored
+/// (W16.8, D-257). It names no file: see `viruses::tell`.
+#[derive(Debug, Mailable)]
+#[mail(subject = "A virus was found in a stored file")]
+pub struct VirusStored {
+    pub name: String,
+    pub company: String,
+    /// How many files, those they were told of before left out.
+    pub files: usize,
+}
+
 /// Sent to a company's admins once a week, unless they turned it off: the
 /// fingerprint of their Activity log (W11.6, D-226). See `digests::tell`.
 #[derive(Debug, Mailable)]

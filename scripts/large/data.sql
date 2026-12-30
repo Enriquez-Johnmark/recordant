@@ -170,6 +170,9 @@ BEGIN
     INSERT INTO fixity_checks (company_id, version_id, checked_at, outcome)
     SELECT company, o.version_id, now() - (mod(o.size_bytes, 80) + 80 * k) * interval '1 day', 'sound'
     FROM original_files o, generate_series(0, 3) k WHERE o.company_id = company;
+    -- And was shown to the virus scanner again some time ago (W16.8).
+    INSERT INTO virus_checks (company_id, version_id, checked_at)
+    SELECT company, o.version_id, now() - mod(o.size_bytes, 80) * interval '1 day' FROM original_files o WHERE o.company_id = company;
     -- The words of each, one page (W4.1).
     INSERT INTO version_texts (company_id, version_id, state, pages, pages_done)
     SELECT company, version_id, 'read', 1, 1 FROM original_files WHERE company_id = company;

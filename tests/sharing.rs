@@ -17,6 +17,7 @@ use app::storage::{Folder, Storage};
 use app::tenancy;
 use app::testing::{fixtures, reentered, same_text};
 use app::trash::{self, Category};
+use app::viruses::INFECTED;
 use laravel::db;
 use laravel::str::{self, Ulid};
 use laravel::testing::TestResponse;
@@ -713,8 +714,12 @@ async fn what_cannot_be_shared_says_why(app: Application) -> laravel::Result<()>
     )
     .insert()
     .await?;
-    wrong(with("download", json!(true)), "version", NOT_CHECKED).await;
+    wrong(with("download", json!(true)), "version", INFECTED).await;
     app.get(format!("{path}/download")).await.assert_status(503);
+    app.get(&path)
+        .await
+        .assert_inertia()
+        .equals("shared.download", false);
     db::query!("DELETE FROM unlockings").delete().await?;
 
     // Twenty that work, and no more; one that is over makes room.

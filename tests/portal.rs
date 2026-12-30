@@ -578,6 +578,19 @@ async fn what_they_open_is_logged(app: Application) -> laravel::Result<()> {
         said.iter().map(|one| (one.0, one.1)).collect::<Vec<_>>(),
         [(document, nina.user.id)]
     );
+
+    // A virus was found in it since: there is nothing to download (D-257).
+    db::query!(
+        "INSERT INTO virus_checks (company_id, version_id, checked_at, virus, found_at)
+         SELECT company_id, id, now(), 'Eicar', now() FROM versions WHERE document_id = {document}"
+    )
+    .insert()
+    .await?;
+    visit(&app, &nina.user, &file(1)).await.assert_not_found();
+    let page = format!("/portal/{a}/documents/{document}");
+    let page = visit(&app, &nina.user, &page).await;
+    assert_eq!(shown(&page, "document")["downloads"], json!(false));
+    db::query!("DELETE FROM virus_checks").delete().await?;
     // A Draft beside it is no more theirs than before.
     fixtures::version(a, document, office.jose.id).await?;
     visit(&app, &nina.user, &file(2)).await.assert_not_found();

@@ -78,8 +78,11 @@ pub enum Kind {
     SignaturesOld,
     /// A stored file is not what was stored (W5.3).
     FileChanged,
-    /// A stored file was not checked for 90 days (W5.3).
+    /// A stored file was not checked for 90 days (W5.3), or not shown to the
+    /// virus scanner again (W16.8).
     ChecksLate,
+    /// A virus was found in a stored file (W16.8).
+    VirusStored,
     /// An Activity log's hash chain does not hold (W5.2).
     LogChanged,
     /// An Activity log was not checked, or its digest not kept (W5.2).
@@ -114,7 +117,7 @@ pub enum Kind {
 const OF_CHECKS: [Kind; 3] = [Kind::FilesWait, Kind::ScannerSilent, Kind::SignaturesOld];
 
 /// What [`look_at_stored_files`] sees to, every hour.
-const OF_STORED_FILES: [Kind; 2] = [Kind::FileChanged, Kind::ChecksLate];
+const OF_STORED_FILES: [Kind; 3] = [Kind::FileChanged, Kind::ChecksLate, Kind::VirusStored];
 
 /// What [`look_at_activity_logs`] sees to, every night.
 const OF_ACTIVITY_LOGS: [Kind; 3] = [Kind::LogChanged, Kind::LogUnchecked, Kind::LogNotStamped];
@@ -155,6 +158,7 @@ impl Kind {
             Self::SignaturesOld => "signatures_old",
             Self::FileChanged => "file_changed",
             Self::ChecksLate => "checks_late",
+            Self::VirusStored => "virus_stored",
             Self::LogChanged => "log_changed",
             Self::LogUnchecked => "log_unchecked",
             Self::LogNotStamped => "log_not_stamped",
@@ -193,7 +197,11 @@ impl Kind {
             ),
             Self::ChecksLate => (
                 "Stored files are not being checked",
-                "At least one stored file was not checked for more than 90 days. Look at the scan worker, its failed jobs and the command fixity:report.",
+                "At least one stored file was not compared with what was stored, or not shown to the virus scanner again, for more than 90 days. Look at the scan worker, its failed jobs and the commands fixity:report and viruses:report.",
+            ),
+            Self::VirusStored => (
+                "A virus was found in a stored file",
+                "The virus scanner found one in at least one file that passed when it arrived. It is given out no more, and its company's admins were told. The command viruses:report says which company, and the worker's log which file and which virus. A file the scanner is wrong about comes back by itself once its signatures are corrected.",
             ),
             Self::LogChanged => (
                 "An Activity log is not as it was written",
@@ -262,6 +270,7 @@ impl Kind {
             Self::SignaturesOld => "The virus scanner has new signatures",
             Self::FileChanged => "Every stored file is what was stored again",
             Self::ChecksLate => "Stored files are being checked again",
+            Self::VirusStored => "No stored file has a virus any more",
             Self::LogChanged => "Every Activity log is as it was written again",
             Self::LogUnchecked => "Every Activity log was checked again",
             Self::LogNotStamped => "Fingerprints of Activity logs get their time-stamp again",
@@ -336,19 +345,16 @@ pub async fn look(to: &Recipients, companies: &[Ulid]) -> laravel::Result<()> {
 }
 
 /// The same for the regular checks of stored files (W5.3, D-196): whether
-/// one `failed` and whether one is `late`, in any company. The scheduler
-/// runs this every hour.
+/// one failed, whether one is late and whether one has a virus (W16.8), in
+/// this order and in any company. The scheduler runs this every hour.
 ///
 /// # Errors
 ///
 /// As [`look`].
-pub async fn look_at_stored_files(
-    to: &Recipients,
-    failed: bool,
-    late: bool,
-) -> laravel::Result<()> {
-    let wrong: Vec<Kind> = [(failed, Kind::FileChanged), (late, Kind::ChecksLate)]
+pub async fn look_at_stored_files(to: &Recipients, wrong: [bool; 3]) -> laravel::Result<()> {
+    let wrong: Vec<Kind> = wrong
         .into_iter()
+        .zip(OF_STORED_FILES)
         .filter_map(|(is, kind)| is.then_some(kind))
         .collect();
     compare(to, &OF_STORED_FILES, &wrong).await

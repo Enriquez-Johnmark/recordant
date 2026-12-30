@@ -30,7 +30,7 @@ use crate::access::{self, Level, ToShare};
 use crate::activity::{self, Event};
 use crate::previews::{self, Preview};
 use crate::reentry::Reentered;
-use crate::{abilities, forms, mfa, tenancy, unlocking};
+use crate::{abilities, forms, mfa, tenancy, viruses};
 
 /// How many of one Document may work at once.
 pub const MOST: i64 = 20;
@@ -188,8 +188,11 @@ pub async fn make(
         else {
             invalid!(version => NOT_OFFICIAL);
         };
-        if unchecked || unlocking::virus_in(tx, version).await?.is_some() {
+        if unchecked {
             invalid!(version => NOT_CHECKED);
+        }
+        if viruses::virus_in(tx, version).await?.is_some() {
+            invalid!(version => viruses::INFECTED);
         }
         if !download {
             let shown = previews::of(tx, &[version]).await?.remove(&version);
@@ -536,6 +539,8 @@ impl Opened {
             let preview = previews::of(tx, &[self.version])
                 .await?
                 .remove(&self.version);
+            // Nobody is given a file with a virus (D-257).
+            let infected = viruses::virus_in(tx, self.version).await?.is_some();
             Ok(Some(Shown {
                 company: about.company,
                 by: about.by,
@@ -544,7 +549,7 @@ impl Opened {
                 size: about.size_bytes,
                 media_type: about.media_type,
                 until: about.until,
-                download: self.may_download,
+                download: self.may_download && !infected,
                 preview,
             }))
         })

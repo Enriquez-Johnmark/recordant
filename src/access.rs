@@ -288,6 +288,7 @@ impl Gate {
              WHERE v.id = ANY (ARRAY(SELECT jsonb_array_elements_text({versions}::jsonb)))
                AND s.state = 'official' AND s.trashed_at IS NULL AND d.trashed_at IS NULL
                AND o.media_type = {media_type} AND o.unchecked IS NULL AND file_is_sound(v.company_id, v.id)
+               AND virus_in_file(v.company_id, v.id) IS NULL
              ORDER BY lower(d.title), d.id"
         )
         .select_as::<TemplateRow>()
@@ -1244,7 +1245,7 @@ pub(crate) async fn scan_to_split(
         tx,
         "SELECT d.title, d.created_by, o.sha256, v.channel, v.sent_from, p.pages,
                 o.media_type = 'application/pdf' AND o.digitally_signed IS FALSE AND o.unchecked IS NULL
-                    AND file_is_sound(v.company_id, v.id) AS fits
+                    AND file_is_sound(v.company_id, v.id) AND virus_in_file(v.company_id, v.id) IS NULL AS fits
          FROM documents d
          JOIN versions v ON v.company_id = d.company_id AND v.document_id = d.id AND v.number = 1
          JOIN original_files o ON o.company_id = v.company_id AND o.version_id = v.id
@@ -2041,7 +2042,8 @@ pub(crate) async fn template(
          JOIN folder_access({user}) a ON a.folder_id = d.folder_id
          WHERE v.document_id = {document} AND v.number = {number}
            AND d.trashed_at IS NULL AND s.trashed_at IS NULL
-           AND o.unchecked IS NULL AND file_is_sound(v.company_id, v.id)"
+           AND o.unchecked IS NULL AND file_is_sound(v.company_id, v.id)
+           AND virus_in_file(v.company_id, v.id) IS NULL"
     )
     .select_one_as::<TemplateFile>()
     .await
@@ -2657,7 +2659,9 @@ pub(crate) async fn outside_document(
     db::query!(
         tx,
         "SELECT d.title, t.name AS type_name, d.document_date, d.folder_id, v.id AS version_id, v.number,
-                o.filename, o.media_type, o.size_bytes, o.unchecked, w.downloads
+                o.filename, o.media_type, o.size_bytes, o.unchecked,
+                -- Nobody is given a file with a virus (D-257).
+                w.downloads AND virus_in_file(v.company_id, v.id) IS NULL AS downloads
          FROM documents d
          JOIN folder_access({user}) a ON a.folder_id = d.folder_id
          JOIN folders f ON f.company_id = d.company_id AND f.id = d.folder_id

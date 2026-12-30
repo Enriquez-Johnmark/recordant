@@ -1,5 +1,5 @@
 import { useForm } from '@inertiajs/react';
-import { CheckCircle2, Fingerprint, ShieldQuestion, Signature } from 'lucide-react';
+import { CheckCircle2, Fingerprint, ShieldQuestion, Signature, TriangleAlert } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { AmountInput } from '@/components/amount-input';
 import { DateDetail } from '@/components/date-detail';
@@ -23,6 +23,7 @@ import { formatSize } from '@/lib/format';
 import type { ChosenLink, LinkType } from '@/lib/links';
 import { signatureSaid } from '@/lib/signatures';
 import { uncheckedLine } from '@/lib/unchecked';
+import { virusInside } from '@/lib/unlocking';
 import { placeForLabel, placeForType, SENSITIVITIES, sensitivityLabel } from '@/lib/sensitivity';
 import type { DocumentType, FolderChoice, InboxItem, Sensitivity, SuggestedFolders } from '@/types';
 
@@ -120,11 +121,12 @@ export function FilingPanel({ item, types, linkTypes, folders, suggested, onSpli
                 <h2 className="truncate font-semibold" title={item.filename}>{item.filename}</h2>
                 <p className="text-xs text-muted-foreground">{formatSize(item.size_bytes)} · {item.mime_type}</p>
                 <div className="flex flex-wrap gap-1.5 pt-1">
-                    {item.unchecked ? <Badge variant="secondary" className="text-warn"><ShieldQuestion /> {uncheckedLine(item.unchecked)}</Badge> : <Badge variant="secondary"><CheckCircle2 /> Checked</Badge>}
+                    {item.virus ? <Badge variant="secondary" className="text-destructive"><TriangleAlert /> Virus found</Badge> : item.unchecked ? <Badge variant="secondary" className="text-warn"><ShieldQuestion /> {uncheckedLine(item.unchecked)}</Badge> : <Badge variant="secondary"><CheckCircle2 /> Checked</Badge>}
                     <Badge variant="secondary" title={item.sha256 ?? ''}><Fingerprint /> Fingerprint recorded</Badge>
                     {signature && <Badge variant="secondary" className={signature.careful ? 'text-warn' : ''}><Signature /> {signature.line}</Badge>}
                 </div>
                 {item.by_email && <p className="pt-1 text-sm break-words">It came by email from {item.by_email}.</p>}
+                {item.virus && <p className="pt-1 text-sm text-destructive">{virusInside(item.virus, null)}</p>}
                 {item.sent_through && <p className="pt-1 text-sm break-words">{item.sent_through}, who is outside the company, sent it through an upload link.</p>}
                 {item.answers && <p className="pt-1 text-sm break-words">{item.answers.from}, who is outside the company, sent it in the client portal{item.answers.name && `, for ${item.answers.name}`}.</p>}
                 {signature?.meaning && <p className="pt-1 text-sm text-muted-foreground">{signature.meaning}</p>}

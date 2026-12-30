@@ -52,6 +52,12 @@ test('of one that we make nothing of it says why, and nothing is waited for', ()
         assert.equal(previewNote(one, false, true), why);
         assert.equal(comes(one), false);
     }
+    const virus = 'Eicar';
+    assert.equal(previewNote({ ...of(null), virus }, true, true), 'A virus was found in this file, so it isn’t shown.');
+    const half = { ...preview({ ready: 5, done: false }), virus };
+    assert.equal(previewNote(half, false, true), 'A virus was found in this file, so the rest isn’t shown.');
+    assert.equal(comes(half), false);
+    assert.equal(previewNote({ ...preview({ pages: 340, ready: 200, cut: true }), virus }, false, true), 'The first 200 of 340 pages are shown.');
     const unlocked = { ...of(null), unchecked: 'password' as const, unlock: unlock('ready') };
     assert.equal(never(unlocked), null);
     assert.equal(comes(unlocked), true);

@@ -26,7 +26,7 @@
     "A quotation mark that starts on row {0} is never closed.": "May panipi na nagsimula sa hilera {0} at hindi naisara.",
     "A searchable copy can't be made of this file.": "Hindi magagawan ng nahahanap na kopya ang file na ito.",
     "A shared filter already has this name.": "May ibinahaging filter na na may ganitong pangalan.",
-    "A virus was found in this file when it was unlocked, so it can't be given out.": "May nakitang virus sa file na ito nang i-unlock, kaya hindi ito maibibigay.",
+    "A virus was found in this file, so it can't be given out.": "May nakitang virus sa file na ito, kaya hindi ito maibibigay.",
     "A virus was found in this file, so nobody can open it. Your admins have been told. If you are sure it is safe, they can ask us to look at it within 30 days.": "May nakitang virus sa file na ito, kaya walang makakabukas nito. Sinabihan na ang mga admin mo. Kung sigurado kang ligtas ito, puwede nila kaming hilinging tingnan ito sa loob ng 30 araw.",
     "Accepted “{0}”.": "Tinanggap ang “{0}”.",
     "Access ended.": "Itinigil ang access.",

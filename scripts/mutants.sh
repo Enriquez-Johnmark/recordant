@@ -83,6 +83,8 @@ findings      | findings
 findings/codes | findings
 findings/lines | findings
 unlocking     | unlocking
+viruses       | viruses
+jobs/scan_stored | viruses
 imports       | imports
 single_sign_on | single_sign_on
 facts         | facts usual_facts merges personal_data restore properties

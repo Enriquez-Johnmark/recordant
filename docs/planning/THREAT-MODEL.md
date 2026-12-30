@@ -113,6 +113,7 @@ The lines nothing crosses unchecked: browser to app; app to database, as `record
 |---|---|---|
 | A program sent as a PDF | The worker looks at the file itself, not at its name; it stays in quarantine until then | `tests/uploads.rs`, `programs_scripts_and_web_pages_are_refused` |
 | A file with a virus | Every file is scanned before anyone sees it, and one with a virus never leaves quarantine | `a_virus_stops_in_quarantine_and_people_are_told` |
+| A file with a virus nobody knew when it arrived (W16.8) | Every stored file is shown to the scanner again, most in its first days and never later than after 90. One with a virus is given to nobody from then on, and nobody can wave it through | `a_virus_that_becomes_known_later_closes_the_file`, `a_file_is_shown_again_after_twice_as_long`, `nobody_waves_a_file_through` |
 | The scanner stopped, or left with old signatures, so that files pass | No answer is never a yes: files wait, and we are told | `without_the_scanner_a_file_waits`, `with_old_signatures_files_wait_and_we_are_told` |
 | A file the scanner cannot look into, sent to get past it | It is held until an admin accepts it after their password, and says so for good | `a_file_with_a_password_waits_for_an_admin`, `an_admin_accepts_one_content_and_no_other` |
 | A file made to use up the machine | Each tool has a limit on time, memory, processes and what it hands back | `a_tool_that_hangs_is_stopped_at_the_limit`, `a_tool_that_takes_too_much_is_stopped` |

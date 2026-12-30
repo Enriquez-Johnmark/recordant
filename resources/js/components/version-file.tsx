@@ -19,7 +19,7 @@ import type { SharedProps } from '@/types';
 export function VersionFile({ document, number, file, changes = false, children }: { document: string; number: number; file: OriginalFile; changes?: boolean; children?: ReactNode }) {
     const { auth } = usePage<SharedProps>().props;
     const hard = hardToRead(file);
-    const virus = file.unlock?.virus;
+    const virus = file.virus;
     return (
         <div className="mt-3">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -33,7 +33,7 @@ export function VersionFile({ document, number, file, changes = false, children 
                     </Button>
                 )}
                 {auth.can.download && file.copy && <SearchableCopy document={document} number={number} copy={file.copy} />}
-                {auth.can.download && file.unlock && <UnlockedCopy document={document} number={number} unlock={file.unlock} changes={changes} />}
+                {auth.can.download && file.unlock && !(virus && file.unlock.state === 'ready') && <UnlockedCopy document={document} number={number} unlock={file.unlock} changes={changes} />}
                 {children}
             </div>
             {file.checked && (file.checked.sound ? (
@@ -46,7 +46,7 @@ export function VersionFile({ document, number, file, changes = false, children 
             ))}
             {virus && (
                 <p className="mt-2 flex max-w-prose items-start gap-2 text-sm text-destructive">
-                    <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />{virusInside(virus)}
+                    <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />{virusInside(virus, file.unlock)}
                 </p>
             )}
             {file.unchecked && (

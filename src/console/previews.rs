@@ -74,6 +74,7 @@ async fn unfinished(company: Ulid, again: bool) -> laravel::Result<Vec<Ulid>> {
              LEFT JOIN previews p ON p.company_id = v.company_id AND p.version_id = v.id
              WHERE v.created_at < to_timestamp({since})
                AND file_is_sound(v.company_id, v.id)
+               AND virus_in_file(v.company_id, v.id) IS NULL
                AND (o.unchecked IS NULL OR EXISTS (
                    SELECT FROM unlockings u
                    WHERE u.company_id = v.company_id AND u.version_id = v.id AND u.state = 'ready'))

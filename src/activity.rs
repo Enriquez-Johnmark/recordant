@@ -438,6 +438,20 @@ pub enum Event<'a> {
         /// The virus, as the scanner calls it.
         virus: &'a str,
     },
+    /// The scanner found a virus in its file, which had passed when it
+    /// arrived (W16.8, D-257).
+    VersionVirusStored {
+        version: Ulid,
+        number: i32,
+        /// The virus, as the scanner calls it.
+        virus: &'a str,
+    },
+    /// The scanner no longer finds the virus it found there.
+    VersionVirusGone {
+        version: Ulid,
+        number: i32,
+        virus: &'a str,
+    },
     /// A Document in Trash was deleted permanently. `title` is none for a
     /// data-subject erasure, which keeps no title or filename.
     DocumentPermanentlyDeleted {
@@ -1611,6 +1625,26 @@ impl Event<'_> {
                 virus,
             } => (
                 "version.virus_found",
+                "version",
+                Some(*version),
+                json!({ "number": number, "virus": virus }),
+            ),
+            Self::VersionVirusStored {
+                version,
+                number,
+                virus,
+            } => (
+                "version.virus_stored",
+                "version",
+                Some(*version),
+                json!({ "number": number, "virus": virus }),
+            ),
+            Self::VersionVirusGone {
+                version,
+                number,
+                virus,
+            } => (
+                "version.virus_gone",
                 "version",
                 Some(*version),
                 json!({ "number": number, "virus": virus }),

@@ -454,6 +454,9 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         // only through its state and label columns, never deleted (W2.2, D-150).
         ("version_states", "INSERT,SELECT"),
         ("versions", "INSERT,SELECT"),
+        // What the scanner said is the worker's to write; the app marks that
+        // the admins were told (W16.8, D-257).
+        ("virus_checks", "SELECT"),
         // Where software is told of what happens, and what waits to be told
         // (W15.2, D-241), written through the columns below.
         ("webhook_events", "DELETE,SELECT"),
@@ -565,6 +568,7 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_purge version_states: DELETE,SELECT".to_owned(),
         "recordant_purge version_texts: SELECT".to_owned(),
         "recordant_purge versions: DELETE,SELECT".to_owned(),
+        "recordant_purge virus_checks: SELECT".to_owned(),
         "recordant_purge webhook_events: DELETE,SELECT".to_owned(),
         "recordant_purge webhooks: DELETE,SELECT".to_owned(),
         "recordant_search search_counts: INSERT,SELECT".to_owned(),
@@ -619,6 +623,8 @@ async fn table_rights_are_exactly_as_designed(_app: Application) -> laravel::Res
         "recordant_worker version_states: INSERT,SELECT".to_owned(),
         "recordant_worker version_texts: DELETE,INSERT,SELECT".to_owned(),
         "recordant_worker versions: INSERT,SELECT".to_owned(),
+        // What the scanner said of a stored file (W16.8).
+        "recordant_worker virus_checks: INSERT,SELECT".to_owned(),
     ])
     .collect();
     assert_eq!(grants, expected);
@@ -1561,6 +1567,7 @@ async fn function_rights_are_exactly_as_designed(_app: Application) -> laravel::
             "values_in(jsonb)",
             "versions_among(character varying[],tsquery[])",
             "versions_with(tsquery[])",
+            "virus_in_file(character varying,character varying)",
             "where_it_stands(character varying)",
             "words_are_in(tsquery[],integer)",
             "words_of(text)"
@@ -1651,6 +1658,7 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "version_findings UPDATE: decided_at,decided_by,lines,lines_state,papers,reference,reference_page,reference_square,text_of",
             "version_states UPDATE: changed_at,state",
             "version_texts UPDATE: asked_at,pages,pages_done,reason,state,updated_at",
+            "virus_checks UPDATE: checked_at,found_at,told_at,virus",
             // It writes down what software is to be told, and never where or
             // with which secret (W15.2, D-241).
             "webhook_events INSERT: company_id,connection_id,folder_id,id,kind,number,subject_id",
@@ -1695,6 +1703,7 @@ async fn the_worker_has_the_columns_its_jobs_use(_app: Application) -> laravel::
             "text_is_tidy(text,integer)",
             "type_detail_fits(text,text[],jsonb)",
             "values_in(jsonb)",
+            "virus_in_file(character varying,character varying)",
             "words_of(text)"
         ]
     );

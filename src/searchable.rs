@@ -83,6 +83,7 @@ pub(crate) async fn of(
          LEFT JOIN searchable_copies c ON c.company_id = o.company_id AND c.version_id = o.version_id
          WHERE o.version_id = ANY (ARRAY(SELECT jsonb_array_elements_text({asked}::jsonb)))
            AND o.unchecked IS NULL AND file_is_sound(o.company_id, o.version_id)
+           AND virus_in_file(o.company_id, o.version_id) IS NULL
            AND (o.digitally_signed = false OR o.media_type LIKE 'image/%')"
     )
     .select_as::<Row>()

@@ -22,7 +22,7 @@ const RUN: i64 = 20 * 60 * TURN;
 
 /// This many files that cannot be read one after another are no trouble of
 /// their own: storage does not answer.
-const TOO_MANY: usize = 5;
+pub(super) const TOO_MANY: usize = 5;
 
 #[derive(Queueable)]
 pub struct CheckFiles {
@@ -91,7 +91,7 @@ impl CheckFiles {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-enum Then {
+pub(super) enum Then {
     GoOn,
     /// In another turn, behind what waits.
     LaterOn,
@@ -100,7 +100,7 @@ enum Then {
 }
 
 /// What a turn that `began` then does next, in a run that began at `since`.
-fn after(since: i64, began: i64, now: i64) -> Then {
+pub(super) fn after(since: i64, began: i64, now: i64) -> Then {
     if now - since > RUN {
         Then::Stop
     } else if now - began > TURN {

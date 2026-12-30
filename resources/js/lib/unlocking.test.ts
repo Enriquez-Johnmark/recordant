@@ -12,5 +12,6 @@ test('each reason but a virus says what to do next', () => {
 });
 
 test('a virus is named', () => {
-    assert.equal(virusInside('Eicar'), 'A virus was found in this file when it was unlocked (Eicar), so nobody can download it.');
+    assert.equal(virusInside('Eicar', { state: 'failed', reason: 'virus', virus: 'Eicar', signed: false }), 'A virus was found in this file when it was unlocked (Eicar), so nobody can download it.');
+    assert.match(virusInside('Eicar', null), /^A virus was found in this file \(Eicar\), so nobody can download it\..*every night/);
 });

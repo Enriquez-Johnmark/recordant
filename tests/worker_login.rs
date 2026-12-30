@@ -236,7 +236,7 @@ async fn the_worker_is_held_to_one_company(_app: Application) -> laravel::Result
     )
     .select()
     .await?;
-    assert_eq!(tables.len(), 45);
+    assert_eq!(tables.len(), 46);
     for row in &tables {
         let table: String = row.try_get("name")?;
         let nowhere = as_worker("", &format!("SELECT company_id::text FROM {table}")).await;
