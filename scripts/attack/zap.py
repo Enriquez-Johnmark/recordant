@@ -155,6 +155,17 @@ def found_file() -> Path:
     return Path(os.environ["FLOWS_DIR"], "found.jsonl")
 
 
+def each_once(found: list[dict]) -> list[dict]:
+    """What there is to look at, once each: tens of thousands of attacks on one
+    form find the same thing as often, and all of it would not fit in memory
+    beside ZAP when the report is made."""
+    different: dict[tuple, dict] = {}
+    for a in found:
+        if a["risk"] != "Informational" and SITE.match(a["url"]):
+            different.setdefault((a["pluginId"], a["risk"], a["name"], a["method"], a["url"], a["param"], a["attack"]), a)
+    return list(different.values())
+
+
 def attack(flow: str) -> int:
     """Send each of `flow`'s requests again. Fails when the app had an error
     of its own, in the flow or under attack."""
@@ -181,9 +192,9 @@ def attack(flow: str) -> int:
     # written down first, and then forgotten too, for ZAP keeps it in memory.
     read()
     with found_file().open("a", encoding="utf-8") as kept:
-        for alert in alerts():
+        for alert in each_once(alerts()):
             # With what was sent and answered, to see whether it is true.
-            if alert["risk"] != "Informational" and not accepted(alert):
+            if not accepted(alert):
                 alert["message"] = ask("core/view/message", id=alert["messageId"])["message"]
             kept.write(json.dumps(alert) + "\n")
     ask("alert/action/deleteAllAlerts")
@@ -202,12 +213,9 @@ def report() -> int:
     all_of_them = alerts()
     if found_file().exists():
         all_of_them += [json.loads(line) for line in found_file().read_text(encoding="utf-8").splitlines()]
-    # Many are found again in every flow.
-    different = {json.dumps([a["pluginId"], a["name"], a["method"], a["url"], a["param"], a["attack"]]): a for a in all_of_them}
     found: dict[tuple[int, str, str], list[dict]] = {}
-    for alert in different.values():
-        if alert["risk"] == "Informational" or not SITE.match(alert["url"]):
-            continue
+    # Many are found again in every flow.
+    for alert in each_once(all_of_them):
         key = (int(alert["pluginId"]), alert["risk"], alert["name"])
         found.setdefault(key, []).append(alert)
     wrong = 0
