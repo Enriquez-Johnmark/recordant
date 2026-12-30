@@ -2,7 +2,11 @@
 # purpose, one small change at a time, and a test must notice each. What a
 # push changed is tried at once; all of it weekly and on demand.
 # scripts/mutants.sh does the work, here and locally.
-# Every push is tried to the end: a later one compares with this one only.
+# One run at a time: each tries whole modules, for hours, and five pushes in a
+# row once held every machine there is, trying the same module five times. A
+# run that has started finishes; one that still waits gives way to a newer
+# push. Nothing is left out by that: a push is compared with the last commit
+# whose run came to an end, not with the push before it.
 name: Mutation testing
 
 on:
@@ -20,12 +24,56 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: mutants-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  since:
+    name: The last commit that was tried to the end
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      commit: ${{ steps.since.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # A run that was stopped has no say: what it left is tried in this one.
+      - name: Find it
+        id: since
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          ended="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/mutants.yml/runs?event=push&branch=main&status=completed&per_page=100" \
+            --jq '.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure") | .head_sha')"
+          commit=
+          for one in $ended; do
+            if [[ "$one" != "$GITHUB_SHA" ]] && git merge-base --is-ancestor "$one" HEAD 2>/dev/null; then commit="$one"; break; fi
+          done
+          # None yet: what this push changed.
+          if [[ -z "$commit" ]]; then
+            commit="$BEFORE"
+            git cat-file -e "$commit^{commit}" 2>/dev/null || commit="$(git rev-parse HEAD~1)"
+          fi
+          echo "Compared with $commit"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
   mutants:
     name: Every change is noticed (${{ matrix.part }})
+    needs: since
+    # Weekly and on demand there is nothing to compare with.
+    if: ${{ !cancelled() && needs.since.result != 'failure' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     strategy:
@@ -94,14 +142,12 @@ jobs:
       - name: Environment file
         run: cp .env.example .env
 
-      - name: This share of what the push changed
+      - name: This share of what changed since
         if: github.event_name == 'push'
         env:
-          BEFORE: ${{ github.event.before }}
+          SINCE: ${{ needs.since.outputs.commit }}
           PART: ${{ matrix.part }}
-        run: |
-          git cat-file -e "$BEFORE^{commit}" 2>/dev/null || BEFORE=HEAD~1
-          scripts/mutants.sh --changed "$BEFORE" --part "$PART"
+        run: scripts/mutants.sh --changed "$SINCE" --part "$PART"
 
       - name: This share of the critical modules
         if: github.event_name != 'push'
