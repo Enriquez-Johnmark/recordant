@@ -41,14 +41,16 @@ async fn a_browser_that_chose_filipino_gets_its_words_before_the_page(app: Appli
     for path in ["/login", "/scan"] {
         let page = app.get(path).with_cookies_from(&chosen).await;
         page.assert_ok();
-        let html = page.text();
-        assert_eq!(told(&html), "fil");
-        let scripts: Vec<&str> = html.split("<script type=\"module\"").skip(1).collect();
-        let first = scripts.first().expect("a script");
-        assert!(
-            first.contains("/filipino") && scripts.len() > 1,
-            "{path} starts before its words"
-        );
+        assert_eq!(told(&page.text()), "fil");
+    }
+    // Without built pages, as where these tests run on GitHub, no script is
+    // named in the answer, so this looks at what writes them.
+    for view in ["app", "scan"] {
+        let view =
+            std::fs::read_to_string(format!("resources/views/{view}.html")).expect("the root view");
+        let words = "{% if language == \"fil\" %}{{ vite(\"resources/js/filipino.ts\") }}";
+        let (_, after) = view.split_once(words).expect("its words");
+        assert!(after.contains("{{ vite("), "it starts before its words");
     }
     assert_eq!(told(&app.get("/login").await.text()), "en");
 }
