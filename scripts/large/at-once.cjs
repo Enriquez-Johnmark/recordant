@@ -655,6 +655,19 @@ async function session(browser, email) {
       }
       return [answers, { 'one browser takes it, once': once, 'it takes no more files than it says': few }];
     },
+    async 'one held email let in by three while it is removed, and one address made nine times'() {
+      const answers = [];
+      let once = true;
+      for (let n = 1; n <= 6; n++) {
+        const mail = id('MM', n, 0);
+        const letIn = (send) => send('POST', `/scan-to-email/messages/${mail}/let-in`, { user: people[0], approve: false });
+        answers.push(...await Promise.all([letIn(at[0]), letIn(at[1]), at[2]('DELETE', `/scan-to-email/messages/${mail}`), letIn(at[2])]));
+        once &&= logged('upload.mail_let_in', mail) + logged('upload.mail_removed', mail) === 1;
+      }
+      answers.push(...await nine((send) => send('POST', '/scan-to-email/address')));
+      const works = count(`mail_addresses WHERE company_id = '${company}' AND ended_at IS NULL`);
+      return [answers, { 'one decision counts and is logged': once, 'one address works': works === 1 }];
+    },
     async 'someone outside shut out while a Folder is opened to them'() {
       const answers = [];
       let once = true, nothing = true;

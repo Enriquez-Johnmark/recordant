@@ -408,6 +408,18 @@ SELECT pg_temp.made('CM', 1), pg_temp.made('XK', n), 1 + mod(n, 20), 'Client ' |
 FROM generate_series(1, 4000) n;
 UPDATE uploads SET channel = 'link', sent_from = pg_temp.made('XK', 201 + mod(right(id, 9)::bigint, 3800))
 WHERE company_id = pg_temp.made('CM', 1) AND id IN (SELECT pg_temp.made('VP', 1000000000 + n * 7 + 1) FROM generate_series(1, 6000) n);
+-- 100 approved senders, 5,000 emails of a year, of which 50 are held, and what they brought waits or was filed (W10.4).
+SELECT set_config('app.company_id', pg_temp.made('CM', 1), false);
+INSERT INTO mail_addresses (company_id, id, word, made_by) VALUES (pg_temp.made('CM', 1), pg_temp.made('ME', 1), 'scan-abcdefghjkmn', 1);
+INSERT INTO mail_senders (company_id, id, email, user_id, created_by)
+SELECT pg_temp.made('CM', 1), pg_temp.made('MS', n), 'copier' || n || '@large.test', 1 + mod(n, 2), 1 FROM generate_series(1, 100) n;
+INSERT INTO mail_messages (company_id, id, storage_key, from_email, proven, files, arrived_at, state, why, user_id)
+SELECT pg_temp.made('CM', 1), pg_temp.made('MM', n), 'arrived/' || n, CASE WHEN n <= 50 THEN 'someone' || n || '@large.test' ELSE 'copier' || 1 + mod(n, 100) || '@large.test' END,
+       n > 25, 2, now() - n * interval '105 minutes', CASE WHEN n <= 50 THEN 'held' ELSE 'taken' END, CASE WHEN n <= 50 THEN 'sender' END, CASE WHEN n > 50 THEN 1 + mod(1 + mod(n, 100), 2) END
+FROM generate_series(1, 5000) n;
+UPDATE uploads SET channel = 'email', sent_from = pg_temp.made('MM', 51 + mod(right(id, 9)::bigint, 4950))
+WHERE company_id = pg_temp.made('CM', 1) AND id IN (SELECT pg_temp.made('VP', 1000000000 + n * 7 + 2) FROM generate_series(1, 9000) n);
+RESET app.company_id;
 INSERT INTO security_log (id, occurred_at, event, actor_id, company_id, ip, device)
 SELECT pg_temp.made('SG', n), now() - n * interval '5 minutes', 'login.succeeded', 1 + mod(n, 20), pg_temp.made('CM', 1), '203.0.113.7', 'Chrome on Windows'
 FROM generate_series(1, :documents) n;
