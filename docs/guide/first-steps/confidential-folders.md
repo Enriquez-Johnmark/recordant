@@ -20,7 +20,7 @@ It must be at the top or Restricted, and someone besides the admins must manage 
 1. Give one person, by name, the level **Manage**. This is the person who will look after it.
 2. Choose **Mark Confidential**, and once more **Mark Confidential**.
 
-_What you should see:_ "Folder marked Confidential." If you are an admin and not on its list, the Folder leaves your list at once, and you see another Folder in its place. That is right.
+_What you should see:_ the Folder's name, and that it is marked Confidential. If you are an admin and not on its list, the Folder leaves your list at once, and you see another Folder in its place. That is right.
 
 ## What admins still see
 

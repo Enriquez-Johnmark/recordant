@@ -3,7 +3,7 @@
 For company admins.
 
 1. Choose **Company settings** in the menu.
-2. Look at **Company record**: the name, the legal name and the TIN. You cannot change these yourself. If one is wrong, write to Recordant support.
+2. Look at **Company record**: the name, the legal name and the TIN. You cannot change these yourself. If one is wrong, write to Recordant support. The **Activity** page then shows what was corrected and why.
 3. Under **Signing out when idle**, choose an **Idle time** and then **Save**. The standard is 60 minutes. Choose less if people share computers.
 
 _What you should see:_ a message that it was saved. It holds for everyone in the company.

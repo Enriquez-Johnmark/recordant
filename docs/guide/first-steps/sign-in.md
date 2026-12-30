@@ -10,7 +10,7 @@ For everyone.
 
 _What you should see:_ the **Inbox**.
 
-You are signed out when you do nothing for 60 minutes, and after 12 hours in any case. Your company may have chosen a shorter time.
+You are signed out when you do nothing for 60 minutes, and after 12 hours in any case. Your company may have chosen a shorter time. The sign-in page then says why.
 
 ## You forgot your password
 
