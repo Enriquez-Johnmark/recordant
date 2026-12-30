@@ -48,19 +48,26 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # A run that was stopped has no say: what it left is tried in this one.
+      # A run that was stopped has no say, nor one of which a share ended
+      # before it tried anything: what they left is tried in this one.
       - name: Find it
         id: since
         env:
           GH_TOKEN: ${{ github.token }}
           BEFORE: ${{ github.event.before }}
         run: |
-          ended="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/mutants.yml/runs?event=push&branch=main&status=completed&per_page=100" \
-            --jq '.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure") | .head_sha')"
+          runs="repos/$GITHUB_REPOSITORY/actions"
+          ended="$(gh api "$runs/workflows/mutants.yml/runs?event=push&branch=main&status=completed&per_page=100" \
+            --jq '.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure") | "\(.id) \(.head_sha)"')"
           commit=
-          for one in $ended; do
-            if [[ "$one" != "$GITHUB_SHA" ]] && git merge-base --is-ancestor "$one" HEAD 2>/dev/null; then commit="$one"; break; fi
-          done
+          while read -r run one; do
+            [[ -n "$one" && "$one" != "$GITHUB_SHA" ]] || continue
+            git merge-base --is-ancestor "$one" HEAD 2>/dev/null || continue
+            tried="$(gh api "$runs/runs/$run/jobs?per_page=100" --jq '[.jobs[] | select(.name | startswith("Every change is noticed"))
+              | any(.steps[]?; (.name | startswith("This share")) and (.conclusion == "success" or .conclusion == "failure"))] | length > 0 and all')"
+            if [[ "$tried" == true ]]; then commit="$one"; break; fi
+            echo "Not all of $one was tried"
+          done <<<"$ended"
           # None yet: what this push changed.
           if [[ -z "$commit" ]]; then
             commit="$BEFORE"
