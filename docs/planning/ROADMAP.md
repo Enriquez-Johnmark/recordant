@@ -107,7 +107,7 @@ These come from decisions and are not repeated on each item.
 | 7 | Admin, export, backup, operations | W7.1–W7.8 | **Gate A:** own-company pilot | In progress (W7.1 is done, before Stage 3, by the owner's choice, and W7.2 and W7.4, and W7.5, W7.6 and W7.7 in part) |
 | 8 | First-client readiness | W8.1–W8.7 | **Gate B:** first external client | Pending |
 | 9 | Support access and conveniences | W9.1–W9.8 | **Second-client gate** | In progress (W9.1 to W9.7 are done, before their stage) |
-| 10 | Workflow | W10.1–W10.7 | Approvals, reminders, requests, scan-to-email | In progress, before its stage (all but W10.4 are done) |
+| 10 | Workflow | W10.1–W10.7 | Approvals, reminders, requests, scan-to-email | In progress, before its stage (all are built; W10.4 waits for the AWS account and a copier) |
 | 11 | Records management and evidence | W11.1–W11.7 | Retention, legal hold, disposal, evidence pack | In progress (W11.1, W11.2, W11.4, W11.5 and W11.7 are built, before their stage; the lawyer still has to read W11.5, and W11.7 waits for AWS) |
 | 12 | Sharing and client portal | W12.1–W12.3 | Share links and external users | Done 2026-12-30, before its stage (W12.1 to W12.3) |
 | 13 | Industry packs | W13.1–W13.16 | One pack per paper-heavy segment | In progress, before its stage (W13.1 is done; all fifteen packs are written and wait for the advisers and a trial) |
@@ -347,7 +347,7 @@ One row per work item. "Depends on" lists direct prerequisites only. The full it
 | [W10.1](#w101--approval-chains) | Approval chains | F10.1 | W2.2, W9.8 | Done, before its stage |
 | [W10.2](#w102--reminders) | Reminders | F10.2 | W2.6, W10.5 | Done, before its stage (D-229) |
 | [W10.3](#w103--document-requests-and-the-missing-documents-checklist) | Document requests and the missing-documents checklist | F10.3, F10.4 | W6.4, W10.5 | Done, before its stage (D-231) |
-| [W10.4](#w104--scan-to-email) | Scan-to-email | F10.5 | W3.3, CT-13 | Pending |
+| [W10.4](#w104--scan-to-email) | Scan-to-email | F10.5 | W3.3, CT-13 | Partly done; waits for the AWS account and a copier (D-256) |
 | [W10.5](#w105--notifications) | Notifications | F10.6 | W9.8 | Done, before its stage (D-228) |
 | [W10.6](#w106--comments-and-mentions) | Comments and mentions | F10.7 | W10.5 | Done, before its stage (D-230) |
 | [W10.7](#w107--reports) | Reports | F10.8 | W10.3 | Done, before its stage |
@@ -2038,15 +2038,18 @@ Goal: approvals, reminders, document requests and scan-to-email.
 
 #### W10.4 — Scan-to-email
 
-**Status:** Pending · **Features:** F10.5 · **Decisions:** D-015, D-094 · **Depends on:** W3.3, CT-13
+**Status:** Partly done 2026-12-30, before its stage (D-256); waits for the AWS account and for a copier at a client · **Features:** F10.5 · **Decisions:** D-015, D-094, D-256 · **Depends on:** W3.3, CT-13
 
-**Scope:** a per-company address; approved senders only; DMARC failures held; about 35 MB per message; attachments go through the full pipeline to the Inbox.
+**Scope:** a per-company address; approved senders only; DMARC failures held; 40 MB per message at the mail service; attachments go through the full pipeline to the Inbox.
+
+**Built:** the address, the approved senders and the held emails on the page Scan to email of the Company settings; what the scan worker does with each email; the bucket, its key and the rules of the mail service in `infrastructure/site/`, tried on the stand-in. It is off until a domain for it is set.
 
 **Acceptance criteria**
-- [ ] Mail from an unapproved sender is held and never reaches the Inbox.
+- [x] Mail from an unapproved sender is held and never reaches the Inbox: `what_is_not_known_waits_for_an_admin`, also when it says that it is from an approved one and nothing proves it; the database refuses it too (`the_database_lets_nothing_in_by_another_way`).
+- [ ] The mail service's own words are read as they are on the real account: an approved sender's email is taken, and one that only says so is held. *Waits for the AWS account (W7.7). Until it is known by which name the service signs, everything is held.*
 - [ ] A copier at the client sends a scan that arrives in the Inbox (copier check, CT-13).
 
-**Tests:** mail tests; field test record.
+**Tests:** `tests/scan_mail.rs`, those of `src/scan_mail/message.rs`, the fuzz target `scan_mail`; `tests/isolation.rs`, `tests/production_check.rs`, `tests/storage.rs`, `tests/leaving.rs`, `tests/personal_data.rs` and `tests/company_export.rs` for what they do with one; `tests/browser/scan-to-email-flow.cjs`; a race in `scripts/large/at-once.cjs`; a field test record.
 
 #### W10.5 — Notifications
 

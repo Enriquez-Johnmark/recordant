@@ -325,6 +325,14 @@ _Avoid_: Revoke, delete, disable
 An address through which one person outside, without an account, sends files to whoever made it. It works once, in one browser, for a number of files and until a day (W12.3, D-254).
 _Avoid_: Guest upload, file request, dropbox, upload token (on screens)
 
+**Scan to email**:
+Files sent to the company's own address by email, by a copier or a person (W10.4, D-256).
+_Avoid_: Email inbox, mail-in, email import
+
+**Approved sender**:
+An email address whose files are taken without asking, for one person's Inbox. An email from anyone else is **held** until an admin lets it in or removes it.
+_Avoid_: Allowlist, whitelist, trusted sender, quarantined (of an email)
+
 **Someone outside** (the company):
 A client or other person a company admin invited to its client portal. They are no member: they have no role, open only the Folders opened to them, and send only what they are asked for (W12.2, D-250).
 _Avoid_: External user, guest, client user, portal user (on screens)

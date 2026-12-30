@@ -247,7 +247,7 @@ Everything Recordant will do, from the first line of code to the final product, 
 | F10.2 | Reminders | Review dates and expiry reminders (permits, contracts, licences) by email and in the app. **Built** | D-014, D-021 |
 | F10.3 | Document requests | A placeholder with an assignee, due date and reminders, filled by an upload | **Built** |
 | F10.4 | Missing-documents checklist | Per Contact or Project, from a list of required Document types | **Built** |
-| F10.5 | Scan-to-email | A per-company address, approved senders only, DMARC failures held, about 35 MB per message; after the copier check | D-015, D-094 |
+| F10.5 | Scan-to-email | An address for each company, which an admin makes. Files from approved senders wait in the Inbox chosen for each, once the mail service has proven who sent them; every other email is held for an admin for 30 days. Up to 50 files and 40 MB; off until a domain for it is set, and until the copier check | D-015, D-094, D-256 |
 | F10.6 | Notifications | An in-app notification centre and email digests. **Built** | **New** |
 | F10.7 | Comments and mentions | Comments on a Document, with @mentions; logged | **Built** |
 | F10.8 | Reports | Documents per type, expiring soon, Inbox age, missing documents. **Built** | **New** |

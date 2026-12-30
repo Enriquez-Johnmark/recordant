@@ -7,7 +7,7 @@ This repository is the application, in the Laravel for Rust layout (D-136), with
 | | |
 |---|---|
 | **Stack** | Laravel for Rust (`laravel-rust =0.3.0`), Inertia with React 19 and TypeScript, Tailwind CSS 4, shadcn/ui, PostgreSQL 16 (D-116, D-121, D-129) |
-| **Where we are** | **Gate 0 passed:** the framework spike passes all six criteria and the owner chose to go on with Laravel for Rust (D-133). The spike code is now the production app. W0.8 is done except staging, which waits for a host (CT-08). Every Stage 1 item (W1.1 to W1.12) is done. Stage 2 has started: W2.1 (the core Document model), W2.4 (the Activity log writer), W2.7 (Folders and access levels), W2.2 (Version states), W2.8 (Confidential folders), W2.3 (Document types), W2.5 (details and their history), W2.6 (paper original, sensitivity, Version labels and expiry), W2.9 (why a Folder opens, everyone who can open it, and no hints), W2.10 (Trash and permanent delete), W2.11 (signed PDFs left untouched), W2.12 (saved filters) and W2.13 (the Document page and Folder list) are done. Of Stage 5, W5.1 (the Activity log's hash chain) and W5.4 (the Activity page) are done; of Stage 6, W6.1 (Contacts) and W6.2 (Projects). Every push runs CI: 519 Rust tests and 290 front-end unit tests, schema and privilege checks, coverage floors, linting, CodeQL, Semgrep and dependency checks, and each check is proven able to fail ([ROADMAP.md §13](docs/planning/ROADMAP.md#13-quality-and-verification-track), [TESTING.md](TESTING.md)) |
+| **Where we are** | **Gate 0 passed:** the framework spike passes all six criteria and the owner chose to go on with Laravel for Rust (D-133). The spike code is now the app. **Built:** accounts and companies, Documents with Versions and Folders, the Inbox with its checks and previews, search, the Activity log, Contacts and Projects, and much of what comes later, such as approvals, retention, the client portal and the public API. All of it runs on free tools (D-187): **nothing runs on AWS yet**, and no company uses it. What waits for hosting, the lawyer, the tax adviser or a client says so in [ROADMAP.md](docs/planning/ROADMAP.md), which has the state of every work item. Every push runs CI: 1,359 Rust tests and 293 front-end unit tests, schema and privilege checks, coverage floors, linting, CodeQL, Semgrep and dependency checks, and each check is proven able to fail ([ROADMAP.md §13](docs/planning/ROADMAP.md#13-quality-and-verification-track), [TESTING.md](TESTING.md)) |
 | **Scope** | 221 features in 17 stages, from zero to final ([FEATURES.md](docs/planning/FEATURES.md), D-126) |
 | **Work plan** | 159 work items with acceptance criteria, gates and dependencies ([ROADMAP.md](docs/planning/ROADMAP.md)) |
 | **Dates** | None. Progress is tracked by stage and gate (D-123) |
@@ -193,7 +193,7 @@ Set `TRUSTED_PROXIES` to the load balancer's addresses: the sign-in limits and b
 REQUIRE_STORAGE=1 REQUIRE_TOOLS=1 REQUIRE_ANTIVIRUS=1 cargo test --locked
 ```
 
-1,337 Rust tests, 290 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
+1,359 Rust tests, 293 front-end unit tests (`npm test`) and two `compile_fail` doc examples (`cargo test --doc`): company isolation, access to Folders, sign-in, uploads and the rest, each against companies that look alike. [TESTING.md](TESTING.md) says what each file proves. With `REQUIRE_STORAGE=1` a missing storage server, with `REQUIRE_TOOLS=1` a missing image of the file tools, and with `REQUIRE_ANTIVIRUS=1` a missing virus scanner, is a failure, not a skip. CI always sets all three.
 
 Before every push, run every CI check the same way CI does (formatting, lints, tests with storage required, type check, build, dependency and advisory scans). It stops at the first failure:
 
@@ -435,6 +435,12 @@ The upload links check (W12.3) has an admin turn them on and make one for a clie
 scripts/browser-flows.sh upload-links
 ```
 
+The scan to email check (W10.4) has an admin make the company's address and approve a copier for a colleague's Inbox. Its scan arrives there. One from a copier nobody approved is held until the admin lets it in and approves it; one that only says it is from the first copier can't be approved, and is removed. The Inbox and the Activity page say from which address each came, and the address is replaced and stopped:
+
+```bash
+scripts/browser-flows.sh scan-to-email
+```
+
 The support access check (W9.1) has our staff ask to be let in, and an admin let them into one Folder. Our staff find that Folder, the search, the Contacts and the Projects, and nothing to change; the Activity log says what they opened; and an admin ends it while they are in. Then an emergency, which a second one of our staff approves:
 
 ```bash
@@ -650,6 +656,7 @@ GitHub runs it with every flow, weekly and on demand: [`.github/workflows/attack
 | `src/sharing.rs`, `src/http/handlers/shared.rs` | Share links (W12.1, D-248): one Official Version for someone without an account, to look at or to download, until a day, with a password if the maker wants one; off until a company's admin says who may make them |
 | `src/portal.rs`, `src/http/handlers/portal.rs` | The client portal (W12.2, D-250): people outside a company, whom an admin invites, see the Official Versions in the Folders opened to them and send what they are asked for, which is checked and waits in the Inbox of whoever asked |
 | `src/upload_links.rs`, `src/http/handlers/upload_links.rs` | Guest upload links (W12.3, D-254): someone without an account sends files to whoever made the link, once, up to a number and a size; off until a company's admin turns them on |
+| `src/scan_mail.rs`, `src/scan_mail/message.rs`, `src/jobs/take_mail.rs`, `src/http/handlers/scan_mail.rs` | Scan-to-email (W10.4, D-256): files that a copier or a person sends to the company's own address; from approved senders, once proven, into an Inbox, and everything else held for an admin. Off until `SCAN_MAIL_DOMAIN` is set |
 | `src/connections.rs`, `src/http/handlers/connections.rs`, `src/routes/api.rs`, `src/http/handlers/api/`, `docs/api/openapi.json` | The public API (W15.1, D-240): the keys other software has in a company, in the name of whoever made them, its routes under `/api/v1`, and its description, which is served at `/api/v1/openapi.json` and as a page at `/api-reference` |
 | `src/retention.rs`, `src/http/handlers/retention.rs` | Retention (W11.1, D-236): how long the Documents of a type have to be kept, what is past it, and what is kept longer; it deletes nothing |
 | `resources/filipino/`, `resources/js/lib/language.ts`, `resources/js/lib/answers.ts`, `src/language.rs`, `scripts/filipino.mjs` | The pages in Filipino (W15.9, D-253): the lists of texts, what the build does with them, and the choice of the browser; off until `FILIPINO` is on |
