@@ -446,8 +446,14 @@ pub struct Shown {
     pub left: i64,
     pub megabytes: i64,
     pub until: String,
-    /// The names of the files they sent, as they named them.
-    pub sent: Vec<String>,
+    pub sent: Vec<Sent>,
+}
+
+/// A file they sent, as they named it. Their browser knows its id already.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, db::FromRow)]
+pub struct Sent {
+    pub id: Ulid,
+    pub name: String,
 }
 
 #[derive(db::FromRow)]
@@ -491,16 +497,13 @@ impl Opened {
             let Some(about) = about else { return Ok(None) };
             let sent = db::query!(
                 tx,
-                "SELECT l.filename FROM uploads l
+                "SELECT l.id, l.filename AS name FROM uploads l
                  WHERE l.channel = 'link' AND l.sent_from = {link} AND l.status <> 'uploading'
                    AND NOT EXISTS (SELECT 1 FROM scan_parts p WHERE p.company_id = l.company_id AND p.upload_id = l.id)
                  ORDER BY l.created_at, l.id"
             )
-            .select()
-            .await?
-            .iter()
-            .map(|row| row.try_get("filename"))
-            .collect::<laravel::Result<Vec<String>>>()?;
+            .select_as::<Sent>()
+            .await?;
             Ok(Some(Shown {
                 company: about.company,
                 by: about.by,

@@ -35,7 +35,7 @@ export type Asked = {
     left: number;
     megabytes: number;
     until: string;
-    sent: string[];
+    sent: { id: string; name: string }[];
 };
 
 /** "5 files". */

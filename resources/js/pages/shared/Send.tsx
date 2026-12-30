@@ -31,7 +31,8 @@ export default function Send({ state, link }: Props) {
 
 function Open({ at, link }: { at: string; link: Asked }) {
     const { company, by, needed, left, megabytes, until, sent } = link;
-    const uploads = useUploadsHere(at, CHANGED);
+    // One the server names already is shown as it says, and not a second time.
+    const uploads = useUploadsHere(at, CHANGED).filter((upload) => !sent.some((one) => one.id === upload.id));
     const input = useRef<HTMLInputElement>(null);
     const [refused, setRefused] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
@@ -83,8 +84,8 @@ function Open({ at, link }: { at: string; link: Asked }) {
                     <div aria-live="polite" className="empty:hidden">
                         {(sent.length > 0 || uploads.length > 0) && (
                             <ul aria-label="Your files" className="mt-5 divide-y border-t">
-                                {sent.map((name, index) => (
-                                    <li key={index} className="flex items-start justify-between gap-4 py-3 text-sm">
+                                {sent.map(({ id, name }) => (
+                                    <li key={id} className="flex items-start justify-between gap-4 py-3 text-sm">
                                         <span className="min-w-0 break-words">{name}</span>
                                         <span className="flex shrink-0 items-center gap-1 text-ok"><Check className="size-4" aria-hidden /> Sent</span>
                                     </li>

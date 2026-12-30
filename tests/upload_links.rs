@@ -263,7 +263,13 @@ async fn what_someone_sends_waits_for_whoever_made_the_link(
     let page = app.get(&path).with_cookies_from(&first).await;
     page.assert_ok();
     let shown = prop(&page, "link");
-    assert_eq!(shown["sent"], json!(["bank.pdf", "bank.pdf"]));
+    let files = shown["sent"].as_array().expect("the files they sent");
+    assert_eq!(files.len(), 2);
+    assert!(files.iter().all(|file| file["name"] == "bank.pdf"));
+    assert!(
+        files.iter().any(|file| file["id"] == json!(sent)),
+        "its row on the page makes way for the file it became"
+    );
     assert_eq!(shown["left"], 3);
     app.get(format!("{path}/uploads/{refused}"))
         .with_cookies_from(&first)
