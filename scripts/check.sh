@@ -38,7 +38,9 @@ python3 scripts/check-criteria.py
 
 step "Rust tests (storage required), with coverage"
 coverage="$(mktemp)"
-REQUIRE_STORAGE=1 REQUIRE_TOOLS=1 REQUIRE_ANTIVIRUS=1 cargo llvm-cov --locked --no-fail-fast --json --summary-only --output-path "$coverage"
+# Without what a debugger needs, as in CI: for every test program it is more
+# than 45 GB, and coverage does not use it.
+CARGO_PROFILE_DEV_DEBUG=0 REQUIRE_STORAGE=1 REQUIRE_TOOLS=1 REQUIRE_ANTIVIRUS=1 cargo llvm-cov --locked --no-fail-fast --json --summary-only --output-path "$coverage"
 
 step "Coverage floors"
 python3 scripts/check-coverage.py "$coverage"
