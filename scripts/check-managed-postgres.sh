@@ -150,7 +150,7 @@ BEGIN
     IF EXISTS (SELECT 1 FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
                WHERE p.proname LIKE 'console\_%' AND r.rolname <> 'recordant_console')
        OR (SELECT count(*) FROM pg_proc WHERE proname LIKE 'console\_%') <> 13 THEN
-        RAISE EXCEPTION 'the thirteen console functions are not all there and owned by recordant_console';
+        RAISE EXCEPTION 'the thirteen console functions are not all owned by recordant_console';
     END IF;
     IF (SELECT count(*) FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner
         WHERE p.proname IN ('blank_payloads', 'purge_trashed_document', 'purge_trashed_version', 'delete_this_company')
