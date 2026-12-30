@@ -5,31 +5,31 @@ import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { textsOf } from './texts.mjs';
+import { textsOf } from '../../filipino/texts.mjs';
 
-const root = path.resolve(import.meta.dirname, '../..');
-const read = (file) => readFileSync(path.join(root, file), 'utf8');
-const plain = (text) => text.replace(/<\/?\d+>/g, '').replace(/\{\d+!?\}/g, '{0}').replaceAll('’', "'").trim();
+const root = path.resolve(import.meta.dirname, '../../..');
+const read = (file: string) => readFileSync(path.join(root, file), 'utf8');
+const plain = (text: string) => text.replace(/<\/?\d+>/g, '').replace(/\{\d+!?\}/g, '{0}').replaceAll('’', "'").trim();
 
 /** Everything the app shows: the texts of its pages, and those it is sent. */
 function said() {
-    const texts = new Set();
+    const texts = new Set<string>();
     for (const file of globSync('resources/js/**/*.{ts,tsx}', { cwd: root })) {
         if (file.endsWith('.test.ts')) continue;
         for (const { text } of textsOf(read(file), file).found) texts.add(plain(text));
     }
     for (const file of globSync('src/**/*.rs', { cwd: root })) {
-        for (const [, text] of read(file).matchAll(/"((?:[^"\\\n]|\\.)+)"/g)) texts.add(plain(text));
+        for (const [, text] of read(file).matchAll(/"((?:[^"\\\n]|\\.)+)"/g)) texts.add(plain(text ?? ''));
     }
     return texts;
 }
 
 /** The words in bold of a page, without the mark that ends their sentence. */
-const named = (text) => [...text.matchAll(/\*\*([^*]+)\*\*/g)].map(([, word]) => plain(word).replace(/[:.]$/, ''));
+const named = (text: string) => [...text.matchAll(/\*\*([^*]+)\*\*/g)].map(([, word]) => plain(word ?? '').replace(/[:.]$/, ''));
 
 /** A text of a screen with a value, which the guide writes out: v1 for a Version, and a company's usual word for its Projects. */
-const withValue = (word) => word.replace(/\bv1\b|\bProjects$/, '{0}');
-const isThere = (texts, word) => [word, `${word}.`, withValue(word)].some((text) => texts.has(text));
+const withValue = (word: string) => word.replace(/\bv1\b|\bProjects$/, '{0}');
+const isThere = (texts: Set<string>, word: string) => [word, `${word}.`, withValue(word)].some((text) => texts.has(text));
 
 test('every button, menu item and page the guide names is one the app has', () => {
     const texts = said();

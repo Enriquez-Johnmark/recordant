@@ -5,7 +5,7 @@ One page for each task, for office staff and company admins (W8.8, D-260, [issue
 ## How a page is written
 
 - One task on a page: what you want, the steps, what you should see.
-- **Bold** is a word the screen has, written exactly as it is there. Nothing else is bold. A test (`resources/filipino/guide-words.test.mjs`) fails when the app has no such word, so whoever renames a button corrects the guide with it.
+- **Bold** is a word the screen has, written exactly as it is there. Nothing else is bold. A test (`resources/js/lib/guide-words.test.ts`) fails when the app has no such word, so whoever renames a button corrects the guide with it.
 - Every step was done in the running app, with made-up data, before it was written. [TRIED.md](TRIED.md) says what was tried and at which commit.
 - Words follow the [glossary](../planning/GLOSSARY.md). Sentences are short.
 - It says what is off by default, and who can turn it on.
