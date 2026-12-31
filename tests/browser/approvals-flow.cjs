@@ -146,7 +146,9 @@ const version = n => `01KC0000000000000000VRAP0${n}`;
   await demo.getByText(/^Approved, /).waitFor();
   check(sql(`SELECT state FROM version_states WHERE version_id = '${version(1)}'`) === 'draft', 'nothing is Official by itself');
   await shot(demo, '11-approved');
-  await press(demo, /^Mark v1 Official|^Mark Official/, 'Mark Official');
+  check(await demo.getByRole('button', { name: 'Mark v1 Official' }).isVisible(), 'the top of the page asks for it');
+  // And beside the approval that was just given.
+  await press(demo, 'Mark Official, v1', 'Mark Official');
   await settle(demo);
   check(sql(`SELECT state || unapproved FROM version_states WHERE version_id = '${version(1)}'`) === 'officialfalse', 'approved, it is Official like any other');
   await jose.goto(`${base}/notifications`);

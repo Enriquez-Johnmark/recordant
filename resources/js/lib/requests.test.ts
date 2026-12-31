@@ -13,10 +13,11 @@ const mine: MyRequest = { id: 'R1', to: 'project', record: 'P1', name: 'Makati',
 const type = (standing: Required['standing']): Required => ({ id: standing, name: standing, retired: false, standing });
 
 test('a request says what is asked, of whom and by when', () => {
-    assert.equal(wanted(open), 'The 2027 one');
+    assert.equal(wanted(open), 'Permit · The 2027 one');
     assert.equal(wanted(mine), 'Permit');
     assert.equal(wanted({ needed: null, type_name: null }), 'A Document');
-    assert.equal(askedLine(open), 'Permit · Asked of Pia Lim by Jose Reyes · Needed by Mar 11, 2027');
+    assert.equal(wanted({ needed: 'The 2027 one', type_name: null }), 'The 2027 one');
+    assert.equal(askedLine(open), 'Asked of Pia Lim by Jose Reyes · Needed by Mar 11, 2027');
     assert.equal(askedLine({ ...open, needed: null, due_on: null, by: { kind: 'left' } }), 'Asked of Pia Lim by Someone who has left');
 });
 

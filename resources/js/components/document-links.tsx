@@ -122,6 +122,9 @@ function LinkFields({ link, types, name = '', errors, first = false, onChange }:
     }, [first]);
     const offered = typesFor(types, link.to);
     const isContact = link.to === 'contact';
+    // Filled in for them, all but how it belongs: that is easy to miss.
+    const missing = name !== '' && link.link_type === '' ? 'Choose how it belongs.' : undefined;
+    const typeHint = offered.length === 0 ? `No Link type is for ${isContact ? 'Contacts' : many}. A company admin can add one.` : missing;
 
     return (
         <>
@@ -134,9 +137,9 @@ function LinkFields({ link, types, name = '', errors, first = false, onChange }:
                     </SelectContent>
                 </Select>
             </Field>
-            <Field id={`${id}-type`} label="How it belongs" error={errors.link_type} hint={offered.length === 0 ? `No Link type is for ${isContact ? 'Contacts' : many}. A company admin can add one.` : undefined}>
+            <Field id={`${id}-type`} label="How it belongs" error={errors.link_type} hint={typeHint}>
                 <Select value={link.link_type} onValueChange={(link_type) => onChange({ ...link, link_type })}>
-                    <SelectTrigger id={`${id}-type`} className="w-full" aria-invalid={!!errors.link_type || undefined} aria-describedby={errors.link_type || offered.length === 0 ? `${id}-type-note` : undefined}><SelectValue placeholder="Such as Contract of" /></SelectTrigger>
+                    <SelectTrigger id={`${id}-type`} className="w-full" aria-invalid={!!errors.link_type || undefined} aria-describedby={errors.link_type || typeHint ? `${id}-type-note` : undefined}><SelectValue placeholder="Such as Contract of" /></SelectTrigger>
                     <SelectContent>
                         {offered.map((type) => <SelectItem key={type.id} value={type.id}>{type.name}</SelectItem>)}
                     </SelectContent>

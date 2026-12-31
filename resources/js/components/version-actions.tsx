@@ -28,7 +28,7 @@ type Props = {
     /** The number of the Official Version now, if there is one. */
     official: number | null;
     issueStatuses: string[];
-    /** The page's main button marks this one, so its row does not repeat it. */
+    /** The page's main button marks this one, so its row repeats it only once it was approved. */
     main: boolean;
     open: OpenForm | null;
     onToggle: (form: OpenForm) => void;
@@ -39,6 +39,8 @@ export function VersionActions({ document, version, official, issueStatuses, mai
     const { can, number, id } = version;
     const { auth } = usePage<SharedProps>().props;
     const name = `v${number}`;
+    // Whoever just gave the last approval looks here for what comes next.
+    const approved = version.approval?.state === 'approved';
     const restores = version.state === 'superseded' || version.state === 'withdrawn';
     // The words on it come first, for someone who says them to press it.
     const button = (action: VersionAction, label: string) => (
@@ -52,7 +54,7 @@ export function VersionActions({ document, version, official, issueStatuses, mai
         can.ask && button('ask', 'Ask for approval'),
         can.cancel && button('stop-asking', 'Stop asking'),
         can.mark_unapproved && button('official', restores ? 'Restore without approval' : 'Mark Official without approval'),
-        can.mark && !can.mark_unapproved && !main && (restores ? button('official', 'Restore as Official') : button('official', 'Mark Official')),
+        can.mark && !can.mark_unapproved && (!main || approved) && (restores ? button('official', 'Restore as Official') : button('official', 'Mark Official')),
         can.withdraw && button('withdraw', 'Withdraw'),
         can.label && button('labels', 'Edit labels'),
         can.read_again && button('read-again', 'Read text again'),

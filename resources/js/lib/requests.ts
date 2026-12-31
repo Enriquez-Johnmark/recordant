@@ -70,21 +70,21 @@ export type Checklist = {
     types: { id: string; name: string; retired: boolean }[];
 };
 
-/** What is asked for, in one line. */
+/** What is asked for, in one line: its type too, since two can have the same words. */
 export function wanted({ needed, type_name }: { needed: string | null; type_name: string | null }): string {
-    return needed ?? type_name ?? 'A Document';
+    return [type_name, needed].filter(Boolean).join(' · ') || 'A Document';
 }
 
 /** Who asked whom and by when, under what is asked for on a Contact's page. */
-export function askedLine({ needed, type_name, of, by, due_on }: OpenRequest): string {
-    return [needed && type_name, `Asked of ${whoName(of)} by ${whoName(by)}`, due_on && `Needed by ${formatDay(due_on)}`].filter(Boolean).join(' · ');
+export function askedLine({ of, by, due_on }: OpenRequest): string {
+    return [`Asked of ${whoName(of)} by ${whoName(by)}`, due_on && `Needed by ${formatDay(due_on)}`].filter(Boolean).join(' · ');
 }
 
 /** The same on the Requests page, where one of the two is the reader. */
 export function myLine(request: MyRequest, list: 'to_do' | 'asked'): string {
-    const { needed, type_name, of, by, due_on, state } = request;
+    const { of, by, due_on, state } = request;
     const who = list === 'to_do' ? `Asked by ${whoName(by)}` : `Asked of ${whoName(of)}`;
-    return [needed && type_name, who, state === 'open' && due_on && `Needed by ${formatDay(due_on)}`].filter(Boolean).join(' · ');
+    return [who, state === 'open' && due_on && `Needed by ${formatDay(due_on)}`].filter(Boolean).join(' · ');
 }
 
 /** How one ended, for whoever asked. */

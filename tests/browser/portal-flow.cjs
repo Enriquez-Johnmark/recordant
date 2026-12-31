@@ -214,8 +214,10 @@ function asksAgain() {
   const filing = demo.locator('form[aria-label="File Mayors permit 2027.pdf"]');
   await filing.getByText('who is outside the company, sent it in the client portal, for Unit 3B fit-out.').waitFor();
   check((await filing.locator('#document_type').inputValue()).includes('Permit'), 'the type that was asked for is chosen');
+  check(await filing.getByText('Choose how it belongs.').isVisible(), 'and it says what is still missing');
   await shot(demo, '18-inbox'); await phone(demo, 'the filing form', '19-inbox-phone');
   await choose(demo, filing, 'How it belongs', 'Permit or licence of');
+  check(await filing.getByText('Choose how it belongs.').count() === 0, 'until it is chosen');
   await demo.click('#folder'); await demo.getByRole('option', { name: 'General' }).click(); await demo.getByRole('listbox').waitFor({ state: 'hidden' });
   await filing.getByRole('button', { name: 'File document' }).click();
   await filing.waitFor({ state: 'hidden' });
