@@ -129,7 +129,7 @@ jobs/remove_files  | storage permanent_delete new_versions duplicates
 trash         | trash trash_search trash_rules permanent_delete restore storage activity_words same_file company_export_page disposals inbox_items splitting
 production    | production_check
 invitations   | invitations invitation_links invitation_records confidential_notices
-folders       | folder_changes folders folder_pages confidential_pages confidential_folders
+folders       | folder_changes folders folder_pages confidential_pages confidential_folders portal
 relations     | related_documents
 links         | links activity_words attaching same_file
 attaching     | attaching same_file requests
