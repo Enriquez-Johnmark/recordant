@@ -597,12 +597,12 @@ fn a_word_stands_in_the_column_it_belongs_to() {
 
 #[test]
 fn a_sign_alone_and_a_number_after_a_dot_are_words() {
-    let numbered: &[(&str, f64)] = &[("2", 0.0), ("Rice No.1234", 1000.0), ("10.00", 8000.0)];
+    let numbered: &[(&str, f64)] = &[("2", 0.0), ("Rice No.1234.5", 1000.0), ("10.00", 8000.0)];
     let lines = table(&[numbered, &[("P", 8000.0)], LINE]).expect("a table");
     assert_eq!(
         cells(&lines),
         [
-            ["2", "Rice No.1234", "", "10.00"],
+            ["2", "Rice No.1234.5", "", "10.00"],
             ["2", "Rice", "", "10.00"]
         ]
     );
