@@ -17,6 +17,7 @@ on:
       - "tests/**"
       - ".cargo/mutants.toml"
       - "scripts/mutants.sh"
+      - ".github/workflows/mutants.yml"
   schedule:
     - cron: "23 1 * * 6"
   workflow_dispatch:
@@ -87,8 +88,9 @@ jobs:
     timeout-minutes: 330
     strategy:
       fail-fast: false
-      # The other checks of a push need machines too.
-      max-parallel: 6
+      # Half of the twenty machines there are: the other checks of a push need
+      # some too.
+      max-parallel: 10
       matrix:
         # The number of shares is so that each ends well within its time.
         part: ${{ github.event_name == 'push' && fromJSON('["1/24","2/24","3/24","4/24","5/24","6/24","7/24","8/24","9/24","10/24","11/24","12/24","13/24","14/24","15/24","16/24","17/24","18/24","19/24","20/24","21/24","22/24","23/24","24/24"]') || fromJSON('["1/36","2/36","3/36","4/36","5/36","6/36","7/36","8/36","9/36","10/36","11/36","12/36","13/36","14/36","15/36","16/36","17/36","18/36","19/36","20/36","21/36","22/36","23/36","24/36","25/36","26/36","27/36","28/36","29/36","30/36","31/36","32/36","33/36","34/36","35/36","36/36"]') }}
