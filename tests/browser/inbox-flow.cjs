@@ -186,7 +186,8 @@ boto3.client("s3", endpoint_url="http://127.0.0.1:9000", region_name="us-east-1"
   check(before > 0, `the menu says how many are to file: ${before}`);
   await shot('inbox-preview');
   await p.setViewportSize({ width: 1100, height: 800 });
-  check(await shown.count() === 0, 'with less room it is asked for');
+  // The page draws itself again a moment after the window has changed.
+  check(await shown.waitFor({ state: 'detached', timeout: 5000 }).then(() => true, () => false), 'with less room it is asked for');
   await p.getByRole('button', { name: 'Show the file' }).click(); await shown.waitFor();
   await p.waitForTimeout(300); await shot('inbox-preview-narrow');
   await p.setViewportSize({ width: 1440, height: 900 });
