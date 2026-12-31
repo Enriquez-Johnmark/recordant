@@ -643,6 +643,12 @@ async fn numbers_are_found_with_or_without_dashes(_app: Application) -> laravel:
         .map(|term| term.text)
         .collect();
     assert_eq!(words, ["inn", "123", "oak", "456", "red"]);
+    // A branch may be written with five digits.
+    let words: Vec<String> = app::search::terms("inn 123 456 789 00000 oak")
+        .into_iter()
+        .map(|term| term.text)
+        .collect();
+    assert_eq!(words, ["inn", "123 456 789 00000", "oak"]);
     for text in ["2026-00124", "1234", "012-345"] {
         assert_eq!(sorted(text).await?, [""; 0], "{text}");
     }
@@ -695,7 +701,10 @@ async fn another_name_of_a_type_chooses_it(_app: Application) -> laravel::Result
     assert_eq!(read("2307").await?, one("Withheld in March", "2307"));
     assert_eq!(read("2307 march").await?, one("Withheld in March", "2307"));
     // The number is looked for among receipts.
-    assert_eq!(read("or 4521").await?, (vec![], Some("or".to_owned())));
+    // It may stand before the name as well as after it.
+    for text in ["or 4521", "4521 or"] {
+        assert_eq!(read(text).await?, (vec![], Some("or".to_owned())), "{text}");
+    }
     // An everyday "or", and words between quotes, are only words.
     assert_eq!(
         read("rent or sale").await?,
