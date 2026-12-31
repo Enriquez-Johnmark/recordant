@@ -473,6 +473,58 @@ fn a_stamp_across_the_page_does_not_turn_it() {
 }
 
 #[test]
+fn a_word_between_two_columns_is_in_the_nearer_one() {
+    let head: &[(&str, f64)] = &[("Qty", 0.0), ("Unit Price", 5000.0), ("Amount", 8000.0)];
+    let line: &[(&str, f64)] = &[("7", 950.0), ("5.00", 5000.0), ("35.00", 8000.0)];
+    let lines = find(&[page(&[head, line])], false).expect("a table");
+    assert_eq!(cells(&lines), [["7", "5.00", "35.00"]]);
+    // A sum in what the thing is called is not its unit.
+    let head: &[(&str, f64)] = &[
+        ("Qty", 0.0),
+        ("Unit", 600.0),
+        ("Description", 2000.0),
+        ("Amount", 8000.0),
+    ];
+    let load: &[(&str, f64)] = &[("2", 0.0), ("1,000 pesos load", 1100.0), ("50.00", 8000.0)];
+    let rice: &[(&str, f64)] = &[("2", 0.0), ("Rice", 2000.0), ("50.00", 8000.0)];
+    let lines = find(&[page(&[head, load, rice])], false).expect("a table");
+    assert_eq!(
+        cells(&lines),
+        [
+            ["2", "", "1,000 pesos load", "50.00"],
+            ["2", "", "Rice", "50.00"]
+        ]
+    );
+}
+
+#[test]
+fn what_goes_on_above_or_below_is_of_the_line_it_is_nearest_to() {
+    let other: &[(&str, f64)] = &[("3", 0.0), ("Eggs", 1000.0), ("30.00", 8000.0)];
+    let (above, below): (&[(&str, f64)], &[(&str, f64)]) =
+        (&[("From Cebu,", 1000.0)], &[("one tray", 1000.0)]);
+    let pages = [
+        page(&[HEAD, LINE, other]),
+        page(&[HEAD, LINE, &[], above, other, below]),
+    ];
+    let lines = find(&pages, false).expect("a table");
+    let said: Vec<&str> = cells(&lines).iter().map(|row| row[1]).collect();
+    assert_eq!(said, ["Rice", "Eggs", "Rice", "From Cebu, Eggs one tray"]);
+}
+
+#[test]
+fn as_many_lines_as_are_kept_are_all_there_are() {
+    let mut rows = vec![LINE; MOST];
+    let total = format!("{}.00", MOST * 10);
+    let total = [("Total", 5000.0), (total.as_str(), 8000.0)];
+    rows.push(&total);
+    let lines = table(&rows).expect("a table");
+    assert_eq!(
+        (lines.rows.len(), lines.more, lines.adds_up),
+        (MOST, false, true)
+    );
+}
+
+#[test]
 fn a_word_stands_in_the_column_it_belongs_to() {
     let steel: &[(&str, f64)] = &[
         ("10", 0.0),
