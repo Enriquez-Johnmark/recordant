@@ -321,6 +321,26 @@ fn lines_half_a_letter_apart_are_two_lines() {
 }
 
 #[test]
+fn what_has_no_height_is_not_read() {
+    let line: &[(&str, f64)] = &[("2", 0.0), ("Rice", 1000.0), ("10.00", 8000.0)];
+    let mut places = page(&[HEAD, line, line]);
+    // It would end the table between its two lines.
+    places.push(("Total".to_owned(), 0.0, 750.0, 0.0, 500.0, 0.0));
+    let lines = find(&[places], false).expect("a table");
+    assert_eq!(cells(&lines), [["2", "Rice", "", "10.00"]; 2]);
+}
+
+#[test]
+fn a_table_that_ended_does_not_go_on_over_the_page() {
+    let line: &[(&str, f64)] = &[("2", 0.0), ("Rice", 1000.0), ("10.00", 8000.0)];
+    let total: &[(&str, f64)] = &[("Total", 5000.0), ("10.00", 8000.0)];
+    let pages = [page(&[HEAD, line, total]), page(&[HEAD, line, total])];
+    let lines = find(&pages, false).expect("a table");
+    assert_eq!(cells(&lines), [["2", "Rice", "", "10.00"]]);
+    assert!(!lines.more);
+}
+
+#[test]
 fn headings_may_stand_above_each_other_and_in_filipino() {
     let mut places = vec![
         at("Unit", 5000.0, 180.0),
@@ -523,6 +543,42 @@ async fn a_long_file_is_looked_at_in_part(app: Application) -> laravel::Result<(
     assert_eq!(lines["page"], json!(findings::PAGES));
     assert_eq!(lines["rows"], json!([["2", "Rice", "10.00", "20.00"]]));
     assert_eq!(lines["more"], json!(true));
+    Ok(())
+}
+
+/// A file whose pages were all looked at has no more, and one that is filed is
+/// not looked through for papers to split.
+#[laravel::test(app = app_with_storage)]
+async fn a_file_of_ten_pages_is_looked_at_whole(app: Application) -> laravel::Result<()> {
+    if !storage_running() || !tools_ready() {
+        return Ok(());
+    }
+    let office = office().await?;
+    let a = office.pair.a.company;
+    // The statement without its last two pages, as long as it was.
+    let whole = String::from_utf8(sample("findings/statement.pdf")).expect("plain text");
+    let ten = whole
+        .replace("/Count 12", "/Count 10")
+        .replace("25 0 R 27 0 R]", "             ]");
+    assert_eq!(ten.len(), whole.len());
+    let version = version_of(&office.pair, ten.as_bytes(), PDF, Marks::clean(Some(false))).await?;
+    read(&office.pair, version).await?;
+    app.job(LookAtPages {
+        company_id: a,
+        version_id: version,
+    })
+    .await
+    .assert_succeeded();
+    fixtures::state(a, version, "official").await?;
+    let found = shown(&app, &office, &office.pair.both).await;
+    let lines = &found["lines"]["lines"];
+    assert_eq!(lines["page"], json!(findings::PAGES));
+    assert_eq!(lines["more"], json!(false));
+    let none: Option<bool> =
+        db::query!("SELECT papers IS NULL FROM version_findings WHERE version_id = {version}")
+            .scalar()
+            .await?;
+    assert_eq!(none, Some(true));
     Ok(())
 }
 
