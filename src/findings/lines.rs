@@ -300,7 +300,15 @@ fn words(text: &str, x: f64, length: f64) -> Vec<Word> {
     // The letters after the dot of an amount.
     let mut cents: Option<usize> = None;
     for (at, letter) in text.chars().chain([' ']).enumerate() {
-        let parted = cents == Some(2) && letter.is_ascii_digit();
+        // Another amount follows when it has a dot of its own; without one it
+        // is a quantity or a price with more than two places.
+        let parted = cents == Some(2)
+            && letter.is_ascii_digit()
+            && text
+                .chars()
+                .skip(at)
+                .take_while(|letter| !letter.is_whitespace())
+                .any(|letter| letter == '.');
         if (letter.is_whitespace() || parted) && !now.is_empty() {
             words.push(Word {
                 text: std::mem::take(&mut now),

@@ -525,6 +525,31 @@ fn as_many_lines_as_are_kept_are_all_there_are() {
 }
 
 #[test]
+fn a_quantity_and_a_price_may_have_four_places() {
+    let kilos: &[(&str, f64)] = &[
+        ("2.125", 0.0),
+        ("Rice", 1000.0),
+        ("80.00", 5000.0),
+        ("170.00", 8000.0),
+    ];
+    let litres: &[(&str, f64)] = &[
+        ("100", 0.0),
+        ("Diesel", 1000.0),
+        ("1.2345", 5000.0),
+        ("123.45", 8000.0),
+    ];
+    let lines = table(&[kilos, litres]).expect("a table");
+    assert_eq!(
+        cells(&lines),
+        [
+            ["2.125", "Rice", "80.00", "170.00"],
+            ["100", "Diesel", "1.2345", "123.45"]
+        ]
+    );
+    assert_eq!(lines.off, [0; 0]);
+}
+
+#[test]
 fn what_is_written_as_an_amount_is_one() {
     for (text, is_one) in [
         ("5", true),
