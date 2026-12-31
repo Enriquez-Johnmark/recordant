@@ -318,7 +318,6 @@ fn words(text: &str, x: f64, length: f64) -> Vec<Word> {
         cents = match (letter, cents) {
             ('.', _) if now.ends_with(|c: char| c.is_ascii_digit()) => Some(0),
             ('0'..='9', Some(cents)) => Some(cents + 1),
-            ('0'..='9', None) => None,
             _ => None,
         };
         now.push(letter);

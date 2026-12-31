@@ -115,6 +115,14 @@ fn page(rows: &[&[(&str, f64)]]) -> Vec<Place> {
         .collect()
 }
 
+/// A page of rows, each as far down as it says.
+fn placed(rows: &[(f64, &[(&str, f64)])]) -> Vec<Place> {
+    let words = |(y, words): &(f64, &[(&str, f64)])| -> Vec<Place> {
+        words.iter().map(|(text, x)| at(text, *x, *y)).collect()
+    };
+    rows.iter().flat_map(words).collect()
+}
+
 const HEAD: &[(&str, f64)] = &[
     ("Qty", 0.0),
     ("Description", 1000.0),
@@ -379,6 +387,65 @@ fn headings_may_stand_above_each_other_and_in_filipino() {
         Some(("Kabuuan".to_owned(), "₱100.00".to_owned()))
     );
     assert!(lines.adds_up);
+}
+
+const LINE: &[(&str, f64)] = &[("2", 0.0), ("Rice", 1000.0), ("10.00", 8000.0)];
+
+#[test]
+fn headings_are_read_together_when_they_are_near_and_say_more() {
+    let three: &[(&str, f64)] = &[("Qty", 0.0), ("Description", 1000.0), ("Amount", 8000.0)];
+    let columns = |further: f64, below: (&str, f64)| {
+        let page = placed(&[(300.0, three), (300.0 + further, &[below]), (1500.0, LINE)]);
+        let lines = find(&[page], false).expect("a table");
+        assert_eq!(lines.rows.len(), 1, "{further}");
+        lines.columns
+    };
+    // From one line and a half on, a word is not of the headings.
+    let four = ["Qty", "Description", "UOM", "Amount"];
+    assert_eq!(columns(250.0, ("UOM", 5000.0)), four);
+    assert_eq!(
+        columns(300.0, ("UOM", 5000.0)),
+        ["Qty", "Description", "Amount"]
+    );
+    let above = placed(&[(300.0, &[("UOM", 5000.0)]), (600.0, three), (1500.0, LINE)]);
+    let lines = find(&[above], false).expect("a table");
+    assert_eq!(lines.columns, ["Qty", "Description", "Amount"]);
+    // They say as much without it.
+    let same = columns(250.0, ("in PHP", 8000.0));
+    assert_eq!(same, ["Qty", "Description", "Amount"]);
+}
+
+#[test]
+fn headings_that_begin_with_a_total_do_not_end_their_table() {
+    let head: &[(&str, f64)] = &[("Total", 0.0), ("Particulars", 1000.0)];
+    let line: &[(&str, f64)] = &[("10.00", 0.0), ("Rice", 1000.0)];
+    let lines = find(&[page(&[head, line])], false).expect("a table");
+    assert_eq!(cells(&lines), [["10.00", "Rice"]]);
+}
+
+#[test]
+fn a_stamp_across_the_page_does_not_turn_it() {
+    let mut places = page(&[HEAD, LINE]);
+    let letters: usize = places.iter().map(|place| place.0.chars().count()).sum();
+    // Two pieces that together have as many letters as the page.
+    for half in [letters / 2, letters - letters / 2] {
+        places.push(("X".repeat(half), 3000.0, 4000.0, -30.0, 900.0, 200.0));
+    }
+    let lines = find(&[places], false).expect("a table");
+    assert_eq!(cells(&lines), [["2", "Rice", "", "10.00"]]);
+}
+
+#[test]
+fn a_sign_alone_and_a_number_after_a_dot_are_words() {
+    let numbered: &[(&str, f64)] = &[("2", 0.0), ("Rice No.1234", 1000.0), ("10.00", 8000.0)];
+    let lines = table(&[numbered, &[("P", 8000.0)], LINE]).expect("a table");
+    assert_eq!(
+        cells(&lines),
+        [
+            ["2", "Rice No.1234", "", "10.00"],
+            ["2", "Rice", "", "10.00"]
+        ]
+    );
 }
 
 #[test]
