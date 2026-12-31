@@ -527,12 +527,18 @@ async fn a_hundred_letters_are_enough_of_its_own(_app: Application) -> laravel::
 /// An engine that does what the real one does, except what `refused` names,
 /// and writes down in `asked` what it is asked.
 fn engine_refusing(refused: &str) -> laravel::Result<(TempDir, Tools)> {
+    engine_that(&format!("case \"$*\" in {refused}) exit 1;; esac"))
+}
+
+/// An engine that writes down in `asked` what it is asked, runs the line
+/// `first`, and then does what the real one does.
+fn engine_that(first: &str) -> laravel::Result<(TempDir, Tools)> {
     use std::os::unix::fs::PermissionsExt;
     let place = TempDir::new()?;
     let program = place.path().join("engine");
     let mut tools = tools();
     let script = format!(
-        "#!/bin/sh\necho \"$*\" >> {}/asked\ncase \"$*\" in {refused}) exit 1;; esac\nexec {} \"$@\"\n",
+        "#!/bin/sh\necho \"$*\" >> {}/asked\n{first}\nexec {} \"$@\"\n",
         place.path().display(),
         tools.engine
     );
@@ -563,6 +569,50 @@ async fn one_bad_page_is_left_out_alone(_app: Application) -> laravel::Result<()
         .map(|page| page.1)
         .collect();
     assert_eq!(from, ["file", "picture", "nothing"]);
+    Ok(())
+}
+
+/// A reader that hands back fewer pages than it was asked for is asked for
+/// each page alone.
+#[laravel::test(app = app_with_storage)]
+async fn a_page_that_did_not_come_back_is_asked_for_alone(
+    _app: Application,
+) -> laravel::Result<()> {
+    if !storage_running() || !tools_ready() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    let mixed = sample("reading/mixed.pdf");
+    let version = version_of(&pair, &mixed, PDF, Marks::clean(Some(false))).await?;
+    let fewer = r#"for said; do shift; set -- "$@" "$(printf %s "$said" | sed 's/pdf 2 3/pdf 2 2/')"; done"#;
+    let (place, tools) = engine_that(fewer)?;
+    let of = (pair.a.company, version);
+    let turn = reading::read(&storage(), &tools, of, AN_HOUR).await?;
+    assert_eq!(turn, Turn::Over);
+    let asked = std::fs::read_to_string(place.path().join("asked"))?;
+    for pages in ["2 3", "2 2", "3 3"] {
+        let read = asked.matches(&format!("read.py pdf {pages} ")).count();
+        assert_eq!(read, 1, "{pages}: {asked}");
+    }
+    Ok(())
+}
+
+/// A page the reader failed on when it was asked for alone is not asked for
+/// again: that takes as long and says the same.
+#[laravel::test(app = app_with_storage)]
+async fn a_page_that_failed_alone_is_not_tried_twice(_app: Application) -> laravel::Result<()> {
+    if !storage_running() || !tools_ready() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    let file = typed(&["Contract 1".to_owned()]);
+    let version = version_of(&pair, &file, PDF, Marks::clean(Some(false))).await?;
+    let (place, tools) = engine_refusing(r#"*"read.py pdf 1 1"*"#)?;
+    let of = (pair.a.company, version);
+    let turn = reading::read(&storage(), &tools, of, AN_HOUR).await?;
+    assert_eq!(turn, Turn::Over);
+    let asked = std::fs::read_to_string(place.path().join("asked"))?;
+    assert_eq!(asked.matches("read.py pdf 1 1 ").count(), 1, "{asked}");
     Ok(())
 }
 
