@@ -453,14 +453,87 @@ async fn a_file_that_cannot_be_read_says_why(_app: Application) -> laravel::Resu
     Ok(())
 }
 
-/// An engine that does what the real one does, except what `refused` names.
+/// A PDF with a page for each of `texts`, which are plain letters.
+fn typed(texts: &[String]) -> Vec<u8> {
+    let kids: Vec<String> = (0..texts.len())
+        .map(|at| format!("{} 0 R", 4 + at * 2))
+        .collect();
+    let mut objects = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        format!(
+            "<< /Type /Pages /Count {} /Kids [{}] >>",
+            texts.len(),
+            kids.join(" ")
+        ),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_owned(),
+    ];
+    for (at, text) in texts.iter().enumerate() {
+        let shown = format!("BT /F1 8 Tf 40 780 Td ({text}) Tj ET");
+        objects.push(format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents {} 0 R >>",
+            5 + at * 2
+        ));
+        objects.push(format!(
+            "<< /Length {} >>\nstream\n{shown}\nendstream",
+            shown.len()
+        ));
+    }
+    let (mut pdf, mut places) = ("%PDF-1.4\n".to_owned(), String::new());
+    for (number, object) in (1..).zip(&objects) {
+        places += &format!("{:010} 00000 n \n", pdf.len());
+        pdf += &format!("{number} 0 obj\n{object}\nendobj\n");
+    }
+    let (size, table) = (objects.len() + 1, pdf.len());
+    pdf += &format!(
+        "xref\n0 {size}\n0000000000 65535 f \n{places}trailer\n<< /Size {size} /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n"
+    );
+    pdf.into_bytes()
+}
+
+/// A page with a hundred letters of its own is not read as a picture, and one
+/// with one less is. Only the second is counted.
+#[laravel::test(app = app_with_storage)]
+async fn a_hundred_letters_are_enough_of_its_own(_app: Application) -> laravel::Result<()> {
+    if !storage_running() || !tools_ready() {
+        return Ok(());
+    }
+    let pair = look_alike::create().await?;
+    // Nine letters and digits each time.
+    let less = "Contract 1 ".repeat(11);
+    let file = typed(&[format!("{less}A"), less]);
+    let version = version_of(&pair, &file, PDF, Marks::clean(Some(false))).await?;
+    let (place, tools) = engine_refusing("nothing")?;
+    let of = (pair.a.company, version);
+    let turn = reading::read(&storage(), &tools, of, AN_HOUR).await?;
+    assert_eq!(turn, Turn::Over);
+    let own: Vec<usize> = pages(version)
+        .await?
+        .iter()
+        .map(|page| page.0.chars().filter(|c| c.is_alphanumeric()).count())
+        .collect();
+    assert_eq!(own, [100, 99]);
+    let asked = std::fs::read_to_string(place.path().join("asked"))?;
+    let read = |pages: &str| asked.contains(&format!("read.py pdf {pages} "));
+    assert!(read("2 2"), "{asked}");
+    assert!(!read("1 2") && !read("1 1"), "{asked}");
+    let counted: Option<i32> =
+        db::query!("SELECT pages FROM pages_read WHERE company_id = {pair.a.company}")
+            .scalar()
+            .await?;
+    assert_eq!(counted, Some(1));
+    Ok(())
+}
+
+/// An engine that does what the real one does, except what `refused` names,
+/// and writes down in `asked` what it is asked.
 fn engine_refusing(refused: &str) -> laravel::Result<(TempDir, Tools)> {
     use std::os::unix::fs::PermissionsExt;
     let place = TempDir::new()?;
     let program = place.path().join("engine");
     let mut tools = tools();
     let script = format!(
-        "#!/bin/sh\ncase \"$*\" in {refused}) exit 1;; esac\nexec {} \"$@\"\n",
+        "#!/bin/sh\necho \"$*\" >> {}/asked\ncase \"$*\" in {refused}) exit 1;; esac\nexec {} \"$@\"\n",
+        place.path().display(),
         tools.engine
     );
     std::fs::write(&program, script)?;

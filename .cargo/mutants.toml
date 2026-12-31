@@ -53,6 +53,8 @@ exclude_re = [
     # A photo has no pages of a PDF: asked for them, the tool gives nothing,
     # and each photo is looked at by itself either way.
     'src/reading\.rs:.*: delete match arm How::Photo in on_pages$',
+    # At the end of the pages it goes round once more, with none to read.
+    'src/reading\.rs:\d+:14: replace < with <= in pictures$',
     # Two rows of a page never stand equally far down: they would be one.
     'src/findings/lines\.rs:.*: replace < with <= in read$',
 ]
