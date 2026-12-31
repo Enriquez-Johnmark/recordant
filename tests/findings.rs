@@ -500,8 +500,8 @@ fn a_word_between_two_columns_is_in_the_nearer_one() {
 #[test]
 fn what_goes_on_above_or_below_is_of_the_line_it_is_nearest_to() {
     let other: &[(&str, f64)] = &[("3", 0.0), ("Eggs", 1000.0), ("30.00", 8000.0)];
-    let (above, below): (&[(&str, f64)], &[(&str, f64)]) =
-        (&[("From Cebu,", 1000.0)], &[("one tray", 1000.0)]);
+    let above: &[(&str, f64)] = &[("From Cebu,", 1000.0)];
+    let below: &[(&str, f64)] = &[("one tray", 1000.0)];
     let pages = [
         page(&[HEAD, LINE, other]),
         page(&[HEAD, LINE, &[], above, other, below]),
@@ -522,6 +522,30 @@ fn as_many_lines_as_are_kept_are_all_there_are() {
         (lines.rows.len(), lines.more, lines.adds_up),
         (MOST, false, true)
     );
+}
+
+#[test]
+fn what_is_written_as_an_amount_is_one() {
+    for (text, is_one) in [
+        ("5", true),
+        ("1234", true),
+        ("123,456", true),
+        ("1,234,567.50", true),
+        ("1.5000", true),
+        ("(1,234.50)", true),
+        ("1.50000", false),
+        ("1.2345", false),
+        ("1.5a", false),
+        ("1,23", false),
+        ("1234,567", false),
+        (",123", false),
+        (".50", false),
+        ("-", false),
+    ] {
+        let lines = table(&[LINE, &[("1", 0.0), ("Pen", 1000.0), (text, 8000.0)]]);
+        let rows = lines.expect("a table").rows.len();
+        assert_eq!(rows == 2, is_one, "{text}");
+    }
 }
 
 #[test]
