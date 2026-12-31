@@ -149,9 +149,12 @@ while [[ $# -gt 0 ]]; do
     --list) names; exit ;;
     --changed)
       changed="$(git diff --name-only "$2" HEAD)"
+      before="$(git show "$2:scripts/mutants.sh" 2>/dev/null || true)"
       touched=()
       for name in "${modules[@]}"; do
-        # A module is tried again when it or one of its tests changed.
+        # A module is tried again when other tests are named for it above,
+        if ! grep -qxF "$(grep -E "^$name +\|" <<<"$TESTS")" <<<"$before"; then touched+=("$name"); continue; fi
+        # or when it or one of its tests changed.
         for file in "src/$name.rs" $(tests_of "$name" | xargs -n1 printf 'tests/%s.rs '); do
           if grep -qxF "$file" <<<"$changed"; then touched+=("$name"); break; fi
         done

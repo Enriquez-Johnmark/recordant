@@ -25,6 +25,23 @@ use support::trash::lease;
 
 const PDF: &str = "application/pdf";
 
+/// One page with nothing on it.
+const EMPTY_SIDE: &[u8] = b"%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj
+xref
+0 4
+0000000000 65535 f\x20
+0000000009 00000 n\x20
+0000000052 00000 n\x20
+0000000101 00000 n\x20
+trailer<</Size 4/Root 1 0 R>>
+startxref
+164
+%%EOF
+";
+
 fn app_with_a_queue() -> Application {
     configure_with_storage()
         .with_env("QUEUE_CONNECTION", "database")
@@ -352,6 +369,10 @@ async fn the_pages_read_from_pictures_are_counted(app: Application) -> laravel::
     let photo = sample("reading/scan.jpg");
     let version = version_of(&office.pair, &photo, "image/jpeg", Marks::clean(None)).await?;
     read(&office.pair, version).await?;
+    // An empty side is looked at like any other, and nothing is found on it.
+    let version = version_of(&office.pair, EMPTY_SIDE, PDF, Marks::clean(Some(false))).await?;
+    read(&office.pair, version).await?;
+    assert_eq!(pages(version).await?[0].0, "");
     let note = version_of(&office.pair, b"Words", "text/plain", Marks::clean(None)).await?;
     read(&office.pair, note).await?;
     let counted: Vec<_> = db::query!("SELECT month::text || ' ' || pages AS read FROM pages_read")
@@ -360,13 +381,13 @@ async fn the_pages_read_from_pictures_are_counted(app: Application) -> laravel::
         .iter()
         .map(|row| row.try_get::<String>("read"))
         .collect::<laravel::Result<_>>()?;
-    assert_eq!(counted, ["2027-02-01 3"]);
+    assert_eq!(counted, ["2027-02-01 4"]);
 
     // The months since, from the first in which something was read.
     app.travel_to("2027-04-10T01:00:00Z".parse::<Timestamp>()?);
     let month = |day: &str, pages| (day.to_owned(), pages);
     let [april, march] = [month("2027-04-01", 0), month("2027-03-01", 0)];
-    let all = [april.clone(), march.clone(), month("2027-02-01", 3)];
+    let all = [april.clone(), march.clone(), month("2027-02-01", 4)];
     assert_eq!(months(a, 12).await?, all);
     assert_eq!(months(a, 3).await?, all);
     assert_eq!(months(a, 2).await?, [april.clone(), march]);
