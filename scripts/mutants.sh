@@ -48,7 +48,7 @@ put_aside     | inbox_items same_file splitting
 splitting     | splitting
 fixity        | fixity
 jobs/check_files | fixity
-reading       | reading reading_queue searchable_copies findings
+reading       | reading reading_queue searchable_copies findings templates facts fact_proposals
 jobs/read_version | reading reading_queue
 search        | search search_page suggestions trash_search personal_data fact_search properties
 search/postgres | search search_page suggestions trash_search personal_data

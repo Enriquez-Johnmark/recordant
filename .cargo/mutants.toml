@@ -50,4 +50,7 @@ exclude_re = [
     'src/activity\.rs:.*: replace - with \+ in naming$',
     # How long one address may take of a run: a test does not last that long.
     'src/webhooks\.rs:.*: replace > with (==|>=) in send_to$',
+    # A photo has no pages of a PDF: asked for them, the tool gives nothing,
+    # and each photo is looked at by itself either way.
+    'src/reading\.rs:.*: delete match arm How::Photo in on_pages$',
 ]
