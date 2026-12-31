@@ -1287,7 +1287,7 @@ pub async fn unread(company: Ulid) -> laravel::Result<Vec<Ulid>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{LONGEST_PART, Parts};
+    use super::Parts;
 
     /// A container that was taken over could hand back anything (D-201).
     #[test]
@@ -1297,10 +1297,11 @@ mod tests {
             folder: folder.path().to_owned(),
             count: 1,
         };
-        for (more, read) in [(0, true), (1, false)] {
+        // The 200,000 letters of the longest page, 48 bytes each.
+        for (size, read) in [(9_600_000, true), (9_600_001, false)] {
             let part = std::fs::File::create(parts.path(1)).expect("a part");
-            part.set_len(LONGEST_PART + more).expect("its length");
-            assert_eq!(parts.text(1).is_some(), read, "{more} more");
+            part.set_len(size).expect("its length");
+            assert_eq!(parts.text(1).is_some(), read, "{size}");
         }
     }
 }

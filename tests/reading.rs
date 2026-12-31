@@ -759,6 +759,16 @@ async fn a_long_list_is_kept_in_parts(_app: Application) -> laravel::Result<()> 
         .collect();
     assert_eq!(lengths, [199_999, 3]);
 
+    // In the first half of a page it is not cut, and a file as long as we take
+    // is there whole.
+    let half = format!("{}\nand on", "x".repeat(100_000));
+    let long = " ".repeat(20 * 1024 * 1024);
+    for (text, count) in [(half, 1), (long, 104)] {
+        let version = version_of(&pair, text.as_bytes(), "text/plain", Marks::clean(None)).await?;
+        read(&pair, version).await?;
+        assert_eq!(progress(version).await?, read_whole(count));
+    }
+
     let nothing = version_of(&pair, b" \n \n", "text/plain", Marks::clean(None)).await?;
     read(&pair, nothing).await?;
     assert_eq!(progress(nothing).await?, read_whole(0));
