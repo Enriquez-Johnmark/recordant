@@ -302,6 +302,25 @@ fn what_stands_far_below_is_not_of_a_line() {
 }
 
 #[test]
+fn lines_half_a_letter_apart_are_two_lines() {
+    let mut places = page(&[HEAD]);
+    // The letters are 200 high.
+    for (y, words) in [
+        (600.0, ["2", "Rice", "10.00"]),
+        (700.0, ["3", "Eggs", "30.00"]),
+    ] {
+        for (word, x) in words.into_iter().zip([0.0, 1000.0, 8000.0]) {
+            places.push(at(word, x, y));
+        }
+    }
+    let lines = find(&[places], false).expect("a table");
+    assert_eq!(
+        cells(&lines),
+        [["2", "Rice", "", "10.00"], ["3", "Eggs", "", "30.00"]]
+    );
+}
+
+#[test]
 fn headings_may_stand_above_each_other_and_in_filipino() {
     let mut places = vec![
         at("Unit", 5000.0, 180.0),
