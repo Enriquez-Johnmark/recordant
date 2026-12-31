@@ -38,7 +38,7 @@ mfa           | mfa authenticator auth
 recovery      | recovery
 factors       | factors
 passkeys      | passkeys passkey_sign_in account_passkeys
-security      | security_log log_retention security_copy sign_in_log console_log
+security      | security_log log_retention security_copy sign_in_log console_log inbox_items
 antivirus     | antivirus quarantine
 quarantine    | quarantine
 alerts        | restore_checks servers quarantine fixity digests security_copy restore leaving imports support_access
