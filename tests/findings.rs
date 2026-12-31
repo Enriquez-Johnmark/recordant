@@ -416,6 +416,43 @@ fn headings_are_read_together_when_they_are_near_and_say_more() {
 }
 
 #[test]
+fn headings_above_each_other_are_read_down_and_those_beside_are_not() {
+    let read = |above: &[(&str, f64)], below: &[(&str, f64)]| {
+        let page = placed(&[(300.0, above), (420.0, below), (1500.0, LINE)]);
+        find(&[page], false).expect("a table").columns
+    };
+    let above: &[(&str, f64)] = &[
+        ("Qty", 0.0),
+        ("Description", 1000.0),
+        ("Unit", 5200.0),
+        ("Amount", 8000.0),
+    ];
+    let below: &[(&str, f64)] = &[("Price", 5000.0)];
+    let four = ["Qty", "Description", "Unit Price", "Amount"];
+    assert_eq!(read(above, below), four);
+    // Each ends where the one in the other line begins.
+    let above: &[(&str, f64)] = &[("Qty", 400.0), ("Description", 2000.0), ("Amount", 8000.0)];
+    let below: &[(&str, f64)] = &[("UOM", 100.0), ("Code", 700.0)];
+    let five = ["UOM", "Qty", "Code", "Description", "Amount"];
+    assert_eq!(read(above, below), five);
+}
+
+#[test]
+fn headings_may_have_fewer_unknown_ones_among_them() {
+    let mut head = vec![
+        ("Qty", 0.0),
+        ("Description", 1000.0),
+        ("Grade", 5000.0),
+        ("Make", 6000.0),
+        ("Amount", 8000.0),
+    ];
+    let lines = find(&[page(&[&head, LINE])], false).expect("a table");
+    assert_eq!(lines.columns, ["Qty", "Description", "Amount"]);
+    head.insert(3, ("Lot", 5600.0));
+    assert_eq!(find(&[page(&[&head, LINE])], false), None);
+}
+
+#[test]
 fn headings_that_begin_with_a_total_do_not_end_their_table() {
     let head: &[(&str, f64)] = &[("Total", 0.0), ("Particulars", 1000.0)];
     let line: &[(&str, f64)] = &[("10.00", 0.0), ("Rice", 1000.0)];
@@ -433,6 +470,28 @@ fn a_stamp_across_the_page_does_not_turn_it() {
     }
     let lines = find(&[places], false).expect("a table");
     assert_eq!(cells(&lines), [["2", "Rice", "", "10.00"]]);
+}
+
+#[test]
+fn a_word_stands_in_the_column_it_belongs_to() {
+    let steel: &[(&str, f64)] = &[
+        ("10", 0.0),
+        ("Steel bar", 1000.0),
+        // Near the prices, and with a number in it, but no amount.
+        ("12mm", 4000.0),
+        ("245.00", 5000.0),
+        ("2,450.00", 8000.0),
+    ];
+    // As near to the thing as to the quantity.
+    let between: &[(&str, f64)] = &[("5", 250.0), ("Rice", 1000.0), ("10.00", 8000.0)];
+    let lines = table(&[steel, between]).expect("a table");
+    assert_eq!(
+        cells(&lines),
+        [
+            ["10", "Steel bar 12mm", "245.00", "2,450.00"],
+            ["5", "Rice", "", "10.00"]
+        ]
+    );
 }
 
 #[test]
