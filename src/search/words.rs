@@ -174,3 +174,97 @@ pub(super) fn type_named(text: &str, types: &[DocumentType]) -> Option<(Alias, S
 pub(super) fn bare(word: &str) -> &str {
     word.trim_matches(|c: char| !c.is_alphanumeric())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn of_type(name: &str, aliases: &[&str]) -> DocumentType {
+        DocumentType {
+            id: laravel::str::ulid(),
+            name: name.to_owned(),
+            aliases: aliases.iter().map(|alias| (*alias).to_owned()).collect(),
+            default_file_as: "official".to_owned(),
+            default_sensitivity: None,
+            issue_statuses: Vec::new(),
+            usually_on_paper: false,
+            usually_expires: false,
+            remind_days: Vec::new(),
+            preset_key: None,
+            retired: false,
+            needs_approval: false,
+            fields: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_tin_in_groups_is_one_word() {
+        let cases: [(&str, &[&str]); 9] = [
+            ("123 456 789", &["123 456 789"]),
+            ("123 456 789 000", &["123 456 789 000"]),
+            // A branch of five digits, as newer papers have it.
+            ("123 456 789 00012", &["123 456 789 00012"]),
+            (
+                "tin 123 456 789 00012 rent",
+                &["tin", "123 456 789 00012", "rent"],
+            ),
+            ("123 456 789 0001", &["123 456 789", "0001"]),
+            ("123 456 789 000 00012", &["123 456 789 000", "00012"]),
+            // Too few, or no digits, are words of their own.
+            ("123 456 00012", &["123", "456", "00012"]),
+            ("unit abc for 00012", &["unit", "abc", "for", "00012"]),
+            ("", &[]),
+        ];
+        for (typed, words) in cases {
+            assert_eq!(in_groups(typed), words, "{typed}");
+        }
+    }
+
+    #[test]
+    fn a_type_is_found_by_another_of_its_names() {
+        let types = [
+            of_type("Official receipt", &["OR"]),
+            of_type("Certificate of tax withheld", &["2307", "BIR 2307"]),
+        ];
+        let named = |typed: &str| {
+            type_named(typed, &types).map(|(alias, left)| (alias.type_name, alias.text, left))
+        };
+        let receipt = |text: &str, left: &str| {
+            Some((
+                "Official receipt".to_owned(),
+                text.to_owned(),
+                left.to_owned(),
+            ))
+        };
+        let withheld = |text: &str, left: &str| {
+            Some((
+                "Certificate of tax withheld".to_owned(),
+                text.to_owned(),
+                left.to_owned(),
+            ))
+        };
+        // An everyday word counts alone, in capitals, or beside a number.
+        assert_eq!(named("or"), receipt("or", ""));
+        assert_eq!(named("lease OR rent"), receipt("OR", "lease rent"));
+        assert_eq!(named("or 551 meralco"), receipt("or", "551 meralco"));
+        assert_eq!(named("meralco 551 or"), receipt("or", "meralco 551"));
+        assert_eq!(named("551 or"), receipt("or", "551"));
+        for typed in [
+            "lease or rent",
+            "or rent",
+            "lease or",
+            "551 lease or rent 7",
+            "or rent 7",
+        ] {
+            assert_eq!(named(typed), None, "{typed}");
+        }
+        // The longest name wins, wherever it stands, and dots do not matter.
+        assert_eq!(named("bir 2307 abc"), withheld("bir 2307", "abc"));
+        assert_eq!(named("abc march 2307."), withheld("2307.", "abc march"));
+        assert_eq!(named("OR for bir 2307"), withheld("bir 2307", "OR for"));
+        // Nothing that is longer than what was typed, and nothing in quotes.
+        assert_eq!(named(""), None);
+        assert_eq!(named("bir"), None);
+        assert_eq!(named("\"2307\""), None);
+    }
+}

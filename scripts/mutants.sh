@@ -215,7 +215,9 @@ for piece in "${modules[@]}"; do
   fi
   mkdir -p "$(dirname "$WORK/$module")"
   result=0
-  cargo mutants --in-place --no-shuffle --colors never --minimum-test-timeout 60 \
+  # A change that never ends is known by three times a normal run: with the
+  # usual five, a few of them took an hour of a share.
+  cargo mutants --in-place --no-shuffle --colors never --minimum-test-timeout 60 --timeout-multiplier 3 \
     "${only[@]}" --file "src/$module.rs" --output "$WORK/$module" --cargo-arg=--locked "${chosen[@]}" || result=$?
   # 3 says a change made the tests run for ever, which is noticed too. It says
   # so even when another one survived, so the list of those is looked at.
