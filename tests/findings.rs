@@ -571,6 +571,31 @@ async fn what_a_receipt_and_an_invoice_say_is_found(app: Application) -> laravel
     Ok(())
 }
 
+/// Each page of a scan is looked at, and not the first one each time: the only
+/// code of this one is on its second page.
+#[laravel::test(app = app_with_storage)]
+async fn a_code_on_a_later_page_of_a_scan_is_found_there(app: Application) -> laravel::Result<()> {
+    if !storage_running() || !tools_ready() {
+        return Ok(());
+    }
+    let office = office().await?;
+    let (a, content) = (office.pair.a.company, sample("findings/two-pages.tiff"));
+    let version = version_of(&office.pair, &content, "image/tiff", Marks::clean(None)).await?;
+    read(&office.pair, version).await?;
+    app.job(LookAtPages {
+        company_id: a,
+        version_id: version,
+    })
+    .await
+    .assert_succeeded();
+    fixtures::state(a, version, "official").await?;
+    assert_eq!(
+        shown(&app, &office, &office.pair.both).await["reference"],
+        json!({ "number": "OR-2026-0042", "page": 2, "square": true })
+    );
+    Ok(())
+}
+
 /// Lines nobody confirmed are for those who can, and the number in a code for
 /// those who can record it.
 #[laravel::test]
